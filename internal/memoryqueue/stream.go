@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -70,6 +69,7 @@ type ConsumerOptions struct {
 	Consumer   string
 	Block      time.Duration
 	MaxRetries int
+	ClaimIdle  time.Duration
 	Logger     *slog.Logger
 }
 
@@ -85,6 +85,7 @@ type Consumer struct {
 	consumer   string
 	block      time.Duration
 	maxRetries int
+	claimIdle  time.Duration
 	logger     *slog.Logger
 	processor  Processor
 }
@@ -95,6 +96,9 @@ func NewConsumer(client valkey.Client, processor Processor, opt ConsumerOptions)
 	}
 	if opt.MaxRetries < 1 {
 		opt.MaxRetries = 5
+	}
+	if opt.ClaimIdle <= 0 {
+		opt.ClaimIdle = time.Minute
 	}
 	if strings.TrimSpace(opt.Consumer) == "" {
 		opt.Consumer = opt.Group
@@ -107,6 +111,7 @@ func NewConsumer(client valkey.Client, processor Processor, opt ConsumerOptions)
 		consumer:   strings.TrimSpace(opt.Consumer),
 		block:      opt.Block,
 		maxRetries: opt.MaxRetries,
+		claimIdle:  opt.ClaimIdle,
 		logger:     opt.Logger,
 		processor:  processor,
 	}
@@ -122,6 +127,13 @@ func (c *Consumer) Run(ctx context.Context) error {
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		reclaimed, err := c.reclaim(ctx, 10)
+		if err != nil {
+			return err
+		}
+		if reclaimed > 0 {
+			continue
 		}
 		processed, err := c.consume(ctx, "0", 10, 0)
 		if err != nil {
@@ -200,6 +212,35 @@ func (c *Consumer) ensureGroup(ctx context.Context) error {
 		return fmt.Errorf("create capture consumer group: %w", err)
 	}
 	return nil
+}
+
+func (c *Consumer) reclaim(ctx context.Context, count int64) (int, error) {
+	resp := c.client.Do(ctx, c.client.B().Xautoclaim().Key(c.streamKey).Group(c.group).Consumer(c.consumer).MinIdleTime(strconv.FormatInt(c.claimIdle.Milliseconds(), 10)).Start("0-0").Count(count).Build())
+	if err := resp.Error(); err != nil {
+		if valkey.IsValkeyNil(err) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("xautoclaim capture stream: %w", err)
+	}
+	parts, err := resp.ToArray()
+	if err != nil {
+		return 0, fmt.Errorf("decode xautoclaim capture stream: %w", err)
+	}
+	if len(parts) < 2 {
+		return 0, nil
+	}
+	entries, err := parts[1].AsXRange()
+	if err != nil {
+		return 0, fmt.Errorf("decode claimed capture entries: %w", err)
+	}
+	processed := 0
+	for _, entry := range entries {
+		if err := c.handleEntry(ctx, entry); err != nil {
+			return processed, err
+		}
+		processed++
+	}
+	return processed, nil
 }
 
 func (c *Consumer) consume(ctx context.Context, id string, count int64, block time.Duration) (int, error) {
@@ -306,21 +347,20 @@ func parseTask(fields map[string]string) (CaptureTask, error) {
 }
 
 func taskFields(task CaptureTask) map[string]string {
-	payload := map[string]any{
-		"roomId":    strings.TrimSpace(task.RoomID),
-		"userId":    strings.TrimSpace(task.UserID),
-		"threadId":  strings.TrimSpace(task.ThreadID),
-		"prompt":    task.Prompt,
-		"answer":    task.Answer,
-		"when":      task.When.UTC().Format(time.RFC3339Nano),
-		"attempts":  task.Attempts,
-		"lastError": strings.TrimSpace(task.LastError),
+	fields := map[string]string{
+		"roomId":   strings.TrimSpace(task.RoomID),
+		"userId":   strings.TrimSpace(task.UserID),
+		"threadId": strings.TrimSpace(task.ThreadID),
+		"prompt":   task.Prompt,
+		"answer":   task.Answer,
+		"when":     task.When.UTC().Format(time.RFC3339Nano),
+		"attempts": strconv.Itoa(task.Attempts),
+	}
+	if trimmed := strings.TrimSpace(task.LastError); trimmed != "" {
+		fields["lastError"] = trimmed
 	}
 	if !task.FailedAt.IsZero() {
-		payload["failedAt"] = task.FailedAt.UTC().Format(time.RFC3339Nano)
+		fields["failedAt"] = task.FailedAt.UTC().Format(time.RFC3339Nano)
 	}
-	encoded, _ := jsonx.Marshal(payload)
-	var out map[string]string
-	_ = jsonx.Unmarshal(encoded, &out)
-	return out
+	return fields
 }
