@@ -14,6 +14,22 @@ type stubProcessor struct{ err error }
 
 func (s stubProcessor) Process(context.Context, CaptureTask) error { return s.err }
 
+type recordingProcessor struct {
+	processed chan struct{}
+	tasks     []CaptureTask
+}
+
+func (p *recordingProcessor) Process(_ context.Context, task CaptureTask) error {
+	p.tasks = append(p.tasks, task)
+	if p.processed != nil {
+		select {
+		case p.processed <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
 func newTestValkey(t *testing.T) (valkey.Client, func()) {
 	t.Helper()
 	server := miniredis.RunT(t)
@@ -83,5 +99,76 @@ func TestConsumerMovesPoisonMessageToDLQAfterRetries(t *testing.T) {
 	}
 	if items[0].Task.Attempts != 2 {
 		t.Fatalf("DLQ attempts = %d, want 2", items[0].Task.Attempts)
+	}
+}
+
+func TestConsumerRunDrainsPendingOnceBeforeBlocking(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := newTestValkey(t)
+	defer cleanup()
+
+	task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}
+	if err := NewPublisher(client, "stream").Publish(context.Background(), task); err != nil {
+		t.Fatalf("Publish() error = %v", err)
+	}
+
+	consumer := NewConsumer(client, stubProcessor{}, ConsumerOptions{
+		StreamKey: "stream",
+		DLQKey:    "stream:dlq",
+		Group:     "memory-service",
+		Consumer:  "memory-service",
+		Block:     50 * time.Millisecond,
+		ClaimIdle: time.Millisecond,
+	})
+	if err := consumer.ensureGroup(context.Background()); err != nil {
+		t.Fatalf("ensureGroup() error = %v", err)
+	}
+
+	resp := client.Do(context.Background(), client.B().Xreadgroup().Group("memory-service", "memory-service").Count(1).Streams().Key("stream").Id(">").Build())
+	if err := resp.Error(); err != nil {
+		t.Fatalf("seed pending XREADGROUP error = %v", err)
+	}
+	streams, err := resp.AsXRead()
+	if err != nil {
+		t.Fatalf("seed pending decode error = %v", err)
+	}
+	if got := len(streams["stream"]); got != 1 {
+		t.Fatalf("seed pending entries = %d, want 1", got)
+	}
+
+	runCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	processor := &recordingProcessor{processed: make(chan struct{}, 1)}
+	runner := NewConsumer(client, processor, ConsumerOptions{
+		StreamKey: "stream",
+		DLQKey:    "stream:dlq",
+		Group:     "memory-service",
+		Consumer:  "memory-service",
+		Block:     50 * time.Millisecond,
+		ClaimIdle: time.Millisecond,
+	})
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- runner.Run(runCtx)
+	}()
+
+	select {
+	case <-processor.processed:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for pending task to be processed")
+	}
+	cancel()
+
+	err = <-errCh
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run() error = %v, want %v", err, context.Canceled)
+	}
+	if got := len(processor.tasks); got != 1 {
+		t.Fatalf("processed tasks = %d, want 1", got)
+	}
+	if got := processor.tasks[0].Prompt; got != task.Prompt {
+		t.Fatalf("processed prompt = %q, want %q", got, task.Prompt)
 	}
 }
