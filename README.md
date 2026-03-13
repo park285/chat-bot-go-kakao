@@ -209,6 +209,7 @@ go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-
 - `GET /admin/sessions`는 기존 `turnCount` 호환을 유지하면서 `totalCount`도 함께 반환
 - `GET /admin/audit`는 `limit`, `offset`, `since(RFC3339)`, `hasMore`를 지원하고 현재 요청한 admin의 `adminUserId`/`adminRole`도 함께 반환
 - `GET /admin/audit`는 필터 적용 후 전체 건수인 `totalCount`도 함께 반환
+- `GET /admin/audit`는 `cursor` 입력과 `nextCursor` 응답도 지원
 - `GET /admin/audit`의 `since`는 `createdAt >= since` 기준이며 `limit`는 최대 200으로 clamp됨
 - `GET /admin/audit`의 `items`는 raw row 대신 `{action, adminUserId, createdAt, target, details}` 형태로 정규화해 반환
 - 손상된 admin audit row(잘못된 JSON/`createdAt`)는 조회 시 skip하여 나머지 정상 이력은 계속 반환
