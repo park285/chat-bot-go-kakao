@@ -113,3 +113,29 @@ func TestStoreStaticNil(t *testing.T) {
 		t.Fatal("Static() nil store error = nil")
 	}
 }
+
+func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join("..", "..", "configs", "prompts.ko.yml")
+	store, err := NewStoreFromPath(path)
+	if err != nil {
+		t.Fatalf("NewStoreFromPath() error = %v", err)
+	}
+
+	systemPrompt, err := store.Static("bot.system")
+	if err != nil {
+		t.Fatalf("Static() error = %v", err)
+	}
+
+	for _, want := range []string{
+		"<scope>Answer only the user's requested scope. Do not expand the task on your own.</scope>",
+		"<structure>Default structure: direct answer first, then brief supporting detail only when it materially helps.</structure>",
+		"<ending>End the response once the direct answer is complete. Use a neutral declarative ending.</ending>",
+		"<follow_up>Offer next actions or options only when the user explicitly asks for options, follow-up help, or step-by-step guidance.</follow_up>",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Fatalf("bot.system missing %q", want)
+		}
+	}
+}
