@@ -63,7 +63,7 @@ func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditL
 		offset = parsed
 	}
 	if offset > len(entries) {
-		return AuditListPage{}, nil
+		return AuditListPage{TotalCount: len(entries)}, nil
 	}
 	limit := options.Limit
 	if limit <= 0 {
@@ -339,6 +339,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 	for _, want := range []string{
 		`"totalCount":3`,
 		`"returnedCount":1`,
+		`"offset":1`,
 		`"action":"memory_migrate_scope"`,
 		`"nextCursor":"`,
 	} {
