@@ -230,14 +230,21 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if metrics != nil && (cfg == nil || cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", metrics.Handler())
 	}
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, map[string]any{"status": "ok"}) })
+	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+	})
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		deps, problems := app.cachedDependencyStatus(r.Context())
 		status := http.StatusOK
 		if len(problems) > 0 {
 			status = http.StatusServiceUnavailable
 		}
-		writeJSON(w, status, map[string]any{"status": func() string { if status == http.StatusOK { return "ready" }; return "degraded" }(), "dependencies": deps})
+		writeJSON(w, status, map[string]any{"status": func() string {
+			if status == http.StatusOK {
+				return "ready"
+			}
+			return "degraded"
+		}(), "dependencies": deps})
 	})
 	app.server = &http.Server{Addr: fmt.Sprintf(":%d", cfg.ServerPort), Handler: h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}), ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout, IdleTimeout: cfg.HTTPIdleTimeout}
 	cleanupStore = false

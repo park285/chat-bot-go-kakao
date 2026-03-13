@@ -1,17 +1,16 @@
 package memoryapp
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
 
 type adminHandler struct {
@@ -23,25 +22,51 @@ type adminHandler struct {
 
 type promptGuard interface{ EnsureSafe(input string) error }
 
+type memoryPreview struct {
+	ID          string    `json:"id"`
+	ScopeKey    string    `json:"scopeKey"`
+	RoomID      string    `json:"roomId"`
+	UserID      string    `json:"userId"`
+	ThreadID    string    `json:"threadId"`
+	Title       string    `json:"title"`
+	Summary     string    `json:"summary"`
+	BodyPreview string    `json:"bodyPreview"`
+	BodyLength  int       `json:"bodyLength"`
+	Tags        []string  `json:"tags"`
+	Importance  float64   `json:"importance"`
+	SourceKind  string    `json:"sourceKind"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type dlqPreview struct {
+	ID            string `json:"id"`
+	RoomID        string `json:"roomId"`
+	UserID        string `json:"userId"`
+	ThreadID      string `json:"threadId"`
+	PromptPreview string `json:"promptPreview"`
+	PromptLength  int    `json:"promptLength"`
+	AnswerPreview string `json:"answerPreview"`
+	AnswerLength  int    `json:"answerLength"`
+	Attempts      int    `json:"attempts"`
+	LastError     string `json:"lastError"`
+	FailedAt      string `json:"failedAt,omitempty"`
+}
+
 func newAdminHandler(app *App, guard promptGuard, consumer *memoryqueue.Consumer) http.Handler {
 	if app.cfg == nil || !app.cfg.AdminEnabled {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
 	}
 	limiter := admin.NewRateLimiter(app.cfg.AdminRateLimit, app.cfg.AdminRateWindow)
-	return &adminHandler{
-		app:      app,
-		auth:     admin.NewAuthorizer(app.cfg.AdminToken, app.cfg.AdminUserIDs, app.cfg.AdminUserRoles, limiter),
-		guard:    guard,
-		consumer: consumer,
-	}
+	return &adminHandler{app: app, auth: admin.NewAuthorizer(app.cfg.AdminToken, app.cfg.AdminUserIDs, app.cfg.AdminUserRoles, limiter), guard: guard, consumer: consumer}
 }
 
 func (h *adminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	role := admin.RoleViewer
 	switch r.URL.Path {
-	case "/admin/status", "/admin/audit", "/admin/memories", "/admin/capture-dlq":
+	case "/admin/status", "/admin/audit", "/admin/memories":
 		role = admin.RoleViewer
-	case "/admin/memories/migrate-scope", "/admin/capture-dlq/requeue":
+	case "/admin/memories/migrate-scope", "/admin/capture-dlq", "/admin/capture-dlq/requeue":
 		role = admin.RoleOperator
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -74,12 +99,7 @@ func (h *adminHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if len(problems) > 0 {
 		status = "degraded"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":        status,
-		"startedAt":     h.app.startedAt.Format(time.RFC3339),
-		"uptimeSeconds": int64(time.Since(h.app.startedAt).Seconds()),
-		"dependencies":  deps,
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "startedAt": h.app.startedAt.Format(time.RFC3339), "uptimeSeconds": int64(time.Since(h.app.startedAt).Seconds()), "dependencies": deps})
 }
 
 func (h *adminHandler) handleAudit(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +126,7 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin memory list failed"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": items})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": sanitizeMemoryRecords(items)})
 	case http.MethodDelete:
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
@@ -158,7 +178,7 @@ func (h *adminHandler) handleDLQ(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin capture dlq list failed"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "items": sanitizeDLQItems(items)})
 }
 
 func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) {
@@ -178,10 +198,49 @@ func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": strings.TrimSpace(req.ID)})
-	_ = h.app.audit.Append(context.Background(), admin.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)})
+	_ = h.app.audit.Append(r.Context(), admin.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)})
 }
 
-func isBlocked(err error) bool {
-	var blocked *security.BlockedError
-	return blocked != nil && err != nil
+func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
+	if len(records) == 0 {
+		return nil
+	}
+	items := make([]memoryPreview, 0, len(records))
+	for _, record := range records {
+		bodyPreview, _ := previewText(record.Body, 160)
+		items = append(items, memoryPreview{ID: record.ID, ScopeKey: record.ScopeKey, RoomID: record.RoomID, UserID: record.UserID, ThreadID: record.ThreadID, Title: record.Title, Summary: record.Summary, BodyPreview: bodyPreview, BodyLength: utf8.RuneCountInString(record.Body), Tags: append([]string(nil), record.Tags...), Importance: record.Importance, SourceKind: record.SourceKind, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
+	}
+	return items
+}
+
+func sanitizeDLQItems(items []memoryqueue.DLQItem) []dlqPreview {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]dlqPreview, 0, len(items))
+	for _, item := range items {
+		promptPreview, _ := previewText(item.Task.Prompt, 160)
+		answerPreview, _ := previewText(item.Task.Answer, 160)
+		out = append(out, dlqPreview{ID: item.ID, RoomID: item.Task.RoomID, UserID: item.Task.UserID, ThreadID: item.Task.ThreadID, PromptPreview: promptPreview, PromptLength: utf8.RuneCountInString(item.Task.Prompt), AnswerPreview: answerPreview, AnswerLength: utf8.RuneCountInString(item.Task.Answer), Attempts: item.Task.Attempts, LastError: strings.TrimSpace(item.Task.LastError), FailedAt: formatTime(item.Task.FailedAt)})
+	}
+	return out
+}
+
+func previewText(input string, maxRunes int) (string, bool) {
+	input = strings.TrimSpace(input)
+	if maxRunes <= 0 {
+		return "", input != ""
+	}
+	if utf8.RuneCountInString(input) <= maxRunes {
+		return input, false
+	}
+	runes := []rune(input)
+	return strings.TrimSpace(string(runes[:maxRunes])), true
+}
+
+func formatTime(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339)
 }
