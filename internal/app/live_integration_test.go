@@ -13,12 +13,10 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -26,35 +24,20 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-type liveMemoryStore struct{}
-
-func (liveMemoryStore) Ping(context.Context) error { return nil }
-func (liveMemoryStore) Close()                     {}
-func (liveMemoryStore) ListByScope(context.Context, string, int) ([]memory.Record, error) {
-	return nil, nil
-}
-func (liveMemoryStore) DeleteByID(context.Context, string) error { return nil }
-func (liveMemoryStore) MigrateScope(context.Context, string, string) (memory.MigrationResult, error) {
-	return memory.MigrationResult{}, nil
+type liveHandler struct {
+	replyClient *iris.Client
 }
 
-type liveMemoryClient struct{}
-
-func (liveMemoryClient) Retrieve(context.Context, string, string, string) ([]memory.Hit, []memory.Record, error) {
-	return nil, nil, nil
+func (h liveHandler) HandleMessage(ctx context.Context, msg *iris.Message) {
+	if h.replyClient == nil || msg == nil {
+		return
+	}
+	var opts []iris.SendOption
+	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
+		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
+	}
+	_ = h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...)
 }
-
-func (liveMemoryClient) Capture(context.Context, memory.CaptureInput) error { return nil }
-
-type liveGenerator struct{}
-
-func (liveGenerator) Complete(context.Context, []cliproxy.Message) (string, error) {
-	return "e2e-answer", nil
-}
-
-type liveGuard struct{}
-
-func (liveGuard) EnsureSafe(string) error { return nil }
 
 func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if os.Getenv("CHATBOT_LIVE_E2E") != "1" {
@@ -84,83 +67,94 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}))
 	defer irisStub.Close()
 
-	oldNewMemoryStore := newMemoryStore
 	oldBuildBotService := buildBotService
 	defer func() {
-		newMemoryStore = oldNewMemoryStore
 		buildBotService = oldBuildBotService
 	}()
 
-	newMemoryStore = func(context.Context, string, int, memory.StoreOptions, *slog.Logger) (appMemoryStore, error) {
-		return liveMemoryStore{}, nil
-	}
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, _ appMemoryStore, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.Client, error) {
-		sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
+	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
 		irisClient := iris.NewClient(cfg.IrisBaseURL, cfg.IrisBotToken, logger, iris.ClientOptions{Transport: "http1"})
-		service, err := bot.NewService(sessionStore, liveMemoryClient{}, liveGenerator{}, irisClient, liveGuard{}, msgProvider, promptStore, metrics, bot.Options{
-			BaseContext:     ctx,
-			IndexingTimeout: cfg.IndexingTimeout,
-			IndexWorkers:    cfg.MemoryIndexWorkers,
-			IndexQueueSize:  cfg.MemoryIndexQueueSize,
-		}, logger)
-		if err != nil {
-			return nil, nil, err
-		}
-		return service, irisClient, nil
+		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
+		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil
 	}
 
 	app, err := New(context.Background(), &config.Config{
-		ServerPort:                  30001,
-		LogLevel:                    slog.LevelInfo,
-		OTelServiceName:             "chat-bot-go-kakao",
-		OTelTraceSampleRatio:        0.1,
-		AdminEnabled:                true,
-		AdminToken:                  "admin-secret",
-		IrisBaseURL:                 irisStub.URL,
-		IrisWebhookToken:            "webhook-secret",
-		IrisBotToken:                "bot-secret",
-		IrisTransport:               "http1",
-		CLIProxyBaseURL:             "http://example.com/v1",
-		CLIProxyAPIKey:              "dummy",
-		CLIProxyModel:               "dummy",
-		GeminiAPIKey:                "dummy",
-		GeminiIndexModel:            "gemini-3.1-flash-lite-preview",
-		GeminiEmbeddingModel:        "gemini-embedding-2-preview",
-		GeminiEmbeddingDim:          1536,
-		ValkeyURL:                   valkeyURL,
-		ValkeyDisableCache:          true,
-		SessionTTL:                  24 * time.Hour,
-		SessionMaxTurns:             12,
-		DatabaseURL:                 "postgres://unused",
-		MemoryTopK:                  5,
-		MemoryMinScore:              0.25,
-		MemoryContextLimit:          3,
-		MemoryScoreSemanticWeight:   0.8,
-		MemoryScoreImportanceWeight: 0.15,
-		MemoryScoreFreshnessWeight:  0.05,
-		MemoryFreshnessHalfLife:     30 * 24 * time.Hour,
-		IndexingTimeout:             5 * time.Second,
-		WebhookWorkerCount:          1,
-		WebhookQueueSize:            8,
-		WebhookEnqueueTimeout:       100 * time.Millisecond,
-		WebhookHandlerTimeout:       3 * time.Second,
-		WebhookDedupTTL:             time.Minute,
-		WebhookDedupTimeout:         100 * time.Millisecond,
-		HTTPReadHeaderTimeout:       5 * time.Second,
-		HTTPIdleTimeout:             30 * time.Second,
-		HTTPShutdownTimeout:         5 * time.Second,
-		IrisClientTimeout:           3 * time.Second,
-		IrisDialTimeout:             time.Second,
-		IrisResponseHeaderTimeout:   2 * time.Second,
-		CLIProxyTimeout:             5 * time.Second,
-		GeminiTimeout:               5 * time.Second,
-		MessagesPath:                "configs/messages.ko.yml",
-		PromptsPath:                 "configs/prompts.ko.yml",
-		GuardEnabled:                true,
-		GuardThreshold:              0.65,
-		GuardRulepacksDir:           "configs/rulepacks",
-		GuardCacheSize:              1000,
-		GuardCacheTTL:               time.Hour,
+		ServerPort:                    30001,
+		LogLevel:                      slog.LevelInfo,
+		LogFormat:                     "json",
+		LogDir:                        t.TempDir(),
+		LogFile:                       "live-e2e.log",
+		OTelServiceName:               "chat-bot-go-kakao",
+		OTelTraceSampleRatio:          0.1,
+		MetricsEnabled:                true,
+		AdminEnabled:                  true,
+		AdminToken:                    "admin-secret",
+		AdminUserIDs:                  []string{"admin-user"},
+		AdminRateLimit:                10,
+		AdminRateWindow:               time.Minute,
+		AdminAuditMaxEntries:          100,
+		AdminAuditRetention:           24 * time.Hour,
+		IrisBaseURL:                   irisStub.URL,
+		IrisWebhookToken:              "webhook-secret",
+		IrisBotToken:                  "bot-secret",
+		IrisTransport:                 "http1",
+		CLIProxyBaseURL:               "http://example.com/v1",
+		CLIProxyAPIKey:                "dummy",
+		CLIProxyModel:                 "dummy",
+		GeminiAPIKey:                  "dummy",
+		GeminiIndexModel:              "gemini-3.1-flash-lite-preview",
+		GeminiEmbeddingModel:          "gemini-embedding-2-preview",
+		GeminiEmbeddingDim:            1536,
+		ValkeyURL:                     valkeyURL,
+		ValkeyDisableCache:            true,
+		ReadyCacheTTL:                 time.Second,
+		SessionTTL:                    24 * time.Hour,
+		SessionMaxTurns:               12,
+		MemoryServiceBaseURL:          irisStub.URL,
+		MemoryServiceToken:            "memory-token",
+		MemoryServiceTimeout:          3 * time.Second,
+		MemoryCaptureStreamKey:        "chatbot:memory:capture",
+		MemoryCaptureDLQStreamKey:     "chatbot:memory:capture:dlq",
+		MemoryCaptureConsumerGroup:    "memory-service",
+		MemoryCaptureMaxRetries:       5,
+		MemoryCaptureClaimIdle:        time.Minute,
+		MemoryTopK:                    5,
+		MemoryMinScore:                0.25,
+		MemoryContextLimit:            3,
+		MemoryScoreSemanticWeight:     0.8,
+		MemoryScoreImportanceWeight:   0.15,
+		MemoryScoreFreshnessWeight:    0.05,
+		MemoryFreshnessHalfLife:       30 * 24 * time.Hour,
+		IndexingTimeout:               5 * time.Second,
+		WebhookWorkerCount:            1,
+		WebhookQueueSize:              8,
+		WebhookEnqueueTimeout:         100 * time.Millisecond,
+		WebhookHandlerTimeout:         3 * time.Second,
+		WebhookDedupTTL:               time.Minute,
+		WebhookDedupTimeout:           100 * time.Millisecond,
+		HTTPReadHeaderTimeout:         5 * time.Second,
+		HTTPIdleTimeout:               30 * time.Second,
+		HTTPShutdownTimeout:           5 * time.Second,
+		IrisClientTimeout:             3 * time.Second,
+		IrisDialTimeout:               time.Second,
+		IrisResponseHeaderTimeout:     2 * time.Second,
+		IrisIdleConnTimeout:           90 * time.Second,
+		IrisMaxIdleConns:              10,
+		IrisMaxIdleConnsPerHost:       10,
+		CLIProxyTimeout:               5 * time.Second,
+		CLIProxyDialTimeout:           time.Second,
+		CLIProxyResponseHeaderTimeout: 2 * time.Second,
+		CLIProxyIdleConnTimeout:       90 * time.Second,
+		CLIProxyMaxIdleConns:          10,
+		CLIProxyMaxIdleConnsPerHost:   10,
+		CLIProxyBreakerEnabled:        false,
+		GeminiTimeout:                 5 * time.Second,
+		MessagesPath:                  "configs/messages.ko.yml",
+		PromptsPath:                   "configs/prompts.ko.yml",
+		GuardEnabled:                  false,
+		GuardThreshold:                0.65,
+		GuardCacheSize:                1000,
+		GuardCacheTTL:                 time.Hour,
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -208,6 +202,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatalf("NewRequest(reset) error = %v", err)
 	}
 	resetReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
+	resetReq.Header.Set(admin.HeaderAdminUserID, "admin-user")
 	resetResp, err := http.DefaultClient.Do(resetReq)
 	if err != nil {
 		t.Fatalf("Do(admin reset) error = %v", err)

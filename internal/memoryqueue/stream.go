@@ -47,13 +47,7 @@ func (p *Publisher) Publish(ctx context.Context, task CaptureTask) error {
 	}
 	fields := taskFields(task)
 	cmd := p.client.B().Xadd().Key(p.streamKey).Id("*").FieldValue()
-	first := true
 	for key, value := range fields {
-		if first {
-			cmd = cmd.FieldValue(key, value)
-			first = false
-			continue
-		}
 		cmd = cmd.FieldValue(key, value)
 	}
 	if err := p.client.Do(ctx, cmd.Build()).Error(); err != nil {
@@ -124,6 +118,9 @@ func (c *Consumer) Run(ctx context.Context) error {
 	if err := c.ensureGroup(ctx); err != nil {
 		return err
 	}
+	if err := c.drainPending(ctx, 10); err != nil {
+		return err
+	}
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -135,15 +132,20 @@ func (c *Consumer) Run(ctx context.Context) error {
 		if reclaimed > 0 {
 			continue
 		}
-		processed, err := c.consume(ctx, "0", 10, 0)
+		if _, err := c.consume(ctx, ">", 10, c.block); err != nil {
+			return err
+		}
+	}
+}
+
+func (c *Consumer) drainPending(ctx context.Context, count int64) error {
+	for {
+		processed, err := c.consume(ctx, "0", count, 0)
 		if err != nil {
 			return err
 		}
-		if processed > 0 {
-			continue
-		}
-		if _, err := c.consume(ctx, ">", 10, c.block); err != nil {
-			return err
+		if processed == 0 {
+			return nil
 		}
 	}
 }
