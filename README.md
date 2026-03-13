@@ -111,6 +111,7 @@ docker compose up --build
 `hololive`와 분리된 `chatbotgo` lane은 이 저장소의 전용 compose로 별도 운영합니다.
 이 compose는 `bot-chatbotgo`와 `memory-service`를 함께 띄우고, 이미 호스트에 떠 있는 `valkey`(`6380`) / `postgres`(`5432`)를 재사용합니다.
 또한 두 서비스의 lane override env를 분리해 `memory-service`에 bot 전용 secret이 주입되지 않도록 구성합니다.
+또한 top-level compose project name을 분리해 기본 stack의 `valkey` / `postgres`를 orphan container로 오인하지 않도록 설정했습니다.
 
 ```bash
 docker compose -f docker-compose.chatbotgo.yml up -d --build
@@ -132,6 +133,38 @@ docker compose -f docker-compose.chatbotgo.yml logs -f bot-chatbotgo
 docker compose -f docker-compose.chatbotgo.yml logs -f memory-service
 docker compose -f docker-compose.chatbotgo.yml down
 ```
+
+저장소에 포함된 운영 스크립트:
+
+```bash
+./scripts/chatbotgo-redeploy.sh
+./scripts/chatbotgo-redeploy.sh --no-build
+./scripts/chatbotgo-redeploy.sh --follow-logs
+```
+
+- 기본 동작은 `docker compose -f docker-compose.chatbotgo.yml up -d --build`
+- 이후 `bot`의 `31001 /health`, `31001 /ready`, `memory-service`의 `30002 /health`, `30002 /ready`까지 확인
+- 실패 시 `docker compose ps`와 최근 로그를 함께 출력
+
+## Git pre-commit 훅
+
+커밋 전에 Go 품질 검사를 강제하려면 한 번만 아래를 실행하세요.
+
+```bash
+./scripts/install-githooks.sh
+```
+
+설치 후 `pre-commit` 훅은 기본적으로 다음을 실행합니다.
+
+```bash
+go vet ./...
+go test ./...
+golangci-lint run --new-from-patch <staged-patch> --whole-files
+```
+
+- `go vet`와 `go test`는 전체 저장소 기준으로 항상 실행됩니다.
+- lint는 현재 저장소에 기존 부채가 있어, staged patch 기준으로 새 lint 문제만 차단하도록 구성했습니다.
+- 전체 lint까지 강제하려면 커밋 시 `CHATBOTGO_HOOK_LINT_MODE=full git commit ...` 형태로 실행할 수 있습니다.
 
 같은 compose에서 secret file을 쓰려면:
 
