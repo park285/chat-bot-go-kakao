@@ -7,6 +7,24 @@ services:
       - .env.chatbotgo
     ports:
       - "31001:31001"
+    depends_on:
+      - memory-service
+    volumes:
+      - ./secrets:/run/secrets:ro
+      - ./logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  memory-service:
+    build: .
+    entrypoint: ["/app/memory-service"]
+    restart: unless-stopped
+    env_file:
+      - .env
+      - .env.chatbotgo.memory
+    environment:
+      SERVER_PORT: 30002
+      LOG_FILE: memory-service-chatbotgo.log
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs

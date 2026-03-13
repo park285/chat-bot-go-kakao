@@ -61,21 +61,32 @@ cp .env.example .env
    - `LOG_FILE=bot-chatbotgo.log`
    - `VALKEY_URL=redis://host.docker.internal:6380/0`
    - `DATABASE_URL=postgres://postgres:postgres@host.docker.internal:5432/chatbot?sslmode=disable`
+   - `MEMORY_SERVICE_BASE_URL=http://memory-service:30002`
+   - `MEMORY_SERVICE_TOKEN`
+   - `MEMORY_CAPTURE_STREAM_KEY=chatbot:memory:capture`
    - `.env`는 공통 설정, `.env.chatbotgo`는 `chatbotgo` lane override 용도
 
-4. 의존 서비스 실행
+4. `memory-service`용 lane override가 필요하면 `.env.chatbotgo.memory` 파일을 직접 생성하고 값 입력
+   - `LOG_FILE=memory-service-chatbotgo.log`
+   - `VALKEY_URL=redis://host.docker.internal:6380/0`
+   - `DATABASE_URL=postgres://postgres:postgres@host.docker.internal:5432/chatbot?sslmode=disable`
+   - `MEMORY_SERVICE_TOKEN`
+   - `MEMORY_CAPTURE_STREAM_KEY=chatbot:memory:capture`
+   - `memory-service`는 bot과 별도 env 파일을 사용해 bot 전용 secret(`IRIS_*`, `CLIPROXY_*`)을 받지 않도록 구성
+
+5. 의존 서비스 실행
 
 ```bash
 docker compose up -d valkey postgres memory-service
 ```
 
-5. bot 실행
+6. bot 실행
 
 ```bash
 go run ./cmd/bot
 ```
 
-6. memory-service 실행
+7. memory-service 실행
 
 ```bash
 go run ./cmd/memory-service
@@ -98,22 +109,27 @@ docker compose up --build
 ### `chatbotgo` 전용 Docker 실행
 
 `hololive`와 분리된 `chatbotgo` lane은 이 저장소의 전용 compose로 별도 운영합니다.
+이 compose는 `bot-chatbotgo`와 `memory-service`를 함께 띄우고, 이미 호스트에 떠 있는 `valkey`(`6380`) / `postgres`(`5432`)를 재사용합니다.
+또한 두 서비스의 lane override env를 분리해 `memory-service`에 bot 전용 secret이 주입되지 않도록 구성합니다.
 
 ```bash
 docker compose -f docker-compose.chatbotgo.yml up -d --build
 ```
 
 주요 특징:
-- `bot-chatbotgo`만 `31001:31001`으로 노출
+- `bot-chatbotgo`는 `31001:31001`으로 노출되고, `memory-service`는 compose 내부 네트워크에서 `memory-service:30002`로 연결
 - 이미 떠 있는 이 repo의 `valkey`(`6380`) / `postgres`(`5432`)를 host-published port로 재사용
 - `restart: unless-stopped`로 현재 작업 세션과 무관하게 유지
-- `.env` + `.env.chatbotgo`를 함께 읽어 공통/전용 설정을 분리
+- `bot-chatbotgo`는 `.env` + `.env.chatbotgo`, `memory-service`는 `.env` + `.env.chatbotgo.memory`를 읽어 최소 권한으로 분리
+- `bot-chatbotgo`는 `depends_on: memory-service`로 기동 순서를 보장
+- healthcheck는 아직 없으므로 cold start 직후에는 `docker compose ... ps`, 각 서비스 로그, `curl /health`, 마지막으로 `curl /ready`까지 확인하는 것을 권장
 
 운영 명령 예시:
 
 ```bash
 docker compose -f docker-compose.chatbotgo.yml ps
 docker compose -f docker-compose.chatbotgo.yml logs -f bot-chatbotgo
+docker compose -f docker-compose.chatbotgo.yml logs -f memory-service
 docker compose -f docker-compose.chatbotgo.yml down
 ```
 
@@ -192,6 +208,7 @@ go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-
 - `GET /admin/sessions`는 `limit`, `offset`, `since(RFC3339)`를 지원
 - `GET /admin/audit`는 `limit`, `offset`, `since(RFC3339)`, `hasMore`를 지원하고 현재 요청한 admin의 `adminUserId`/`adminRole`도 함께 반환
 - `GET /admin/audit`의 `since`는 `createdAt >= since` 기준이며 `limit`는 최대 200으로 clamp됨
+- `GET /admin/audit`의 `items`는 raw row 대신 `{action, adminUserId, createdAt, target, details}` 형태로 정규화해 반환
 - 손상된 admin audit row(잘못된 JSON/`createdAt`)는 조회 시 skip하여 나머지 정상 이력은 계속 반환
 - `GET /admin/memories`는 raw body 대신 `bodyPreview`와 길이 중심으로 반환
 - opt-in live integration E2E는 `CHATBOT_LIVE_E2E=1 go test -tags=integration ./internal/app -run LiveIntegration` 형태로 실행 가능

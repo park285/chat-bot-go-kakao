@@ -106,48 +106,10 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	limit := options.Limit
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > auditListMaxLimit {
-		limit = auditListMaxLimit
-	}
-	offset := options.Offset
-	if offset < 0 {
-		offset = 0
-	}
-	if err := l.pruneExpiredLocked(ctx); err != nil {
-		return AuditListPage{}, err
-	}
-
-	resp := l.client.Do(ctx, l.client.B().Lrange().Key(l.key).Start(0).Stop(-1).Build())
-	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
-		return AuditListPage{}, fmt.Errorf("load admin audit entries: %w", err)
-	}
-	values, err := resp.AsStrSlice()
+	limit, offset := normalizeAuditListOptions(options)
+	entries, err := l.listEntriesLocked(ctx, options.Since.UTC())
 	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return AuditListPage{}, nil
-		}
-		return AuditListPage{}, fmt.Errorf("decode admin audit entries: %w", err)
-	}
-
-	since := options.Since.UTC()
-	entries := make([]AuditEntry, 0, len(values))
-	for _, value := range values {
-		var entry AuditEntry
-		if err := jsonx.Unmarshal([]byte(value), &entry); err != nil {
-			continue
-		}
-		createdAt, ok := parseAuditCreatedAt(entry.CreatedAt)
-		if !ok {
-			continue
-		}
-		if !since.IsZero() && createdAt.Before(since) {
-			continue
-		}
-		entries = append(entries, entry)
+		return AuditListPage{}, err
 	}
 	if offset > len(entries) {
 		offset = len(entries)
@@ -164,56 +126,15 @@ func (l *ValkeyAuditLog) pruneExpiredLocked(ctx context.Context) error {
 	if l == nil || l.client == nil || l.retention <= 0 {
 		return nil
 	}
-	resp := l.client.Do(ctx, l.client.B().Lrange().Key(l.key).Start(0).Stop(-1).Build())
-	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
-		return fmt.Errorf("load admin audit entries for pruning: %w", err)
-	}
-	values, err := resp.AsStrSlice()
+	values, err := l.loadValuesLocked(ctx, "load admin audit entries for pruning")
 	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return nil
-		}
-		return fmt.Errorf("decode admin audit entries for pruning: %w", err)
+		return err
 	}
-	if len(values) == 0 {
+	_, kept, rewrite := l.filterValues(values, time.Time{})
+	if !rewrite {
 		return nil
 	}
-
-	cutoff := l.now().Add(-l.retention)
-	kept := make([]string, 0, min(len(values), l.maxEntries))
-	for _, value := range values {
-		if len(kept) >= l.maxEntries {
-			break
-		}
-		var entry AuditEntry
-		if err := jsonx.Unmarshal([]byte(value), &entry); err != nil {
-			continue
-		}
-		createdAt, ok := parseAuditCreatedAt(entry.CreatedAt)
-		if !ok {
-			continue
-		}
-		if createdAt.Before(cutoff) {
-			continue
-		}
-		kept = append(kept, value)
-	}
-	if len(kept) == len(values) {
-		return nil
-	}
-
-	cmds := []valkey.Completed{
-		l.client.B().Del().Key(l.key).Build(),
-	}
-	if len(kept) > 0 {
-		cmds = append(cmds, l.client.B().Rpush().Key(l.key).Element(kept...).Build())
-	}
-	for _, result := range l.client.DoMulti(ctx, cmds...) {
-		if err := result.Error(); err != nil {
-			return fmt.Errorf("rewrite pruned admin audit entries: %w", err)
-		}
-	}
-	return nil
+	return l.rewriteValuesLocked(ctx, kept, "rewrite pruned admin audit entries")
 }
 
 func parseAuditCreatedAt(raw string) (time.Time, bool) {
@@ -222,4 +143,111 @@ func parseAuditCreatedAt(raw string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return createdAt.UTC(), true
+}
+
+func normalizeAuditListOptions(options AuditListOptions) (int, int) {
+	limit := options.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > auditListMaxLimit {
+		limit = auditListMaxLimit
+	}
+	offset := options.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
+}
+
+func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, since time.Time) ([]AuditEntry, error) {
+	values, err := l.loadValuesLocked(ctx, "load admin audit entries")
+	if err != nil {
+		return nil, err
+	}
+	entries, kept, rewrite := l.filterValues(values, since)
+	if !rewrite {
+		return entries, nil
+	}
+	if err := l.rewriteValuesLocked(ctx, kept, "rewrite pruned admin audit entries"); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+func (l *ValkeyAuditLog) loadValuesLocked(ctx context.Context, operation string) ([]string, error) {
+	resp := l.client.Do(ctx, l.client.B().Lrange().Key(l.key).Start(0).Stop(-1).Build())
+	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
+		return nil, fmt.Errorf("%s: %w", operation, err)
+	}
+	values, err := resp.AsStrSlice()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("decode %s: %w", operation, err)
+	}
+	return values, nil
+}
+
+func (l *ValkeyAuditLog) filterValues(values []string, since time.Time) ([]AuditEntry, []string, bool) {
+	pruneExpired := l.retention > 0
+	var cutoff time.Time
+	if pruneExpired {
+		cutoff = l.now().Add(-l.retention)
+	}
+	entries := make([]AuditEntry, 0, len(values))
+	kept := make([]string, 0, min(len(values), l.maxEntries))
+	rewrite := false
+	for _, value := range values {
+		entry, createdAt, ok := decodeAuditValue(value)
+		if !ok {
+			rewrite = rewrite || pruneExpired
+			continue
+		}
+		if pruneExpired {
+			if createdAt.Before(cutoff) {
+				rewrite = true
+				continue
+			}
+			if len(kept) < l.maxEntries {
+				kept = append(kept, value)
+			} else {
+				rewrite = true
+				continue
+			}
+		}
+		if !since.IsZero() && createdAt.Before(since) {
+			continue
+		}
+		entries = append(entries, entry)
+	}
+	return entries, kept, rewrite
+}
+
+func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
+	var entry AuditEntry
+	if err := jsonx.Unmarshal([]byte(value), &entry); err != nil {
+		return AuditEntry{}, time.Time{}, false
+	}
+	createdAt, ok := parseAuditCreatedAt(entry.CreatedAt)
+	if !ok {
+		return AuditEntry{}, time.Time{}, false
+	}
+	return entry, createdAt, true
+}
+
+func (l *ValkeyAuditLog) rewriteValuesLocked(ctx context.Context, values []string, operation string) error {
+	cmds := []valkey.Completed{
+		l.client.B().Del().Key(l.key).Build(),
+	}
+	if len(values) > 0 {
+		cmds = append(cmds, l.client.B().Rpush().Key(l.key).Element(values...).Build())
+	}
+	for _, result := range l.client.DoMulti(ctx, cmds...) {
+		if err := result.Error(); err != nil {
+			return fmt.Errorf("%s: %w", operation, err)
+		}
+	}
+	return nil
 }

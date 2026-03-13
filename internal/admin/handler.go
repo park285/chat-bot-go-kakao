@@ -110,6 +110,26 @@ type memoryPreview struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+type auditEntryPreview struct {
+	Action      string               `json:"action"`
+	AdminUserID string               `json:"adminUserId"`
+	CreatedAt   string               `json:"createdAt"`
+	Target      *auditTargetPreview  `json:"target,omitempty"`
+	Details     *auditDetailsPreview `json:"details,omitempty"`
+}
+
+type auditTargetPreview struct {
+	RoomID   string `json:"roomId,omitempty"`
+	ThreadID string `json:"threadId,omitempty"`
+	UserID   string `json:"userId,omitempty"`
+	MemoryID string `json:"memoryId,omitempty"`
+}
+
+type auditDetailsPreview struct {
+	FromScope string `json:"fromScope,omitempty"`
+	ToScope   string `json:"toScope,omitempty"`
+}
+
 type migrateMemoryScopeRequest struct {
 	RoomID string `json:"roomId" validate:"required,max=256"`
 	UserID string `json:"userId" validate:"required,max=256"`
@@ -370,7 +390,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 			}
 			return since.Format(time.RFC3339)
 		}(),
-		"items": page.Items,
+		"items": sanitizeAuditEntries(page.Items),
 	})
 }
 
@@ -519,6 +539,39 @@ func principalFromContext(ctx context.Context) Principal {
 	}
 	principal, _ := ctx.Value(adminPrincipalContextKey{}).(Principal)
 	return principal
+}
+
+func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
+	if len(entries) == 0 {
+		return nil
+	}
+	items := make([]auditEntryPreview, 0, len(entries))
+	for _, entry := range entries {
+		var target *auditTargetPreview
+		if entry.RoomID != "" || entry.ThreadID != "" || entry.UserID != "" || entry.MemoryID != "" {
+			target = &auditTargetPreview{
+				RoomID:   entry.RoomID,
+				ThreadID: entry.ThreadID,
+				UserID:   entry.UserID,
+				MemoryID: entry.MemoryID,
+			}
+		}
+		var details *auditDetailsPreview
+		if entry.FromScope != "" || entry.ToScope != "" {
+			details = &auditDetailsPreview{
+				FromScope: entry.FromScope,
+				ToScope:   entry.ToScope,
+			}
+		}
+		items = append(items, auditEntryPreview{
+			Action:      entry.Action,
+			AdminUserID: entry.AdminUserID,
+			CreatedAt:   entry.CreatedAt,
+			Target:      target,
+			Details:     details,
+		})
+	}
+	return items
 }
 
 func requiredRoleForRequest(path, method string) (Role, bool) {

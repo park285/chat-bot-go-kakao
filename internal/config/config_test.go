@@ -388,6 +388,116 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGemini(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		ServerPort:                    30001,
+		LogLevel:                      slog.LevelInfo,
+		LogFormat:                     "json",
+		LogDir:                        "logs",
+		LogFile:                       "bot.log",
+		OTelServiceName:               "chat-bot-go-kakao",
+		ReadyCacheTTL:                 time.Second,
+		AdminRateLimit:                1,
+		AdminRateWindow:               time.Minute,
+		AdminAuditMaxEntries:          1,
+		AdminAuditRetention:           time.Hour,
+		ValkeyURL:                     "redis://127.0.0.1:6379/0",
+		PromptsPath:                   "prompts.yml",
+		MessagesPath:                  "messages.yml",
+		MemoryCaptureStreamKey:        "chatbot:memory:capture",
+		MemoryCaptureDLQStreamKey:     "chatbot:memory:capture:dlq",
+		MemoryCaptureConsumerGroup:    "memory-service",
+		MemoryCaptureMaxRetries:       5,
+		MemoryCaptureClaimIdle:        time.Minute,
+		IrisBaseURL:                   "http://localhost:3000",
+		IrisWebhookToken:              "webhook-token",
+		IrisBotToken:                  "bot-token",
+		IrisMaxIdleConns:              10,
+		IrisMaxIdleConnsPerHost:       10,
+		IrisIdleConnTimeout:           90 * time.Second,
+		CLIProxyBaseURL:               "http://proxy.example/v1",
+		CLIProxyAPIKey:                "proxy-key",
+		CLIProxyModel:                 "gpt-test",
+		CLIProxyMaxIdleConns:          20,
+		CLIProxyMaxIdleConnsPerHost:   20,
+		CLIProxyDialTimeout:           3 * time.Second,
+		CLIProxyResponseHeaderTimeout: 5 * time.Second,
+		CLIProxyIdleConnTimeout:       90 * time.Second,
+		CLIProxyBreakerEnabled:        true,
+		CLIProxyBreakerInterval:       time.Minute,
+		CLIProxyBreakerOpenTimeout:    30 * time.Second,
+		CLIProxyBreakerFailureCount:   5,
+		CLIProxyBreakerHalfOpenMax:    1,
+		SessionMaxTurns:               12,
+		MemoryServiceBaseURL:          "http://memory-service:30002",
+		MemoryServiceToken:            "memory-service-token",
+		MemoryServiceTimeout:          5 * time.Second,
+		WebhookWorkerCount:            16,
+		WebhookQueueSize:              1000,
+		WebhookEnqueueTimeout:         50 * time.Millisecond,
+		WebhookHandlerTimeout:         30 * time.Second,
+		WebhookDedupTTL:               60 * time.Second,
+		WebhookDedupTimeout:           200 * time.Millisecond,
+		WebhookMaxBodyBytes:           64 << 10,
+	}
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		ServerPort:                      30002,
+		LogLevel:                        slog.LevelInfo,
+		LogFormat:                       "json",
+		LogDir:                          "logs",
+		LogFile:                         "memory-service.log",
+		OTelServiceName:                 "chat-bot-go-kakao-memory",
+		ReadyCacheTTL:                   time.Second,
+		AdminRateLimit:                  1,
+		AdminRateWindow:                 time.Minute,
+		AdminAuditMaxEntries:            1,
+		AdminAuditRetention:             time.Hour,
+		ValkeyURL:                       "redis://127.0.0.1:6379/0",
+		PromptsPath:                     "prompts.yml",
+		MemoryCaptureStreamKey:          "chatbot:memory:capture",
+		MemoryCaptureDLQStreamKey:       "chatbot:memory:capture:dlq",
+		MemoryCaptureConsumerGroup:      "memory-service",
+		MemoryCaptureMaxRetries:         5,
+		MemoryCaptureClaimIdle:          time.Minute,
+		GeminiAPIKey:                    "gemini-key",
+		GeminiIndexModel:                "gemini-3.1-flash-lite-preview",
+		GeminiEmbeddingModel:            "gemini-embedding-2-preview",
+		GeminiEmbeddingDim:              1536,
+		DatabaseURL:                     "postgres://localhost/chatbot",
+		DatabaseMaxOpenConns:            20,
+		DatabaseMaxIdleConns:            10,
+		DatabaseConnMaxLifetime:         time.Hour,
+		DatabaseConnMaxIdleTime:         15 * time.Minute,
+		MemoryTopK:                      5,
+		MemoryContextLimit:              3,
+		MemoryMinScore:                  0.25,
+		MemoryScoreSemanticWeight:       0.8,
+		MemoryScoreImportanceWeight:     0.15,
+		MemoryScoreFreshnessWeight:      0.05,
+		MemoryFreshnessHalfLife:         30 * 24 * time.Hour,
+		MemorySearchCandidateMultiplier: 8,
+		MemoryHNSWEFSearch:              100,
+		MemoryIndexWorkers:              4,
+		MemoryIndexQueueSize:            256,
+		MemoryIndexRateBurst:            1,
+		HololiveCorpusScope:             "corpus::hololive:official_profiles_ko",
+		HololiveCorpusTopK:              4,
+		HololiveCorpusMinScore:          0.2,
+		HololiveCorpusContextLimit:      3,
+	}
+	if err := cfg.ValidateMemory(); err != nil {
+		t.Fatalf("ValidateMemory() error = %v", err)
+	}
+}
+
 func TestEnvHelpersAndParseLogLevel(t *testing.T) {
 	t.Setenv("STRING_KEY", "  value  ")
 	t.Setenv("BOOL_TRUE", "on")
