@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -14,6 +15,8 @@ import (
 const defaultAuditLogKey = "chatbot:admin:audit"
 
 const auditListMaxLimit = 200
+
+var errAuditLogUnavailable = errors.New("admin audit log unavailable")
 
 type AuditEntry struct {
 	Action      string `json:"action"`
@@ -39,8 +42,9 @@ type AuditListOptions struct {
 }
 
 type AuditListPage struct {
-	Items   []AuditEntry `json:"items"`
-	HasMore bool         `json:"hasMore"`
+	Items      []AuditEntry `json:"items"`
+	HasMore    bool         `json:"hasMore"`
+	TotalCount int          `json:"totalCount"`
 }
 
 type ValkeyAuditLog struct {
@@ -66,7 +70,11 @@ func NewValkeyAuditLog(client valkey.Client, maxEntries int, retention time.Dura
 }
 
 func (l *ValkeyAuditLog) Append(ctx context.Context, entry AuditEntry) error {
-	if l == nil || l.client == nil {
+	client, err := l.clientOrError()
+	if err != nil {
+		return err
+	}
+	if client == nil {
 		return nil
 	}
 	l.mu.Lock()
@@ -88,9 +96,9 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry AuditEntry) error {
 		return fmt.Errorf("encode admin audit entry: %w", err)
 	}
 
-	results := l.client.DoMulti(ctx,
-		l.client.B().Lpush().Key(l.key).Element(string(raw)).Build(),
-		l.client.B().Ltrim().Key(l.key).Start(0).Stop(int64(l.maxEntries-1)).Build(),
+	results := client.DoMulti(ctx,
+		client.B().Lpush().Key(l.key).Element(string(raw)).Build(),
+		client.B().Ltrim().Key(l.key).Start(0).Stop(int64(l.maxEntries-1)).Build(),
 	)
 	for _, result := range results {
 		if err := result.Error(); err != nil {
@@ -101,7 +109,11 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry AuditEntry) error {
 }
 
 func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (AuditListPage, error) {
-	if l == nil || l.client == nil {
+	client, err := l.clientOrError()
+	if err != nil {
+		return AuditListPage{}, err
+	}
+	if client == nil {
 		return AuditListPage{}, nil
 	}
 	l.mu.Lock()
@@ -116,14 +128,21 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 	}
 	end := min(len(entries), offset+limit)
 	page := AuditListPage{
-		Items:   append([]AuditEntry(nil), entries[offset:end]...),
-		HasMore: end < len(entries),
+		Items:      append([]AuditEntry(nil), entries[offset:end]...),
+		HasMore:    end < len(entries),
+		TotalCount: len(entries),
 	}
 	return page, nil
 }
 
 func (l *ValkeyAuditLog) pruneExpiredLocked(ctx context.Context) error {
-	if l == nil || l.client == nil || l.retention <= 0 {
+	if l == nil {
+		return nil
+	}
+	if l.client == nil {
+		return errAuditLogUnavailable
+	}
+	if l.retention <= 0 {
 		return nil
 	}
 	values, err := l.loadValuesLocked(ctx, "load admin audit entries for pruning")
@@ -250,4 +269,14 @@ func (l *ValkeyAuditLog) rewriteValuesLocked(ctx context.Context, values []strin
 		}
 	}
 	return nil
+}
+
+func (l *ValkeyAuditLog) clientOrError() (valkey.Client, error) {
+	if l == nil {
+		return nil, nil
+	}
+	if l.client == nil {
+		return nil, errAuditLogUnavailable
+	}
+	return l.client, nil
 }

@@ -2,12 +2,34 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 )
+
+func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
+	t.Parallel()
+
+	log := NewValkeyAuditLog(nil, 10, time.Hour)
+
+	if err := log.Append(context.Background(), AuditEntry{Action: "session_reset"}); !errors.Is(err, errAuditLogUnavailable) {
+		t.Fatalf("Append() error = %v, want %v", err, errAuditLogUnavailable)
+	}
+
+	page, err := log.List(context.Background(), AuditListOptions{Limit: 10})
+	if !errors.Is(err, errAuditLogUnavailable) {
+		t.Fatalf("List() error = %v, want %v", err, errAuditLogUnavailable)
+	}
+	if len(page.Items) != 0 || page.HasMore {
+		t.Fatalf("page = %#v, want empty result on unavailable audit log", page)
+	}
+	if page.TotalCount != 0 {
+		t.Fatalf("page.TotalCount = %d, want 0", page.TotalCount)
+	}
+}
 
 func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	t.Parallel()
@@ -51,6 +73,9 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	}
 	if page.HasMore {
 		t.Fatalf("page.HasMore = true, want false")
+	}
+	if got, want := page.TotalCount, 1; got != want {
+		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
 }
 
@@ -112,6 +137,9 @@ func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	if !page.HasMore {
 		t.Fatalf("page.HasMore = false, want true")
 	}
+	if got, want := page.TotalCount, 2; got != want {
+		t.Fatalf("page.TotalCount = %d, want %d", got, want)
+	}
 }
 
 func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
@@ -163,6 +191,9 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	if page.HasMore {
 		t.Fatalf("page.HasMore = true, want false")
 	}
+	if got, want := page.TotalCount, 2; got != want {
+		t.Fatalf("page.TotalCount = %d, want %d", got, want)
+	}
 }
 
 func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
@@ -201,6 +232,9 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 	}
 	if got, want := page.Items[0].Action, "session_reset"; got != want {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
+	}
+	if got, want := page.TotalCount, 1; got != want {
+		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
 }
 
@@ -255,5 +289,8 @@ func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
 	}
 	if got, want := page.Items[1].Action, "session_reset"; got != want {
 		t.Fatalf("page.Items[1].Action = %q, want %q", got, want)
+	}
+	if got, want := page.TotalCount, 2; got != want {
+		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
 }

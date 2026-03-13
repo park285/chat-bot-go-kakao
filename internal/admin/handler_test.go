@@ -67,8 +67,9 @@ func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditL
 		end = len(entries)
 	}
 	return AuditListPage{
-		Items:   append([]AuditEntry(nil), entries[offset:end]...),
-		HasMore: end < len(entries),
+		Items:      append([]AuditEntry(nil), entries[offset:end]...),
+		HasMore:    end < len(entries),
+		TotalCount: len(entries),
 	}, nil
 }
 
@@ -281,6 +282,7 @@ func TestHandlerAuditList(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
+		`"totalCount":2`,
 		`"returnedCount":1`,
 		`"offset":0`,
 		`"limit":1`,

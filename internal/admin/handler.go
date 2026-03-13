@@ -380,6 +380,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		"status":        "ok",
 		"adminUserId":   principal.UserID,
 		"adminRole":     principal.Role.String(),
+		"totalCount":    page.TotalCount,
 		"returnedCount": len(page.Items),
 		"offset":        offset,
 		"limit":         limit,
