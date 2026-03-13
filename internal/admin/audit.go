@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"encoding/base64"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,9 @@ const defaultAuditLogKey = "chatbot:admin:audit"
 const auditListMaxLimit = 200
 
 var errAuditLogUnavailable = errors.New("admin audit log unavailable")
+var errInvalidAuditCursor = errors.New("invalid admin audit cursor")
+
+const auditCursorPrefix = "offset:"
 
 type AuditEntry struct {
 	Action      string `json:"action"`
@@ -39,12 +43,14 @@ type AuditListOptions struct {
 	Limit  int
 	Offset int
 	Since  time.Time
+	Cursor string
 }
 
 type AuditListPage struct {
 	Items      []AuditEntry `json:"items"`
 	HasMore    bool         `json:"hasMore"`
 	TotalCount int          `json:"totalCount"`
+	NextCursor string       `json:"nextCursor,omitempty"`
 }
 
 type ValkeyAuditLog struct {
@@ -118,7 +124,10 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	limit, offset := normalizeAuditListOptions(options)
+	limit, offset, err := normalizeAuditListOptions(options)
+	if err != nil {
+		return AuditListPage{}, err
+	}
 	entries, err := l.listEntriesLocked(ctx, options.Since.UTC())
 	if err != nil {
 		return AuditListPage{}, err
@@ -131,6 +140,9 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 		Items:      append([]AuditEntry(nil), entries[offset:end]...),
 		HasMore:    end < len(entries),
 		TotalCount: len(entries),
+	}
+	if page.HasMore {
+		page.NextCursor = encodeAuditCursor(end)
 	}
 	return page, nil
 }
@@ -164,7 +176,7 @@ func parseAuditCreatedAt(raw string) (time.Time, bool) {
 	return createdAt.UTC(), true
 }
 
-func normalizeAuditListOptions(options AuditListOptions) (int, int) {
+func normalizeAuditListOptions(options AuditListOptions) (int, int, error) {
 	limit := options.Limit
 	if limit <= 0 {
 		limit = 50
@@ -173,10 +185,17 @@ func normalizeAuditListOptions(options AuditListOptions) (int, int) {
 		limit = auditListMaxLimit
 	}
 	offset := options.Offset
+	if strings.TrimSpace(options.Cursor) != "" {
+		parsed, err := decodeAuditCursor(options.Cursor)
+		if err != nil {
+			return 0, 0, err
+		}
+		offset = parsed
+	}
 	if offset < 0 {
 		offset = 0
 	}
-	return limit, offset
+	return limit, offset, nil
 }
 
 func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, since time.Time) ([]AuditEntry, error) {
@@ -279,4 +298,36 @@ func (l *ValkeyAuditLog) clientOrError() (valkey.Client, error) {
 		return nil, errAuditLogUnavailable
 	}
 	return l.client, nil
+}
+
+func encodeAuditCursor(offset int) string {
+	if offset < 0 {
+		offset = 0
+	}
+	raw := fmt.Sprintf("%s%d", auditCursorPrefix, offset)
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func decodeAuditCursor(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return 0, errInvalidAuditCursor
+	}
+	text := string(decoded)
+	if !strings.HasPrefix(text, auditCursorPrefix) {
+		return 0, errInvalidAuditCursor
+	}
+	offsetText := strings.TrimPrefix(text, auditCursorPrefix)
+	if offsetText == "" {
+		return 0, errInvalidAuditCursor
+	}
+	var offset int
+	if _, err := fmt.Sscanf(offsetText, "%d", &offset); err != nil || offset < 0 {
+		return 0, errInvalidAuditCursor
+	}
+	return offset, nil
 }

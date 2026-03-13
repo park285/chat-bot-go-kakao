@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -278,6 +279,7 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		"threadId":      threadID,
 		"userId":        userID,
 		"turnCount":     len(filtered),
+		"totalCount":    len(filtered),
 		"returnedCount": len(turns),
 		"offset":        offset,
 		"limit":         limit,
@@ -366,12 +368,18 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		}
 		since = parsed.UTC()
 	}
+	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
 	page, err := h.audit.List(r.Context(), AuditListOptions{
 		Limit:  limit,
 		Offset: offset,
 		Since:  since,
+		Cursor: cursor,
 	})
 	if err != nil {
+		if errors.Is(err, errInvalidAuditCursor) {
+			writeError(w, http.StatusBadRequest, "cursor is invalid")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "admin audit list failed")
 		return
 	}
@@ -385,6 +393,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		"offset":        offset,
 		"limit":         limit,
 		"hasMore":       page.HasMore,
+		"nextCursor":    page.NextCursor,
 		"since": func() string {
 			if since.IsZero() {
 				return ""
