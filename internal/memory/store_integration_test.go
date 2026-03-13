@@ -1,0 +1,144 @@
+package memory
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+func TestStoreSearchIntegration(t *testing.T) {
+	databaseURL := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if databaseURL == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	store, err := NewStore(ctx, databaseURL, annEmbeddingDim, StoreOptions{
+		BootstrapEnabled: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("NewStore() error = %v", err)
+	}
+	t.Cleanup(store.Close)
+
+	scopeKey := fmt.Sprintf("integration-scope-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		if store.db != nil {
+			_ = store.db.WithContext(context.Background()).Where("scope_key = ?", scopeKey).Delete(&memoryModel{}).Error
+		}
+	})
+
+	now := time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC)
+	older := now.Add(-60 * 24 * time.Hour)
+	newer := now.Add(-24 * time.Hour)
+
+	if err := store.Upsert(ctx, UpsertInput{
+		ScopeKey:   scopeKey,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ThreadID:   "thread-1",
+		Title:      "recent-important",
+		Summary:    "newer and important",
+		Body:       "alpha memory",
+		Importance: 0.9,
+		SourceKind: "chat_turn",
+		EmbedModel: "embed-model",
+		IndexModel: "index-model",
+		Embedding:  unitVector(1, 0),
+		CreatedAt:  older,
+	}); err != nil {
+		t.Fatalf("Upsert(recent-important) error = %v", err)
+	}
+	if err := forceUpdatedAt(ctx, store.db, scopeKey, "recent-important", newer); err != nil {
+		t.Fatalf("forceUpdatedAt(recent-important) error = %v", err)
+	}
+
+	if err := store.Upsert(ctx, UpsertInput{
+		ScopeKey:   scopeKey,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ThreadID:   "thread-1",
+		Title:      "older-less-important",
+		Summary:    "older and weaker",
+		Body:       "beta memory",
+		Importance: 0.1,
+		SourceKind: "chat_turn",
+		EmbedModel: "embed-model",
+		IndexModel: "index-model",
+		Embedding:  unitVector(1, 0),
+		CreatedAt:  older,
+	}); err != nil {
+		t.Fatalf("Upsert(older-less-important) error = %v", err)
+	}
+	if err := forceUpdatedAt(ctx, store.db, scopeKey, "older-less-important", older); err != nil {
+		t.Fatalf("forceUpdatedAt(older-less-important) error = %v", err)
+	}
+
+	if err := store.Upsert(ctx, UpsertInput{
+		ScopeKey:   scopeKey,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ThreadID:   "thread-1",
+		Title:      "off-topic",
+		Summary:    "different direction",
+		Body:       "gamma memory",
+		Importance: 1,
+		SourceKind: "chat_turn",
+		EmbedModel: "embed-model",
+		IndexModel: "index-model",
+		Embedding:  unitVector(0, 1),
+		CreatedAt:  newer,
+	}); err != nil {
+		t.Fatalf("Upsert(off-topic) error = %v", err)
+	}
+
+	results, err := store.Search(ctx, scopeKey, unitVector(1, 0), SearchOptions{
+		Limit:               2,
+		MinScore:            0.2,
+		SemanticWeight:      0.6,
+		ImportanceWeight:    0.2,
+		FreshnessWeight:     0.2,
+		FreshnessHalfLife:   30 * 24 * time.Hour,
+		CandidateMultiplier: 10,
+		HNSWEFSearch:        120,
+		HNSWIterativeScan:   "strict_order",
+		Now:                 now,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("len(Search()) = %d, want 2", len(results))
+	}
+	if results[0].Title != "recent-important" {
+		t.Fatalf("Search()[0].Title = %q, want %q", results[0].Title, "recent-important")
+	}
+	if results[1].Title != "older-less-important" {
+		t.Fatalf("Search()[1].Title = %q, want %q", results[1].Title, "older-less-important")
+	}
+	if results[0].Score <= results[1].Score {
+		t.Fatalf("Search() scores = (%v, %v), want descending", results[0].Score, results[1].Score)
+	}
+	if results[0].UpdatedAt.IsZero() || results[1].UpdatedAt.IsZero() {
+		t.Fatalf("Search() updated_at missing = %#v", results)
+	}
+}
+
+func unitVector(x, y float32) []float32 {
+	out := make([]float32, annEmbeddingDim)
+	out[0] = x
+	out[1] = y
+	return out
+}
+
+func forceUpdatedAt(ctx context.Context, db *gorm.DB, scopeKey, title string, updatedAt time.Time) error {
+	return db.WithContext(ctx).
+		Model(&memoryModel{}).
+		Where("scope_key = ? AND title = ?", scopeKey, title).
+		Update("updated_at", updatedAt).Error
+}

@@ -1,0 +1,155 @@
+package observability
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
+)
+
+type Metrics struct {
+	webhookRequests        atomic.Uint64
+	webhookUnauthorized    atomic.Uint64
+	webhookBadRequest      atomic.Uint64
+	webhookDuplicates      atomic.Uint64
+	webhookEnqueueFailures atomic.Uint64
+	webhookAccepted        atomic.Uint64
+
+	botAskAccepted      atomic.Uint64
+	botIgnored          atomic.Uint64
+	botUsageReplies     atomic.Uint64
+	botSafetyBlocked    atomic.Uint64
+	botTemplateFailures atomic.Uint64
+	botGenerationFailed atomic.Uint64
+	botReplyFailed      atomic.Uint64
+	botAnswerReplies    atomic.Uint64
+}
+
+func NewMetrics() *Metrics {
+	return &Metrics{}
+}
+
+func (m *Metrics) ObserveWebhookRequest() {
+	if m != nil {
+		m.webhookRequests.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveWebhookUnauthorized() {
+	if m != nil {
+		m.webhookUnauthorized.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveWebhookBadRequest() {
+	if m != nil {
+		m.webhookBadRequest.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveWebhookDuplicate() {
+	if m != nil {
+		m.webhookDuplicates.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveWebhookEnqueueFailure() {
+	if m != nil {
+		m.webhookEnqueueFailures.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveWebhookAccepted() {
+	if m != nil {
+		m.webhookAccepted.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotAskAccepted() {
+	if m != nil {
+		m.botAskAccepted.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotIgnored() {
+	if m != nil {
+		m.botIgnored.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotUsageReply() {
+	if m != nil {
+		m.botUsageReplies.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotSafetyBlocked() {
+	if m != nil {
+		m.botSafetyBlocked.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotTemplateFailure() {
+	if m != nil {
+		m.botTemplateFailures.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotGenerationFailure() {
+	if m != nil {
+		m.botGenerationFailed.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotReplyFailure() {
+	if m != nil {
+		m.botReplyFailed.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotAnswerReply() {
+	if m != nil {
+		m.botAnswerReplies.Add(1)
+	}
+}
+
+func (m *Metrics) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+
+		lines := []metricLine{
+			{name: "chat_bot_webhook_requests_total", help: "Total number of inbound webhook requests.", value: m.webhookRequests.Load()},
+			{name: "chat_bot_webhook_unauthorized_total", help: "Total number of webhook requests rejected due to token mismatch.", value: m.webhookUnauthorized.Load()},
+			{name: "chat_bot_webhook_bad_request_total", help: "Total number of webhook requests rejected due to invalid JSON.", value: m.webhookBadRequest.Load()},
+			{name: "chat_bot_webhook_duplicates_total", help: "Total number of duplicate webhook requests short-circuited by deduplication.", value: m.webhookDuplicates.Load()},
+			{name: "chat_bot_webhook_enqueue_failures_total", help: "Total number of webhook requests that could not be queued.", value: m.webhookEnqueueFailures.Load()},
+			{name: "chat_bot_webhook_accepted_total", help: "Total number of webhook requests accepted for asynchronous processing.", value: m.webhookAccepted.Load()},
+			{name: "chat_bot_bot_ask_accepted_total", help: "Total number of messages accepted by the !질문 parser.", value: m.botAskAccepted.Load()},
+			{name: "chat_bot_bot_ignored_total", help: "Total number of inbound messages ignored because they do not match !질문.", value: m.botIgnored.Load()},
+			{name: "chat_bot_bot_usage_replies_total", help: "Total number of usage replies sent for empty !질문 commands.", value: m.botUsageReplies.Load()},
+			{name: "chat_bot_bot_safety_blocked_total", help: "Total number of prompts blocked by the guard.", value: m.botSafetyBlocked.Load()},
+			{name: "chat_bot_bot_template_failures_total", help: "Total number of template rendering or guard failure fallbacks.", value: m.botTemplateFailures.Load()},
+			{name: "chat_bot_bot_generation_failures_total", help: "Total number of generation failures returned by CLIProxy.", value: m.botGenerationFailed.Load()},
+			{name: "chat_bot_bot_reply_failures_total", help: "Total number of reply delivery failures to Iris.", value: m.botReplyFailed.Load()},
+			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
+		}
+
+		for _, line := range lines {
+			_, _ = fmt.Fprintf(w, "# HELP %s %s\n", line.name, sanitizeHelp(line.help))
+			_, _ = fmt.Fprintf(w, "# TYPE %s counter\n", line.name)
+			_, _ = fmt.Fprintf(w, "%s %s\n", line.name, strconv.FormatUint(line.value, 10))
+		}
+	})
+}
+
+type metricLine struct {
+	name  string
+	help  string
+	value uint64
+}
+
+func sanitizeHelp(help string) string {
+	return strings.ReplaceAll(help, "\n", " ")
+}

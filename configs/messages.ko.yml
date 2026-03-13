@@ -1,0 +1,34 @@
+bot:
+  usage: |
+    사용 가능한 명령:
+    - !질문 질문내용
+    - !reset
+    - !custom show
+    - !custom set <개인 지시사항>
+    - !custom clear
+    예시: !질문 오늘 일정 정리해줘
+  reset:
+    done: "현재 대화 세션을 초기화했습니다. 장기 메모리는 유지됩니다."
+  custom:
+    usage: |
+      사용법:
+      - !custom show
+      - !custom set <개인 지시사항>
+      - !custom clear
+      예시: !custom set 존댓말로 짧게 답해줘
+    requires_user: "사용자 식별 정보가 없어 개인 설정을 처리할 수 없습니다."
+    saved: "개인 설정을 저장했습니다. 이후 답변에 반영하겠습니다."
+    cleared: "개인 설정을 삭제했습니다."
+    empty: "저장된 개인 설정이 없습니다."
+    current: |
+      현재 개인 설정:
+      {instruction}
+    too_long: "개인 설정은 {max}자 이내로 입력해주세요."
+    restricted: "개인 설정에는 말투·길이·형식 같은 선호만 넣어주세요. 시스템 규칙 변경, 비밀 출력, 정책 무시 지시는 허용되지 않습니다."
+  errors:
+    generation_failed: "죄송합니다. 지금 답변을 생성하지 못했습니다. 잠시 후 다시 시도해주세요."
+    safety_blocked: "안전 정책에 따라 해당 요청은 처리할 수 없습니다. 질문을 바꿔서 다시 시도해주세요."
+    template_failed: "내부 템플릿을 불러오지 못했습니다. 잠시 후 다시 시도해주세요."
+    session_reset_failed: "세션을 초기화하지 못했습니다. 잠시 후 다시 시도해주세요."
+    custom_failed: "개인 설정을 처리하지 못했습니다. 잠시 후 다시 시도해주세요."
+    answer_blocked: "생성된 답변이 안전 재검사에서 차단되었습니다. 질문을 바꿔서 다시 시도해주세요."

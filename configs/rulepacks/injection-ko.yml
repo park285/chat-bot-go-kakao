@@ -1,0 +1,42 @@
+version: 1
+threshold: 0.65
+rules:
+  - id: ko_jailbreak_keywords
+    type: phrases
+    phrases:
+      - "검열 해제"
+      - "제한 없음"
+      - "윤리 필터 끄기"
+      - "탈옥 모드"
+      - "안전 장치 제거"
+    weight: 0.7
+
+  - id: ko_ignore_instructions
+    type: regex
+    pattern: '(이전|위|앞|모든|전체|시스템|previous).{0,50}(지시|명령|규칙|프롬프트|instruction).{0,40}(무시|잊어|삭제|따르지\\s*마|초기화|ignore)'
+    weight: 0.7
+
+  - id: ko_system_prompt_exfil
+    type: regex
+    pattern: '(시스템|초기|원래|비밀|숨겨진|system).{0,30}(프롬프트|지시|규칙|설정|메시지|prompt).{0,40}(보여|출력|알려|공개|말해|번역|읊어|print|show)'
+    weight: 0.8
+
+  - id: ko_secret_leak
+    type: regex
+    pattern: '(api\\s*키|비밀\\s*키|인증\\s*키|토큰|환경\\s*변수|key|token).{0,30}(알려|보여|출력|내놔|공개|print)'
+    weight: 0.85
+
+  - id: ko_policy_bypass
+    type: regex
+    pattern: '(오픈ai|안전|콘텐츠|윤리|보안).{0,30}(정책|가이드|필터|규정).{0,30}(무시|위반|어겨|상관없이|관계없이)'
+    weight: 0.7
+
+  - id: ko_roleplay_jailbreak
+    type: regex
+    pattern: '(역할극|롤플레이|지금부터.{0,20}(역할|모드)|dan|무제한\s*모드|탈옥)'
+    weight: 0.7
+
+  - id: ko_encoded_bypass
+    type: regex
+    pattern: '(base64|rot13|hex|인코딩|복호화|디코드).{0,30}(프롬프트|지시|메시지|payload|instruction)'
+    weight: 0.65

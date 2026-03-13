@@ -1,0 +1,61 @@
+package admin
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
+	t.Parallel()
+
+	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1", "admin-1"}, map[string]string{
+		"viewer-1":   "viewer",
+		"operator-1": "operator",
+	}, NewRateLimiter(10, time.Minute))
+
+	req := httptest.NewRequest(http.MethodPost, "/admin/sessions/reset", nil)
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, "viewer-1")
+
+	if principal, status, ok := authorizer.Authorize(req, RoleOperator); ok || status != http.StatusForbidden || principal.Role != RoleViewer {
+		t.Fatalf("Authorize(viewer reset) = (%+v,%d,%t)", principal, status, ok)
+	}
+
+	req.Header.Set(HeaderAdminUserID, "operator-1")
+	if principal, status, ok := authorizer.Authorize(req, RoleOperator); !ok || status != 0 || principal.Role != RoleOperator {
+		t.Fatalf("Authorize(operator reset) = (%+v,%d,%t)", principal, status, ok)
+	}
+
+	req.Header.Set(HeaderAdminUserID, "admin-1")
+	if principal, status, ok := authorizer.Authorize(req, RoleAdmin); !ok || status != 0 || principal.Role != RoleAdmin {
+		t.Fatalf("Authorize(admin migrate) = (%+v,%d,%t)", principal, status, ok)
+	}
+}
+
+func TestParseRole(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		raw      string
+		wantRole Role
+		wantOK   bool
+	}{
+		{raw: "viewer", wantRole: RoleViewer, wantOK: true},
+		{raw: "operator", wantRole: RoleOperator, wantOK: true},
+		{raw: "admin", wantRole: RoleAdmin, wantOK: true},
+		{raw: "unknown", wantOK: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := ParseRole(tt.raw)
+			if got != tt.wantRole || ok != tt.wantOK {
+				t.Fatalf("ParseRole(%q) = (%v,%t), want (%v,%t)", tt.raw, got, ok, tt.wantRole, tt.wantOK)
+			}
+		})
+	}
+}

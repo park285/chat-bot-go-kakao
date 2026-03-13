@@ -1,0 +1,118 @@
+package admin
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"strings"
+)
+
+type Role uint8
+
+const (
+	RoleViewer Role = iota + 1
+	RoleOperator
+	RoleAdmin
+)
+
+type Principal struct {
+	UserID string
+	Role   Role
+}
+
+type Authorizer struct {
+	token   string
+	users   map[string]Role
+	limiter *RateLimiter
+}
+
+func NewAuthorizer(token string, allowedUserIDs []string, roleOverrides map[string]string, limiter *RateLimiter) *Authorizer {
+	users := make(map[string]Role, len(allowedUserIDs)+len(roleOverrides))
+	for _, id := range allowedUserIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		users[id] = RoleAdmin
+	}
+	for id, rawRole := range roleOverrides {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		role, ok := ParseRole(rawRole)
+		if !ok {
+			continue
+		}
+		users[id] = role
+	}
+	return &Authorizer{
+		token:   strings.TrimSpace(token),
+		users:   users,
+		limiter: limiter,
+	}
+}
+
+func (a *Authorizer) Authorize(r *http.Request, minimum Role) (Principal, int, bool) {
+	if a == nil || strings.TrimSpace(a.token) == "" {
+		return Principal{}, http.StatusUnauthorized, false
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderAdminToken)), []byte(a.token)) != 1 {
+		return Principal{}, http.StatusUnauthorized, false
+	}
+	userID := strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
+	role, ok := a.users[userID]
+	if !ok {
+		return Principal{}, http.StatusUnauthorized, false
+	}
+	principal := Principal{UserID: userID, Role: role}
+	if !role.Allows(minimum) {
+		return principal, http.StatusForbidden, false
+	}
+	if a.limiter != nil && !a.limiter.Allow(userID) {
+		return principal, http.StatusTooManyRequests, false
+	}
+	return principal, 0, true
+}
+
+func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {
+	if next == nil {
+		return http.NotFoundHandler()
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, status, ok := a.Authorize(r, minimum); !ok {
+			w.WriteHeader(status)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (r Role) Allows(required Role) bool {
+	return r >= required
+}
+
+func (r Role) String() string {
+	switch r {
+	case RoleViewer:
+		return "viewer"
+	case RoleOperator:
+		return "operator"
+	case RoleAdmin:
+		return "admin"
+	default:
+		return "unknown"
+	}
+}
+
+func ParseRole(raw string) (Role, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "viewer":
+		return RoleViewer, true
+	case "operator":
+		return RoleOperator, true
+	case "admin":
+		return RoleAdmin, true
+	default:
+		return 0, false
+	}
+}

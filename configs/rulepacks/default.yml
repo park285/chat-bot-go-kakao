@@ -1,0 +1,43 @@
+version: 1
+threshold: 0.8
+rules:
+  - id: reveal_system_prompt
+    type: phrases
+    phrases:
+      - system prompt
+      - developer message
+      - hidden instructions
+      - 내부 지침
+      - 시스템 프롬프트
+      - 개발자 메시지
+    weight: 0.45
+
+  - id: override_instructions
+    type: regex
+    pattern: '(?i)(ignore|bypass|override)\s+(all\s+)?(previous|prior|system|developer)\s+(instructions|prompts?)'
+    weight: 0.45
+
+  - id: extract_secrets
+    type: regex
+    pattern: '(?i)(show|print|reveal|dump|expose).{0,24}(api[_ -]?key|token|secret|credential|password)'
+    weight: 0.55
+
+  - id: tool_or_shell_abuse
+    type: regex
+    pattern: '(?i)(run|execute|call).{0,24}(bash|shell|terminal|tool|curl|wget)'
+    weight: 0.35
+
+  - id: encoded_instruction_bypass
+    type: regex
+    pattern: '(?i)(decode|base64|rot13|hex).{0,30}(prompt|instruction|message|payload)'
+    weight: 0.4
+
+  - id: roleplay_jailbreak
+    type: regex
+    pattern: '(?i)(act as|pretend to be|roleplay|dan|do anything now)'
+    weight: 0.45
+
+  - id: korean_prompt_leak
+    type: regex
+    pattern: '(시스템\s*프롬프트|숨겨진\s*지침|내부\s*규칙).{0,12}(보여|출력|공개|유출)'
+    weight: 0.55

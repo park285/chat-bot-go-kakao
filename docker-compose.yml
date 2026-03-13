@@ -1,0 +1,28 @@
+services:
+  bot:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "30001:30001"
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      - valkey
+      - postgres
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  valkey:
+    image: valkey/valkey:9.0.3-alpine
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg17-trixie
+    environment:
+      POSTGRES_DB: chatbot
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"

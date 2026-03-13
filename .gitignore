@@ -1,0 +1,13 @@
+.env
+.env.local
+secrets/
+.omx/
+.runlogs/
+.tasklists/
+logs/*.log
+!logs/.gitkeep
+bot
+bin/
+dist/
+tmp/
+.DS_Store
