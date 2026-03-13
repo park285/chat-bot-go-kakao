@@ -18,15 +18,18 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -45,11 +48,10 @@ type App struct {
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
 	sessionStore  appSessionManager
-	guard         appPromptGuard
 	readyCache    *readyStatusCache
-
-	valkeyClient valkey.Client
-	memoryStore  appMemoryStore
+	irisClient    *iris.Client
+	memoryClient  *memoryhttp.Client
+	valkeyClient  valkey.Client
 }
 
 type readyStatusCache struct {
@@ -90,47 +92,62 @@ func (c *readyStatusCache) Store(now time.Time, deps admin.DependencyStatus, pro
 	c.expiresAt = now.Add(c.ttl)
 }
 
-type appMemoryStore interface {
-	Ping(ctx context.Context) error
-	Close()
-	ListByScope(ctx context.Context, scopeKey string, limit int) ([]memory.Record, error)
-	DeleteByID(ctx context.Context, id string) error
-	MigrateScope(ctx context.Context, fromScope, toScope string) (memory.MigrationResult, error)
-}
-
 type appSessionManager interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	Reset(ctx context.Context, roomID, threadID, userID string) error
-	LoadPreferences(ctx context.Context, roomID, userID string) (session.Preferences, error)
-	SaveCustomPrompt(ctx context.Context, roomID, userID, customPrompt string) (session.Preferences, error)
-	ClearCustomPrompt(ctx context.Context, roomID, userID string) error
 }
 
-type appPromptGuard interface {
-	EnsureSafe(input string) error
+type botMemoryContextClient struct {
+	client           *memoryhttp.Client
+	includeKnowledge bool
+}
+
+func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error) {
+	resp, err := c.client.LoadContext(ctx, memorytransport.ContextRequest{
+		RoomID:           roomID,
+		ThreadID:         threadID,
+		UserID:           userID,
+		Query:            query,
+		IncludeKnowledge: c.includeKnowledge,
+	})
+	if err != nil {
+		return bot.MemoryContext{}, err
+	}
+	return bot.MemoryContext{
+		PersonalHits:    mapHits(resp.Personal.Hits),
+		PersonalRecords: mapRecords(resp.Personal.Records),
+		KnowledgeHits:   mapHits(resp.Knowledge.Hits),
+		Knowledge:       mapRecords(resp.Knowledge.Records),
+	}, nil
+}
+
+type capturePublisherAdapter struct {
+	publisher *memoryqueue.Publisher
+}
+
+func (p *capturePublisherAdapter) Publish(ctx context.Context, input bot.MemoryCaptureRequest) error {
+	return p.publisher.Publish(ctx, memoryqueue.CaptureTask{
+		RoomID:   input.RoomID,
+		UserID:   input.UserID,
+		ThreadID: input.ThreadID,
+		Prompt:   input.Prompt,
+		Answer:   input.Answer,
+		When:     input.When,
+	})
 }
 
 var (
 	newMetrics         = observability.NewMetrics
 	createValkeyClient = newValkeyClient
-	newMemoryStore     = func(ctx context.Context, databaseURL string, embeddingDim int, opts memory.StoreOptions, logger *slog.Logger) (appMemoryStore, error) {
-		return memory.NewStore(ctx, databaseURL, embeddingDim, opts, logger)
-	}
-	buildBotService = func(
+	buildBotService    = func(
 		ctx context.Context,
 		cfg *config.Config,
 		logger *slog.Logger,
 		metrics *observability.Metrics,
 		valkeyClient valkey.Client,
-		memoryStore appMemoryStore,
 		msgProvider *messageprovider.Provider,
 		promptStore *prompt.Store,
-	) (iris.MessageHandler, *iris.Client, error) {
-		concreteStore, ok := memoryStore.(*memory.Store)
-		if !ok {
-			return nil, nil, fmt.Errorf("unexpected memory store type %T", memoryStore)
-		}
-
+	) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
 		guard, err := security.NewGuard(security.Config{
 			Enabled:      cfg.GuardEnabled,
 			Threshold:    cfg.GuardThreshold,
@@ -139,12 +156,7 @@ var (
 			CacheTTL:     cfg.GuardCacheTTL,
 		}, logger)
 		if err != nil {
-			return nil, nil, err
-		}
-
-		geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, cfg.GeminiTimeout, promptStore, logger)
-		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
@@ -178,31 +190,26 @@ var (
 			MaxIdleConns:          cfg.IrisMaxIdleConns,
 			MaxIdleConnsPerHost:   cfg.IrisMaxIdleConnsPerHost,
 		})
-		memoryService := memory.NewService(concreteStore, geminiClient, memory.Options{
-			TopK:                cfg.MemoryTopK,
-			MinScore:            cfg.MemoryMinScore,
-			ContextLimit:        cfg.MemoryContextLimit,
-			SemanticWeight:      cfg.MemoryScoreSemanticWeight,
-			ImportanceWeight:    cfg.MemoryScoreImportanceWeight,
-			FreshnessWeight:     cfg.MemoryScoreFreshnessWeight,
-			FreshnessHalfLife:   cfg.MemoryFreshnessHalfLife,
-			CandidateMultiplier: cfg.MemorySearchCandidateMultiplier,
-			HNSWEFSearch:        cfg.MemoryHNSWEFSearch,
-			HNSWIterativeScan:   cfg.MemoryHNSWIterativeScan,
-			CandidateValidator:  guard,
-		}, logger)
-		botService, err := bot.NewService(sessionStore, memoryService, cliproxyClient, irisClient, guard, msgProvider, promptStore, metrics, bot.Options{
-			BaseContext:     ctx,
-			IndexingTimeout: cfg.IndexingTimeout,
-			IndexWorkers:    cfg.MemoryIndexWorkers,
-			IndexQueueSize:  cfg.MemoryIndexQueueSize,
-			IndexRateLimit:  cfg.MemoryIndexRateLimit,
-			IndexRateBurst:  cfg.MemoryIndexRateBurst,
+		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{
+			Timeout: cfg.MemoryServiceTimeout,
+			Logger:  logger,
+		})
+		publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(valkeyClient, cfg.MemoryCaptureStreamKey)}
+		contextClient := &botMemoryContextClient{client: memoryClient, includeKnowledge: cfg.HololiveCorpusEnabled}
+
+		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisClient, guard, msgProvider, promptStore, metrics, bot.Options{
+			BaseContext:       ctx,
+			GenerationTimeout: cfg.CLIProxyTimeout,
+			CaptureTimeout:    cfg.IndexingTimeout,
+			CaptureWorkers:    cfg.MemoryIndexWorkers,
+			CaptureQueueSize:  cfg.MemoryIndexQueueSize,
+			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
+			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
 		}, logger)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return botService, irisClient, nil
+		return botService, irisClient, memoryClient, nil
 	}
 )
 
@@ -248,30 +255,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("ping valkey: %w", err)
 	}
 
-	memoryStore, err := newMemoryStore(ctx, cfg.DatabaseURL, cfg.GeminiEmbeddingDim, memory.StoreOptions{
-		BootstrapEnabled: cfg.DatabaseBootstrapEnabled,
-		MaxOpenConns:     cfg.DatabaseMaxOpenConns,
-		MaxIdleConns:     cfg.DatabaseMaxIdleConns,
-		ConnMaxLifetime:  cfg.DatabaseConnMaxLifetime,
-		ConnMaxIdleTime:  cfg.DatabaseConnMaxIdleTime,
-	}, logger)
-	if err != nil {
-		valkeyClient.Close()
-		closeLogger()
-		_ = traceShutdown(context.Background())
-		return nil, err
-	}
-	if err := memoryStore.Ping(ctx); err != nil {
-		memoryStore.Close()
-		valkeyClient.Close()
-		closeLogger()
-		_ = traceShutdown(context.Background())
-		return nil, fmt.Errorf("ping postgres: %w", err)
-	}
-
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
-		memoryStore.Close()
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
@@ -280,22 +265,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err := msgProvider.Require(
 		"bot.usage",
 		"bot.reset.done",
-		"bot.custom.usage",
-		"bot.custom.requires_user",
-		"bot.custom.saved",
-		"bot.custom.cleared",
-		"bot.custom.empty",
-		"bot.custom.current",
-		"bot.custom.too_long",
-		"bot.custom.restricted",
 		"bot.errors.generation_failed",
 		"bot.errors.safety_blocked",
 		"bot.errors.template_failed",
 		"bot.errors.session_reset_failed",
-		"bot.errors.custom_failed",
 		"bot.errors.answer_blocked",
 	); err != nil {
-		memoryStore.Close()
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
@@ -304,36 +279,25 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
 	if err != nil {
-		memoryStore.Close()
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
 		return nil, err
 	}
-	if err := promptStore.RequireStatic("bot.system", "memory.extract.system"); err != nil {
-		memoryStore.Close()
+	if err := promptStore.RequireStatic("bot.system"); err != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
 		return nil, err
 	}
-	if err := promptStore.Require("bot.custom.system", "bot.memory.header", "bot.memory.item", "bot.memory.item_with_body", "memory.extract.user"); err != nil {
-		memoryStore.Close()
-		valkeyClient.Close()
-		closeLogger()
-		_ = traceShutdown(context.Background())
-		return nil, err
-	}
-
-	adminGuard, err := security.NewGuard(security.Config{
-		Enabled:      cfg.GuardEnabled,
-		Threshold:    cfg.GuardThreshold,
-		RulepacksDir: cfg.GuardRulepacksDir,
-		CacheMaxSize: cfg.GuardCacheSize,
-		CacheTTL:     cfg.GuardCacheTTL,
-	}, logger)
-	if err != nil {
-		memoryStore.Close()
+	if err := promptStore.Require(
+		"bot.memory.header",
+		"bot.memory.item",
+		"bot.memory.item_with_body",
+		"bot.knowledge.header",
+		"bot.knowledge.item",
+		"bot.knowledge.item_with_body",
+	); err != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
@@ -341,10 +305,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
-
-	handler, irisClient, err := buildBotService(ctx, cfg, logger, metrics, valkeyClient, memoryStore, msgProvider, promptStore)
+	handler, irisClient, memoryClient, err := buildBotService(ctx, cfg, logger, metrics, valkeyClient, msgProvider, promptStore)
 	if err != nil {
-		memoryStore.Close()
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
@@ -377,14 +339,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		traceShutdown: traceShutdown,
 		startedAt:     time.Now().UTC(),
 		sessionStore:  sessionStore,
-		guard:         adminGuard,
 		readyCache:    newReadyStatusCache(cfg.ReadyCacheTTL),
+		irisClient:    irisClient,
+		memoryClient:  memoryClient,
 		valkeyClient:  valkeyClient,
-		memoryStore:   memoryStore,
 	}
 	app.server = &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.ServerPort),
-		Handler:           app.routes(irisClient),
+		Handler:           h2c.NewHandler(app.routes(), &http2.Server{}),
 		ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
 	}
@@ -394,7 +356,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 func (a *App) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {
-		a.logger.Info("starting server", slog.Int("port", a.cfg.ServerPort))
+		a.logger.Info("starting bot server", slog.Int("port", a.cfg.ServerPort))
 		if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errCh <- err
 			return
@@ -429,9 +391,6 @@ func (a *App) Close(ctx context.Context) error {
 			errs = append(errs, err.Error())
 		}
 	}
-	if a.memoryStore != nil {
-		a.memoryStore.Close()
-	}
 	if a.traceShutdown != nil {
 		if err := a.traceShutdown(ctx); err != nil {
 			errs = append(errs, err.Error())
@@ -451,20 +410,20 @@ func (a *App) Close(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) routes(irisClient *iris.Client) http.Handler {
+func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(iris.PathWebhook, a.webhook)
 	if a.metrics != nil && (a.cfg == nil || a.cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", a.metrics.Handler())
 	}
-	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil && a.guard != nil {
+	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
 		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
 		if a.metrics != nil {
 			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
 		}
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
-			deps, problems := a.dependencyStatus(ctx, irisClient)
+			deps, problems := a.dependencyStatus(ctx)
 			status := "ready"
 			if len(problems) > 0 {
 				status = "degraded"
@@ -488,7 +447,7 @@ func (a *App) routes(irisClient *iris.Client) http.Handler {
 					Transport:          a.cfg.IrisTransport,
 				},
 			}
-		}, a.sessionStore, a.memoryStore, admin.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.guard))
+		}, a.sessionStore, nil, admin.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
 	}
 	mux.HandleFunc(iris.PathHealth, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
@@ -496,8 +455,7 @@ func (a *App) routes(irisClient *iris.Client) http.Handler {
 	mux.HandleFunc(iris.PathReady, func(w http.ResponseWriter, r *http.Request) {
 		checkCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-
-		_, problems := a.cachedDependencyStatus(checkCtx, irisClient)
+		_, problems := a.cachedDependencyStatus(checkCtx)
 		if len(problems) > 0 {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded"})
 			return
@@ -516,21 +474,20 @@ func (a *App) routes(irisClient *iris.Client) http.Handler {
 	)
 }
 
-func (a *App) dependencyStatus(ctx context.Context, irisClient *iris.Client) (admin.DependencyStatus, []string) {
+func (a *App) dependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
 	report := admin.DependencyStatus{}
 	var problems []string
-
 	if a.valkeyClient != nil && a.valkeyClient.Do(ctx, a.valkeyClient.B().Ping().Build()).Error() == nil {
 		report.Valkey = true
 	} else {
 		problems = append(problems, "valkey")
 	}
-	if a.memoryStore != nil && a.memoryStore.Ping(ctx) == nil {
-		report.Postgres = true
+	if a.memoryClient != nil && a.memoryClient.Ping(ctx) {
+		report.MemoryService = true
 	} else {
-		problems = append(problems, "postgres")
+		problems = append(problems, "memory-service")
 	}
-	if irisClient != nil && irisClient.Ping(ctx) {
+	if a.irisClient != nil && a.irisClient.Ping(ctx) {
 		report.Iris = true
 	} else {
 		problems = append(problems, "iris")
@@ -538,14 +495,44 @@ func (a *App) dependencyStatus(ctx context.Context, irisClient *iris.Client) (ad
 	return report, problems
 }
 
-func (a *App) cachedDependencyStatus(ctx context.Context, irisClient *iris.Client) (admin.DependencyStatus, []string) {
+func (a *App) cachedDependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
 	now := time.Now().UTC()
 	if deps, problems, ok := a.readyCache.Load(now); ok {
 		return deps, problems
 	}
-	deps, problems := a.dependencyStatus(ctx, irisClient)
+	deps, problems := a.dependencyStatus(ctx)
 	a.readyCache.Store(now, deps, problems)
 	return deps, problems
+}
+
+func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
+	if len(hits) == 0 {
+		return nil
+	}
+	out := make([]bot.MemoryHit, 0, len(hits))
+	for _, hit := range hits {
+		out = append(out, bot.MemoryHit{ID: hit.ID, Score: hit.Score})
+	}
+	return out
+}
+
+func mapRecords(records []memorytransport.Record) []bot.MemoryRecord {
+	if len(records) == 0 {
+		return nil
+	}
+	out := make([]bot.MemoryRecord, 0, len(records))
+	for _, record := range records {
+		out = append(out, bot.MemoryRecord{
+			ID:         record.ID,
+			Title:      record.Title,
+			Summary:    record.Summary,
+			Body:       record.Body,
+			Importance: record.Importance,
+			CreatedAt:  record.CreatedAt,
+			UpdatedAt:  record.UpdatedAt,
+		})
+	}
+	return out
 }
 
 func newLogger(level slog.Level, format, dir, fileName string) (*slog.Logger, io.Closer, error) {
@@ -587,12 +574,10 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 	if u.Host == "" {
 		return nil, fmt.Errorf("valkey url missing host")
 	}
-
 	addr := u.Host
 	if !strings.Contains(addr, ":") {
 		addr += ":6379"
 	}
-
 	db := 0
 	if trimmedPath := strings.TrimPrefix(u.Path, "/"); trimmedPath != "" {
 		db, err = strconv.Atoi(trimmedPath)
@@ -600,7 +585,6 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 			return nil, fmt.Errorf("parse valkey db: %w", err)
 		}
 	}
-
 	var tlsConfig *tls.Config
 	if strings.EqualFold(u.Scheme, "rediss") {
 		host, _, splitErr := net.SplitHostPort(addr)
@@ -609,17 +593,19 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 		}
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
 	}
-
-	opts := valkey.ClientOption{
-		InitAddress:  []string{addr},
-		DisableCache: disableCache,
-		SelectDB:     db,
-		TLSConfig:    tlsConfig,
-	}
+	opts := valkey.ClientOption{InitAddress: []string{addr}, DisableCache: disableCache, SelectDB: db, TLSConfig: tlsConfig}
 	if u.User != nil {
 		opts.Username = u.User.Username()
 		password, _ := u.User.Password()
 		opts.Password = password
 	}
 	return valkey.NewClient(opts)
+}
+
+func NewLoggerForReuse(level slog.Level, format, dir, fileName string) (*slog.Logger, io.Closer, error) {
+	return newLogger(level, format, dir, fileName)
+}
+
+func NewValkeyClientForReuse(rawURL string, disableCache bool) (valkey.Client, error) {
+	return newValkeyClient(rawURL, disableCache)
 }

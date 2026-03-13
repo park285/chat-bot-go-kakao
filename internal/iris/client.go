@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cenkalti/backoff/v5"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
@@ -124,7 +125,7 @@ func (c *Client) SendMessage(ctx context.Context, room, message string, opts ...
 		Type:     "text",
 		Room:     room,
 		Data:     message,
-		ThreadID: options.ThreadID,
+		ThreadID: normalizeReplyThreadID(options.ThreadID),
 	}
 	return c.postJSON(ctx, PathReply, reqBody)
 }
@@ -137,22 +138,7 @@ func (c *Client) Ping(ctx context.Context) bool {
 	exp.Multiplier = 2
 
 	_, err := backoff.Retry(ctx, func() (bool, error) {
-		req, err := c.newRequest(ctx, http.MethodGet, PathReady, nil)
-		if err != nil {
-			return false, backoff.Permanent(err)
-		}
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return false, err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			return true, nil
-		}
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-			return false, backoff.Permanent(errors.New(resp.Status))
-		}
-		return false, errors.New(resp.Status)
+		return c.pingOnce(ctx)
 	},
 		backoff.WithBackOff(exp),
 		backoff.WithMaxTries(3),
@@ -168,6 +154,83 @@ func (c *Client) Ping(ctx context.Context) bool {
 		}),
 	)
 	return err == nil
+}
+
+func (c *Client) pingOnce(ctx context.Context) (bool, error) {
+	ok, status, err := c.probe(ctx, http.MethodGet, PathReady)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return true, nil
+	}
+	if status != http.StatusNotFound {
+		if status >= 400 && status < 500 {
+			return false, backoff.Permanent(errors.New(statusText(status)))
+		}
+		return false, errors.New(statusText(status))
+	}
+
+	ok, status, err = c.probe(ctx, http.MethodGet, PathHealth)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return true, nil
+	}
+	if status != http.StatusNotFound {
+		if status >= 400 && status < 500 {
+			return false, backoff.Permanent(errors.New(statusText(status)))
+		}
+		return false, errors.New(statusText(status))
+	}
+
+	ok, status, err = c.probe(ctx, http.MethodOptions, PathReply)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return true, nil
+	}
+	if status >= 400 && status < 500 {
+		return false, backoff.Permanent(errors.New(statusText(status)))
+	}
+	return false, errors.New(statusText(status))
+}
+
+func (c *Client) probe(ctx context.Context, method, path string) (bool, int, error) {
+	req, err := c.newRequest(ctx, method, path, nil)
+	if err != nil {
+		return false, 0, backoff.Permanent(err)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return false, 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return true, resp.StatusCode, nil
+	case method == http.MethodOptions && path == PathReply && isReplyReachableStatus(resp.StatusCode):
+		return true, resp.StatusCode, nil
+	default:
+		return false, resp.StatusCode, nil
+	}
+}
+
+func isReplyReachableStatus(status int) bool {
+	return status == http.StatusMethodNotAllowed ||
+		status == http.StatusUnauthorized ||
+		status == http.StatusForbidden ||
+		status == http.StatusBadRequest
+}
+
+func statusText(status int) string {
+	if status <= 0 {
+		return "unknown status"
+	}
+	return http.StatusText(status)
 }
 
 func (c *Client) postJSON(ctx context.Context, path string, body any) error {
@@ -191,6 +254,22 @@ func (c *Client) postJSON(ctx context.Context, path string, body any) error {
 		return fmt.Errorf("iris %s returned %d: %s", path, resp.StatusCode, strings.TrimSpace(string(payload)))
 	}
 	return nil
+}
+
+func normalizeReplyThreadID(threadID *string) *string {
+	if threadID == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*threadID)
+	if trimmed == "" {
+		return nil
+	}
+	for _, r := range trimmed {
+		if !unicode.IsDigit(r) {
+			return nil
+		}
+	}
+	return &trimmed
 }
 
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {

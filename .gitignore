@@ -1,4 +1,5 @@
 .env
+.env.chatbotgo
 .env.local
 secrets/
 .omx/

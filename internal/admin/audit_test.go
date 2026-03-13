@@ -35,7 +35,7 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 		t.Fatalf("Append(old) error = %v", err)
 	}
 	if err := log.Append(ctx, AuditEntry{
-		Action:      "custom_prompt_put",
+		Action:      "memory_delete",
 		AdminUserID: "admin-1",
 		CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
 	}); err != nil {
@@ -46,7 +46,7 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if len(page.Items) != 1 || page.Items[0].Action != "custom_prompt_put" {
+	if len(page.Items) != 1 || page.Items[0].Action != "memory_delete" {
 		t.Fatalf("page = %#v", page)
 	}
 	if page.HasMore {
@@ -79,7 +79,7 @@ func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 			CreatedAt:   now.Add(-3 * time.Hour).Format(time.RFC3339),
 		},
 		{
-			Action:      "custom_prompt_put",
+			Action:      "memory_delete",
 			AdminUserID: "admin-1",
 			CreatedAt:   now.Add(-90 * time.Minute).Format(time.RFC3339),
 		},
@@ -134,7 +134,7 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	ctx := context.Background()
 	for _, entry := range []AuditEntry{
 		{
-			Action:      "custom_prompt_put",
+			Action:      "memory_delete",
 			AdminUserID: "admin-1",
 			CreatedAt:   now.Add(-45 * time.Minute).Format(time.RFC3339),
 		},

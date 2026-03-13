@@ -32,6 +32,7 @@ type Options struct {
 	TopK                int
 	MinScore            float64
 	ContextLimit        int
+	ScopeOverride       string
 	SemanticWeight      float64
 	ImportanceWeight    float64
 	FreshnessWeight     float64
@@ -47,6 +48,7 @@ type Service struct {
 	gemini       serviceGemini
 	search       SearchOptions
 	contextLimit int
+	scopeKey     string
 	validator    safetyValidator
 	logger       *slog.Logger
 }
@@ -87,13 +89,17 @@ func newService(store serviceStore, geminiClient serviceGemini, opts Options, lo
 		gemini:       geminiClient,
 		search:       search.normalized(),
 		contextLimit: opts.ContextLimit,
+		scopeKey:     strings.TrimSpace(opts.ScopeOverride),
 		validator:    opts.CandidateValidator,
 		logger:       logger,
 	}
 }
 
 func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([]Hit, []Record, error) {
-	scopeKey := LongTermScope(roomID, userID)
+	scopeKey := s.scopeKey
+	if scopeKey == "" {
+		scopeKey = LongTermScope(roomID, userID)
+	}
 	queryEmbedding, err := s.gemini.EmbedQuery(ctx, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("embed memory query: %w", err)

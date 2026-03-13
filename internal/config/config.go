@@ -68,6 +68,10 @@ type Config struct {
 	SessionTTL         time.Duration
 	SessionMaxTurns    int
 
+	MemoryServiceBaseURL string
+	MemoryServiceToken   string
+	MemoryServiceTimeout time.Duration
+
 	DatabaseURL                     string
 	DatabaseBootstrapEnabled        bool
 	DatabaseMaxOpenConns            int
@@ -89,6 +93,16 @@ type Config struct {
 	MemoryIndexQueueSize            int
 	MemoryIndexRateLimit            float64
 	MemoryIndexRateBurst            int
+	MemoryCaptureStreamKey          string
+	MemoryCaptureDLQStreamKey       string
+	MemoryCaptureConsumerGroup      string
+	MemoryCaptureMaxRetries         int
+	MemoryCaptureClaimIdle          time.Duration
+	HololiveCorpusEnabled           bool
+	HololiveCorpusScope             string
+	HololiveCorpusTopK              int
+	HololiveCorpusMinScore          float64
+	HololiveCorpusContextLimit      int
 
 	WebhookWorkerCount    int
 	WebhookQueueSize      int
@@ -124,6 +138,32 @@ type Config struct {
 }
 
 func Load() (*Config, error) {
+	return LoadBot()
+}
+
+func LoadBot() (*Config, error) {
+	cfg, err := load("bot")
+	if err != nil {
+		return nil, err
+	}
+	if err := cfg.ValidateBot(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func LoadMemory() (*Config, error) {
+	cfg, err := load("memory")
+	if err != nil {
+		return nil, err
+	}
+	if err := cfg.ValidateMemory(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func load(role string) (*Config, error) {
 	if err := loadDotEnvFile(".env"); err != nil {
 		return nil, fmt.Errorf("load .env: %w", err)
 	}
@@ -183,6 +223,9 @@ func Load() (*Config, error) {
 		ValkeyDisableCache:              envBool("VALKEY_DISABLE_CACHE", true),
 		SessionTTL:                      envDuration("SESSION_TTL", 24*time.Hour),
 		SessionMaxTurns:                 envInt("SESSION_MAX_TURNS", 12),
+		MemoryServiceBaseURL:            strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL")),
+		MemoryServiceToken:              envOrFile("MEMORY_SERVICE_TOKEN", ""),
+		MemoryServiceTimeout:            envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second),
 		DatabaseURL:                     envOrFile("DATABASE_URL", ""),
 		DatabaseBootstrapEnabled:        envBool("DATABASE_BOOTSTRAP_ENABLED", true),
 		DatabaseMaxOpenConns:            envInt("DATABASE_MAX_OPEN_CONNS", 20),
@@ -204,6 +247,16 @@ func Load() (*Config, error) {
 		MemoryIndexQueueSize:            envInt("MEMORY_INDEX_QUEUE_SIZE", 256),
 		MemoryIndexRateLimit:            envFloat("MEMORY_INDEX_RATE_LIMIT", 0),
 		MemoryIndexRateBurst:            envInt("MEMORY_INDEX_RATE_BURST", 1),
+		MemoryCaptureStreamKey:          env("MEMORY_CAPTURE_STREAM_KEY", "chatbot:memory:capture"),
+		MemoryCaptureDLQStreamKey:       env("MEMORY_CAPTURE_DLQ_STREAM_KEY", "chatbot:memory:capture:dlq"),
+		MemoryCaptureConsumerGroup:      env("MEMORY_CAPTURE_CONSUMER_GROUP", "memory-service"),
+		MemoryCaptureMaxRetries:         envInt("MEMORY_CAPTURE_MAX_RETRIES", 5),
+		MemoryCaptureClaimIdle:          envDuration("MEMORY_CAPTURE_CLAIM_IDLE", time.Minute),
+		HololiveCorpusEnabled:           envBool("HOLOLIVE_CORPUS_ENABLED", false),
+		HololiveCorpusScope:             env("HOLOLIVE_CORPUS_SCOPE", "corpus::hololive:official_profiles_ko"),
+		HololiveCorpusTopK:              envInt("HOLOLIVE_CORPUS_TOP_K", 4),
+		HololiveCorpusMinScore:          envFloat("HOLOLIVE_CORPUS_MIN_SCORE", 0.2),
+		HololiveCorpusContextLimit:      envInt("HOLOLIVE_CORPUS_CONTEXT_LIMIT", 3),
 		WebhookWorkerCount:              envInt("WEBHOOK_WORKER_COUNT", 16),
 		WebhookQueueSize:                envInt("WEBHOOK_QUEUE_SIZE", 1000),
 		WebhookEnqueueTimeout:           envDuration("WEBHOOK_ENQUEUE_TIMEOUT", 50*time.Millisecond),
@@ -232,15 +285,48 @@ func Load() (*Config, error) {
 		GuardCacheTTL:                   envDuration("GUARD_CACHE_TTL", time.Hour),
 	}
 
-	if err := cfg.Validate(); err != nil {
-		return nil, err
+	if strings.TrimSpace(os.Getenv("OTEL_SERVICE_NAME")) == "" && role == "memory" {
+		cfg.OTelServiceName = "chat-bot-go-kakao-memory"
+	}
+	if strings.TrimSpace(os.Getenv("LOG_FILE")) == "" && role == "memory" {
+		cfg.LogFile = "memory-service.log"
 	}
 	return cfg, nil
 }
 
 func (c *Config) Validate() error {
 	var problems []string
+	problems = append(problems, c.validateShared()...)
+	problems = append(problems, c.validateBotSpecific()...)
+	problems = append(problems, c.validateMemorySpecific()...)
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
+}
 
+func (c *Config) ValidateBot() error {
+	var problems []string
+	problems = append(problems, c.validateShared()...)
+	problems = append(problems, c.validateBotSpecific()...)
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func (c *Config) ValidateMemory() error {
+	var problems []string
+	problems = append(problems, c.validateShared()...)
+	problems = append(problems, c.validateMemorySpecific()...)
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+func (c *Config) validateShared() []string {
+	var problems []string
 	if c.ServerPort <= 0 {
 		problems = append(problems, "SERVER_PORT must be positive")
 	}
@@ -299,6 +385,35 @@ func (c *Config) Validate() error {
 	if c.AdminAuditRetention <= 0 {
 		problems = append(problems, "ADMIN_AUDIT_RETENTION must be > 0")
 	}
+	if c.ValkeyURL == "" {
+		problems = append(problems, "VALKEY_URL is required")
+	}
+	if c.PromptsPath == "" {
+		problems = append(problems, "PROMPTS_PATH is required")
+	}
+	if c.GuardEnabled && c.GuardRulepacksDir == "" {
+		problems = append(problems, "GUARD_RULEPACKS_DIR is required when guard is enabled")
+	}
+	if c.MemoryCaptureStreamKey == "" {
+		problems = append(problems, "MEMORY_CAPTURE_STREAM_KEY is required")
+	}
+	if c.MemoryCaptureDLQStreamKey == "" {
+		problems = append(problems, "MEMORY_CAPTURE_DLQ_STREAM_KEY is required")
+	}
+	if c.MemoryCaptureConsumerGroup == "" {
+		problems = append(problems, "MEMORY_CAPTURE_CONSUMER_GROUP is required")
+	}
+	if c.MemoryCaptureMaxRetries < 1 {
+		problems = append(problems, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
+	}
+	if c.MemoryCaptureClaimIdle <= 0 {
+		problems = append(problems, "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
+	}
+	return problems
+}
+
+func (c *Config) validateBotSpecific() []string {
+	var problems []string
 	if c.IrisBaseURL == "" {
 		problems = append(problems, "IRIS_BASE_URL is required")
 	}
@@ -359,6 +474,47 @@ func (c *Config) Validate() error {
 	if c.CLIProxyIdleConnTimeout <= 0 {
 		problems = append(problems, "CLIPROXY_IDLE_CONN_TIMEOUT must be > 0")
 	}
+	if c.MessagesPath == "" {
+		problems = append(problems, "MESSAGES_PATH is required")
+	}
+	if c.SessionMaxTurns < 2 {
+		problems = append(problems, "SESSION_MAX_TURNS must be >= 2")
+	}
+	if c.WebhookWorkerCount < 1 {
+		problems = append(problems, "WEBHOOK_WORKER_COUNT must be >= 1")
+	}
+	if c.WebhookQueueSize < 1 {
+		problems = append(problems, "WEBHOOK_QUEUE_SIZE must be >= 1")
+	}
+	if c.WebhookEnqueueTimeout <= 0 {
+		problems = append(problems, "WEBHOOK_ENQUEUE_TIMEOUT must be > 0")
+	}
+	if c.WebhookHandlerTimeout <= 0 {
+		problems = append(problems, "WEBHOOK_HANDLER_TIMEOUT must be > 0")
+	}
+	if c.WebhookDedupTTL <= 0 {
+		problems = append(problems, "WEBHOOK_DEDUP_TTL must be > 0")
+	}
+	if c.WebhookDedupTimeout <= 0 {
+		problems = append(problems, "WEBHOOK_DEDUP_TIMEOUT must be > 0")
+	}
+	if c.WebhookMaxBodyBytes < 1 {
+		problems = append(problems, "WEBHOOK_MAX_BODY_BYTES must be >= 1")
+	}
+	if c.MemoryServiceBaseURL == "" {
+		problems = append(problems, "MEMORY_SERVICE_BASE_URL is required")
+	}
+	if c.MemoryServiceToken == "" {
+		problems = append(problems, "MEMORY_SERVICE_TOKEN is required")
+	}
+	if c.MemoryServiceTimeout <= 0 {
+		problems = append(problems, "MEMORY_SERVICE_TIMEOUT must be > 0")
+	}
+	return problems
+}
+
+func (c *Config) validateMemorySpecific() []string {
+	var problems []string
 	if c.GeminiAPIKey == "" {
 		problems = append(problems, "GEMINI_API_KEY is required")
 	}
@@ -370,9 +526,6 @@ func (c *Config) Validate() error {
 	}
 	if c.GeminiEmbeddingDim < 128 || c.GeminiEmbeddingDim > 3072 {
 		problems = append(problems, "MEMORY_EMBED_DIM must be between 128 and 3072")
-	}
-	if c.ValkeyURL == "" {
-		problems = append(problems, "VALKEY_URL is required")
 	}
 	if c.DatabaseURL == "" {
 		problems = append(problems, "DATABASE_URL is required")
@@ -391,18 +544,6 @@ func (c *Config) Validate() error {
 	}
 	if c.DatabaseConnMaxIdleTime <= 0 {
 		problems = append(problems, "DATABASE_CONN_MAX_IDLE_TIME must be > 0")
-	}
-	if c.MessagesPath == "" {
-		problems = append(problems, "MESSAGES_PATH is required")
-	}
-	if c.PromptsPath == "" {
-		problems = append(problems, "PROMPTS_PATH is required")
-	}
-	if c.GuardEnabled && c.GuardRulepacksDir == "" {
-		problems = append(problems, "GUARD_RULEPACKS_DIR is required when guard is enabled")
-	}
-	if c.SessionMaxTurns < 2 {
-		problems = append(problems, "SESSION_MAX_TURNS must be >= 2")
 	}
 	if c.MemoryTopK < 1 {
 		problems = append(problems, "MEMORY_TOP_K must be >= 1")
@@ -452,13 +593,22 @@ func (c *Config) Validate() error {
 	if c.MemoryIndexRateBurst < 1 {
 		problems = append(problems, "MEMORY_INDEX_RATE_BURST must be >= 1")
 	}
-	if c.WebhookMaxBodyBytes < 1 {
-		problems = append(problems, "WEBHOOK_MAX_BODY_BYTES must be >= 1")
+	if c.HololiveCorpusScope == "" {
+		problems = append(problems, "HOLOLIVE_CORPUS_SCOPE is required")
 	}
-	if len(problems) > 0 {
-		return errors.New(strings.Join(problems, "; "))
+	if c.HololiveCorpusTopK < 1 {
+		problems = append(problems, "HOLOLIVE_CORPUS_TOP_K must be >= 1")
 	}
-	return nil
+	if c.HololiveCorpusMinScore < -1 || c.HololiveCorpusMinScore > 1 {
+		problems = append(problems, "HOLOLIVE_CORPUS_MIN_SCORE must be between -1 and 1")
+	}
+	if c.HololiveCorpusContextLimit < 1 {
+		problems = append(problems, "HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1")
+	}
+	if c.HololiveCorpusContextLimit > c.HololiveCorpusTopK {
+		problems = append(problems, "HOLOLIVE_CORPUS_CONTEXT_LIMIT must be <= HOLOLIVE_CORPUS_TOP_K")
+	}
+	return problems
 }
 
 func env(key, fallback string) string {

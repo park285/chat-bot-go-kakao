@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,22 +11,21 @@ import (
 	"github.com/go-playground/validator/v10"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const (
-	HeaderAdminToken     = "X-Admin-Token"
-	HeaderAdminUserID    = "X-Admin-User-Id"
-	maxCustomPromptRunes = 500
+	HeaderAdminToken  = "X-Admin-Token"
+	HeaderAdminUserID = "X-Admin-User-Id"
 )
 
 var validateAdminRequest = validator.New(validator.WithRequiredStructEnabled())
 
 type DependencyStatus struct {
-	Valkey   bool `json:"valkey"`
-	Postgres bool `json:"postgres"`
-	Iris     bool `json:"iris"`
+	Valkey        bool `json:"valkey"`
+	Postgres      bool `json:"postgres"`
+	Iris          bool `json:"iris"`
+	MemoryService bool `json:"memoryService"`
 }
 
 type RuntimeSummary struct {
@@ -59,13 +57,6 @@ type StatusResponse struct {
 type SessionManager interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	Reset(ctx context.Context, roomID, threadID, userID string) error
-	LoadPreferences(ctx context.Context, roomID, userID string) (session.Preferences, error)
-	SaveCustomPrompt(ctx context.Context, roomID, userID, customPrompt string) (session.Preferences, error)
-	ClearCustomPrompt(ctx context.Context, roomID, userID string) error
-}
-
-type PromptGuard interface {
-	EnsureSafe(input string) error
 }
 
 type MemoryManager interface {
@@ -84,7 +75,6 @@ type Handler struct {
 	sessions  SessionManager
 	memory    MemoryManager
 	audit     AuditLogger
-	guard     PromptGuard
 }
 
 type adminPrincipalContextKey struct{}
@@ -93,12 +83,6 @@ type resetRequest struct {
 	RoomID   string `json:"roomId" validate:"required,max=256"`
 	ThreadID string `json:"threadId" validate:"max=256"`
 	UserID   string `json:"userId" validate:"max=256"`
-}
-
-type customPromptRequest struct {
-	RoomID       string `json:"roomId" validate:"max=256"`
-	UserID       string `json:"userId" validate:"max=256"`
-	CustomPrompt string `json:"customPrompt" validate:"required,max=4000"`
 }
 
 type sessionTurnPreview struct {
@@ -131,11 +115,11 @@ type migrateMemoryScopeRequest struct {
 	UserID string `json:"userId" validate:"required,max=256"`
 }
 
-func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger, guard PromptGuard) *Handler {
-	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, audit, guard)
+func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger) *Handler {
+	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, audit)
 }
 
-func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger, guard PromptGuard) *Handler {
+func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger) *Handler {
 	return &Handler{
 		auth:      authorizer,
 		startedAt: startedAt.UTC(),
@@ -144,7 +128,6 @@ func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build
 		sessions:  sessions,
 		memory:    memoryManager,
 		audit:     audit,
-		guard:     guard,
 	}
 }
 
@@ -170,8 +153,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleSessions(w, r)
 	case r.URL.Path == "/admin/sessions/reset":
 		h.handleSessionReset(w, r)
-	case r.URL.Path == "/admin/custom-prompt":
-		h.handleCustomPrompt(w, r)
 	case r.URL.Path == "/admin/memories":
 		h.handleMemories(w, r)
 	case r.URL.Path == "/admin/memories/migrate-scope":
@@ -393,126 +374,6 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) handleCustomPrompt(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		h.handleCustomPromptGet(w, r)
-	case http.MethodPut:
-		h.handleCustomPromptPut(w, r)
-	case http.MethodDelete:
-		h.handleCustomPromptDelete(w, r)
-	default:
-		w.WriteHeader(http.StatusMethodNotAllowed)
-	}
-}
-
-func (h *Handler) handleCustomPromptGet(w http.ResponseWriter, r *http.Request) {
-	roomID := strings.TrimSpace(r.URL.Query().Get("roomId"))
-	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
-	if roomID == "" && userID == "" {
-		writeError(w, http.StatusBadRequest, "roomId or userId is required")
-		return
-	}
-
-	prefs, err := h.sessions.LoadPreferences(r.Context(), roomID, userID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "admin custom prompt lookup failed")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":             "ok",
-		"roomId":             roomID,
-		"userId":             userID,
-		"customPrompt":       prefs.CustomPrompt,
-		"customPromptLength": utf8.RuneCountInString(prefs.CustomPrompt),
-		"updatedAt":          prefs.UpdatedAt.Format(time.RFC3339),
-	})
-}
-
-func (h *Handler) handleCustomPromptPut(w http.ResponseWriter, r *http.Request) {
-	var req customPromptRequest
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid admin custom prompt request")
-		return
-	}
-	if err := validateAdminRequest.Struct(req); err != nil {
-		writeError(w, http.StatusBadRequest, "custom prompt request is invalid")
-		return
-	}
-
-	req.RoomID = strings.TrimSpace(req.RoomID)
-	req.UserID = strings.TrimSpace(req.UserID)
-	req.CustomPrompt = strings.TrimSpace(req.CustomPrompt)
-	if req.RoomID == "" && req.UserID == "" {
-		writeError(w, http.StatusBadRequest, "roomId or userId is required")
-		return
-	}
-	if req.CustomPrompt == "" {
-		writeError(w, http.StatusBadRequest, "customPrompt is required")
-		return
-	}
-	if utf8.RuneCountInString(req.CustomPrompt) > maxCustomPromptRunes {
-		writeError(w, http.StatusBadRequest, "customPrompt is too long")
-		return
-	}
-	if err := h.guard.EnsureSafe(req.CustomPrompt); err != nil {
-		var blocked *security.BlockedError
-		if errors.As(err, &blocked) {
-			writeError(w, http.StatusBadRequest, "customPrompt blocked by guard")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "admin custom prompt validation failed")
-		return
-	}
-
-	prefs, err := h.sessions.SaveCustomPrompt(r.Context(), req.RoomID, req.UserID, req.CustomPrompt)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "admin custom prompt save failed")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":             "ok",
-		"roomId":             req.RoomID,
-		"userId":             req.UserID,
-		"customPrompt":       prefs.CustomPrompt,
-		"customPromptLength": utf8.RuneCountInString(prefs.CustomPrompt),
-		"updatedAt":          prefs.UpdatedAt.Format(time.RFC3339),
-	})
-	h.recordAudit(r.Context(), r, AuditEntry{
-		Action:             "custom_prompt_put",
-		RoomID:             req.RoomID,
-		UserID:             req.UserID,
-		CustomPromptLength: utf8.RuneCountInString(prefs.CustomPrompt),
-	})
-}
-
-func (h *Handler) handleCustomPromptDelete(w http.ResponseWriter, r *http.Request) {
-	roomID := strings.TrimSpace(r.URL.Query().Get("roomId"))
-	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
-	if roomID == "" && userID == "" {
-		writeError(w, http.StatusBadRequest, "roomId or userId is required")
-		return
-	}
-
-	if err := h.sessions.ClearCustomPrompt(r.Context(), roomID, userID); err != nil {
-		writeError(w, http.StatusInternalServerError, "admin custom prompt clear failed")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"roomId": roomID,
-		"userId": userID,
-	})
-	h.recordAudit(r.Context(), r, AuditEntry{
-		Action: "custom_prompt_delete",
-		RoomID: roomID,
-		UserID: userID,
-	})
-}
-
 func (h *Handler) handleMemories(w http.ResponseWriter, r *http.Request) {
 	if h.memory == nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -665,11 +526,6 @@ func requiredRoleForRequest(path, method string) (Role, bool) {
 	case "/admin/status", "/admin/audit", "/admin/sessions":
 		return RoleViewer, true
 	case "/admin/sessions/reset":
-		return RoleOperator, true
-	case "/admin/custom-prompt":
-		if method == http.MethodGet {
-			return RoleViewer, true
-		}
 		return RoleOperator, true
 	case "/admin/memories":
 		if method == http.MethodGet {

@@ -16,16 +16,15 @@ const defaultAuditLogKey = "chatbot:admin:audit"
 const auditListMaxLimit = 200
 
 type AuditEntry struct {
-	Action             string `json:"action"`
-	AdminUserID        string `json:"adminUserId"`
-	RoomID             string `json:"roomId,omitempty"`
-	ThreadID           string `json:"threadId,omitempty"`
-	UserID             string `json:"userId,omitempty"`
-	MemoryID           string `json:"memoryId,omitempty"`
-	CustomPromptLength int    `json:"customPromptLength,omitempty"`
-	FromScope          string `json:"fromScope,omitempty"`
-	ToScope            string `json:"toScope,omitempty"`
-	CreatedAt          string `json:"createdAt"`
+	Action      string `json:"action"`
+	AdminUserID string `json:"adminUserId"`
+	RoomID      string `json:"roomId,omitempty"`
+	ThreadID    string `json:"threadId,omitempty"`
+	UserID      string `json:"userId,omitempty"`
+	MemoryID    string `json:"memoryId,omitempty"`
+	FromScope   string `json:"fromScope,omitempty"`
+	ToScope     string `json:"toScope,omitempty"`
+	CreatedAt   string `json:"createdAt"`
 }
 
 type AuditLogger interface {

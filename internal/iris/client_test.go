@@ -37,7 +37,7 @@ func TestSendMessageAndPing(t *testing.T) {
 	defer server.Close()
 
 	client := NewClient(server.URL, " bot-token ", nil, ClientOptions{Transport: "http1"})
-	threadID := "thread-1"
+	threadID := "12345"
 	if err := client.SendMessage(context.Background(), "room-1", "hello", WithThreadID(threadID)); err != nil {
 		t.Fatalf("SendMessage() error = %v", err)
 	}
@@ -55,6 +55,58 @@ func TestSendMessageAndPing(t *testing.T) {
 	}
 	if !client.Ping(context.Background()) {
 		t.Fatal("Ping() = false, want true")
+	}
+}
+
+func TestSendMessageOmitsNonNumericThreadID(t *testing.T) {
+	t.Parallel()
+
+	var received ReplyRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != PathReply {
+			http.NotFound(w, r)
+			return
+		}
+		if err := jsonx.NewDecoder(r.Body).Decode(&received); err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "bot-token", nil, ClientOptions{Transport: "http1"})
+	threadID := "thread-1"
+	if err := client.SendMessage(context.Background(), "room-1", "hello", WithThreadID(threadID)); err != nil {
+		t.Fatalf("SendMessage() error = %v", err)
+	}
+	if received.ThreadID != nil {
+		t.Fatalf("received threadID = %#v, want nil for non-numeric thread id", received.ThreadID)
+	}
+}
+
+func TestSendMessageKeepsNumericThreadID(t *testing.T) {
+	t.Parallel()
+
+	var received ReplyRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != PathReply {
+			http.NotFound(w, r)
+			return
+		}
+		if err := jsonx.NewDecoder(r.Body).Decode(&received); err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "bot-token", nil, ClientOptions{Transport: "http1"})
+	threadID := " 12345 "
+	if err := client.SendMessage(context.Background(), "room-1", "hello", WithThreadID(threadID)); err != nil {
+		t.Fatalf("SendMessage() error = %v", err)
+	}
+	if received.ThreadID == nil || *received.ThreadID != "12345" {
+		t.Fatalf("received threadID = %#v, want %q", received.ThreadID, "12345")
 	}
 }
 
@@ -92,6 +144,44 @@ func TestPingRetriesTransientFailures(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&hits); got != 3 {
 		t.Fatalf("server hits = %d, want 3", got)
+	}
+}
+
+func TestPingFallsBackToReplyWhenReadyAndHealthMissing(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case PathReady, PathHealth:
+			http.NotFound(w, r)
+		case PathReply:
+			if r.Method != http.MethodOptions {
+				t.Fatalf("reply probe method = %q, want %q", r.Method, http.MethodOptions)
+			}
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "", nil, ClientOptions{Transport: "http1"})
+	if !client.Ping(context.Background()) {
+		t.Fatal("Ping() = false, want true with /reply fallback")
+	}
+}
+
+func TestPingReturnsFalseWhenReplyFallbackIsMissing(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "", nil, ClientOptions{Transport: "http1"})
+	if client.Ping(context.Background()) {
+		t.Fatal("Ping() = true, want false when ready/health/reply are all missing")
 	}
 }
 
@@ -154,4 +244,18 @@ func TestRequestHelpers(t *testing.T) {
 	if !strings.HasPrefix(req.URL.String(), "http://example.com") {
 		t.Fatalf("request URL = %q, want example.com prefix", req.URL.String())
 	}
+
+	if got := normalizeReplyThreadID(nil); got != nil {
+		t.Fatalf("normalizeReplyThreadID(nil) = %#v, want nil", got)
+	}
+	if got := normalizeReplyThreadID(ptr(" thread-1 ")); got != nil {
+		t.Fatalf("normalizeReplyThreadID(non-numeric) = %#v, want nil", got)
+	}
+	if got := normalizeReplyThreadID(ptr(" 123 ")); got == nil || *got != "123" {
+		t.Fatalf("normalizeReplyThreadID(numeric) = %#v, want %q", got, "123")
+	}
+}
+
+func ptr[T any](v T) *T {
+	return &v
 }

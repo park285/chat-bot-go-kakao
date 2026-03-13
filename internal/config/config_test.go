@@ -62,6 +62,21 @@ func TestLoad(t *testing.T) {
 	t.Setenv("SESSION_TTL", "2h")
 	t.Setenv("SESSION_MAX_TURNS", "20")
 	t.Setenv("DATABASE_URL", "postgres://localhost/chatbot")
+	t.Setenv("MEMORY_SERVICE_BASE_URL", "http://memory-service:8080")
+	t.Setenv("MEMORY_SERVICE_TOKEN", "memory-service-token")
+	t.Setenv("MEMORY_SERVICE_TIMEOUT", "5s")
+	t.Setenv("MEMORY_SERVICE_TIMEOUT", "7s")
+	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:memory:capture")
+	t.Setenv("MEMORY_CAPTURE_DLQ_STREAM_KEY", "chatbot:memory:capture:dlq")
+	t.Setenv("MEMORY_CAPTURE_CONSUMER_GROUP", "memory-service")
+	t.Setenv("MEMORY_CAPTURE_MAX_RETRIES", "5")
+	t.Setenv("MEMORY_CAPTURE_CLAIM_IDLE", "1m")
+	t.Setenv("WEBHOOK_WORKER_COUNT", "16")
+	t.Setenv("WEBHOOK_QUEUE_SIZE", "1000")
+	t.Setenv("WEBHOOK_ENQUEUE_TIMEOUT", "50ms")
+	t.Setenv("WEBHOOK_HANDLER_TIMEOUT", "30s")
+	t.Setenv("WEBHOOK_DEDUP_TTL", "60s")
+	t.Setenv("WEBHOOK_DEDUP_TIMEOUT", "200ms")
 	t.Setenv("DATABASE_BOOTSTRAP_ENABLED", "false")
 	t.Setenv("DATABASE_MAX_OPEN_CONNS", "30")
 	t.Setenv("DATABASE_MAX_IDLE_CONNS", "12")
@@ -82,6 +97,11 @@ func TestLoad(t *testing.T) {
 	t.Setenv("MEMORY_INDEX_QUEUE_SIZE", "512")
 	t.Setenv("MEMORY_INDEX_RATE_LIMIT", "3.5")
 	t.Setenv("MEMORY_INDEX_RATE_BURST", "2")
+	t.Setenv("HOLOLIVE_CORPUS_ENABLED", "true")
+	t.Setenv("HOLOLIVE_CORPUS_SCOPE", "corpus::hololive:official_profiles_ko")
+	t.Setenv("HOLOLIVE_CORPUS_TOP_K", "6")
+	t.Setenv("HOLOLIVE_CORPUS_MIN_SCORE", "0.35")
+	t.Setenv("HOLOLIVE_CORPUS_CONTEXT_LIMIT", "2")
 	t.Setenv("WEBHOOK_MAX_BODY_BYTES", "131072")
 	t.Setenv("MESSAGES_PATH", "messages.yml")
 	t.Setenv("PROMPTS_PATH", "prompts.yml")
@@ -189,6 +209,9 @@ func TestLoad(t *testing.T) {
 	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
 		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
 	}
+	if !cfg.HololiveCorpusEnabled || cfg.HololiveCorpusScope != "corpus::hololive:official_profiles_ko" || cfg.HololiveCorpusTopK != 6 || cfg.HololiveCorpusMinScore != 0.35 || cfg.HololiveCorpusContextLimit != 2 {
+		t.Fatalf("hololive corpus config = enabled:%t scope:%q topk:%d min:%v limit:%d", cfg.HololiveCorpusEnabled, cfg.HololiveCorpusScope, cfg.HololiveCorpusTopK, cfg.HololiveCorpusMinScore, cfg.HololiveCorpusContextLimit)
+	}
 	if cfg.WebhookMaxBodyBytes != 131072 {
 		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
 	}
@@ -242,6 +265,9 @@ func TestValidate(t *testing.T) {
 		GeminiEmbeddingModel:            "gemini-embedding-2-preview",
 		GeminiEmbeddingDim:              1536,
 		ValkeyURL:                       "redis://127.0.0.1:6379/0",
+		MemoryServiceBaseURL:            "http://memory-service:8080",
+		MemoryServiceToken:              "memory-service-token",
+		MemoryServiceTimeout:            5 * time.Second,
 		DatabaseURL:                     "postgres://localhost/chatbot",
 		DatabaseMaxOpenConns:            20,
 		DatabaseMaxIdleConns:            10,
@@ -267,6 +293,21 @@ func TestValidate(t *testing.T) {
 		MemoryIndexQueueSize:            256,
 		MemoryIndexRateLimit:            2,
 		MemoryIndexRateBurst:            1,
+		MemoryCaptureStreamKey:          "chatbot:memory:capture",
+		MemoryCaptureDLQStreamKey:       "chatbot:memory:capture:dlq",
+		MemoryCaptureConsumerGroup:      "memory-service",
+		MemoryCaptureMaxRetries:         5,
+		MemoryCaptureClaimIdle:          time.Minute,
+		HololiveCorpusScope:             "corpus::hololive:official_profiles_ko",
+		HololiveCorpusTopK:              4,
+		HololiveCorpusMinScore:          0.2,
+		HololiveCorpusContextLimit:      3,
+		WebhookWorkerCount:              16,
+		WebhookQueueSize:                1000,
+		WebhookEnqueueTimeout:           50 * time.Millisecond,
+		WebhookHandlerTimeout:           30 * time.Second,
+		WebhookDedupTTL:                 60 * time.Second,
+		WebhookDedupTimeout:             200 * time.Millisecond,
 		WebhookMaxBodyBytes:             64 << 10,
 	}
 	if err := valid.Validate(); err != nil {
@@ -300,6 +341,8 @@ func TestValidate(t *testing.T) {
 	invalid.MemoryIndexWorkers = 0
 	invalid.MemoryIndexQueueSize = -1
 	invalid.MemoryIndexRateBurst = 0
+	invalid.HololiveCorpusTopK = 0
+	invalid.HololiveCorpusContextLimit = 0
 	invalid.WebhookMaxBodyBytes = 0
 	invalid.CLIProxyIdleConnTimeout = 0
 
@@ -334,6 +377,8 @@ func TestValidate(t *testing.T) {
 		"MEMORY_INDEX_WORKERS must be >= 1",
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
+		"HOLOLIVE_CORPUS_TOP_K must be >= 1",
+		"HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
 	} {

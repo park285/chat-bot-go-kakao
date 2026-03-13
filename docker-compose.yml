@@ -5,6 +5,23 @@ services:
       - .env
     ports:
       - "30001:30001"
+    environment:
+      SERVER_PORT: 30001
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      - valkey
+      - memory-service
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  memory-service:
+    build: .
+    entrypoint: ["/app/memory-service"]
+    env_file:
+      - .env
+    environment:
+      SERVER_PORT: 30002
     volumes:
       - ./secrets:/run/secrets:ro
     depends_on:

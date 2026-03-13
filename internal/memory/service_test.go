@@ -111,6 +111,9 @@ func TestNewService(t *testing.T) {
 	if service.contextLimit != 1 {
 		t.Fatalf("contextLimit = %d, want 1", service.contextLimit)
 	}
+	if service.scopeKey != "" {
+		t.Fatalf("scopeKey = %q, want empty", service.scopeKey)
+	}
 	if service.search.Limit != 1 || service.search.SemanticWeight != 1 {
 		t.Fatalf("search defaults = %#v", service.search)
 	}
@@ -123,6 +126,7 @@ func TestNewService(t *testing.T) {
 		TopK:                7,
 		MinScore:            0.4,
 		ContextLimit:        3,
+		ScopeOverride:       "corpus::hololive",
 		SemanticWeight:      0.6,
 		ImportanceWeight:    0.2,
 		FreshnessWeight:     0.2,
@@ -136,6 +140,9 @@ func TestNewService(t *testing.T) {
 	}
 	if service.search.Limit != 7 || service.search.MinScore != 0.4 || service.contextLimit != 3 {
 		t.Fatalf("service config = %#v", service)
+	}
+	if service.scopeKey != "corpus::hololive" {
+		t.Fatalf("scopeKey = %q, want %q", service.scopeKey, "corpus::hololive")
 	}
 	if service.search.CandidateMultiplier != 12 || service.search.HNSWEFSearch != 140 || service.search.HNSWIterativeScan != "strict_order" {
 		t.Fatalf("service search tuning = %#v", service.search)
@@ -208,6 +215,24 @@ func TestServiceRetrieve(t *testing.T) {
 		}
 		if records[0].ID != "1" || records[1].ID != "2" {
 			t.Fatalf("records = %#v", records)
+		}
+	})
+
+	t.Run("scope override uses fixed scope", func(t *testing.T) {
+		t.Parallel()
+
+		store := &fakeServiceStore{}
+		service := newService(store, &fakeServiceGemini{queryEmbedding: []float32{1, 2}}, Options{
+			TopK:          5,
+			ContextLimit:  2,
+			ScopeOverride: "corpus::hololive",
+		}, nil)
+		_, _, err := service.Retrieve(context.Background(), "room", "user", "query")
+		if err != nil {
+			t.Fatalf("Retrieve() error = %v", err)
+		}
+		if store.scopeKey != "corpus::hololive" {
+			t.Fatalf("scopeKey = %q, want %q", store.scopeKey, "corpus::hololive")
 		}
 	})
 }

@@ -3,9 +3,12 @@ package memory
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"gorm.io/gorm/clause"
 )
 
 func TestNewStoreRejectsInvalidInput(t *testing.T) {
@@ -123,6 +126,57 @@ func TestMemoryModelToRecord(t *testing.T) {
 	}
 	if len(got.Tags) != len(model.Tags) || got.Tags[0] != model.Tags[0] || got.Tags[1] != model.Tags[1] {
 		t.Fatalf("toRecord() tags = %#v, want %#v", got.Tags, model.Tags)
+	}
+}
+
+func TestUpsertAssignmentColumns(t *testing.T) {
+	t.Parallel()
+
+	got := upsertAssignmentColumns()
+	if len(got) == 0 {
+		t.Fatal("upsertAssignmentColumns() returned no assignments")
+	}
+
+	gotByColumn := make(map[string]clause.Assignment, len(got))
+	for _, assignment := range got {
+		gotByColumn[assignment.Column.Name] = assignment
+	}
+
+	wantColumns := []string{
+		"room_id",
+		"user_id",
+		"thread_id",
+		"title",
+		"summary",
+		"body",
+		"tags",
+		"importance",
+		"source_kind",
+		"embed_model",
+		"index_model",
+		"embedding",
+		"updated_at",
+	}
+	for _, column := range wantColumns {
+		assignment, ok := gotByColumn[column]
+		if !ok {
+			t.Fatalf("upsertAssignmentColumns() missing %q in %#v", column, got)
+		}
+		excludedColumn, ok := assignment.Value.(clause.Column)
+		if !ok {
+			t.Fatalf("assignment for %q uses %T, want clause.Column", column, assignment.Value)
+		}
+		if excludedColumn.Table != "excluded" || excludedColumn.Name != column {
+			t.Fatalf("assignment for %q = %#v, want excluded.%s", column, excludedColumn, column)
+		}
+	}
+
+	gotColumns := make([]string, 0, len(got))
+	for _, assignment := range got {
+		gotColumns = append(gotColumns, assignment.Column.Name)
+	}
+	if !slices.Equal(gotColumns, wantColumns) {
+		t.Fatalf("upsertAssignmentColumns() order = %#v, want %#v", gotColumns, wantColumns)
 	}
 }
 

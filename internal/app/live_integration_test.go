@@ -195,34 +195,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatal("timed out waiting for Iris /reply")
 	}
 
-	putReq, err := http.NewRequest(http.MethodPut, server.URL+"/admin/custom-prompt", bytes.NewBufferString(`{"roomId":"room-other","userId":"user-other","customPrompt":"다른 방도 관리"}`))
-	if err != nil {
-		t.Fatalf("NewRequest(PUT) error = %v", err)
-	}
-	putReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
-	putResp, err := http.DefaultClient.Do(putReq)
-	if err != nil {
-		t.Fatalf("Do(admin put) error = %v", err)
-	}
-	defer putResp.Body.Close()
-	if putResp.StatusCode != http.StatusOK {
-		t.Fatalf("admin put status = %d, want %d", putResp.StatusCode, http.StatusOK)
-	}
-
-	getReq, err := http.NewRequest(http.MethodGet, server.URL+"/admin/custom-prompt?roomId=room-other&userId=user-other", nil)
-	if err != nil {
-		t.Fatalf("NewRequest(GET) error = %v", err)
-	}
-	getReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
-	getResp, err := http.DefaultClient.Do(getReq)
-	if err != nil {
-		t.Fatalf("Do(admin get) error = %v", err)
-	}
-	defer getResp.Body.Close()
-	if getResp.StatusCode != http.StatusOK {
-		t.Fatalf("admin get status = %d, want %d", getResp.StatusCode, http.StatusOK)
-	}
-
 	store, ok := app.sessionStore.(*session.Store)
 	if !ok {
 		t.Fatalf("sessionStore type = %T", app.sessionStore)

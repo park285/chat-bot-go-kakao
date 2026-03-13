@@ -16,14 +16,15 @@ type Metrics struct {
 	webhookEnqueueFailures atomic.Uint64
 	webhookAccepted        atomic.Uint64
 
-	botAskAccepted      atomic.Uint64
-	botIgnored          atomic.Uint64
-	botUsageReplies     atomic.Uint64
-	botSafetyBlocked    atomic.Uint64
-	botTemplateFailures atomic.Uint64
-	botGenerationFailed atomic.Uint64
-	botReplyFailed      atomic.Uint64
-	botAnswerReplies    atomic.Uint64
+	botAskAccepted                  atomic.Uint64
+	botIgnored                      atomic.Uint64
+	botUsageReplies                 atomic.Uint64
+	botSafetyBlocked                atomic.Uint64
+	botTemplateFailures             atomic.Uint64
+	botGenerationFailed             atomic.Uint64
+	botReplyFailed                  atomic.Uint64
+	botAnswerReplies                atomic.Uint64
+	botMemoryCaptureEnqueueFailures atomic.Uint64
 }
 
 func NewMetrics() *Metrics {
@@ -114,6 +115,12 @@ func (m *Metrics) ObserveBotAnswerReply() {
 	}
 }
 
+func (m *Metrics) ObserveBotMemoryCaptureEnqueueFailure() {
+	if m != nil {
+		m.botMemoryCaptureEnqueueFailures.Add(1)
+	}
+}
+
 func (m *Metrics) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -134,6 +141,7 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_generation_failures_total", help: "Total number of generation failures returned by CLIProxy.", value: m.botGenerationFailed.Load()},
 			{name: "chat_bot_bot_reply_failures_total", help: "Total number of reply delivery failures to Iris.", value: m.botReplyFailed.Load()},
 			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
+			{name: "chat_bot_bot_memory_capture_enqueue_failures_total", help: "Total number of long-term memory capture publish failures.", value: m.botMemoryCaptureEnqueueFailures.Load()},
 		}
 
 		for _, line := range lines {

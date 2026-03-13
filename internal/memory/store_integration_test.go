@@ -129,6 +129,69 @@ func TestStoreSearchIntegration(t *testing.T) {
 	}
 }
 
+func TestStoreUpsertTagsIntegration(t *testing.T) {
+	databaseURL := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if databaseURL == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	store, err := NewStore(ctx, databaseURL, annEmbeddingDim, StoreOptions{
+		BootstrapEnabled: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("NewStore() error = %v", err)
+	}
+	t.Cleanup(store.Close)
+
+	scopeKey := fmt.Sprintf("integration-tags-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		if store.db != nil {
+			_ = store.db.WithContext(context.Background()).Where("scope_key = ?", scopeKey).Delete(&memoryModel{}).Error
+		}
+	})
+
+	input := UpsertInput{
+		ScopeKey:   scopeKey,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ThreadID:   "thread-1",
+		Title:      "user preference",
+		Summary:    "language preference",
+		Body:       "answers should be in Korean",
+		Tags:       []string{"language", "preference"},
+		Importance: 0.4,
+		SourceKind: "chat_turn",
+		EmbedModel: "embed-model",
+		IndexModel: "index-model",
+		Embedding:  unitVector(1, 0),
+		CreatedAt:  time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
+	}
+	if err := store.Upsert(ctx, input); err != nil {
+		t.Fatalf("Upsert(insert) error = %v", err)
+	}
+
+	input.Tags = []string{"language", "korean"}
+	input.Importance = 0.9
+	if err := store.Upsert(ctx, input); err != nil {
+		t.Fatalf("Upsert(conflict update) error = %v", err)
+	}
+
+	records, err := store.ListByScope(ctx, scopeKey, 10)
+	if err != nil {
+		t.Fatalf("ListByScope() error = %v", err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("len(ListByScope()) = %d, want 1", len(records))
+	}
+	if got, want := records[0].Tags, input.Tags; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("ListByScope()[0].Tags = %#v, want %#v", got, want)
+	}
+	if got, want := records[0].Importance, input.Importance; got != want {
+		t.Fatalf("ListByScope()[0].Importance = %v, want %v", got, want)
+	}
+}
+
 func unitVector(x, y float32) []float32 {
 	out := make([]float32, annEmbeddingDim)
 	out[0] = x

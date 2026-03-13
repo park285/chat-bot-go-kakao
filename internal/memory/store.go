@@ -370,21 +370,7 @@ func (s *Store) Upsert(ctx context.Context, input UpsertInput) error {
 				{Name: "scope_key"},
 				{Name: "content_hash"},
 			},
-			DoUpdates: clause.Assignments(map[string]any{
-				"room_id":     model.RoomID,
-				"user_id":     model.UserID,
-				"thread_id":   model.ThreadID,
-				"title":       model.Title,
-				"summary":     model.Summary,
-				"body":        model.Body,
-				"tags":        model.Tags,
-				"importance":  model.Importance,
-				"source_kind": model.SourceKind,
-				"embed_model": model.EmbedModel,
-				"index_model": model.IndexModel,
-				"embedding":   model.Embedding,
-				"updated_at":  model.UpdatedAt,
-			}),
+			DoUpdates: upsertAssignmentColumns(),
 		}).
 		Create(&model).Error
 	if err != nil {
@@ -435,21 +421,7 @@ func (s *Store) MigrateScope(ctx context.Context, fromScope, toScope string) (Mi
 				{Name: "scope_key"},
 				{Name: "content_hash"},
 			},
-			DoUpdates: clause.Assignments(map[string]any{
-				"room_id":     row.RoomID,
-				"user_id":     row.UserID,
-				"thread_id":   row.ThreadID,
-				"title":       row.Title,
-				"summary":     row.Summary,
-				"body":        row.Body,
-				"tags":        row.Tags,
-				"importance":  row.Importance,
-				"source_kind": row.SourceKind,
-				"embed_model": row.EmbedModel,
-				"index_model": row.IndexModel,
-				"embedding":   row.Embedding,
-				"updated_at":  row.UpdatedAt,
-			}),
+			DoUpdates: upsertAssignmentColumns(),
 		}).Create(&row).Error; err != nil {
 			_ = tx.Rollback()
 			return result, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
@@ -479,6 +451,24 @@ func LongTermScope(roomID, userID string) string {
 
 func LegacyLongTermScope(roomID, userID string) string {
 	return strings.TrimSpace(roomID) + "::" + strings.TrimSpace(userID)
+}
+
+func upsertAssignmentColumns() clause.Set {
+	return clause.AssignmentColumns([]string{
+		"room_id",
+		"user_id",
+		"thread_id",
+		"title",
+		"summary",
+		"body",
+		"tags",
+		"importance",
+		"source_kind",
+		"embed_model",
+		"index_model",
+		"embedding",
+		"updated_at",
+	})
 }
 
 func (m memoryModel) toRecord() Record {
