@@ -55,6 +55,13 @@ func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditL
 		entries = filtered
 	}
 	offset := options.Offset
+	if strings.TrimSpace(options.Cursor) != "" {
+		parsed, err := decodeAuditCursor(options.Cursor)
+		if err != nil {
+			return AuditListPage{}, err
+		}
+		offset = parsed
+	}
 	if offset > len(entries) {
 		return AuditListPage{}, nil
 	}
@@ -70,6 +77,12 @@ func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditL
 		Items:      append([]AuditEntry(nil), entries[offset:end]...),
 		HasMore:    end < len(entries),
 		TotalCount: len(entries),
+		NextCursor: func() string {
+			if end < len(entries) {
+				return encodeAuditCursor(end)
+			}
+			return ""
+		}(),
 	}, nil
 }
 
@@ -287,6 +300,7 @@ func TestHandlerAuditList(t *testing.T) {
 		`"offset":0`,
 		`"limit":1`,
 		`"hasMore":true`,
+		`"nextCursor":"`,
 		`"since":"2026-03-13T01:01:00Z"`,
 		`"adminUserId":"admin-1"`,
 		`"adminRole":"admin"`,
@@ -297,5 +311,55 @@ func TestHandlerAuditList(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestHandlerAuditListWithCursor(t *testing.T) {
+	t.Parallel()
+
+	audit := &fakeAuditLog{
+		entries: []AuditEntry{
+			{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: "2026-03-13T01:00:00Z"},
+			{Action: "memory_migrate_scope", AdminUserID: "admin-1", RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: "user::user-1", CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "memory_delete", AdminUserID: "admin-1", MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
+		},
+	}
+	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, audit)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/audit?limit=1&cursor="+encodeAuditCursor(1), nil)
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, "admin-1")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`"totalCount":3`,
+		`"returnedCount":1`,
+		`"action":"memory_migrate_scope"`,
+		`"nextCursor":"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestHandlerAuditListInvalidCursor(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/audit?cursor=bad-cursor", nil)
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, "admin-1")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 }

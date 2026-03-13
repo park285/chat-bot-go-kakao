@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -235,6 +236,78 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 	}
 	if got, want := page.TotalCount, 1; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
+	}
+}
+
+func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
+	t.Parallel()
+
+	server := miniredis.RunT(t)
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	defer client.Close()
+
+	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
+	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
+	log.now = func() time.Time { return now }
+
+	ctx := context.Background()
+	for i := range 3 {
+		if err := log.Append(ctx, AuditEntry{
+			Action:      "memory_delete",
+			AdminUserID: "admin-1",
+			MemoryID:    fmt.Sprintf("m%d", i),
+			CreatedAt:   now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339),
+		}); err != nil {
+			t.Fatalf("Append(%d) error = %v", i, err)
+		}
+	}
+
+	firstPage, err := log.List(ctx, AuditListOptions{Limit: 1})
+	if err != nil {
+		t.Fatalf("List(firstPage) error = %v", err)
+	}
+	if !firstPage.HasMore || firstPage.NextCursor == "" {
+		t.Fatalf("firstPage = %#v, want next cursor", firstPage)
+	}
+
+	secondPage, err := log.List(ctx, AuditListOptions{Limit: 1, Cursor: firstPage.NextCursor})
+	if err != nil {
+		t.Fatalf("List(secondPage) error = %v", err)
+	}
+	if got, want := len(secondPage.Items), 1; got != want {
+		t.Fatalf("len(secondPage.Items) = %d, want %d", got, want)
+	}
+	if got, want := secondPage.Items[0].MemoryID, "m1"; got != want {
+		t.Fatalf("secondPage.Items[0].MemoryID = %q, want %q", got, want)
+	}
+	if got, want := secondPage.TotalCount, 3; got != want {
+		t.Fatalf("secondPage.TotalCount = %d, want %d", got, want)
+	}
+}
+
+func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
+	t.Parallel()
+
+	server := miniredis.RunT(t)
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	defer client.Close()
+
+	log := NewValkeyAuditLog(client, 10, time.Hour)
+	_, err = log.List(context.Background(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
+	if !errors.Is(err, errInvalidAuditCursor) {
+		t.Fatalf("List() error = %v, want %v", err, errInvalidAuditCursor)
 	}
 }
 

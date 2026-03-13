@@ -266,7 +266,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	sessionsReq.Header.Set(admin.HeaderAdminUserID, "admin-1")
 	sessionsRec := httptest.NewRecorder()
 	handler.ServeHTTP(sessionsRec, sessionsReq)
-	if sessionsRec.Code != http.StatusOK || !strings.Contains(sessionsRec.Body.String(), `"turnCount":2`) || !strings.Contains(sessionsRec.Body.String(), `"truncated":true`) {
+	if sessionsRec.Code != http.StatusOK || !strings.Contains(sessionsRec.Body.String(), `"turnCount":2`) || !strings.Contains(sessionsRec.Body.String(), `"totalCount":2`) || !strings.Contains(sessionsRec.Body.String(), `"truncated":true`) {
 		t.Fatalf("admin sessions = %d body=%q", sessionsRec.Code, sessionsRec.Body.String())
 	}
 }
