@@ -369,6 +369,15 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		since = parsed.UTC()
 	}
 	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
+	effectiveOffset := offset
+	if cursor != "" {
+		parsed, err := decodeAuditCursor(cursor)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "cursor is invalid")
+			return
+		}
+		effectiveOffset = parsed
+	}
 	page, err := h.audit.List(r.Context(), AuditListOptions{
 		Limit:  limit,
 		Offset: offset,
@@ -390,7 +399,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		"adminRole":     principal.Role.String(),
 		"totalCount":    page.TotalCount,
 		"returnedCount": len(page.Items),
-		"offset":        offset,
+		"offset":        effectiveOffset,
 		"limit":         limit,
 		"hasMore":       page.HasMore,
 		"nextCursor":    page.NextCursor,
