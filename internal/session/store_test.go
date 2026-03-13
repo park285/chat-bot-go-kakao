@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -20,10 +21,10 @@ func TestSessionKey(t *testing.T) {
 	}
 }
 
-func TestNilClientBehavior(t *testing.T) {
+func TestNilReceiverBehavior(t *testing.T) {
 	t.Parallel()
 
-	store := NewStore(nil, time.Minute, 2)
+	var store *Store
 	loaded, err := store.Load(context.Background(), "room", "thread", "user")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -38,6 +39,27 @@ func TestNilClientBehavior(t *testing.T) {
 	}
 	if err := store.Reset(context.Background(), "room", "thread", "user"); err != nil {
 		t.Fatalf("Reset() error = %v", err)
+	}
+}
+
+func TestNilClientBehavior(t *testing.T) {
+	t.Parallel()
+
+	store := NewStore(nil, time.Minute, 2)
+	loaded, err := store.Load(context.Background(), "room", "thread", "user")
+	if !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("Load() error = %v, want %v", err, errStoreUnavailable)
+	}
+	if len(loaded.Turns) != 0 {
+		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
+	}
+
+	err = store.AppendTurnPair(context.Background(), "room", "thread", "user", "hi", "hello")
+	if !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
+	}
+	if err := store.Reset(context.Background(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("Reset() error = %v, want %v", err, errStoreUnavailable)
 	}
 }
 

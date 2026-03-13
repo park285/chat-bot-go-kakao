@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -9,6 +10,8 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/valkey-io/valkey-go"
 )
+
+var errStoreUnavailable = errors.New("session store unavailable")
 
 type Turn struct {
 	Role      string    `json:"role"`
@@ -31,11 +34,15 @@ func NewStore(client valkey.Client, ttl time.Duration, maxRecent int) *Store {
 }
 
 func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Session, error) {
-	if s == nil || s.client == nil {
+	client, err := s.clientOrError()
+	if err != nil {
+		return Session{}, err
+	}
+	if client == nil {
 		return Session{}, nil
 	}
 
-	resp := s.client.Do(ctx, s.client.B().Lrange().Key(sessionKey(roomID, threadID, userID)).Start(0).Stop(int64((s.maxRecent*2)-1)).Build())
+	resp := client.Do(ctx, client.B().Lrange().Key(sessionKey(roomID, threadID, userID)).Start(0).Stop(int64((s.maxRecent*2)-1)).Build())
 	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
 		return Session{}, fmt.Errorf("load session: %w", err)
 	}
@@ -59,7 +66,11 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 }
 
 func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string) error {
-	if s == nil || s.client == nil {
+	client, err := s.clientOrError()
+	if err != nil {
+		return err
+	}
+	if client == nil {
 		return nil
 	}
 
@@ -77,8 +88,8 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 		payloads = append(payloads, string(raw))
 	}
 
-	builder := s.client.B()
-	results := s.client.DoMulti(ctx,
+	builder := client.B()
+	results := client.DoMulti(ctx,
 		builder.Lpush().Key(key).Element(payloads...).Build(),
 		builder.Ltrim().Key(key).Start(0).Stop(int64((s.maxRecent*2)-1)).Build(),
 		builder.Expire().Key(key).Seconds(int64(s.ttl.Seconds())).Build(),
@@ -92,14 +103,28 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 }
 
 func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
-	if s == nil || s.client == nil {
+	client, err := s.clientOrError()
+	if err != nil {
+		return err
+	}
+	if client == nil {
 		return nil
 	}
 
-	if err := s.client.Do(ctx, s.client.B().Del().Key(sessionKey(roomID, threadID, userID)).Build()).Error(); err != nil {
+	if err := client.Do(ctx, client.B().Del().Key(sessionKey(roomID, threadID, userID)).Build()).Error(); err != nil {
 		return fmt.Errorf("reset session: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) clientOrError() (valkey.Client, error) {
+	if s == nil {
+		return nil, nil
+	}
+	if s.client == nil {
+		return nil, errStoreUnavailable
+	}
+	return s.client, nil
 }
 
 func sessionKey(roomID, threadID, userID string) string {
