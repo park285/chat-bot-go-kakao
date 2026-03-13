@@ -1,6 +1,6 @@
 # chat-bot-go-kakao
 
-Iris webhook을 통해 카카오 메시지를 받고, CLIProxy로 답변을 생성하며, Valkey와 PostgreSQL(pgvector)로 문맥과 장기 메모리를 유지하는 Go 챗봇입니다.
+Iris webhook을 통해 카카오 메시지를 받고, CLIProxy로 답변을 생성하는 `bot-webhook`과 PostgreSQL(pgvector) 기반 장기 메모리를 담당하는 `memory-service`로 분리된 Go 챗봇입니다.
 
 ## 서비스 개요
 
@@ -9,12 +9,15 @@ Iris webhook을 통해 카카오 메시지를 받고, CLIProxy로 답변을 생�
 - 운영 메트릭: `GET /metrics`
 - 선택형 분산 추적: OTLP gRPC exporter
 - 관리자 API: optional `/admin/*`
-- 명령 규칙: **정확히 `!질문`, `!reset`, `!custom` 명령만 처리**
+- 명령 규칙: **정확히 `!질문`, `!리셋` 명령만 처리**
+- 서비스 구성: **`bot-webhook` + `memory-service`**
 - 답변 생성: **CLIProxy + OpenAI Go SDK**
-- 세션 기억 / 사용자 커스텀 설정: **Valkey**
-- 장기 메모리: **Gemini API + PostgreSQL(pgvector + GORM, userID 기반 개인화 / room fallback)**
+- 세션 기억 / capture queue: **Valkey**
+- 장기 메모리 저장/검색: **Gemini API + PostgreSQL(pgvector + GORM, userID 기반 개인화 / room fallback)**
+- 선택형 홀로라이브 지식 RAG: **`major_events` import + 별도 knowledge block 주입**
 - webhook payload 검증: **validator/v10**
-- 비동기 메모리 인덱싱: **pond worker pool**
+- durable capture queue: **Valkey Stream + retry + DLQ**
+- 비동기 메모리 인덱싱: **memory-service background consumer**
 - 메모리 검색: **semantic similarity + importance + freshness rerank**
 - 보안 레이어: **`configs/rulepacks/*.yml` 기반 YAML 가드**
 - 메시지/프롬프트 템플릿: **`configs/messages.ko.yml`, `configs/prompts.ko.yml`**
@@ -31,6 +34,7 @@ Iris webhook을 통해 카카오 메시지를 받고, CLIProxy로 답변을 생�
 
 ```bash
 cp .env.example .env
+# 필요하면 .env.chatbotgo 파일을 직접 만들어 lane override 값을 넣으세요
 ```
 
 2. `.env` 값 입력
@@ -47,17 +51,34 @@ cp .env.example .env
    - outbound HTTP pool 튜닝은 `IRIS_*_IDLE_*`, `CLIPROXY_*_IDLE_*`, `CLIPROXY_*_TIMEOUT` 사용
    - `CLIPROXY_BASE_URL` 예시는 `http://172.17.0.1:8787/v1`
    - `CLIPROXY_API_KEY`는 실행 중인 CLIProxy의 `api-keys` 중 하나와 일치해야 함
+   - 홀로라이브 corpus를 같이 쓰려면 `HOLOLIVE_CORPUS_ENABLED=true` 설정 후 `HOLOLIVE_CORPUS_SCOPE`에 import scope를 맞춰주세요
 
-3. 의존 서비스 실행
+3. `chatbotgo` 전용 lane이 필요하면 `.env.chatbotgo` 파일을 직접 생성하고 값 입력
+   - `SERVER_PORT=31001`
+   - `IRIS_BASE_URL=http://100.100.1.4:3000`
+   - `IRIS_TRANSPORT=http1`
+   - `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`
+   - `LOG_FILE=bot-chatbotgo.log`
+   - `VALKEY_URL=redis://host.docker.internal:6380/0`
+   - `DATABASE_URL=postgres://postgres:postgres@host.docker.internal:5432/chatbot?sslmode=disable`
+   - `.env`는 공통 설정, `.env.chatbotgo`는 `chatbotgo` lane override 용도
+
+4. 의존 서비스 실행
 
 ```bash
-docker compose up -d valkey postgres
+docker compose up -d valkey postgres memory-service
 ```
 
-4. 애플리케이션 실행
+5. bot 실행
 
 ```bash
 go run ./cmd/bot
+```
+
+6. memory-service 실행
+
+```bash
+go run ./cmd/memory-service
 ```
 
 현재 작업 디렉터리의 `.env`는 실행 시 자동 로드됩니다.
@@ -74,6 +95,28 @@ go run ./cmd/bot
 docker compose up --build
 ```
 
+### `chatbotgo` 전용 Docker 실행
+
+`hololive`와 분리된 `chatbotgo` lane은 이 저장소의 전용 compose로 별도 운영합니다.
+
+```bash
+docker compose -f docker-compose.chatbotgo.yml up -d --build
+```
+
+주요 특징:
+- `bot-chatbotgo`만 `31001:31001`으로 노출
+- 이미 떠 있는 이 repo의 `valkey`(`6380`) / `postgres`(`5432`)를 host-published port로 재사용
+- `restart: unless-stopped`로 현재 작업 세션과 무관하게 유지
+- `.env` + `.env.chatbotgo`를 함께 읽어 공통/전용 설정을 분리
+
+운영 명령 예시:
+
+```bash
+docker compose -f docker-compose.chatbotgo.yml ps
+docker compose -f docker-compose.chatbotgo.yml logs -f bot-chatbotgo
+docker compose -f docker-compose.chatbotgo.yml down
+```
+
 같은 compose에서 secret file을 쓰려면:
 
 ```bash
@@ -86,23 +129,51 @@ docker compose up --build
 
 ```bash
 go build ./cmd/bot
+go build ./cmd/memory-service
+go build ./cmd/import-hololive-corpus
 go test ./...
 ```
+
+## 홀로라이브 corpus import
+
+현재 importer는 인접 `hololive-bot` 운영 데이터의 `major_events` 테이블을 읽어 `corpus::hololive` 같은 별도 scope로 적재합니다.
+
+예시:
+
+```bash
+export HOLOLIVE_DATABASE_URL='postgres://...'
+go run ./cmd/import-hololive-corpus \
+  --source-dsn "$HOLOLIVE_DATABASE_URL" \
+  --target-dsn "$DATABASE_URL" \
+  --scope "corpus::hololive"
+```
+
+미리보기만 하려면:
+
+```bash
+go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-run
+```
+
+적재 후 `HOLOLIVE_CORPUS_ENABLED=true` 로 실행하면 `!질문` 처리 시 개인 장기 메모리와 별도로 홀로라이브 knowledge block도 함께 검색합니다.
 
 ## 운영 포인트
 
 - 인바운드 인증 헤더: `X-Iris-Token`
 - 아웃바운드 Iris 응답 헤더: `X-Bot-Token`
+- `chatbotgo` 전용 lane은 `docker-compose.chatbotgo.yml` 로 별도 관리하는 것을 권장
 - 중복 webhook은 `X-Iris-Message-Id` 기준으로 dedup
 - webhook body는 `WEBHOOK_MAX_BODY_BYTES` 상한과 validator 기반 필수 필드 검증을 거침
 - prompt는 가드를 먼저 통과해야 함
 - 가드 rulepack은 `GUARD_RULEPACKS_DIR` 아래 `.yml`/`.yaml` 파일 전체를 로드
-- 장기 메모리는 한 턴에서 최대 3건까지 추출하고, relevance/importance/date 메타데이터와 함께 비신뢰 reference data로 주입됨
+- 장기 메모리 조회는 bot이 `memory-service`에 HTTP로 요청해 personal/knowledge block을 함께 받음
+- 답변 후 capture는 bot이 Valkey Stream에 적재하고, `memory-service`가 재시도/DLQ 정책으로 비동기 처리함
+- `HOLOLIVE_CORPUS_ENABLED=true` 이고 corpus가 적재되어 있으면 `HOLOLIVE_CORPUS_SCOPE` 도 함께 검색하여 별도 knowledge block으로 주입됨
 - 메모리 후보는 인덱서 LLM 출력 직후 저장 전 가드 검증을 거치며, 최종 prompt bundle과 생성 answer도 재검증됨
-- 메모리 인덱싱은 `MEMORY_INDEX_WORKERS` / `MEMORY_INDEX_QUEUE_SIZE`로 제한된 background queue에서 처리됨
+- capture durable queue는 `MEMORY_CAPTURE_STREAM_KEY`, `MEMORY_CAPTURE_DLQ_STREAM_KEY`, `MEMORY_CAPTURE_CONSUMER_GROUP`로 제어됨
+- capture 재시도/DLQ 정책은 `MEMORY_CAPTURE_MAX_RETRIES`, `MEMORY_CAPTURE_CLAIM_IDLE`로 제어됨
 - 필요하면 `MEMORY_INDEX_RATE_LIMIT` / `MEMORY_INDEX_RATE_BURST`로 background indexing 시작 속도를 제한할 수 있음
 - Postgres pool / bootstrap 정책은 `DATABASE_BOOTSTRAP_ENABLED`, `DATABASE_MAX_*`, `DATABASE_CONN_MAX_*`로 제어됨
-- 준비 상태는 Valkey / Postgres / Iris 연결 가능 여부를 함께 확인
+- bot `/ready`는 Valkey / memory-service / Iris를, memory-service `/ready`는 Valkey / Postgres를 확인함
 - `/metrics`는 webhook/`!질문` 주요 분기 카운터를 Prometheus text format으로 노출
 - `METRICS_ENABLED=false`면 내부 카운터 수집 자체를 끄고 로그 중심으로 운영 가능
 - public `/ready`는 `ready/degraded`만 반환하고, 상세 dependency 상태는 admin API에서 확인
@@ -112,9 +183,9 @@ go test ./...
 - `ADMIN_ENABLED=true`이면 `X-Admin-Token` + `X-Admin-User-Id` 기반 admin API가 활성화됨
 - `ADMIN_USER_IDS`에 등록된 userId만 admin 권한을 가짐
 - `ADMIN_USER_ROLES`로 userId별 권한 레벨(`viewer`, `operator`, `admin`)을 덮어쓸 수 있고, 미지정 userId는 기본적으로 `admin` 권한을 가짐
-- `viewer`는 조회 전용, `operator`는 reset/삭제/개인화 변경 가능, `admin`은 scope migration까지 가능
-- admin API는 다른 방(room)의 세션 조회/reset, 사용자 custom prompt 조회/설정/삭제, 장기 메모리 조회/삭제, legacy scope 마이그레이션을 지원
-- `GET /admin/audit`로 admin 변경 작업(session reset, custom prompt 변경, memory 삭제/마이그레이션) 이력을 조회 가능
+- `viewer`는 조회 전용, `operator`는 reset/삭제 가능, `admin`은 scope migration까지 가능
+- admin API는 다른 방(room)의 세션 조회/reset, 장기 메모리 조회/삭제, legacy scope 마이그레이션을 지원
+- `GET /admin/audit`로 admin 변경 작업(session reset, memory 삭제/마이그레이션) 이력을 조회 가능
 - `GET /admin/status`는 현재 요청한 admin의 `adminUserId`, `adminRole`도 함께 반환
 - admin audit log는 `ADMIN_AUDIT_MAX_ENTRIES`, `ADMIN_AUDIT_RETENTION`으로 최대 건수/보존 기간을 제어
 - `GET /admin/sessions`는 세션 원문 전체 대신 preview/길이/건수 중심으로 최소 응답만 반환
@@ -131,15 +202,11 @@ go test ./...
 ## 명령 예시
 
 - `!질문 오늘 일정 정리해줘`
-- `!reset`
-- `!custom show`
-- `!custom set 존댓말로 짧게 답해줘`
-- `!custom clear`
+- `!리셋`
 
 명령 스코프:
 
 - 세션 리셋: 현재 `room + thread + user`
-- 사용자 커스텀 지시사항: 기본 `userID` 기준 개인화, `userID` 없을 때만 `room` fallback
 
 장기 메모리 스코프:
 

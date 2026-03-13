@@ -2,7 +2,7 @@
 
 ## 목적
 
-이 서비스는 Iris를 통해 카카오톡 메시지를 수신하고, CLIProxy로 답변을 생성하며, Valkey와 PostgreSQL(pgvector)로 대화 문맥과 장기 메모리를 유지하는 독립형 Go 서비스입니다.
+이 저장소는 Iris webhook을 처리하는 `bot-webhook`과, PostgreSQL(pgvector) 기반 장기 메모리를 담당하는 `memory-service`로 분리된 Go 서비스입니다.
 
 핵심 설계 포인트:
 
@@ -19,17 +19,20 @@
 
 - Iris webhook 서버
 - Iris `/reply` 호출 클라이언트
-- 정확한 `!질문` / `!reset` / `!custom` 게이팅
+- 정확한 `!질문` / `!리셋` 게이팅
 - CLIProxy Chat Completions 연동
 - Valkey 기반 세션 기억
 - Gemini API 기반 메모리 추출
 - Gemini Embedding 2 기반 query/document embedding
 - PostgreSQL + pgvector + GORM 기반 장기 메모리 저장/조회
+- bot ↔ memory-service HTTP context 조회
+- Valkey Stream 기반 durable capture queue + retry/DLQ
+- 홀로라이브 공식 프로필 corpus import 및 별도 knowledge retrieval
 - YAML rulepack 기반 보안 가드
 - YAML 기반 메시지/프롬프트 템플릿
 - Prometheus text format 메트릭
 - 선택형 OpenTelemetry OTLP gRPC trace exporter
-- 선택형 관리자 API (`/admin/status`, `/admin/audit`, `/admin/sessions`, `/admin/sessions/reset`, `/admin/custom-prompt`, `/admin/memories`, `/admin/memories/migrate-scope`)
+- 선택형 관리자 API (`/admin/status`, `/admin/audit`, `/admin/sessions`, `/admin/sessions/reset`, `/admin/memories`, `/admin/memories/migrate-scope`)
 - validator/v10 기반 payload 검증
 - pond worker pool 기반 bounded memory indexing
 - background indexing rate limiter
@@ -50,25 +53,22 @@ KakaoTalk
   ↓
 Iris
   ↓  POST /webhook/iris
-Go bot
+bot-webhook
   ├─ X-Iris-Token 검증
-  ├─ Content-Type / body size / payload validation
-  ├─ X-Iris-Message-Id dedup
-  ├─ room/thread 기준 striped queue
   ├─ exact bot command 파싱
-  ├─ reset/custom 명령은 즉시 처리
-  ├─ ask 명령만 YAML rulepack 가드 검사
-  ├─ Valkey 세션/커스텀 설정 로드 (병렬)
-  ├─ Gemini query embedding
-  ├─ pgvector DB-native 최근접 검색 → memory IDs
-  ├─ memory detail fetch
+  ├─ Valkey 세션 로드
+  ├─ memory-service /internal/memory/context 조회
   ├─ prompt composition
-  ├─ final non-system prompt bundle 재검증
   ├─ CLIProxy Chat Completions 답변 생성
-  ├─ generated answer 재검증
   ├─ Iris /reply
   ├─ Valkey 세션 저장
-  └─ memory capture coordination을 통한 비동기 메모리 추출/검증/임베딩/upsert
+  └─ Valkey Stream XADD → capture task
+
+memory-service
+  ├─ /internal/memory/context → personal/knowledge retrieval
+  ├─ Valkey Stream consumer group
+  ├─ 실패 시 retry / DLQ
+  └─ Gemini 추출/임베딩 + pgvector upsert
 ```
 
 ---
@@ -118,16 +118,15 @@ Go bot
 
 ### `internal/bot`
 
-- `!질문` / `!reset` / `!custom` 파싱
-- ask / reset / custom 분기 처리
-- ask 명령의 guard → session → memory → CLIProxy → reply 흐름 조합
+- `!질문` / `!리셋` 파싱
+- ask / reset 분기 처리
+- ask 명령의 guard → session → personal memory + hololive knowledge → CLIProxy → reply 흐름 조합
 - prompt composition / memory capture coordination 경계를 중심으로 오케스트레이션과 검증 분리
 
 ### `internal/session`
 
 - Valkey 세션 기억 저장/로드
 - 세션 리셋
-- userID 기준 사용자 커스텀 지시사항 저장/조회
 
 ### `internal/memory`
 
@@ -135,6 +134,12 @@ Go bot
 - pgvector + GORM persistence
 - DB-native 벡터 최근접 검색
 - 인덱서 LLM candidate 저장 전 검증
+- 선택형 `ScopeOverride` 기반 corpus retrieval 재사용
+
+### `internal/hololive`
+
+- `official_profiles_ko.json` 로더
+- import용 문서 정규화
 
 ### `internal/gemini`
 
@@ -162,24 +167,18 @@ Go bot
 
 - `!질문 질문`
 - `!질문`
-- `!reset`
-- `!custom show`
-- `!custom set <개인 지시사항>`
-- `!custom clear`
+- `!리셋`
 
 동작:
 
 - `!질문 질문` → 질문 처리
 - `!질문` → 전체 사용법 메시지 반환
-- `!reset` → 현재 `room + thread + user` 세션 초기화
-- `!custom show` → 현재 user 기준 개인 설정 확인
-- `!custom set ...` → 현재 user 기준 개인 지시사항 저장
-- `!custom clear` → 현재 user 기준 개인 지시사항 삭제
+- `!리셋` → 현재 `room + thread + user` 세션 초기화
 
 무시:
 
 - `!질문질문`
-- `!resetnow`
+- `!리셋now`
 - `!ASK 질문`
 - ` !질문 질문`
 - 일반 대화
@@ -196,6 +195,7 @@ Go bot
 - webhook body는 `WEBHOOK_MAX_BODY_BYTES` 상한과 validator 기반 필수 필드 검증을 거침
 - prompt는 가드를 먼저 통과해야 함
 - 장기 메모리는 relevance / importance / freshness를 함께 고려
+- 홀로라이브 corpus는 personal memory와 별도 knowledge block으로 주입되어 출처 성격을 구분함
 - 메모리 후보는 저장 전 가드 검증을 거치며, 최종 prompt bundle과 생성 answer도 재검증됨
 - 메모리 인덱싱은 `MEMORY_INDEX_WORKERS` / `MEMORY_INDEX_QUEUE_SIZE`로 제한된 background queue에서 처리됨
 - `/metrics`는 webhook/`!질문` 주요 분기 카운터를 Prometheus text format으로 노출
@@ -212,4 +212,6 @@ Go bot
 - `internal/bot/memory_capture_coordinator.go`
 - `internal/bot/prompt_composer_test.go`
 - `internal/bot/service_test.go`
+- `internal/hololive/profiles.go`
+- `cmd/import-hololive/main.go`
 - `internal/iris/webhook_test.go`

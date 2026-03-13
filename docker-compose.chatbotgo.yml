@@ -1,0 +1,14 @@
+services:
+  bot-chatbotgo:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+      - .env.chatbotgo
+    ports:
+      - "31001:31001"
+    volumes:
+      - ./secrets:/run/secrets:ro
+      - ./logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
