@@ -34,6 +34,8 @@
 - 선택형 OpenTelemetry OTLP gRPC trace exporter
 - 선택형 관리자 API (`/admin/status`, `/admin/audit`, `/admin/sessions`, `/admin/sessions/reset`, `/admin/memories`, `/admin/memories/migrate-scope`)
 - `/admin/audit` 응답은 raw row 대신 `action/adminUserId/createdAt/target/details` 중심으로 정규화
+- `/admin/audit` 응답은 paging 정보로 `returnedCount`, `totalCount`, `hasMore`를 함께 제공
+- `/admin/sessions` 응답은 기존 `turnCount`를 유지하면서 `totalCount`를 함께 제공하도록 정렬 예정
 - validator/v10 기반 payload 검증
 - pond worker pool 기반 bounded memory indexing
 - background indexing rate limiter
