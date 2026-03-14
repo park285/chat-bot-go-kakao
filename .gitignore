@@ -4,11 +4,15 @@
 .env.local
 secrets/
 .omx/
+.codex/
 .runlogs/
 .tasklists/
 logs/*.log
 !logs/.gitkeep
 bot
+memory-service
+import-hololive
+import-hololive-corpus
 bin/
 dist/
 tmp/

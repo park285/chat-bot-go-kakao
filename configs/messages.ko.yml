@@ -4,6 +4,25 @@ bot:
     - !질문 질문내용
     - !리셋
     예시: !질문 오늘 일정 정리해줘
+  admin:
+    usage: |-
+      관리자 명령:
+      !관리자 상태
+      !관리자 감사 [limit=20] [offset=0] [since=RFC3339] [cursor=...]
+      !관리자 세션 roomId=ROOM [threadId=THREAD] [userId=USER] [limit=10] [offset=0] [since=RFC3339]
+      !관리자 세션리셋 roomId=ROOM [threadId=THREAD] [userId=USER]
+      !관리자 메모리 roomId=ROOM|userId=USER [limit=50]
+      !관리자 메모리삭제 id=MEMORY_ID
+      !관리자 메모리이관 roomId=ROOM userId=USER
+      !관리자 dlq [limit=20]
+      !관리자 dlq재시도 id=DLQ_ID
+    errors:
+      disabled: "관리자 채팅 명령이 비활성화되어 있습니다."
+      room_only: "이 명령은 관리자 방에서만 사용할 수 있습니다."
+      forbidden: "관리자 권한이 없습니다."
+      invalid: "관리자 명령 형식이 올바르지 않습니다.\n{usage}"
+      rate_limited: "관리자 명령 호출 한도를 초과했습니다. 잠시 후 다시 시도해주세요."
+      unavailable: "현재 관리자 기능을 사용할 수 없습니다."
   reset:
     done: "현재 대화 세션을 초기화했습니다."
   errors:
