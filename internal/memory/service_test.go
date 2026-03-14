@@ -167,7 +167,7 @@ func TestServiceRetrieve(t *testing.T) {
 
 		service := newService(&fakeServiceStore{searchErr: errors.New("search failed")}, &fakeServiceGemini{queryEmbedding: []float32{1, 2}}, Options{TopK: 5, ContextLimit: 2}, nil)
 		_, _, err := service.Retrieve(context.Background(), "room", "user", "query")
-		if err == nil || err.Error() != "search failed" {
+		if err == nil || err.Error() != "search memory store: search failed" {
 			t.Fatalf("Retrieve() error = %v", err)
 		}
 	})
@@ -254,7 +254,7 @@ func TestServiceCapture(t *testing.T) {
 		t.Parallel()
 
 		service := newService(&fakeServiceStore{}, &fakeServiceGemini{extractErr: errors.New("extract failed")}, Options{TopK: 5, ContextLimit: 2}, nil)
-		if err := service.Capture(context.Background(), input); err == nil || err.Error() != "extract failed" {
+		if err := service.Capture(context.Background(), input); err == nil || err.Error() != "extract memory candidates: extract failed" {
 			t.Fatalf("Capture() error = %v", err)
 		}
 	})

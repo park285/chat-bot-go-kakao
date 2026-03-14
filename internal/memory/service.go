@@ -109,7 +109,7 @@ func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([
 
 	results, err := s.store.Search(ctx, scopeKey, queryEmbedding, search)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("search memory store: %w", err)
 	}
 	if len(results) == 0 {
 		return nil, nil, nil
@@ -117,7 +117,8 @@ func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([
 
 	hits := make([]Hit, 0, len(results))
 	records := make([]Record, 0, min(len(results), s.contextLimit))
-	for i, result := range results {
+	for i := range results {
+		result := &results[i]
 		hits = append(hits, Hit{ID: result.ID, Score: result.Score})
 		if i >= s.contextLimit {
 			continue
@@ -137,7 +138,7 @@ func (s *Service) Capture(ctx context.Context, input CaptureInput) error {
 		When:     input.When,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("extract memory candidates: %w", err)
 	}
 	if len(candidates) == 0 {
 		return nil
@@ -145,7 +146,8 @@ func (s *Service) Capture(ctx context.Context, input CaptureInput) error {
 
 	scopeKey := LongTermScope(input.RoomID, input.UserID)
 	var errs []error
-	for _, candidate := range candidates {
+	for i := range candidates {
+		candidate := &candidates[i]
 		title := strings.TrimSpace(candidate.Title)
 		summary := strings.TrimSpace(candidate.Summary)
 		body := strings.TrimSpace(candidate.Body)
@@ -190,7 +192,7 @@ func (s *Service) Capture(ctx context.Context, input CaptureInput) error {
 			CreatedAt:  input.When.UTC(),
 		}
 		if err := s.store.Upsert(ctx, upsert); err != nil {
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("upsert memory document for %q: %w", title, err))
 		}
 	}
 	if len(errs) > 0 {

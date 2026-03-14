@@ -219,7 +219,10 @@ func (s *Store) Ping(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("gorm db handle: %w", err)
 	}
-	return sqlDB.PingContext(ctx)
+	if err := sqlDB.PingContext(ctx); err != nil {
+		return fmt.Errorf("ping memory sql db: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
@@ -274,7 +277,8 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 	}
 
 	results := make([]SearchResult, 0, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		if row.SemanticScore < opts.MinScore {
 			continue
 		}
@@ -320,8 +324,8 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]
 	}
 
 	records := make([]Record, 0, len(rows))
-	for _, row := range rows {
-		records = append(records, row.toRecord())
+	for i := range rows {
+		records = append(records, rows[i].toRecord())
 	}
 	return records, nil
 }
@@ -411,7 +415,8 @@ func (s *Store) MigrateScope(ctx context.Context, fromScope, toScope string) (Mi
 	}()
 
 	now := time.Now().UTC()
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		row.ID = uuid.NewString()
 		row.ScopeKey = result.ToScope
 		row.ContentHash = hashContent(result.ToScope, row.Title, row.Summary, row.Body)
@@ -422,7 +427,7 @@ func (s *Store) MigrateScope(ctx context.Context, fromScope, toScope string) (Mi
 				{Name: "content_hash"},
 			},
 			DoUpdates: upsertAssignmentColumns(),
-		}).Create(&row).Error; err != nil {
+		}).Create(row).Error; err != nil {
 			_ = tx.Rollback()
 			return result, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
 		}
@@ -472,42 +477,68 @@ func upsertAssignmentColumns() clause.Set {
 }
 
 func (m memoryModel) toRecord() Record {
-	return Record{
-		ID:         m.ID,
-		ScopeKey:   m.ScopeKey,
-		RoomID:     m.RoomID,
-		UserID:     m.UserID,
-		ThreadID:   m.ThreadID,
-		Title:      m.Title,
-		Summary:    m.Summary,
-		Body:       m.Body,
-		Tags:       m.Tags,
-		Importance: m.Importance,
-		SourceKind: m.SourceKind,
-		EmbedModel: m.EmbedModel,
-		IndexModel: m.IndexModel,
-		CreatedAt:  m.CreatedAt,
-		UpdatedAt:  m.UpdatedAt,
-	}
+	return newRecord(
+		m.ID,
+		m.ScopeKey,
+		m.RoomID,
+		m.UserID,
+		m.ThreadID,
+		m.Title,
+		m.Summary,
+		m.Body,
+		m.Tags,
+		m.Importance,
+		m.SourceKind,
+		m.EmbedModel,
+		m.IndexModel,
+		m.CreatedAt,
+		m.UpdatedAt,
+	)
 }
 
 func (r searchRow) toRecord() Record {
+	return newRecord(
+		r.ID,
+		r.ScopeKey,
+		r.RoomID,
+		r.UserID,
+		r.ThreadID,
+		r.Title,
+		r.Summary,
+		r.Body,
+		r.Tags,
+		r.Importance,
+		r.SourceKind,
+		r.EmbedModel,
+		r.IndexModel,
+		r.CreatedAt,
+		r.UpdatedAt,
+	)
+}
+
+func newRecord(
+	id, scopeKey, roomID, userID, threadID, title, summary, body string,
+	tags []string,
+	importance float64,
+	sourceKind, embedModel, indexModel string,
+	createdAt, updatedAt time.Time,
+) Record {
 	return Record{
-		ID:         r.ID,
-		ScopeKey:   r.ScopeKey,
-		RoomID:     r.RoomID,
-		UserID:     r.UserID,
-		ThreadID:   r.ThreadID,
-		Title:      r.Title,
-		Summary:    r.Summary,
-		Body:       r.Body,
-		Tags:       r.Tags,
-		Importance: r.Importance,
-		SourceKind: r.SourceKind,
-		EmbedModel: r.EmbedModel,
-		IndexModel: r.IndexModel,
-		CreatedAt:  r.CreatedAt,
-		UpdatedAt:  r.UpdatedAt,
+		ID:         id,
+		ScopeKey:   scopeKey,
+		RoomID:     roomID,
+		UserID:     userID,
+		ThreadID:   threadID,
+		Title:      title,
+		Summary:    summary,
+		Body:       body,
+		Tags:       tags,
+		Importance: importance,
+		SourceKind: sourceKind,
+		EmbedModel: embedModel,
+		IndexModel: indexModel,
+		CreatedAt:  createdAt,
+		UpdatedAt:  updatedAt,
 	}
 }
 

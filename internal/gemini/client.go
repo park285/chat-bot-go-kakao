@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/genai"
+
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"google.golang.org/genai"
 )
 
 type modelAPI interface {
@@ -24,11 +25,19 @@ type genaiModelAdapter struct {
 }
 
 func (a genaiModelAdapter) GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	return a.client.Models.GenerateContent(ctx, model, contents, config)
+	resp, err := a.client.Models.GenerateContent(ctx, model, contents, config)
+	if err != nil {
+		return nil, fmt.Errorf("generate gemini content: %w", err)
+	}
+	return resp, nil
 }
 
 func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	return a.client.Models.EmbedContent(ctx, model, contents, config)
+	resp, err := a.client.Models.EmbedContent(ctx, model, contents, config)
+	if err != nil {
+		return nil, fmt.Errorf("embed gemini content: %w", err)
+	}
+	return resp, nil
 }
 
 var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration) (modelAPI, error) {
@@ -273,10 +282,7 @@ func normalizeMemoryCandidates(candidates []MemoryCandidate) []MemoryCandidate {
 			continue
 		}
 
-		key := strings.Join([]string{
-			normalizeCandidateIdentity(candidate.Title),
-			normalizeCandidateIdentity(candidate.Body),
-		}, "\n")
+		key := normalizeCandidateIdentity(candidate.Title) + "\n" + normalizeCandidateIdentity(candidate.Body)
 		if _, ok := dedup[key]; ok {
 			continue
 		}
