@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -190,12 +191,57 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("ready status = %d", rec.Code)
 		}
+		if strings.Contains(rec.Body.String(), `"dependencies"`) {
+			t.Fatalf("ready body should not include dependencies: %s", rec.Body.String())
+		}
 	}
 	if got := atomic.LoadInt32(&irisHits); got != 1 {
 		t.Fatalf("iris ready hits = %d, want 1", got)
 	}
 	if got := atomic.LoadInt32(&memoryHits); got != 1 {
 		t.Fatalf("memory ready hits = %d, want 1", got)
+	}
+}
+
+func TestRoutesHealthAndReadyShape(t *testing.T) {
+	t.Parallel()
+
+	cache := newReadyStatusCache(time.Second)
+	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, MemoryService: false}, []string{"iris", "memory-service"})
+	app := &App{
+		cfg:        &config.Config{},
+		webhook:    &iris.WebhookHandler{},
+		readyCache: cache,
+	}
+	handler := app.routes()
+
+	healthRec := httptest.NewRecorder()
+	handler.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, iris.PathHealth, nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("health status = %d", healthRec.Code)
+	}
+	var healthBody map[string]any
+	if err := json.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
+		t.Fatalf("json.Unmarshal(health) error = %v", err)
+	}
+	if healthBody["status"] != "ok" {
+		t.Fatalf("health body status = %v, want ok", healthBody["status"])
+	}
+
+	readyRec := httptest.NewRecorder()
+	handler.ServeHTTP(readyRec, httptest.NewRequest(http.MethodGet, iris.PathReady, nil))
+	if readyRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("ready status = %d, want %d", readyRec.Code, http.StatusServiceUnavailable)
+	}
+	var readyBody map[string]any
+	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
+		t.Fatalf("json.Unmarshal(ready) error = %v", err)
+	}
+	if readyBody["status"] != "degraded" {
+		t.Fatalf("ready body status = %v, want degraded", readyBody["status"])
+	}
+	if _, ok := readyBody["dependencies"]; ok {
+		t.Fatalf("bot /ready must stay status-only, got dependencies=%#v", readyBody["dependencies"])
 	}
 }
 
@@ -293,6 +339,15 @@ func TestNew(t *testing.T) {
 		if err := os.WriteFile(messagesPath, []byte(`
 bot:
   usage: "usage"
+  admin:
+    usage: "admin_usage"
+    errors:
+      disabled: "admin_disabled"
+      room_only: "admin_room_only"
+      forbidden: "admin_forbidden"
+      invalid: "admin_invalid {usage}"
+      rate_limited: "admin_rate_limited"
+      unavailable: "admin_unavailable"
   reset:
     done: "reset_done"
   errors:
@@ -307,6 +362,7 @@ bot:
 		if err := os.WriteFile(promptsPath, []byte(`
 bot:
   system: "system"
+  final_output_rules: "final output rules"
   memory:
     header: "header"
     item: "- [{id}] {title} | {summary}"

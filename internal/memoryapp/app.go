@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -20,7 +19,6 @@ import (
 	sharedapp "github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
@@ -42,45 +40,7 @@ type App struct {
 	startedAt     time.Time
 	valkeyClient  valkey.Client
 	audit         admin.AuditLogger
-	readyCache    *readyStatusCache
-}
-
-type readyStatusCache struct {
-	mu        sync.Mutex
-	deps      admin.DependencyStatus
-	problems  []string
-	expiresAt time.Time
-	ttl       time.Duration
-}
-
-func newReadyStatusCache(ttl time.Duration) *readyStatusCache {
-	if ttl <= 0 {
-		return nil
-	}
-	return &readyStatusCache{ttl: ttl}
-}
-
-func (c *readyStatusCache) Load(now time.Time) (admin.DependencyStatus, []string, bool) {
-	if c == nil {
-		return admin.DependencyStatus{}, nil, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if now.After(c.expiresAt) || c.expiresAt.IsZero() {
-		return admin.DependencyStatus{}, nil, false
-	}
-	return c.deps, append([]string(nil), c.problems...), true
-}
-
-func (c *readyStatusCache) Store(now time.Time, deps admin.DependencyStatus, problems []string) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.deps = deps
-	c.problems = append([]string(nil), problems...)
-	c.expiresAt = now.Add(c.ttl)
+	readyCache    *sharedapp.ReadyStatusCache
 }
 
 type contextLoader struct {
@@ -97,14 +57,14 @@ func (l *contextLoader) LoadContext(r *http.Request, input memorytransport.Conte
 	if l.personal != nil {
 		hits, records, err := l.personal.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
 		if err != nil {
-			return out, err
+			return out, fmt.Errorf("retrieve personal memory context: %w", err)
 		}
 		out.Personal = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
 	}
 	if input.IncludeKnowledge && l.knowledge != nil {
 		hits, records, err := l.knowledge.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
 		if err != nil {
-			return out, err
+			return out, fmt.Errorf("retrieve knowledge memory context: %w", err)
 		}
 		out.Knowledge = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
 	}
@@ -116,15 +76,20 @@ type captureProcessor struct {
 }
 
 func (p *captureProcessor) Process(ctx context.Context, task memoryqueue.CaptureTask) error {
-	return p.service.Capture(ctx, memory.CaptureInput{RoomID: task.RoomID, UserID: task.UserID, ThreadID: task.ThreadID, Prompt: task.Prompt, Answer: task.Answer, When: task.When})
+	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: task.RoomID, UserID: task.UserID, ThreadID: task.ThreadID, Prompt: task.Prompt, Answer: task.Answer, When: task.When}); err != nil {
+		return fmt.Errorf("capture memory task: %w", err)
+	}
+	return nil
 }
 
+//nolint:funlen,gocyclo // startup wiring is kept linear to preserve initialization order
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger, logCloser, err := sharedapp.NewLoggerForReuse(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create logger: %w", err)
 	}
 	cleanupLog := true
+	//nolint:contextcheck // cleanup must run even when the parent context is already canceled
 	defer func() {
 		if cleanupLog && logCloser != nil {
 			_ = logCloser.Close()
@@ -144,18 +109,18 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		SampleRatio:      cfg.OTelTraceSampleRatio,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("setup tracing: %w", err)
 	}
 	cleanupTrace := true
-	defer func() {
+	defer func(shutdownCtx context.Context) {
 		if cleanupTrace && traceShutdown != nil {
-			_ = traceShutdown(context.Background())
+			_ = traceShutdown(context.WithoutCancel(shutdownCtx))
 		}
-	}()
+	}(ctx)
 
 	valkeyClient, err := sharedapp.NewValkeyClientForReuse(cfg.ValkeyURL, cfg.ValkeyDisableCache)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create valkey client: %w", err)
 	}
 	cleanupValkey := true
 	defer func() {
@@ -163,8 +128,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 			valkeyClient.Close()
 		}
 	}()
-	if err := valkeyClient.Do(ctx, valkeyClient.B().Ping().Build()).Error(); err != nil {
-		return nil, fmt.Errorf("ping valkey: %w", err)
+	if pingErr := valkeyClient.Do(ctx, valkeyClient.B().Ping().Build()).Error(); pingErr != nil {
+		return nil, fmt.Errorf("ping valkey: %w", pingErr)
 	}
 
 	store, err := memory.NewStore(ctx, cfg.DatabaseURL, cfg.GeminiEmbeddingDim, memory.StoreOptions{
@@ -175,7 +140,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		ConnMaxIdleTime:  cfg.DatabaseConnMaxIdleTime,
 	}, logger)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create memory store: %w", err)
 	}
 	cleanupStore := true
 	defer func() {
@@ -183,27 +148,27 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 			store.Close()
 		}
 	}()
-	if err := store.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("ping postgres: %w", err)
+	if pingErr := store.Ping(ctx); pingErr != nil {
+		return nil, fmt.Errorf("ping postgres: %w", pingErr)
 	}
 
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load prompts: %w", err)
 	}
-	if err := promptStore.RequireStatic("memory.extract.system"); err != nil {
-		return nil, err
+	if requireErr := promptStore.RequireStatic("memory.extract.system"); requireErr != nil {
+		return nil, fmt.Errorf("require memory extract system prompt: %w", requireErr)
 	}
-	if err := promptStore.Require("memory.extract.user"); err != nil {
-		return nil, err
+	if requireErr := promptStore.Require("memory.extract.user"); requireErr != nil {
+		return nil, fmt.Errorf("require memory extract user prompt: %w", requireErr)
 	}
 	guard, err := security.NewGuard(security.Config{Enabled: cfg.GuardEnabled, Threshold: cfg.GuardThreshold, RulepacksDir: cfg.GuardRulepacksDir, CacheMaxSize: cfg.GuardCacheSize, CacheTTL: cfg.GuardCacheTTL}, logger)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create guard: %w", err)
 	}
 	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, cfg.GeminiTimeout, promptStore, logger)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create gemini client: %w", err)
 	}
 	personal := memory.NewService(store, geminiClient, memory.Options{TopK: cfg.MemoryTopK, MinScore: cfg.MemoryMinScore, ContextLimit: cfg.MemoryContextLimit, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
 	var knowledge *memory.Service
@@ -220,7 +185,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		ClaimIdle:  cfg.MemoryCaptureClaimIdle,
 		Logger:     logger,
 	})
-	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumer: consumer, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: newReadyStatusCache(cfg.ReadyCacheTTL)}
+	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumer: consumer, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
 	loader := &contextLoader{personal: personal, knowledge: knowledge}
 	memoryHandler := memoryhttp.NewHandler(cfg.MemoryServiceToken, loader)
 	adminHandler := newAdminHandler(app, guard, consumer)
@@ -230,21 +195,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if metrics != nil && (cfg == nil || cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", metrics.Handler())
 	}
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
-	})
-	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
-		deps, problems := app.cachedDependencyStatus(r.Context())
-		status := http.StatusOK
-		if len(problems) > 0 {
-			status = http.StatusServiceUnavailable
-		}
-		writeJSON(w, status, map[string]any{"status": func() string {
-			if status == http.StatusOK {
-				return "ready"
-			}
-			return "degraded"
-		}(), "dependencies": deps})
+	sharedapp.RegisterHealthRoutes(mux, sharedapp.HealthRoutesOptions{
+		DependencyStatus:       app.cachedDependencyStatus,
+		ReadyIncludeDependency: true,
 	})
 	app.server = &http.Server{Addr: fmt.Sprintf(":%d", cfg.ServerPort), Handler: h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}), ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout, IdleTimeout: cfg.HTTPIdleTimeout}
 	cleanupStore = false
@@ -284,7 +237,7 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) Close(ctx context.Context) error {
 	var errs []string
 	if a.server != nil {
-		if err := a.server.Shutdown(ctx); err != nil && err != http.ErrServerClosed {
+		if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -311,29 +264,18 @@ func (a *App) Close(ctx context.Context) error {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	report := admin.DependencyStatus{}
-	var problems []string
-	if a.valkeyClient != nil && a.valkeyClient.Do(ctx, a.valkeyClient.B().Ping().Build()).Error() == nil {
-		report.Valkey = true
-	} else {
-		problems = append(problems, "valkey")
-	}
-	if a.store != nil && a.store.Ping(ctx) == nil {
-		report.Postgres = true
-	} else {
-		problems = append(problems, "postgres")
-	}
-	return report, problems
+	return sharedapp.EvaluateDependencyStatus(ctx,
+		sharedapp.NewDependencyCheck("valkey", func(checkCtx context.Context) bool {
+			return a.valkeyClient != nil && a.valkeyClient.Do(checkCtx, a.valkeyClient.B().Ping().Build()).Error() == nil
+		}, func(report *admin.DependencyStatus) { report.Valkey = true }),
+		sharedapp.NewDependencyCheck("postgres", func(checkCtx context.Context) bool {
+			return a.store != nil && a.store.Ping(checkCtx) == nil
+		}, func(report *admin.DependencyStatus) { report.Postgres = true }),
+	)
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	now := time.Now().UTC()
-	if deps, problems, ok := a.readyCache.Load(now); ok {
-		return deps, problems
-	}
-	deps, problems := a.dependencyStatus(ctx)
-	a.readyCache.Store(now, deps, problems)
-	return deps, problems
+	return sharedapp.CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
 func mapHits(hits []memory.Hit) []memorytransport.SearchHit {
@@ -352,14 +294,13 @@ func mapRecords(records []memory.Record) []memorytransport.Record {
 		return nil
 	}
 	out := make([]memorytransport.Record, 0, len(records))
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		out = append(out, memorytransport.Record{ID: record.ID, Title: record.Title, Summary: record.Summary, Body: record.Body, Importance: record.Importance, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
 	}
 	return out
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = jsonx.NewEncoder(w).Encode(payload)
+	sharedapp.WriteJSON(w, status, payload)
 }

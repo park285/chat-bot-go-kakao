@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -48,48 +48,10 @@ type App struct {
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
 	sessionStore  appSessionManager
-	readyCache    *readyStatusCache
+	readyCache    *ReadyStatusCache
 	irisClient    *iris.Client
 	memoryClient  *memoryhttp.Client
 	valkeyClient  valkey.Client
-}
-
-type readyStatusCache struct {
-	mu        sync.Mutex
-	deps      admin.DependencyStatus
-	problems  []string
-	expiresAt time.Time
-	ttl       time.Duration
-}
-
-func newReadyStatusCache(ttl time.Duration) *readyStatusCache {
-	if ttl <= 0 {
-		return nil
-	}
-	return &readyStatusCache{ttl: ttl}
-}
-
-func (c *readyStatusCache) Load(now time.Time) (admin.DependencyStatus, []string, bool) {
-	if c == nil {
-		return admin.DependencyStatus{}, nil, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if now.After(c.expiresAt) || c.expiresAt.IsZero() {
-		return admin.DependencyStatus{}, nil, false
-	}
-	return c.deps, append([]string(nil), c.problems...), true
-}
-
-func (c *readyStatusCache) Store(now time.Time, deps admin.DependencyStatus, problems []string) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.deps = deps
-	c.problems = append([]string(nil), problems...)
-	c.expiresAt = now.Add(c.ttl)
 }
 
 type appSessionManager interface {
@@ -111,7 +73,7 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 		IncludeKnowledge: c.includeKnowledge,
 	})
 	if err != nil {
-		return bot.MemoryContext{}, err
+		return bot.MemoryContext{}, fmt.Errorf("load bot memory context: %w", err)
 	}
 	return bot.MemoryContext{
 		PersonalHits:    mapHits(resp.Personal.Hits),
@@ -121,19 +83,122 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 	}, nil
 }
 
+type botAdminMemoryClient struct {
+	client     *memoryhttp.Client
+	adminToken string
+}
+
+func (c *botAdminMemoryClient) ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (bot.AdminMemoryListResult, error) {
+	if c == nil || c.client == nil {
+		return bot.AdminMemoryListResult{}, fmt.Errorf("memory admin client unavailable")
+	}
+	resp, err := c.client.ListAdminMemories(ctx, c.adminToken, adminUserID, roomID, userID, limit)
+	if err != nil {
+		return bot.AdminMemoryListResult{}, fmt.Errorf("list admin memories: %w", err)
+	}
+	items := make([]bot.AdminMemoryItem, 0, len(resp.Items))
+	for i := range resp.Items {
+		item := resp.Items[i]
+		items = append(items, bot.AdminMemoryItem{
+			ID:          item.ID,
+			ScopeKey:    item.ScopeKey,
+			RoomID:      item.RoomID,
+			UserID:      item.UserID,
+			ThreadID:    item.ThreadID,
+			Title:       item.Title,
+			Summary:     item.Summary,
+			BodyPreview: item.BodyPreview,
+			BodyLength:  item.BodyLength,
+			Tags:        append([]string(nil), item.Tags...),
+			Importance:  item.Importance,
+			SourceKind:  item.SourceKind,
+			CreatedAt:   item.CreatedAt,
+			UpdatedAt:   item.UpdatedAt,
+		})
+	}
+	return bot.AdminMemoryListResult{ScopeKey: resp.ScopeKey, Items: items}, nil
+}
+
+func (c *botAdminMemoryClient) DeleteMemory(ctx context.Context, adminUserID, id string) error {
+	if c == nil || c.client == nil {
+		return fmt.Errorf("memory admin client unavailable")
+	}
+	if err := c.client.DeleteAdminMemory(ctx, c.adminToken, adminUserID, id); err != nil {
+		return fmt.Errorf("delete admin memory: %w", err)
+	}
+	return nil
+}
+
+func (c *botAdminMemoryClient) MigrateMemoryScope(ctx context.Context, adminUserID, roomID, userID string) (bot.AdminMemoryMigrationResult, error) {
+	if c == nil || c.client == nil {
+		return bot.AdminMemoryMigrationResult{}, fmt.Errorf("memory admin client unavailable")
+	}
+	resp, err := c.client.MigrateAdminMemoryScope(ctx, c.adminToken, adminUserID, roomID, userID)
+	if err != nil {
+		return bot.AdminMemoryMigrationResult{}, fmt.Errorf("migrate admin memory scope: %w", err)
+	}
+	return bot.AdminMemoryMigrationResult{
+		FromScope: resp.FromScope,
+		ToScope:   resp.ToScope,
+		Processed: resp.Processed,
+		Deleted:   resp.Deleted,
+	}, nil
+}
+
+func (c *botAdminMemoryClient) ListCaptureDLQ(ctx context.Context, adminUserID string, limit int) ([]bot.AdminDLQItem, error) {
+	if c == nil || c.client == nil {
+		return nil, fmt.Errorf("memory admin client unavailable")
+	}
+	items, err := c.client.ListAdminCaptureDLQ(ctx, c.adminToken, adminUserID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list admin capture dlq: %w", err)
+	}
+	out := make([]bot.AdminDLQItem, 0, len(items))
+	for i := range items {
+		item := items[i]
+		out = append(out, bot.AdminDLQItem{
+			ID:            item.ID,
+			RoomID:        item.RoomID,
+			UserID:        item.UserID,
+			ThreadID:      item.ThreadID,
+			PromptPreview: item.PromptPreview,
+			PromptLength:  item.PromptLength,
+			AnswerPreview: item.AnswerPreview,
+			AnswerLength:  item.AnswerLength,
+			Attempts:      item.Attempts,
+			LastError:     item.LastError,
+			FailedAt:      item.FailedAt,
+		})
+	}
+	return out, nil
+}
+
+func (c *botAdminMemoryClient) RequeueCaptureDLQ(ctx context.Context, adminUserID, id string) error {
+	if c == nil || c.client == nil {
+		return fmt.Errorf("memory admin client unavailable")
+	}
+	if err := c.client.RequeueAdminCaptureDLQ(ctx, c.adminToken, adminUserID, id); err != nil {
+		return fmt.Errorf("requeue admin capture dlq: %w", err)
+	}
+	return nil
+}
+
 type capturePublisherAdapter struct {
 	publisher *memoryqueue.Publisher
 }
 
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input bot.MemoryCaptureRequest) error {
-	return p.publisher.Publish(ctx, memoryqueue.CaptureTask{
+	if err := p.publisher.Publish(ctx, memoryqueue.CaptureTask{
 		RoomID:   input.RoomID,
 		UserID:   input.UserID,
 		ThreadID: input.ThreadID,
 		Prompt:   input.Prompt,
 		Answer:   input.Answer,
 		When:     input.When,
-	})
+	}); err != nil {
+		return fmt.Errorf("publish memory capture task: %w", err)
+	}
+	return nil
 }
 
 var (
@@ -156,7 +221,7 @@ var (
 			CacheTTL:     cfg.GuardCacheTTL,
 		}, logger)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, fmt.Errorf("create guard: %w", err)
 		}
 
 		sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
@@ -196,6 +261,12 @@ var (
 		})
 		publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(valkeyClient, cfg.MemoryCaptureStreamKey)}
 		contextClient := &botMemoryContextClient{client: memoryClient, includeKnowledge: cfg.HololiveCorpusEnabled}
+		adminAuditLog := admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
+		adminMemoryClient := &botAdminMemoryClient{client: memoryClient, adminToken: cfg.AdminToken}
+		var adminAuthorizer *admin.Authorizer
+		if cfg.AdminEnabled {
+			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
+		}
 
 		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisClient, guard, msgProvider, promptStore, metrics, bot.Options{
 			BaseContext:       ctx,
@@ -205,18 +276,60 @@ var (
 			CaptureQueueSize:  cfg.MemoryIndexQueueSize,
 			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
 			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
+			Admin: &bot.AdminOptions{
+				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
+				Authorizer: adminAuthorizer,
+				Runtime: admin.RuntimeSummary{
+					TraceConfigured:    strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
+					MetricsEnabled:     metrics != nil,
+					GuardEnabled:       cfg.GuardEnabled,
+					WebhookWorkerCount: cfg.WebhookWorkerCount,
+					WebhookQueueSize:   cfg.WebhookQueueSize,
+					SessionMaxTurns:    cfg.SessionMaxTurns,
+					MemoryTopK:         cfg.MemoryTopK,
+					MemoryContextLimit: cfg.MemoryContextLimit,
+					HandlerTimeout:     cfg.WebhookHandlerTimeout.String(),
+					ShutdownTimeout:    cfg.HTTPShutdownTimeout.String(),
+					MemoryIndexTimeout: cfg.IndexingTimeout.String(),
+					IrisRequireHTTP2:   cfg.IrisRequireHTTP2,
+					Transport:          cfg.IrisTransport,
+				},
+				DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
+					report := admin.DependencyStatus{}
+					var problems []string
+					if valkeyClient != nil && valkeyClient.Do(checkCtx, valkeyClient.B().Ping().Build()).Error() == nil {
+						report.Valkey = true
+					} else {
+						problems = append(problems, "valkey")
+					}
+					if memoryClient != nil && memoryClient.Ping(checkCtx) {
+						report.MemoryService = true
+					} else {
+						problems = append(problems, "memory-service")
+					}
+					if irisClient != nil && irisClient.Ping(checkCtx) {
+						report.Iris = true
+					} else {
+						problems = append(problems, "iris")
+					}
+					return report, problems
+				},
+				Audit:  adminAuditLog,
+				Memory: adminMemoryClient,
+			},
 		}, logger)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, fmt.Errorf("create bot service: %w", err)
 		}
 		return botService, irisClient, memoryClient, nil
 	}
 )
 
+//nolint:funlen // app wiring intentionally keeps boot sequence in one place
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger, logCloser, err := newLogger(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create logger: %w", err)
 	}
 	var metrics *observability.Metrics
 	if cfg.MetricsEnabled {
@@ -234,7 +347,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		if logCloser != nil {
 			_ = logCloser.Close()
 		}
-		return nil, err
+		return nil, fmt.Errorf("setup tracing: %w", err)
 	}
 	closeLogger := func() {
 		if logCloser != nil {
@@ -248,11 +361,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_ = traceShutdown(context.Background())
 		return nil, fmt.Errorf("create valkey client: %w", err)
 	}
-	if err := valkeyClient.Do(ctx, valkeyClient.B().Ping().Build()).Error(); err != nil {
+	if pingErr := valkeyClient.Do(ctx, valkeyClient.B().Ping().Build()).Error(); pingErr != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, fmt.Errorf("ping valkey: %w", err)
+		return nil, fmt.Errorf("ping valkey: %w", pingErr)
 	}
 
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
@@ -260,21 +373,28 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("load messages: %w", err)
 	}
-	if err := msgProvider.Require(
+	if requireErr := msgProvider.Require(
 		"bot.usage",
+		"bot.admin.usage",
 		"bot.reset.done",
 		"bot.errors.generation_failed",
 		"bot.errors.safety_blocked",
 		"bot.errors.template_failed",
 		"bot.errors.session_reset_failed",
 		"bot.errors.answer_blocked",
-	); err != nil {
+		"bot.admin.errors.disabled",
+		"bot.admin.errors.room_only",
+		"bot.admin.errors.forbidden",
+		"bot.admin.errors.invalid",
+		"bot.admin.errors.rate_limited",
+		"bot.admin.errors.unavailable",
+	); requireErr != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("require bot messages: %w", requireErr)
 	}
 
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
@@ -282,26 +402,26 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("load prompts: %w", err)
 	}
-	if err := promptStore.RequireStatic("bot.system"); err != nil {
+	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules"); requireErr != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
-	if err := promptStore.Require(
+	if requireErr := promptStore.Require(
 		"bot.memory.header",
 		"bot.memory.item",
 		"bot.memory.item_with_body",
 		"bot.knowledge.header",
 		"bot.knowledge.item",
 		"bot.knowledge.item_with_body",
-	); err != nil {
+	); requireErr != nil {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
 
 	sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
@@ -310,9 +430,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		valkeyClient.Close()
 		closeLogger()
 		_ = traceShutdown(context.Background())
-		return nil, err
+		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
+	//nolint:contextcheck // webhook internals manage worker/request contexts separately from app startup
 	webhook := iris.NewWebhookHandler(cfg.IrisWebhookToken, handler, valkeyClient, logger, metrics, iris.WebhookHandlerOptions{
 		WorkerCount:    cfg.WebhookWorkerCount,
 		QueueSize:      cfg.WebhookQueueSize,
@@ -339,7 +460,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		traceShutdown: traceShutdown,
 		startedAt:     time.Now().UTC(),
 		sessionStore:  sessionStore,
-		readyCache:    newReadyStatusCache(cfg.ReadyCacheTTL),
+		readyCache:    NewReadyStatusCache(cfg.ReadyCacheTTL),
 		irisClient:    irisClient,
 		memoryClient:  memoryClient,
 		valkeyClient:  valkeyClient,
@@ -357,7 +478,7 @@ func (a *App) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {
 		a.logger.Info("starting bot server", slog.Int("port", a.cfg.ServerPort))
-		if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 			return
 		}
@@ -387,7 +508,7 @@ func (a *App) Close(ctx context.Context) error {
 		}
 	}
 	if a.server != nil {
-		if err := a.server.Shutdown(ctx); err != nil && err != http.ErrServerClosed {
+		if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -449,18 +570,10 @@ func (a *App) routes() http.Handler {
 			}
 		}, a.sessionStore, nil, admin.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
 	}
-	mux.HandleFunc(iris.PathHealth, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
-	})
-	mux.HandleFunc(iris.PathReady, func(w http.ResponseWriter, r *http.Request) {
-		checkCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		_, problems := a.cachedDependencyStatus(checkCtx)
-		if len(problems) > 0 {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded"})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
+	RegisterHealthRoutes(mux, HealthRoutesOptions{
+		DependencyStatus:       a.cachedDependencyStatus,
+		ReadyTimeout:           2 * time.Second,
+		ReadyIncludeDependency: false,
 	})
 	return otelhttp.NewHandler(mux, "http.server",
 		otelhttp.WithFilter(func(r *http.Request) bool {
@@ -475,34 +588,33 @@ func (a *App) routes() http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	report := admin.DependencyStatus{}
-	var problems []string
-	if a.valkeyClient != nil && a.valkeyClient.Do(ctx, a.valkeyClient.B().Ping().Build()).Error() == nil {
-		report.Valkey = true
-	} else {
-		problems = append(problems, "valkey")
-	}
-	if a.memoryClient != nil && a.memoryClient.Ping(ctx) {
-		report.MemoryService = true
-	} else {
-		problems = append(problems, "memory-service")
-	}
-	if a.irisClient != nil && a.irisClient.Ping(ctx) {
-		report.Iris = true
-	} else {
-		problems = append(problems, "iris")
-	}
-	return report, problems
+	return EvaluateDependencyStatus(ctx,
+		DependencyCheck{
+			name: "valkey",
+			ok: func(checkCtx context.Context) bool {
+				return a.valkeyClient != nil && a.valkeyClient.Do(checkCtx, a.valkeyClient.B().Ping().Build()).Error() == nil
+			},
+			mark: func(report *admin.DependencyStatus) { report.Valkey = true },
+		},
+		DependencyCheck{
+			name: "memory-service",
+			ok: func(checkCtx context.Context) bool {
+				return a.memoryClient != nil && a.memoryClient.Ping(checkCtx)
+			},
+			mark: func(report *admin.DependencyStatus) { report.MemoryService = true },
+		},
+		DependencyCheck{
+			name: "iris",
+			ok: func(checkCtx context.Context) bool {
+				return a.irisClient != nil && a.irisClient.Ping(checkCtx)
+			},
+			mark: func(report *admin.DependencyStatus) { report.Iris = true },
+		},
+	)
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	now := time.Now().UTC()
-	if deps, problems, ok := a.readyCache.Load(now); ok {
-		return deps, problems
-	}
-	deps, problems := a.dependencyStatus(ctx)
-	a.readyCache.Store(now, deps, problems)
-	return deps, problems
+	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
 func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
@@ -560,10 +672,14 @@ func newLogger(level slog.Level, format, dir, fileName string) (*slog.Logger, io
 	return slog.New(handler), logFile, nil
 }
 
-func writeJSON(w http.ResponseWriter, status int, payload any) {
+func WriteJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = jsonx.NewEncoder(w).Encode(payload)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	WriteJSON(w, status, payload)
 }
 
 func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
