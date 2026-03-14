@@ -131,7 +131,7 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 	for _, want := range []string{
 		"<scope>Answer only the user's requested scope. Do not expand the task on your own.</scope>",
 		"<structure>Default structure: direct answer first, then brief supporting detail only when it materially helps.</structure>",
-		"<ending>End the response once the direct answer is complete. Use a neutral declarative ending.</ending>",
+		"<ending>End the response once the direct answer is complete. Use a neutral declarative ending in Korean honorific speech.</ending>",
 		"<follow_up>Offer next actions or options only when the user explicitly asks for options, follow-up help, or step-by-step guidance.</follow_up>",
 	} {
 		if !strings.Contains(systemPrompt, want) {

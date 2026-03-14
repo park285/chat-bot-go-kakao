@@ -13,7 +13,7 @@ type Store struct {
 func NewStoreFromPath(path string) (*Store, error) {
 	provider, err := messageprovider.NewFromPath(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load prompt store from path: %w", err)
 	}
 	return &Store{provider: provider}, nil
 }
@@ -21,7 +21,7 @@ func NewStoreFromPath(path string) (*Store, error) {
 func NewStoreFromYAML(yamlContent string) (*Store, error) {
 	provider, err := messageprovider.NewFromYAML(yamlContent)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load prompt store from yaml: %w", err)
 	}
 	return &Store{provider: provider}, nil
 }
