@@ -59,3 +59,22 @@ func TestParseRole(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthorizerAuthorizeUser(t *testing.T) {
+	t.Parallel()
+
+	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1"}, map[string]string{
+		"viewer-1":   "viewer",
+		"operator-1": "operator",
+	}, NewRateLimiter(10, time.Minute))
+
+	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleViewer); !ok || status != 0 || principal.Role != RoleViewer {
+		t.Fatalf("AuthorizeUser(viewer) = (%+v,%d,%t)", principal, status, ok)
+	}
+	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleOperator); ok || status != http.StatusForbidden || principal.Role != RoleViewer {
+		t.Fatalf("AuthorizeUser(viewer denied) = (%+v,%d,%t)", principal, status, ok)
+	}
+	if _, status, ok := authorizer.AuthorizeUser("missing", RoleViewer); ok || status != http.StatusForbidden {
+		t.Fatalf("AuthorizeUser(missing) status=%d ok=%t", status, ok)
+	}
+}

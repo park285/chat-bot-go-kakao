@@ -59,10 +59,20 @@ func (a *Authorizer) Authorize(r *http.Request, minimum Role) (Principal, int, b
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderAdminToken)), []byte(a.token)) != 1 {
 		return Principal{}, http.StatusUnauthorized, false
 	}
-	userID := strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
+	return a.authorizeUserID(strings.TrimSpace(r.Header.Get(HeaderAdminUserID)), minimum, http.StatusUnauthorized)
+}
+
+func (a *Authorizer) AuthorizeUser(userID string, minimum Role) (Principal, int, bool) {
+	return a.authorizeUserID(strings.TrimSpace(userID), minimum, http.StatusForbidden)
+}
+
+func (a *Authorizer) authorizeUserID(userID string, minimum Role, missingStatus int) (Principal, int, bool) {
+	if a == nil {
+		return Principal{}, missingStatus, false
+	}
 	role, ok := a.users[userID]
 	if !ok {
-		return Principal{}, http.StatusUnauthorized, false
+		return Principal{}, missingStatus, false
 	}
 	principal := Principal{UserID: userID, Role: role}
 	if !role.Allows(minimum) {
