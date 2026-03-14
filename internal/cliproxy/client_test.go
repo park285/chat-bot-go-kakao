@@ -21,6 +21,7 @@ func TestNormalizeBaseURL(t *testing.T) {
 		input   string
 		wantURL string
 	}{
+		{name: "blank url stays blank", input: "   ", wantURL: ""},
 		{name: "append version suffix", input: " http://proxy.example ", wantURL: "http://proxy.example/v1"},
 		{name: "trim trailing slash", input: "http://proxy.example/", wantURL: "http://proxy.example/v1"},
 		{name: "keep existing version suffix", input: "http://proxy.example/v1", wantURL: "http://proxy.example/v1"},
@@ -91,6 +92,66 @@ func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 	}
 }
 
+func TestWithDefaultClientOptions(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultClientOptions(ClientOptions{})
+
+	if got.Timeout != 45*time.Second {
+		t.Fatalf("Timeout = %v, want %v", got.Timeout, 45*time.Second)
+	}
+	if got.DialTimeout != 3*time.Second {
+		t.Fatalf("DialTimeout = %v, want %v", got.DialTimeout, 3*time.Second)
+	}
+	if got.ResponseHeaderTimeout != 5*time.Second {
+		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, 5*time.Second)
+	}
+	if got.IdleConnTimeout != 90*time.Second {
+		t.Fatalf("IdleConnTimeout = %v, want %v", got.IdleConnTimeout, 90*time.Second)
+	}
+	if got.MaxIdleConns != 20 {
+		t.Fatalf("MaxIdleConns = %d, want %d", got.MaxIdleConns, 20)
+	}
+	if got.MaxIdleConnsPerHost != 20 {
+		t.Fatalf("MaxIdleConnsPerHost = %d, want %d", got.MaxIdleConnsPerHost, 20)
+	}
+	if got.BreakerInterval != time.Minute {
+		t.Fatalf("BreakerInterval = %v, want %v", got.BreakerInterval, time.Minute)
+	}
+	if got.BreakerOpenTimeout != 30*time.Second {
+		t.Fatalf("BreakerOpenTimeout = %v, want %v", got.BreakerOpenTimeout, 30*time.Second)
+	}
+	if got.BreakerFailureCount != 5 {
+		t.Fatalf("BreakerFailureCount = %d, want %d", got.BreakerFailureCount, 5)
+	}
+	if got.BreakerHalfOpenMax != 1 {
+		t.Fatalf("BreakerHalfOpenMax = %d, want %d", got.BreakerHalfOpenMax, 1)
+	}
+}
+
+func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
+	t.Parallel()
+
+	want := ClientOptions{
+		Timeout:               11 * time.Second,
+		DialTimeout:           4 * time.Second,
+		ResponseHeaderTimeout: 6 * time.Second,
+		IdleConnTimeout:       99 * time.Second,
+		MaxIdleConns:          7,
+		MaxIdleConnsPerHost:   3,
+		BreakerInterval:       2 * time.Minute,
+		BreakerOpenTimeout:    40 * time.Second,
+		BreakerFailureCount:   9,
+		BreakerHalfOpenMax:    2,
+	}
+
+	got := withDefaultClientOptions(want)
+
+	if got != want {
+		t.Fatalf("withDefaultClientOptions() = %#v, want %#v", got, want)
+	}
+}
+
 func TestComplete(t *testing.T) {
 	t.Parallel()
 
@@ -114,6 +175,9 @@ func TestComplete(t *testing.T) {
 		}
 		if got := body["tool_choice"]; got != "auto" {
 			t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
+		}
+		if got := body["prompt_cache_key"]; got != "cache-key-1" {
+			t.Fatalf("prompt_cache_key = %#v, want %#v", got, "cache-key-1")
 		}
 
 		tools, ok := body["tools"].([]any)
@@ -150,9 +214,12 @@ func TestComplete(t *testing.T) {
 	defer server.Close()
 
 	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, ClientOptions{Timeout: time.Second})
-	got, err := client.Complete(context.Background(), []Message{
-		{Role: "system", Content: "instructions"},
-		{Role: "user", Content: "hi"},
+	got, err := client.Complete(context.Background(), CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		CacheKey: "cache-key-1",
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -176,7 +243,7 @@ func TestCompleteEmptyChoices(t *testing.T) {
 		BreakerEnabled:      true,
 		BreakerFailureCount: 5,
 	})
-	got, err := client.Complete(context.Background(), []Message{{Role: "user", Content: "hi"}})
+	got, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
@@ -201,14 +268,14 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 		BreakerFailureCount: 5,
 	})
 	for i := 0; i < 5; i++ {
-		_, err := client.Complete(context.Background(), []Message{{Role: "user", Content: "hi"}})
+		_, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 		if err == nil {
 			t.Fatalf("Complete() error = nil on attempt %d", i+1)
 		}
 	}
 	hitsAfterFailures := hits
 
-	_, err := client.Complete(context.Background(), []Message{{Role: "user", Content: "hi"}})
+	_, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 	if !errors.Is(err, gobreaker.ErrOpenState) {
 		t.Fatalf("Complete() error = %v, want ErrOpenState", err)
 	}

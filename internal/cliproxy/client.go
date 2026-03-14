@@ -3,6 +3,7 @@ package cliproxy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,6 +20,11 @@ import (
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+}
+
+type CompletionRequest struct {
+	Messages []Message
+	CacheKey string
 }
 
 type Client struct {
@@ -46,43 +52,12 @@ type ClientOptions struct {
 }
 
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt ClientOptions) *Client {
-	if opt.Timeout <= 0 {
-		opt.Timeout = 45 * time.Second
-	}
-	if opt.DialTimeout <= 0 {
-		opt.DialTimeout = 3 * time.Second
-	}
-	if opt.ResponseHeaderTimeout <= 0 {
-		opt.ResponseHeaderTimeout = 5 * time.Second
-	}
-	if opt.IdleConnTimeout <= 0 {
-		opt.IdleConnTimeout = 90 * time.Second
-	}
-	if opt.MaxIdleConns <= 0 {
-		opt.MaxIdleConns = 20
-	}
-	if opt.MaxIdleConnsPerHost <= 0 {
-		opt.MaxIdleConnsPerHost = 20
-	}
-	if opt.BreakerInterval <= 0 {
-		opt.BreakerInterval = time.Minute
-	}
-	if opt.BreakerOpenTimeout <= 0 {
-		opt.BreakerOpenTimeout = 30 * time.Second
-	}
-	if opt.BreakerFailureCount == 0 {
-		opt.BreakerFailureCount = 5
-	}
-	if opt.BreakerHalfOpenMax == 0 {
-		opt.BreakerHalfOpenMax = 1
-	}
+	opt = withDefaultClientOptions(opt)
+
 	client := openai.NewClient(
 		option.WithBaseURL(normalizeBaseURL(baseURL)),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
-		option.WithHTTPClient(&http.Client{
-			Timeout:   opt.Timeout,
-			Transport: newTransport(opt),
-		}),
+		option.WithHTTPClient(newHTTPClient(opt)),
 	)
 	return &Client{
 		openai:          &client,
@@ -91,6 +66,48 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperatur
 		temperature:     temperature,
 		breaker:         newResponseBreaker("cliproxy.responses", opt),
 		logger:          opt.Logger,
+	}
+}
+
+func withDefaultClientOptions(opt ClientOptions) ClientOptions {
+	opt.Timeout = defaultPositiveDuration(opt.Timeout, 45*time.Second)
+	opt.DialTimeout = defaultPositiveDuration(opt.DialTimeout, 3*time.Second)
+	opt.ResponseHeaderTimeout = defaultPositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
+	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
+	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 20)
+	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 20)
+	opt.BreakerInterval = defaultPositiveDuration(opt.BreakerInterval, time.Minute)
+	opt.BreakerOpenTimeout = defaultPositiveDuration(opt.BreakerOpenTimeout, 30*time.Second)
+	opt.BreakerFailureCount = defaultPositiveUint32(opt.BreakerFailureCount, 5)
+	opt.BreakerHalfOpenMax = defaultPositiveUint32(opt.BreakerHalfOpenMax, 1)
+	return opt
+}
+
+func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+func defaultPositiveInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+func defaultPositiveUint32(value, fallback uint32) uint32 {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+func newHTTPClient(opt ClientOptions) *http.Client {
+	return &http.Client{
+		Timeout:   opt.Timeout,
+		Transport: newTransport(opt),
 	}
 }
 
@@ -133,10 +150,10 @@ func newTransport(opt ClientOptions) *http.Transport {
 	}
 }
 
-func (c *Client) Complete(ctx context.Context, messages []Message) (string, error) {
+func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, error) {
 	params := responses.ResponseNewParams{
-		Model:       shared.ResponsesModel(c.defaultModel),
-		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(messages)},
+		Model:       c.defaultModel,
+		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages)},
 		Temperature: openai.Float(c.temperature),
 		ToolChoice:  responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsAuto)},
 		Tools: []responses.ToolUnionParam{{
@@ -148,21 +165,28 @@ func (c *Client) Complete(ctx context.Context, messages []Message) (string, erro
 	if c.reasoningEffort != "" {
 		params.Reasoning = shared.ReasoningParam{Effort: c.reasoningEffort}
 	}
+	if cacheKey := strings.TrimSpace(req.CacheKey); cacheKey != "" {
+		params.PromptCacheKey = openai.String(cacheKey)
+	}
 
 	if c.breaker == nil {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("create completion response: %w", err)
 		}
 		return strings.TrimSpace(response.OutputText()), nil
 	}
-	return c.breaker.Execute(func() (string, error) {
+	output, err := c.breaker.Execute(func() (string, error) {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("create completion response: %w", err)
 		}
 		return strings.TrimSpace(response.OutputText()), nil
 	})
+	if err != nil {
+		return "", fmt.Errorf("execute completion breaker: %w", err)
+	}
+	return output, nil
 }
 
 func convertMessages(messages []Message) responses.ResponseInputParam {
@@ -190,6 +214,9 @@ func responseRole(role string) responses.EasyInputMessageRole {
 
 func normalizeBaseURL(baseURL string) string {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if baseURL == "" {
+		return ""
+	}
 	if strings.HasSuffix(baseURL, "/v1") {
 		return baseURL
 	}
