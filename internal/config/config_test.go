@@ -28,6 +28,7 @@ func TestLoad(t *testing.T) {
 	t.Setenv("ADMIN_TOKEN", "admin-secret")
 	t.Setenv("ADMIN_USER_IDS", "admin-1,admin-2")
 	t.Setenv("ADMIN_USER_ROLES", "admin-1:viewer,admin-2:operator")
+	t.Setenv("ADMIN_ROOM_IDS", "room-admin-1,room-admin-2")
 	t.Setenv("ADMIN_RATE_LIMIT", "15")
 	t.Setenv("ADMIN_RATE_WINDOW", "2m")
 	t.Setenv("ADMIN_AUDIT_MAX_ENTRIES", "250")
@@ -146,6 +147,9 @@ func TestLoad(t *testing.T) {
 	if !cfg.AdminEnabled || cfg.AdminToken != "admin-secret" || len(cfg.AdminUserIDs) != 2 || cfg.AdminUserIDs[0] != "admin-1" || cfg.AdminUserIDs[1] != "admin-2" {
 		t.Fatalf("admin config = (%t,%q,%#v)", cfg.AdminEnabled, cfg.AdminToken, cfg.AdminUserIDs)
 	}
+	if len(cfg.AdminRoomIDs) != 2 || cfg.AdminRoomIDs[0] != "room-admin-1" || cfg.AdminRoomIDs[1] != "room-admin-2" {
+		t.Fatalf("admin room config = %#v", cfg.AdminRoomIDs)
+	}
 	if cfg.AdminRateLimit != 15 || cfg.AdminRateWindow != 2*time.Minute {
 		t.Fatalf("admin rate config = (%d,%v)", cfg.AdminRateLimit, cfg.AdminRateWindow)
 	}
@@ -237,6 +241,7 @@ func TestValidate(t *testing.T) {
 		AdminToken:                      "secret",
 		AdminUserIDs:                    []string{"admin-1"},
 		AdminUserRoles:                  map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:                    []string{"room-admin-1"},
 		AdminRateLimit:                  10,
 		AdminRateWindow:                 time.Minute,
 		AdminAuditMaxEntries:            100,
