@@ -16,7 +16,7 @@ const (
 const (
 	HeaderIrisToken     = "X-Iris-Token"
 	HeaderIrisMessageID = "X-Iris-Message-Id"
-	HeaderBotToken      = "X-Bot-Token"
+	HeaderBotToken      = "X-Bot-Token" //nolint:gosec // HTTP header name, not a credential
 )
 
 type ReplyRequest struct {

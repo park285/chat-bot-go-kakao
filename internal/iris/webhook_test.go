@@ -188,6 +188,76 @@ func TestWebhookRejectsInvalidPayload(t *testing.T) {
 	require.Equal(t, 1, metrics.badRequest)
 }
 
+func TestWebhookRejectsMalformedContentType(t *testing.T) {
+	t.Parallel()
+
+	handler := &stubMessageHandler{}
+	metrics := &stubWebhookMetrics{}
+	webhook := NewWebhookHandler("secret", handler, nil, nil, metrics, WebhookHandlerOptions{})
+	t.Cleanup(func() { _ = webhook.Close() })
+
+	req := httptest.NewRequest(http.MethodPost, PathWebhook, bytes.NewBufferString(`{"text":"!질문 hi","room":"room-1"}`))
+	req.Header.Set(HeaderIrisToken, "secret")
+	req.Header.Set("Content-Type", `application/json; charset="utf-8`)
+	rec := httptest.NewRecorder()
+
+	webhook.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnsupportedMediaType, rec.Code)
+	require.Zero(t, handler.calls)
+	require.Equal(t, 1, metrics.badRequest)
+}
+
+func TestWithDefaultWebhookHandlerOptions(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultWebhookHandlerOptions(WebhookHandlerOptions{})
+
+	require.Equal(t, 16, got.WorkerCount)
+	require.Equal(t, 1000, got.QueueSize)
+	require.Equal(t, 50*time.Millisecond, got.EnqueueTimeout)
+	require.Equal(t, 30*time.Second, got.HandlerTimeout)
+	require.Equal(t, 60*time.Second, got.DedupTTL)
+	require.Equal(t, 200*time.Millisecond, got.DedupTimeout)
+	require.EqualValues(t, 64<<10, got.MaxBodyBytes)
+}
+
+func TestWithDefaultWebhookHandlerOptionsPreservesExplicitValues(t *testing.T) {
+	t.Parallel()
+
+	want := WebhookHandlerOptions{
+		WorkerCount:    3,
+		QueueSize:      9,
+		EnqueueTimeout: 25 * time.Millisecond,
+		HandlerTimeout: 5 * time.Second,
+		RequireHTTP2:   true,
+		DedupTTL:       2 * time.Minute,
+		DedupTimeout:   150 * time.Millisecond,
+		MaxBodyBytes:   4096,
+	}
+
+	got := withDefaultWebhookHandlerOptions(want)
+
+	require.Equal(t, want, got)
+}
+
+func TestBuildMessageTrimsBlankThreadID(t *testing.T) {
+	t.Parallel()
+
+	msg := buildMessage(WebhookRequest{
+		Text:     "!질문 hi",
+		Room:     "room-1",
+		Sender:   "user",
+		UserID:   "u1",
+		ThreadID: "   ",
+	})
+
+	require.NotNil(t, msg)
+	require.NotNil(t, msg.Sender)
+	require.Equal(t, "user", *msg.Sender)
+	require.NotNil(t, msg.JSON)
+	require.Nil(t, msg.JSON.ThreadID)
+}
+
 func TestWebhookWaitsForEnqueueTimeout(t *testing.T) {
 	t.Parallel()
 
