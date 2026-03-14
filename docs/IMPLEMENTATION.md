@@ -172,17 +172,22 @@ memory-service
 - `!질문 질문`
 - `!질문`
 - `!리셋`
+- `!관리자 ...` (`ADMIN_ROOM_IDS` 방 + admin user role에서만)
 
 동작:
 
 - `!질문 질문` → 질문 처리
 - `!질문` → 전체 사용법 메시지 반환
 - `!리셋` → 현재 `room + thread + user` 세션 초기화
+- `!관리자 상태` → dependency/runtime 상태 요약
+- `!관리자 감사` / `세션` / `세션리셋` → bot app admin 기능 재사용
+- `!관리자 메모리` / `메모리삭제` / `메모리이관` / `dlq` / `dlq재시도` → memory-service admin endpoint 호출
 
 무시:
 
 - `!질문질문`
 - `!리셋now`
+- `!관리자상태`
 - `!ASK 질문`
 - ` !질문 질문`
 - 일반 대화

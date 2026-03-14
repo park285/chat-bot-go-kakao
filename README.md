@@ -9,7 +9,7 @@ Iris webhook을 통해 카카오 메시지를 받고, CLIProxy로 답변을 생�
 - 운영 메트릭: `GET /metrics`
 - 선택형 분산 추적: OTLP gRPC exporter
 - 관리자 API: optional `/admin/*`
-- 명령 규칙: **정확히 `!질문`, `!리셋` 명령만 처리**
+- 명령 규칙: 기본 `!질문`, `!리셋`, 선택형 admin room 전용 `!관리자 ...`
 - 서비스 구성: **`bot-webhook` + `memory-service`**
 - 답변 생성: **CLIProxy + OpenAI Go SDK**
 - 세션 기억 / capture queue: **Valkey**
@@ -232,8 +232,10 @@ go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-
 - `ADMIN_ENABLED=true`이면 `X-Admin-Token` + `X-Admin-User-Id` 기반 admin API가 활성화됨
 - `ADMIN_USER_IDS`에 등록된 userId만 admin 권한을 가짐
 - `ADMIN_USER_ROLES`로 userId별 권한 레벨(`viewer`, `operator`, `admin`)을 덮어쓸 수 있고, 미지정 userId는 기본적으로 `admin` 권한을 가짐
+- `ADMIN_ROOM_IDS`에 등록된 roomId에서만 chat admin command(`!관리자 ...`)를 사용할 수 있음
 - `viewer`는 조회 전용, `operator`는 reset/삭제 가능, `admin`은 scope migration까지 가능
 - admin API는 다른 방(room)의 세션 조회/reset, 장기 메모리 조회/삭제, legacy scope 마이그레이션을 지원
+- chat admin command는 `!관리자 상태`, `!관리자 감사`, `!관리자 세션`, `!관리자 세션리셋`, `!관리자 메모리`, `!관리자 메모리삭제`, `!관리자 메모리이관`, `!관리자 dlq`, `!관리자 dlq재시도`를 지원
 - `GET /admin/audit`로 admin 변경 작업(session reset, memory 삭제/마이그레이션) 이력을 조회 가능
 - `GET /admin/status`는 현재 요청한 admin의 `adminUserId`, `adminRole`도 함께 반환
 - admin audit log는 `ADMIN_AUDIT_MAX_ENTRIES`, `ADMIN_AUDIT_RETENTION`으로 최대 건수/보존 기간을 제어
@@ -256,6 +258,9 @@ go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-
 
 - `!질문 오늘 일정 정리해줘`
 - `!리셋`
+- `!관리자 상태`
+- `!관리자 세션 roomId=room-1 userId=user-1 limit=5`
+- `!관리자 메모리 userId=user-1 limit=10`
 
 명령 스코프:
 
