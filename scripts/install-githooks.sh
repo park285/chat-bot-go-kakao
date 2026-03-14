@@ -9,6 +9,7 @@ git config core.hooksPath githooks
 
 chmod +x \
   githooks/pre-commit \
+  scripts/build-go-binaries.sh \
   scripts/pre-commit-go-checks.sh \
   scripts/install-githooks.sh \
   scripts/chatbotgo-redeploy.sh

@@ -62,17 +62,17 @@ linters:
         - fieldalignment
 
     gocyclo:
-      min-complexity: 20
+      min-complexity: 18
 
     gocognit:
-      min-complexity: 40
+      min-complexity: 34
 
     dupl:
-      threshold: 200
+      threshold: 70
 
     goconst:
       min-len: 3
-      min-occurrences: 5
+      min-occurrences: 4
 
     misspell:
       locale: US
@@ -105,8 +105,8 @@ linters:
         - emptyStringTest
 
     funlen:
-      lines: 100
-      statements: 50
+      lines: 90
+      statements: 46
 
     revive:
       rules:

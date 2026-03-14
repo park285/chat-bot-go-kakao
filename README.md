@@ -106,6 +106,8 @@ go run ./cmd/memory-service
 docker compose up --build
 ```
 
+`Dockerfile` 빌드 단계는 항상 `scripts/build-go-binaries.sh`를 통해 `go vet ./...`와 `golangci-lint run`을 먼저 통과한 뒤 바이너리를 생성합니다.
+
 ### `chatbotgo` 전용 Docker 실행
 
 `hololive`와 분리된 `chatbotgo` lane은 이 저장소의 전용 compose로 별도 운영합니다.
@@ -137,14 +139,17 @@ docker compose -f docker-compose.chatbotgo.yml down
 저장소에 포함된 운영 스크립트:
 
 ```bash
+./scripts/build-go-binaries.sh
 ./scripts/chatbotgo-redeploy.sh
 ./scripts/chatbotgo-redeploy.sh --no-build
 ./scripts/chatbotgo-redeploy.sh --follow-logs
 ```
 
+- `./scripts/build-go-binaries.sh`는 표준 로컬 빌드 경로이며 항상 `go vet ./...` + `golangci-lint run` 뒤에 `cmd/*` 바이너리를 `bin/`에 생성
 - 기본 동작은 `docker compose -f docker-compose.chatbotgo.yml up -d --build`
 - 이후 `bot`의 `31001 /health`, `31001 /ready`, `memory-service`의 `30002 /health`, `30002 /ready`까지 확인
 - 실패 시 `docker compose ps`와 최근 로그를 함께 출력
+- 재배포 시 Docker 빌드도 동일하게 `scripts/build-go-binaries.sh`를 실행하므로, build 단계에서 vet/lint 실패가 나면 배포가 중단됨
 
 ## Git pre-commit 훅
 
@@ -159,12 +164,13 @@ docker compose -f docker-compose.chatbotgo.yml down
 ```bash
 go vet ./...
 go test ./...
-golangci-lint run --new-from-patch <staged-patch> --whole-files
+golangci-lint run
 ```
 
 - `go vet`와 `go test`는 전체 저장소 기준으로 항상 실행됩니다.
-- lint는 현재 저장소에 기존 부채가 있어, staged patch 기준으로 새 lint 문제만 차단하도록 구성했습니다.
-- 전체 lint까지 강제하려면 커밋 시 `CHATBOTGO_HOOK_LINT_MODE=full git commit ...` 형태로 실행할 수 있습니다.
+- pre-commit 훅은 이제 기본적으로 **full `golangci-lint`** 를 강제합니다.
+- 필요하면 예외적으로 `CHATBOTGO_HOOK_LINT_MODE=patch git commit ...` 형태로 staged patch gate만 사용할 수 있습니다.
+- GitHub Actions CI도 `.github/workflows/ci.yml`에서 `golangci-lint`(v2.11.3), canonical build gate(`./scripts/build-go-binaries.sh`), `go test ./...`를 강제합니다.
 
 같은 compose에서 secret file을 쓰려면:
 
@@ -177,11 +183,12 @@ docker compose up --build
 ## 검증
 
 ```bash
-go build ./cmd/bot
-go build ./cmd/memory-service
-go build ./cmd/import-hololive-corpus
+./scripts/build-go-binaries.sh
 go test ./...
 ```
+
+- 표준 빌드는 `./scripts/build-go-binaries.sh`를 사용하세요.
+- 이 스크립트는 항상 `go vet ./...` → `golangci-lint run` → `go build` 순서로 실행합니다.
 
 ## 홀로라이브 corpus import
 

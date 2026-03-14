@@ -198,6 +198,8 @@ memory-service
 
 ## 운영 및 검증 포인트
 
+- 표준 빌드 경로는 `scripts/build-go-binaries.sh`이며, 항상 `go vet ./...`와 `golangci-lint run`을 먼저 통과한 뒤 `cmd/*` 바이너리를 생성함
+- `Dockerfile`과 `scripts/chatbotgo-redeploy.sh`의 build 경로도 동일한 스크립트를 사용하므로, vet/lint 실패 시 이미지 빌드와 재배포가 중단됨
 - 인바운드 인증 헤더: `X-Iris-Token`
 - 아웃바운드 Iris 응답 헤더: `X-Bot-Token`
 - 중복 webhook은 `X-Iris-Message-Id` 기준으로 dedup

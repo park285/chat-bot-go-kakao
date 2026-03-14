@@ -1,32 +1,35 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-`cmd/bot/main.go` is the entrypoint. Core code lives under `internal/`: `app` wires dependencies, `iris` handles webhook/reply transport, `bot` owns `!질문` parsing and reply flow, `session` stores Valkey context, `memory` manages PostgreSQL/pgvector semantic memory, `gemini` and `cliproxy` wrap external APIs, and `security` contains response guards. Keep tests beside the code they cover, such as `internal/iris/webhook_test.go`. Docs live in `docs/`; local config starts from `.env.example`.
+This repository is a Go chatbot split into `cmd/bot` for the Iris webhook bot and `cmd/memory-service` for memory indexing and retrieval. Shared code lives under `internal/`, with `app`, `bot`, `iris`, `session`, `memory`, and `security`. Config and prompt assets live in `configs/`. Docs are in `docs/`, and scripts and hooks live in `scripts/` and `githooks/`.
 
 ## Build, Test, and Development Commands
+Prefer repository scripts for repeatable build and redeploy workflows.
+
 - `cp .env.example .env` — create local configuration.
 - `docker compose up -d valkey postgres` — start required backing services.
-- `go run ./cmd/bot` — run the bot locally on port `30001`.
-- `go build ./cmd/bot` — compile the service binary.
-- `go vet ./...` — catch suspicious Go code before review.
-- `golangci-lint run` — run the repository lint pass.
-- `go test ./...` — run all unit tests.
-- `docker compose up --build` — build and run the full stack.
-- `./scripts/install-githooks.sh` — install the repo-managed Git hook path (`core.hooksPath=githooks`) for commit-time checks.
-- `./scripts/pre-commit-go-checks.sh` — run the same Go verification gate used by `githooks/pre-commit`.
-- `./scripts/chatbotgo-redeploy.sh` — rebuild/restart the `chatbotgo` lane and verify `bot`/`memory-service` health endpoints.
+- `./scripts/build-go-binaries.sh` — standard local build path; always runs `go vet ./...` and `golangci-lint run` before building `cmd/*` binaries into `bin/`.
+- `go run ./cmd/bot` — run the webhook bot locally.
+- `go run ./cmd/memory-service` — run the memory worker locally.
+- `go build ./cmd/bot ./cmd/memory-service` — verify both binaries compile.
+- `go test ./...`, `go vet ./...`, `golangci-lint run` — run ad-hoc checks when needed.
+- `./scripts/pre-commit-go-checks.sh` — run the standard Go verification gate (`go vet`, `go test`, lint).
+- `./scripts/install-githooks.sh` — install the repo-managed pre-commit hook.
+- `./scripts/chatbotgo-redeploy.sh` — preferred way to rebuild/restart the `chatbotgo` stack and verify `/health` and `/ready`.
+- `./scripts/chatbotgo-redeploy.sh --no-build` — restart without rebuilding images.
+- `./scripts/chatbotgo-redeploy.sh --follow-logs` — redeploy and tail `bot-chatbotgo` and `memory-service` logs.
 
 ## Coding Style & Naming Conventions
-Target Go `1.26.x` and keep code `gofmt`-formatted. Follow Go defaults: tabs for indentation, lowercase package names, exported identifiers in PascalCase, and internal helpers in camelCase. Keep env var names uppercase with underscores, for example `IRIS_WEBHOOK_TOKEN` and `MEMORY_TOP_K`.
+Target Go `1.26.x` and keep code `gofmt`-formatted. Follow standard Go conventions: tabs, lowercase package names, PascalCase for exported identifiers, and camelCase for unexported helpers. Keep env vars uppercase with underscores, for example `IRIS_WEBHOOK_TOKEN` and `MEMORY_TOP_K`.
 
 ## Language & Output
-User-facing agent output should be written in Korean by default. Keep technical identifiers, package names, env vars, and API paths in their original code form, but write explanations, summaries, reviews, and status updates in Korean unless another language is explicitly required.
+Write notes, reviews, and explanations in Korean by default. Keep code identifiers, package names, env vars, and API paths in their original form.
 
 ## Testing Guidelines
-Tests use Go’s standard `testing` package, with `testify` available for assertions. Name files `*_test.go` and favor table-driven tests for parsers, guards, and webhook edge cases. Use `t.Parallel()` when safe. No repository-wide coverage threshold is defined; add regression tests whenever behavior, parsing rules, or security filtering changes.
+Use Go’s `testing` package, with `testify` available for assertions. Place tests beside the code they cover and name them `*_test.go`. Prefer table-driven tests for parsers, guards, webhook handling, and memory edge cases. Use `t.Parallel()` when safe.
 
 ## Commit & Pull Request Guidelines
-Recent history follows Conventional Commit-style subjects such as `feat(scope): ...`, `refactor: ...`, and `docs: ...`. Keep using that format and avoid leaving `wip:` commits in review branches. Install the repo-managed pre-commit hook with `./scripts/install-githooks.sh`; the hook enforces `go vet ./...`, `go test ./...`, and staged-patch `golangci-lint` checks before commit. PRs should include a brief summary, linked issue or context, config/env changes, and verification notes such as `golangci-lint run`, `go vet ./...`, and `go test ./...`. For webhook or API behavior changes, attach sample requests/responses or log snippets instead of screenshots.
+Recent history uses Conventional Commit-style subjects such as `feat(admin): ...`, `fix(session): ...`, and `docs(repo): ...`; keep that format. PRs should include a summary, linked issue or context, config/env changes, and verification notes. For webhook or API changes, include sample requests, responses, or relevant log snippets.
 
 ## Security & Configuration Tips
-Do not commit `.env` or real service tokens. Update `.env.example` when adding new configuration. If you change webhook headers, readiness checks, or memory-model settings, update `README.md` and `docs/IMPLEMENTATION.md` in the same PR.
+Do not commit `.env`, secret files, or real tokens. Prefer `*_FILE` secret injection where supported. Update `.env.example` when adding new configuration. If you change webhook headers, readiness checks, memory behavior, or operational scripts, update `README.md` and `docs/IMPLEMENTATION.md`.
