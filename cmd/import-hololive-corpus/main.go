@@ -12,13 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/corpus"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
 type sourceMajorEventRow struct {
@@ -67,10 +68,11 @@ func main() {
 
 	if *dryRun {
 		logger.Info("dry-run hololive corpus import", slog.Int("rows", len(rows)), slog.String("scope", strings.TrimSpace(*scopeKey)))
-		for i, row := range rows {
+		for i := range rows {
 			if i >= 5 {
 				break
 			}
+			row := &rows[i]
 			logger.Info("hololive row", slog.String("title", row.Title), slog.String("type", row.Type), slog.String("status", row.Status))
 		}
 		return
@@ -106,7 +108,8 @@ memory:
 	defer store.Close()
 
 	imported := 0
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
 		upsert, err := buildUpsert(ctx, geminiClient, row, strings.TrimSpace(*scopeKey))
 		if err != nil {
 			fatalf("build upsert for %q: %v", row.Title, err)
@@ -120,7 +123,7 @@ memory:
 	logger.Info("hololive corpus import complete", slog.Int("rows", imported), slog.String("scope", strings.TrimSpace(*scopeKey)))
 }
 
-func buildUpsert(ctx context.Context, geminiClient *gemini.Client, row sourceMajorEventRow, scopeKey string) (memory.UpsertInput, error) {
+func buildUpsert(ctx context.Context, geminiClient *gemini.Client, row *sourceMajorEventRow, scopeKey string) (memory.UpsertInput, error) {
 	upsert := corpus.HololiveMajorEventToUpsertInput(corpus.HololiveMajorEvent{
 		ExternalID:     row.ExternalID,
 		Type:           row.Type,
