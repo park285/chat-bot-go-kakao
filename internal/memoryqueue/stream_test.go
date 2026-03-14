@@ -56,6 +56,50 @@ func TestTaskFieldsPreservesAttempts(t *testing.T) {
 	}
 }
 
+func TestWithDefaultConsumerOptions(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultConsumerOptions(ConsumerOptions{})
+
+	if got.Block != time.Second {
+		t.Fatalf("Block = %v, want %v", got.Block, time.Second)
+	}
+	if got.MaxRetries != 5 {
+		t.Fatalf("MaxRetries = %d, want %d", got.MaxRetries, 5)
+	}
+	if got.ClaimIdle != time.Minute {
+		t.Fatalf("ClaimIdle = %v, want %v", got.ClaimIdle, time.Minute)
+	}
+	if got.Consumer != "" {
+		t.Fatalf("Consumer = %q, want empty string when Group is empty", got.Consumer)
+	}
+}
+
+func TestWithDefaultConsumerOptionsFallsBackToGroup(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultConsumerOptions(ConsumerOptions{
+		Group:      " memory-service ",
+		Consumer:   " ",
+		Block:      20 * time.Millisecond,
+		MaxRetries: 2,
+		ClaimIdle:  3 * time.Second,
+	})
+
+	if got.Consumer != " memory-service " {
+		t.Fatalf("Consumer = %q, want group fallback", got.Consumer)
+	}
+	if got.Block != 20*time.Millisecond {
+		t.Fatalf("Block = %v, want %v", got.Block, 20*time.Millisecond)
+	}
+	if got.MaxRetries != 2 {
+		t.Fatalf("MaxRetries = %d, want %d", got.MaxRetries, 2)
+	}
+	if got.ClaimIdle != 3*time.Second {
+		t.Fatalf("ClaimIdle = %v, want %v", got.ClaimIdle, 3*time.Second)
+	}
+}
+
 func TestConsumerMovesPoisonMessageToDLQAfterRetries(t *testing.T) {
 	t.Parallel()
 	client, cleanup := newTestValkey(t)
@@ -99,6 +143,116 @@ func TestConsumerMovesPoisonMessageToDLQAfterRetries(t *testing.T) {
 	}
 	if items[0].Task.Attempts != 2 {
 		t.Fatalf("DLQ attempts = %d, want 2", items[0].Task.Attempts)
+	}
+}
+
+func TestConsumerRequeuesFailedMessageBeforeMaxRetries(t *testing.T) {
+	t.Parallel()
+	client, cleanup := newTestValkey(t)
+	defer cleanup()
+
+	task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}
+	if err := NewPublisher(client, "stream").Publish(context.Background(), task); err != nil {
+		t.Fatalf("Publish() error = %v", err)
+	}
+
+	consumer := NewConsumer(client, stubProcessor{err: errors.New("boom")}, ConsumerOptions{
+		StreamKey:  "stream",
+		DLQKey:     "stream:dlq",
+		Group:      "memory-service",
+		Consumer:   "memory-service",
+		MaxRetries: 3,
+		ClaimIdle:  time.Millisecond,
+	})
+	if err := consumer.ensureGroup(context.Background()); err != nil {
+		t.Fatalf("ensureGroup() error = %v", err)
+	}
+
+	processed, err := consumer.consume(context.Background(), ">", 10, 0)
+	if err != nil {
+		t.Fatalf("consume() error = %v", err)
+	}
+	if processed != 1 {
+		t.Fatalf("processed = %d, want 1", processed)
+	}
+
+	resp := client.Do(context.Background(), client.B().Xrange().Key("stream").Start("-").End("+").Count(10).Build())
+	if err := resp.Error(); err != nil {
+		t.Fatalf("Xrange(stream) error = %v", err)
+	}
+	entries, err := resp.AsXRange()
+	if err != nil {
+		t.Fatalf("Xrange(stream) decode error = %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("len(entries) = %d, want 2 (original + retried)", len(entries))
+	}
+	retried, err := parseTask(entries[1].FieldValues)
+	if err != nil {
+		t.Fatalf("parseTask(retried) error = %v", err)
+	}
+	if retried.Attempts != 1 {
+		t.Fatalf("retried.Attempts = %d, want 1", retried.Attempts)
+	}
+	if retried.LastError != "boom" {
+		t.Fatalf("retried.LastError = %q, want %q", retried.LastError, "boom")
+	}
+	if retried.FailedAt.IsZero() {
+		t.Fatal("retried.FailedAt is zero, want failure timestamp")
+	}
+
+	items, err := consumer.ListDLQ(context.Background(), 10)
+	if err != nil {
+		t.Fatalf("ListDLQ() error = %v", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("len(items) = %d, want 0", len(items))
+	}
+}
+
+func TestConsumerHandleEntryAcksMalformedTask(t *testing.T) {
+	t.Parallel()
+	client, cleanup := newTestValkey(t)
+	defer cleanup()
+
+	consumer := NewConsumer(client, stubProcessor{}, ConsumerOptions{
+		StreamKey: "stream",
+		Group:     "memory-service",
+		Consumer:  "memory-service",
+	})
+	if err := consumer.ensureGroup(context.Background()); err != nil {
+		t.Fatalf("ensureGroup() error = %v", err)
+	}
+
+	if err := client.Do(context.Background(), client.B().Xadd().Key("stream").Id("*").FieldValue().FieldValue("roomId", "room-1").FieldValue("prompt", " ").Build()).Error(); err != nil {
+		t.Fatalf("seed malformed task error = %v", err)
+	}
+
+	processed, err := consumer.consume(context.Background(), ">", 10, 0)
+	if err != nil {
+		t.Fatalf("consume() error = %v", err)
+	}
+	if processed != 1 {
+		t.Fatalf("processed = %d, want 1", processed)
+	}
+
+	pendingResp := client.Do(context.Background(), client.B().Xpending().Key("stream").Group("memory-service").Build())
+	if err := pendingResp.Error(); err != nil {
+		t.Fatalf("Xpending() error = %v", err)
+	}
+	summary, err := pendingResp.ToArray()
+	if err != nil {
+		t.Fatalf("Xpending() decode error = %v", err)
+	}
+	if len(summary) == 0 {
+		t.Fatal("Xpending() summary is empty")
+	}
+	count, err := summary[0].AsInt64()
+	if err != nil {
+		t.Fatalf("Xpending() count decode error = %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("pending count = %d, want 0", count)
 	}
 }
 

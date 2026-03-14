@@ -85,18 +85,8 @@ type Consumer struct {
 }
 
 func NewConsumer(client valkey.Client, processor Processor, opt ConsumerOptions) *Consumer {
-	if opt.Block <= 0 {
-		opt.Block = time.Second
-	}
-	if opt.MaxRetries < 1 {
-		opt.MaxRetries = 5
-	}
-	if opt.ClaimIdle <= 0 {
-		opt.ClaimIdle = time.Minute
-	}
-	if strings.TrimSpace(opt.Consumer) == "" {
-		opt.Consumer = opt.Group
-	}
+	opt = withDefaultConsumerOptions(opt)
+
 	return &Consumer{
 		client:     client,
 		streamKey:  strings.TrimSpace(opt.StreamKey),
@@ -111,6 +101,30 @@ func NewConsumer(client valkey.Client, processor Processor, opt ConsumerOptions)
 	}
 }
 
+func withDefaultConsumerOptions(opt ConsumerOptions) ConsumerOptions {
+	opt.Block = defaultPositiveDuration(opt.Block, time.Second)
+	opt.MaxRetries = defaultPositiveInt(opt.MaxRetries, 5)
+	opt.ClaimIdle = defaultPositiveDuration(opt.ClaimIdle, time.Minute)
+	if strings.TrimSpace(opt.Consumer) == "" {
+		opt.Consumer = opt.Group
+	}
+	return opt
+}
+
+func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+func defaultPositiveInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
 func (c *Consumer) Run(ctx context.Context) error {
 	if c == nil || c.client == nil || c.processor == nil {
 		return errors.New("memory queue consumer unavailable")
@@ -123,7 +137,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 	}
 	for {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return fmt.Errorf("memory queue consumer context done: %w", ctx.Err())
 		}
 		reclaimed, err := c.reclaim(ctx, 10)
 		if err != nil {
@@ -218,10 +232,7 @@ func (c *Consumer) ensureGroup(ctx context.Context) error {
 
 func (c *Consumer) reclaim(ctx context.Context, count int64) (int, error) {
 	resp := c.client.Do(ctx, c.client.B().Xautoclaim().Key(c.streamKey).Group(c.group).Consumer(c.consumer).MinIdleTime(strconv.FormatInt(c.claimIdle.Milliseconds(), 10)).Start("0-0").Count(count).Build())
-	if err := resp.Error(); err != nil {
-		if valkey.IsValkeyNil(err) {
-			return 0, nil
-		}
+	if err := ignoreNilValkey(resp.Error()); err != nil {
 		return 0, fmt.Errorf("xautoclaim capture stream: %w", err)
 	}
 	parts, err := resp.ToArray()
@@ -235,27 +246,12 @@ func (c *Consumer) reclaim(ctx context.Context, count int64) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("decode claimed capture entries: %w", err)
 	}
-	processed := 0
-	for _, entry := range entries {
-		if err := c.handleEntry(ctx, entry); err != nil {
-			return processed, err
-		}
-		processed++
-	}
-	return processed, nil
+	return c.processEntries(ctx, entries)
 }
 
 func (c *Consumer) consume(ctx context.Context, id string, count int64, block time.Duration) (int, error) {
-	var resp valkey.ValkeyResult
-	if block > 0 {
-		resp = c.client.Do(ctx, c.client.B().Xreadgroup().Group(c.group, c.consumer).Count(count).Block(block.Milliseconds()).Streams().Key(c.streamKey).Id(id).Build())
-	} else {
-		resp = c.client.Do(ctx, c.client.B().Xreadgroup().Group(c.group, c.consumer).Count(count).Streams().Key(c.streamKey).Id(id).Build())
-	}
-	if err := resp.Error(); err != nil {
-		if valkey.IsValkeyNil(err) {
-			return 0, nil
-		}
+	resp := c.xreadgroup(ctx, id, count, block)
+	if err := ignoreNilValkey(resp.Error()); err != nil {
 		return 0, fmt.Errorf("xreadgroup capture stream: %w", err)
 	}
 	streams, err := resp.AsXRead()
@@ -266,14 +262,7 @@ func (c *Consumer) consume(ctx context.Context, id string, count int64, block ti
 	if len(entries) == 0 {
 		return 0, nil
 	}
-	processed := 0
-	for _, entry := range entries {
-		if err := c.handleEntry(ctx, entry); err != nil {
-			return processed, err
-		}
-		processed++
-	}
-	return processed, nil
+	return c.processEntries(ctx, entries)
 }
 
 func (c *Consumer) handleEntry(ctx context.Context, entry valkey.XRangeEntry) error {
@@ -284,23 +273,26 @@ func (c *Consumer) handleEntry(ctx context.Context, entry valkey.XRangeEntry) er
 		}
 		return c.ack(ctx, entry.ID)
 	}
-	if err := c.processor.Process(ctx, task); err == nil {
-		return c.ack(ctx, entry.ID)
-	} else {
-		task.Attempts++
-		task.LastError = err.Error()
-		task.FailedAt = time.Now().UTC()
-		if task.Attempts >= c.maxRetries {
-			if dlqErr := NewPublisher(c.client, c.dlqKey).Publish(ctx, task); dlqErr != nil {
-				return fmt.Errorf("publish capture task to dlq after %w: %w", err, dlqErr)
-			}
-		} else {
-			if publishErr := NewPublisher(c.client, c.streamKey).Publish(ctx, task); publishErr != nil {
-				return fmt.Errorf("requeue capture task after %w: %w", err, publishErr)
-			}
-		}
-		return c.ack(ctx, entry.ID)
+	if err := c.processor.Process(ctx, task); err != nil {
+		return c.handleFailedEntry(ctx, entry.ID, task, err)
 	}
+	return c.ack(ctx, entry.ID)
+}
+
+func (c *Consumer) handleFailedEntry(ctx context.Context, entryID string, task CaptureTask, processErr error) error {
+	task = failedTask(task, processErr)
+	if err := c.publishRetryTask(ctx, task, processErr); err != nil {
+		return err
+	}
+	return c.ack(ctx, entryID)
+}
+
+func (c *Consumer) publishRetryTask(ctx context.Context, task CaptureTask, processErr error) error {
+	streamKey, action := c.failureTarget(task.Attempts)
+	if err := NewPublisher(c.client, streamKey).Publish(ctx, task); err != nil {
+		return fmt.Errorf("%s after %w: %w", action, processErr, err)
+	}
+	return nil
 }
 
 func (c *Consumer) ack(ctx context.Context, entryID string) error {
@@ -310,35 +302,68 @@ func (c *Consumer) ack(ctx context.Context, entryID string) error {
 	return nil
 }
 
+func failedTask(task CaptureTask, processErr error) CaptureTask {
+	task.Attempts++
+	task.LastError = processErr.Error()
+	task.FailedAt = time.Now().UTC()
+	return task
+}
+
+func (c *Consumer) failureTarget(attempts int) (streamKey, action string) {
+	if attempts >= c.maxRetries {
+		return c.dlqKey, "publish capture task to dlq"
+	}
+	return c.streamKey, "requeue capture task"
+}
+
+func (c *Consumer) xreadgroup(ctx context.Context, id string, count int64, block time.Duration) valkey.ValkeyResult {
+	if block > 0 {
+		return c.client.Do(ctx, c.client.B().Xreadgroup().Group(c.group, c.consumer).Count(count).Block(block.Milliseconds()).Streams().Key(c.streamKey).Id(id).Build())
+	}
+	return c.client.Do(ctx, c.client.B().Xreadgroup().Group(c.group, c.consumer).Count(count).Streams().Key(c.streamKey).Id(id).Build())
+}
+
+func (c *Consumer) processEntries(ctx context.Context, entries []valkey.XRangeEntry) (int, error) {
+	processed := 0
+	for _, entry := range entries {
+		if err := c.handleEntry(ctx, entry); err != nil {
+			return processed, err
+		}
+		processed++
+	}
+	return processed, nil
+}
+
+func ignoreNilValkey(err error) error {
+	if valkey.IsValkeyNil(err) {
+		return nil
+	}
+	return err
+}
+
 func parseTask(fields map[string]string) (CaptureTask, error) {
 	var task CaptureTask
-	if when := strings.TrimSpace(fields["when"]); when != "" {
-		parsed, err := time.Parse(time.RFC3339Nano, when)
-		if err != nil {
-			return task, fmt.Errorf("parse when: %w", err)
-		}
-		task.When = parsed.UTC()
+	when, err := parseOptionalTimestamp(fields["when"], "when")
+	if err != nil {
+		return task, err
 	}
+	task.When = when
 	task.RoomID = strings.TrimSpace(fields["roomId"])
 	task.UserID = strings.TrimSpace(fields["userId"])
 	task.ThreadID = strings.TrimSpace(fields["threadId"])
 	task.Prompt = fields["prompt"]
 	task.Answer = fields["answer"]
 	task.LastError = fields["lastError"]
-	if failedAt := strings.TrimSpace(fields["failedAt"]); failedAt != "" {
-		parsed, err := time.Parse(time.RFC3339Nano, failedAt)
-		if err != nil {
-			return task, fmt.Errorf("parse failedAt: %w", err)
-		}
-		task.FailedAt = parsed.UTC()
+	failedAt, err := parseOptionalTimestamp(fields["failedAt"], "failedAt")
+	if err != nil {
+		return task, err
 	}
-	if attempts := strings.TrimSpace(fields["attempts"]); attempts != "" {
-		parsed, err := strconv.Atoi(attempts)
-		if err != nil {
-			return task, fmt.Errorf("parse attempts: %w", err)
-		}
-		task.Attempts = parsed
+	task.FailedAt = failedAt
+	attempts, err := parseOptionalInt(fields["attempts"], "attempts")
+	if err != nil {
+		return task, err
 	}
+	task.Attempts = attempts
 	if task.RoomID == "" || strings.TrimSpace(task.Prompt) == "" {
 		return task, errors.New("capture task missing roomId or prompt")
 	}
@@ -346,6 +371,30 @@ func parseTask(fields map[string]string) (CaptureTask, error) {
 		task.When = time.Now().UTC()
 	}
 	return task, nil
+}
+
+func parseOptionalTimestamp(raw, field string) (time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return time.Time{}, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse %s: %w", field, err)
+	}
+	return parsed.UTC(), nil
+}
+
+func parseOptionalInt(raw, field string) (int, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, nil
+	}
+	parsed, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0, fmt.Errorf("parse %s: %w", field, err)
+	}
+	return parsed, nil
 }
 
 func taskFields(task CaptureTask) map[string]string {
