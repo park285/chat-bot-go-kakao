@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/valkey-io/valkey-go"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var errStoreUnavailable = errors.New("session store unavailable")
@@ -43,8 +44,8 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 	}
 
 	resp := client.Do(ctx, client.B().Lrange().Key(sessionKey(roomID, threadID, userID)).Start(0).Stop(int64((s.maxRecent*2)-1)).Build())
-	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
-		return Session{}, fmt.Errorf("load session: %w", err)
+	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
+		return Session{}, fmt.Errorf("load session: %w", respErr)
 	}
 	values, err := resp.AsStrSlice()
 	if err != nil {

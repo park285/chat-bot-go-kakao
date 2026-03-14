@@ -55,8 +55,8 @@ func loadRulepacks(dir string, logger *slog.Logger) ([]compiledPack, error) {
 		}
 
 		var raw rawRulepack
-		if err := yaml.Unmarshal(data, &raw); err != nil {
-			return nil, fmt.Errorf("parse rulepack %s: %w", path, err)
+		if unmarshalErr := yaml.Unmarshal(data, &raw); unmarshalErr != nil {
+			return nil, fmt.Errorf("parse rulepack %s: %w", path, unmarshalErr)
 		}
 
 		pack, err := compileRulepack(raw)
