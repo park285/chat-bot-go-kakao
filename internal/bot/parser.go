@@ -1,0 +1,151 @@
+package bot
+
+import (
+	"strings"
+	"unicode"
+)
+
+type CommandKind string
+
+const (
+	CommandUnknown  CommandKind = ""
+	CommandAskUsage CommandKind = "ask_usage"
+	CommandAsk      CommandKind = "ask"
+	CommandReset    CommandKind = "reset"
+	CommandAdmin    CommandKind = "admin"
+)
+
+type AdminAction string
+
+const (
+	AdminActionUsage         AdminAction = "usage"
+	AdminActionStatus        AdminAction = "status"
+	AdminActionAudit         AdminAction = "audit"
+	AdminActionSession       AdminAction = "session"
+	AdminActionSessionReset  AdminAction = "session_reset"
+	AdminActionMemory        AdminAction = "memory"
+	AdminActionMemoryDelete  AdminAction = "memory_delete"
+	AdminActionMemoryMigrate AdminAction = "memory_migrate"
+	AdminActionDLQ           AdminAction = "dlq"
+	AdminActionDLQRequeue    AdminAction = "dlq_requeue"
+)
+
+type AdminCommand struct {
+	Action      AdminAction
+	Options     map[string]string
+	Positionals []string
+}
+
+type ParsedCommand struct {
+	Accepted bool
+	Kind     CommandKind
+	Prompt   string
+	Admin    *AdminCommand
+}
+
+func ParseCommand(raw string) ParsedCommand {
+	if rest, ok := parseCommandRest(raw, "!질문"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandAskUsage}
+		}
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandAsk,
+			Prompt:   prompt,
+		}
+	}
+
+	if _, ok := parseCommandRest(raw, "!리셋"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	}
+
+	if admin, ok := parseAdminCommand(raw); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandAdmin, Admin: admin}
+	}
+
+	return ParsedCommand{}
+}
+
+func parseCommandRest(raw, command string) (string, bool) {
+	if !strings.HasPrefix(raw, command) {
+		return "", false
+	}
+	if len(raw) == len(command) {
+		return "", true
+	}
+	if next := rune(raw[len(command)]); !unicode.IsSpace(next) {
+		return "", false
+	}
+	return raw[len(command):], true
+}
+
+func parseAdminCommand(raw string) (*AdminCommand, bool) {
+	for _, prefix := range []string{"!관리자", "!어드민"} {
+		rest, ok := parseCommandRest(raw, prefix)
+		if !ok {
+			continue
+		}
+		return parseAdminRest(rest), true
+	}
+	return nil, false
+}
+
+func parseAdminRest(rest string) *AdminCommand {
+	tokens := strings.Fields(strings.TrimSpace(rest))
+	if len(tokens) == 0 {
+		return &AdminCommand{Action: AdminActionUsage, Options: map[string]string{}}
+	}
+
+	options, positionals := parseAdminArgs(tokens[1:])
+	return &AdminCommand{
+		Action:      normalizeAdminAction(tokens[0]),
+		Options:     options,
+		Positionals: positionals,
+	}
+}
+
+func parseAdminArgs(tokens []string) (map[string]string, []string) {
+	options := make(map[string]string, len(tokens))
+	positionals := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		key, value, ok := strings.Cut(token, "=")
+		if !ok {
+			positionals = append(positionals, token)
+			continue
+		}
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if key == "" || value == "" {
+			positionals = append(positionals, token)
+			continue
+		}
+		options[key] = value
+	}
+	return options, positionals
+}
+
+func normalizeAdminAction(raw string) AdminAction {
+	switch strings.TrimSpace(raw) {
+	case "상태":
+		return AdminActionStatus
+	case "감사":
+		return AdminActionAudit
+	case "세션":
+		return AdminActionSession
+	case "세션리셋", "세션초기화":
+		return AdminActionSessionReset
+	case "메모리":
+		return AdminActionMemory
+	case "메모리삭제":
+		return AdminActionMemoryDelete
+	case "메모리이관":
+		return AdminActionMemoryMigrate
+	case "dlq", "DLQ":
+		return AdminActionDLQ
+	case "dlq재시도", "DLQ재시도", "dlq재큐", "DLQ재큐":
+		return AdminActionDLQRequeue
+	default:
+		return AdminActionUsage
+	}
+}
