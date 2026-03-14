@@ -29,10 +29,14 @@ func RenderStatusChat(principal Principal, deps DependencyStatus, problems []str
 }
 
 func RenderAuditChat(page AuditListPage) string {
-	lines := []string{
-		fmt.Sprintf("관리자 감사: returned=%d total=%d hasMore=%t", len(page.Items), page.TotalCount, page.HasMore),
+	capacity := 1 + len(page.Items)
+	if page.NextCursor != "" {
+		capacity++
 	}
-	for i, item := range page.Items {
+	lines := make([]string, 0, capacity)
+	lines = append(lines, fmt.Sprintf("관리자 감사: returned=%d total=%d hasMore=%t", len(page.Items), page.TotalCount, page.HasMore))
+	for i := range page.Items {
+		item := &page.Items[i]
 		lines = append(lines, fmt.Sprintf("%d. %s %s admin=%s room=%s thread=%s user=%s memory=%s", i+1, item.CreatedAt, item.Action, item.AdminUserID, item.RoomID, item.ThreadID, item.UserID, item.MemoryID))
 	}
 	if page.NextCursor != "" {
@@ -56,9 +60,8 @@ func RenderSessionChat(roomID, threadID, userID string, sess session.Session, li
 	if end > len(filtered) {
 		end = len(filtered)
 	}
-	lines := []string{
-		fmt.Sprintf("세션 조회: room=%s thread=%s user=%s returned=%d total=%d offset=%d limit=%d", roomID, threadID, userID, end-offset, len(filtered), offset, limit),
-	}
+	lines := make([]string, 0, 1+(end-offset))
+	lines = append(lines, fmt.Sprintf("세션 조회: room=%s thread=%s user=%s returned=%d total=%d offset=%d limit=%d", roomID, threadID, userID, end-offset, len(filtered), offset, limit))
 	for i, turn := range filtered[offset:end] {
 		preview, truncated := previewText(turn.Content, 120)
 		if truncated {

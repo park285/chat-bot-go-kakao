@@ -142,9 +142,9 @@ func (c *Client) doAdminJSON(ctx context.Context, method, path string, query url
 
 	var reqBody *bytes.Reader
 	if body != nil {
-		raw, err := jsonx.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("marshal memory admin request: %w", err)
+		raw, marshalErr := jsonx.Marshal(body)
+		if marshalErr != nil {
+			return fmt.Errorf("marshal memory admin request: %w", marshalErr)
 		}
 		reqBody = bytes.NewReader(raw)
 	} else {
