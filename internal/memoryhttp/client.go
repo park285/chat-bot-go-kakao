@@ -66,7 +66,7 @@ func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextR
 	if err != nil {
 		return out, fmt.Errorf("request memory context: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return out, fmt.Errorf("memory context returned %s", resp.Status)
 	}
@@ -84,7 +84,7 @@ func (c *Client) Ping(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
 	if err != nil {
 		return false
 	}
@@ -95,6 +95,6 @@ func (c *Client) Ping(ctx context.Context) bool {
 		}
 		return false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return resp.StatusCode == http.StatusOK
 }

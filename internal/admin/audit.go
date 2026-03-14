@@ -9,8 +9,9 @@ import (
 	"sync"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/valkey-io/valkey-go"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 const defaultAuditLogKey = "chatbot:admin:audit"

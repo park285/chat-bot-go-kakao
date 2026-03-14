@@ -62,7 +62,7 @@ func newAdminHandler(app *App, guard promptGuard, consumer *memoryqueue.Consumer
 }
 
 func (h *adminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	role := admin.RoleViewer
+	var role admin.Role
 	switch r.URL.Path {
 	case "/admin/status", "/admin/audit", "/admin/memories":
 		role = admin.RoleViewer
@@ -206,7 +206,8 @@ func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
 		return nil
 	}
 	items := make([]memoryPreview, 0, len(records))
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		bodyPreview, _ := previewText(record.Body, 160)
 		items = append(items, memoryPreview{ID: record.ID, ScopeKey: record.ScopeKey, RoomID: record.RoomID, UserID: record.UserID, ThreadID: record.ThreadID, Title: record.Title, Summary: record.Summary, BodyPreview: bodyPreview, BodyLength: utf8.RuneCountInString(record.Body), Tags: append([]string(nil), record.Tags...), Importance: record.Importance, SourceKind: record.SourceKind, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
 	}
@@ -218,7 +219,8 @@ func sanitizeDLQItems(items []memoryqueue.DLQItem) []dlqPreview {
 		return nil
 	}
 	out := make([]dlqPreview, 0, len(items))
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		promptPreview, _ := previewText(item.Task.Prompt, 160)
 		answerPreview, _ := previewText(item.Task.Answer, 160)
 		out = append(out, dlqPreview{ID: item.ID, RoomID: item.Task.RoomID, UserID: item.Task.UserID, ThreadID: item.Task.ThreadID, PromptPreview: promptPreview, PromptLength: utf8.RuneCountInString(item.Task.Prompt), AnswerPreview: answerPreview, AnswerLength: utf8.RuneCountInString(item.Task.Answer), Attempts: item.Task.Attempts, LastError: strings.TrimSpace(item.Task.LastError), FailedAt: formatTime(item.Task.FailedAt)})

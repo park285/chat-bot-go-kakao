@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
+
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -165,18 +166,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r = r.WithContext(context.WithValue(r.Context(), adminPrincipalContextKey{}, principal))
 
-	switch {
-	case r.URL.Path == "/admin/status":
+	switch r.URL.Path {
+	case "/admin/status":
 		h.handleStatus(w, r)
-	case r.URL.Path == "/admin/audit":
+	case "/admin/audit":
 		h.handleAudit(w, r)
-	case r.URL.Path == "/admin/sessions":
+	case "/admin/sessions":
 		h.handleSessions(w, r)
-	case r.URL.Path == "/admin/sessions/reset":
+	case "/admin/sessions/reset":
 		h.handleSessionReset(w, r)
-	case r.URL.Path == "/admin/memories":
+	case "/admin/memories":
 		h.handleMemories(w, r)
-	case r.URL.Path == "/admin/memories/migrate-scope":
+	case "/admin/memories/migrate-scope":
 		h.handleMemoryScopeMigration(w, r)
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -212,35 +213,10 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := 10
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		if parsed > 50 {
-			parsed = 50
-		}
-		limit = parsed
-	}
-	offset := 0
-	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 0 {
-			writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
-			return
-		}
-		offset = parsed
-	}
-	var since time.Time
-	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
-		parsed, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "since must be RFC3339")
-			return
-		}
-		since = parsed.UTC()
+	limit, offset, since, err := parseSessionListOptions(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	sess, err := h.sessions.Load(r.Context(), roomID, threadID, userID)
@@ -292,6 +268,40 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		}(),
 		"turns": turns,
 	})
+}
+
+func parseSessionListOptions(r *http.Request) (int, int, time.Time, error) {
+	limit := 10
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 {
+			return 0, 0, time.Time{}, errors.New("limit must be a positive integer")
+		}
+		if parsed > 50 {
+			parsed = 50
+		}
+		limit = parsed
+	}
+
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 {
+			return 0, 0, time.Time{}, errors.New("offset must be a non-negative integer")
+		}
+		offset = parsed
+	}
+
+	var since time.Time
+	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return 0, 0, time.Time{}, errors.New("since must be RFC3339")
+		}
+		since = parsed.UTC()
+	}
+
+	return limit, offset, since, nil
 }
 
 func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
@@ -565,7 +575,8 @@ func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
 		return nil
 	}
 	items := make([]auditEntryPreview, 0, len(entries))
-	for _, entry := range entries {
+	for i := range entries {
+		entry := &entries[i]
 		var target *auditTargetPreview
 		if entry.RoomID != "" || entry.ThreadID != "" || entry.UserID != "" || entry.MemoryID != "" {
 			target = &auditTargetPreview{
@@ -631,7 +642,8 @@ func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
 		return nil
 	}
 	items := make([]memoryPreview, 0, len(records))
-	for _, record := range records {
+	for i := range records {
+		record := &records[i]
 		bodyPreview, _ := previewText(record.Body, 160)
 		items = append(items, memoryPreview{
 			ID:          record.ID,
