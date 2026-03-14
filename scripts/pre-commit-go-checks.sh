@@ -21,7 +21,7 @@ has_staged_go_changes() {
 }
 
 run_patch_lint() {
-  local patch_file
+  local patch_file=""
 
   if ! has_staged_go_changes; then
     log_step "no staged Go-related changes; skipping golangci-lint patch gate"
@@ -29,7 +29,7 @@ run_patch_lint() {
   fi
 
   patch_file="$(mktemp)"
-  trap 'rm -f "$patch_file"' RETURN
+  trap '[[ -n "${patch_file:-}" ]] && rm -f "$patch_file"' RETURN
   git diff --cached --binary --diff-filter=ACMR -- '*.go' 'go.mod' 'go.sum' '.golangci.yml' >"$patch_file"
 
   if [[ ! -s "$patch_file" ]]; then
