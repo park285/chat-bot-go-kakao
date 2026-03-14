@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-patch}"
+LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-full}"
 
 require_command() {
   local cmd="$1"

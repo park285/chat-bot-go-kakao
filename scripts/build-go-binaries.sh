@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
+
+require_command() {
+  local cmd="$1"
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "[build] required command not found: $cmd" >&2
+    exit 1
+  fi
+}
+
+log_step() {
+  printf '\n[build] %s\n' "$1"
+}
+
+build_binary() {
+  local name="$1"
+  local pkg="$2"
+  local output="$OUTPUT_DIR/$name"
+
+  log_step "building ${pkg} -> ${output}"
+  go build -o "$output" "$pkg"
+}
+
+main() {
+  require_command go
+  require_command golangci-lint
+
+  cd "$ROOT_DIR"
+  mkdir -p "$OUTPUT_DIR"
+
+  log_step "running go vet ./..."
+  go vet ./...
+
+  log_step "running golangci-lint run"
+  golangci-lint run
+
+  build_binary "bot" "./cmd/bot"
+  build_binary "memory-service" "./cmd/memory-service"
+  build_binary "import-hololive" "./cmd/import-hololive"
+  build_binary "import-hololive-corpus" "./cmd/import-hololive-corpus"
+
+  log_step "build completed successfully"
+}
+
+main "$@"

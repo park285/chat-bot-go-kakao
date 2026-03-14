@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"golang.org/x/net/http2"
@@ -210,6 +211,66 @@ func TestNewTransport(t *testing.T) {
 		if _, ok := transport.(*http.Transport); !ok {
 			t.Fatalf("newTransport(invalid) type = %T, want *http.Transport", transport)
 		}
+	}
+}
+
+func TestWithDefaultClientOptions(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultClientOptions(ClientOptions{})
+	if got.Timeout != 10*time.Second {
+		t.Fatalf("Timeout = %v, want %v", got.Timeout, 10*time.Second)
+	}
+	if got.DialTimeout != 3*time.Second {
+		t.Fatalf("DialTimeout = %v, want %v", got.DialTimeout, 3*time.Second)
+	}
+	if got.ResponseHeaderTimeout != 5*time.Second {
+		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, 5*time.Second)
+	}
+	if got.IdleConnTimeout != 90*time.Second {
+		t.Fatalf("IdleConnTimeout = %v, want %v", got.IdleConnTimeout, 90*time.Second)
+	}
+	if got.MaxIdleConns != 10 {
+		t.Fatalf("MaxIdleConns = %d, want %d", got.MaxIdleConns, 10)
+	}
+	if got.MaxIdleConnsPerHost != 10 {
+		t.Fatalf("MaxIdleConnsPerHost = %d, want %d", got.MaxIdleConnsPerHost, 10)
+	}
+}
+
+func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
+	t.Parallel()
+
+	want := ClientOptions{
+		Transport:             "http1",
+		Timeout:               11 * time.Second,
+		DialTimeout:           4 * time.Second,
+		ResponseHeaderTimeout: 6 * time.Second,
+		IdleConnTimeout:       99 * time.Second,
+		MaxIdleConns:          7,
+		MaxIdleConnsPerHost:   3,
+	}
+
+	if got := withDefaultClientOptions(want); got != want {
+		t.Fatalf("withDefaultClientOptions() = %#v, want %#v", got, want)
+	}
+}
+
+func TestPingProbePolicy(t *testing.T) {
+	t.Parallel()
+
+	policy := pingProbePolicy()
+	if len(policy) != 3 {
+		t.Fatalf("len(policy) = %d, want 3", len(policy))
+	}
+	if policy[0].path != PathReady || policy[1].path != PathHealth || policy[2].path != PathReply {
+		t.Fatalf("probe paths = %#v, want ready/health/reply order", policy)
+	}
+	if !policy[0].shouldFallback(http.StatusNotFound) || !policy[1].shouldFallback(http.StatusNotFound) {
+		t.Fatalf("ready/health probes should fallback on 404")
+	}
+	if policy[2].shouldFallback(http.StatusNotFound) {
+		t.Fatal("reply probe should not fallback on 404")
 	}
 }
 

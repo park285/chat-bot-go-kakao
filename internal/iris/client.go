@@ -16,8 +16,9 @@ import (
 	"unicode"
 
 	"github.com/cenkalti/backoff/v5"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"golang.org/x/net/http2"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type Client struct {
@@ -41,34 +42,31 @@ func NewClient(baseURL, botToken string, logger *slog.Logger, opt ClientOptions)
 	if logger == nil {
 		logger = slog.Default()
 	}
-	if opt.Timeout <= 0 {
-		opt.Timeout = 10 * time.Second
-	}
-	if opt.DialTimeout <= 0 {
-		opt.DialTimeout = 3 * time.Second
-	}
-	if opt.ResponseHeaderTimeout <= 0 {
-		opt.ResponseHeaderTimeout = 5 * time.Second
-	}
-	if opt.IdleConnTimeout <= 0 {
-		opt.IdleConnTimeout = 90 * time.Second
-	}
-	if opt.MaxIdleConns <= 0 {
-		opt.MaxIdleConns = 10
-	}
-	if opt.MaxIdleConnsPerHost <= 0 {
-		opt.MaxIdleConnsPerHost = 10
-	}
+	opt = withDefaultClientOptions(opt)
 
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	return &Client{
 		baseURL:  baseURL,
 		botToken: botToken,
 		logger:   logger,
-		client: &http.Client{
-			Timeout:   opt.Timeout,
-			Transport: newTransport(baseURL, opt, logger),
-		},
+		client:   newHTTPClient(baseURL, opt, logger),
+	}
+}
+
+func withDefaultClientOptions(opt ClientOptions) ClientOptions {
+	opt.Timeout = defaultPositiveDuration(opt.Timeout, 10*time.Second)
+	opt.DialTimeout = defaultPositiveDuration(opt.DialTimeout, 3*time.Second)
+	opt.ResponseHeaderTimeout = defaultPositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
+	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
+	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 10)
+	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 10)
+	return opt
+}
+
+func newHTTPClient(baseURL string, opt ClientOptions, logger *slog.Logger) *http.Client {
+	return &http.Client{
+		Timeout:   opt.Timeout,
+		Transport: newTransport(baseURL, opt, logger),
 	}
 }
 
@@ -157,55 +155,55 @@ func (c *Client) Ping(ctx context.Context) bool {
 }
 
 func (c *Client) pingOnce(ctx context.Context) (bool, error) {
-	ok, status, err := c.probe(ctx, http.MethodGet, PathReady)
-	if err != nil {
-		return false, err
-	}
-	if ok {
-		return true, nil
-	}
-	if status != http.StatusNotFound {
+	for _, probe := range pingProbePolicy() {
+		ok, status, err := c.probe(ctx, probe.method, probe.path)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+		if probe.shouldFallback(status) {
+			continue
+		}
 		if status >= 400 && status < 500 {
-			return false, backoff.Permanent(errors.New(statusText(status)))
+			return false, permanentProbeError(status)
 		}
 		return false, errors.New(statusText(status))
 	}
+	return false, nil
+}
 
-	ok, status, err = c.probe(ctx, http.MethodGet, PathHealth)
-	if err != nil {
-		return false, err
-	}
-	if ok {
-		return true, nil
-	}
-	if status != http.StatusNotFound {
-		if status >= 400 && status < 500 {
-			return false, backoff.Permanent(errors.New(statusText(status)))
-		}
-		return false, errors.New(statusText(status))
-	}
+type pingProbeSpec struct {
+	method         string
+	path           string
+	shouldFallback func(status int) bool
+}
 
-	ok, status, err = c.probe(ctx, http.MethodOptions, PathReply)
-	if err != nil {
-		return false, err
+func pingProbePolicy() []pingProbeSpec {
+	return []pingProbeSpec{
+		{method: http.MethodGet, path: PathReady, shouldFallback: isNotFoundStatus},
+		{method: http.MethodGet, path: PathHealth, shouldFallback: isNotFoundStatus},
+		{method: http.MethodOptions, path: PathReply, shouldFallback: neverFallback},
 	}
-	if ok {
-		return true, nil
-	}
-	if status >= 400 && status < 500 {
-		return false, backoff.Permanent(errors.New(statusText(status)))
-	}
-	return false, errors.New(statusText(status))
+}
+
+func isNotFoundStatus(status int) bool {
+	return status == http.StatusNotFound
+}
+
+func neverFallback(int) bool {
+	return false
 }
 
 func (c *Client) probe(ctx context.Context, method, path string) (bool, int, error) {
 	req, err := c.newRequest(ctx, method, path, nil)
 	if err != nil {
-		return false, 0, backoff.Permanent(err)
+		return false, 0, fmt.Errorf("build iris probe request: %w", backoff.Permanent(err))
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return false, 0, err
+		return false, 0, fmt.Errorf("execute iris probe request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -231,6 +229,10 @@ func statusText(status int) string {
 		return "unknown status"
 	}
 	return http.StatusText(status)
+}
+
+func permanentProbeError(status int) error {
+	return fmt.Errorf("permanent iris probe status %d: %w", status, backoff.Permanent(errors.New(statusText(status))))
 }
 
 func (c *Client) postJSON(ctx context.Context, path string, body any) error {
