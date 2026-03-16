@@ -20,18 +20,26 @@ const (
 )
 
 type ReplyRequest struct {
-	Type     string  `json:"type"`
-	Room     string  `json:"room"`
-	Data     string  `json:"data"`
-	ThreadID *string `json:"threadId,omitempty"`
+	Type        string  `json:"type"`
+	Room        string  `json:"room"`
+	Data        string  `json:"data"`
+	ThreadID    *string `json:"threadId,omitempty"`
+	ThreadScope *int    `json:"threadScope,omitempty"`
 }
 
 type WebhookRequest struct {
-	Text     string `json:"text" validate:"required,max=16000"`
-	Room     string `json:"room" validate:"required,max=256"`
-	Sender   string `json:"sender" validate:"max=256"`
-	UserID   string `json:"userId" validate:"required,max=256"`
-	ThreadID string `json:"threadId" validate:"max=256"`
+	Text        string `json:"text" validate:"required,max=16000"`
+	Room        string `json:"room" validate:"required,max=256"`
+	Sender      string `json:"sender" validate:"max=256"`
+	UserID      string `json:"userId" validate:"required,max=256"`
+	Route       string `json:"route,omitempty" validate:"max=256"`
+	MessageID   string `json:"messageId,omitempty" validate:"max=256"`
+	ChatLogID   string `json:"chatLogId,omitempty" validate:"max=256"`
+	RoomType    string `json:"roomType,omitempty" validate:"max=256"`
+	RoomLinkID  string `json:"roomLinkId,omitempty" validate:"max=256"`
+	SourceLogID int64  `json:"sourceLogId,omitempty"`
+	ThreadID    string `json:"threadId" validate:"max=256"`
+	ThreadScope *int   `json:"threadScope,omitempty"`
 }
 
 type Message struct {
@@ -42,11 +50,18 @@ type Message struct {
 }
 
 type MessageJSON struct {
-	UserID   string  `json:"user_id,omitempty"`
-	Message  string  `json:"message,omitempty"`
-	ChatID   string  `json:"chat_id,omitempty"`
-	Type     string  `json:"type,omitempty"`
-	ThreadID *string `json:"thread_id,omitempty"`
+	UserID      string  `json:"user_id,omitempty"`
+	Message     string  `json:"message,omitempty"`
+	ChatID      string  `json:"chat_id,omitempty"`
+	Type        string  `json:"type,omitempty"`
+	Route       string  `json:"route,omitempty"`
+	MessageID   string  `json:"message_id,omitempty"`
+	ChatLogID   string  `json:"chat_log_id,omitempty"`
+	RoomType    string  `json:"room_type,omitempty"`
+	RoomLinkID  string  `json:"room_link_id,omitempty"`
+	SourceLogID *int64  `json:"source_log_id,omitempty"`
+	ThreadID    *string `json:"thread_id,omitempty"`
+	ThreadScope *int    `json:"thread_scope,omitempty"`
 }
 
 type MessageHandler interface {
@@ -56,7 +71,8 @@ type MessageHandler interface {
 type SendOption func(*sendOptions)
 
 type sendOptions struct {
-	ThreadID *string
+	ThreadID    *string
+	ThreadScope *int
 }
 
 func WithThreadID(id string) SendOption {
@@ -65,11 +81,19 @@ func WithThreadID(id string) SendOption {
 	}
 }
 
+func WithThreadScope(scope int) SendOption {
+	return func(o *sendOptions) {
+		o.ThreadScope = &scope
+	}
+}
+
 func applySendOptions(opts []SendOption) sendOptions {
 	var result sendOptions
+
 	for _, opt := range opts {
 		opt(&result)
 	}
+
 	return result
 }
 
@@ -78,6 +102,7 @@ func DedupKey(messageID string) string {
 	if id == "" {
 		return ""
 	}
+
 	return fmt.Sprintf("iris:msg:{%s}", id)
 }
 

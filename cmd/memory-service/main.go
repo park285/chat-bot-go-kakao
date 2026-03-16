@@ -14,20 +14,26 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	cfg, err := config.LoadMemory()
 	if err != nil {
-		log.Fatalf("load memory config: %v", err)
+		log.Printf("load memory config: %v", err)
+		stop()
+		os.Exit(1)
 	}
 
 	application, err := memoryapp.New(ctx, cfg)
 	if err != nil {
-		log.Fatalf("build memory app: %v", err)
+		log.Printf("build memory app: %v", err)
+		stop()
+		os.Exit(1)
 	}
 
 	if err := application.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "memory app run error: %v\n", err)
+		stop()
 		os.Exit(1)
 	}
+
+	stop()
 }

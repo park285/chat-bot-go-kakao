@@ -22,6 +22,7 @@ func TestMarshalUnmarshal(t *testing.T) {
 	if err := Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
 	}
+
 	if decoded != (samplePayload{Name: "alice", Count: 3}) {
 		t.Fatalf("decoded = %#v, want %#v", decoded, samplePayload{Name: "alice", Count: 3})
 	}
@@ -39,6 +40,7 @@ func TestNewEncoderNewDecoder(t *testing.T) {
 	if err := NewDecoder(&buf).Decode(&decoded); err != nil {
 		t.Fatalf("Decode() error = %v", err)
 	}
+
 	if decoded != (samplePayload{Name: "bob", Count: 5}) {
 		t.Fatalf("decoded = %#v, want %#v", decoded, samplePayload{Name: "bob", Count: 5})
 	}

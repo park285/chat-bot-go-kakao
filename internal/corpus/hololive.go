@@ -27,77 +27,117 @@ type HololiveMajorEvent struct {
 	UpdatedAt      time.Time
 }
 
-func HololiveMajorEventToUpsertInput(event HololiveMajorEvent, scopeKey string, embeddingModel, indexModel string, embedding []float32) memory.UpsertInput {
+func HololiveMajorEventToUpsertInput(event any, scopeKey, embeddingModel, indexModel string, embedding []float32) memory.UpsertInput {
+	normalizedEvent := hololiveMajorEventValue(event)
+
 	scopeKey = strings.TrimSpace(scopeKey)
 	if scopeKey == "" {
 		scopeKey = DefaultHololiveScope
 	}
 
-	title := strings.TrimSpace(event.Title)
-	eventType := normalizedTagValue(event.Type, "event")
-	summaryParts := []string{
-		"hololive",
-		eventType,
-	}
-	if dateText := hololiveDateText(event); dateText != "" {
-		summaryParts = append(summaryParts, dateText)
-	}
-	if status := strings.TrimSpace(event.Status); status != "" {
-		summaryParts = append(summaryParts, status)
-	}
-
-	bodyParts := make([]string, 0, 6)
-	if description := strings.TrimSpace(event.Description); description != "" {
-		bodyParts = append(bodyParts, description)
-	}
-	if members := strings.TrimSpace(event.MembersText); members != "" {
-		bodyParts = append(bodyParts, "members: "+members)
-	}
-	if link := strings.TrimSpace(event.Link); link != "" {
-		bodyParts = append(bodyParts, "source: "+link)
-	}
-	if externalID := strings.TrimSpace(event.ExternalID); externalID != "" {
-		bodyParts = append(bodyParts, "external_id: "+externalID)
-	}
-	if linkStatus := strings.TrimSpace(event.LinkStatus); linkStatus != "" {
-		bodyParts = append(bodyParts, "link_status: "+linkStatus)
-	}
-	if dateText := hololiveDateText(event); dateText != "" {
-		bodyParts = append(bodyParts, "dates: "+dateText)
-	}
+	title := strings.TrimSpace(normalizedEvent.Title)
+	eventType := normalizedTagValue(normalizedEvent.Type, "event")
+	summary := strings.Join(hololiveSummaryParts(normalizedEvent, eventType), " | ")
+	body := strings.Join(hololiveBodyParts(normalizedEvent), "\n")
 
 	return memory.UpsertInput{
 		ScopeKey:   scopeKey,
 		Title:      title,
-		Summary:    strings.Join(summaryParts, " | "),
-		Body:       strings.Join(bodyParts, "\n"),
+		Summary:    summary,
+		Body:       body,
 		Tags:       hololiveTags(eventType),
-		Importance: hololiveImportance(eventType, event),
+		Importance: hololiveImportance(eventType, normalizedEvent),
 		SourceKind: HololiveMajorEventSourceKind,
 		EmbedModel: strings.TrimSpace(embeddingModel),
 		IndexModel: strings.TrimSpace(indexModel),
 		Embedding:  embedding,
-		CreatedAt:  hololiveCreatedAt(event),
+		CreatedAt:  hololiveCreatedAt(normalizedEvent),
 	}
 }
 
-func hololiveCreatedAt(event HololiveMajorEvent) time.Time {
-	for _, candidate := range []time.Time{event.PubDate, event.EventStartDate, event.UpdatedAt} {
+func hololiveSummaryParts(event any, eventType string) []string {
+	normalizedEvent := hololiveMajorEventValue(event)
+	parts := []string{"hololive", eventType}
+
+	if dateText := hololiveDateText(normalizedEvent); dateText != "" {
+		parts = append(parts, dateText)
+	}
+
+	if status := strings.TrimSpace(normalizedEvent.Status); status != "" {
+		parts = append(parts, status)
+	}
+
+	return parts
+}
+
+func hololiveBodyParts(event any) []string {
+	normalizedEvent := hololiveMajorEventValue(event)
+	parts := make([]string, 0, 6)
+
+	if description := strings.TrimSpace(normalizedEvent.Description); description != "" {
+		parts = append(parts, description)
+	}
+
+	if members := strings.TrimSpace(normalizedEvent.MembersText); members != "" {
+		parts = append(parts, "members: "+members)
+	}
+
+	if link := strings.TrimSpace(normalizedEvent.Link); link != "" {
+		parts = append(parts, "source: "+link)
+	}
+
+	if externalID := strings.TrimSpace(normalizedEvent.ExternalID); externalID != "" {
+		parts = append(parts, "external_id: "+externalID)
+	}
+
+	if linkStatus := strings.TrimSpace(normalizedEvent.LinkStatus); linkStatus != "" {
+		parts = append(parts, "link_status: "+linkStatus)
+	}
+
+	if dateText := hololiveDateText(normalizedEvent); dateText != "" {
+		parts = append(parts, "dates: "+dateText)
+	}
+
+	return parts
+}
+
+func hololiveMajorEventValue(event any) HololiveMajorEvent {
+	switch value := event.(type) {
+	case HololiveMajorEvent:
+		return value
+	case *HololiveMajorEvent:
+		if value == nil {
+			return HololiveMajorEvent{}
+		}
+
+		return *value
+	default:
+		return HololiveMajorEvent{}
+	}
+}
+
+func hololiveCreatedAt(event any) time.Time {
+	normalizedEvent := hololiveMajorEventValue(event)
+
+	for _, candidate := range []time.Time{normalizedEvent.PubDate, normalizedEvent.EventStartDate, normalizedEvent.UpdatedAt} {
 		if !candidate.IsZero() {
 			return candidate.UTC()
 		}
 	}
+
 	return time.Time{}
 }
 
-func hololiveDateText(event HololiveMajorEvent) string {
+func hololiveDateText(event any) string {
+	normalizedEvent := hololiveMajorEventValue(event)
+
 	switch {
-	case !event.EventStartDate.IsZero() && !event.EventEndDate.IsZero():
-		return event.EventStartDate.UTC().Format("2006-01-02") + " ~ " + event.EventEndDate.UTC().Format("2006-01-02")
-	case !event.EventStartDate.IsZero():
-		return event.EventStartDate.UTC().Format("2006-01-02")
-	case !event.PubDate.IsZero():
-		return event.PubDate.UTC().Format("2006-01-02")
+	case !normalizedEvent.EventStartDate.IsZero() && !normalizedEvent.EventEndDate.IsZero():
+		return normalizedEvent.EventStartDate.UTC().Format(time.DateOnly) + " ~ " + normalizedEvent.EventEndDate.UTC().Format(time.DateOnly)
+	case !normalizedEvent.EventStartDate.IsZero():
+		return normalizedEvent.EventStartDate.UTC().Format(time.DateOnly)
+	case !normalizedEvent.PubDate.IsZero():
+		return normalizedEvent.PubDate.UTC().Format(time.DateOnly)
 	default:
 		return ""
 	}
@@ -106,29 +146,36 @@ func hololiveDateText(event HololiveMajorEvent) string {
 func hololiveTags(eventType string) []string {
 	base := []string{"hololive", "hololive_corpus", eventType}
 	out := make([]string, 0, len(base))
+
 	seen := make(map[string]struct{}, len(base))
 	for _, tag := range base {
 		tag = normalizedTagValue(tag, "")
 		if tag == "" {
 			continue
 		}
+
 		if _, ok := seen[tag]; ok {
 			continue
 		}
+
 		seen[tag] = struct{}{}
 		out = append(out, tag)
 	}
+
 	return out
 }
 
-func hololiveImportance(eventType string, event HololiveMajorEvent) float64 {
+func hololiveImportance(eventType string, event any) float64 {
+	normalizedEvent := hololiveMajorEventValue(event)
+
 	switch eventType {
 	case "news":
 		return 0.72
 	case "event":
-		if !event.EventStartDate.IsZero() {
+		if !normalizedEvent.EventStartDate.IsZero() {
 			return 0.85
 		}
+
 		return 0.78
 	default:
 		return 0.7
@@ -140,5 +187,6 @@ func normalizedTagValue(value, fallback string) string {
 	if value == "" {
 		return strings.TrimSpace(fallback)
 	}
+
 	return value
 }

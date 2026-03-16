@@ -3,7 +3,10 @@ package admin
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -137,6 +140,18 @@ type migrateMemoryScopeRequest struct {
 	UserID string `json:"userId" validate:"required,max=256"`
 }
 
+type sessionTurnPreviewPage struct {
+	turns []sessionTurnPreview
+	end   int
+	start int
+}
+
+type parsedSessionListOptions struct {
+	limit  int
+	offset int
+	since  time.Time
+}
+
 func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger) *Handler {
 	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, audit)
 }
@@ -159,11 +174,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+
 	principal, status, ok := h.auth.Authorize(r, requiredRole)
 	if !ok {
 		w.WriteHeader(status)
 		return
 	}
+
 	r = r.WithContext(context.WithValue(r.Context(), adminPrincipalContextKey{}, principal))
 
 	switch r.URL.Path {
@@ -192,6 +209,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	principal := principalFromContext(r.Context())
 	resp := h.build(r.Context())
+
 	resp.StartedAt = h.startedAt.Format(time.RFC3339)
 	resp.UptimeSeconds = int64(clampDuration(h.now().Sub(h.startedAt)).Seconds())
 	resp.AdminUserID = principal.UserID
@@ -208,12 +226,13 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 	roomID := strings.TrimSpace(r.URL.Query().Get("roomId"))
 	threadID := strings.TrimSpace(r.URL.Query().Get("threadId"))
 	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
+
 	if roomID == "" {
 		writeError(w, http.StatusBadRequest, "roomId is required")
 		return
 	}
 
-	limit, offset, since, err := parseSessionListOptions(r)
+	options, err := parseSessionListOptions(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -225,21 +244,34 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filtered := make([]session.Turn, 0, len(sess.Turns))
-	for _, turn := range sess.Turns {
+	filtered := filterSessionTurnsSince(sess.Turns, options.since)
+	page := buildSessionTurnPreviews(filtered, options.offset, options.limit)
+
+	writeJSON(w, http.StatusOK, sessionListResponse(roomID, threadID, userID, filtered, page.turns, page.start, options.limit, page.end, options.since))
+}
+
+func filterSessionTurnsSince(turns []session.Turn, since time.Time) []session.Turn {
+	filtered := make([]session.Turn, 0, len(turns))
+	for _, turn := range turns {
 		if !since.IsZero() && turn.CreatedAt.Before(since) {
 			continue
 		}
+
 		filtered = append(filtered, turn)
 	}
-	if offset > len(filtered) {
-		offset = len(filtered)
-	}
-	end := min(len(filtered), offset+limit)
 
-	turns := make([]sessionTurnPreview, 0, end-offset)
-	for _, turn := range filtered[offset:end] {
+	return filtered
+}
+
+func buildSessionTurnPreviews(filtered []session.Turn, offset, limit int) sessionTurnPreviewPage {
+	start := min(offset, len(filtered))
+
+	end := min(len(filtered), start+limit)
+
+	turns := make([]sessionTurnPreview, 0, end-start)
+	for _, turn := range filtered[start:end] {
 		preview, truncated := previewText(turn.Content, 120)
+
 		turns = append(turns, sessionTurnPreview{
 			Role:           turn.Role,
 			ContentPreview: preview,
@@ -249,7 +281,11 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	return sessionTurnPreviewPage{turns: turns, end: end, start: start}
+}
+
+func sessionListResponse(roomID, threadID, userID string, filtered []session.Turn, turns []sessionTurnPreview, offset, limit, end int, since time.Time) map[string]any {
+	return map[string]any{
 		"status":        "ok",
 		"roomId":        roomID,
 		"threadId":      threadID,
@@ -260,48 +296,34 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 		"offset":        offset,
 		"limit":         limit,
 		"hasMore":       end < len(filtered),
-		"since": func() string {
-			if since.IsZero() {
-				return ""
-			}
-			return since.Format(time.RFC3339)
-		}(),
-		"turns": turns,
-	})
+		"since":         formatOptionalRFC3339(since),
+		"turns":         turns,
+	}
 }
 
-func parseSessionListOptions(r *http.Request) (int, int, time.Time, error) {
-	limit := 10
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			return 0, 0, time.Time{}, errors.New("limit must be a positive integer")
-		}
-		if parsed > 50 {
-			parsed = 50
-		}
-		limit = parsed
+func parseSessionListOptions(r *http.Request) (parsedSessionListOptions, error) {
+	query := url.Values(nil)
+
+	if r != nil && r.URL != nil {
+		query = r.URL.Query()
 	}
 
-	offset := 0
-	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 0 {
-			return 0, 0, time.Time{}, errors.New("offset must be a non-negative integer")
-		}
-		offset = parsed
+	limit, err := parsePositiveIntQuery(query, "limit", 10, 50, "limit must be a positive integer")
+	if err != nil {
+		return parsedSessionListOptions{}, fmt.Errorf("parse limit query: %w", err)
 	}
 
-	var since time.Time
-	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
-		parsed, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			return 0, 0, time.Time{}, errors.New("since must be RFC3339")
-		}
-		since = parsed.UTC()
+	offset, err := parseNonNegativeIntQuery(query, "offset", 0, "offset must be a non-negative integer")
+	if err != nil {
+		return parsedSessionListOptions{}, fmt.Errorf("parse offset query: %w", err)
 	}
 
-	return limit, offset, since, nil
+	since, err := parseRFC3339Query(query, "since", "since must be RFC3339")
+	if err != nil {
+		return parsedSessionListOptions{}, fmt.Errorf("parse since query: %w", err)
+	}
+
+	return parsedSessionListOptions{limit: limit, offset: offset, since: since}, nil
 }
 
 func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
@@ -315,6 +337,7 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid admin reset request")
 		return
 	}
+
 	if err := validateAdminRequest.Struct(req); err != nil {
 		writeError(w, http.StatusBadRequest, "roomId is required")
 		return
@@ -331,7 +354,7 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 		"threadId": strings.TrimSpace(req.ThreadID),
 		"userId":   strings.TrimSpace(req.UserID),
 	})
-	h.recordAudit(r.Context(), r, AuditEntry{
+	h.recordAudit(r.Context(), r, &AuditEntry{
 		Action:   "session_reset",
 		RoomID:   req.RoomID,
 		ThreadID: req.ThreadID,
@@ -344,64 +367,30 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	limit := 50
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		limit = parsed
+
+	options, effectiveOffset, err := parseAuditListOptions(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	if limit > auditListMaxLimit {
-		limit = auditListMaxLimit
-	}
-	offset := 0
-	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 0 {
-			writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
-			return
-		}
-		offset = parsed
-	}
-	var since time.Time
-	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
-		parsed, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "since must be RFC3339")
-			return
-		}
-		since = parsed.UTC()
-	}
-	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
-	effectiveOffset := offset
-	if cursor != "" {
-		parsed, err := decodeAuditCursor(cursor)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "cursor is invalid")
-			return
-		}
-		effectiveOffset = parsed
-	}
-	page, err := h.audit.List(r.Context(), AuditListOptions{
-		Limit:  limit,
-		Offset: offset,
-		Since:  since,
-		Cursor: cursor,
-	})
+
+	page, err := h.audit.List(r.Context(), options)
 	if err != nil {
 		if errors.Is(err, errInvalidAuditCursor) {
 			writeError(w, http.StatusBadRequest, "cursor is invalid")
 			return
 		}
+
 		writeError(w, http.StatusInternalServerError, "admin audit list failed")
+
 		return
 	}
+
 	principal := principalFromContext(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",
@@ -410,17 +399,58 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		"totalCount":    page.TotalCount,
 		"returnedCount": len(page.Items),
 		"offset":        effectiveOffset,
-		"limit":         limit,
+		"limit":         options.Limit,
 		"hasMore":       page.HasMore,
 		"nextCursor":    page.NextCursor,
-		"since": func() string {
-			if since.IsZero() {
-				return ""
-			}
-			return since.Format(time.RFC3339)
-		}(),
-		"items": sanitizeAuditEntries(page.Items),
+		"since":         formatOptionalRFC3339(options.Since),
+		"items":         sanitizeAuditEntries(page.Items),
 	})
+}
+
+func parseAuditListOptions(r *http.Request) (AuditListOptions, int, error) {
+	query := r.URL.Query()
+
+	limit, err := parsePositiveIntQuery(query, "limit", 50, auditListMaxLimit, "limit must be a positive integer")
+	if err != nil {
+		return AuditListOptions{}, 0, fmt.Errorf("parse limit query: %w", err)
+	}
+
+	offset, err := parseNonNegativeIntQuery(query, "offset", 0, "offset must be a non-negative integer")
+	if err != nil {
+		return AuditListOptions{}, 0, fmt.Errorf("parse offset query: %w", err)
+	}
+
+	since, err := parseRFC3339Query(query, "since", "since must be RFC3339")
+	if err != nil {
+		return AuditListOptions{}, 0, fmt.Errorf("parse since query: %w", err)
+	}
+
+	cursor := strings.TrimSpace(query.Get("cursor"))
+
+	effectiveOffset, err := auditEffectiveOffset(offset, cursor)
+	if err != nil {
+		return AuditListOptions{}, 0, fmt.Errorf("resolve effective offset: %w", err)
+	}
+
+	return AuditListOptions{
+		Limit:  limit,
+		Offset: offset,
+		Since:  since,
+		Cursor: cursor,
+	}, effectiveOffset, nil
+}
+
+func auditEffectiveOffset(offset int, cursor string) (int, error) {
+	if cursor == "" {
+		return offset, nil
+	}
+
+	effectiveOffset, err := decodeAuditCursor(cursor)
+	if err != nil {
+		return 0, errors.New("cursor is invalid")
+	}
+
+	return effectiveOffset, nil
 }
 
 func (h *Handler) handleMemories(w http.ResponseWriter, r *http.Request) {
@@ -441,22 +471,21 @@ func (h *Handler) handleMemories(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleMemoriesList(w http.ResponseWriter, r *http.Request) {
 	roomID := strings.TrimSpace(r.URL.Query().Get("roomId"))
+
 	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
 	if roomID == "" && userID == "" {
 		writeError(w, http.StatusBadRequest, "roomId or userId is required")
 		return
 	}
-	limit := 50
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed <= 0 {
-			writeError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		limit = parsed
+
+	limit, err := parsePositiveIntQuery(r.URL.Query(), "limit", 50, 0, "limit must be a positive integer")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	scopeKey := memory.LongTermScope(roomID, userID)
+
 	records, err := h.memory.ListByScope(r.Context(), scopeKey, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory list failed")
@@ -476,15 +505,17 @@ func (h *Handler) handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id is required")
 		return
 	}
+
 	if err := h.memory.DeleteByID(r.Context(), id); err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory delete failed")
 		return
 	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"id":     id,
 	})
-	h.recordAudit(r.Context(), r, AuditEntry{
+	h.recordAudit(r.Context(), r, &AuditEntry{
 		Action:   "memory_delete",
 		MemoryID: id,
 	})
@@ -495,6 +526,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -505,6 +537,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid memory scope migration request")
 		return
 	}
+
 	if err := validateAdminRequest.Struct(req); err != nil {
 		writeError(w, http.StatusBadRequest, "roomId and userId are required")
 		return
@@ -512,6 +545,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 
 	fromScope := memory.LegacyLongTermScope(req.RoomID, req.UserID)
 	toScope := memory.LongTermScope(req.RoomID, req.UserID)
+
 	result, err := h.memory.MigrateScope(r.Context(), fromScope, toScope)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory scope migration failed")
@@ -525,7 +559,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		"processed": result.Processed,
 		"deleted":   result.Deleted,
 	})
-	h.recordAudit(r.Context(), r, AuditEntry{
+	h.recordAudit(r.Context(), r, &AuditEntry{
 		Action:    "memory_migrate_scope",
 		RoomID:    req.RoomID,
 		UserID:    req.UserID,
@@ -537,7 +571,10 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = jsonx.NewEncoder(w).Encode(payload)
+
+	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
+		slog.Error("encode admin json response", "error", err)
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
@@ -547,26 +584,81 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	})
 }
 
+func parsePositiveIntQuery(query url.Values, key string, defaultValue, maxValue int, errMessage string) (int, error) {
+	raw := strings.TrimSpace(query.Get(key))
+	if raw == "" {
+		return defaultValue, nil
+	}
+
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed <= 0 {
+		return 0, errors.New(errMessage)
+	}
+
+	if maxValue > 0 && parsed > maxValue {
+		parsed = maxValue
+	}
+
+	return parsed, nil
+}
+
+func parseNonNegativeIntQuery(query url.Values, key string, defaultValue int, errMessage string) (int, error) {
+	raw := strings.TrimSpace(query.Get(key))
+	if raw == "" {
+		return defaultValue, nil
+	}
+
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed < 0 {
+		return 0, errors.New(errMessage)
+	}
+
+	return parsed, nil
+}
+
+func parseRFC3339Query(query url.Values, key, errMessage string) (time.Time, error) {
+	raw := strings.TrimSpace(query.Get(key))
+	if raw == "" {
+		return time.Time{}, nil
+	}
+
+	parsed, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, errors.New(errMessage)
+	}
+
+	return parsed.UTC(), nil
+}
+
 func clampDuration(d time.Duration) time.Duration {
 	if d < 0 {
 		return 0
 	}
+
 	return d
 }
 
-func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry AuditEntry) {
+func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *AuditEntry) {
 	if h == nil || h.audit == nil {
 		return
 	}
+
 	entry.AdminUserID = strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
-	_ = h.audit.Append(ctx, entry)
+	if err := h.audit.Append(ctx, entry); err != nil {
+		slog.Warn("append admin audit entry failed", "error", err, "action", entry.Action)
+	}
 }
 
 func principalFromContext(ctx context.Context) Principal {
 	if ctx == nil {
 		return Principal{}
 	}
-	principal, _ := ctx.Value(adminPrincipalContextKey{}).(Principal)
+
+	principal, ok := ctx.Value(adminPrincipalContextKey{}).(Principal)
+	if !ok {
+		return Principal{}
+	}
+
 	return principal
 }
 
@@ -574,10 +666,13 @@ func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
 	if len(entries) == 0 {
 		return nil
 	}
+
 	items := make([]auditEntryPreview, 0, len(entries))
 	for i := range entries {
 		entry := &entries[i]
+
 		var target *auditTargetPreview
+
 		if entry.RoomID != "" || entry.ThreadID != "" || entry.UserID != "" || entry.MemoryID != "" {
 			target = &auditTargetPreview{
 				RoomID:   entry.RoomID,
@@ -586,13 +681,16 @@ func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
 				MemoryID: entry.MemoryID,
 			}
 		}
+
 		var details *auditDetailsPreview
+
 		if entry.FromScope != "" || entry.ToScope != "" {
 			details = &auditDetailsPreview{
 				FromScope: entry.FromScope,
 				ToScope:   entry.ToScope,
 			}
 		}
+
 		items = append(items, auditEntryPreview{
 			Action:      entry.Action,
 			AdminUserID: entry.AdminUserID,
@@ -601,6 +699,7 @@ func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
 			Details:     details,
 		})
 	}
+
 	return items
 }
 
@@ -614,6 +713,7 @@ func requiredRoleForRequest(path, method string) (Role, bool) {
 		if method == http.MethodGet {
 			return RoleViewer, true
 		}
+
 		return RoleOperator, true
 	case "/admin/memories/migrate-scope":
 		return RoleAdmin, true
@@ -621,19 +721,24 @@ func requiredRoleForRequest(path, method string) (Role, bool) {
 		if strings.HasPrefix(path, "/admin/") {
 			return RoleViewer, true
 		}
+
 		return 0, false
 	}
 }
 
 func previewText(input string, maxRunes int) (string, bool) {
 	input = strings.TrimSpace(input)
+
 	if maxRunes <= 0 {
 		return "", input != ""
 	}
+
 	if utf8.RuneCountInString(input) <= maxRunes {
 		return input, false
 	}
+
 	runes := []rune(input)
+
 	return strings.TrimSpace(string(runes[:maxRunes])), true
 }
 
@@ -641,10 +746,12 @@ func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
 	if len(records) == 0 {
 		return nil
 	}
+
 	items := make([]memoryPreview, 0, len(records))
 	for i := range records {
 		record := &records[i]
 		bodyPreview, _ := previewText(record.Body, 160)
+
 		items = append(items, memoryPreview{
 			ID:          record.ID,
 			ScopeKey:    record.ScopeKey,
@@ -662,5 +769,6 @@ func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
 			UpdatedAt:   record.UpdatedAt,
 		})
 	}
+
 	return items
 }

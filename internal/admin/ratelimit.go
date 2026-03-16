@@ -23,6 +23,7 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	if limit <= 0 || window <= 0 {
 		return nil
 	}
+
 	return &RateLimiter{
 		limit:  limit,
 		window: window,
@@ -35,6 +36,7 @@ func (l *RateLimiter) Allow(userID string) bool {
 	if l == nil {
 		return true
 	}
+
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return false
@@ -44,16 +46,21 @@ func (l *RateLimiter) Allow(userID string) bool {
 	defer l.mu.Unlock()
 
 	now := l.now()
+
 	state := l.users[userID]
 	if state.windowStart.IsZero() || now.Sub(state.windowStart) >= l.window {
 		state.windowStart = now
 		state.count = 0
 	}
+
 	if state.count >= l.limit {
 		l.users[userID] = state
 		return false
 	}
+
 	state.count++
+
 	l.users[userID] = state
+
 	return true
 }

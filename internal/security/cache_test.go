@@ -16,6 +16,7 @@ func TestTTLCacheGetSetAndExpire(t *testing.T) {
 	}
 
 	time.Sleep(30 * time.Millisecond)
+
 	if _, ok := cache.Get("a"); ok {
 		t.Fatal("Get() expired entry ok = true, want false")
 	}
@@ -32,9 +33,11 @@ func TestTTLCacheEvictionAndDefaults(t *testing.T) {
 	small := NewTTLCache[string, int](1, 0)
 	small.Set("a", 1)
 	small.Set("b", 2)
-	if len(small.entries) != 1 {
-		t.Fatalf("len(entries) = %d, want %d", len(small.entries), 1)
+
+	if small.Len() != 1 {
+		t.Fatalf("Len() = %d, want %d", small.Len(), 1)
 	}
+
 	if _, ok := small.Get("b"); !ok {
 		t.Fatal("Get(b) ok = false, want true")
 	}

@@ -1,7 +1,6 @@
 package cliproxy
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,10 +8,104 @@ import (
 	"testing"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/sony/gobreaker/v2"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
+func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "application/json")
+
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Fatalf("Write(response body) error = %v", err)
+	}
+}
+
+func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
+	t.Helper()
+
+	var body map[string]any
+	if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+		t.Fatalf("Decode(request body) error = %v", err)
+	}
+
+	return body
+}
+
+func assertCompleteRequest(t *testing.T, r *http.Request) {
+	t.Helper()
+
+	if r.URL.Path != "/v1/responses" {
+		t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+	}
+
+	if got := r.Header.Get("Authorization"); !strings.HasPrefix(got, "Bearer ") {
+		t.Fatalf("authorization = %q", got)
+	}
+
+	assertCompleteRequestBody(t, decodeRequestBody(t, r))
+}
+
+func assertCompleteRequestBody(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	if got := body["model"]; got != "gpt-test" {
+		t.Fatalf("model = %#v, want %#v", got, "gpt-test")
+	}
+
+	if got := body["temperature"]; got != float64(0.4) {
+		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	}
+
+	if got := body["tool_choice"]; got != "auto" {
+		t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
+	}
+
+	if got := body["prompt_cache_key"]; got != "cache-key-1" {
+		t.Fatalf("prompt_cache_key = %#v, want %#v", got, "cache-key-1")
+	}
+
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want single web_search tool", body["tools"])
+	}
+
+	tool, ok := tools[0].(map[string]any)
+	if !ok || tool["type"] != "web_search" {
+		t.Fatalf("tool = %#v, want web_search", tools[0])
+	}
+
+	assertMessageInput(t, body["input"])
+}
+
+func assertMessageInput(t *testing.T, rawInput any) {
+	t.Helper()
+
+	input, ok := rawInput.([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want 2 messages", rawInput)
+	}
+
+	assertMessage(t, input[0], "system", "instructions", "input[0]")
+	assertMessage(t, input[1], "user", "hi", "input[1]")
+}
+
+func assertMessage(t *testing.T, raw any, wantRole, wantContent, label string) {
+	t.Helper()
+
+	message, ok := raw.(map[string]any)
+	if !ok {
+		t.Fatalf("%s = %#v", label, raw)
+	}
+
+	if message["role"] != wantRole || message["content"] != wantContent {
+		t.Fatalf("%s = %#v, want %s %s message", label, message, wantRole, wantContent)
+	}
+}
+
+// TestNormalizeBaseURL verifies the client base URL normalization rules.
 func TestNormalizeBaseURL(t *testing.T) {
 	t.Parallel()
 
@@ -28,7 +121,6 @@ func TestNormalizeBaseURL(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -39,6 +131,7 @@ func TestNormalizeBaseURL(t *testing.T) {
 	}
 }
 
+// TestConvertMessages verifies role normalization and blank message filtering.
 func TestConvertMessages(t *testing.T) {
 	t.Parallel()
 
@@ -55,20 +148,24 @@ func TestConvertMessages(t *testing.T) {
 
 	wantRoles := []string{"system", "assistant", "user"}
 	wantBodies := []string{"system-content", "assistant-content", "user-content"}
+
 	for i := range converted {
 		raw, err := jsonx.Marshal(converted[i])
 		if err != nil {
 			t.Fatalf("Marshal(converted[%d]) error = %v", i, err)
 		}
+
 		if !strings.Contains(string(raw), `"`+wantRoles[i]+`"`) {
 			t.Fatalf("Marshal(converted[%d]) = %q, want to contain role %q", i, string(raw), wantRoles[i])
 		}
+
 		if !strings.Contains(string(raw), wantBodies[i]) {
 			t.Fatalf("Marshal(converted[%d]) = %q, want to contain %q", i, string(raw), wantBodies[i])
 		}
 	}
 }
 
+// TestNewClientTrimsModelAndUsesDefaultTimeout verifies client defaults and trimming.
 func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -76,12 +173,15 @@ func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 	if client == nil || client.openai == nil {
 		t.Fatal("NewClient() returned nil client")
 	}
+
 	if client.defaultModel != "model-name" {
 		t.Fatalf("defaultModel = %q, want %q", client.defaultModel, "model-name")
 	}
+
 	if client.reasoningEffort != "medium" {
 		t.Fatalf("reasoningEffort = %q, want %q", client.reasoningEffort, "medium")
 	}
+
 	if client.temperature != 0.2 {
 		t.Fatalf("temperature = %v, want %v", client.temperature, 0.2)
 	}
@@ -92,6 +192,7 @@ func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 	}
 }
 
+// TestWithDefaultClientOptions verifies fallback values for zero-value options.
 func TestWithDefaultClientOptions(t *testing.T) {
 	t.Parallel()
 
@@ -100,35 +201,45 @@ func TestWithDefaultClientOptions(t *testing.T) {
 	if got.Timeout != 45*time.Second {
 		t.Fatalf("Timeout = %v, want %v", got.Timeout, 45*time.Second)
 	}
+
 	if got.DialTimeout != 3*time.Second {
 		t.Fatalf("DialTimeout = %v, want %v", got.DialTimeout, 3*time.Second)
 	}
+
 	if got.ResponseHeaderTimeout != 5*time.Second {
 		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, 5*time.Second)
 	}
+
 	if got.IdleConnTimeout != 90*time.Second {
 		t.Fatalf("IdleConnTimeout = %v, want %v", got.IdleConnTimeout, 90*time.Second)
 	}
+
 	if got.MaxIdleConns != 20 {
 		t.Fatalf("MaxIdleConns = %d, want %d", got.MaxIdleConns, 20)
 	}
+
 	if got.MaxIdleConnsPerHost != 20 {
 		t.Fatalf("MaxIdleConnsPerHost = %d, want %d", got.MaxIdleConnsPerHost, 20)
 	}
+
 	if got.BreakerInterval != time.Minute {
 		t.Fatalf("BreakerInterval = %v, want %v", got.BreakerInterval, time.Minute)
 	}
+
 	if got.BreakerOpenTimeout != 30*time.Second {
 		t.Fatalf("BreakerOpenTimeout = %v, want %v", got.BreakerOpenTimeout, 30*time.Second)
 	}
+
 	if got.BreakerFailureCount != 5 {
 		t.Fatalf("BreakerFailureCount = %d, want %d", got.BreakerFailureCount, 5)
 	}
+
 	if got.BreakerHalfOpenMax != 1 {
 		t.Fatalf("BreakerHalfOpenMax = %d, want %d", got.BreakerHalfOpenMax, 1)
 	}
 }
 
+// TestWithDefaultClientOptionsPreservesExplicitValues verifies explicit options are preserved.
 func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
 	t.Parallel()
 
@@ -152,69 +263,19 @@ func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
 	}
 }
 
+// TestComplete verifies request shaping and trimmed text extraction.
 func TestComplete(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
-		}
-		if got := r.Header.Get("Authorization"); !strings.HasPrefix(got, "Bearer ") {
-			t.Fatalf("authorization = %q", got)
-		}
-
-		var body map[string]any
-		if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("Decode(request body) error = %v", err)
-		}
-		if got := body["model"]; got != "gpt-test" {
-			t.Fatalf("model = %#v, want %#v", got, "gpt-test")
-		}
-		if got := body["temperature"]; got != float64(0.4) {
-			t.Fatalf("temperature = %#v, want %#v", got, 0.4)
-		}
-		if got := body["tool_choice"]; got != "auto" {
-			t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
-		}
-		if got := body["prompt_cache_key"]; got != "cache-key-1" {
-			t.Fatalf("prompt_cache_key = %#v, want %#v", got, "cache-key-1")
-		}
-
-		tools, ok := body["tools"].([]any)
-		if !ok || len(tools) != 1 {
-			t.Fatalf("tools = %#v, want single web_search tool", body["tools"])
-		}
-		tool, ok := tools[0].(map[string]any)
-		if !ok || tool["type"] != "web_search" {
-			t.Fatalf("tool = %#v, want web_search", tools[0])
-		}
-
-		input, ok := body["input"].([]any)
-		if !ok || len(input) != 2 {
-			t.Fatalf("input = %#v, want 2 messages", body["input"])
-		}
-		first, ok := input[0].(map[string]any)
-		if !ok {
-			t.Fatalf("input[0] = %#v", input[0])
-		}
-		if first["role"] != "system" || first["content"] != "instructions" {
-			t.Fatalf("input[0] = %#v, want system instructions message", first)
-		}
-		second, ok := input[1].(map[string]any)
-		if !ok {
-			t.Fatalf("input[1] = %#v", input[1])
-		}
-		if second["role"] != "user" || second["content"] != "hi" {
-			t.Fatalf("input[1] = %#v, want user hi message", second)
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}]}`))
+		assertCompleteRequest(t, r)
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
 
 	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, ClientOptions{Timeout: time.Second})
-	got, err := client.Complete(context.Background(), CompletionRequest{
+
+	got, err := client.Complete(t.Context(), CompletionRequest{
 		Messages: []Message{
 			{Role: "system", Content: "instructions"},
 			{Role: "user", Content: "hi"},
@@ -224,17 +285,18 @@ func TestComplete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
+
 	if got != "hello world" {
 		t.Fatalf("Complete() = %q, want %q", got, "hello world")
 	}
 }
 
+// TestCompleteEmptyChoices verifies empty outputs return an empty string.
 func TestCompleteEmptyChoices(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`))
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
 	}))
 	defer server.Close()
 
@@ -243,21 +305,26 @@ func TestCompleteEmptyChoices(t *testing.T) {
 		BreakerEnabled:      true,
 		BreakerFailureCount: 5,
 	})
-	got, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+
+	got, err := client.Complete(t.Context(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
+
 	if got != "" {
 		t.Fatalf("Complete() = %q, want empty string", got)
 	}
 }
 
+// TestCompleteCircuitBreakerOpensAfterRepeatedFailures verifies breaker open-state behavior.
 func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	t.Parallel()
 
 	hits := 0
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits++
+
 		http.Error(w, "upstream failed", http.StatusBadGateway)
 	}))
 	defer server.Close()
@@ -267,18 +334,21 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 		BreakerEnabled:      true,
 		BreakerFailureCount: 5,
 	})
-	for i := 0; i < 5; i++ {
-		_, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+
+	for i := range 5 {
+		_, err := client.Complete(t.Context(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 		if err == nil {
 			t.Fatalf("Complete() error = nil on attempt %d", i+1)
 		}
 	}
+
 	hitsAfterFailures := hits
 
-	_, err := client.Complete(context.Background(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	_, err := client.Complete(t.Context(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
 	if !errors.Is(err, gobreaker.ErrOpenState) {
 		t.Fatalf("Complete() error = %v, want ErrOpenState", err)
 	}
+
 	if hits != hitsAfterFailures {
 		t.Fatalf("server hits after open-state call = %d, want %d", hits, hitsAfterFailures)
 	}

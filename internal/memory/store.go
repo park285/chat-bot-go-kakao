@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -45,6 +46,7 @@ type Record struct {
 
 type SearchResult struct {
 	Record
+
 	Score float64
 }
 
@@ -136,12 +138,20 @@ type Store struct {
 	db *gorm.DB
 }
 
+type searchPlan struct {
+	scopeKey       string
+	queryVector    pgvector.Vector
+	opts           SearchOptions
+	candidateLimit int
+}
+
 const defaultSearchCandidateMultiplier = 8
 
 func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts StoreOptions, _ any) (*Store, error) {
 	if strings.TrimSpace(databaseURL) == "" {
-		return nil, fmt.Errorf("database url is required")
+		return nil, errors.New("database url is required")
 	}
+
 	if embeddingDim != annEmbeddingDim {
 		return nil, fmt.Errorf("db-native vector search currently requires MEMORY_EMBED_DIM=%d, got %d", annEmbeddingDim, embeddingDim)
 	}
@@ -152,16 +162,19 @@ func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts Stor
 	if err != nil {
 		return nil, fmt.Errorf("connect postgres with gorm: %w", err)
 	}
+
 	if err := configureSQLDB(db, opts); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("configure memory store sql db: %w", err)
 	}
 
 	store := &Store{db: db}
+
 	if opts.BootstrapEnabled {
 		if err := store.bootstrap(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("bootstrap memory store: %w", err)
 		}
 	}
+
 	return store, nil
 }
 
@@ -169,22 +182,28 @@ func configureSQLDB(db *gorm.DB, opts StoreOptions) error {
 	if db == nil {
 		return nil
 	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		return fmt.Errorf("gorm db handle: %w", err)
 	}
+
 	if opts.MaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(opts.MaxOpenConns)
 	}
+
 	if opts.MaxIdleConns >= 0 {
 		sqlDB.SetMaxIdleConns(opts.MaxIdleConns)
 	}
+
 	if opts.ConnMaxLifetime > 0 {
 		sqlDB.SetConnMaxLifetime(opts.ConnMaxLifetime)
 	}
+
 	if opts.ConnMaxIdleTime > 0 {
 		sqlDB.SetConnMaxIdleTime(opts.ConnMaxIdleTime)
 	}
+
 	return nil
 }
 
@@ -192,12 +211,15 @@ func (s *Store) bootstrap() error {
 	if err := s.db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		return fmt.Errorf("enable pgvector extension: %w", err)
 	}
+
 	if err := s.db.AutoMigrate(&memoryModel{}); err != nil {
 		return fmt.Errorf("auto migrate semantic memories: %w", err)
 	}
+
 	if err := s.db.Exec("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON memory_models USING hnsw (embedding vector_cosine_ops)").Error; err != nil {
 		return fmt.Errorf("create pgvector hnsw index: %w", err)
 	}
+
 	return nil
 }
 
@@ -205,111 +227,51 @@ func (s *Store) Close() {
 	if s == nil || s.db == nil {
 		return
 	}
+
 	sqlDB, err := s.db.DB()
 	if err == nil {
-		_ = sqlDB.Close()
+		_ = sqlDB.Close() //nolint:errcheck // Close errors during shutdown are not actionable for the in-memory store wrapper.
 	}
 }
 
 func (s *Store) Ping(ctx context.Context) error {
 	if s == nil || s.db == nil {
-		return fmt.Errorf("memory store unavailable")
+		return errors.New("memory store unavailable")
 	}
+
 	sqlDB, err := s.db.DB()
 	if err != nil {
 		return fmt.Errorf("gorm db handle: %w", err)
 	}
+
 	if err := sqlDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping memory sql db: %w", err)
 	}
+
 	return nil
 }
 
-func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
-	opts = opts.normalized()
-	queryVector := pgvector.NewVector(embedding)
-	candidateLimit := max(opts.Limit, opts.Limit*opts.CandidateMultiplier)
+func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]SearchResult, error) {
+	searchOpts, err := resolveSearchOptions(opts)
+	if err != nil {
+		return nil, fmt.Errorf("resolve search options: %w", err)
+	}
 
-	var rows []searchRow
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if opts.HNSWEFSearch > 0 {
-			if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", opts.HNSWEFSearch)).Error; err != nil {
-				return fmt.Errorf("set local hnsw.ef_search: %w", err)
-			}
-		}
-		if mode := strings.TrimSpace(opts.HNSWIterativeScan); mode != "" {
-			if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.iterative_scan = %s", mode)).Error; err != nil {
-				return fmt.Errorf("set local hnsw.iterative_scan: %w", err)
-			}
-		}
-		return tx.
-			Model(&memoryModel{}).
-			Where("scope_key = ?", scopeKey).
-			Select(strings.Join([]string{
-				"id",
-				"scope_key",
-				"room_id",
-				"user_id",
-				"thread_id",
-				"title",
-				"summary",
-				"body",
-				"tags",
-				"importance",
-				"source_kind",
-				"embed_model",
-				"index_model",
-				"created_at",
-				"updated_at",
-				"1 - (embedding <=> ?) AS semantic_score",
-			}, ", "), queryVector).
-			Clauses(clause.OrderBy{
-				Expression: clause.Expr{
-					SQL:  "embedding <=> ?",
-					Vars: []any{queryVector},
-				},
-			}).
-			Limit(candidateLimit).
-			Scan(&rows).Error
-	})
+	plan := newSearchPlan(scopeKey, embedding, searchOpts)
+
+	rows, err := runSearchPlan(ctx, s.db, plan)
 	if err != nil {
 		return nil, fmt.Errorf("gorm vector search semantic memories: %w", err)
 	}
 
-	results := make([]SearchResult, 0, len(rows))
-	for i := range rows {
-		row := &rows[i]
-		if row.SemanticScore < opts.MinScore {
-			continue
-		}
-		freshness := freshnessScore(row.UpdatedAt, opts.Now, opts.FreshnessHalfLife)
-		score := blendSearchScore(
-			row.SemanticScore,
-			row.Importance,
-			freshness,
-			opts.SemanticWeight,
-			opts.ImportanceWeight,
-			opts.FreshnessWeight,
-		)
-		results = append(results, SearchResult{
-			Record: row.toRecord(),
-			Score:  score,
-		})
-	}
-
-	sort.SliceStable(results, func(i, j int) bool {
-		return results[i].Score > results[j].Score
-	})
-	if len(results) > opts.Limit {
-		results = results[:opts.Limit]
-	}
-	return results, nil
+	return buildSearchResults(rows, plan.opts), nil
 }
 
 func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]Record, error) {
 	if limit <= 0 {
 		limit = 50
 	}
+
 	if limit > 500 {
 		limit = 500
 	}
@@ -327,48 +289,58 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]
 	for i := range rows {
 		records = append(records, rows[i].toRecord())
 	}
+
 	return records, nil
 }
 
 func (s *Store) DeleteByID(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("memory id is required")
+		return errors.New("memory id is required")
 	}
+
 	if err := s.db.WithContext(ctx).Where("id = ?", strings.TrimSpace(id)).Delete(&memoryModel{}).Error; err != nil {
 		return fmt.Errorf("gorm delete semantic memory: %w", err)
 	}
+
 	return nil
 }
 
-func (s *Store) Upsert(ctx context.Context, input UpsertInput) error {
-	now := time.Now().UTC()
-	if input.CreatedAt.IsZero() {
-		input.CreatedAt = now
+func (s *Store) Upsert(ctx context.Context, input any) error {
+	resolvedInput, err := resolveUpsertInput(input)
+	if err != nil {
+		return fmt.Errorf("resolve upsert input: %w", err)
 	}
-	hash := hashContent(input.ScopeKey, input.Title, input.Summary, input.Body)
-	vector := pgvector.NewVector(input.Embedding)
+
+	now := time.Now().UTC()
+
+	if resolvedInput.CreatedAt.IsZero() {
+		resolvedInput.CreatedAt = now
+	}
+
+	hash := hashContent(resolvedInput.ScopeKey, resolvedInput.Title, resolvedInput.Summary, resolvedInput.Body)
+	vector := pgvector.NewVector(resolvedInput.Embedding)
 
 	model := memoryModel{
 		ID:          uuid.NewString(),
-		ScopeKey:    input.ScopeKey,
+		ScopeKey:    resolvedInput.ScopeKey,
 		ContentHash: hash,
-		RoomID:      input.RoomID,
-		UserID:      input.UserID,
-		ThreadID:    input.ThreadID,
-		Title:       input.Title,
-		Summary:     input.Summary,
-		Body:        input.Body,
-		Tags:        input.Tags,
-		Importance:  input.Importance,
-		SourceKind:  input.SourceKind,
-		EmbedModel:  input.EmbedModel,
-		IndexModel:  input.IndexModel,
+		RoomID:      resolvedInput.RoomID,
+		UserID:      resolvedInput.UserID,
+		ThreadID:    resolvedInput.ThreadID,
+		Title:       resolvedInput.Title,
+		Summary:     resolvedInput.Summary,
+		Body:        resolvedInput.Body,
+		Tags:        resolvedInput.Tags,
+		Importance:  resolvedInput.Importance,
+		SourceKind:  resolvedInput.SourceKind,
+		EmbedModel:  resolvedInput.EmbedModel,
+		IndexModel:  resolvedInput.IndexModel,
 		Embedding:   vector,
-		CreatedAt:   input.CreatedAt,
+		CreatedAt:   resolvedInput.CreatedAt,
 		UpdatedAt:   now,
 	}
 
-	err := s.db.WithContext(ctx).
+	err = s.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "scope_key"},
@@ -380,77 +352,285 @@ func (s *Store) Upsert(ctx context.Context, input UpsertInput) error {
 	if err != nil {
 		return fmt.Errorf("gorm upsert semantic memory: %w", err)
 	}
+
 	return nil
 }
 
 func (s *Store) MigrateScope(ctx context.Context, fromScope, toScope string) (MigrationResult, error) {
+	result, shouldMigrate, err := normalizeMigrationRequest(fromScope, toScope)
+	if err != nil {
+		return result, fmt.Errorf("normalize memory scope migration request: %w", err)
+	}
+
+	if !shouldMigrate {
+		return result, nil
+	}
+
+	rows, err := listScopeRows(ctx, s.db, result.FromScope)
+	if err != nil {
+		return result, fmt.Errorf("list memory scope rows: %w", err)
+	}
+
+	if len(rows) == 0 {
+		return result, nil
+	}
+
+	now := time.Now().UTC()
+
+	result, err = executeScopeMigration(ctx, s.db, rows, result, now)
+	if err != nil {
+		return result, fmt.Errorf("gorm migrate memory scope: %w", err)
+	}
+
+	return result, nil
+}
+
+func newSearchPlan(scopeKey string, embedding []float32, opts ...SearchOptions) searchPlan {
+	normalizedOpts := resolveVariadicSearchOptions(opts)
+
+	normalizedOpts = normalizedOpts.normalized()
+
+	return searchPlan{
+		scopeKey:       scopeKey,
+		queryVector:    pgvector.NewVector(embedding),
+		opts:           normalizedOpts,
+		candidateLimit: max(normalizedOpts.Limit, normalizedOpts.Limit*normalizedOpts.CandidateMultiplier),
+	}
+}
+
+func runSearchPlan(ctx context.Context, db *gorm.DB, plan ...searchPlan) ([]searchRow, error) {
+	resolvedPlan := resolveSearchPlan(plan)
+
+	var rows []searchRow
+
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := applySearchSessionSettings(tx, resolvedPlan.opts); err != nil {
+			return fmt.Errorf("apply search session settings: %w", err)
+		}
+
+		return scanSearchRows(tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &rows)
+	})
+	if err != nil {
+		return rows, fmt.Errorf("run search plan transaction: %w", err)
+	}
+
+	return rows, nil
+}
+
+func normalizeMigrationRequest(fromScope, toScope string) (MigrationResult, bool, error) {
 	result := MigrationResult{
 		FromScope: strings.TrimSpace(fromScope),
 		ToScope:   strings.TrimSpace(toScope),
 	}
 	if result.FromScope == "" || result.ToScope == "" {
-		return result, fmt.Errorf("fromScope and toScope are required")
+		return result, false, errors.New("fromScope and toScope are required")
 	}
+
 	if result.FromScope == result.ToScope {
-		return result, nil
+		return result, false, nil
 	}
 
+	return result, true, nil
+}
+
+func listScopeRows(ctx context.Context, db *gorm.DB, scopeKey string) ([]memoryModel, error) {
 	var rows []memoryModel
-	if err := s.db.WithContext(ctx).Where("scope_key = ?", result.FromScope).Find(&rows).Error; err != nil {
-		return result, fmt.Errorf("gorm list legacy semantic memories: %w", err)
-	}
-	if len(rows) == 0 {
-		return result, nil
+	if err := db.WithContext(ctx).Where("scope_key = ?", scopeKey).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("gorm list legacy semantic memories: %w", err)
 	}
 
-	tx := s.db.WithContext(ctx).Begin()
-	if tx.Error != nil {
-		return result, fmt.Errorf("gorm begin memory scope migration: %w", tx.Error)
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			_ = tx.Rollback()
-			panic(r)
+	return rows, nil
+}
+
+func applySearchSessionSettings(tx *gorm.DB, opts ...SearchOptions) error {
+	resolvedOpts := resolveVariadicSearchOptions(opts)
+
+	if resolvedOpts.HNSWEFSearch > 0 {
+		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", resolvedOpts.HNSWEFSearch)).Error; err != nil {
+			return fmt.Errorf("set local hnsw.ef_search: %w", err)
 		}
-	}()
+	}
 
-	now := time.Now().UTC()
+	if mode := strings.TrimSpace(resolvedOpts.HNSWIterativeScan); mode != "" {
+		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.iterative_scan = %s", mode)).Error; err != nil {
+			return fmt.Errorf("set local hnsw.iterative_scan: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, candidateLimit int, rows *[]searchRow) error {
+	return tx.
+		Model(&memoryModel{}).
+		Where("scope_key = ?", scopeKey).
+		Select(strings.Join([]string{
+			"id",
+			"scope_key",
+			"room_id",
+			"user_id",
+			"thread_id",
+			"title",
+			"summary",
+			"body",
+			"tags",
+			"importance",
+			"source_kind",
+			"embed_model",
+			"index_model",
+			"created_at",
+			"updated_at",
+			"1 - (embedding <=> ?) AS semantic_score",
+		}, ", "), queryVector).
+		Clauses(clause.OrderBy{
+			Expression: clause.Expr{
+				SQL:  "embedding <=> ?",
+				Vars: []any{queryVector},
+			},
+		}).
+		Limit(candidateLimit).
+		Scan(rows).Error
+}
+
+func buildSearchResults(rows []searchRow, opts ...SearchOptions) []SearchResult {
+	resolvedOpts := resolveVariadicSearchOptions(opts)
+
+	results := make([]SearchResult, 0, len(rows))
 	for i := range rows {
-		row := &rows[i]
-		row.ID = uuid.NewString()
-		row.ScopeKey = result.ToScope
-		row.ContentHash = hashContent(result.ToScope, row.Title, row.Summary, row.Body)
-		row.UpdatedAt = now
+		result, ok := buildSearchResult(&rows[i], resolvedOpts)
+		if !ok {
+			continue
+		}
+
+		results = append(results, result)
+	}
+
+	sort.SliceStable(results, func(i, j int) bool {
+		return results[i].Score > results[j].Score
+	})
+
+	if len(results) > resolvedOpts.Limit {
+		results = results[:resolvedOpts.Limit]
+	}
+
+	return results
+}
+
+func buildSearchResult(row *searchRow, opts ...SearchOptions) (SearchResult, bool) {
+	if row == nil {
+		return SearchResult{}, false
+	}
+
+	resolvedOpts := resolveVariadicSearchOptions(opts)
+
+	score, ok := scoreSearchRow(row, resolvedOpts)
+	if !ok {
+		return SearchResult{}, false
+	}
+
+	return SearchResult{
+		Record: row.toRecord(),
+		Score:  score,
+	}, true
+}
+
+func scoreSearchRow(row any, opts ...SearchOptions) (float64, bool) {
+	resolvedRow, ok := resolveSearchRow(row)
+	if !ok {
+		return 0, false
+	}
+
+	resolvedOpts := resolveVariadicSearchOptions(opts)
+	if resolvedRow.SemanticScore < resolvedOpts.MinScore {
+		return 0, false
+	}
+
+	freshness := freshnessScore(resolvedRow.UpdatedAt, resolvedOpts.Now, resolvedOpts.FreshnessHalfLife)
+
+	return blendSearchScore(
+		resolvedRow.SemanticScore,
+		resolvedRow.Importance,
+		freshness,
+		resolvedOpts.SemanticWeight,
+		resolvedOpts.ImportanceWeight,
+		resolvedOpts.FreshnessWeight,
+	), true
+}
+
+func executeScopeMigration(ctx context.Context, db *gorm.DB, rows []memoryModel, result MigrationResult, now time.Time) (MigrationResult, error) {
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		processed, migrateErr := migrateScopeRows(tx, rows, result.ToScope, now)
+		if migrateErr != nil {
+			return fmt.Errorf("migrate scope rows: %w", migrateErr)
+		}
+
+		result.Processed = processed
+
+		deleted, deleteErr := deleteScopeRows(tx, result.FromScope)
+		if deleteErr != nil {
+			return fmt.Errorf("delete source scope rows: %w", deleteErr)
+		}
+
+		result.Deleted = deleted
+
+		return nil
+	})
+	if err != nil {
+		return result, fmt.Errorf("execute scope migration transaction: %w", err)
+	}
+
+	return result, nil
+}
+
+func migrateScopeRows(tx *gorm.DB, rows []memoryModel, toScope string, now time.Time) (int, error) {
+	processed := 0
+
+	for i := range rows {
+		row := migratedMemoryModel(&rows[i], toScope, now)
 		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "scope_key"},
 				{Name: "content_hash"},
 			},
 			DoUpdates: upsertAssignmentColumns(),
-		}).Create(row).Error; err != nil {
-			_ = tx.Rollback()
-			return result, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
+		}).Create(&row).Error; err != nil {
+			return processed, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
 		}
-		result.Processed++
+
+		processed++
 	}
 
-	deleteResult := tx.Where("scope_key = ?", result.FromScope).Delete(&memoryModel{})
+	return processed, nil
+}
+
+func migratedMemoryModel(row any, toScope string, now time.Time) memoryModel {
+	resolvedRow, ok := resolveMemoryModel(row)
+	if !ok {
+		return memoryModel{}
+	}
+
+	resolvedRow.ID = uuid.NewString()
+	resolvedRow.ScopeKey = toScope
+	resolvedRow.ContentHash = hashContent(toScope, resolvedRow.Title, resolvedRow.Summary, resolvedRow.Body)
+	resolvedRow.UpdatedAt = now
+
+	return resolvedRow
+}
+
+func deleteScopeRows(tx *gorm.DB, scopeKey string) (int64, error) {
+	deleteResult := tx.Where("scope_key = ?", scopeKey).Delete(&memoryModel{})
 	if deleteResult.Error != nil {
-		_ = tx.Rollback()
-		return result, fmt.Errorf("gorm delete legacy semantic memories: %w", deleteResult.Error)
+		return 0, fmt.Errorf("gorm delete legacy semantic memories: %w", deleteResult.Error)
 	}
-	result.Deleted = deleteResult.RowsAffected
 
-	if err := tx.Commit().Error; err != nil {
-		return result, fmt.Errorf("gorm commit memory scope migration: %w", err)
-	}
-	return result, nil
+	return deleteResult.RowsAffected, nil
 }
 
 func LongTermScope(roomID, userID string) string {
 	if trimmedUser := strings.TrimSpace(userID); trimmedUser != "" {
 		return "user::" + trimmedUser
 	}
+
 	return "room::" + strings.TrimSpace(roomID)
 }
 
@@ -476,7 +656,11 @@ func upsertAssignmentColumns() clause.Set {
 	})
 }
 
-func (m memoryModel) toRecord() Record {
+func (m *memoryModel) toRecord() Record {
+	if m == nil {
+		return Record{}
+	}
+
 	return newRecord(
 		m.ID,
 		m.ScopeKey,
@@ -496,7 +680,11 @@ func (m memoryModel) toRecord() Record {
 	)
 }
 
-func (r searchRow) toRecord() Record {
+func (r *searchRow) toRecord() Record {
+	if r == nil {
+		return Record{}
+	}
+
 	return newRecord(
 		r.ID,
 		r.ScopeKey,
@@ -549,6 +737,7 @@ func hashContent(scopeKey, title, summary, body string) string {
 		normalizeIdentityField(summary),
 		normalizeIdentityField(body),
 	}, "\n")))
+
 	return hex.EncodeToString(sum[:])
 }
 
@@ -556,42 +745,140 @@ func normalizeIdentityField(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
-func (o SearchOptions) normalized() SearchOptions {
-	if o.Limit < 1 {
-		o.Limit = 1
+func (o *SearchOptions) normalized() SearchOptions {
+	if o == nil {
+		defaultOptions := SearchOptions{}
+		return defaultOptions.normalized()
 	}
-	if o.FreshnessHalfLife <= 0 {
-		o.FreshnessHalfLife = 30 * 24 * time.Hour
+
+	normalized := *o
+
+	if normalized.Limit < 1 {
+		normalized.Limit = 1
 	}
-	if o.CandidateMultiplier < 1 {
-		o.CandidateMultiplier = defaultSearchCandidateMultiplier
+
+	if normalized.FreshnessHalfLife <= 0 {
+		normalized.FreshnessHalfLife = 30 * 24 * time.Hour
 	}
-	if o.HNSWEFSearch < 1 {
-		o.HNSWEFSearch = 100
+
+	if normalized.CandidateMultiplier < 1 {
+		normalized.CandidateMultiplier = defaultSearchCandidateMultiplier
 	}
-	if o.Now.IsZero() {
-		o.Now = time.Now().UTC()
+
+	if normalized.HNSWEFSearch < 1 {
+		normalized.HNSWEFSearch = 100
 	}
-	if o.SemanticWeight <= 0 && o.ImportanceWeight <= 0 && o.FreshnessWeight <= 0 {
-		o.SemanticWeight = 1
+
+	if normalized.Now.IsZero() {
+		normalized.Now = time.Now().UTC()
 	}
-	return o
+
+	if normalized.SemanticWeight <= 0 && normalized.ImportanceWeight <= 0 && normalized.FreshnessWeight <= 0 {
+		normalized.SemanticWeight = 1
+	}
+
+	return normalized
+}
+
+func resolveSearchOptions(raw any) (SearchOptions, error) {
+	switch typed := raw.(type) {
+	case nil:
+		return SearchOptions{}, nil
+	case SearchOptions:
+		return typed, nil
+	case *SearchOptions:
+		if typed == nil {
+			return SearchOptions{}, nil
+		}
+
+		return *typed, nil
+	default:
+		return SearchOptions{}, fmt.Errorf("memory search options must be memory.SearchOptions or *memory.SearchOptions, got %T", raw)
+	}
+}
+
+func resolveVariadicSearchOptions(opts []SearchOptions) SearchOptions {
+	if len(opts) == 0 {
+		return SearchOptions{}
+	}
+
+	return opts[0]
+}
+
+func resolveUpsertInput(raw any) (UpsertInput, error) {
+	switch typed := raw.(type) {
+	case nil:
+		return UpsertInput{}, nil
+	case UpsertInput:
+		return typed, nil
+	case *UpsertInput:
+		if typed == nil {
+			return UpsertInput{}, nil
+		}
+
+		return *typed, nil
+	default:
+		return UpsertInput{}, fmt.Errorf("memory upsert input must be memory.UpsertInput or *memory.UpsertInput, got %T", raw)
+	}
+}
+
+func resolveSearchPlan(plan []searchPlan) searchPlan {
+	if len(plan) == 0 {
+		return searchPlan{}
+	}
+
+	return plan[0]
+}
+
+func resolveSearchRow(row any) (searchRow, bool) {
+	switch typed := row.(type) {
+	case searchRow:
+		return typed, true
+	case *searchRow:
+		if typed == nil {
+			return searchRow{}, false
+		}
+
+		return *typed, true
+	default:
+		return searchRow{}, false
+	}
+}
+
+func resolveMemoryModel(row any) (memoryModel, bool) {
+	switch typed := row.(type) {
+	case memoryModel:
+		return typed, true
+	case *memoryModel:
+		if typed == nil {
+			return memoryModel{}, false
+		}
+
+		return *typed, true
+	default:
+		return memoryModel{}, false
+	}
 }
 
 func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
 	if createdAt.IsZero() {
 		return 0
 	}
+
 	if halfLife <= 0 {
 		return 0
 	}
+
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
+
 	if createdAt.After(now) {
 		return 1
 	}
+
 	age := now.Sub(createdAt)
+
 	return math.Pow(0.5, float64(age)/float64(halfLife))
 }
 
@@ -600,5 +887,6 @@ func blendSearchScore(semanticScore, importance, freshness, semanticWeight, impo
 	if totalWeight <= 0 {
 		return semanticScore
 	}
+
 	return ((semanticScore * semanticWeight) + (importance * importanceWeight) + (freshness * freshnessWeight)) / totalWeight
 }

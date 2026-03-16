@@ -22,20 +22,26 @@ type TracingConfig struct {
 	SampleRatio      float64
 }
 
-func SetupTracing(ctx context.Context, cfg TracingConfig) (func(context.Context) error, error) {
+func SetupTracing(ctx context.Context, cfg ...TracingConfig) (func(context.Context) error, error) {
+	tracingCfg := TracingConfig{}
+
+	if len(cfg) > 0 {
+		tracingCfg = cfg[0]
+	}
+
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},
 	))
 
-	if strings.TrimSpace(cfg.ExporterEndpoint) == "" {
+	if strings.TrimSpace(tracingCfg.ExporterEndpoint) == "" {
 		return func(context.Context) error { return nil }, nil
 	}
 
 	exporterOptions := []otlptracegrpc.Option{
-		otlptracegrpc.WithEndpoint(strings.TrimSpace(cfg.ExporterEndpoint)),
+		otlptracegrpc.WithEndpoint(strings.TrimSpace(tracingCfg.ExporterEndpoint)),
 	}
-	if cfg.ExporterInsecure {
+	if tracingCfg.ExporterInsecure {
 		exporterOptions = append(exporterOptions, otlptracegrpc.WithInsecure())
 	}
 
@@ -45,13 +51,14 @@ func SetupTracing(ctx context.Context, cfg TracingConfig) (func(context.Context)
 	}
 
 	resourceAttributes := []resource.Option{
-		resource.WithAttributes(semconv.ServiceName(cfg.ServiceName)),
+		resource.WithAttributes(semconv.ServiceName(tracingCfg.ServiceName)),
 	}
-	if cfg.ServiceVersion != "" {
-		resourceAttributes = append(resourceAttributes, resource.WithAttributes(semconv.ServiceVersion(cfg.ServiceVersion)))
+	if tracingCfg.ServiceVersion != "" {
+		resourceAttributes = append(resourceAttributes, resource.WithAttributes(semconv.ServiceVersion(tracingCfg.ServiceVersion)))
 	}
-	if cfg.Environment != "" {
-		resourceAttributes = append(resourceAttributes, resource.WithAttributes(semconv.DeploymentEnvironment(cfg.Environment)))
+
+	if tracingCfg.Environment != "" {
+		resourceAttributes = append(resourceAttributes, resource.WithAttributes(semconv.DeploymentEnvironment(tracingCfg.Environment)))
 	}
 
 	res, err := resource.New(ctx, resourceAttributes...)
@@ -62,7 +69,7 @@ func SetupTracing(ctx context.Context, cfg TracingConfig) (func(context.Context)
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(exporter),
 		sdktrace.WithResource(res),
-		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(cfg.SampleRatio))),
+		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(tracingCfg.SampleRatio))),
 	)
 
 	otel.SetTracerProvider(tp)

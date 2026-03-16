@@ -1,0 +1,55 @@
+package admin
+
+import (
+	"strings"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+)
+
+func ReadyStatusText(problems []string) string {
+	if len(problems) > 0 {
+		return "degraded"
+	}
+
+	return "ready"
+}
+
+func BuildStatusResponse(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string) StatusResponse {
+	return StatusResponse{
+		Status:       ReadyStatusText(problems),
+		Dependencies: deps,
+		Runtime:      BuildRuntimeSummary(cfg, metrics),
+	}
+}
+
+func BuildRuntimeSummary(cfg *config.Config, metrics *observability.Metrics) RuntimeSummary {
+	if cfg == nil {
+		return RuntimeSummary{MetricsEnabled: metrics != nil}
+	}
+
+	return RuntimeSummary{
+		TraceConfigured:    strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
+		MetricsEnabled:     metrics != nil,
+		GuardEnabled:       cfg.GuardEnabled,
+		WebhookWorkerCount: cfg.WebhookWorkerCount,
+		WebhookQueueSize:   cfg.WebhookQueueSize,
+		SessionMaxTurns:    cfg.SessionMaxTurns,
+		MemoryTopK:         cfg.MemoryTopK,
+		MemoryContextLimit: cfg.MemoryContextLimit,
+		HandlerTimeout:     cfg.WebhookHandlerTimeout.String(),
+		ShutdownTimeout:    cfg.HTTPShutdownTimeout.String(),
+		MemoryIndexTimeout: cfg.IndexingTimeout.String(),
+		IrisRequireHTTP2:   cfg.IrisRequireHTTP2,
+		Transport:          cfg.IrisTransport,
+	}
+}
+
+func formatOptionalRFC3339(ts time.Time) string {
+	if ts.IsZero() {
+		return ""
+	}
+
+	return ts.Format(time.RFC3339)
+}

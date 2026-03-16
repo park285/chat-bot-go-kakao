@@ -2,18 +2,44 @@ package security
 
 import "fmt"
 
+type Decision string
+
+const (
+	DecisionAllow  Decision = "allow"
+	DecisionReview Decision = "review"
+	DecisionBlock  Decision = "block"
+)
+
 type Match struct {
-	ID     string  `json:"id"`
-	Weight float64 `json:"weight"`
+	ID      string  `json:"id"`
+	Family  string  `json:"family,omitempty"`
+	Action  string  `json:"action,omitempty"`
+	View    string  `json:"view,omitempty"`
+	Segment string  `json:"segment,omitempty"`
+	Span    string  `json:"span,omitempty"`
+	Weight  float64 `json:"weight"`
 }
 
 type Evaluation struct {
-	Score     float64 `json:"score"`
-	Hits      []Match `json:"hits"`
-	Threshold float64 `json:"threshold"`
+	Decision         Decision `json:"decision"`
+	Score            float64  `json:"score"`
+	PositiveScore    float64  `json:"positive_score,omitempty"`
+	DampenScore      float64  `json:"dampen_score,omitempty"`
+	Hits             []Match  `json:"hits"`
+	Threshold        float64  `json:"threshold"`
+	ReviewThreshold  float64  `json:"review_threshold,omitempty"`
+	DistinctFamilies int      `json:"distinct_families,omitempty"`
 }
 
-func (e Evaluation) Malicious() bool {
+func (e *Evaluation) Malicious() bool {
+	if e == nil {
+		return false
+	}
+
+	if e.Decision != "" {
+		return e.Decision == DecisionBlock
+	}
+
 	return e.Score >= e.Threshold
 }
 

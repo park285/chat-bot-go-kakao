@@ -1,8 +1,8 @@
 package memory
 
 import (
-	"context"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// TestNewStoreRejectsInvalidInput covers basic constructor validation errors.
 func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 
@@ -35,17 +36,18 @@ func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			store, err := NewStore(context.Background(), tt.databaseURL, tt.embeddingDim, StoreOptions{}, nil)
+			store, err := NewStore(t.Context(), tt.databaseURL, tt.embeddingDim, StoreOptions{}, nil)
 			if err == nil {
 				t.Fatalf("NewStore() error = nil, want substring %q", tt.wantErr)
 			}
+
 			if store != nil {
 				t.Fatalf("NewStore() store = %#v, want nil", store)
 			}
+
 			if got := err.Error(); got == "" || !strings.Contains(got, tt.wantErr) {
 				t.Fatalf("NewStore() error = %q, want substring %q", got, tt.wantErr)
 			}
@@ -53,6 +55,7 @@ func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+// TestLongTermScope prefers user scope and falls back to room scope.
 func TestLongTermScope(t *testing.T) {
 	t.Parallel()
 
@@ -60,11 +63,13 @@ func TestLongTermScope(t *testing.T) {
 	if want := "user::user-1"; got != want {
 		t.Fatalf("LongTermScope() = %q, want %q", got, want)
 	}
+
 	if got := LongTermScope(" room-1 ", ""); got != "room::room-1" {
 		t.Fatalf("LongTermScope() fallback = %q, want %q", got, "room::room-1")
 	}
 }
 
+// TestHashContentTrimsBody verifies stable trimming and content sensitivity.
 func TestHashContentTrimsBody(t *testing.T) {
 	t.Parallel()
 
@@ -76,14 +81,17 @@ func TestHashContentTrimsBody(t *testing.T) {
 	if gotA != gotB {
 		t.Fatalf("hashContent() trimmed hashes differ: %q != %q", gotA, gotB)
 	}
+
 	if gotA == gotC {
 		t.Fatalf("hashContent() different bodies produced same hash: %q", gotA)
 	}
+
 	if gotA == gotD {
 		t.Fatalf("hashContent() different titles produced same hash: %q", gotA)
 	}
 }
 
+// TestMemoryModelToRecord checks that model fields are copied into Record.
 func TestMemoryModelToRecord(t *testing.T) {
 	t.Parallel()
 
@@ -108,27 +116,30 @@ func TestMemoryModelToRecord(t *testing.T) {
 	}
 
 	got := model.toRecord()
-	if got.ID != model.ID ||
-		got.ScopeKey != model.ScopeKey ||
-		got.RoomID != model.RoomID ||
-		got.UserID != model.UserID ||
-		got.ThreadID != model.ThreadID ||
-		got.Title != model.Title ||
-		got.Summary != model.Summary ||
-		got.Body != model.Body ||
-		got.Importance != model.Importance ||
-		got.SourceKind != model.SourceKind ||
-		got.EmbedModel != model.EmbedModel ||
-		got.IndexModel != model.IndexModel ||
-		!got.CreatedAt.Equal(model.CreatedAt) ||
-		!got.UpdatedAt.Equal(model.UpdatedAt) {
-		t.Fatalf("toRecord() = %#v, want fields copied from %#v", got, model)
+
+	want := Record{
+		ID:         model.ID,
+		ScopeKey:   model.ScopeKey,
+		RoomID:     model.RoomID,
+		UserID:     model.UserID,
+		ThreadID:   model.ThreadID,
+		Title:      model.Title,
+		Summary:    model.Summary,
+		Body:       model.Body,
+		Tags:       []string{"a", "b"},
+		Importance: model.Importance,
+		SourceKind: model.SourceKind,
+		EmbedModel: model.EmbedModel,
+		IndexModel: model.IndexModel,
+		CreatedAt:  model.CreatedAt,
+		UpdatedAt:  model.UpdatedAt,
 	}
-	if len(got.Tags) != len(model.Tags) || got.Tags[0] != model.Tags[0] || got.Tags[1] != model.Tags[1] {
-		t.Fatalf("toRecord() tags = %#v, want %#v", got.Tags, model.Tags)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("toRecord() = %#v, want %#v", got, want)
 	}
 }
 
+// TestUpsertAssignmentColumns verifies column coverage and order.
 func TestUpsertAssignmentColumns(t *testing.T) {
 	t.Parallel()
 
@@ -162,10 +173,12 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		if !ok {
 			t.Fatalf("upsertAssignmentColumns() missing %q in %#v", column, got)
 		}
+
 		excludedColumn, ok := assignment.Value.(clause.Column)
 		if !ok {
 			t.Fatalf("assignment for %q uses %T, want clause.Column", column, assignment.Value)
 		}
+
 		if excludedColumn.Table != "excluded" || excludedColumn.Name != column {
 			t.Fatalf("assignment for %q = %#v, want excluded.%s", column, excludedColumn, column)
 		}
@@ -175,35 +188,106 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 	for _, assignment := range got {
 		gotColumns = append(gotColumns, assignment.Column.Name)
 	}
+
 	if !slices.Equal(gotColumns, wantColumns) {
 		t.Fatalf("upsertAssignmentColumns() order = %#v, want %#v", gotColumns, wantColumns)
 	}
 }
 
+// TestSearchOptionsNormalized verifies zero-value defaults.
 func TestSearchOptionsNormalized(t *testing.T) {
 	t.Parallel()
 
-	opts := (SearchOptions{}).normalized()
-	if opts.Limit != 1 {
-		t.Fatalf("normalized limit = %d, want 1", opts.Limit)
+	opts := SearchOptions{}
+
+	normalized := (&opts).normalized()
+	if normalized.Limit != 1 {
+		t.Fatalf("normalized limit = %d, want 1", normalized.Limit)
 	}
-	if opts.FreshnessHalfLife != 30*24*time.Hour {
-		t.Fatalf("normalized freshness half-life = %v, want %v", opts.FreshnessHalfLife, 30*24*time.Hour)
+
+	if normalized.FreshnessHalfLife != 30*24*time.Hour {
+		t.Fatalf("normalized freshness half-life = %v, want %v", normalized.FreshnessHalfLife, 30*24*time.Hour)
 	}
-	if opts.CandidateMultiplier != defaultSearchCandidateMultiplier {
-		t.Fatalf("normalized candidate multiplier = %d, want %d", opts.CandidateMultiplier, defaultSearchCandidateMultiplier)
+
+	if normalized.CandidateMultiplier != defaultSearchCandidateMultiplier {
+		t.Fatalf("normalized candidate multiplier = %d, want %d", normalized.CandidateMultiplier, defaultSearchCandidateMultiplier)
 	}
-	if opts.HNSWEFSearch != 100 {
-		t.Fatalf("normalized hnsw ef_search = %d, want 100", opts.HNSWEFSearch)
+
+	if normalized.HNSWEFSearch != 100 {
+		t.Fatalf("normalized hnsw ef_search = %d, want 100", normalized.HNSWEFSearch)
 	}
-	if opts.Now.IsZero() {
+
+	if normalized.Now.IsZero() {
 		t.Fatal("normalized now = zero")
 	}
-	if opts.SemanticWeight != 1 {
-		t.Fatalf("normalized semantic weight = %v, want 1", opts.SemanticWeight)
+
+	if normalized.SemanticWeight != 1 {
+		t.Fatalf("normalized semantic weight = %v, want 1", normalized.SemanticWeight)
 	}
 }
 
+// TestNewSearchPlan verifies normalization and candidate planning.
+func TestNewSearchPlan(t *testing.T) {
+	t.Parallel()
+
+	plan := newSearchPlan("scope-a", unitVector(1, 0), SearchOptions{
+		Limit:               3,
+		CandidateMultiplier: 4,
+	})
+
+	if plan.scopeKey != "scope-a" {
+		t.Fatalf("newSearchPlan() scopeKey = %q, want %q", plan.scopeKey, "scope-a")
+	}
+
+	if plan.candidateLimit != 12 {
+		t.Fatalf("newSearchPlan() candidateLimit = %d, want %d", plan.candidateLimit, 12)
+	}
+
+	if plan.opts.HNSWEFSearch != 100 {
+		t.Fatalf("newSearchPlan() normalized ef_search = %d, want %d", plan.opts.HNSWEFSearch, 100)
+	}
+
+	if got := plan.queryVector.Slice(); len(got) != annEmbeddingDim || got[0] != 1 || got[1] != 0 {
+		t.Fatalf("newSearchPlan() vector prefix = %#v, want unitVector(1, 0)", got[:2])
+	}
+}
+
+// TestNormalizeMigrationRequest verifies trimming and validation.
+func TestNormalizeMigrationRequest(t *testing.T) {
+	t.Parallel()
+
+	result, shouldMigrate, err := normalizeMigrationRequest(" legacy ", " user::next ")
+	if err != nil {
+		t.Fatalf("normalizeMigrationRequest() error = %v, want nil", err)
+	}
+
+	if !shouldMigrate {
+		t.Fatal("normalizeMigrationRequest() shouldMigrate = false, want true")
+	}
+
+	if result.FromScope != "legacy" || result.ToScope != "user::next" {
+		t.Fatalf("normalizeMigrationRequest() result = %#v, want trimmed scopes", result)
+	}
+
+	result, shouldMigrate, err = normalizeMigrationRequest("scope", "scope")
+	if err != nil {
+		t.Fatalf("normalizeMigrationRequest(equal scopes) error = %v, want nil", err)
+	}
+
+	if shouldMigrate {
+		t.Fatal("normalizeMigrationRequest(equal scopes) shouldMigrate = true, want false")
+	}
+
+	if result.FromScope != "scope" || result.ToScope != "scope" {
+		t.Fatalf("normalizeMigrationRequest(equal scopes) result = %#v, want preserved trimmed scopes", result)
+	}
+
+	if _, _, err := normalizeMigrationRequest("", "scope"); err == nil {
+		t.Fatal("normalizeMigrationRequest(empty from) error = nil, want error")
+	}
+}
+
+// TestFreshnessScore verifies exponential decay behavior.
 func TestFreshnessScore(t *testing.T) {
 	t.Parallel()
 
@@ -225,10 +309,12 @@ func TestFreshnessScore(t *testing.T) {
 	}
 }
 
+// TestBlendSearchScore verifies weighted blending and fallback behavior.
 func TestBlendSearchScore(t *testing.T) {
 	t.Parallel()
 
 	got := blendSearchScore(0.8, 0.4, 1.0, 0.8, 0.15, 0.05)
+
 	want := (0.8*0.8 + 0.4*0.15 + 1.0*0.05) / (0.8 + 0.15 + 0.05)
 	if math.Abs(got-want) > 1e-9 {
 		t.Fatalf("blendSearchScore() = %v, want %v", got, want)
@@ -236,5 +322,106 @@ func TestBlendSearchScore(t *testing.T) {
 
 	if got := blendSearchScore(0.7, 0.2, 0.9, 0, 0, 0); got != 0.7 {
 		t.Fatalf("blendSearchScore() fallback = %v, want 0.7", got)
+	}
+}
+
+// TestBuildSearchResults keeps only the highest-scoring row above threshold.
+func TestBuildSearchResults(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
+	rows := []searchRow{
+		{ID: "drop", ScopeKey: "scope", Title: "drop", Summary: "drop", Body: "drop", SemanticScore: 0.3, UpdatedAt: now, Importance: 1},
+		{ID: "older", ScopeKey: "scope", Title: "older", Summary: "older", Body: "older", SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1},
+		{ID: "newer", ScopeKey: "scope", Title: "newer", Summary: "newer", Body: "newer", SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8},
+	}
+	opts := SearchOptions{
+		Limit:             1,
+		MinScore:          0.5,
+		SemanticWeight:    0.6,
+		ImportanceWeight:  0.2,
+		FreshnessWeight:   0.2,
+		FreshnessHalfLife: 24 * time.Hour,
+		Now:               now,
+	}
+
+	results := buildSearchResults(rows, opts)
+	if len(results) != 1 {
+		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
+	}
+
+	if results[0].ID != "newer" {
+		t.Fatalf("buildSearchResults() top result = %q, want newer", results[0].ID)
+	}
+}
+
+// TestScoreSearchRow verifies acceptance threshold and score calculation.
+func TestScoreSearchRow(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
+	opts := SearchOptions{
+		MinScore:          0.5,
+		SemanticWeight:    0.6,
+		ImportanceWeight:  0.2,
+		FreshnessWeight:   0.2,
+		FreshnessHalfLife: 24 * time.Hour,
+		Now:               now,
+	}
+
+	score, ok := scoreSearchRow(searchRow{
+		ID:            "kept",
+		SemanticScore: 0.8,
+		Importance:    0.8,
+		UpdatedAt:     now,
+	}, opts)
+	if !ok {
+		t.Fatal("scoreSearchRow() ok = false, want true")
+	}
+
+	want := blendSearchScore(0.8, 0.8, 1, 0.6, 0.2, 0.2)
+	if math.Abs(score-want) > 1e-9 {
+		t.Fatalf("scoreSearchRow() = %v, want %v", score, want)
+	}
+
+	if _, ok := scoreSearchRow(searchRow{SemanticScore: 0.4}, opts); ok {
+		t.Fatal("scoreSearchRow() accepted row below min score")
+	}
+}
+
+// TestMigratedMemoryModel verifies migrated scope and recomputed metadata.
+func TestMigratedMemoryModel(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 14, 3, 30, 0, 0, time.UTC)
+	row := memoryModel{
+		ID:          "original",
+		ScopeKey:    "legacy",
+		Title:       "title",
+		Summary:     "summary",
+		Body:        "body",
+		ContentHash: "old-hash",
+		UpdatedAt:   now.Add(-time.Hour),
+	}
+
+	got := migratedMemoryModel(row, "user::next", now)
+	if got.ID == row.ID || got.ID == "" {
+		t.Fatalf("migratedMemoryModel() id = %q, want new generated id", got.ID)
+	}
+
+	if got.ScopeKey != "user::next" {
+		t.Fatalf("migratedMemoryModel() scope = %q, want user::next", got.ScopeKey)
+	}
+
+	if got.ContentHash != hashContent("user::next", row.Title, row.Summary, row.Body) {
+		t.Fatalf("migratedMemoryModel() hash = %q, want recomputed hash", got.ContentHash)
+	}
+
+	if !got.UpdatedAt.Equal(now) {
+		t.Fatalf("migratedMemoryModel() updatedAt = %v, want %v", got.UpdatedAt, now)
+	}
+
+	if row.ScopeKey != "legacy" || row.ContentHash != "old-hash" {
+		t.Fatalf("migratedMemoryModel() mutated source row = %#v", row)
 	}
 }

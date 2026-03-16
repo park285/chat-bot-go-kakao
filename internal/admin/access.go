@@ -32,19 +32,24 @@ func NewAuthorizer(token string, allowedUserIDs []string, roleOverrides map[stri
 		if id == "" {
 			continue
 		}
+
 		users[id] = RoleAdmin
 	}
+
 	for id, rawRole := range roleOverrides {
 		id = strings.TrimSpace(id)
 		if id == "" {
 			continue
 		}
+
 		role, ok := ParseRole(rawRole)
 		if !ok {
 			continue
 		}
+
 		users[id] = role
 	}
+
 	return &Authorizer{
 		token:   strings.TrimSpace(token),
 		users:   users,
@@ -56,9 +61,11 @@ func (a *Authorizer) Authorize(r *http.Request, minimum Role) (Principal, int, b
 	if a == nil || strings.TrimSpace(a.token) == "" {
 		return Principal{}, http.StatusUnauthorized, false
 	}
+
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderAdminToken)), []byte(a.token)) != 1 {
 		return Principal{}, http.StatusUnauthorized, false
 	}
+
 	return a.authorizeUserID(strings.TrimSpace(r.Header.Get(HeaderAdminUserID)), minimum, http.StatusUnauthorized)
 }
 
@@ -70,17 +77,21 @@ func (a *Authorizer) authorizeUserID(userID string, minimum Role, missingStatus 
 	if a == nil {
 		return Principal{}, missingStatus, false
 	}
+
 	role, ok := a.users[userID]
 	if !ok {
 		return Principal{}, missingStatus, false
 	}
+
 	principal := Principal{UserID: userID, Role: role}
 	if !role.Allows(minimum) {
 		return principal, http.StatusForbidden, false
 	}
+
 	if a.limiter != nil && !a.limiter.Allow(userID) {
 		return principal, http.StatusTooManyRequests, false
 	}
+
 	return principal, 0, true
 }
 
@@ -88,11 +99,13 @@ func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {
 	if next == nil {
 		return http.NotFoundHandler()
 	}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, status, ok := a.Authorize(r, minimum); !ok {
 			w.WriteHeader(status)
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
 }

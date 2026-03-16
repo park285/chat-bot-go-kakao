@@ -43,12 +43,18 @@ type ParsedCommand struct {
 	Admin    *AdminCommand
 }
 
+type parsedAdminArgs struct {
+	options     map[string]string
+	positionals []string
+}
+
 func ParseCommand(raw string) ParsedCommand {
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
 			return ParsedCommand{Accepted: true, Kind: CommandAskUsage}
 		}
+
 		return ParsedCommand{
 			Accepted: true,
 			Kind:     CommandAsk,
@@ -71,24 +77,25 @@ func parseCommandRest(raw, command string) (string, bool) {
 	if !strings.HasPrefix(raw, command) {
 		return "", false
 	}
+
 	if len(raw) == len(command) {
 		return "", true
 	}
+
 	if next := rune(raw[len(command)]); !unicode.IsSpace(next) {
 		return "", false
 	}
+
 	return raw[len(command):], true
 }
 
 func parseAdminCommand(raw string) (*AdminCommand, bool) {
-	for _, prefix := range []string{"!관리자", "!어드민"} {
-		rest, ok := parseCommandRest(raw, prefix)
-		if !ok {
-			continue
-		}
-		return parseAdminRest(rest), true
+	rest, ok := parseCommandRest(raw, "!관리자")
+	if !ok {
+		return nil, false
 	}
-	return nil, false
+
+	return parseAdminRest(rest), true
 }
 
 func parseAdminRest(rest string) *AdminCommand {
@@ -97,16 +104,18 @@ func parseAdminRest(rest string) *AdminCommand {
 		return &AdminCommand{Action: AdminActionUsage, Options: map[string]string{}}
 	}
 
-	options, positionals := parseAdminArgs(tokens[1:])
+	args := parseAdminArgs(tokens[1:])
+
 	return &AdminCommand{
 		Action:      normalizeAdminAction(tokens[0]),
-		Options:     options,
-		Positionals: positionals,
+		Options:     args.options,
+		Positionals: args.positionals,
 	}
 }
 
-func parseAdminArgs(tokens []string) (map[string]string, []string) {
+func parseAdminArgs(tokens []string) parsedAdminArgs {
 	options := make(map[string]string, len(tokens))
+
 	positionals := make([]string, 0, len(tokens))
 	for _, token := range tokens {
 		key, value, ok := strings.Cut(token, "=")
@@ -114,15 +123,19 @@ func parseAdminArgs(tokens []string) (map[string]string, []string) {
 			positionals = append(positionals, token)
 			continue
 		}
+
 		key = strings.TrimSpace(key)
+
 		value = strings.TrimSpace(value)
 		if key == "" || value == "" {
 			positionals = append(positionals, token)
 			continue
 		}
+
 		options[key] = value
 	}
-	return options, positionals
+
+	return parsedAdminArgs{options: options, positionals: positionals}
 }
 
 func normalizeAdminAction(raw string) AdminAction {

@@ -42,9 +42,11 @@ func NewClient(baseURL, botToken string, logger *slog.Logger, opt ClientOptions)
 	if logger == nil {
 		logger = slog.Default()
 	}
+
 	opt = withDefaultClientOptions(opt)
 
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+
 	return &Client{
 		baseURL:  baseURL,
 		botToken: botToken,
@@ -60,6 +62,7 @@ func withDefaultClientOptions(opt ClientOptions) ClientOptions {
 	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
 	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 10)
 	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 10)
+
 	return opt
 }
 
@@ -74,8 +77,9 @@ func newTransport(baseURL string, opt ClientOptions, logger *slog.Logger) http.R
 	parsed, err := url.Parse(baseURL)
 	if err != nil {
 		if logger != nil {
-			logger.Warn("invalid iris base url; falling back to http1", slog.String("base_url", baseURL), slog.Any("error", err))
+			logger.Warn("iris_base_url_invalid", slog.String("base_url", baseURL), slog.Any("error", err))
 		}
+
 		return newHTTPTransport(opt)
 	}
 
@@ -86,7 +90,7 @@ func newTransport(baseURL string, opt ClientOptions, logger *slog.Logger) http.R
 	case "", "h2c", "http2":
 	default:
 		if logger != nil {
-			logger.Warn("unknown iris transport; falling back to h2c", slog.String("transport", transport))
+			logger.Warn("iris_transport_unknown", slog.String("transport", transport))
 		}
 	}
 
@@ -100,6 +104,7 @@ func newTransport(baseURL string, opt ClientOptions, logger *slog.Logger) http.R
 			},
 		}
 	}
+
 	return newHTTPTransport(opt)
 }
 
@@ -120,16 +125,23 @@ func newHTTPTransport(opt ClientOptions) *http.Transport {
 func (c *Client) SendMessage(ctx context.Context, room, message string, opts ...SendOption) error {
 	options := applySendOptions(opts)
 	reqBody := ReplyRequest{
-		Type:     "text",
-		Room:     room,
-		Data:     message,
-		ThreadID: normalizeReplyThreadID(options.ThreadID),
+		Type:        "text",
+		Room:        room,
+		Data:        message,
+		ThreadID:    normalizeReplyThreadID(options.ThreadID),
+		ThreadScope: normalizeReplyThreadScope(options.ThreadScope),
 	}
-	return c.postJSON(ctx, PathReply, reqBody)
+
+	if err := c.postJSON(ctx, PathReply, reqBody); err != nil {
+		return fmt.Errorf("send iris reply: %w", err)
+	}
+
+	return nil
 }
 
 func (c *Client) Ping(ctx context.Context) bool {
 	exp := backoff.NewExponentialBackOff()
+
 	exp.InitialInterval = 50 * time.Millisecond
 	exp.MaxInterval = 100 * time.Millisecond
 	exp.RandomizationFactor = 0
@@ -143,7 +155,7 @@ func (c *Client) Ping(ctx context.Context) bool {
 		backoff.WithMaxElapsedTime(300*time.Millisecond),
 		backoff.WithNotify(func(err error, d time.Duration) {
 			if c.logger != nil {
-				c.logger.Warn("iris ready ping retry scheduled",
+				c.logger.Warn("iris_ready_ping_retry",
 					slog.Any("error", err),
 					slog.Duration("backoff", d),
 					slog.String("base_url", c.baseURL),
@@ -151,26 +163,32 @@ func (c *Client) Ping(ctx context.Context) bool {
 			}
 		}),
 	)
+
 	return err == nil
 }
 
 func (c *Client) pingOnce(ctx context.Context) (bool, error) {
 	for _, probe := range pingProbePolicy() {
-		ok, status, err := c.probe(ctx, probe.method, probe.path)
+		result, err := c.probe(ctx, probe.method, probe.path)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("probe iris %s %s: %w", probe.method, probe.path, err)
 		}
-		if ok {
+
+		if result.reachable {
 			return true, nil
 		}
-		if probe.shouldFallback(status) {
+
+		if probe.shouldFallback(result.status) {
 			continue
 		}
-		if status >= 400 && status < 500 {
-			return false, permanentProbeError(status)
+
+		if result.status >= 400 && result.status < 500 {
+			return false, fmt.Errorf("probe iris permanent failure: %w", permanentProbeError(result.status))
 		}
-		return false, errors.New(statusText(status))
+
+		return false, errors.New(statusText(result.status))
 	}
+
 	return false, nil
 }
 
@@ -178,6 +196,11 @@ type pingProbeSpec struct {
 	method         string
 	path           string
 	shouldFallback func(status int) bool
+}
+
+type pingProbeResult struct {
+	reachable bool
+	status    int
 }
 
 func pingProbePolicy() []pingProbeSpec {
@@ -196,25 +219,30 @@ func neverFallback(int) bool {
 	return false
 }
 
-func (c *Client) probe(ctx context.Context, method, path string) (bool, int, error) {
+func (c *Client) probe(ctx context.Context, method, path string) (pingProbeResult, error) {
 	req, err := c.newRequest(ctx, method, path, nil)
 	if err != nil {
-		return false, 0, fmt.Errorf("build iris probe request: %w", backoff.Permanent(err))
+		return pingProbeResult{}, fmt.Errorf("build iris probe request: %w", backoff.Permanent(err))
 	}
+
+	//nolint:bodyclose // The response body is closed explicitly after status handling.
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return false, 0, fmt.Errorf("execute iris probe request: %w", err)
+		return pingProbeResult{}, fmt.Errorf("execute iris probe request: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
 
-	switch {
-	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return true, resp.StatusCode, nil
-	case method == http.MethodOptions && path == PathReply && isReplyReachableStatus(resp.StatusCode):
-		return true, resp.StatusCode, nil
-	default:
-		return false, resp.StatusCode, nil
+	status := resp.StatusCode
+	reachable := status >= 200 && status < 300
+
+	if method == http.MethodOptions && path == PathReply && isReplyReachableStatus(status) {
+		reachable = true
 	}
+
+	if closeErr := closeResponseBody(resp.Body, "close iris probe response body"); closeErr != nil {
+		return pingProbeResult{}, fmt.Errorf("close iris probe response: %w", closeErr)
+	}
+
+	return pingProbeResult{reachable: reachable, status: status}, nil
 }
 
 func isReplyReachableStatus(status int) bool {
@@ -228,6 +256,7 @@ func statusText(status int) string {
 	if status <= 0 {
 		return "unknown status"
 	}
+
 	return http.StatusText(status)
 }
 
@@ -240,21 +269,45 @@ func (c *Client) postJSON(ctx context.Context, path string, body any) error {
 	if err := jsonx.NewEncoder(&buf).Encode(body); err != nil {
 		return fmt.Errorf("encode iris request: %w", err)
 	}
+
 	req, err := c.newRequest(ctx, http.MethodPost, path, &buf)
 	if err != nil {
-		return err
+		return fmt.Errorf("build iris %s request: %w", path, err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 
+	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("call iris %s: %w", path, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+
 	if resp.StatusCode >= 400 {
-		payload, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		payload, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		if closeErr := closeResponseBody(resp.Body, "close iris response body"); closeErr != nil {
+			return fmt.Errorf("close iris %s error response body: %w", path, closeErr)
+		}
+
+		if readErr != nil {
+			return fmt.Errorf("read iris %s error response: %w", path, readErr)
+		}
+
 		return fmt.Errorf("iris %s returned %d: %s", path, resp.StatusCode, strings.TrimSpace(string(payload)))
 	}
+
+	if closeErr := closeResponseBody(resp.Body, "close iris response body"); closeErr != nil {
+		return fmt.Errorf("close iris %s response body: %w", path, closeErr)
+	}
+
+	return nil
+}
+
+func closeResponseBody(body io.Closer, action string) error {
+	if err := body.Close(); err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+
 	return nil
 }
 
@@ -262,16 +315,29 @@ func normalizeReplyThreadID(threadID *string) *string {
 	if threadID == nil {
 		return nil
 	}
+
 	trimmed := strings.TrimSpace(*threadID)
 	if trimmed == "" {
 		return nil
 	}
+
 	for _, r := range trimmed {
 		if !unicode.IsDigit(r) {
 			return nil
 		}
 	}
+
 	return &trimmed
+}
+
+func normalizeReplyThreadScope(scope *int) *int {
+	if scope == nil || *scope <= 0 {
+		return nil
+	}
+
+	value := *scope
+
+	return &value
 }
 
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
@@ -279,8 +345,10 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	if err != nil {
 		return nil, fmt.Errorf("build iris request: %w", err)
 	}
+
 	if token := ResolveToken(c.botToken); token != "" {
 		req.Header.Set(HeaderBotToken, token)
 	}
+
 	return req, nil
 }

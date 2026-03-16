@@ -1,8 +1,10 @@
 package hololive
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -40,7 +42,18 @@ type ProfileDocument struct {
 func LoadOfficialProfiles(path string) ([]ProfileDocument, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return nil, fmt.Errorf("official profile path is required")
+		return nil, errors.New("official profile path is required")
+	}
+
+	path = filepath.Clean(path)
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("stat official profiles: %w", err)
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("official profile path %q is not a regular file", path)
 	}
 
 	raw, err := os.ReadFile(path)
@@ -57,6 +70,7 @@ func LoadOfficialProfiles(path string) ([]ProfileDocument, error) {
 	for key := range profiles {
 		keys = append(keys, key)
 	}
+
 	sort.Strings(keys)
 
 	docs := make([]ProfileDocument, 0, len(keys))
@@ -65,44 +79,57 @@ func LoadOfficialProfiles(path string) ([]ProfileDocument, error) {
 		if !ok {
 			continue
 		}
+
 		docs = append(docs, doc)
 	}
+
 	return docs, nil
 }
 
-func buildProfileDocument(slug string, profile OfficialProfile) (ProfileDocument, bool) {
+func buildProfileDocument(slug string, profile any) (ProfileDocument, bool) {
+	normalizedProfile := officialProfileValue(profile)
+
 	slug = strings.TrimSpace(slug)
-	title := strings.TrimSpace(profile.DisplayName)
-	summary := strings.TrimSpace(profile.Summary)
-	catchphrase := strings.TrimSpace(profile.Catchphrase)
+
+	title := strings.TrimSpace(normalizedProfile.DisplayName)
+	summary := strings.TrimSpace(normalizedProfile.Summary)
+	catchphrase := strings.TrimSpace(normalizedProfile.Catchphrase)
 
 	if title == "" {
 		title = slug
 	}
+
 	if title == "" {
 		return ProfileDocument{}, false
 	}
+
 	if summary == "" {
 		summary = catchphrase
 	}
+
 	if summary == "" {
 		return ProfileDocument{}, false
 	}
 
-	lines := make([]string, 0, 2+len(profile.Highlights)+len(profile.Data))
+	lines := make([]string, 0, 2+len(normalizedProfile.Highlights)+len(normalizedProfile.Data))
+
 	if catchphrase != "" {
 		lines = append(lines, "캐치프레이즈: "+catchphrase)
 	}
-	highlights := normalizeProfileValues(profile.Highlights)
+
+	highlights := normalizeProfileValues(normalizedProfile.Highlights)
 	if len(highlights) > 0 {
 		lines = append(lines, "하이라이트: "+strings.Join(highlights, " / "))
 	}
-	for _, item := range profile.Data {
+
+	for _, item := range normalizedProfile.Data {
 		label := strings.TrimSpace(item.Label)
+
 		value := strings.TrimSpace(item.Value)
 		if label == "" || value == "" {
 			continue
 		}
+
 		lines = append(lines, label+": "+value)
 	}
 
@@ -121,17 +148,35 @@ func buildProfileDocument(slug string, profile OfficialProfile) (ProfileDocument
 	}, true
 }
 
+func officialProfileValue(profile any) OfficialProfile {
+	switch value := profile.(type) {
+	case OfficialProfile:
+		return value
+	case *OfficialProfile:
+		if value == nil {
+			return OfficialProfile{}
+		}
+
+		return *value
+	default:
+		return OfficialProfile{}
+	}
+}
+
 func normalizeProfileValues(values []string) []string {
 	if len(values) == 0 {
 		return nil
 	}
+
 	out := make([]string, 0, len(values))
 	for _, value := range values {
 		value = strings.TrimSpace(value)
 		if value == "" {
 			continue
 		}
+
 		out = append(out, value)
 	}
+
 	return out
 }

@@ -15,7 +15,7 @@ func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
 		"operator-1": "operator",
 	}, NewRateLimiter(10, time.Minute))
 
-	req := httptest.NewRequest(http.MethodPost, "/admin/sessions/reset", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "viewer-1")
 
@@ -24,11 +24,13 @@ func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
 	}
 
 	req.Header.Set(HeaderAdminUserID, "operator-1")
+
 	if principal, status, ok := authorizer.Authorize(req, RoleOperator); !ok || status != 0 || principal.Role != RoleOperator {
 		t.Fatalf("Authorize(operator reset) = (%+v,%d,%t)", principal, status, ok)
 	}
 
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	if principal, status, ok := authorizer.Authorize(req, RoleAdmin); !ok || status != 0 || principal.Role != RoleAdmin {
 		t.Fatalf("Authorize(admin migrate) = (%+v,%d,%t)", principal, status, ok)
 	}
@@ -71,9 +73,11 @@ func TestAuthorizerAuthorizeUser(t *testing.T) {
 	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleViewer); !ok || status != 0 || principal.Role != RoleViewer {
 		t.Fatalf("AuthorizeUser(viewer) = (%+v,%d,%t)", principal, status, ok)
 	}
+
 	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleOperator); ok || status != http.StatusForbidden || principal.Role != RoleViewer {
 		t.Fatalf("AuthorizeUser(viewer denied) = (%+v,%d,%t)", principal, status, ok)
 	}
+
 	if _, status, ok := authorizer.AuthorizeUser("missing", RoleViewer); ok || status != http.StatusForbidden {
 		t.Fatalf("AuthorizeUser(missing) status=%d ok=%t", status, ok)
 	}

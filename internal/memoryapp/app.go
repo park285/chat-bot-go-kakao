@@ -49,25 +49,32 @@ type contextLoader struct {
 }
 
 func (l *contextLoader) LoadContext(r *http.Request, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
-	ctx := context.Background()
-	if r != nil {
-		ctx = r.Context()
-	}
 	var out memorytransport.ContextResponse
+
+	if r == nil {
+		return out, errors.New("memory context request is nil")
+	}
+
+	ctx := r.Context()
+
 	if l.personal != nil {
 		hits, records, err := l.personal.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
 		if err != nil {
 			return out, fmt.Errorf("retrieve personal memory context: %w", err)
 		}
+
 		out.Personal = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
 	}
+
 	if input.IncludeKnowledge && l.knowledge != nil {
 		hits, records, err := l.knowledge.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
 		if err != nil {
 			return out, fmt.Errorf("retrieve knowledge memory context: %w", err)
 		}
+
 		out.Knowledge = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
 	}
+
 	return out, nil
 }
 
@@ -75,62 +82,43 @@ type captureProcessor struct {
 	service *memory.Service
 }
 
-func (p *captureProcessor) Process(ctx context.Context, task memoryqueue.CaptureTask) error {
-	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: task.RoomID, UserID: task.UserID, ThreadID: task.ThreadID, Prompt: task.Prompt, Answer: task.Answer, When: task.When}); err != nil {
+type appDependencyStatus struct {
+	deps     admin.DependencyStatus
+	problems []string
+}
+
+func (p *captureProcessor) Process(ctx context.Context, task ...memoryqueue.CaptureTask) error {
+	if len(task) == 0 {
+		return nil
+	}
+
+	currentTask := task[0]
+
+	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: currentTask.RoomID, UserID: currentTask.UserID, ThreadID: currentTask.ThreadID, Prompt: currentTask.Prompt, Answer: currentTask.Answer, When: currentTask.When}); err != nil {
 		return fmt.Errorf("capture memory task: %w", err)
 	}
+
 	return nil
 }
 
-//nolint:funlen,gocyclo // startup wiring is kept linear to preserve initialization order
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
-	logger, logCloser, err := sharedapp.NewLoggerForReuse(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile)
+	runtime, err := sharedapp.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("create logger: %w", err)
+		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
-	cleanupLog := true
-	//nolint:contextcheck // cleanup must run even when the parent context is already canceled
+
+	logger := runtime.Logger
+	logCloser := runtime.LogCloser
+	metrics := runtime.Metrics
+	traceShutdown := runtime.TraceShutdown
+	valkeyClient := runtime.ValkeyClient
+	cleanupRuntime := true
+
 	defer func() {
-		if cleanupLog && logCloser != nil {
-			_ = logCloser.Close()
+		if cleanupRuntime {
+			sharedapp.CloseRuntimeOnInitError(ctx, runtime, logger)
 		}
 	}()
-
-	var metrics *observability.Metrics
-	if cfg.MetricsEnabled {
-		metrics = observability.NewMetrics()
-	}
-	traceShutdown, err := observability.SetupTracing(ctx, observability.TracingConfig{
-		ServiceName:      cfg.OTelServiceName,
-		ServiceVersion:   cfg.OTelServiceVersion,
-		Environment:      cfg.OTelEnvironment,
-		ExporterEndpoint: cfg.OTelExporterEndpoint,
-		ExporterInsecure: cfg.OTelExporterInsecure,
-		SampleRatio:      cfg.OTelTraceSampleRatio,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("setup tracing: %w", err)
-	}
-	cleanupTrace := true
-	defer func(shutdownCtx context.Context) {
-		if cleanupTrace && traceShutdown != nil {
-			_ = traceShutdown(context.WithoutCancel(shutdownCtx))
-		}
-	}(ctx)
-
-	valkeyClient, err := sharedapp.NewValkeyClientForReuse(cfg.ValkeyURL, cfg.ValkeyDisableCache)
-	if err != nil {
-		return nil, fmt.Errorf("create valkey client: %w", err)
-	}
-	cleanupValkey := true
-	defer func() {
-		if cleanupValkey && valkeyClient != nil {
-			valkeyClient.Close()
-		}
-	}()
-	if pingErr := valkeyClient.Do(ctx, valkeyClient.B().Ping().Build()).Error(); pingErr != nil {
-		return nil, fmt.Errorf("ping valkey: %w", pingErr)
-	}
 
 	store, err := memory.NewStore(ctx, cfg.DatabaseURL, cfg.GeminiEmbeddingDim, memory.StoreOptions{
 		BootstrapEnabled: cfg.DatabaseBootstrapEnabled,
@@ -142,40 +130,111 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create memory store: %w", err)
 	}
+
 	cleanupStore := true
+
 	defer func() {
 		if cleanupStore && store != nil {
 			store.Close()
 		}
 	}()
+
 	if pingErr := store.Ping(ctx); pingErr != nil {
 		return nil, fmt.Errorf("ping postgres: %w", pingErr)
 	}
 
+	services, err := buildMemoryAppServices(ctx, cfg, logger, metrics, store)
+	if err != nil {
+		return nil, fmt.Errorf("build memory app services: %w", err)
+	}
+
+	consumer := newMemoryConsumer(cfg, logger, valkeyClient, services.personal)
+	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumer: consumer, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
+
+	app.server = newMemoryHTTPServer(cfg, app, services, consumer, metrics)
+	cleanupStore = false
+	cleanupRuntime = false
+
+	return app, nil
+}
+
+type memoryAppServices struct {
+	guard     *security.Guard
+	personal  *memory.Service
+	knowledge *memory.Service
+}
+
+func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, store *memory.Store) (memoryAppServices, error) {
+	promptStore, err := loadMemoryPromptStore(cfg)
+	if err != nil {
+		return memoryAppServices{}, fmt.Errorf("load memory prompt store: %w", err)
+	}
+
+	guard, err := newMemoryGuard(cfg, logger, metrics)
+	if err != nil {
+		return memoryAppServices{}, fmt.Errorf("create memory guard: %w", err)
+	}
+
+	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, cfg.GeminiTimeout, promptStore, logger)
+	if err != nil {
+		return memoryAppServices{}, fmt.Errorf("create gemini client: %w", err)
+	}
+
+	services := newMemoryServices(cfg, logger, store, geminiClient, guard)
+
+	return memoryAppServices{guard: guard, personal: services.personal, knowledge: services.knowledge}, nil
+}
+
+func loadMemoryPromptStore(cfg *config.Config) (*prompt.Store, error) {
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
 	if err != nil {
 		return nil, fmt.Errorf("load prompts: %w", err)
 	}
+
 	if requireErr := promptStore.RequireStatic("memory.extract.system"); requireErr != nil {
 		return nil, fmt.Errorf("require memory extract system prompt: %w", requireErr)
 	}
+
 	if requireErr := promptStore.Require("memory.extract.user"); requireErr != nil {
 		return nil, fmt.Errorf("require memory extract user prompt: %w", requireErr)
 	}
-	guard, err := security.NewGuard(security.Config{Enabled: cfg.GuardEnabled, Threshold: cfg.GuardThreshold, RulepacksDir: cfg.GuardRulepacksDir, CacheMaxSize: cfg.GuardCacheSize, CacheTTL: cfg.GuardCacheTTL}, logger)
+
+	return promptStore, nil
+}
+
+func newMemoryGuard(cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics) (*security.Guard, error) {
+	guard, err := security.NewGuard(security.Config{
+		Enabled:      cfg.GuardEnabled,
+		Threshold:    cfg.GuardThreshold,
+		RulepacksDir: cfg.GuardRulepacksDir,
+		CacheMaxSize: cfg.GuardCacheSize,
+		CacheTTL:     cfg.GuardCacheTTL,
+		OnReview: func(security.Evaluation) {
+			if metrics != nil {
+				metrics.ObserveGuardReview()
+			}
+		},
+	}, logger)
 	if err != nil {
 		return nil, fmt.Errorf("create guard: %w", err)
 	}
-	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, cfg.GeminiTimeout, promptStore, logger)
-	if err != nil {
-		return nil, fmt.Errorf("create gemini client: %w", err)
-	}
+
+	return guard, nil
+}
+
+func newMemoryServices(cfg *config.Config, logger *slog.Logger, store *memory.Store, geminiClient *gemini.Client, guard *security.Guard) memoryAppServices {
 	personal := memory.NewService(store, geminiClient, memory.Options{TopK: cfg.MemoryTopK, MinScore: cfg.MemoryMinScore, ContextLimit: cfg.MemoryContextLimit, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
-	var knowledge *memory.Service
-	if cfg.HololiveCorpusEnabled {
-		knowledge = memory.NewService(store, geminiClient, memory.Options{TopK: cfg.HololiveCorpusTopK, MinScore: cfg.HololiveCorpusMinScore, ContextLimit: cfg.HololiveCorpusContextLimit, ScopeOverride: cfg.HololiveCorpusScope, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
+	if !cfg.HololiveCorpusEnabled {
+		return memoryAppServices{personal: personal}
 	}
-	consumer := memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal}, memoryqueue.ConsumerOptions{
+
+	knowledge := memory.NewService(store, geminiClient, memory.Options{TopK: cfg.HololiveCorpusTopK, MinScore: cfg.HololiveCorpusMinScore, ContextLimit: cfg.HololiveCorpusContextLimit, ScopeOverride: cfg.HololiveCorpusScope, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
+
+	return memoryAppServices{personal: personal, knowledge: knowledge}
+}
+
+func newMemoryConsumer(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service) *memoryqueue.Consumer {
+	return memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal}, memoryqueue.ConsumerOptions{
 		StreamKey:  cfg.MemoryCaptureStreamKey,
 		DLQKey:     cfg.MemoryCaptureDLQStreamKey,
 		Group:      cfg.MemoryCaptureConsumerGroup,
@@ -185,107 +244,122 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		ClaimIdle:  cfg.MemoryCaptureClaimIdle,
 		Logger:     logger,
 	})
-	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumer: consumer, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
-	loader := &contextLoader{personal: personal, knowledge: knowledge}
+}
+
+func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppServices, consumer *memoryqueue.Consumer, metrics *observability.Metrics) *http.Server {
+	loader := &contextLoader{personal: services.personal, knowledge: services.knowledge}
 	memoryHandler := memoryhttp.NewHandler(cfg.MemoryServiceToken, loader)
-	adminHandler := newAdminHandler(app, guard, consumer)
+	adminHandler := newAdminHandler(app, services.guard, consumer)
 	mux := http.NewServeMux()
 	mux.Handle("/internal/memory/context", memoryHandler)
 	mux.Handle("/admin/", adminHandler)
+
 	if metrics != nil && (cfg == nil || cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", metrics.Handler())
 	}
+
 	sharedapp.RegisterHealthRoutes(mux, sharedapp.HealthRoutesOptions{
-		DependencyStatus:       app.cachedDependencyStatus,
+		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
+			status := app.cachedDependencyStatus(ctx)
+			return status.deps, status.problems
+		},
 		ReadyIncludeDependency: true,
 	})
-	app.server = &http.Server{Addr: fmt.Sprintf(":%d", cfg.ServerPort), Handler: h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}), ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout, IdleTimeout: cfg.HTTPIdleTimeout}
-	cleanupStore = false
-	cleanupValkey = false
-	cleanupTrace = false
-	cleanupLog = false
-	return app, nil
+
+	return &http.Server{Addr: fmt.Sprintf(":%d", cfg.ServerPort), Handler: h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}), ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout, IdleTimeout: cfg.HTTPIdleTimeout}
 }
 
 func (a *App) Run(ctx context.Context) error {
 	errCh := make(chan error, 2)
+
 	go func() { errCh <- a.consumer.Run(ctx) }()
 	go func() {
-		a.logger.Info("starting memory service", slog.Int("port", a.cfg.ServerPort))
+		a.logger.Info("memory_service_started", slog.Int("port", a.cfg.ServerPort))
+
 		if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errCh <- err
 			return
 		}
+
 		errCh <- nil
 	}()
+
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.HTTPShutdownTimeout)
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.cfg.HTTPShutdownTimeout)
 		defer cancel()
-		return a.Close(shutdownCtx)
+
+		if err := a.Close(shutdownCtx); err != nil {
+			return fmt.Errorf("close memory app after run context cancellation: %w", err)
+		}
+
+		return nil
 	case err := <-errCh:
 		if err == nil || errors.Is(err, context.Canceled) {
 			return nil
 		}
+
 		if strings.Contains(strings.ToLower(err.Error()), "context canceled") {
 			return nil
 		}
+
 		return err
 	}
 }
 
 func (a *App) Close(ctx context.Context) error {
 	var errs []string
+
 	if a.server != nil {
 		if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, err.Error())
 		}
 	}
+
 	if a.store != nil {
 		a.store.Close()
 	}
-	if a.traceShutdown != nil {
-		if err := a.traceShutdown(ctx); err != nil {
-			errs = append(errs, err.Error())
+
+	errs = append(errs, sharedapp.CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
+		if a.valkeyClient != nil {
+			a.valkeyClient.Close()
 		}
-	}
-	if a.logCloser != nil {
-		if err := a.logCloser.Close(); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-	if a.valkeyClient != nil {
-		a.valkeyClient.Close()
-	}
+	})...)
 	if len(errs) > 0 {
 		return fmt.Errorf("close memory app: %s", strings.Join(errs, "; "))
 	}
+
 	return nil
 }
 
-func (a *App) dependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	return sharedapp.EvaluateDependencyStatus(ctx,
-		sharedapp.NewDependencyCheck("valkey", func(checkCtx context.Context) bool {
-			return a.valkeyClient != nil && a.valkeyClient.Do(checkCtx, a.valkeyClient.B().Ping().Build()).Error() == nil
-		}, func(report *admin.DependencyStatus) { report.Valkey = true }),
-		sharedapp.NewDependencyCheck("postgres", func(checkCtx context.Context) bool {
-			return a.store != nil && a.store.Ping(checkCtx) == nil
-		}, func(report *admin.DependencyStatus) { report.Postgres = true }),
+func (a *App) dependencyStatus(ctx context.Context) appDependencyStatus {
+	status := sharedapp.EvaluateDependencyStatus(ctx,
+		sharedapp.NewValkeyDependencyCheck(a.valkeyClient),
+		sharedapp.NewErrorPingDependencyCheck("postgres", a.store, func(report *admin.DependencyStatus) { report.Postgres = true }),
 	)
+
+	return appDependencyStatus{deps: status.Deps, problems: status.Problems}
 }
 
-func (a *App) cachedDependencyStatus(ctx context.Context) (admin.DependencyStatus, []string) {
-	return sharedapp.CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
+func (a *App) cachedDependencyStatus(ctx context.Context) appDependencyStatus {
+	status := sharedapp.CachedDependencyStatus(ctx, a.readyCache, func(ctx context.Context) sharedapp.DependencyStatusSnapshot {
+		deps := a.dependencyStatus(ctx)
+		return sharedapp.DependencyStatusSnapshot{Deps: deps.deps, Problems: deps.problems}
+	})
+
+	return appDependencyStatus{deps: status.Deps, problems: status.Problems}
 }
 
 func mapHits(hits []memory.Hit) []memorytransport.SearchHit {
 	if len(hits) == 0 {
 		return nil
 	}
+
 	out := make([]memorytransport.SearchHit, 0, len(hits))
 	for _, hit := range hits {
 		out = append(out, memorytransport.SearchHit{ID: hit.ID, Score: hit.Score})
 	}
+
 	return out
 }
 
@@ -293,11 +367,14 @@ func mapRecords(records []memory.Record) []memorytransport.Record {
 	if len(records) == 0 {
 		return nil
 	}
+
 	out := make([]memorytransport.Record, 0, len(records))
 	for i := range records {
 		record := &records[i]
+
 		out = append(out, memorytransport.Record{ID: record.ID, Title: record.Title, Summary: record.Summary, Body: record.Body, Importance: record.Importance, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
 	}
+
 	return out
 }
 

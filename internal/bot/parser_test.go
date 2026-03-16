@@ -2,6 +2,81 @@ package bot
 
 import "testing"
 
+func assertParsedCommand(t *testing.T, got ParsedCommand, wantAccepted bool, wantKind CommandKind, wantPrompt string, wantAdmin *AdminCommand) {
+	t.Helper()
+
+	if got.Accepted != wantAccepted {
+		t.Fatalf("accepted = %v, want %v", got.Accepted, wantAccepted)
+	}
+
+	if got.Kind != wantKind {
+		t.Fatalf("kind = %q, want %q", got.Kind, wantKind)
+	}
+
+	if got.Prompt != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", got.Prompt, wantPrompt)
+	}
+
+	assertAdminCommand(t, got.Admin, wantAdmin)
+}
+
+func assertAdminCommand(t *testing.T, got, want *AdminCommand) {
+	t.Helper()
+
+	if want == nil {
+		assertNilAdminCommand(t, got)
+		return
+	}
+
+	if got == nil {
+		t.Fatal("admin = nil, want non-nil")
+	}
+
+	if got.Action != want.Action {
+		t.Fatalf("admin action = %q, want %q", got.Action, want.Action)
+	}
+
+	assertAdminOptions(t, got.Options, want.Options)
+	assertAdminPositionals(t, got.Positionals, want.Positionals)
+}
+
+func assertNilAdminCommand(t *testing.T, got *AdminCommand) {
+	t.Helper()
+
+	if got != nil {
+		t.Fatalf("admin = %#v, want nil", got)
+	}
+}
+
+func assertAdminOptions(t *testing.T, got, want map[string]string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("admin options = %#v, want %#v", got, want)
+	}
+
+	for key, wantValue := range want {
+		if got[key] != wantValue {
+			t.Fatalf("admin options[%q] = %q, want %q", key, got[key], wantValue)
+		}
+	}
+}
+
+func assertAdminPositionals(t *testing.T, got, want []string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("admin positionals = %#v, want %#v", got, want)
+	}
+
+	for i, wantValue := range want {
+		if got[i] != wantValue {
+			t.Fatalf("admin positionals[%d] = %q, want %q", i, got[i], wantValue)
+		}
+	}
+}
+
+// TestParseCommand verifies supported user and admin command parsing cases.
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 
@@ -25,6 +100,7 @@ func TestParseCommand(t *testing.T) {
 		{name: "accepts admin session reset", input: "!관리자 세션리셋 roomId=room-1 userId=user-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionSessionReset, Options: map[string]string{"roomId": "room-1", "userId": "user-1"}}},
 		{name: "accepts admin dlq requeue with positional id", input: "!관리자 dlq재시도 dlq-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionDLQRequeue, Positionals: []string{"dlq-1"}}},
 		{name: "rejects admin prefixed word", input: "!관리자상태", accepted: false},
+		{name: "rejects removed admin alias", input: "!어드민 상태", accepted: false},
 		{name: "rejects removed custom command", input: "!커스텀 show", accepted: false},
 		{name: "rejects uppercase variant", input: "!ASK hello", accepted: false},
 		{name: "rejects leading whitespace", input: " !질문 hello", accepted: false},
@@ -32,46 +108,10 @@ func TestParseCommand(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := ParseCommand(tc.input)
-			if got.Accepted != tc.accepted {
-				t.Fatalf("accepted = %v, want %v", got.Accepted, tc.accepted)
-			}
-			if got.Kind != tc.kind {
-				t.Fatalf("kind = %q, want %q", got.Kind, tc.kind)
-			}
-			if got.Prompt != tc.prompt {
-				t.Fatalf("prompt = %q, want %q", got.Prompt, tc.prompt)
-			}
-			switch {
-			case tc.admin == nil && got.Admin != nil:
-				t.Fatalf("admin = %#v, want nil", got.Admin)
-			case tc.admin != nil && got.Admin == nil:
-				t.Fatal("admin = nil, want non-nil")
-			case tc.admin != nil && got.Admin != nil:
-				if got.Admin.Action != tc.admin.Action {
-					t.Fatalf("admin action = %q, want %q", got.Admin.Action, tc.admin.Action)
-				}
-				if len(got.Admin.Options) != len(tc.admin.Options) {
-					t.Fatalf("admin options = %#v, want %#v", got.Admin.Options, tc.admin.Options)
-				}
-				for key, want := range tc.admin.Options {
-					if got.Admin.Options[key] != want {
-						t.Fatalf("admin options[%q] = %q, want %q", key, got.Admin.Options[key], want)
-					}
-				}
-				if len(got.Admin.Positionals) != len(tc.admin.Positionals) {
-					t.Fatalf("admin positionals = %#v, want %#v", got.Admin.Positionals, tc.admin.Positionals)
-				}
-				for i, want := range tc.admin.Positionals {
-					if got.Admin.Positionals[i] != want {
-						t.Fatalf("admin positionals[%d] = %q, want %q", i, got.Admin.Positionals[i], want)
-					}
-				}
-			}
+			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, tc.admin)
 		})
 	}
 }

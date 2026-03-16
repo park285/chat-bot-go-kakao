@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,354 +10,727 @@ import (
 	"time"
 )
 
+func loadTestEnvValues() map[string]string {
+	values := map[string]string{}
+
+	for _, group := range []map[string]string{
+		loadCoreEnvValues(),
+		loadAdminEnvValues(),
+		loadRuntimeEnvValues(),
+		loadMemoryEnvValues(),
+		loadGuardEnvValues(),
+	} {
+		maps.Copy(values, group)
+	}
+
+	return values
+}
+
+func loadCoreEnvValues() map[string]string {
+	return map[string]string{
+		"SERVER_PORT":                 "31000",
+		"LOG_LEVEL":                   "warn",
+		"LOG_FORMAT":                  "text",
+		"LOG_DIR":                     "test-logs",
+		"LOG_FILE":                    "test.log",
+		"OTEL_SERVICE_NAME":           "chat-bot",
+		"OTEL_SERVICE_VERSION":        "1.2.3",
+		"OTEL_ENVIRONMENT":            "staging",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "localhost:4317",
+		"OTEL_EXPORTER_OTLP_INSECURE": "true",
+		"OTEL_TRACE_SAMPLE_RATIO":     "0.25",
+		"METRICS_ENABLED":             "true",
+		"METRICS_PUBLIC_ENABLED":      "true",
+		"READY_CACHE_TTL":             "1500ms",
+	}
+}
+
+func loadAdminEnvValues() map[string]string {
+	return map[string]string{
+		"ADMIN_ENABLED":           "true",
+		"ADMIN_TOKEN":             "admin-secret",
+		"ADMIN_USER_IDS":          "admin-1,admin-2",
+		"ADMIN_USER_ROLES":        "admin-1:viewer,admin-2:operator",
+		"ADMIN_ROOM_IDS":          "room-admin-1,room-admin-2",
+		"BANNED_USER_IDS":         "banned-1,banned-2",
+		"ADMIN_RATE_LIMIT":        "15",
+		"ADMIN_RATE_WINDOW":       "2m",
+		"ADMIN_AUDIT_MAX_ENTRIES": "250",
+		"ADMIN_AUDIT_RETENTION":   "168h",
+	}
+}
+
+func loadRuntimeEnvValues() map[string]string {
+	return map[string]string{
+		"IRIS_BASE_URL":                           "http://localhost:3000",
+		"IRIS_WEBHOOK_TOKEN":                      "webhook-token",
+		"IRIS_BOT_TOKEN":                          "bot-token",
+		"IRIS_REQUIRE_HTTP2":                      "yes",
+		"IRIS_MAX_IDLE_CONNS":                     "30",
+		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
+		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
+		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
+		"CLIPROXY_API_KEY":                        "proxy-key",
+		"CHAT_MODEL":                              "gpt-test",
+		"CLIPROXY_TEMPERATURE":                    "0.75",
+		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
+		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
+		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
+		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
+		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
+		"CLIPROXY_BREAKER_ENABLED":                "true",
+		"CLIPROXY_BREAKER_INTERVAL":               "45s",
+		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
+		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
+		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
+		"GEMINI_API_KEY":                          "gemini-key",
+		"MEMORY_INDEX_MODEL":                      "gemini-3.1-flash-lite-preview",
+		"MEMORY_EMBED_MODEL":                      "gemini-embedding-2-preview",
+		"MEMORY_EMBED_DIM":                        "1536",
+		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
+		"VALKEY_DISABLE_CACHE":                    "false",
+		"SESSION_TTL":                             "2h",
+		"SESSION_MAX_TURNS":                       "20",
+		"DATABASE_URL":                            "postgres://localhost/chatbot",
+	}
+}
+
+func loadMemoryEnvValues() map[string]string {
+	return map[string]string{
+		"MEMORY_SERVICE_BASE_URL":            "http://memory-service:8080",
+		"MEMORY_SERVICE_TOKEN":               "memory-service-token",
+		"MEMORY_SERVICE_TIMEOUT":             "7s",
+		"MEMORY_CAPTURE_STREAM_KEY":          "chatbot:memory:capture",
+		"MEMORY_CAPTURE_DLQ_STREAM_KEY":      "chatbot:memory:capture:dlq",
+		"MEMORY_CAPTURE_CONSUMER_GROUP":      "memory-service",
+		"MEMORY_CAPTURE_MAX_RETRIES":         "5",
+		"MEMORY_CAPTURE_CLAIM_IDLE":          "1m",
+		"WEBHOOK_WORKER_COUNT":               "16",
+		"WEBHOOK_QUEUE_SIZE":                 "1000",
+		"WEBHOOK_ENQUEUE_TIMEOUT":            "50ms",
+		"WEBHOOK_HANDLER_TIMEOUT":            "30s",
+		"WEBHOOK_DEDUP_TTL":                  "60s",
+		"WEBHOOK_DEDUP_TIMEOUT":              "200ms",
+		"DATABASE_BOOTSTRAP_ENABLED":         "false",
+		"DATABASE_MAX_OPEN_CONNS":            "30",
+		"DATABASE_MAX_IDLE_CONNS":            "12",
+		"DATABASE_CONN_MAX_LIFETIME":         "2h",
+		"DATABASE_CONN_MAX_IDLE_TIME":        "20m",
+		"MEMORY_TOP_K":                       "7",
+		"MEMORY_MIN_SCORE":                   "0.5",
+		"MEMORY_CONTEXT_LIMIT":               "4",
+		"MEMORY_SCORE_SEMANTIC_WEIGHT":       "0.7",
+		"MEMORY_SCORE_IMPORTANCE_WEIGHT":     "0.2",
+		"MEMORY_SCORE_FRESHNESS_WEIGHT":      "0.1",
+		"MEMORY_FRESHNESS_HALF_LIFE":         "240h",
+		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER": "12",
+		"MEMORY_HNSW_EF_SEARCH":              "120",
+		"MEMORY_HNSW_ITERATIVE_SCAN":         "strict_order",
+		"MEMORY_INDEX_TIMEOUT":               "25s",
+		"MEMORY_INDEX_WORKERS":               "6",
+		"MEMORY_INDEX_QUEUE_SIZE":            "512",
+		"MEMORY_INDEX_RATE_LIMIT":            "3.5",
+		"MEMORY_INDEX_RATE_BURST":            "2",
+		"HOLOLIVE_CORPUS_ENABLED":            "true",
+		"HOLOLIVE_CORPUS_SCOPE":              "corpus::hololive:official_profiles_ko",
+		"HOLOLIVE_CORPUS_TOP_K":              "6",
+		"HOLOLIVE_CORPUS_MIN_SCORE":          "0.35",
+		"HOLOLIVE_CORPUS_CONTEXT_LIMIT":      "2",
+		"WEBHOOK_MAX_BODY_BYTES":             "131072",
+		"MESSAGES_PATH":                      "messages.yml",
+		"PROMPTS_PATH":                       "prompts.yml",
+	}
+}
+
+func loadGuardEnvValues() map[string]string {
+	return map[string]string{
+		"GUARD_ENABLED":       "true",
+		"GUARD_THRESHOLD":     "0.8",
+		"GUARD_RULEPACKS_DIR": "rulepacks",
+		"GUARD_CACHE_SIZE":    "123",
+		"GUARD_CACHE_TTL":     "30m",
+	}
+}
+
+func setLoadTestEnv(t *testing.T) {
+	t.Helper()
+
+	for key, value := range loadTestEnvValues() {
+		t.Setenv(key, value)
+	}
+}
+
+func assertConfigLoad(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedCoreConfig(t, cfg)
+	assertLoadedAdminConfig(t, cfg)
+	assertLoadedRuntimeConfig(t, cfg)
+	assertLoadedMemoryConfig(t, cfg)
+	assertLoadedGuardConfig(t, cfg)
+}
+
+func assertLoadedCoreConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedCoreLoggingConfig(t, cfg)
+	assertLoadedCoreObservabilityConfig(t, cfg)
+	assertLoadedCoreMetricsConfig(t, cfg)
+}
+
+func assertLoadedCoreLoggingConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.ServerPort != 31000 {
+		t.Fatalf("ServerPort = %d, want %d", cfg.ServerPort, 31000)
+	}
+
+	if cfg.LogLevel != slog.LevelWarn {
+		t.Fatalf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
+	}
+
+	if cfg.LogFormat != "text" {
+		t.Fatalf("LogFormat = %q, want %q", cfg.LogFormat, "text")
+	}
+
+	if cfg.LogDir != "test-logs" || cfg.LogFile != "test.log" {
+		t.Fatalf("log output = (%q,%q), want (%q,%q)", cfg.LogDir, cfg.LogFile, "test-logs", "test.log")
+	}
+}
+
+func assertLoadedCoreObservabilityConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.OTelServiceName != "chat-bot" || cfg.OTelServiceVersion != "1.2.3" || cfg.OTelEnvironment != "staging" {
+		t.Fatalf("otel identity = (%q,%q,%q)", cfg.OTelServiceName, cfg.OTelServiceVersion, cfg.OTelEnvironment)
+	}
+
+	if cfg.OTelExporterEndpoint != "localhost:4317" || !cfg.OTelExporterInsecure || cfg.OTelTraceSampleRatio != 0.25 {
+		t.Fatalf("otel exporter = (%q,%t,%v)", cfg.OTelExporterEndpoint, cfg.OTelExporterInsecure, cfg.OTelTraceSampleRatio)
+	}
+}
+
+func assertLoadedCoreMetricsConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if !cfg.MetricsEnabled || !cfg.MetricsPublicEnabled {
+		t.Fatalf("metrics enabled = (%t,%t), want (true,true)", cfg.MetricsEnabled, cfg.MetricsPublicEnabled)
+	}
+
+	if cfg.ReadyCacheTTL != 1500*time.Millisecond {
+		t.Fatalf("ReadyCacheTTL = %v, want %v", cfg.ReadyCacheTTL, 1500*time.Millisecond)
+	}
+}
+
+func assertLoadedAdminConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedAdminIdentityConfig(t, cfg)
+	assertLoadedAdminListConfig(t, cfg)
+	assertLoadedAdminRateConfig(t, cfg)
+	assertLoadedAdminRoleConfig(t, cfg)
+	assertLoadedAdminAuditConfig(t, cfg)
+}
+
+func assertLoadedAdminIdentityConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if !cfg.AdminEnabled || cfg.AdminToken != "admin-secret" || len(cfg.AdminUserIDs) != 2 || cfg.AdminUserIDs[0] != "admin-1" || cfg.AdminUserIDs[1] != "admin-2" {
+		t.Fatalf("admin config = (%t,%q,%#v)", cfg.AdminEnabled, cfg.AdminToken, cfg.AdminUserIDs)
+	}
+}
+
+func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if len(cfg.AdminRoomIDs) != 2 || cfg.AdminRoomIDs[0] != "room-admin-1" || cfg.AdminRoomIDs[1] != "room-admin-2" {
+		t.Fatalf("admin room config = %#v", cfg.AdminRoomIDs)
+	}
+
+	if len(cfg.BannedUserIDs) != 2 || cfg.BannedUserIDs[0] != "banned-1" || cfg.BannedUserIDs[1] != "banned-2" {
+		t.Fatalf("banned user config = %#v", cfg.BannedUserIDs)
+	}
+}
+
+func assertLoadedAdminRateConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.AdminRateLimit != 15 || cfg.AdminRateWindow != 2*time.Minute {
+		t.Fatalf("admin rate config = (%d,%v)", cfg.AdminRateLimit, cfg.AdminRateWindow)
+	}
+}
+
+func assertLoadedAdminRoleConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if got := cfg.AdminUserRoles["admin-1"]; got != "viewer" {
+		t.Fatalf("AdminUserRoles[admin-1] = %q, want %q", got, "viewer")
+	}
+
+	if got := cfg.AdminUserRoles["admin-2"]; got != "operator" {
+		t.Fatalf("AdminUserRoles[admin-2] = %q, want %q", got, "operator")
+	}
+}
+
+func assertLoadedAdminAuditConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.AdminAuditMaxEntries != 250 || cfg.AdminAuditRetention != 168*time.Hour {
+		t.Fatalf("admin audit config = (%d,%v)", cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
+	}
+}
+
+func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	for _, check := range []func(*testing.T, *Config){
+		assertLoadedIrisConfig,
+		assertLoadedCLIProxyConfig,
+		assertLoadedSessionAndDatabaseConfig,
+	} {
+		check(t, cfg)
+	}
+}
+
+func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if !cfg.IrisRequireHTTP2 {
+		t.Fatal("IrisRequireHTTP2 = false, want true")
+	}
+
+	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
+		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
+	}
+}
+
+func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.CLIProxyTemperature != 0.75 {
+		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 0.75)
+	}
+
+	if cfg.CLIProxyMaxIdleConns != 40 || cfg.CLIProxyMaxIdleConnsPerHost != 18 {
+		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
+	}
+
+	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
+		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
+	}
+
+	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
+		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+	}
+}
+
+func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.SessionTTL != 2*time.Hour || cfg.SessionMaxTurns != 20 {
+		t.Fatalf("session config = (%v,%d), want (%v,%d)", cfg.SessionTTL, cfg.SessionMaxTurns, 2*time.Hour, 20)
+	}
+
+	if cfg.DatabaseBootstrapEnabled {
+		t.Fatal("DatabaseBootstrapEnabled = true, want false")
+	}
+
+	if cfg.DatabaseMaxOpenConns != 30 || cfg.DatabaseMaxIdleConns != 12 {
+		t.Fatalf("database pool size = (%d,%d), want (30,12)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
+	}
+
+	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {
+		t.Fatalf("database pool duration = (%v,%v), want (%v,%v)", cfg.DatabaseConnMaxLifetime, cfg.DatabaseConnMaxIdleTime, 2*time.Hour, 20*time.Minute)
+	}
+}
+
+func assertLoadedMemoryConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	for _, check := range []func(*testing.T, *Config){
+		assertLoadedMemoryServiceConfig,
+		assertLoadedMemoryScoringConfig,
+		assertLoadedMemoryCorpusConfig,
+	} {
+		check(t, cfg)
+	}
+}
+
+func assertLoadedMemoryServiceConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	assertLoadedMemoryWindowConfig(t, cfg)
+	assertLoadedMemoryScoringWeights(t, cfg)
+	assertLoadedMemorySearchTuning(t, cfg)
+	assertLoadedMemoryIndexingConfig(t, cfg)
+}
+
+func assertLoadedMemoryWindowConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.MemoryServiceTimeout != 7*time.Second {
+		t.Fatalf("MemoryServiceTimeout = %v, want %v", cfg.MemoryServiceTimeout, 7*time.Second)
+	}
+
+	if cfg.MemoryTopK != 7 || cfg.MemoryContextLimit != 4 {
+		t.Fatalf("memory window = (%d,%d), want (7,4)", cfg.MemoryTopK, cfg.MemoryContextLimit)
+	}
+}
+
+func assertLoadedMemoryScoringWeights(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.MemoryScoreSemanticWeight != 0.7 || cfg.MemoryScoreImportanceWeight != 0.2 || cfg.MemoryScoreFreshnessWeight != 0.1 {
+		t.Fatalf("memory score weights = (%v,%v,%v), want (0.7,0.2,0.1)", cfg.MemoryScoreSemanticWeight, cfg.MemoryScoreImportanceWeight, cfg.MemoryScoreFreshnessWeight)
+	}
+
+	if cfg.MemoryFreshnessHalfLife != 240*time.Hour {
+		t.Fatalf("MemoryFreshnessHalfLife = %v, want %v", cfg.MemoryFreshnessHalfLife, 240*time.Hour)
+	}
+}
+
+func assertLoadedMemorySearchTuning(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.MemorySearchCandidateMultiplier != 12 || cfg.MemoryHNSWEFSearch != 120 || cfg.MemoryHNSWIterativeScan != "strict_order" {
+		t.Fatalf("memory recall tuning = (%d,%d,%q)", cfg.MemorySearchCandidateMultiplier, cfg.MemoryHNSWEFSearch, cfg.MemoryHNSWIterativeScan)
+	}
+}
+
+func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.MemoryIndexWorkers != 6 || cfg.MemoryIndexQueueSize != 512 {
+		t.Fatalf("memory indexing = (%d,%d), want (6,512)", cfg.MemoryIndexWorkers, cfg.MemoryIndexQueueSize)
+	}
+
+	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
+		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
+	}
+}
+
+func assertLoadedMemoryScoringConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if !cfg.HololiveCorpusEnabled || cfg.HololiveCorpusScope != "corpus::hololive:official_profiles_ko" || cfg.HololiveCorpusTopK != 6 || cfg.HololiveCorpusMinScore != 0.35 || cfg.HololiveCorpusContextLimit != 2 {
+		t.Fatalf("hololive corpus config = enabled:%t scope:%q topk:%d min:%v limit:%d", cfg.HololiveCorpusEnabled, cfg.HololiveCorpusScope, cfg.HololiveCorpusTopK, cfg.HololiveCorpusMinScore, cfg.HololiveCorpusContextLimit)
+	}
+}
+
+func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.WebhookMaxBodyBytes != 131072 {
+		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
+	}
+}
+
+func assertLoadedGuardConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.GuardCacheSize != 123 || cfg.GuardCacheTTL != 30*time.Minute {
+		t.Fatalf("guard cache = (%d,%v), want (%d,%v)", cfg.GuardCacheSize, cfg.GuardCacheTTL, 123, 30*time.Minute)
+	}
+}
+
+func newValidConfig() *Config {
+	cfg := newValidSharedConfig()
+	applyValidRuntimeConfig(cfg)
+	applyValidMemoryConfig(cfg)
+
+	return cfg
+}
+
+func newValidSharedConfig() *Config {
+	return &Config{
+		ServerPort:               30001,
+		LogLevel:                 slog.LevelInfo,
+		LogFormat:                "json",
+		LogDir:                   "logs",
+		LogFile:                  "bot.log",
+		OTelServiceName:          "chat-bot-go-kakao",
+		OTelTraceSampleRatio:     0.1,
+		MetricsEnabled:           true,
+		ReadyCacheTTL:            time.Second,
+		AdminEnabled:             true,
+		AdminToken:               "secret",
+		AdminUserIDs:             []string{"admin-1"},
+		AdminUserRoles:           map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:             []string{"room-admin-1"},
+		AdminRateLimit:           10,
+		AdminRateWindow:          time.Minute,
+		AdminAuditMaxEntries:     100,
+		AdminAuditRetention:      24 * time.Hour,
+		ValkeyURL:                "redis://127.0.0.1:6379/0",
+		MessagesPath:             "messages.yml",
+		PromptsPath:              "prompts.yml",
+		GuardEnabled:             true,
+		GuardRulepacksDir:        "rulepacks",
+		SessionMaxTurns:          12,
+		DatabaseBootstrapEnabled: true,
+		WebhookWorkerCount:       16,
+		WebhookQueueSize:         1000,
+		WebhookEnqueueTimeout:    50 * time.Millisecond,
+		WebhookHandlerTimeout:    30 * time.Second,
+		WebhookDedupTTL:          60 * time.Second,
+		WebhookDedupTimeout:      200 * time.Millisecond,
+		WebhookMaxBodyBytes:      64 << 10,
+	}
+}
+
+func applyValidRuntimeConfig(cfg *Config) {
+	cfg.OTelServiceName = "chat-bot-go-kakao"
+	cfg.OTelTraceSampleRatio = 0.1
+	cfg.MetricsEnabled = true
+	cfg.ReadyCacheTTL = time.Second
+	cfg.IrisBaseURL = "http://localhost:3000"
+	cfg.IrisWebhookToken = "webhook-token"
+	cfg.IrisBotToken = "bot-token"
+	cfg.IrisMaxIdleConns = 10
+	cfg.IrisMaxIdleConnsPerHost = 10
+	cfg.IrisIdleConnTimeout = 90 * time.Second
+	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
+	cfg.CLIProxyAPIKey = "proxy-key"
+	cfg.CLIProxyModel = "gpt-test"
+	cfg.CLIProxyMaxIdleConns = 20
+	cfg.CLIProxyMaxIdleConnsPerHost = 20
+	cfg.CLIProxyDialTimeout = 3 * time.Second
+	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
+	cfg.CLIProxyIdleConnTimeout = 90 * time.Second
+	cfg.CLIProxyBreakerEnabled = true
+	cfg.CLIProxyBreakerInterval = time.Minute
+	cfg.CLIProxyBreakerOpenTimeout = 30 * time.Second
+	cfg.CLIProxyBreakerFailureCount = 5
+	cfg.CLIProxyBreakerHalfOpenMax = 1
+	cfg.MemoryServiceBaseURL = "http://memory-service:8080"
+	cfg.MemoryServiceToken = "memory-service-token"
+	cfg.MemoryServiceTimeout = 5 * time.Second
+	cfg.DatabaseURL = "postgres://localhost/chatbot"
+	cfg.DatabaseMaxOpenConns = 20
+	cfg.DatabaseMaxIdleConns = 10
+	cfg.DatabaseConnMaxLifetime = time.Hour
+	cfg.DatabaseConnMaxIdleTime = 15 * time.Minute
+}
+
+func applyValidMemoryConfig(cfg *Config) {
+	cfg.GeminiAPIKey = "gemini-key"
+	cfg.GeminiIndexModel = "gemini-3.1-flash-lite-preview"
+	cfg.GeminiEmbeddingModel = "gemini-embedding-2-preview"
+	cfg.GeminiEmbeddingDim = 1536
+	cfg.MemoryTopK = 5
+	cfg.MemoryContextLimit = 3
+	cfg.MemoryMinScore = 0.25
+	cfg.MemoryScoreSemanticWeight = 0.8
+	cfg.MemoryScoreImportanceWeight = 0.15
+	cfg.MemoryScoreFreshnessWeight = 0.05
+	cfg.MemoryFreshnessHalfLife = 30 * 24 * time.Hour
+	cfg.MemorySearchCandidateMultiplier = 8
+	cfg.MemoryHNSWEFSearch = 100
+	cfg.MemoryHNSWIterativeScan = "relaxed_order"
+	cfg.IndexingTimeout = 20 * time.Second
+	cfg.MemoryIndexWorkers = 4
+	cfg.MemoryIndexQueueSize = 256
+	cfg.MemoryIndexRateLimit = 2
+	cfg.MemoryIndexRateBurst = 1
+	cfg.MemoryCaptureStreamKey = "chatbot:memory:capture"
+	cfg.MemoryCaptureDLQStreamKey = "chatbot:memory:capture:dlq"
+	cfg.MemoryCaptureConsumerGroup = "memory-service"
+	cfg.MemoryCaptureMaxRetries = 5
+	cfg.MemoryCaptureClaimIdle = time.Minute
+	cfg.HololiveCorpusScope = "corpus::hololive:official_profiles_ko"
+	cfg.HololiveCorpusTopK = 4
+	cfg.HololiveCorpusMinScore = 0.2
+	cfg.HololiveCorpusContextLimit = 3
+}
+
+func newValidSplitBotConfig() *Config {
+	cfg := newValidConfig()
+
+	clearBotMemoryOnlyFields(cfg)
+
+	return cfg
+}
+
+func newValidSplitMemoryConfig() *Config {
+	cfg := newValidConfig()
+
+	clearMemoryRuntimeOnlyFields(cfg)
+
+	return cfg
+}
+
+func clearBotMemoryOnlyFields(cfg *Config) {
+	cfg.GeminiAPIKey = ""
+	cfg.GeminiIndexModel = ""
+	cfg.GeminiEmbeddingModel = ""
+	cfg.GeminiEmbeddingDim = 0
+	cfg.DatabaseURL = ""
+	cfg.DatabaseMaxOpenConns = 0
+	cfg.DatabaseMaxIdleConns = 0
+	cfg.DatabaseConnMaxLifetime = 0
+	cfg.DatabaseConnMaxIdleTime = 0
+}
+
+func clearMemoryRuntimeOnlyFields(cfg *Config) {
+	cfg.ServerPort = 30002
+	cfg.LogFile = "memory-service.log"
+	cfg.OTelServiceName = "chat-bot-go-kakao-memory"
+	cfg.AdminEnabled = false
+	cfg.AdminToken = ""
+	cfg.AdminUserIDs = nil
+	cfg.AdminUserRoles = nil
+	cfg.AdminRoomIDs = nil
+	cfg.IrisBaseURL = ""
+	cfg.IrisWebhookToken = ""
+	cfg.IrisBotToken = ""
+	cfg.IrisMaxIdleConns = 0
+	cfg.IrisMaxIdleConnsPerHost = 0
+	cfg.IrisIdleConnTimeout = 0
+	cfg.CLIProxyBaseURL = ""
+	cfg.CLIProxyAPIKey = ""
+	cfg.CLIProxyModel = ""
+	cfg.CLIProxyMaxIdleConns = 0
+	cfg.CLIProxyMaxIdleConnsPerHost = 0
+	cfg.CLIProxyDialTimeout = 0
+	cfg.CLIProxyResponseHeaderTimeout = 0
+	cfg.CLIProxyIdleConnTimeout = 0
+	cfg.CLIProxyBreakerEnabled = false
+	cfg.CLIProxyBreakerInterval = 0
+	cfg.CLIProxyBreakerOpenTimeout = 0
+	cfg.CLIProxyBreakerFailureCount = 0
+	cfg.CLIProxyBreakerHalfOpenMax = 0
+	cfg.MessagesPath = ""
+	cfg.MemoryServiceBaseURL = ""
+	cfg.MemoryServiceToken = ""
+	cfg.MemoryServiceTimeout = 0
+	cfg.MemoryIndexRateLimit = 0
+}
+
+func assertErrorContainsAll(t *testing.T, err error, wants ...string) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+
+	for _, want := range wants {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %q, want substring %q", err.Error(), want)
+		}
+	}
+}
+
+func assertRuntimeFieldsUntouched(
+	t *testing.T,
+	cfg *Config,
+	apply func(*Config),
+	setEnv func(*testing.T),
+	assertMutated func(*testing.T, *Config),
+	assertUntouched func(*testing.T, *Config),
+) {
+	t.Helper()
+
+	setEnv(t)
+	apply(cfg)
+	assertMutated(t, cfg)
+	assertUntouched(t, cfg)
+}
+
+type stringFieldExpectation struct {
+	label   string
+	current func(*Config) string
+	want    string
+}
+
+func assertStringFields(t *testing.T, cfg *Config, fields []stringFieldExpectation) {
+	t.Helper()
+
+	for _, field := range fields {
+		if got := field.current(cfg); got != field.want {
+			t.Fatalf("%s = %q, want %q", field.label, got, field.want)
+		}
+	}
+}
+
+func runApplyRuntimeEnvConfigTest(
+	t *testing.T,
+	cfg *Config,
+	apply func(*Config),
+	setEnv func(*testing.T),
+	assertMutated func(*testing.T, *Config),
+	untouched []stringFieldExpectation,
+) {
+	t.Helper()
+
+	assertRuntimeFieldsUntouched(t, cfg, apply, setEnv, assertMutated, func(t *testing.T, cfg *Config) {
+		t.Helper()
+		assertStringFields(t, cfg, untouched)
+	})
+}
+
+type runtimeEnvApplyTestCase struct {
+	cfg           *Config
+	apply         func(*Config)
+	setEnv        func(*testing.T)
+	assertMutated func(*testing.T, *Config)
+	untouched     []stringFieldExpectation
+}
+
+func envSetter(env map[string]string) func(*testing.T) {
+	return func(t *testing.T) {
+		t.Helper()
+
+		for key, value := range env {
+			t.Setenv(key, value)
+		}
+	}
+}
+
+func newStringFieldExpectation(label string, current func(*Config) string, want string) stringFieldExpectation {
+	return stringFieldExpectation{label: label, current: current, want: want}
+}
+
+func newRuntimeEnvApplyTestCase(
+	cfg *Config,
+	apply func(*Config),
+	env map[string]string,
+	mutated []stringFieldExpectation,
+	untouched []stringFieldExpectation,
+) runtimeEnvApplyTestCase {
+	return runtimeEnvApplyTestCase{
+		cfg:    cfg,
+		apply:  apply,
+		setEnv: envSetter(env),
+		assertMutated: func(t *testing.T, cfg *Config) {
+			t.Helper()
+			assertStringFields(t, cfg, mutated)
+		},
+		untouched: untouched,
+	}
+}
+
 func TestLoad(t *testing.T) {
-	t.Setenv("SERVER_PORT", "31000")
-	t.Setenv("LOG_LEVEL", "warn")
-	t.Setenv("LOG_FORMAT", "text")
-	t.Setenv("LOG_DIR", "test-logs")
-	t.Setenv("LOG_FILE", "test.log")
-	t.Setenv("OTEL_SERVICE_NAME", "chat-bot")
-	t.Setenv("OTEL_SERVICE_VERSION", "1.2.3")
-	t.Setenv("OTEL_ENVIRONMENT", "staging")
-	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4317")
-	t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
-	t.Setenv("OTEL_TRACE_SAMPLE_RATIO", "0.25")
-	t.Setenv("METRICS_ENABLED", "true")
-	t.Setenv("METRICS_PUBLIC_ENABLED", "true")
-	t.Setenv("READY_CACHE_TTL", "1500ms")
-	t.Setenv("ADMIN_ENABLED", "true")
-	t.Setenv("ADMIN_TOKEN", "admin-secret")
-	t.Setenv("ADMIN_USER_IDS", "admin-1,admin-2")
-	t.Setenv("ADMIN_USER_ROLES", "admin-1:viewer,admin-2:operator")
-	t.Setenv("ADMIN_ROOM_IDS", "room-admin-1,room-admin-2")
-	t.Setenv("ADMIN_RATE_LIMIT", "15")
-	t.Setenv("ADMIN_RATE_WINDOW", "2m")
-	t.Setenv("ADMIN_AUDIT_MAX_ENTRIES", "250")
-	t.Setenv("ADMIN_AUDIT_RETENTION", "168h")
-	t.Setenv("IRIS_BASE_URL", "http://localhost:3000")
-	t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-token")
-	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
-	t.Setenv("IRIS_REQUIRE_HTTP2", "yes")
-	t.Setenv("IRIS_MAX_IDLE_CONNS", "30")
-	t.Setenv("IRIS_MAX_IDLE_CONNS_PER_HOST", "12")
-	t.Setenv("IRIS_IDLE_CONN_TIMEOUT", "75s")
-	t.Setenv("CLIPROXY_BASE_URL", "http://proxy.example/v1")
-	t.Setenv("CLIPROXY_API_KEY", "proxy-key")
-	t.Setenv("CHAT_MODEL", "gpt-test")
-	t.Setenv("CLIPROXY_TEMPERATURE", "0.75")
-	t.Setenv("CLIPROXY_MAX_IDLE_CONNS", "40")
-	t.Setenv("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", "18")
-	t.Setenv("CLIPROXY_DIAL_TIMEOUT", "4s")
-	t.Setenv("CLIPROXY_RESPONSE_HEADER_TIMEOUT", "6s")
-	t.Setenv("CLIPROXY_IDLE_CONN_TIMEOUT", "95s")
-	t.Setenv("CLIPROXY_BREAKER_ENABLED", "true")
-	t.Setenv("CLIPROXY_BREAKER_INTERVAL", "45s")
-	t.Setenv("CLIPROXY_BREAKER_OPEN_TIMEOUT", "25s")
-	t.Setenv("CLIPROXY_BREAKER_FAILURE_COUNT", "7")
-	t.Setenv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", "2")
-	t.Setenv("GEMINI_API_KEY", "gemini-key")
-	t.Setenv("MEMORY_INDEX_MODEL", "gemini-3.1-flash-lite-preview")
-	t.Setenv("MEMORY_EMBED_MODEL", "gemini-embedding-2-preview")
-	t.Setenv("MEMORY_EMBED_DIM", "1536")
-	t.Setenv("VALKEY_URL", "redis://127.0.0.1:6379/1")
-	t.Setenv("VALKEY_DISABLE_CACHE", "false")
-	t.Setenv("SESSION_TTL", "2h")
-	t.Setenv("SESSION_MAX_TURNS", "20")
-	t.Setenv("DATABASE_URL", "postgres://localhost/chatbot")
-	t.Setenv("MEMORY_SERVICE_BASE_URL", "http://memory-service:8080")
-	t.Setenv("MEMORY_SERVICE_TOKEN", "memory-service-token")
-	t.Setenv("MEMORY_SERVICE_TIMEOUT", "5s")
-	t.Setenv("MEMORY_SERVICE_TIMEOUT", "7s")
-	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:memory:capture")
-	t.Setenv("MEMORY_CAPTURE_DLQ_STREAM_KEY", "chatbot:memory:capture:dlq")
-	t.Setenv("MEMORY_CAPTURE_CONSUMER_GROUP", "memory-service")
-	t.Setenv("MEMORY_CAPTURE_MAX_RETRIES", "5")
-	t.Setenv("MEMORY_CAPTURE_CLAIM_IDLE", "1m")
-	t.Setenv("WEBHOOK_WORKER_COUNT", "16")
-	t.Setenv("WEBHOOK_QUEUE_SIZE", "1000")
-	t.Setenv("WEBHOOK_ENQUEUE_TIMEOUT", "50ms")
-	t.Setenv("WEBHOOK_HANDLER_TIMEOUT", "30s")
-	t.Setenv("WEBHOOK_DEDUP_TTL", "60s")
-	t.Setenv("WEBHOOK_DEDUP_TIMEOUT", "200ms")
-	t.Setenv("DATABASE_BOOTSTRAP_ENABLED", "false")
-	t.Setenv("DATABASE_MAX_OPEN_CONNS", "30")
-	t.Setenv("DATABASE_MAX_IDLE_CONNS", "12")
-	t.Setenv("DATABASE_CONN_MAX_LIFETIME", "2h")
-	t.Setenv("DATABASE_CONN_MAX_IDLE_TIME", "20m")
-	t.Setenv("MEMORY_TOP_K", "7")
-	t.Setenv("MEMORY_MIN_SCORE", "0.5")
-	t.Setenv("MEMORY_CONTEXT_LIMIT", "4")
-	t.Setenv("MEMORY_SCORE_SEMANTIC_WEIGHT", "0.7")
-	t.Setenv("MEMORY_SCORE_IMPORTANCE_WEIGHT", "0.2")
-	t.Setenv("MEMORY_SCORE_FRESHNESS_WEIGHT", "0.1")
-	t.Setenv("MEMORY_FRESHNESS_HALF_LIFE", "240h")
-	t.Setenv("MEMORY_SEARCH_CANDIDATE_MULTIPLIER", "12")
-	t.Setenv("MEMORY_HNSW_EF_SEARCH", "120")
-	t.Setenv("MEMORY_HNSW_ITERATIVE_SCAN", "strict_order")
-	t.Setenv("MEMORY_INDEX_TIMEOUT", "25s")
-	t.Setenv("MEMORY_INDEX_WORKERS", "6")
-	t.Setenv("MEMORY_INDEX_QUEUE_SIZE", "512")
-	t.Setenv("MEMORY_INDEX_RATE_LIMIT", "3.5")
-	t.Setenv("MEMORY_INDEX_RATE_BURST", "2")
-	t.Setenv("HOLOLIVE_CORPUS_ENABLED", "true")
-	t.Setenv("HOLOLIVE_CORPUS_SCOPE", "corpus::hololive:official_profiles_ko")
-	t.Setenv("HOLOLIVE_CORPUS_TOP_K", "6")
-	t.Setenv("HOLOLIVE_CORPUS_MIN_SCORE", "0.35")
-	t.Setenv("HOLOLIVE_CORPUS_CONTEXT_LIMIT", "2")
-	t.Setenv("WEBHOOK_MAX_BODY_BYTES", "131072")
-	t.Setenv("MESSAGES_PATH", "messages.yml")
-	t.Setenv("PROMPTS_PATH", "prompts.yml")
-	t.Setenv("GUARD_ENABLED", "true")
-	t.Setenv("GUARD_THRESHOLD", "0.8")
-	t.Setenv("GUARD_RULEPACKS_DIR", "rulepacks")
-	t.Setenv("GUARD_CACHE_SIZE", "123")
-	t.Setenv("GUARD_CACHE_TTL", "30m")
+	setLoadTestEnv(t)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if cfg.ServerPort != 31000 {
-		t.Fatalf("ServerPort = %d, want %d", cfg.ServerPort, 31000)
-	}
-	if cfg.LogLevel != slog.LevelWarn {
-		t.Fatalf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
-	}
-	if cfg.LogFormat != "text" {
-		t.Fatalf("LogFormat = %q, want %q", cfg.LogFormat, "text")
-	}
-	if cfg.LogDir != "test-logs" || cfg.LogFile != "test.log" {
-		t.Fatalf("log output = (%q,%q), want (%q,%q)", cfg.LogDir, cfg.LogFile, "test-logs", "test.log")
-	}
-	if cfg.OTelServiceName != "chat-bot" || cfg.OTelServiceVersion != "1.2.3" || cfg.OTelEnvironment != "staging" {
-		t.Fatalf("otel identity = (%q,%q,%q)", cfg.OTelServiceName, cfg.OTelServiceVersion, cfg.OTelEnvironment)
-	}
-	if cfg.OTelExporterEndpoint != "localhost:4317" || !cfg.OTelExporterInsecure || cfg.OTelTraceSampleRatio != 0.25 {
-		t.Fatalf("otel exporter = (%q,%t,%v)", cfg.OTelExporterEndpoint, cfg.OTelExporterInsecure, cfg.OTelTraceSampleRatio)
-	}
-	if !cfg.MetricsPublicEnabled {
-		t.Fatal("MetricsPublicEnabled = false, want true")
-	}
-	if !cfg.MetricsEnabled {
-		t.Fatal("MetricsEnabled = false, want true")
-	}
-	if cfg.ReadyCacheTTL != 1500*time.Millisecond {
-		t.Fatalf("ReadyCacheTTL = %v, want %v", cfg.ReadyCacheTTL, 1500*time.Millisecond)
-	}
-	if !cfg.AdminEnabled || cfg.AdminToken != "admin-secret" || len(cfg.AdminUserIDs) != 2 || cfg.AdminUserIDs[0] != "admin-1" || cfg.AdminUserIDs[1] != "admin-2" {
-		t.Fatalf("admin config = (%t,%q,%#v)", cfg.AdminEnabled, cfg.AdminToken, cfg.AdminUserIDs)
-	}
-	if len(cfg.AdminRoomIDs) != 2 || cfg.AdminRoomIDs[0] != "room-admin-1" || cfg.AdminRoomIDs[1] != "room-admin-2" {
-		t.Fatalf("admin room config = %#v", cfg.AdminRoomIDs)
-	}
-	if cfg.AdminRateLimit != 15 || cfg.AdminRateWindow != 2*time.Minute {
-		t.Fatalf("admin rate config = (%d,%v)", cfg.AdminRateLimit, cfg.AdminRateWindow)
-	}
-	if got := cfg.AdminUserRoles["admin-1"]; got != "viewer" {
-		t.Fatalf("AdminUserRoles[admin-1] = %q, want %q", got, "viewer")
-	}
-	if got := cfg.AdminUserRoles["admin-2"]; got != "operator" {
-		t.Fatalf("AdminUserRoles[admin-2] = %q, want %q", got, "operator")
-	}
-	if cfg.AdminAuditMaxEntries != 250 || cfg.AdminAuditRetention != 168*time.Hour {
-		t.Fatalf("admin audit config = (%d,%v)", cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
-	}
-	if !cfg.IrisRequireHTTP2 {
-		t.Fatal("IrisRequireHTTP2 = false, want true")
-	}
-	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
-		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
-	}
-	if cfg.CLIProxyTemperature != 0.75 {
-		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 0.75)
-	}
-	if cfg.CLIProxyMaxIdleConns != 40 || cfg.CLIProxyMaxIdleConnsPerHost != 18 {
-		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
-	}
-	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
-		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
-	}
-	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
-		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
-	}
-	if cfg.SessionTTL != 2*time.Hour {
-		t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, 2*time.Hour)
-	}
-	if cfg.SessionMaxTurns != 20 {
-		t.Fatalf("SessionMaxTurns = %d, want %d", cfg.SessionMaxTurns, 20)
-	}
-	if cfg.DatabaseBootstrapEnabled {
-		t.Fatal("DatabaseBootstrapEnabled = true, want false")
-	}
-	if cfg.DatabaseMaxOpenConns != 30 || cfg.DatabaseMaxIdleConns != 12 {
-		t.Fatalf("database pool size = (%d,%d), want (30,12)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
-	}
-	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {
-		t.Fatalf("database pool duration = (%v,%v), want (%v,%v)", cfg.DatabaseConnMaxLifetime, cfg.DatabaseConnMaxIdleTime, 2*time.Hour, 20*time.Minute)
-	}
-	if cfg.MemoryTopK != 7 || cfg.MemoryContextLimit != 4 {
-		t.Fatalf("memory window = (%d,%d), want (7,4)", cfg.MemoryTopK, cfg.MemoryContextLimit)
-	}
-	if cfg.MemoryScoreSemanticWeight != 0.7 || cfg.MemoryScoreImportanceWeight != 0.2 || cfg.MemoryScoreFreshnessWeight != 0.1 {
-		t.Fatalf("memory score weights = (%v,%v,%v), want (0.7,0.2,0.1)", cfg.MemoryScoreSemanticWeight, cfg.MemoryScoreImportanceWeight, cfg.MemoryScoreFreshnessWeight)
-	}
-	if cfg.MemoryFreshnessHalfLife != 240*time.Hour {
-		t.Fatalf("MemoryFreshnessHalfLife = %v, want %v", cfg.MemoryFreshnessHalfLife, 240*time.Hour)
-	}
-	if cfg.MemorySearchCandidateMultiplier != 12 || cfg.MemoryHNSWEFSearch != 120 || cfg.MemoryHNSWIterativeScan != "strict_order" {
-		t.Fatalf("memory recall tuning = (%d,%d,%q)", cfg.MemorySearchCandidateMultiplier, cfg.MemoryHNSWEFSearch, cfg.MemoryHNSWIterativeScan)
-	}
-	if cfg.MemoryIndexWorkers != 6 || cfg.MemoryIndexQueueSize != 512 {
-		t.Fatalf("memory indexing = (%d,%d), want (6,512)", cfg.MemoryIndexWorkers, cfg.MemoryIndexQueueSize)
-	}
-	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
-		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
-	}
-	if !cfg.HololiveCorpusEnabled || cfg.HololiveCorpusScope != "corpus::hololive:official_profiles_ko" || cfg.HololiveCorpusTopK != 6 || cfg.HololiveCorpusMinScore != 0.35 || cfg.HololiveCorpusContextLimit != 2 {
-		t.Fatalf("hololive corpus config = enabled:%t scope:%q topk:%d min:%v limit:%d", cfg.HololiveCorpusEnabled, cfg.HololiveCorpusScope, cfg.HololiveCorpusTopK, cfg.HololiveCorpusMinScore, cfg.HololiveCorpusContextLimit)
-	}
-	if cfg.WebhookMaxBodyBytes != 131072 {
-		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
-	}
-	if cfg.GuardCacheSize != 123 || cfg.GuardCacheTTL != 30*time.Minute {
-		t.Fatalf("guard cache = (%d,%v), want (%d,%v)", cfg.GuardCacheSize, cfg.GuardCacheTTL, 123, 30*time.Minute)
-	}
+	assertConfigLoad(t, cfg)
 }
 
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
-	valid := &Config{
-		ServerPort:                      30001,
-		LogLevel:                        slog.LevelInfo,
-		LogFormat:                       "json",
-		LogDir:                          "logs",
-		LogFile:                         "bot.log",
-		OTelServiceName:                 "chat-bot-go-kakao",
-		OTelTraceSampleRatio:            0.1,
-		MetricsEnabled:                  true,
-		ReadyCacheTTL:                   time.Second,
-		AdminEnabled:                    true,
-		AdminToken:                      "secret",
-		AdminUserIDs:                    []string{"admin-1"},
-		AdminUserRoles:                  map[string]string{"admin-1": "viewer"},
-		AdminRoomIDs:                    []string{"room-admin-1"},
-		AdminRateLimit:                  10,
-		AdminRateWindow:                 time.Minute,
-		AdminAuditMaxEntries:            100,
-		AdminAuditRetention:             24 * time.Hour,
-		IrisBaseURL:                     "http://localhost:3000",
-		IrisWebhookToken:                "webhook-token",
-		IrisBotToken:                    "bot-token",
-		IrisMaxIdleConns:                10,
-		IrisMaxIdleConnsPerHost:         10,
-		IrisIdleConnTimeout:             90 * time.Second,
-		CLIProxyBaseURL:                 "http://proxy.example/v1",
-		CLIProxyAPIKey:                  "proxy-key",
-		CLIProxyModel:                   "gpt-test",
-		CLIProxyMaxIdleConns:            20,
-		CLIProxyMaxIdleConnsPerHost:     20,
-		CLIProxyDialTimeout:             3 * time.Second,
-		CLIProxyResponseHeaderTimeout:   5 * time.Second,
-		CLIProxyIdleConnTimeout:         90 * time.Second,
-		CLIProxyBreakerEnabled:          true,
-		CLIProxyBreakerInterval:         time.Minute,
-		CLIProxyBreakerOpenTimeout:      30 * time.Second,
-		CLIProxyBreakerFailureCount:     5,
-		CLIProxyBreakerHalfOpenMax:      1,
-		GeminiAPIKey:                    "gemini-key",
-		GeminiIndexModel:                "gemini-3.1-flash-lite-preview",
-		GeminiEmbeddingModel:            "gemini-embedding-2-preview",
-		GeminiEmbeddingDim:              1536,
-		ValkeyURL:                       "redis://127.0.0.1:6379/0",
-		MemoryServiceBaseURL:            "http://memory-service:8080",
-		MemoryServiceToken:              "memory-service-token",
-		MemoryServiceTimeout:            5 * time.Second,
-		DatabaseURL:                     "postgres://localhost/chatbot",
-		DatabaseMaxOpenConns:            20,
-		DatabaseMaxIdleConns:            10,
-		DatabaseConnMaxLifetime:         time.Hour,
-		DatabaseConnMaxIdleTime:         15 * time.Minute,
-		MessagesPath:                    "messages.yml",
-		PromptsPath:                     "prompts.yml",
-		GuardEnabled:                    true,
-		GuardRulepacksDir:               "rulepacks",
-		SessionMaxTurns:                 12,
-		DatabaseBootstrapEnabled:        true,
-		MemoryTopK:                      5,
-		MemoryContextLimit:              3,
-		MemoryMinScore:                  0.25,
-		MemoryScoreSemanticWeight:       0.8,
-		MemoryScoreImportanceWeight:     0.15,
-		MemoryScoreFreshnessWeight:      0.05,
-		MemoryFreshnessHalfLife:         30 * 24 * time.Hour,
-		MemorySearchCandidateMultiplier: 8,
-		MemoryHNSWEFSearch:              100,
-		MemoryHNSWIterativeScan:         "relaxed_order",
-		MemoryIndexWorkers:              4,
-		MemoryIndexQueueSize:            256,
-		MemoryIndexRateLimit:            2,
-		MemoryIndexRateBurst:            1,
-		MemoryCaptureStreamKey:          "chatbot:memory:capture",
-		MemoryCaptureDLQStreamKey:       "chatbot:memory:capture:dlq",
-		MemoryCaptureConsumerGroup:      "memory-service",
-		MemoryCaptureMaxRetries:         5,
-		MemoryCaptureClaimIdle:          time.Minute,
-		HololiveCorpusScope:             "corpus::hololive:official_profiles_ko",
-		HololiveCorpusTopK:              4,
-		HololiveCorpusMinScore:          0.2,
-		HololiveCorpusContextLimit:      3,
-		WebhookWorkerCount:              16,
-		WebhookQueueSize:                1000,
-		WebhookEnqueueTimeout:           50 * time.Millisecond,
-		WebhookHandlerTimeout:           30 * time.Second,
-		WebhookDedupTTL:                 60 * time.Second,
-		WebhookDedupTimeout:             200 * time.Millisecond,
-		WebhookMaxBodyBytes:             64 << 10,
-	}
+	valid := newValidConfig()
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
 	}
 
-	invalid := *valid
-	invalid.MemoryContextLimit = 6
-	invalid.MemoryTopK = 5
-	invalid.MemoryMinScore = 2
-	invalid.LogFormat = "yaml"
-	invalid.LogDir = ""
-	invalid.LogFile = ""
-	invalid.GeminiEmbeddingModel = "text-embedding"
-	invalid.OTelTraceSampleRatio = 2
-	invalid.ReadyCacheTTL = -time.Second
-	invalid.AdminToken = ""
-	invalid.AdminUserIDs = nil
-	invalid.AdminUserRoles = map[string]string{"admin-2": "super"}
-	invalid.AdminRateLimit = 0
-	invalid.AdminRateWindow = 0
-	invalid.AdminAuditMaxEntries = 0
-	invalid.AdminAuditRetention = 0
-	invalid.IrisMaxIdleConnsPerHost = 11
-	invalid.CLIProxyBreakerHalfOpenMax = 0
-	invalid.MemoryScoreFreshnessWeight = -0.1
-	invalid.MemoryFreshnessHalfLife = 0
-	invalid.MemorySearchCandidateMultiplier = 0
-	invalid.MemoryHNSWEFSearch = 0
-	invalid.MemoryHNSWIterativeScan = "random"
-	invalid.MemoryIndexWorkers = 0
-	invalid.MemoryIndexQueueSize = -1
-	invalid.MemoryIndexRateBurst = 0
-	invalid.HololiveCorpusTopK = 0
-	invalid.HololiveCorpusContextLimit = 0
-	invalid.WebhookMaxBodyBytes = 0
-	invalid.CLIProxyIdleConnTimeout = 0
+	invalid := invalidConfigForValidation(valid)
 
-	err := invalid.Validate()
-	if err == nil {
-		t.Fatal("Validate() error = nil, want aggregated validation error")
-	}
-
-	for _, want := range []string{
+	assertErrorContainsAll(t, invalid.Validate(),
 		"LOG_FORMAT must be json or text",
 		"LOG_DIR must not be empty",
 		"LOG_FILE must not be empty",
@@ -386,179 +760,401 @@ func TestValidate(t *testing.T) {
 		"HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
-	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("Validate() error = %q, want substring %q", err.Error(), want)
-		}
+	)
+}
+
+func invalidConfigForValidation(valid *Config) *Config {
+	invalid := *valid
+
+	applyInvalidValidationFields(&invalid)
+
+	return &invalid
+}
+
+func applyInvalidValidationFields(cfg *Config) {
+	cfg.MemoryContextLimit = 6
+	cfg.MemoryTopK = 5
+	cfg.MemoryMinScore = 2
+	cfg.LogFormat = "yaml"
+	cfg.LogDir = ""
+	cfg.LogFile = ""
+	cfg.GeminiEmbeddingModel = "text-embedding"
+	cfg.OTelTraceSampleRatio = 2
+	cfg.ReadyCacheTTL = -time.Second
+	cfg.AdminToken = ""
+	cfg.AdminUserIDs = nil
+	cfg.AdminUserRoles = map[string]string{"admin-2": "super"}
+	cfg.AdminRateLimit = 0
+	cfg.AdminRateWindow = 0
+	cfg.AdminAuditMaxEntries = 0
+	cfg.AdminAuditRetention = 0
+	cfg.IrisMaxIdleConnsPerHost = 11
+	cfg.CLIProxyBreakerHalfOpenMax = 0
+	cfg.MemoryScoreFreshnessWeight = -0.1
+	cfg.MemoryFreshnessHalfLife = 0
+	cfg.MemorySearchCandidateMultiplier = 0
+	cfg.MemoryHNSWEFSearch = 0
+	cfg.MemoryHNSWIterativeScan = "random"
+	cfg.MemoryIndexWorkers = 0
+	cfg.MemoryIndexQueueSize = -1
+	cfg.MemoryIndexRateBurst = 0
+	cfg.HololiveCorpusTopK = 0
+	cfg.HololiveCorpusContextLimit = 0
+	cfg.WebhookMaxBodyBytes = 0
+	cfg.CLIProxyIdleConnTimeout = 0
+}
+
+func TestValidateMethodsWrapValidationProblems(t *testing.T) {
+	t.Parallel()
+
+	cfg := &Config{}
+
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "validate config:") {
+		t.Fatalf("Validate() error = %v, want wrapped validation context", err)
+	}
+
+	if err := cfg.ValidateBot(); err == nil || !strings.Contains(err.Error(), "validate bot config:") {
+		t.Fatalf("ValidateBot() error = %v, want wrapped validation context", err)
+	}
+
+	if err := cfg.ValidateMemory(); err == nil || !strings.Contains(err.Error(), "validate memory config:") {
+		t.Fatalf("ValidateMemory() error = %v, want wrapped validation context", err)
+	}
+}
+
+func TestLoadFunctionsWrapErrors(t *testing.T) {
+	testCases := []struct {
+		name  string
+		level string
+		load  func() (*Config, error)
+		wants []string
+	}{
+		{
+			name:  "Load wraps log level parsing",
+			level: "verbose",
+			load:  Load,
+			wants: []string{"load default bot config", "parse LOG_LEVEL"},
+		},
+		{
+			name:  "LoadBot wraps validation",
+			level: "info",
+			load:  LoadBot,
+			wants: []string{"validate loaded bot config", "IRIS_BASE_URL is required"},
+		},
+		{
+			name:  "LoadMemory wraps validation",
+			level: "info",
+			load:  LoadMemory,
+			wants: []string{"validate loaded memory config", "DATABASE_URL is required"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("LOG_LEVEL", tc.level)
+
+			_, err := tc.load()
+			assertErrorContainsAll(t, err, tc.wants...)
+		})
 	}
 }
 
 func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGemini(t *testing.T) {
 	t.Parallel()
-	cfg := &Config{
-		ServerPort:                    30001,
-		LogLevel:                      slog.LevelInfo,
-		LogFormat:                     "json",
-		LogDir:                        "logs",
-		LogFile:                       "bot.log",
-		OTelServiceName:               "chat-bot-go-kakao",
-		ReadyCacheTTL:                 time.Second,
-		AdminRateLimit:                1,
-		AdminRateWindow:               time.Minute,
-		AdminAuditMaxEntries:          1,
-		AdminAuditRetention:           time.Hour,
-		ValkeyURL:                     "redis://127.0.0.1:6379/0",
-		PromptsPath:                   "prompts.yml",
-		MessagesPath:                  "messages.yml",
-		MemoryCaptureStreamKey:        "chatbot:memory:capture",
-		MemoryCaptureDLQStreamKey:     "chatbot:memory:capture:dlq",
-		MemoryCaptureConsumerGroup:    "memory-service",
-		MemoryCaptureMaxRetries:       5,
-		MemoryCaptureClaimIdle:        time.Minute,
-		IrisBaseURL:                   "http://localhost:3000",
-		IrisWebhookToken:              "webhook-token",
-		IrisBotToken:                  "bot-token",
-		IrisMaxIdleConns:              10,
-		IrisMaxIdleConnsPerHost:       10,
-		IrisIdleConnTimeout:           90 * time.Second,
-		CLIProxyBaseURL:               "http://proxy.example/v1",
-		CLIProxyAPIKey:                "proxy-key",
-		CLIProxyModel:                 "gpt-test",
-		CLIProxyMaxIdleConns:          20,
-		CLIProxyMaxIdleConnsPerHost:   20,
-		CLIProxyDialTimeout:           3 * time.Second,
-		CLIProxyResponseHeaderTimeout: 5 * time.Second,
-		CLIProxyIdleConnTimeout:       90 * time.Second,
-		CLIProxyBreakerEnabled:        true,
-		CLIProxyBreakerInterval:       time.Minute,
-		CLIProxyBreakerOpenTimeout:    30 * time.Second,
-		CLIProxyBreakerFailureCount:   5,
-		CLIProxyBreakerHalfOpenMax:    1,
-		SessionMaxTurns:               12,
-		MemoryServiceBaseURL:          "http://memory-service:30002",
-		MemoryServiceToken:            "memory-service-token",
-		MemoryServiceTimeout:          5 * time.Second,
-		WebhookWorkerCount:            16,
-		WebhookQueueSize:              1000,
-		WebhookEnqueueTimeout:         50 * time.Millisecond,
-		WebhookHandlerTimeout:         30 * time.Second,
-		WebhookDedupTTL:               60 * time.Second,
-		WebhookDedupTimeout:           200 * time.Millisecond,
-		WebhookMaxBodyBytes:           64 << 10,
-	}
+
+	cfg := newValidSplitBotConfig()
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
 }
 
+func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	clearCaptureConsumerSettings(cfg)
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	invalidateCaptureProducerSettings(cfg)
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"MEMORY_INDEX_TIMEOUT must be > 0",
+		"MEMORY_INDEX_WORKERS must be >= 1",
+		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
+		"MEMORY_INDEX_RATE_LIMIT must be >= 0",
+		"MEMORY_INDEX_RATE_BURST must be >= 1",
+	)
+}
+
 func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
 	t.Parallel()
-	cfg := &Config{
-		ServerPort:                      30002,
-		LogLevel:                        slog.LevelInfo,
-		LogFormat:                       "json",
-		LogDir:                          "logs",
-		LogFile:                         "memory-service.log",
-		OTelServiceName:                 "chat-bot-go-kakao-memory",
-		ReadyCacheTTL:                   time.Second,
-		AdminRateLimit:                  1,
-		AdminRateWindow:                 time.Minute,
-		AdminAuditMaxEntries:            1,
-		AdminAuditRetention:             time.Hour,
-		ValkeyURL:                       "redis://127.0.0.1:6379/0",
-		PromptsPath:                     "prompts.yml",
-		MemoryCaptureStreamKey:          "chatbot:memory:capture",
-		MemoryCaptureDLQStreamKey:       "chatbot:memory:capture:dlq",
-		MemoryCaptureConsumerGroup:      "memory-service",
-		MemoryCaptureMaxRetries:         5,
-		MemoryCaptureClaimIdle:          time.Minute,
-		GeminiAPIKey:                    "gemini-key",
-		GeminiIndexModel:                "gemini-3.1-flash-lite-preview",
-		GeminiEmbeddingModel:            "gemini-embedding-2-preview",
-		GeminiEmbeddingDim:              1536,
-		DatabaseURL:                     "postgres://localhost/chatbot",
-		DatabaseMaxOpenConns:            20,
-		DatabaseMaxIdleConns:            10,
-		DatabaseConnMaxLifetime:         time.Hour,
-		DatabaseConnMaxIdleTime:         15 * time.Minute,
-		MemoryTopK:                      5,
-		MemoryContextLimit:              3,
-		MemoryMinScore:                  0.25,
-		MemoryScoreSemanticWeight:       0.8,
-		MemoryScoreImportanceWeight:     0.15,
-		MemoryScoreFreshnessWeight:      0.05,
-		MemoryFreshnessHalfLife:         30 * 24 * time.Hour,
-		MemorySearchCandidateMultiplier: 8,
-		MemoryHNSWEFSearch:              100,
-		MemoryIndexWorkers:              4,
-		MemoryIndexQueueSize:            256,
-		MemoryIndexRateBurst:            1,
-		HololiveCorpusScope:             "corpus::hololive:official_profiles_ko",
-		HololiveCorpusTopK:              4,
-		HololiveCorpusMinScore:          0.2,
-		HololiveCorpusContextLimit:      3,
-	}
+
+	cfg := newValidSplitMemoryConfig()
 	if err := cfg.ValidateMemory(); err != nil {
 		t.Fatalf("ValidateMemory() error = %v", err)
 	}
 }
 
-func TestEnvHelpersAndParseLogLevel(t *testing.T) {
+func TestValidateMemoryRequiresCaptureConsumerSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitMemoryConfig()
+
+	clearCaptureConsumerSettings(cfg)
+
+	assertErrorContainsAll(t, cfg.ValidateMemory(),
+		"MEMORY_CAPTURE_DLQ_STREAM_KEY is required",
+		"MEMORY_CAPTURE_CONSUMER_GROUP is required",
+		"MEMORY_CAPTURE_MAX_RETRIES must be >= 1",
+		"MEMORY_CAPTURE_CLAIM_IDLE must be > 0",
+	)
+}
+
+func clearCaptureConsumerSettings(cfg *Config) {
+	cfg.MemoryCaptureDLQStreamKey = ""
+	cfg.MemoryCaptureConsumerGroup = ""
+	cfg.MemoryCaptureMaxRetries = 0
+	cfg.MemoryCaptureClaimIdle = 0
+}
+
+func invalidateCaptureProducerSettings(cfg *Config) {
+	cfg.IndexingTimeout = 0
+	cfg.MemoryIndexWorkers = 0
+	cfg.MemoryIndexQueueSize = -1
+	cfg.MemoryIndexRateLimit = -1
+	cfg.MemoryIndexRateBurst = 0
+}
+
+func TestLoadRoleEnvConfigAppliesMemoryDefaults(t *testing.T) {
+	t.Setenv("OTEL_SERVICE_NAME", "")
+	t.Setenv("LOG_FILE", "")
+
+	cfg := loadRoleEnvConfig("memory", slog.LevelWarn)
+
+	if cfg.LogLevel != slog.LevelWarn {
+		t.Fatalf("loadRoleEnvConfig() LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
+	}
+
+	if cfg.OTelServiceName != "chat-bot-go-kakao-memory" {
+		t.Fatalf("loadRoleEnvConfig() OTelServiceName = %q, want %q", cfg.OTelServiceName, "chat-bot-go-kakao-memory")
+	}
+
+	if cfg.LogFile != "memory-service.log" {
+		t.Fatalf("loadRoleEnvConfig() LogFile = %q, want %q", cfg.LogFile, "memory-service.log")
+	}
+}
+
+func TestLoadRoleEnvConfigKeepsExplicitMemoryOverrides(t *testing.T) {
+	t.Setenv("OTEL_SERVICE_NAME", "custom-memory-service")
+	t.Setenv("LOG_FILE", "custom-memory.log")
+
+	cfg := loadRoleEnvConfig("memory", slog.LevelInfo)
+
+	if cfg.OTelServiceName != "custom-memory-service" {
+		t.Fatalf("loadRoleEnvConfig() OTelServiceName = %q, want %q", cfg.OTelServiceName, "custom-memory-service")
+	}
+
+	if cfg.LogFile != "custom-memory.log" {
+		t.Fatalf("loadRoleEnvConfig() LogFile = %q, want %q", cfg.LogFile, "custom-memory.log")
+	}
+}
+
+func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T) {
+	t.Setenv("SERVER_PORT", "32000")
+	t.Setenv("VALKEY_URL", "redis://127.0.0.1:6379/9")
+	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
+	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:test:capture")
+
+	cfg := &Config{
+		IrisBaseURL:  "keep-iris",
+		MessagesPath: "keep-messages",
+		GeminiAPIKey: "keep-gemini",
+		DatabaseURL:  "keep-db",
+	}
+
+	applySharedRuntimeEnvConfig(cfg)
+
+	if cfg.ServerPort != 32000 {
+		t.Fatalf("applySharedRuntimeEnvConfig() ServerPort = %d, want %d", cfg.ServerPort, 32000)
+	}
+
+	if cfg.ValkeyURL != "redis://127.0.0.1:6379/9" {
+		t.Fatalf("applySharedRuntimeEnvConfig() ValkeyURL = %q, want %q", cfg.ValkeyURL, "redis://127.0.0.1:6379/9")
+	}
+
+	if cfg.PromptsPath != "shared-prompts.yml" {
+		t.Fatalf("applySharedRuntimeEnvConfig() PromptsPath = %q, want %q", cfg.PromptsPath, "shared-prompts.yml")
+	}
+
+	if cfg.MemoryCaptureStreamKey != "chatbot:test:capture" {
+		t.Fatalf("applySharedRuntimeEnvConfig() MemoryCaptureStreamKey = %q, want %q", cfg.MemoryCaptureStreamKey, "chatbot:test:capture")
+	}
+
+	if cfg.IrisBaseURL != "keep-iris" {
+		t.Fatalf("applySharedRuntimeEnvConfig() IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "keep-iris")
+	}
+
+	if cfg.MessagesPath != "keep-messages" {
+		t.Fatalf("applySharedRuntimeEnvConfig() MessagesPath = %q, want %q", cfg.MessagesPath, "keep-messages")
+	}
+
+	if cfg.GeminiAPIKey != "keep-gemini" {
+		t.Fatalf("applySharedRuntimeEnvConfig() GeminiAPIKey = %q, want %q", cfg.GeminiAPIKey, "keep-gemini")
+	}
+
+	if cfg.DatabaseURL != "keep-db" {
+		t.Fatalf("applySharedRuntimeEnvConfig() DatabaseURL = %q, want %q", cfg.DatabaseURL, "keep-db")
+	}
+}
+
+//nolint:dupl // The bot-runtime case intentionally mirrors the memory-runtime case to keep each role-specific contract explicit.
+func TestApplyBotRuntimeEnvConfigKeepsMemoryRuntimeFieldsUntouched(t *testing.T) {
+	tc := newRuntimeEnvApplyTestCase(
+		&Config{
+			DatabaseURL:         "keep-db",
+			GeminiAPIKey:        "keep-gemini",
+			HololiveCorpusScope: "keep-scope",
+		},
+		applyBotRuntimeEnvConfig,
+		map[string]string{
+			"IRIS_BASE_URL":           "http://iris.example",
+			"CLIPROXY_API_KEY":        "proxy-key",
+			"MESSAGES_PATH":           "messages.bot.yml",
+			"MEMORY_SERVICE_BASE_URL": "http://memory.example",
+		},
+		[]stringFieldExpectation{
+			newStringFieldExpectation("IrisBaseURL", func(cfg *Config) string { return cfg.IrisBaseURL }, "http://iris.example"),
+			newStringFieldExpectation("CLIProxyAPIKey", func(cfg *Config) string { return cfg.CLIProxyAPIKey }, "proxy-key"),
+			newStringFieldExpectation("MessagesPath", func(cfg *Config) string { return cfg.MessagesPath }, "messages.bot.yml"),
+			newStringFieldExpectation("MemoryServiceBaseURL", func(cfg *Config) string { return cfg.MemoryServiceBaseURL }, "http://memory.example"),
+		},
+		[]stringFieldExpectation{
+			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "keep-db"),
+			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "keep-gemini"),
+			newStringFieldExpectation("HololiveCorpusScope", func(cfg *Config) string { return cfg.HololiveCorpusScope }, "keep-scope"),
+		},
+	)
+	runApplyRuntimeEnvConfigTest(t, tc.cfg, tc.apply, tc.setEnv, tc.assertMutated, tc.untouched)
+}
+
+//nolint:dupl // The memory-runtime case intentionally mirrors the bot-runtime case to keep each role-specific contract explicit.
+func TestApplyMemoryRuntimeEnvConfigKeepsBotRuntimeFieldsUntouched(t *testing.T) {
+	tc := newRuntimeEnvApplyTestCase(
+		&Config{
+			IrisBaseURL:    "keep-iris",
+			CLIProxyAPIKey: "keep-proxy",
+			MessagesPath:   "keep-messages",
+		},
+		applyMemoryRuntimeEnvConfig,
+		map[string]string{
+			"GEMINI_API_KEY":        "gemini-key",
+			"DATABASE_URL":          "postgres://localhost/chatbot",
+			"MEMORY_INDEX_MODEL":    "gemini-3.1-flash-lite-preview",
+			"HOLOLIVE_CORPUS_SCOPE": "corpus::hololive:test",
+		},
+		[]stringFieldExpectation{
+			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "gemini-key"),
+			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "postgres://localhost/chatbot"),
+			newStringFieldExpectation("GeminiIndexModel", func(cfg *Config) string { return cfg.GeminiIndexModel }, "gemini-3.1-flash-lite-preview"),
+			newStringFieldExpectation("HololiveCorpusScope", func(cfg *Config) string { return cfg.HololiveCorpusScope }, "corpus::hololive:test"),
+		},
+		[]stringFieldExpectation{
+			newStringFieldExpectation("IrisBaseURL", func(cfg *Config) string { return cfg.IrisBaseURL }, "keep-iris"),
+			newStringFieldExpectation("CLIProxyAPIKey", func(cfg *Config) string { return cfg.CLIProxyAPIKey }, "keep-proxy"),
+			newStringFieldExpectation("MessagesPath", func(cfg *Config) string { return cfg.MessagesPath }, "keep-messages"),
+		},
+	)
+	runApplyRuntimeEnvConfigTest(t, tc.cfg, tc.apply, tc.setEnv, tc.assertMutated, tc.untouched)
+}
+
+func TestEnvStringHelpers(t *testing.T) {
 	t.Setenv("STRING_KEY", "  value  ")
+
+	if got := env("STRING_KEY", "fallback"); got != "value" {
+		t.Fatalf("env() = %q, want %q", got, "value")
+	}
+
+	if got := env("MISSING_KEY", "fallback"); got != "fallback" {
+		t.Fatalf("env() missing = %q, want %q", got, "fallback")
+	}
+
+	if got := envOrFile("MISSING_SECRET", "fallback"); got != "fallback" {
+		t.Fatalf("envOrFile() missing = %q, want %q", got, "fallback")
+	}
+}
+
+func TestEnvBoolAndNumberHelpers(t *testing.T) {
 	t.Setenv("BOOL_TRUE", "on")
 	t.Setenv("BOOL_INVALID", "maybe")
 	t.Setenv("INT_KEY", "42")
 	t.Setenv("INT_INVALID", "x")
 	t.Setenv("FLOAT_KEY", "1.25")
 	t.Setenv("FLOAT_INVALID", "x")
+
+	if got := envBool("BOOL_TRUE", false); !got {
+		t.Fatal("envBool() = false, want true")
+	}
+
+	if got := envBool("BOOL_INVALID", true); !got {
+		t.Fatal("envBool() invalid = false, want fallback true")
+	}
+
+	if got := envInt("INT_KEY", 1); got != 42 {
+		t.Fatalf("envInt() = %d, want %d", got, 42)
+	}
+
+	if got := envInt("INT_INVALID", 7); got != 7 {
+		t.Fatalf("envInt() invalid = %d, want fallback %d", got, 7)
+	}
+
+	if got := envFloat("FLOAT_KEY", 0.1); got != 1.25 {
+		t.Fatalf("envFloat() = %v, want %v", got, 1.25)
+	}
+
+	if got := envFloat("FLOAT_INVALID", 0.1); got != 0.1 {
+		t.Fatalf("envFloat() invalid = %v, want fallback %v", got, 0.1)
+	}
+}
+
+func TestEnvDurationAndMapHelpers(t *testing.T) {
 	t.Setenv("DURATION_KEY", "15s")
 	t.Setenv("DURATION_INVALID", "later")
 	t.Setenv("MAP_KEY", "user-a=viewer,user-b:operator")
 
-	if got := env("STRING_KEY", "fallback"); got != "value" {
-		t.Fatalf("env() = %q, want %q", got, "value")
-	}
-	if got := env("MISSING_KEY", "fallback"); got != "fallback" {
-		t.Fatalf("env() missing = %q, want %q", got, "fallback")
-	}
-	if got := envOrFile("MISSING_SECRET", "fallback"); got != "fallback" {
-		t.Fatalf("envOrFile() missing = %q, want %q", got, "fallback")
-	}
-	if got := envBool("BOOL_TRUE", false); !got {
-		t.Fatal("envBool() = false, want true")
-	}
-	if got := envBool("BOOL_INVALID", true); !got {
-		t.Fatal("envBool() invalid = false, want fallback true")
-	}
-	if got := envInt("INT_KEY", 1); got != 42 {
-		t.Fatalf("envInt() = %d, want %d", got, 42)
-	}
-	if got := envInt("INT_INVALID", 7); got != 7 {
-		t.Fatalf("envInt() invalid = %d, want fallback %d", got, 7)
-	}
-	if got := envFloat("FLOAT_KEY", 0.1); got != 1.25 {
-		t.Fatalf("envFloat() = %v, want %v", got, 1.25)
-	}
-	if got := envFloat("FLOAT_INVALID", 0.1); got != 0.1 {
-		t.Fatalf("envFloat() invalid = %v, want fallback %v", got, 0.1)
-	}
 	if got := envDuration("DURATION_KEY", time.Second); got != 15*time.Second {
 		t.Fatalf("envDuration() = %v, want %v", got, 15*time.Second)
 	}
+
 	if got := envDuration("DURATION_INVALID", time.Second); got != time.Second {
 		t.Fatalf("envDuration() invalid = %v, want fallback %v", got, time.Second)
 	}
+
 	if got := envMap("MAP_KEY"); len(got) != 2 || got["user-a"] != "viewer" || got["user-b"] != "operator" {
 		t.Fatalf("envMap() = %#v", got)
 	}
+}
 
+func TestParseLogLevel(t *testing.T) {
 	level, err := parseLogLevel("warning")
 	if err != nil {
 		t.Fatalf("parseLogLevel() error = %v", err)
 	}
+
 	if level != slog.LevelWarn {
 		t.Fatalf("parseLogLevel() = %v, want %v", level, slog.LevelWarn)
 	}
+
 	if _, err := parseLogLevel("loud"); err == nil {
 		t.Fatal("parseLogLevel() error = nil, want error")
 	}
@@ -566,22 +1162,26 @@ func TestEnvHelpersAndParseLogLevel(t *testing.T) {
 
 func TestEnvOrFile(t *testing.T) {
 	dir := t.TempDir()
+
 	secretPath := filepath.Join(dir, "secret.txt")
 	if err := os.WriteFile(secretPath, []byte("  secret-from-file  \n"), 0o600); err != nil {
 		t.Fatalf("WriteFile(secret) error = %v", err)
 	}
 
 	t.Setenv("SECRET_FILE", secretPath)
+
 	if got := envOrFile("SECRET", "fallback"); got != "secret-from-file" {
 		t.Fatalf("envOrFile(file) = %q, want %q", got, "secret-from-file")
 	}
 
 	t.Setenv("SECRET", "inline-secret")
+
 	if got := envOrFile("SECRET", "fallback"); got != "inline-secret" {
 		t.Fatalf("envOrFile(env wins) = %q, want %q", got, "inline-secret")
 	}
 
 	t.Setenv("BROKEN_FILE", filepath.Join(dir, "missing.txt"))
+
 	if got := envOrFile("BROKEN", "fallback"); got != "fallback" {
 		t.Fatalf("envOrFile(broken file) = %q, want %q", got, "fallback")
 	}
@@ -591,6 +1191,7 @@ func TestLoadDotEnvFile(t *testing.T) {
 	t.Setenv("EXISTING_KEY", "keep")
 
 	dir := t.TempDir()
+
 	path := filepath.Join(dir, ".env")
 	if err := os.WriteFile(path, []byte(strings.Join([]string{
 		"",
@@ -612,15 +1213,19 @@ func TestLoadDotEnvFile(t *testing.T) {
 	if got := os.Getenv("FROM_DOT_ENV"); got != "value" {
 		t.Fatalf("FROM_DOT_ENV = %q, want %q", got, "value")
 	}
+
 	if got := os.Getenv("QUOTED_DOUBLE"); got != "quoted" {
 		t.Fatalf("QUOTED_DOUBLE = %q, want %q", got, "quoted")
 	}
+
 	if got := os.Getenv("QUOTED_SINGLE"); got != "single-quoted" {
 		t.Fatalf("QUOTED_SINGLE = %q, want %q", got, "single-quoted")
 	}
+
 	if got := os.Getenv("EXPORTED_KEY"); got != "exported" {
 		t.Fatalf("EXPORTED_KEY = %q, want %q", got, "exported")
 	}
+
 	if got := os.Getenv("EXISTING_KEY"); got != "keep" {
 		t.Fatalf("EXISTING_KEY = %q, want %q", got, "keep")
 	}

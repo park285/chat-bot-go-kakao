@@ -19,12 +19,14 @@ type Metrics struct {
 	botAskAccepted                  atomic.Uint64
 	botIgnored                      atomic.Uint64
 	botUsageReplies                 atomic.Uint64
+	guardReviews                    atomic.Uint64
 	botSafetyBlocked                atomic.Uint64
 	botTemplateFailures             atomic.Uint64
 	botGenerationFailed             atomic.Uint64
 	botReplyFailed                  atomic.Uint64
 	botAnswerReplies                atomic.Uint64
 	botMemoryCaptureEnqueueFailures atomic.Uint64
+	botAlreadyProcessing            atomic.Uint64
 }
 
 func NewMetrics() *Metrics {
@@ -85,6 +87,12 @@ func (m *Metrics) ObserveBotUsageReply() {
 	}
 }
 
+func (m *Metrics) ObserveGuardReview() {
+	if m != nil {
+		m.guardReviews.Add(1)
+	}
+}
+
 func (m *Metrics) ObserveBotSafetyBlocked() {
 	if m != nil {
 		m.botSafetyBlocked.Add(1)
@@ -121,6 +129,12 @@ func (m *Metrics) ObserveBotMemoryCaptureEnqueueFailure() {
 	}
 }
 
+func (m *Metrics) ObserveBotAlreadyProcessing() {
+	if m != nil {
+		m.botAlreadyProcessing.Add(1)
+	}
+}
+
 func (m *Metrics) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -136,18 +150,28 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_ask_accepted_total", help: "Total number of messages accepted by the !질문 parser.", value: m.botAskAccepted.Load()},
 			{name: "chat_bot_bot_ignored_total", help: "Total number of inbound messages ignored because they do not match !질문.", value: m.botIgnored.Load()},
 			{name: "chat_bot_bot_usage_replies_total", help: "Total number of usage replies sent for empty !질문 commands.", value: m.botUsageReplies.Load()},
+			{name: "chat_bot_guard_reviews_total", help: "Total number of inputs flagged for non-blocking guard review.", value: m.guardReviews.Load()},
 			{name: "chat_bot_bot_safety_blocked_total", help: "Total number of prompts blocked by the guard.", value: m.botSafetyBlocked.Load()},
 			{name: "chat_bot_bot_template_failures_total", help: "Total number of template rendering or guard failure fallbacks.", value: m.botTemplateFailures.Load()},
 			{name: "chat_bot_bot_generation_failures_total", help: "Total number of generation failures returned by CLIProxy.", value: m.botGenerationFailed.Load()},
 			{name: "chat_bot_bot_reply_failures_total", help: "Total number of reply delivery failures to Iris.", value: m.botReplyFailed.Load()},
 			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
 			{name: "chat_bot_bot_memory_capture_enqueue_failures_total", help: "Total number of long-term memory capture publish failures.", value: m.botMemoryCaptureEnqueueFailures.Load()},
+			{name: "chat_bot_bot_already_processing_total", help: "Total number of ask requests rejected because the user already has an active question.", value: m.botAlreadyProcessing.Load()},
 		}
 
 		for _, line := range lines {
-			_, _ = fmt.Fprintf(w, "# HELP %s %s\n", line.name, sanitizeHelp(line.help))
-			_, _ = fmt.Fprintf(w, "# TYPE %s counter\n", line.name)
-			_, _ = fmt.Fprintf(w, "%s %s\n", line.name, strconv.FormatUint(line.value, 10))
+			if _, err := fmt.Fprintf(w, "# HELP %s %s\n", line.name, sanitizeHelp(line.help)); err != nil {
+				return
+			}
+
+			if _, err := fmt.Fprintf(w, "# TYPE %s counter\n", line.name); err != nil {
+				return
+			}
+
+			if _, err := fmt.Fprintf(w, "%s %s\n", line.name, strconv.FormatUint(line.value, 10)); err != nil {
+				return
+			}
 		}
 	})
 }

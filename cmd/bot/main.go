@@ -14,20 +14,26 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	cfg, err := config.LoadBot()
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		log.Printf("load config: %v", err)
+		stop()
+		os.Exit(1)
 	}
 
 	application, err := app.New(ctx, cfg)
 	if err != nil {
-		log.Fatalf("build app: %v", err)
+		log.Printf("build app: %v", err)
+		stop()
+		os.Exit(1)
 	}
 
 	if err := application.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "app run error: %v\n", err)
+		stop()
 		os.Exit(1)
 	}
+
+	stop()
 }

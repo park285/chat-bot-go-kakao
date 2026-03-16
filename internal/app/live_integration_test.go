@@ -72,7 +72,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotService = oldBuildBotService
 	}()
 
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
+	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
 		irisClient := iris.NewClient(cfg.IrisBaseURL, cfg.IrisBotToken, logger, iris.ClientOptions{Transport: "http1"})
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
 		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil

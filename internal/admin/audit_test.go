@@ -11,22 +11,74 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
+const auditActionMemoryDelete = "memory_delete"
+
+type auditLogTestEnv struct {
+	client valkey.Client
+	now    time.Time
+	log    *ValkeyAuditLog
+}
+
+func newAuditLogTestEnv(t *testing.T, retention time.Duration) auditLogTestEnv {
+	t.Helper()
+
+	server := miniredis.RunT(t)
+
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		client.Close()
+		server.Close()
+	})
+
+	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
+	log := NewValkeyAuditLog(client, 10, retention)
+
+	log.now = func() time.Time { return now }
+
+	return auditLogTestEnv{
+		client: client,
+		now:    now,
+		log:    log,
+	}
+}
+
+func appendAuditEntries(ctx context.Context, t *testing.T, log *ValkeyAuditLog, entries ...AuditEntry) {
+	t.Helper()
+
+	for i := range entries {
+		entry := entries[i]
+
+		if err := log.Append(ctx, &entry); err != nil {
+			t.Fatalf("Append(%s) error = %v", entry.Action, err)
+		}
+	}
+}
+
 func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
 	t.Parallel()
 
 	log := NewValkeyAuditLog(nil, 10, time.Hour)
 
-	if err := log.Append(context.Background(), AuditEntry{Action: "session_reset"}); !errors.Is(err, errAuditLogUnavailable) {
+	if err := log.Append(t.Context(), &AuditEntry{Action: "session_reset"}); !errors.Is(err, errAuditLogUnavailable) {
 		t.Fatalf("Append() error = %v, want %v", err, errAuditLogUnavailable)
 	}
 
-	page, err := log.List(context.Background(), AuditListOptions{Limit: 10})
+	page, err := log.List(t.Context(), AuditListOptions{Limit: 10})
 	if !errors.Is(err, errAuditLogUnavailable) {
 		t.Fatalf("List() error = %v, want %v", err, errAuditLogUnavailable)
 	}
+
 	if len(page.Items) != 0 || page.HasMore {
 		t.Fatalf("page = %#v, want empty result on unavailable audit log", page)
 	}
+
 	if page.TotalCount != 0 {
 		t.Fatalf("page.TotalCount = %d, want 0", page.TotalCount)
 	}
@@ -35,46 +87,33 @@ func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
 func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
+	env := newAuditLogTestEnv(t, time.Hour)
+	appendAuditEntries(t.Context(), t, env.log,
+		AuditEntry{
+			Action:      "session_reset",
+			AdminUserID: "admin-1",
+			CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
+		},
+		AuditEntry{
+			Action:      auditActionMemoryDelete,
+			AdminUserID: "admin-1",
+			CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
+		},
+	)
 
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, time.Hour)
-	log.now = func() time.Time { return now }
-
-	ctx := context.Background()
-	if err := log.Append(ctx, AuditEntry{
-		Action:      "session_reset",
-		AdminUserID: "admin-1",
-		CreatedAt:   now.Add(-2 * time.Hour).Format(time.RFC3339),
-	}); err != nil {
-		t.Fatalf("Append(old) error = %v", err)
-	}
-	if err := log.Append(ctx, AuditEntry{
-		Action:      "memory_delete",
-		AdminUserID: "admin-1",
-		CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
-	}); err != nil {
-		t.Fatalf("Append(new) error = %v", err)
-	}
-
-	page, err := log.List(ctx, AuditListOptions{Limit: 10})
+	page, err := env.log.List(t.Context(), AuditListOptions{Limit: 10})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if len(page.Items) != 1 || page.Items[0].Action != "memory_delete" {
+
+	if len(page.Items) != 1 || page.Items[0].Action != auditActionMemoryDelete {
 		t.Fatalf("page = %#v", page)
 	}
+
 	if page.HasMore {
-		t.Fatalf("page.HasMore = true, want false")
+		t.Fatal("page.HasMore = true, want false")
 	}
+
 	if got, want := page.TotalCount, 1; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
@@ -83,47 +122,29 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
-	log.now = func() time.Time { return now }
-
-	ctx := context.Background()
-	for _, entry := range []AuditEntry{
-		{
+	env := newAuditLogTestEnv(t, 24*time.Hour)
+	appendAuditEntries(t.Context(), t, env.log,
+		AuditEntry{
 			Action:      "session_reset",
 			AdminUserID: "admin-1",
-			CreatedAt:   now.Add(-3 * time.Hour).Format(time.RFC3339),
+			CreatedAt:   env.now.Add(-3 * time.Hour).Format(time.RFC3339),
 		},
-		{
-			Action:      "memory_delete",
+		AuditEntry{
+			Action:      auditActionMemoryDelete,
 			AdminUserID: "admin-1",
-			CreatedAt:   now.Add(-90 * time.Minute).Format(time.RFC3339),
+			CreatedAt:   env.now.Add(-90 * time.Minute).Format(time.RFC3339),
 		},
-		{
-			Action:      "memory_delete",
+		AuditEntry{
+			Action:      auditActionMemoryDelete,
 			AdminUserID: "admin-1",
-			CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
+			CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
 		},
-	} {
-		if err := log.Append(ctx, entry); err != nil {
-			t.Fatalf("Append(%s) error = %v", entry.Action, err)
-		}
-	}
+	)
 
-	page, err := log.List(ctx, AuditListOptions{
+	page, err := env.log.List(t.Context(), AuditListOptions{
 		Limit:  1,
 		Offset: 0,
-		Since:  now.Add(-2 * time.Hour),
+		Since:  env.now.Add(-2 * time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
@@ -132,12 +153,15 @@ func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	if got, want := len(page.Items), 1; got != want {
 		t.Fatalf("len(page.Items) = %d, want %d", got, want)
 	}
-	if got, want := page.Items[0].Action, "memory_delete"; got != want {
+
+	if got, want := page.Items[0].Action, auditActionMemoryDelete; got != want {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
 	}
+
 	if !page.HasMore {
-		t.Fatalf("page.HasMore = false, want true")
+		t.Fatal("page.HasMore = false, want true")
 	}
+
 	if got, want := page.TotalCount, 2; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
@@ -147,6 +171,7 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -158,9 +183,11 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 
 	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
 	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
+
 	log.now = func() time.Time { return now }
 
-	ctx := context.Background()
+	ctx := t.Context()
+
 	for _, entry := range []AuditEntry{
 		{
 			Action:      "memory_delete",
@@ -173,8 +200,9 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 			CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
 		},
 	} {
-		if err := log.Append(ctx, entry); err != nil {
-			t.Fatalf("Append(%s) error = %v", entry.Action, err)
+		appendErr := log.Append(ctx, &entry)
+		if appendErr != nil {
+			t.Fatalf("Append(%s) error = %v", entry.Action, appendErr)
 		}
 	}
 
@@ -186,12 +214,15 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
+
 	if len(page.Items) != 0 {
 		t.Fatalf("len(page.Items) = %d, want 0", len(page.Items))
 	}
+
 	if page.HasMore {
-		t.Fatalf("page.HasMore = true, want false")
+		t.Fatal("page.HasMore = true, want false")
 	}
+
 	if got, want := page.TotalCount, 2; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
@@ -201,6 +232,7 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -212,28 +244,33 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 
 	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
 	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
+
 	log.now = func() time.Time { return now }
 
-	ctx := context.Background()
+	ctx := t.Context()
+
 	since := now.Add(-2 * time.Hour)
-	if err := log.Append(ctx, AuditEntry{
+	if appendErr := log.Append(ctx, &AuditEntry{
 		Action:      "session_reset",
 		AdminUserID: "admin-1",
 		CreatedAt:   since.Format(time.RFC3339),
-	}); err != nil {
-		t.Fatalf("Append() error = %v", err)
+	}); appendErr != nil {
+		t.Fatalf("Append() error = %v", appendErr)
 	}
 
 	page, err := log.List(ctx, AuditListOptions{Limit: 10, Since: since})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
+
 	if got, want := len(page.Items), 1; got != want {
 		t.Fatalf("len(page.Items) = %d, want %d", got, want)
 	}
+
 	if got, want := page.Items[0].Action, "session_reset"; got != want {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
 	}
+
 	if got, want := page.TotalCount, 1; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}
@@ -243,6 +280,7 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -254,17 +292,19 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 
 	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
 	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
+
 	log.now = func() time.Time { return now }
 
-	ctx := context.Background()
+	ctx := t.Context()
+
 	for i := range 3 {
-		if err := log.Append(ctx, AuditEntry{
+		if appendErr := log.Append(ctx, &AuditEntry{
 			Action:      "memory_delete",
 			AdminUserID: "admin-1",
 			MemoryID:    fmt.Sprintf("m%d", i),
 			CreatedAt:   now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339),
-		}); err != nil {
-			t.Fatalf("Append(%d) error = %v", i, err)
+		}); appendErr != nil {
+			t.Fatalf("Append(%d) error = %v", i, appendErr)
 		}
 	}
 
@@ -272,6 +312,7 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List(firstPage) error = %v", err)
 	}
+
 	if !firstPage.HasMore || firstPage.NextCursor == "" {
 		t.Fatalf("firstPage = %#v, want next cursor", firstPage)
 	}
@@ -280,12 +321,15 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List(secondPage) error = %v", err)
 	}
+
 	if got, want := len(secondPage.Items), 1; got != want {
 		t.Fatalf("len(secondPage.Items) = %d, want %d", got, want)
 	}
+
 	if got, want := secondPage.Items[0].MemoryID, "m1"; got != want {
 		t.Fatalf("secondPage.Items[0].MemoryID = %q, want %q", got, want)
 	}
+
 	if got, want := secondPage.TotalCount, 3; got != want {
 		t.Fatalf("secondPage.TotalCount = %d, want %d", got, want)
 	}
@@ -295,6 +339,7 @@ func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -305,7 +350,8 @@ func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
 	defer client.Close()
 
 	log := NewValkeyAuditLog(client, 10, time.Hour)
-	_, err = log.List(context.Background(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
+
+	_, err = log.List(t.Context(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
 	if !errors.Is(err, errInvalidAuditCursor) {
 		t.Fatalf("List() error = %v, want %v", err, errInvalidAuditCursor)
 	}
@@ -314,55 +360,44 @@ func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
 func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
-	log.now = func() time.Time { return now }
-
-	ctx := context.Background()
-	if err := log.Append(ctx, AuditEntry{
+	env := newAuditLogTestEnv(t, 24*time.Hour)
+	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
 		Action:      "session_reset",
 		AdminUserID: "admin-1",
-		CreatedAt:   now.Add(-2 * time.Hour).Format(time.RFC3339),
-	}); err != nil {
-		t.Fatalf("Append(old valid) error = %v", err)
-	}
-	if err := client.Do(ctx, client.B().Lpush().Key(log.key).Element(`{"action":"broken","adminUserId":"admin-1","createdAt":"not-a-time"}`).Build()).Error(); err != nil {
-		t.Fatalf("Lpush(invalid createdAt) error = %v", err)
-	}
-	if err := client.Do(ctx, client.B().Lpush().Key(log.key).Element(`{"action":`).Build()).Error(); err != nil {
-		t.Fatalf("Lpush(invalid json) error = %v", err)
-	}
-	if err := log.Append(ctx, AuditEntry{
-		Action:      "memory_delete",
-		AdminUserID: "admin-1",
-		CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
-	}); err != nil {
-		t.Fatalf("Append(new valid) error = %v", err)
+		CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
+	})
+
+	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":"broken","adminUserId":"admin-1","createdAt":"not-a-time"}`).Build()).Error(); pushErr != nil {
+		t.Fatalf("Lpush(invalid createdAt) error = %v", pushErr)
 	}
 
-	page, err := log.List(ctx, AuditListOptions{Limit: 10})
+	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":`).Build()).Error(); pushErr != nil {
+		t.Fatalf("Lpush(invalid json) error = %v", pushErr)
+	}
+
+	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
+		Action:      auditActionMemoryDelete,
+		AdminUserID: "admin-1",
+		CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
+	})
+
+	page, err := env.log.List(t.Context(), AuditListOptions{Limit: 10})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
+
 	if got, want := len(page.Items), 2; got != want {
 		t.Fatalf("len(page.Items) = %d, want %d", got, want)
 	}
+
 	if got, want := page.Items[0].Action, "memory_delete"; got != want {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
 	}
+
 	if got, want := page.Items[1].Action, "session_reset"; got != want {
 		t.Fatalf("page.Items[1].Action = %q, want %q", got, want)
 	}
+
 	if got, want := page.TotalCount, 2; got != want {
 		t.Fatalf("page.TotalCount = %d, want %d", got, want)
 	}

@@ -1,6 +1,7 @@
 package memoryhttp
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -30,19 +31,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+
 	if h.token != "" && !authorized(r, h.token) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
+
 	var req memorytransport.ContextRequest
 	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid request"})
 		return
 	}
+
 	if err := validateContextRequest.Struct(struct {
 		RoomID string `validate:"required,max=256"`
 		UserID string `validate:"max=256"`
@@ -51,11 +56,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId and query are required"})
 		return
 	}
+
 	resp, err := h.loader.LoadContext(r, req)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory context lookup failed"})
 		return
 	}
+
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -64,15 +71,20 @@ func authorized(r *http.Request, token string) bool {
 	if auth == "" {
 		return false
 	}
+
 	const prefix = "Bearer "
 	if !strings.HasPrefix(auth, prefix) {
 		return false
 	}
+
 	return strings.TrimSpace(strings.TrimPrefix(auth, prefix)) == token
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = jsonx.NewEncoder(w).Encode(payload)
+
+	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
+		slog.Error("encode memory json response", "error", err)
+	}
 }

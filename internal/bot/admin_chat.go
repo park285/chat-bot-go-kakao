@@ -11,7 +11,7 @@ import (
 )
 
 type adminAuditLogger interface {
-	Append(ctx context.Context, entry admin.AuditEntry) error
+	Append(ctx context.Context, entry *admin.AuditEntry) error
 	List(ctx context.Context, options admin.AuditListOptions) (admin.AuditListPage, error)
 }
 
@@ -88,6 +88,7 @@ func newAdminChatController(opts *AdminOptions) *adminChatController {
 	if opts == nil {
 		return nil
 	}
+
 	controller := &adminChatController{
 		rooms:            make(map[string]struct{}, len(opts.RoomIDs)),
 		authorizer:       opts.Authorizer,
@@ -101,8 +102,10 @@ func newAdminChatController(opts *AdminOptions) *adminChatController {
 		if roomID == "" {
 			continue
 		}
+
 		controller.rooms[roomID] = struct{}{}
 	}
+
 	return controller
 }
 
@@ -114,7 +117,9 @@ func (c *adminChatController) roomAllowed(roomID string) bool {
 	if !c.enabled() {
 		return false
 	}
+
 	_, ok := c.rooms[strings.TrimSpace(roomID)]
+
 	return ok
 }
 
@@ -122,9 +127,11 @@ func (c *adminChatController) authorizeUser(userID string, minimum admin.Role) (
 	if c == nil {
 		return admin.Principal{}, 0, false
 	}
+
 	if c.authorizer == nil {
 		return admin.Principal{}, 0, false
 	}
+
 	return c.authorizer.AuthorizeUser(strings.TrimSpace(userID), minimum)
 }
 
@@ -132,17 +139,21 @@ func parsePositiveInt(options map[string]string, key string, defaultValue, maxVa
 	if options == nil {
 		return defaultValue, nil
 	}
+
 	raw := strings.TrimSpace(options[key])
 	if raw == "" {
 		return defaultValue, nil
 	}
+
 	value, err := strconv.Atoi(raw)
 	if err != nil || value <= 0 {
 		return 0, fmt.Errorf("%s must be a positive integer", key)
 	}
+
 	if maxValue > 0 && value > maxValue {
 		value = maxValue
 	}
+
 	return value, nil
 }
 
@@ -150,14 +161,17 @@ func parseNonNegativeInt(options map[string]string, key string, defaultValue int
 	if options == nil {
 		return defaultValue, nil
 	}
+
 	raw := strings.TrimSpace(options[key])
 	if raw == "" {
 		return defaultValue, nil
 	}
+
 	value, err := strconv.Atoi(raw)
 	if err != nil || value < 0 {
 		return 0, fmt.Errorf("%s must be a non-negative integer", key)
 	}
+
 	return value, nil
 }
 
@@ -165,14 +179,17 @@ func parseRFC3339Option(options map[string]string, key string) (time.Time, error
 	if options == nil {
 		return time.Time{}, nil
 	}
+
 	raw := strings.TrimSpace(options[key])
 	if raw == "" {
 		return time.Time{}, nil
 	}
+
 	parsed, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("%s must be RFC3339", key)
 	}
+
 	return parsed.UTC(), nil
 }
 
@@ -182,8 +199,10 @@ func lookupOption(options map[string]string, positionals []string, key string, i
 			return value
 		}
 	}
+
 	if index >= 0 && index < len(positionals) {
 		return strings.TrimSpace(positionals[index])
 	}
+
 	return ""
 }

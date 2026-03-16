@@ -3,69 +3,208 @@ version: "2"
 run:
   timeout: 5m
   tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
 
 linters:
   default: none
   enable:
+    # correctness
     - errcheck
     - govet
     - ineffassign
     - staticcheck
     - unused
 
+    # resources / context / concurrency
     - bodyclose
     - rowserrcheck
     - sqlclosecheck
-
+    - containedctx
     - contextcheck
     - noctx
+    - fatcontext
+    - copyloopvar
 
-    - errorlint
+    # modern Go / stdlib / simplification
+    - canonicalheader
+    - durationcheck
+    - embeddedstructfieldcheck
+    - exptostd
+    - intrange
+    - makezero
+    - mirror
+    - modernize
+    - recvcheck
+    - unconvert
+    - unqueryvet
+    - usestdlibvars
+
+    # errors
     - errname
+    - errorlint
+    - nilerr
+    - nilnesserr
+    - nilnil
     - wrapcheck
 
+    # style / docs / readability
+    - godot
     - dupl
-    - goconst
-    - gocritic
     - misspell
+    - nolintlint
+    - nlreturn
+    - nonamedreturns
     - predeclared
     - revive
-    - wastedassign
     - whitespace
+    - wsl_v5
+    - wastedassign
 
-    - gocyclo
-    - gocognit
+    # maintainability
     - funlen
+    - goconst
+    - gocognit
+    - gocritic
+    - gocyclo
+    - interfacebloat
+    - maintidx
+    - nestif
 
-    - prealloc
+    # tests
+    - testifylint
+    - thelper
+    - tparallel
+    - usetesting
 
+    # security / text safety
     - bidichk
     - gosec
 
-    - durationcheck
-    - unconvert
-    - nakedret
-
   settings:
     errcheck:
-      check-type-assertions: false
-      check-blank: false
-      exclude-functions:
-        - (*database/sql.Rows).Close
-        - (*database/sql.DB).Close
-        - (*net/http.Response).Body.Close
-        - (*os.File).Close
+      check-type-assertions: true
+      check-blank: true
 
     govet:
       enable-all: true
       disable:
         - fieldalignment
 
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1020
+        - -ST1021
+        - -ST1022
+
+    revive:
+      severity: error
+      enable-default-rules: true
+      directives:
+        - name: specify-disable-reason
+          severity: error
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: use-any
+        - name: use-errors-new
+        - name: use-fmt-print
+        - name: time-date
+        - name: time-equal
+        - name: error-naming
+        - name: error-return
+        - name: context-as-argument
+        - name: unexported-naming
+        - name: unnecessary-format
+        - name: unnecessary-if
+        - name: use-errors-new
+        - name: unused-parameter
+        - name: unsecure-url-scheme
+        - name: use-waitgroup-go
+
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
+    wsl_v5:
+      default: all
+      allow-first-in-block: false
+      allow-whole-block: false
+      branch-max-lines: 2
+      case-max-lines: 0
+
+    godot:
+      scope: declarations
+      capital: true
+      period: true
+
+    copyloopvar:
+      check-alias: true
+
+    fatcontext:
+      check-struct-pointers: true
+
+    embeddedstructfieldcheck:
+      empty-line: true
+      forbid-mutex: true
+
+    nilnil:
+      only-two: false
+      detect-opposite: true
+
+    nlreturn:
+      block-size: 2
+
+    nonamedreturns:
+      report-error-in-defer: true
+
+    predeclared:
+      qualified-name: true
+
+    wrapcheck:
+      report-internal-errors: true
+
+    usestdlibvars:
+      http-method: true
+      http-status-code: true
+      time-date-month: true
+      time-weekday: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+      default-rpc-path: true
+      sql-isolation-level: true
+      tls-signature-scheme: true
+      constant-kind: true
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - experimental
+        - opinionated
+      disabled-checks:
+        - whyNoLint
+
     gocyclo:
-      min-complexity: 18
+      min-complexity: 12
 
     gocognit:
-      min-complexity: 34
+      min-complexity: 14
+
+    funlen:
+      lines: 60
+      statements: 35
+      ignore-comments: true
+
+    nestif:
+      min-complexity: 4
 
     dupl:
       threshold: 70
@@ -74,125 +213,35 @@ linters:
       min-len: 3
       min-occurrences: 4
 
+    interfacebloat:
+      max: 5
+
+    maintidx:
+      under: 35
+
     misspell:
       locale: US
 
-    nakedret:
-      max-func-lines: 30
+    testifylint:
+      enable-all: true
 
-    prealloc:
-      simple: true
-      range-loops: true
-      for-loops: false
-
-    gocritic:
-      enabled-tags:
-        - diagnostic
-        - experimental
-        - opinionated
-        - performance
-        - style
-      disabled-checks:
-        - dupImport
-        - ifElseChain
-        - octalLiteral
-        - whyNoLint
-        - exitAfterDefer
-        - paramTypeCombine
-        - unnamedResult
-        - filepathJoin
-        - hugeParam
-        - emptyStringTest
-
-    funlen:
-      lines: 90
-      statements: 46
-
-    revive:
-      rules:
-        - name: exported
-          disabled: true
-        - name: package-comments
-          disabled: true
-
-    wrapcheck:
-      extra-ignore-sigs:
-        - google.golang.org/grpc/status.Error
-        - google.golang.org/grpc/status.Errorf
-      ignore-package-globs:
-        - github.com/valkey-io/valkey-go
-        - github.com/valkey-io/valkey-go/*
-        - google.golang.org/grpc/status
-        - google.golang.org/grpc/status/*
+    usetesting:
+      os-temp-dir: true
+      context-background: true
+      context-todo: true
 
   exclusions:
-    rules:
-      - linters:
-          - contextcheck
-        text: "Non-inherited new context"
-
-      - linters:
-          - gocyclo
-          - errcheck
-          - dupl
-          - gosec
-          - funlen
-        path: _test\\.go
-
-      - linters:
-          - gosec
-        text: "G404:"
-
-      - linters:
-          - gosec
-        text: "G102:"
-
-      - linters:
-          - gosec
-        text: "G115:"
-
-      - linters:
-          - gosec
-        text: "G301:"
-
-      - linters:
-          - gosec
-        text: "G302:"
-
-      - linters:
-          - gosec
-        text: "G304:"
-
-      - linters:
-          - gosec
-        text: "G104:"
-
-      - linters:
-          - gosec
-        text: "G117:"
-
-      - linters:
-          - gosec
-        text: "G704:"
-
-      - linters:
-          - gosec
-        text: "G706:"
-
-      - linters:
-          - funlen
-        path: cmd/
-
+    generated: strict
+    warn-unused: true
     paths:
       - ".*\\.pb\\.go$"
-      - ".*_test\\.go$"
       - vendor
       - proto
 
 formatters:
   enable:
     - gci
-    - gofmt
+    - gofumpt
     - goimports
 
   settings:
@@ -202,6 +251,12 @@ formatters:
         - default
         - prefix(github.com/kapu/chat-bot-go-kakao)
       custom-order: true
+      no-inline-comments: true
+      no-prefix-comments: true
+
+    gofumpt:
+      module-path: github.com/kapu/chat-bot-go-kakao
+      extra-rules: true
 
     goimports:
       local-prefixes:
@@ -210,7 +265,6 @@ formatters:
   exclusions:
     paths:
       - ".*\\.pb\\.go$"
-      - ".*_test\\.go$"
       - vendor
       - proto
 

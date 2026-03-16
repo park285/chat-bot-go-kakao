@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -14,9 +15,8 @@ type MemoryCaptureCoordinator struct {
 	captureTimeout time.Duration
 	indexPool      pond.Pool
 	indexLimiter   *rate.Limiter
-	baseContext    context.Context
 	logger         *slog.Logger
-	metrics        metricsRecorder
+	metrics        metricsObserverSet
 }
 
 func NewMemoryCaptureCoordinator(
@@ -24,18 +24,16 @@ func NewMemoryCaptureCoordinator(
 	captureTimeout time.Duration,
 	indexPool pond.Pool,
 	indexLimiter *rate.Limiter,
-	baseContext context.Context,
 	logger *slog.Logger,
-	metrics metricsRecorder,
+	metrics any,
 ) *MemoryCaptureCoordinator {
 	return &MemoryCaptureCoordinator{
 		publisher:      publisher,
 		captureTimeout: captureTimeout,
 		indexPool:      indexPool,
 		indexLimiter:   indexLimiter,
-		baseContext:    baseContext,
 		logger:         logger,
-		metrics:        metrics,
+		metrics:        newMetricsObserverSet(metrics),
 	}
 }
 
@@ -44,44 +42,28 @@ func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, 
 		return
 	}
 
-	baseCtx := c.baseContext
-	if baseCtx == nil {
-		if ctx == nil {
-			baseCtx = context.Background()
-		} else {
-			baseCtx = context.WithoutCancel(ctx)
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(baseCtx, c.captureTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.captureTimeout)
 	defer cancel()
 
-	if c.indexLimiter != nil {
-		if err := c.indexLimiter.Wait(ctx); err != nil {
-			if c.logger != nil {
-				c.logger.Warn("memory capture publisher rate limiter aborted", slog.Any("error", err), slog.String("room", roomID))
-			}
-			if c.metrics != nil {
-				c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
-			}
-			return
-		}
+	if err := c.waitForPublishAllowance(ctx, roomID); err != nil {
+		return
 	}
 
-	if err := c.publisher.Publish(ctx, MemoryCaptureRequest{
+	req := MemoryCaptureRequest{
 		RoomID:   roomID,
 		UserID:   userID,
 		ThreadID: threadID,
 		Prompt:   promptText,
 		Answer:   answer,
 		When:     time.Now().UTC(),
-	}); err != nil {
-		if c.logger != nil {
-			c.logger.Warn("publish memory capture failed", slog.Any("error", err), slog.String("room", roomID))
-		}
-		if c.metrics != nil {
-			c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
-		}
+	}
+	if err := c.publisher.Publish(ctx, &req); err != nil {
+		c.observePublishFailure("memory_capture_publish_failed", roomID, err)
+		return
+	}
+
+	if c.logger != nil {
+		c.logger.Info("memory_capture_published", slog.String("room", roomID), slog.String("user_id", userID), slog.String("thread_id", threadID))
 	}
 }
 
@@ -89,19 +71,43 @@ func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, 
 	if c == nil {
 		return
 	}
+
 	if c.indexPool == nil {
 		c.publish(ctx, roomID, userID, threadID, promptText, answer)
 		return
 	}
+
 	if _, ok := c.indexPool.TrySubmit(func() {
 		c.publish(ctx, roomID, userID, threadID, promptText, answer)
 	}); ok {
 		return
 	}
+
 	if c.logger != nil {
-		c.logger.Warn("memory capture publish queue full; dropping task", slog.String("room", roomID))
+		c.logger.Warn("memory_capture_queue_full", slog.String("room", roomID))
 	}
-	if c.metrics != nil {
-		c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
+
+	c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
+}
+
+func (c *MemoryCaptureCoordinator) waitForPublishAllowance(ctx context.Context, roomID string) error {
+	if c.indexLimiter == nil {
+		return nil
 	}
+
+	if err := c.indexLimiter.Wait(ctx); err != nil {
+		c.observePublishFailure("memory_capture_rate_limited", roomID, err)
+
+		return fmt.Errorf("wait for memory capture publish allowance: %w", err)
+	}
+
+	return nil
+}
+
+func (c *MemoryCaptureCoordinator) observePublishFailure(event, roomID string, err error) {
+	if c.logger != nil {
+		c.logger.Warn(event, slog.Any("error", err), slog.String("room", roomID))
+	}
+
+	c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
 }

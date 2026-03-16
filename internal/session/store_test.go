@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -16,6 +15,7 @@ func TestSessionKey(t *testing.T) {
 	if got := sessionKey(" room ", " thread ", " user "); got != "chatbot:session:{room:thread:user}" {
 		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:session:{room:thread:user}")
 	}
+
 	if got := sessionKey(" room ", "", ""); got != "chatbot:session:{room}" {
 		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:session:{room}")
 	}
@@ -25,20 +25,23 @@ func TestNilReceiverBehavior(t *testing.T) {
 	t.Parallel()
 
 	var store *Store
-	loaded, err := store.Load(context.Background(), "room", "thread", "user")
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+
+	loaded, err := store.Load(t.Context(), "room", "thread", "user")
+	if !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("Load() error = %v, want %v", err, errStoreUnavailable)
 	}
+
 	if len(loaded.Turns) != 0 {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(context.Background(), "room", "thread", "user", "hi", "hello")
-	if err != nil {
-		t.Fatalf("AppendTurnPair() error = %v", err)
+	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello")
+	if !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
 	}
-	if err := store.Reset(context.Background(), "room", "thread", "user"); err != nil {
-		t.Fatalf("Reset() error = %v", err)
+
+	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("Reset() error = %v, want %v", err, errStoreUnavailable)
 	}
 }
 
@@ -46,19 +49,22 @@ func TestNilClientBehavior(t *testing.T) {
 	t.Parallel()
 
 	store := NewStore(nil, time.Minute, 2)
-	loaded, err := store.Load(context.Background(), "room", "thread", "user")
+
+	loaded, err := store.Load(t.Context(), "room", "thread", "user")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Load() error = %v, want %v", err, errStoreUnavailable)
 	}
+
 	if len(loaded.Turns) != 0 {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(context.Background(), "room", "thread", "user", "hi", "hello")
+	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
 	}
-	if err := store.Reset(context.Background(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
+
+	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Reset() error = %v, want %v", err, errStoreUnavailable)
 	}
 }
@@ -66,25 +72,17 @@ func TestNilClientBehavior(t *testing.T) {
 func TestAppendTurnPairAndLoad(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
+	store := newTestStore(t)
+	ctx := t.Context()
 
-	store := NewStore(client, time.Minute, 2)
-	ctx := context.Background()
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1"); appendErr != nil {
+		t.Fatalf("AppendTurnPair(first) error = %v", appendErr)
+	}
 
-	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1"); err != nil {
-		t.Fatalf("AppendTurnPair(first) error = %v", err)
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2"); appendErr != nil {
+		t.Fatalf("AppendTurnPair(second) error = %v", appendErr)
 	}
-	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2"); err != nil {
-		t.Fatalf("AppendTurnPair(second) error = %v", err)
-	}
+
 	loaded, err := store.Load(ctx, "room", "thread", "user")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -93,34 +91,27 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 	if len(loaded.Turns) != 4 {
 		t.Fatalf("len(loaded.Turns) = %d, want %d", len(loaded.Turns), 4)
 	}
-	want := []struct {
-		role    string
-		content string
-	}{
+
+	assertTurnsMatch(t, loaded.Turns, []expectedTurn{
 		{role: "user", content: "p1"},
 		{role: "assistant", content: "a1"},
 		{role: "user", content: "p2"},
 		{role: "assistant", content: "a2"},
-	}
-	for i, tt := range want {
-		if loaded.Turns[i].Role != tt.role || loaded.Turns[i].Content != tt.content {
-			t.Fatalf("loaded.Turns[%d] = %#v, want role=%q content=%q", i, loaded.Turns[i], tt.role, tt.content)
-		}
-		if loaded.Turns[i].CreatedAt.IsZero() {
-			t.Fatalf("loaded.Turns[%d].CreatedAt is zero", i)
-		}
+	})
+
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3"); appendErr != nil {
+		t.Fatalf("AppendTurnPair(third) error = %v", appendErr)
 	}
 
-	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3"); err != nil {
-		t.Fatalf("AppendTurnPair(third) error = %v", err)
-	}
 	trimmed, err := store.Load(ctx, "room", "thread", "user")
 	if err != nil {
 		t.Fatalf("Load(trimmed) error = %v", err)
 	}
+
 	if len(trimmed.Turns) != 4 {
 		t.Fatalf("len(trimmed.Turns) = %d, want %d", len(trimmed.Turns), 4)
 	}
+
 	if trimmed.Turns[0].Content != "p2" || trimmed.Turns[3].Content != "a3" {
 		t.Fatalf("trimmed turns = %#v, want recent turn pairs only", trimmed.Turns)
 	}
@@ -129,36 +120,30 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
+	store := newTestStore(t)
+	ctx := t.Context()
 
-	store := NewStore(client, time.Minute, 2)
-	ctx := context.Background()
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread-a", "user-1", "p1", "a1"); appendErr != nil {
+		t.Fatalf("AppendTurnPair(thread-a) error = %v", appendErr)
+	}
 
-	if err := store.AppendTurnPair(ctx, "room", "thread-a", "user-1", "p1", "a1"); err != nil {
-		t.Fatalf("AppendTurnPair(thread-a) error = %v", err)
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread-b", "user-1", "p2", "a2"); appendErr != nil {
+		t.Fatalf("AppendTurnPair(thread-b) error = %v", appendErr)
 	}
-	if err := store.AppendTurnPair(ctx, "room", "thread-b", "user-1", "p2", "a2"); err != nil {
-		t.Fatalf("AppendTurnPair(thread-b) error = %v", err)
+
+	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
+		t.Fatalf("Reset() error = %v", resetErr)
 	}
-	if err := store.Reset(ctx, "room", " thread-a ", "user-1"); err != nil {
-		t.Fatalf("Reset() error = %v", err)
-	}
-	if err := store.Reset(ctx, "room", " thread-a ", "user-1"); err != nil {
-		t.Fatalf("Reset(second) error = %v", err)
+
+	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
+		t.Fatalf("Reset(second) error = %v", resetErr)
 	}
 
 	cleared, err := store.Load(ctx, "room", "thread-a", "user-1")
 	if err != nil {
 		t.Fatalf("Load(cleared) error = %v", err)
 	}
+
 	if len(cleared.Turns) != 0 {
 		t.Fatalf("len(cleared.Turns) = %d, want 0", len(cleared.Turns))
 	}
@@ -167,7 +152,45 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(kept) error = %v", err)
 	}
+
 	if len(kept.Turns) != 2 {
 		t.Fatalf("len(kept.Turns) = %d, want 2", len(kept.Turns))
+	}
+}
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+
+	server := miniredis.RunT(t)
+
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(client.Close)
+
+	return NewStore(client, time.Minute, 2)
+}
+
+type expectedTurn struct {
+	role    string
+	content string
+}
+
+func assertTurnsMatch(t *testing.T, turns []Turn, want []expectedTurn) {
+	t.Helper()
+
+	for i, tt := range want {
+		if turns[i].Role != tt.role || turns[i].Content != tt.content {
+			t.Fatalf("loaded.Turns[%d] = %#v, want role=%q content=%q", i, turns[i], tt.role, tt.content)
+		}
+
+		if turns[i].CreatedAt.IsZero() {
+			t.Fatalf("loaded.Turns[%d].CreatedAt is zero", i)
+		}
 	}
 }

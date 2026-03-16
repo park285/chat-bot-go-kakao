@@ -3,7 +3,9 @@ package memoryhttp
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -33,6 +35,7 @@ func NewClient(baseURL, token string, opt ClientOptions) *Client {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+
 	return &Client{
 		baseURL:    strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		token:      strings.TrimSpace(token),
@@ -43,36 +46,58 @@ func NewClient(baseURL, token string, opt ClientOptions) *Client {
 
 func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
 	var out memorytransport.ContextResponse
+
 	if strings.TrimSpace(c.baseURL) == "" {
-		return out, fmt.Errorf("memory service base url is empty")
+		return out, errors.New("memory service base url is empty")
 	}
+
 	endpoint, err := url.JoinPath(c.baseURL, "/internal/memory/context")
 	if err != nil {
 		return out, fmt.Errorf("join memory context url: %w", err)
 	}
+
 	body, err := jsonx.Marshal(input)
 	if err != nil {
 		return out, fmt.Errorf("marshal memory context request: %w", err)
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return out, fmt.Errorf("build memory context request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
+
 	if c.token != "" {
 		req.Header.Set(HeaderServiceAuthorization, "Bearer "+c.token)
 	}
+
+	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return out, fmt.Errorf("request memory context: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+
 	if resp.StatusCode != http.StatusOK {
+		if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
+			return out, fmt.Errorf("close memory context error response body: %w", closeErr)
+		}
+
 		return out, fmt.Errorf("memory context returned %s", resp.Status)
 	}
+
 	if err := jsonx.NewDecoder(resp.Body).Decode(&out); err != nil {
+		if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
+			return out, fmt.Errorf("decode memory context response: %w", errors.Join(err, closeErr))
+		}
+
 		return out, fmt.Errorf("decode memory context response: %w", err)
 	}
+
+	if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
+		return out, fmt.Errorf("close memory context response body: %w", closeErr)
+	}
+
 	return out, nil
 }
 
@@ -80,21 +105,39 @@ func (c *Client) Ping(ctx context.Context) bool {
 	if strings.TrimSpace(c.baseURL) == "" {
 		return false
 	}
+
 	endpoint, err := url.JoinPath(c.baseURL, "/ready")
 	if err != nil {
 		return false
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
 	if err != nil {
 		return false
 	}
+
+	//nolint:bodyclose // The response body is closed explicitly after status handling.
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		if c.logger != nil {
-			c.logger.Warn("memory service ready ping failed", slog.Any("error", err))
+			c.logger.Warn("memory_service_ping_failed", slog.Any("error", err))
 		}
+
 		return false
 	}
-	defer func() { _ = resp.Body.Close() }()
-	return resp.StatusCode == http.StatusOK
+
+	statusOK := resp.StatusCode == http.StatusOK
+	if closeErr := closeResponseBody(resp.Body, "close memory ping response body"); closeErr != nil && c.logger != nil {
+		c.logger.Warn("memory_service_ping_close_failed", slog.Any("error", closeErr))
+	}
+
+	return statusOK
+}
+
+func closeResponseBody(body io.Closer, action string) error {
+	if err := body.Close(); err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+
+	return nil
 }

@@ -24,6 +24,7 @@ func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 	if err == nil {
 		t.Fatal("Compose() error = nil, want wrapped validation error")
 	}
+
 	if composer.validationCause(err) == nil {
 		t.Fatalf("validationCause(%v) = nil, want wrapped cause", err)
 	}

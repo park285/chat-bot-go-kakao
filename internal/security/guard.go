@@ -2,6 +2,7 @@ package security
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"strings"
@@ -10,48 +11,61 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+const (
+	hitActionDampen = "dampen"
+	hitActionBlock  = "block"
+)
+
 type Config struct {
 	Enabled      bool
 	Threshold    float64
 	RulepacksDir string
 	CacheMaxSize int
 	CacheTTL     time.Duration
+	OnReview     func(Evaluation)
 }
 
 type Guard struct {
-	cfg    Config
-	logger *slog.Logger
-	packs  []compiledPack
-	cache  *TTLCache[string, Evaluation]
-	group  singleflight.Group
+	cfg      Config
+	logger   *slog.Logger
+	packs    []compiledPack
+	cache    *TTLCache[string, Evaluation]
+	group    singleflight.Group
+	onReview func(Evaluation)
 }
 
 func NewGuard(cfg Config, logger *slog.Logger) (*Guard, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+
 	if !cfg.Enabled {
 		return &Guard{cfg: cfg, logger: logger}, nil
 	}
+
 	if strings.TrimSpace(cfg.RulepacksDir) == "" {
 		return nil, errors.New("rulepacks dir is empty")
 	}
+
 	if cfg.CacheTTL <= 0 {
 		cfg.CacheTTL = time.Hour
 	}
+
 	if cfg.CacheMaxSize <= 0 {
 		cfg.CacheMaxSize = 10000
 	}
 
 	packs, err := loadRulepacks(cfg.RulepacksDir, logger)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load rulepacks: %w", err)
 	}
+
 	return &Guard{
-		cfg:    cfg,
-		logger: logger,
-		packs:  packs,
-		cache:  NewTTLCache[string, Evaluation](cfg.CacheMaxSize, cfg.CacheTTL),
+		cfg:      cfg,
+		logger:   logger,
+		packs:    packs,
+		cache:    NewTTLCache[string, Evaluation](cfg.CacheMaxSize, cfg.CacheTTL),
+		onReview: cfg.OnReview,
 	}, nil
 }
 
@@ -59,19 +73,30 @@ func (g *Guard) Evaluate(input string) Evaluation {
 	if g == nil || !g.cfg.Enabled {
 		return Evaluation{Score: 0, Hits: nil, Threshold: math.Inf(1)}
 	}
+
 	if cached, ok := g.cache.Get(input); ok {
 		return cached
 	}
 
-	value, _, _ := g.group.Do(input, func() (any, error) {
+	value, err, _ := g.group.Do(input, func() (any, error) {
 		result := g.evaluateInternal(input)
 		g.cache.Set(input, result)
+
 		return result, nil
 	})
+	if err != nil {
+		policy := g.policy()
+
+		return Evaluation{Decision: DecisionAllow, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold}
+	}
+
 	if evaluation, ok := value.(Evaluation); ok {
 		return evaluation
 	}
-	return Evaluation{Score: 0, Hits: nil, Threshold: g.threshold()}
+
+	policy := g.policy()
+
+	return Evaluation{Decision: DecisionAllow, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold}
 }
 
 func (g *Guard) EnsureSafe(input string) error {
@@ -79,75 +104,154 @@ func (g *Guard) EnsureSafe(input string) error {
 	if evaluation.Malicious() {
 		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
 	}
+
 	return nil
 }
 
-func (g *Guard) threshold() float64 {
-	if g.cfg.Threshold > 0 {
-		return g.cfg.Threshold
-	}
+func (g *Guard) policy() compiledPolicy {
 	if len(g.packs) == 0 {
-		return 0.7
+		return mergePolicies(nil, g.cfg.Threshold)
 	}
-	maxThreshold := 0.0
-	for _, pack := range g.packs {
-		if pack.Threshold > maxThreshold {
-			maxThreshold = pack.Threshold
-		}
-	}
-	if maxThreshold > 0 {
-		return maxThreshold
-	}
-	return 0.7
+
+	return mergePolicies(g.packs, g.cfg.Threshold)
+}
+
+func (g *Guard) threshold() float64 {
+	return g.policy().BlockThreshold
 }
 
 func (g *Guard) evaluateInternal(input string) Evaluation {
-	threshold := g.threshold()
-	if isJamoOnly(input) {
-		return Evaluation{Score: threshold, Hits: []Match{{ID: "jamo_only", Weight: threshold}}, Threshold: threshold}
-	}
-	if containsEmoji(input) {
-		return Evaluation{Score: threshold, Hits: []Match{{ID: "emoji_detected", Weight: threshold}}, Threshold: threshold}
-	}
-	if containsSuspiciousBase64(input) {
-		return Evaluation{Score: threshold, Hits: []Match{{ID: "base64_payload", Weight: threshold}}, Threshold: threshold}
-	}
+	policy := g.policy()
+	segments := splitTextSegments(input)
+	evaluation := g.evaluateSegments(policy, segments)
+	g.logReviewEvaluation(&evaluation)
 
-	composed := composeJamoSequences(input)
-	normalized := normalizeText(composed)
-	score, hits := g.evaluatePacks(normalized)
-	return Evaluation{Score: score, Hits: hits, Threshold: threshold}
+	return evaluation
 }
 
-func (g *Guard) evaluatePacks(text string) (float64, []Match) {
-	total := 0.0
-	hits := make([]Match, 0)
-	textLower := strings.ToLower(text)
+func (g *Guard) evaluateSegments(policy compiledPolicy, segments []textSegment) Evaluation {
+	state := evaluationState{hits: make([]Match, 0)}
 
 	for _, pack := range g.packs {
-		for _, rule := range pack.RegexRules {
-			if rule.Pattern.MatchString(text) {
-				total += rule.Weight
-				hits = append(hits, Match{ID: rule.ID, Weight: rule.Weight})
-			}
-		}
-		if pack.PhraseMatcher == nil {
-			continue
-		}
-		matches := pack.PhraseMatcher.MatchThreadSafe([]byte(textLower))
-		for _, index := range matches {
-			if index < 0 || index >= len(pack.Phrases) {
-				continue
-			}
-			phrase := pack.Phrases[index]
-			weight := pack.PhraseWeights[phrase]
-			if weight <= 0 {
-				continue
-			}
-			total += weight
-			hits = append(hits, Match{ID: "phrase:" + phrase, Weight: weight})
-		}
+		state.collectPackHits(pack, segments, policy)
 	}
 
-	return total, hits
+	families := distinctPositiveFamilies(state.hits)
+	effectiveDampen := calculateEffectiveDampen(policy, state.positiveTotal, state.dampenTotal, len(families))
+	score := math.Max(0, state.positiveTotal-effectiveDampen)
+	decision := decideEvaluation(policy, score, len(families), state.hardPlainHit)
+
+	return Evaluation{
+		Decision:         decision,
+		Score:            score,
+		PositiveScore:    state.positiveTotal,
+		DampenScore:      effectiveDampen,
+		Hits:             state.hits,
+		Threshold:        policy.BlockThreshold,
+		ReviewThreshold:  policy.ReviewThreshold,
+		DistinctFamilies: len(families),
+	}
+}
+
+func (g *Guard) logReviewEvaluation(evaluation *Evaluation) {
+	if g == nil || evaluation == nil || evaluation.Decision != DecisionReview {
+		return
+	}
+
+	if g.logger != nil {
+		g.logger.Warn(
+			"guard_review_detected",
+			slog.Float64("score", evaluation.Score),
+			slog.Float64("review_threshold", evaluation.ReviewThreshold),
+			slog.Float64("block_threshold", evaluation.Threshold),
+			slog.Int("distinct_families", evaluation.DistinctFamilies),
+			slog.Any("families", distinctPositiveFamilies(evaluation.Hits)),
+			slog.Any("rules", matchedRuleIDs(evaluation.Hits)),
+		)
+	}
+
+	if g.onReview != nil {
+		g.onReview(*evaluation)
+	}
+}
+
+func matchedRuleIDs(hits []Match) []string {
+	if len(hits) == 0 {
+		return nil
+	}
+
+	seen := make(map[string]struct{}, len(hits))
+
+	ids := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		if hit.Action == hitActionDampen || hit.ID == "" {
+			continue
+		}
+
+		if _, ok := seen[hit.ID]; ok {
+			continue
+		}
+
+		seen[hit.ID] = struct{}{}
+		ids = append(ids, hit.ID)
+	}
+
+	return ids
+}
+
+type evaluationState struct {
+	positiveTotal float64
+	dampenTotal   float64
+	hits          []Match
+	hardPlainHit  bool
+}
+
+func (s *evaluationState) collectPackHits(pack compiledPack, segments []textSegment, policy compiledPolicy) {
+	for ruleIndex := range pack.Rules {
+		s.collectRuleHits(&pack.Rules[ruleIndex], segments, policy)
+	}
+}
+
+func (s *evaluationState) collectRuleHits(rule *compiledRule, segments []textSegment, policy compiledPolicy) {
+	for _, segment := range segments {
+		s.applyHits(rule.matchSegment(segment, policy))
+	}
+}
+
+func (s *evaluationState) applyHits(matched []Match) {
+	for _, hit := range matched {
+		s.hits = append(s.hits, hit)
+		if hit.Action == hitActionDampen {
+			s.dampenTotal += hit.Weight
+			continue
+		}
+
+		s.positiveTotal += hit.Weight
+		if hit.Action == hitActionBlock && hit.Segment == string(segmentPlain) {
+			s.hardPlainHit = true
+		}
+	}
+}
+
+func calculateEffectiveDampen(policy compiledPolicy, positiveTotal, dampenTotal float64, familyCount int) float64 {
+	limit := positiveTotal
+
+	if familyCount >= policy.MinBlockFamilies {
+		limit = positiveTotal * 0.5
+	}
+
+	return math.Min(dampenTotal, limit)
+}
+
+func decideEvaluation(policy compiledPolicy, score float64, familyCount int, hardPlainHit bool) Decision {
+	switch {
+	case hardPlainHit:
+		return DecisionBlock
+	case score >= policy.BlockThreshold && familyCount >= policy.MinBlockFamilies:
+		return DecisionBlock
+	case score >= policy.ReviewThreshold:
+		return DecisionReview
+	default:
+		return DecisionAllow
+	}
 }

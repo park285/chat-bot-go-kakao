@@ -21,6 +21,7 @@ func NewTTLCache[K comparable, V any](maxSize int, ttl time.Duration) *TTLCache[
 	if maxSize <= 0 {
 		maxSize = 1024
 	}
+
 	return &TTLCache[K, V]{
 		entries: make(map[K]ttlEntry[V]),
 		maxSize: maxSize,
@@ -30,19 +31,25 @@ func NewTTLCache[K comparable, V any](maxSize int, ttl time.Duration) *TTLCache[
 
 func (c *TTLCache[K, V]) Get(key K) (V, bool) {
 	c.mu.RLock()
+
 	entry, ok := c.entries[key]
 	c.mu.RUnlock()
+
 	if !ok {
 		var zero V
 		return zero, false
 	}
+
 	if !entry.expiresAt.IsZero() && time.Now().After(entry.expiresAt) {
 		c.mu.Lock()
 		delete(c.entries, key)
 		c.mu.Unlock()
+
 		var zero V
+
 		return zero, false
 	}
+
 	return entry.value, true
 }
 
@@ -50,27 +57,57 @@ func (c *TTLCache[K, V]) Set(key K, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if len(c.entries) >= c.maxSize {
-		now := time.Now()
-		for k, entry := range c.entries {
-			if !entry.expiresAt.IsZero() && now.After(entry.expiresAt) {
-				delete(c.entries, k)
-			}
-			if len(c.entries) < c.maxSize {
-				break
-			}
-		}
-		if len(c.entries) >= c.maxSize {
-			for k := range c.entries {
-				delete(c.entries, k)
-				break
-			}
-		}
+	c.ensureCapacity()
+
+	c.entries[key] = c.newEntry(value)
+}
+
+func (c *TTLCache[K, V]) Len() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return len(c.entries)
+}
+
+func (c *TTLCache[K, V]) ensureCapacity() {
+	if len(c.entries) < c.maxSize {
+		return
 	}
 
+	c.deleteExpiredEntries(time.Now())
+
+	if len(c.entries) < c.maxSize {
+		return
+	}
+
+	c.deleteOneEntry()
+}
+
+func (c *TTLCache[K, V]) deleteExpiredEntries(now time.Time) {
+	for key, entry := range c.entries {
+		if !entry.expiresAt.IsZero() && now.After(entry.expiresAt) {
+			delete(c.entries, key)
+		}
+
+		if len(c.entries) < c.maxSize {
+			return
+		}
+	}
+}
+
+func (c *TTLCache[K, V]) deleteOneEntry() {
+	for key := range c.entries {
+		delete(c.entries, key)
+		return
+	}
+}
+
+func (c *TTLCache[K, V]) newEntry(value V) ttlEntry[V] {
 	entry := ttlEntry[V]{value: value}
+
 	if c.ttl > 0 {
 		entry.expiresAt = time.Now().Add(c.ttl)
 	}
-	c.entries[key] = entry
+
+	return entry
 }

@@ -51,42 +51,64 @@ type ClientOptions struct {
 	BreakerHalfOpenMax    uint32
 }
 
-func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt ClientOptions) *Client {
-	opt = withDefaultClientOptions(opt)
+func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt any) *Client {
+	normalizedOpt := withDefaultClientOptions(opt)
 
 	client := openai.NewClient(
 		option.WithBaseURL(normalizeBaseURL(baseURL)),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
-		option.WithHTTPClient(newHTTPClient(opt)),
+		option.WithHTTPClient(newHTTPClient(normalizedOpt)),
 	)
+
 	return &Client{
 		openai:          &client,
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
 		temperature:     temperature,
-		breaker:         newResponseBreaker("cliproxy.responses", opt),
-		logger:          opt.Logger,
+		breaker:         newResponseBreaker("cliproxy.responses", normalizedOpt),
+		logger:          normalizedOpt.Logger,
 	}
 }
 
-func withDefaultClientOptions(opt ClientOptions) ClientOptions {
-	opt.Timeout = defaultPositiveDuration(opt.Timeout, 45*time.Second)
-	opt.DialTimeout = defaultPositiveDuration(opt.DialTimeout, 3*time.Second)
-	opt.ResponseHeaderTimeout = defaultPositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
-	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
-	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 20)
-	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 20)
-	opt.BreakerInterval = defaultPositiveDuration(opt.BreakerInterval, time.Minute)
-	opt.BreakerOpenTimeout = defaultPositiveDuration(opt.BreakerOpenTimeout, 30*time.Second)
-	opt.BreakerFailureCount = defaultPositiveUint32(opt.BreakerFailureCount, 5)
-	opt.BreakerHalfOpenMax = defaultPositiveUint32(opt.BreakerHalfOpenMax, 1)
-	return opt
+func withDefaultClientOptions(opt any) ClientOptions {
+	normalizedOpt := clientOptionsValue(opt)
+
+	normalizedOpt.Timeout = defaultPositiveDuration(normalizedOpt.Timeout, 45*time.Second)
+	normalizedOpt.DialTimeout = defaultPositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
+	normalizedOpt.ResponseHeaderTimeout = defaultPositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
+	normalizedOpt.IdleConnTimeout = defaultPositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
+	normalizedOpt.MaxIdleConns = defaultPositiveInt(normalizedOpt.MaxIdleConns, 20)
+	normalizedOpt.MaxIdleConnsPerHost = defaultPositiveInt(normalizedOpt.MaxIdleConnsPerHost, 20)
+	normalizedOpt.BreakerInterval = defaultPositiveDuration(normalizedOpt.BreakerInterval, time.Minute)
+	normalizedOpt.BreakerOpenTimeout = defaultPositiveDuration(normalizedOpt.BreakerOpenTimeout, 30*time.Second)
+	normalizedOpt.BreakerFailureCount = defaultPositiveUint32(normalizedOpt.BreakerFailureCount, 5)
+	normalizedOpt.BreakerHalfOpenMax = defaultPositiveUint32(normalizedOpt.BreakerHalfOpenMax, 1)
+
+	return normalizedOpt
+}
+
+func clientOptionsValue(opt any) ClientOptions {
+	switch value := opt.(type) {
+	case nil:
+		return ClientOptions{}
+	case ClientOptions:
+		return value
+	case *ClientOptions:
+		if value == nil {
+			return ClientOptions{}
+		}
+
+		return *value
+	default:
+		return ClientOptions{}
+	}
 }
 
 func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
 	if value > 0 {
 		return value
 	}
+
 	return fallback
 }
 
@@ -94,6 +116,7 @@ func defaultPositiveInt(value, fallback int) int {
 	if value > 0 {
 		return value
 	}
+
 	return fallback
 }
 
@@ -101,29 +124,37 @@ func defaultPositiveUint32(value, fallback uint32) uint32 {
 	if value > 0 {
 		return value
 	}
+
 	return fallback
 }
 
-func newHTTPClient(opt ClientOptions) *http.Client {
+func newHTTPClient(opt any) *http.Client {
+	normalizedOpt := withDefaultClientOptions(opt)
+
 	return &http.Client{
-		Timeout:   opt.Timeout,
-		Transport: newTransport(opt),
+		Timeout:   normalizedOpt.Timeout,
+		Transport: newTransport(normalizedOpt),
 	}
 }
 
-func newResponseBreaker(name string, opt ClientOptions) *gobreaker.CircuitBreaker[string] {
-	if !opt.BreakerEnabled {
+func newResponseBreaker(name string, opt any) *gobreaker.CircuitBreaker[string] {
+	normalizedOpt := withDefaultClientOptions(opt)
+
+	if !normalizedOpt.BreakerEnabled {
 		return nil
 	}
+
 	return gobreaker.NewCircuitBreaker[string](gobreaker.Settings{
 		Name:        name,
-		Interval:    opt.BreakerInterval,
-		Timeout:     opt.BreakerOpenTimeout,
-		MaxRequests: opt.BreakerHalfOpenMax,
-		ReadyToTrip: func(counts gobreaker.Counts) bool { return counts.ConsecutiveFailures >= opt.BreakerFailureCount },
-		OnStateChange: func(name string, from gobreaker.State, to gobreaker.State) {
-			if opt.Logger != nil {
-				opt.Logger.Warn("cliproxy breaker state changed",
+		Interval:    normalizedOpt.BreakerInterval,
+		Timeout:     normalizedOpt.BreakerOpenTimeout,
+		MaxRequests: normalizedOpt.BreakerHalfOpenMax,
+		ReadyToTrip: func(counts gobreaker.Counts) bool {
+			return counts.ConsecutiveFailures >= normalizedOpt.BreakerFailureCount
+		},
+		OnStateChange: func(name string, from, to gobreaker.State) {
+			if normalizedOpt.Logger != nil {
+				normalizedOpt.Logger.Warn("cliproxy_breaker_state_changed",
 					slog.String("breaker", name),
 					slog.String("from", from.String()),
 					slog.String("to", to.String()),
@@ -136,14 +167,16 @@ func newResponseBreaker(name string, opt ClientOptions) *gobreaker.CircuitBreake
 	})
 }
 
-func newTransport(opt ClientOptions) *http.Transport {
+func newTransport(opt any) *http.Transport {
+	normalizedOpt := withDefaultClientOptions(opt)
+
 	return &http.Transport{
-		MaxIdleConns:          opt.MaxIdleConns,
-		MaxIdleConnsPerHost:   opt.MaxIdleConnsPerHost,
-		IdleConnTimeout:       opt.IdleConnTimeout,
-		ResponseHeaderTimeout: opt.ResponseHeaderTimeout,
+		MaxIdleConns:          normalizedOpt.MaxIdleConns,
+		MaxIdleConnsPerHost:   normalizedOpt.MaxIdleConnsPerHost,
+		IdleConnTimeout:       normalizedOpt.IdleConnTimeout,
+		ResponseHeaderTimeout: normalizedOpt.ResponseHeaderTimeout,
 		DialContext: (&net.Dialer{
-			Timeout:   opt.DialTimeout,
+			Timeout:   normalizedOpt.DialTimeout,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
@@ -165,6 +198,7 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 	if c.reasoningEffort != "" {
 		params.Reasoning = shared.ReasoningParam{Effort: c.reasoningEffort}
 	}
+
 	if cacheKey := strings.TrimSpace(req.CacheKey); cacheKey != "" {
 		params.PromptCacheKey = openai.String(cacheKey)
 	}
@@ -174,18 +208,22 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 		if err != nil {
 			return "", fmt.Errorf("create completion response: %w", err)
 		}
+
 		return strings.TrimSpace(response.OutputText()), nil
 	}
+
 	output, err := c.breaker.Execute(func() (string, error) {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
 			return "", fmt.Errorf("create completion response: %w", err)
 		}
+
 		return strings.TrimSpace(response.OutputText()), nil
 	})
 	if err != nil {
 		return "", fmt.Errorf("execute completion breaker: %w", err)
 	}
+
 	return output, nil
 }
 
@@ -196,8 +234,10 @@ func convertMessages(messages []Message) responses.ResponseInputParam {
 		if content == "" {
 			continue
 		}
+
 		result = append(result, responses.ResponseInputItemParamOfMessage(content, responseRole(message.Role)))
 	}
+
 	return result
 }
 
@@ -217,8 +257,10 @@ func normalizeBaseURL(baseURL string) string {
 	if baseURL == "" {
 		return ""
 	}
+
 	if strings.HasSuffix(baseURL, "/v1") {
 		return baseURL
 	}
+
 	return baseURL + "/v1"
 }

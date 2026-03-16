@@ -15,15 +15,18 @@ var restrictedGeneratedAnswerPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)BEGIN [A-Z ]*PRIVATE KEY`),
 }
 
-func memoryPromptText(record MemoryRecord) string {
+func memoryPromptText(record *MemoryRecord) string {
 	parts := []string{strings.TrimSpace(record.Title), strings.TrimSpace(record.Summary), strings.TrimSpace(record.Body)}
+
 	filtered := make([]string, 0, len(parts))
 	for _, part := range parts {
 		if part == "" {
 			continue
 		}
+
 		filtered = append(filtered, part)
 	}
+
 	return strings.Join(filtered, "\n")
 }
 
@@ -32,10 +35,12 @@ func validateGeneratedAnswer(answer string) error {
 	if trimmed == "" {
 		return nil
 	}
+
 	for _, pattern := range restrictedGeneratedAnswerPatterns {
 		if pattern.MatchString(trimmed) {
 			return errRestrictedGeneratedAnswer
 		}
 	}
+
 	return nil
 }

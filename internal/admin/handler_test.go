@@ -2,12 +2,15 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -33,62 +36,96 @@ type fakeAuditLog struct {
 	entries []AuditEntry
 }
 
-func (f *fakeAuditLog) Append(_ context.Context, entry AuditEntry) error {
-	f.entries = append(f.entries, entry)
+func (f *fakeAuditLog) Append(_ context.Context, entry *AuditEntry) error {
+	f.entries = append(f.entries, *entry)
 	return nil
 }
 
 func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditListPage, error) {
-	entries := append([]AuditEntry(nil), f.entries...)
-	if !options.Since.IsZero() {
-		filtered := make([]AuditEntry, 0, len(entries))
-		for _, entry := range entries {
-			createdAt, err := time.Parse(time.RFC3339Nano, entry.CreatedAt)
-			if err != nil {
-				return AuditListPage{}, err
-			}
-			if createdAt.Before(options.Since) {
-				continue
-			}
-			filtered = append(filtered, entry)
-		}
-		entries = filtered
+	entries, err := filterAuditEntriesSince(f.entries, options.Since)
+	if err != nil {
+		return AuditListPage{}, fmt.Errorf("filter audit entries: %w", err)
 	}
-	offset := options.Offset
-	if strings.TrimSpace(options.Cursor) != "" {
-		parsed, err := decodeAuditCursor(options.Cursor)
+
+	offset, err := resolveAuditOffset(options)
+	if err != nil {
+		return AuditListPage{}, fmt.Errorf("resolve audit offset: %w", err)
+	}
+
+	return buildFakeAuditListPage(entries, offset, options.Limit), nil
+}
+
+func filterAuditEntriesSince(entries []AuditEntry, since time.Time) ([]AuditEntry, error) {
+	filtered := append([]AuditEntry(nil), entries...)
+
+	if since.IsZero() {
+		return filtered, nil
+	}
+
+	filtered = filtered[:0]
+
+	for i := range entries {
+		entry := entries[i]
+
+		createdAt, err := time.Parse(time.RFC3339Nano, entry.CreatedAt)
 		if err != nil {
-			return AuditListPage{}, err
+			return nil, fmt.Errorf("parse audit entry timestamp: %w", err)
 		}
-		offset = parsed
+
+		if createdAt.Before(since) {
+			continue
+		}
+
+		filtered = append(filtered, entry)
 	}
+
+	return filtered, nil
+}
+
+func resolveAuditOffset(options AuditListOptions) (int, error) {
+	if strings.TrimSpace(options.Cursor) == "" {
+		return options.Offset, nil
+	}
+
+	offset, err := decodeAuditCursor(options.Cursor)
+	if err != nil {
+		return 0, fmt.Errorf("decode audit cursor: %w", err)
+	}
+
+	return offset, nil
+}
+
+func buildFakeAuditListPage(entries []AuditEntry, offset, limit int) AuditListPage {
 	if offset > len(entries) {
-		return AuditListPage{TotalCount: len(entries)}, nil
+		return AuditListPage{TotalCount: len(entries)}
 	}
-	limit := options.Limit
+
 	if limit <= 0 {
 		limit = 50
 	}
-	end := offset + limit
-	if end > len(entries) {
-		end = len(entries)
-	}
+
+	end := min(offset+limit, len(entries))
+
 	return AuditListPage{
 		Items:      append([]AuditEntry(nil), entries[offset:end]...),
 		HasMore:    end < len(entries),
 		TotalCount: len(entries),
-		NextCursor: func() string {
-			if end < len(entries) {
-				return encodeAuditCursor(end)
-			}
-			return ""
-		}(),
-	}, nil
+		NextCursor: nextAuditCursor(end, len(entries)),
+	}
+}
+
+func nextAuditCursor(end, total int) string {
+	if end < total {
+		return encodeAuditCursor(end)
+	}
+
+	return ""
 }
 
 func (f *fakeMemoryManager) ListByScope(_ context.Context, scopeKey string, limit int) ([]memory.Record, error) {
 	f.listScope = scopeKey
 	f.listLimit = limit
+
 	return f.listItems, nil
 }
 
@@ -99,10 +136,12 @@ func (f *fakeMemoryManager) DeleteByID(_ context.Context, id string) error {
 
 func (f *fakeMemoryManager) MigrateScope(_ context.Context, fromScope, toScope string) (memory.MigrationResult, error) {
 	f.migrateFrom = fromScope
+
 	f.migrateTo = toScope
 	if f.migrateResult.FromScope == "" {
 		f.migrateResult = memory.MigrationResult{FromScope: fromScope, ToScope: toScope}
 	}
+
 	return f.migrateResult, nil
 }
 
@@ -114,12 +153,9 @@ func (f *fakeSessions) Reset(_ context.Context, roomID, threadID, userID string)
 	f.resetRoom = roomID
 	f.resetThread = threadID
 	f.resetUser = userID
+
 	return nil
 }
-
-type allowGuard struct{}
-
-func (allowGuard) EnsureSafe(string) error { return nil }
 
 func TestHandlerUnauthorized(t *testing.T) {
 	t.Parallel()
@@ -128,7 +164,7 @@ func TestHandlerUnauthorized(t *testing.T) {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/status", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/status", http.NoBody)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -144,18 +180,22 @@ func TestHandlerStatus(t *testing.T) {
 	handler := NewHandler("secret", []string{"admin-1"}, nil, startedAt, func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ready", Runtime: RuntimeSummary{TraceConfigured: true}}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+
 	handler.now = func() time.Time { return startedAt.Add(30 * time.Second) }
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/status", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/status", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+
 	body := rec.Body.String()
+
 	for _, want := range []string{`"status":"ready"`, `"uptimeSeconds":30`, `"traceConfigured":true`, `"adminUserId":"admin-1"`, `"adminRole":"admin"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
@@ -170,18 +210,21 @@ func TestHandlerSessionReset(t *testing.T) {
 	audit := &fakeAuditLog{}
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, audit)
 
-	req := httptest.NewRequest(http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+
 	if sessions.resetRoom != "room-1" || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" {
 		t.Fatalf("reset args = (%q,%q,%q)", sessions.resetRoom, sessions.resetThread, sessions.resetUser)
 	}
+
 	if len(audit.entries) != 1 || audit.entries[0].Action != "session_reset" || audit.entries[0].AdminUserID != "admin-1" {
 		t.Fatalf("audit entries = %#v", audit.entries)
 	}
@@ -200,16 +243,19 @@ func TestHandlerSessionsGet(t *testing.T) {
 	}
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, &fakeAuditLog{})
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/sessions?roomId=room-1&threadId=thread-1&userId=user-1&limit=1", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/sessions?roomId=room-1&threadId=thread-1&userId=user-1&limit=1", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+
 	body := rec.Body.String()
+
 	for _, want := range []string{`"turnCount":2`, `"totalCount":2`, `"roomId":"room-1"`, `"threadId":"thread-1"`, `"userId":"user-1"`, `"truncated":true`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
@@ -232,41 +278,66 @@ func TestHandlerMemoryAdminFlow(t *testing.T) {
 	audit := &fakeAuditLog{}
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, memoryManager, audit)
 
-	listReq := httptest.NewRequest(http.MethodGet, "/admin/memories?userId=user-1&limit=10", nil)
+	listReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/memories?userId=user-1&limit=10", http.NoBody)
 	listReq.Header.Set(HeaderAdminToken, "secret")
 	listReq.Header.Set(HeaderAdminUserID, "admin-1")
+
 	listRec := httptest.NewRecorder()
 	handler.ServeHTTP(listRec, listReq)
-	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), `"scopeKey":"user::user-1"`) {
-		t.Fatalf("list memories = %d %q", listRec.Code, listRec.Body.String())
+	assertMemoryListResponse(t, listRec, memoryManager)
+
+	deleteReq := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/admin/memories?id=m1", http.NoBody)
+	deleteReq.Header.Set(HeaderAdminToken, "secret")
+	deleteReq.Header.Set(HeaderAdminUserID, "admin-1")
+
+	deleteRec := httptest.NewRecorder()
+	handler.ServeHTTP(deleteRec, deleteReq)
+	assertMemoryDeleteResponse(t, deleteRec, memoryManager)
+
+	migrateReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/memories/migrate-scope", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
+	migrateReq.Header.Set(HeaderAdminToken, "secret")
+	migrateReq.Header.Set(HeaderAdminUserID, "admin-1")
+
+	migrateRec := httptest.NewRecorder()
+	handler.ServeHTTP(migrateRec, migrateReq)
+	assertMemoryMigrationResponse(t, migrateRec, memoryManager, audit)
+}
+
+func assertMemoryListResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager) {
+	t.Helper()
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"scopeKey":"user::user-1"`) {
+		t.Fatalf("list memories = %d %q", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(listRec.Body.String(), `"Body":"`) {
-		t.Fatalf("list memories leaked raw body: %q", listRec.Body.String())
+
+	if strings.Contains(rec.Body.String(), `"Body":"`) {
+		t.Fatalf("list memories leaked raw body: %q", rec.Body.String())
 	}
+
 	if memoryManager.listScope != "user::user-1" || memoryManager.listLimit != 10 {
 		t.Fatalf("list args = scope:%q limit:%d", memoryManager.listScope, memoryManager.listLimit)
 	}
+}
 
-	deleteReq := httptest.NewRequest(http.MethodDelete, "/admin/memories?id=m1", nil)
-	deleteReq.Header.Set(HeaderAdminToken, "secret")
-	deleteReq.Header.Set(HeaderAdminUserID, "admin-1")
-	deleteRec := httptest.NewRecorder()
-	handler.ServeHTTP(deleteRec, deleteReq)
-	if deleteRec.Code != http.StatusOK || memoryManager.deleteID != "m1" {
-		t.Fatalf("delete memory = %d id=%q", deleteRec.Code, memoryManager.deleteID)
+func assertMemoryDeleteResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager) {
+	t.Helper()
+
+	if rec.Code != http.StatusOK || memoryManager.deleteID != "m1" {
+		t.Fatalf("delete memory = %d id=%q", rec.Code, memoryManager.deleteID)
+	}
+}
+
+func assertMemoryMigrationResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager, audit *fakeAuditLog) {
+	t.Helper()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("migrate scope = %d body=%q", rec.Code, rec.Body.String())
 	}
 
-	migrateReq := httptest.NewRequest(http.MethodPost, "/admin/memories/migrate-scope", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
-	migrateReq.Header.Set(HeaderAdminToken, "secret")
-	migrateReq.Header.Set(HeaderAdminUserID, "admin-1")
-	migrateRec := httptest.NewRecorder()
-	handler.ServeHTTP(migrateRec, migrateReq)
-	if migrateRec.Code != http.StatusOK {
-		t.Fatalf("migrate scope = %d body=%q", migrateRec.Code, migrateRec.Body.String())
-	}
 	if memoryManager.migrateFrom != "room-1::user-1" || memoryManager.migrateTo != "user::user-1" {
 		t.Fatalf("migrate args = from:%q to:%q", memoryManager.migrateFrom, memoryManager.migrateTo)
 	}
+
 	if len(audit.entries) != 2 || audit.entries[0].Action != "memory_delete" || audit.entries[1].Action != "memory_migrate_scope" {
 		t.Fatalf("audit entries = %#v", audit.entries)
 	}
@@ -284,16 +355,19 @@ func TestHandlerAuditList(t *testing.T) {
 	}
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, audit)
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/audit?limit=1&offset=0&since=2026-03-13T01:01:00Z", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&offset=0&since=2026-03-13T01:01:00Z", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+
 	body := rec.Body.String()
+
 	for _, want := range []string{
 		`"totalCount":2`,
 		`"returnedCount":1`,
@@ -326,16 +400,19 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 	}
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, audit)
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/audit?limit=1&cursor="+encodeAuditCursor(1), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&cursor="+encodeAuditCursor(1), http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
+
 	body := rec.Body.String()
+
 	for _, want := range []string{
 		`"totalCount":3`,
 		`"returnedCount":1`,
@@ -354,13 +431,63 @@ func TestHandlerAuditListInvalidCursor(t *testing.T) {
 
 	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/audit?cursor=bad-cursor", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?cursor=bad-cursor", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+}
+
+func TestBuildStatusResponse(t *testing.T) {
+	t.Parallel()
+
+	cfg := &config.Config{
+		OTelExporterEndpoint: "otel:4317",
+		GuardEnabled:         true,
+		WebhookWorkerCount:   4,
+		WebhookQueueSize:     32,
+		SessionMaxTurns:      9,
+		MemoryTopK:           7,
+		MemoryContextLimit:   5,
+		IrisRequireHTTP2:     true,
+		IrisTransport:        "h2c",
+	}
+
+	resp := BuildStatusResponse(cfg, nil, DependencyStatus{Valkey: true}, []string{"iris"})
+
+	if resp.Status != "degraded" {
+		t.Fatalf("status = %q, want degraded", resp.Status)
+	}
+
+	if !resp.Dependencies.Valkey || resp.Runtime.SessionMaxTurns != 9 || resp.Runtime.MemoryTopK != 7 || !resp.Runtime.GuardEnabled {
+		t.Fatalf("response = %+v", resp)
+	}
+}
+
+func TestQueryParsingHelpers(t *testing.T) {
+	t.Parallel()
+
+	limit, err := parsePositiveIntQuery(url.Values{"limit": []string{"99"}}, "limit", 10, 50, "bad")
+	if err != nil || limit != 50 {
+		t.Fatalf("limit = %d err=%v, want 50 nil", limit, err)
+	}
+
+	offset, err := parseNonNegativeIntQuery(url.Values{"offset": []string{"3"}}, "offset", 0, "bad")
+	if err != nil || offset != 3 {
+		t.Fatalf("offset = %d err=%v, want 3 nil", offset, err)
+	}
+
+	since, err := parseRFC3339Query(url.Values{"since": []string{"2026-03-13T01:01:00+09:00"}}, "since", "bad")
+	if err != nil {
+		t.Fatalf("parseRFC3339Query() error = %v", err)
+	}
+
+	if got := formatOptionalRFC3339(since); got != "2026-03-12T16:01:00Z" {
+		t.Fatalf("formatOptionalRFC3339() = %q", got)
 	}
 }

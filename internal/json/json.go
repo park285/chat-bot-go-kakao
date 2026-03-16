@@ -22,6 +22,7 @@ func Marshal(v any) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal json: %w", err)
 	}
+
 	return out, nil
 }
 
@@ -29,6 +30,7 @@ func Unmarshal(data []byte, v any) error {
 	if err := api.Unmarshal(data, v); err != nil {
 		return fmt.Errorf("unmarshal json: %w", err)
 	}
+
 	return nil
 }
 
