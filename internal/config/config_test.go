@@ -475,6 +475,11 @@ func newValidSharedConfig() *Config {
 		WebhookDedupTTL:          60 * time.Second,
 		WebhookDedupTimeout:      200 * time.Millisecond,
 		WebhookMaxBodyBytes:      64 << 10,
+		HTTPReadHeaderTimeout:    5 * time.Second,
+		HTTPReadTimeout:          30 * time.Second,
+		HTTPWriteTimeout:         30 * time.Second,
+		HTTPIdleTimeout:          120 * time.Second,
+		HTTPShutdownTimeout:      10 * time.Second,
 	}
 }
 
@@ -601,7 +606,6 @@ func clearMemoryRuntimeOnlyFields(cfg *Config) {
 	cfg.CLIProxyBreakerHalfOpenMax = 0
 	cfg.MessagesPath = ""
 	cfg.MemoryServiceBaseURL = ""
-	cfg.MemoryServiceToken = ""
 	cfg.MemoryServiceTimeout = 0
 	cfg.MemoryIndexRateLimit = 0
 }
@@ -822,6 +826,38 @@ func TestValidateMethodsWrapValidationProblems(t *testing.T) {
 	}
 }
 
+func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("HTTP_READ_HEADER_TIMEOUT", "7s")
+	t.Setenv("HTTP_READ_TIMEOUT", "31s")
+	t.Setenv("HTTP_WRITE_TIMEOUT", "33s")
+	t.Setenv("HTTP_IDLE_TIMEOUT", "77s")
+	t.Setenv("HTTP_SHUTDOWN_TIMEOUT", "11s")
+
+	applySharedServerTimeoutEnvConfig(cfg)
+
+	if cfg.HTTPReadHeaderTimeout != 7*time.Second {
+		t.Fatalf("HTTPReadHeaderTimeout = %v, want %v", cfg.HTTPReadHeaderTimeout, 7*time.Second)
+	}
+
+	if cfg.HTTPReadTimeout != 31*time.Second {
+		t.Fatalf("HTTPReadTimeout = %v, want %v", cfg.HTTPReadTimeout, 31*time.Second)
+	}
+
+	if cfg.HTTPWriteTimeout != 33*time.Second {
+		t.Fatalf("HTTPWriteTimeout = %v, want %v", cfg.HTTPWriteTimeout, 33*time.Second)
+	}
+
+	if cfg.HTTPIdleTimeout != 77*time.Second {
+		t.Fatalf("HTTPIdleTimeout = %v, want %v", cfg.HTTPIdleTimeout, 77*time.Second)
+	}
+
+	if cfg.HTTPShutdownTimeout != 11*time.Second {
+		t.Fatalf("HTTPShutdownTimeout = %v, want %v", cfg.HTTPShutdownTimeout, 11*time.Second)
+	}
+}
+
 func TestLoadFunctionsWrapErrors(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -904,6 +940,18 @@ func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
 	if err := cfg.ValidateMemory(); err != nil {
 		t.Fatalf("ValidateMemory() error = %v", err)
 	}
+}
+
+func TestValidateMemoryRequiresMemoryServiceToken(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitMemoryConfig()
+
+	cfg.MemoryServiceToken = ""
+
+	assertErrorContainsAll(t, cfg.ValidateMemory(),
+		"MEMORY_SERVICE_TOKEN is required",
+	)
 }
 
 func TestValidateMemoryRequiresCaptureConsumerSettings(t *testing.T) {

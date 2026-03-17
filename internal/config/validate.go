@@ -122,6 +122,12 @@ func (c *Config) validateSharedBase() []string {
 		problems = append(problems, "READY_CACHE_TTL must be >= 0")
 	}
 
+	problems = appendPositiveDuration(problems, int64(c.HTTPReadHeaderTimeout), "HTTP_READ_HEADER_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.HTTPReadTimeout), "HTTP_READ_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.HTTPWriteTimeout), "HTTP_WRITE_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.HTTPIdleTimeout), "HTTP_IDLE_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.HTTPShutdownTimeout), "HTTP_SHUTDOWN_TIMEOUT must be > 0")
+
 	problems = appendRequiredString(problems, c.ValkeyURL, "VALKEY_URL is required")
 
 	problems = appendRequiredString(problems, c.PromptsPath, "PROMPTS_PATH is required")
@@ -318,11 +324,20 @@ func (c *Config) validateBotCaptureProducer() []string {
 func (c *Config) validateMemorySpecific() []string {
 	problems := make([]string, 0, 24)
 
+	problems = append(problems, c.validateMemoryServiceBoundary()...)
 	problems = append(problems, c.validateMemoryGemini()...)
 	problems = append(problems, c.validateMemoryDatabase()...)
 	problems = append(problems, c.validateMemorySearch()...)
 	problems = append(problems, c.validateMemoryCaptureConsumer()...)
 	problems = append(problems, c.validateMemoryCorpus()...)
+
+	return problems
+}
+
+func (c *Config) validateMemoryServiceBoundary() []string {
+	var problems []string
+
+	problems = appendRequiredString(problems, c.MemoryServiceToken, "MEMORY_SERVICE_TOKEN is required")
 
 	return problems
 }

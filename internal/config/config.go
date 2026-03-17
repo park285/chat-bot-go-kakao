@@ -109,6 +109,8 @@ type Config struct {
 	WebhookMaxBodyBytes   int64
 
 	HTTPReadHeaderTimeout time.Duration
+	HTTPReadTimeout       time.Duration
+	HTTPWriteTimeout      time.Duration
 	HTTPIdleTimeout       time.Duration
 	HTTPShutdownTimeout   time.Duration
 

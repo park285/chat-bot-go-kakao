@@ -80,6 +80,8 @@ func applySharedCaptureEnvConfig(cfg *Config) {
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {
 	cfg.HTTPReadHeaderTimeout = envDuration("HTTP_READ_HEADER_TIMEOUT", 5*time.Second)
+	cfg.HTTPReadTimeout = envDuration("HTTP_READ_TIMEOUT", 30*time.Second)
+	cfg.HTTPWriteTimeout = envDuration("HTTP_WRITE_TIMEOUT", 30*time.Second)
 	cfg.HTTPIdleTimeout = envDuration("HTTP_IDLE_TIMEOUT", 120*time.Second)
 	cfg.HTTPShutdownTimeout = envDuration("HTTP_SHUTDOWN_TIMEOUT", 10*time.Second)
 }
