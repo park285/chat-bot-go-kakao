@@ -213,6 +213,7 @@ func TestHandlerSessionReset(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
 	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -297,10 +298,52 @@ func TestHandlerMemoryAdminFlow(t *testing.T) {
 	migrateReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/memories/migrate-scope", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
 	migrateReq.Header.Set(HeaderAdminToken, "secret")
 	migrateReq.Header.Set(HeaderAdminUserID, "admin-1")
+	migrateReq.Header.Set("Content-Type", "application/json")
 
 	migrateRec := httptest.NewRecorder()
 	handler.ServeHTTP(migrateRec, migrateReq)
 	assertMemoryMigrationResponse(t, migrateRec, memoryManager, audit)
+}
+
+func TestHandlerSessionResetRejectsUnsupportedMediaType(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+		return StatusResponse{Status: "ok"}
+	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set("Content-Type", "text/plain")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusUnsupportedMediaType, rec.Body.String())
+	}
+}
+
+func TestHandlerSessionResetRejectsTooLargeRequest(t *testing.T) {
+	t.Parallel()
+
+	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+		return StatusResponse{Status: "ok"}
+	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+
+	body := `{"roomId":"` + strings.Repeat("a", 70<<10) + `"}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(body))
+	req.Header.Set(HeaderAdminToken, "secret")
+	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set("Content-Type", "application/json")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+	}
 }
 
 func assertMemoryListResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager) {

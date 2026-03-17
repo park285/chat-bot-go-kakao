@@ -333,8 +333,7 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req resetRequest
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid admin reset request")
+	if !decodeAdminJSON(w, r, &req, "invalid admin reset request") {
 		return
 	}
 
@@ -533,8 +532,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 	}
 
 	var req migrateMemoryScopeRequest
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid memory scope migration request")
+	if !decodeAdminJSON(w, r, &req, "invalid memory scope migration request") {
 		return
 	}
 
@@ -575,6 +573,24 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
 		slog.Error("encode admin json response", "error", err)
 	}
+}
+
+func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
+	status, err := jsonx.DecodeAdminRequest(w, r, target)
+	if err == nil {
+		return true
+	}
+
+	switch status {
+	case http.StatusRequestEntityTooLarge:
+		writeError(w, status, "request body too large")
+	case http.StatusUnsupportedMediaType:
+		writeError(w, status, "content type must be application/json")
+	default:
+		writeError(w, http.StatusBadRequest, invalidMessage)
+	}
+
+	return false
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
