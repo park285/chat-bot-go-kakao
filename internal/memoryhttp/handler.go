@@ -6,14 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
+	"unicode/utf8"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 )
-
-var validateContextRequest = validator.New(validator.WithRequiredStructEnabled())
 
 type ContextLoader interface {
 	LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error)
@@ -50,11 +47,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateContextRequest.Struct(struct {
-		RoomID string `validate:"required,max=256"`
-		UserID string `validate:"max=256"`
-		Query  string `validate:"required"`
-	}{RoomID: req.RoomID, UserID: req.UserID, Query: req.Query}); err != nil {
+	if !validContextRequest(&req) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId and query are required"})
 		return
 	}
@@ -102,4 +95,35 @@ func writeDecodeError(w http.ResponseWriter, status int) {
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid request"})
 	}
+}
+
+func validContextRequest(req *memorytransport.ContextRequest) bool {
+	if req == nil {
+		return false
+	}
+
+	return validContextRequired(req.RoomID, 256) &&
+		validContextOptional(req.UserID, 256) &&
+		validContextRequired(req.Query, 0)
+}
+
+func validContextRequired(value string, limit int) bool {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return false
+	}
+
+	if limit <= 0 {
+		return true
+	}
+
+	return utf8.RuneCountInString(trimmed) <= limit
+}
+
+func validContextOptional(value string, limit int) bool {
+	if limit <= 0 {
+		return true
+	}
+
+	return utf8.RuneCountInString(strings.TrimSpace(value)) <= limit
 }

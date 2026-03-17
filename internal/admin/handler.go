@@ -12,8 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/go-playground/validator/v10"
-
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -23,8 +21,6 @@ const (
 	HeaderAdminToken  = "X-Admin-Token"
 	HeaderAdminUserID = "X-Admin-User-Id"
 )
-
-var validateAdminRequest = validator.New(validator.WithRequiredStructEnabled())
 
 type DependencyStatus struct {
 	Valkey        bool `json:"valkey"`
@@ -337,7 +333,7 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateAdminRequest.Struct(req); err != nil {
+	if !validResetRequest(&req) {
 		writeError(w, http.StatusBadRequest, "roomId is required")
 		return
 	}
@@ -536,7 +532,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := validateAdminRequest.Struct(req); err != nil {
+	if !validMigrateMemoryScopeRequest(&req) {
 		writeError(w, http.StatusBadRequest, "roomId and userId are required")
 		return
 	}
@@ -564,6 +560,34 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		FromScope: result.FromScope,
 		ToScope:   result.ToScope,
 	})
+}
+
+func validResetRequest(req *resetRequest) bool {
+	if req == nil {
+		return false
+	}
+
+	return validAdminRequiredMax(req.RoomID, 256) &&
+		validAdminOptionalMax(req.ThreadID, 256) &&
+		validAdminOptionalMax(req.UserID, 256)
+}
+
+func validMigrateMemoryScopeRequest(req *migrateMemoryScopeRequest) bool {
+	if req == nil {
+		return false
+	}
+
+	return validAdminRequiredMax(req.RoomID, 256) &&
+		validAdminRequiredMax(req.UserID, 256)
+}
+
+func validAdminRequiredMax(value string, limit int) bool {
+	trimmed := strings.TrimSpace(value)
+	return trimmed != "" && utf8.RuneCountInString(trimmed) <= limit
+}
+
+func validAdminOptionalMax(value string, limit int) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(value)) <= limit
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

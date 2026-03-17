@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/valkey-io/valkey-go"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
@@ -22,7 +22,6 @@ import (
 var (
 	errWebhookEnqueueTimeout = errors.New("iris webhook enqueue timeout")
 	errWebhookClosed         = errors.New("iris webhook closed")
-	validateWebhookRequest   = validator.New(validator.WithRequiredStructEnabled())
 )
 
 type WebhookHandlerOptions struct {
@@ -256,12 +255,38 @@ func (h *WebhookHandler) decodeWebhookRequest(w http.ResponseWriter, r *http.Req
 		return WebhookRequest{}, false
 	}
 
-	if err := validateWebhookRequest.Struct(req); err != nil {
+	if !validWebhookRequest(&req) {
 		h.writeBadRequest(w, http.StatusBadRequest)
 		return WebhookRequest{}, false
 	}
 
 	return req, true
+}
+
+func validWebhookRequest(req *WebhookRequest) bool {
+	if req == nil {
+		return false
+	}
+
+	return validRequiredMax(req.Text, 16000) &&
+		validRequiredMax(req.Room, 256) &&
+		validRequiredMax(req.UserID, 256) &&
+		validOptionalMax(req.Sender, 256) &&
+		validOptionalMax(req.Route, 256) &&
+		validOptionalMax(req.MessageID, 256) &&
+		validOptionalMax(req.ChatLogID, 256) &&
+		validOptionalMax(req.RoomType, 256) &&
+		validOptionalMax(req.RoomLinkID, 256) &&
+		validOptionalMax(req.ThreadID, 256)
+}
+
+func validRequiredMax(value string, limit int) bool {
+	trimmed := strings.TrimSpace(value)
+	return trimmed != "" && utf8.RuneCountInString(trimmed) <= limit
+}
+
+func validOptionalMax(value string, limit int) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(value)) <= limit
 }
 
 func buildMessage(req *WebhookRequest) *Message {
