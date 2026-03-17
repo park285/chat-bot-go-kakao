@@ -16,7 +16,7 @@ type MemoryCaptureCoordinator struct {
 	indexPool      pond.Pool
 	indexLimiter   *rate.Limiter
 	logger         *slog.Logger
-	metrics        metricsObserverSet
+	metrics        botMetrics
 }
 
 func NewMemoryCaptureCoordinator(
@@ -25,7 +25,7 @@ func NewMemoryCaptureCoordinator(
 	indexPool pond.Pool,
 	indexLimiter *rate.Limiter,
 	logger *slog.Logger,
-	metrics any,
+	metrics botMetrics,
 ) *MemoryCaptureCoordinator {
 	return &MemoryCaptureCoordinator{
 		publisher:      publisher,
@@ -33,7 +33,7 @@ func NewMemoryCaptureCoordinator(
 		indexPool:      indexPool,
 		indexLimiter:   indexLimiter,
 		logger:         logger,
-		metrics:        newMetricsObserverSet(metrics),
+		metrics:        newBotMetrics(metrics),
 	}
 }
 

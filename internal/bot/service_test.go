@@ -197,6 +197,8 @@ func (s *stubMetrics) ObserveBotAnswerReply()                 { s.answerReplies+
 func (s *stubMetrics) ObserveBotMemoryCaptureEnqueueFailure() { s.captureEnqueueFailed++ }
 func (s *stubMetrics) ObserveBotAlreadyProcessing()           { s.alreadyProcessing++ }
 
+var _ botMetrics = (*stubMetrics)(nil)
+
 type stubAdminAudit struct {
 	appended []admin.AuditEntry
 	page     admin.AuditListPage
@@ -350,7 +352,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 }
 
 //nolint:gocritic // Passing Options by value keeps test call sites aligned with NewService.
-func newTestService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, generator generator, replier replier, guard promptGuard, metrics any, opts Options) *Service {
+func newTestService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
 	svc, err := NewService(sessions, memoryClient, publisher, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)

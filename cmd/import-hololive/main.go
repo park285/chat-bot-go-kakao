@@ -117,7 +117,7 @@ func importDocuments(ctx context.Context, store *memory.Store, geminiClient *gem
 			cmdutil.Exitf("embed %s: %v", doc.Slug, err)
 		}
 
-		if err := store.Upsert(ctx, memory.UpsertInput{
+		if err := store.Upsert(ctx, &memory.UpsertInput{
 			ScopeKey:   opts.scopeKey,
 			Title:      doc.Title,
 			Summary:    doc.Summary,

@@ -12,9 +12,9 @@ import (
 )
 
 type serviceStore interface {
-	SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]Hit, error)
+	SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error)
 	LoadRecords(ctx context.Context, ids []string) ([]Record, error)
-	Upsert(ctx context.Context, input any) error
+	Upsert(ctx context.Context, input *UpsertInput) error
 }
 
 type serviceGemini interface {
@@ -108,16 +108,20 @@ type CaptureInput struct {
 	When     time.Time
 }
 
-func NewService(store *Store, geminiClient *gemini.Client, opts any, logger *slog.Logger) *Service {
+func NewService(store *Store, geminiClient *gemini.Client, opts *Options, logger *slog.Logger) *Service {
 	return newService(store, geminiServiceAdapter{client: geminiClient}, opts, logger)
 }
 
-func newService(store serviceStore, geminiClient serviceGemini, opts any, logger *slog.Logger) *Service {
+func newService(store serviceStore, geminiClient serviceGemini, opts *Options, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
 
-	resolvedOpts := resolveServiceOptions(opts)
+	resolvedOpts := Options{}
+
+	if opts != nil {
+		resolvedOpts = *opts
+	}
 
 	if resolvedOpts.ContextLimit < 1 {
 		resolvedOpts.ContextLimit = 1
@@ -161,7 +165,7 @@ func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([
 
 	search.Now = time.Now().UTC()
 
-	hits, err := s.store.SearchCandidates(ctx, scopeKey, queryEmbedding, search)
+	hits, err := s.store.SearchCandidates(ctx, scopeKey, queryEmbedding, &search)
 	if err != nil {
 		return nil, nil, fmt.Errorf("search memory store: %w", err)
 	}
@@ -272,7 +276,7 @@ func (s *Service) captureCandidate(ctx context.Context, input *CaptureInput, sco
 		Embedding:  embedding,
 		CreatedAt:  input.When.UTC(),
 	}
-	if err := s.store.Upsert(ctx, upsert); err != nil {
+	if err := s.store.Upsert(ctx, &upsert); err != nil {
 		return false, fmt.Errorf("upsert memory document for %q: %w", normalized.title, err)
 	}
 
@@ -316,23 +320,6 @@ func (s *Service) blockedCapturedCandidate(document, title string) bool {
 	}
 
 	return false
-}
-
-func resolveServiceOptions(raw any) Options {
-	switch typed := raw.(type) {
-	case nil:
-		return Options{}
-	case Options:
-		return typed
-	case *Options:
-		if typed == nil {
-			return Options{}
-		}
-
-		return *typed
-	default:
-		panic(fmt.Sprintf("memory service options must be memory.Options or *memory.Options, got %T", raw))
-	}
 }
 
 func resolveCaptureInput(input []CaptureInput) CaptureInput {

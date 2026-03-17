@@ -177,7 +177,7 @@ func importMajorEvents(ctx context.Context, store *memory.Store, geminiClient *g
 			cmdutil.Exitf("build upsert for %q: %v", row.Title, err)
 		}
 
-		if err := store.Upsert(ctx, upsert); err != nil {
+		if err := store.Upsert(ctx, &upsert); err != nil {
 			cmdutil.Exitf("upsert %q: %v", row.Title, err)
 		}
 

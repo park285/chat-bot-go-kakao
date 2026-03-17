@@ -26,7 +26,7 @@ func TestStoreSearchIntegration(t *testing.T) {
 
 	seedSearchRecords(ctx, t, env.store, env.scopeKey, older, newer)
 
-	results, err := env.store.Search(ctx, env.scopeKey, unitVector(1, 0), SearchOptions{
+	results, err := env.store.Search(ctx, env.scopeKey, unitVector(1, 0), &SearchOptions{
 		Limit:               2,
 		MinScore:            0.2,
 		SemanticWeight:      0.6,
@@ -65,14 +65,14 @@ func TestStoreUpsertTagsIntegration(t *testing.T) {
 		Embedding:  unitVector(1, 0),
 		CreatedAt:  time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
 	}
-	if upsertErr := env.store.Upsert(ctx, input); upsertErr != nil {
+	if upsertErr := env.store.Upsert(ctx, &input); upsertErr != nil {
 		t.Fatalf("Upsert(insert) error = %v", upsertErr)
 	}
 
 	input.Tags = []string{"language", "korean"}
 
 	input.Importance = 0.9
-	if upsertErr := env.store.Upsert(ctx, input); upsertErr != nil {
+	if upsertErr := env.store.Upsert(ctx, &input); upsertErr != nil {
 		t.Fatalf("Upsert(conflict update) error = %v", upsertErr)
 	}
 
@@ -179,7 +179,7 @@ func seedSearchRecords(ctx context.Context, t *testing.T, store *Store, scopeKey
 func upsertIntegrationRecord(ctx context.Context, t *testing.T, store *Store, input *UpsertInput) {
 	t.Helper()
 
-	if err := store.Upsert(ctx, *input); err != nil {
+	if err := store.Upsert(ctx, input); err != nil {
 		t.Fatalf("Upsert(%s) error = %v", input.Title, err)
 	}
 }

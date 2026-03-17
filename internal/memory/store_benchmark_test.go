@@ -57,7 +57,7 @@ func benchmarkSearchRows(count int, now time.Time, opts *SearchOptions, includeF
 		}
 
 		if includeFinalScore {
-			score, ok := scoreSearchRow(row, *opts)
+			score, ok := scoreSearchRow(&row, *opts)
 			if ok {
 				row.FinalScore = &score
 			}

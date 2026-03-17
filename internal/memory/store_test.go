@@ -55,6 +55,39 @@ func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestMemoryStorePublicAPISignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
+
+	storeType := reflect.TypeFor[*Store]()
+
+	searchMethod, ok := storeType.MethodByName("Search")
+	if !ok {
+		t.Fatal("Store.Search method missing")
+	}
+
+	if got := searchMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
+		t.Fatalf("Store.Search opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
+	}
+
+	searchCandidatesMethod, ok := storeType.MethodByName("SearchCandidates")
+	if !ok {
+		t.Fatal("Store.SearchCandidates method missing")
+	}
+
+	if got := searchCandidatesMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
+		t.Fatalf("Store.SearchCandidates opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
+	}
+
+	upsertMethod, ok := storeType.MethodByName("Upsert")
+	if !ok {
+		t.Fatal("Store.Upsert method missing")
+	}
+
+	if got := upsertMethod.Type.In(2); got != reflect.TypeFor[*UpsertInput]() {
+		t.Fatalf("Store.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
+	}
+}
+
 // TestLongTermScope prefers user scope and falls back to room scope.
 func TestLongTermScope(t *testing.T) {
 	t.Parallel()
@@ -458,7 +491,7 @@ func TestScoreSearchRow(t *testing.T) {
 		Now:               now,
 	}
 
-	score, ok := scoreSearchRow(searchRow{
+	score, ok := scoreSearchRow(&searchRow{
 		ID:            "kept",
 		SemanticScore: 0.8,
 		Importance:    0.8,
@@ -473,7 +506,7 @@ func TestScoreSearchRow(t *testing.T) {
 		t.Fatalf("scoreSearchRow() = %v, want %v", score, want)
 	}
 
-	if _, ok := scoreSearchRow(searchRow{SemanticScore: 0.4}, opts); ok {
+	if _, ok := scoreSearchRow(&searchRow{SemanticScore: 0.4}, opts); ok {
 		t.Fatal("scoreSearchRow() accepted row below min score")
 	}
 }
@@ -493,7 +526,7 @@ func TestMigratedMemoryModel(t *testing.T) {
 		UpdatedAt:   now.Add(-time.Hour),
 	}
 
-	got := migratedMemoryModel(row, "user::next", now)
+	got := migratedMemoryModel(&row, "user::next", now)
 	if got.ID == row.ID || got.ID == "" {
 		t.Fatalf("migratedMemoryModel() id = %q, want new generated id", got.ID)
 	}

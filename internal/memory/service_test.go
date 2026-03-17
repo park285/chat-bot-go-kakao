@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -28,17 +27,48 @@ type fakeServiceStore struct {
 	upsertErr error
 }
 
-func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts any) ([]Hit, error) {
+func TestMemoryServiceBoundarySignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
+
+	newServiceType := reflect.TypeOf(NewService)
+	if got := newServiceType.In(2); got != reflect.TypeFor[*Options]() {
+		t.Fatalf("NewService opts type = %v, want %v", got, reflect.TypeFor[*Options]())
+	}
+
+	internalNewServiceType := reflect.TypeOf(newService)
+	if got := internalNewServiceType.In(2); got != reflect.TypeFor[*Options]() {
+		t.Fatalf("newService opts type = %v, want %v", got, reflect.TypeFor[*Options]())
+	}
+
+	storeType := reflect.TypeFor[serviceStore]()
+
+	searchMethod, ok := storeType.MethodByName("SearchCandidates")
+	if !ok {
+		t.Fatal("serviceStore.SearchCandidates method missing")
+	}
+
+	if got := searchMethod.Type.In(3); got != reflect.TypeFor[*SearchOptions]() {
+		t.Fatalf("serviceStore.SearchCandidates opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
+	}
+
+	upsertMethod, ok := storeType.MethodByName("Upsert")
+	if !ok {
+		t.Fatal("serviceStore.Upsert method missing")
+	}
+
+	if got := upsertMethod.Type.In(1); got != reflect.TypeFor[*UpsertInput]() {
+		t.Fatalf("serviceStore.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
+	}
+}
+
+func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
 	f.scopeKey = scopeKey
 
 	f.embedding = append([]float32(nil), embedding...)
 
-	resolvedOpts, err := resolveSearchOptions(opts)
-	if err != nil {
-		return nil, fmt.Errorf("resolve fake search options: %w", err)
+	if opts != nil {
+		f.searchOpts = *opts
 	}
-
-	f.searchOpts = resolvedOpts
 
 	return append([]Hit(nil), f.searchHits...), f.searchErr
 }
@@ -48,13 +78,10 @@ func (f *fakeServiceStore) LoadRecords(_ context.Context, ids []string) ([]Recor
 	return append([]Record(nil), f.loadRecords...), f.loadErr
 }
 
-func (f *fakeServiceStore) Upsert(_ context.Context, input any) error {
-	resolvedInput, err := resolveUpsertInput(input)
-	if err != nil {
-		return fmt.Errorf("resolve fake upsert input: %w", err)
+func (f *fakeServiceStore) Upsert(_ context.Context, input *UpsertInput) error {
+	if input != nil {
+		f.upserts = append(f.upserts, *input)
 	}
-
-	f.upserts = append(f.upserts, resolvedInput)
 
 	return f.upsertErr
 }
@@ -174,7 +201,7 @@ func TestServiceCapture(t *testing.T) {
 func testNewServiceDefaults(t *testing.T) {
 	t.Parallel()
 
-	service := NewService(nil, nil, Options{}, nil)
+	service := NewService(nil, nil, &Options{}, nil)
 	if service == nil {
 		t.Fatal("NewService() = nil")
 	}
@@ -201,7 +228,7 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 
 	logger := slog.Default()
 
-	service := newService(nil, nil, Options{
+	service := newService(nil, nil, &Options{
 		TopK:                7,
 		MinScore:            0.4,
 		ContextLimit:        3,
@@ -234,7 +261,7 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 func testServiceRetrieveQueryEmbeddingError(t *testing.T) {
 	t.Parallel()
 
-	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{queryErr: errors.New("embed failed")}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{queryErr: errors.New("embed failed")}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	_, _, err := service.Retrieve(t.Context(), "room", "user", "query")
 	if err == nil || err.Error() != "embed memory query: embed failed" {
@@ -245,7 +272,7 @@ func testServiceRetrieveQueryEmbeddingError(t *testing.T) {
 func testServiceRetrieveSearchError(t *testing.T) {
 	t.Parallel()
 
-	service := newService(&fakeServiceStore{searchErr: errors.New("search failed")}, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(&fakeServiceStore{searchErr: errors.New("search failed")}, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	_, _, err := service.Retrieve(t.Context(), "room", "user", "query")
 	if err == nil || err.Error() != "search memory store: search failed" {
@@ -257,7 +284,7 @@ func testServiceRetrieveNoHits(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeServiceStore{}
-	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, Options{TopK: 5, ContextLimit: 2, MinScore: 0.3}, nil)
+	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{TopK: 5, ContextLimit: 2, MinScore: 0.3}, nil)
 
 	hits, records, err := service.Retrieve(t.Context(), " room ", " user ", "query")
 	if err != nil {
@@ -288,7 +315,7 @@ func testServiceRetrieveContextLimit(t *testing.T) {
 		searchHits:  []Hit{{ID: "1", Score: 0.9}, {ID: "2", Score: 0.8}, {ID: "3", Score: 0.7}},
 		loadRecords: []Record{{ID: "1"}, {ID: "2"}},
 	}
-	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	hits, records, err := service.Retrieve(t.Context(), "room", "user", "query")
 	if err != nil {
@@ -319,7 +346,7 @@ func testServiceRetrieveLoadRecordsError(t *testing.T) {
 		searchHits: []Hit{{ID: "1", Score: 0.9}},
 		loadErr:    errors.New("load failed"),
 	}
-	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	_, _, err := service.Retrieve(t.Context(), "room", "user", "query")
 	if err == nil || err.Error() != "load memory records: load failed" {
@@ -331,7 +358,7 @@ func testServiceRetrieveScopeOverride(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeServiceStore{}
-	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, Options{
+	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{
 		TopK:          5,
 		ContextLimit:  2,
 		ScopeOverride: "corpus::hololive",
@@ -362,7 +389,7 @@ func testServiceCaptureExtractError(t *testing.T, input *CaptureInput) {
 	t.Helper()
 	t.Parallel()
 
-	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{extractErr: errors.New("extract failed")}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{extractErr: errors.New("extract failed")}, &Options{TopK: 5, ContextLimit: 2}, nil)
 	if err := service.Capture(t.Context(), *input); err == nil || err.Error() != "extract memory candidates: extract failed" {
 		t.Fatalf("Capture() error = %v", err)
 	}
@@ -374,7 +401,7 @@ func testServiceCaptureNoCandidates(t *testing.T, input *CaptureInput) {
 
 	store := &fakeServiceStore{}
 
-	service := newService(store, &fakeServiceModelClient{}, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, &fakeServiceModelClient{}, &Options{TopK: 5, ContextLimit: 2}, nil)
 	if err := service.Capture(t.Context(), *input); err != nil {
 		t.Fatalf("Capture() error = %v", err)
 	}
@@ -392,7 +419,7 @@ func testServiceCaptureBlankBodySkipped(t *testing.T, input *CaptureInput) {
 
 	service := newService(store, &fakeServiceModelClient{
 		candidates: []gemini.MemoryCandidate{{Title: "Title", Summary: "Summary", Body: "   "}},
-	}, Options{TopK: 5, ContextLimit: 2}, nil)
+	}, &Options{TopK: 5, ContextLimit: 2}, nil)
 	if err := service.Capture(t.Context(), *input); err != nil {
 		t.Fatalf("Capture() error = %v", err)
 	}
@@ -409,7 +436,7 @@ func testServiceCaptureEmbedDocumentError(t *testing.T, input *CaptureInput) {
 	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{
 		candidates: []gemini.MemoryCandidate{{Title: "Title", Summary: "Summary", Body: "Body"}},
 		embedErr:   errors.New("embed doc failed"),
-	}, Options{TopK: 5, ContextLimit: 2}, nil)
+	}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	err := service.Capture(t.Context(), *input)
 	if err == nil || !strings.Contains(err.Error(), `embed memory document for "Title": embed doc failed`) {
@@ -428,7 +455,7 @@ func testServiceCaptureUpsertError(t *testing.T, input *CaptureInput) {
 		indexModel:     "index-model",
 		embedModel:     "embed-model",
 	}
-	service := newService(store, g, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	err := service.Capture(t.Context(), *input)
 	if err == nil || !strings.Contains(err.Error(), "upsert failed") {
@@ -455,7 +482,7 @@ func testServiceCaptureBestEffort(t *testing.T, input *CaptureInput) {
 		indexModel:     "index-model",
 		embedModel:     "embed-model",
 	}
-	service := newService(store, g, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	err := service.Capture(t.Context(), *input)
 	if err == nil || !strings.Contains(err.Error(), `embed memory document for "First": embed first failed`) {
@@ -486,7 +513,7 @@ func testServiceCaptureSuccess(t *testing.T, input *CaptureInput) {
 		embedModel:     "embed-model",
 	}
 
-	service := newService(store, g, Options{TopK: 5, ContextLimit: 2}, nil)
+	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 	if err := service.Capture(t.Context(), *input); err != nil {
 		t.Fatalf("Capture() error = %v", err)
 	}
@@ -532,7 +559,7 @@ func testServiceCaptureCandidateValidator(t *testing.T, input *CaptureInput) {
 		embedModel:     "embed-model",
 	}
 
-	service := newService(store, g, Options{TopK: 5, ContextLimit: 2, CandidateValidator: validator}, nil)
+	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2, CandidateValidator: validator}, nil)
 	if err := service.Capture(t.Context(), *input); err != nil {
 		t.Fatalf("Capture() error = %v", err)
 	}

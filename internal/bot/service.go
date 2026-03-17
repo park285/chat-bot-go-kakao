@@ -91,12 +91,29 @@ type botAlreadyProcessingObserver interface {
 	ObserveBotAlreadyProcessing()
 }
 
-// metricsObserverSet adapts an optional metrics sink without relying on a bloated interface.
-type metricsObserverSet struct {
-	raw any
+//nolint:interfacebloat // Bot metrics are intentionally kept as one explicit contract with a no-op implementation.
+type botMetrics interface {
+	botAskAcceptedObserver
+	botIgnoredObserver
+	botUsageReplyObserver
+	botSafetyBlockedObserver
+	botTemplateFailureObserver
+	botGenerationFailureObserver
+	botReplyFailureObserver
+	botAnswerReplyObserver
+	botMemoryCaptureEnqueueFailureObserver
+	botAlreadyProcessingObserver
 }
 
-func newMetricsObserverSet(raw any) metricsObserverSet { return metricsObserverSet{raw: raw} }
+type noopBotMetrics struct{}
+
+func newBotMetrics(metrics botMetrics) botMetrics {
+	if metrics == nil {
+		return noopBotMetrics{}
+	}
+
+	return metrics
+}
 
 func newCaptureLimiter(opts *Options) *rate.Limiter {
 	if opts.CaptureRateLimit <= 0 {
@@ -115,65 +132,16 @@ func newCapturePool(opts *Options) pond.Pool {
 	)
 }
 
-func (m metricsObserverSet) ObserveBotAskAccepted() {
-	if observer, ok := m.raw.(botAskAcceptedObserver); ok {
-		observer.ObserveBotAskAccepted()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotIgnored() {
-	if observer, ok := m.raw.(botIgnoredObserver); ok {
-		observer.ObserveBotIgnored()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotUsageReply() {
-	if observer, ok := m.raw.(botUsageReplyObserver); ok {
-		observer.ObserveBotUsageReply()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotSafetyBlocked() {
-	if observer, ok := m.raw.(botSafetyBlockedObserver); ok {
-		observer.ObserveBotSafetyBlocked()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotTemplateFailure() {
-	if observer, ok := m.raw.(botTemplateFailureObserver); ok {
-		observer.ObserveBotTemplateFailure()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotGenerationFailure() {
-	if observer, ok := m.raw.(botGenerationFailureObserver); ok {
-		observer.ObserveBotGenerationFailure()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotReplyFailure() {
-	if observer, ok := m.raw.(botReplyFailureObserver); ok {
-		observer.ObserveBotReplyFailure()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotAnswerReply() {
-	if observer, ok := m.raw.(botAnswerReplyObserver); ok {
-		observer.ObserveBotAnswerReply()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotMemoryCaptureEnqueueFailure() {
-	if observer, ok := m.raw.(botMemoryCaptureEnqueueFailureObserver); ok {
-		observer.ObserveBotMemoryCaptureEnqueueFailure()
-	}
-}
-
-func (m metricsObserverSet) ObserveBotAlreadyProcessing() {
-	if observer, ok := m.raw.(botAlreadyProcessingObserver); ok {
-		observer.ObserveBotAlreadyProcessing()
-	}
-}
+func (noopBotMetrics) ObserveBotAskAccepted()                 {}
+func (noopBotMetrics) ObserveBotIgnored()                     {}
+func (noopBotMetrics) ObserveBotUsageReply()                  {}
+func (noopBotMetrics) ObserveBotSafetyBlocked()               {}
+func (noopBotMetrics) ObserveBotTemplateFailure()             {}
+func (noopBotMetrics) ObserveBotGenerationFailure()           {}
+func (noopBotMetrics) ObserveBotReplyFailure()                {}
+func (noopBotMetrics) ObserveBotAnswerReply()                 {}
+func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
 	sessions          sessionStore
@@ -185,7 +153,7 @@ type Service struct {
 	guard             promptGuard
 	messages          *messageprovider.Provider
 	prompts           *prompt.Store
-	metrics           metricsObserverSet
+	metrics           botMetrics
 	generationTimeout time.Duration
 	indexPool         pond.Pool
 	indexLimiter      *rate.Limiter
@@ -222,8 +190,8 @@ type commandHandler func(*Service, context.Context, *messageContext, ParsedComma
 
 type replyPolicy struct {
 	failureLog     string
-	observeSuccess func(metricsObserverSet)
-	observeFailure func(metricsObserverSet)
+	observeSuccess func(botMetrics)
+	observeFailure func(botMetrics)
 }
 
 var commandHandlers = map[CommandKind]commandHandler{
@@ -242,7 +210,7 @@ func NewService(
 	guard promptGuard,
 	messages *messageprovider.Provider,
 	prompts *prompt.Store,
-	metrics any,
+	metrics botMetrics,
 	opts *Options,
 	logger *slog.Logger,
 ) (*Service, error) {
@@ -256,7 +224,7 @@ func NewService(
 
 	opts = withDefaultOptions(opts)
 
-	metricSet := newMetricsObserverSet(metrics)
+	metricSet := newBotMetrics(metrics)
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)
 
@@ -396,7 +364,7 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage"), replyPolicy{
 		failureLog: "send usage message failed",
-		observeSuccess: func(metrics metricsObserverSet) {
+		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotUsageReply()
 		},
 	})
@@ -567,10 +535,10 @@ func (s *Service) handleComposeError(ctx context.Context, meta *messageContext, 
 func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
 	return s.sendReplyWithPolicy(ctx, meta, answer, replyPolicy{
 		failureLog: "send answer failed",
-		observeSuccess: func(metrics metricsObserverSet) {
+		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotAnswerReply()
 		},
-		observeFailure: func(metrics metricsObserverSet) {
+		observeFailure: func(metrics botMetrics) {
 			metrics.ObserveBotReplyFailure()
 		},
 	})

@@ -257,10 +257,11 @@ func (s *Store) Ping(ctx context.Context) error {
 	return nil
 }
 
-func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]SearchResult, error) {
-	searchOpts, err := resolveSearchOptions(opts)
-	if err != nil {
-		return nil, fmt.Errorf("resolve search options: %w", err)
+func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
+	searchOpts := SearchOptions{}
+
+	if opts != nil {
+		searchOpts = *opts
 	}
 
 	plan := newSearchPlan(scopeKey, embedding, searchOpts)
@@ -283,10 +284,11 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 	return hydrateSearchResults(results, records), nil
 }
 
-func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]Hit, error) {
-	searchOpts, err := resolveSearchOptions(opts)
-	if err != nil {
-		return nil, fmt.Errorf("resolve search options: %w", err)
+func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
+	searchOpts := SearchOptions{}
+
+	if opts != nil {
+		searchOpts = *opts
 	}
 
 	plan := newSearchPlan(scopeKey, embedding, searchOpts)
@@ -380,10 +382,11 @@ func (s *Store) DeleteByID(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) Upsert(ctx context.Context, input any) error {
-	resolvedInput, err := resolveUpsertInput(input)
-	if err != nil {
-		return fmt.Errorf("resolve upsert input: %w", err)
+func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
+	resolvedInput := UpsertInput{}
+
+	if input != nil {
+		resolvedInput = *input
 	}
 
 	now := time.Now().UTC()
@@ -415,7 +418,7 @@ func (s *Store) Upsert(ctx context.Context, input any) error {
 		UpdatedAt:   now,
 	}
 
-	err = s.db.WithContext(ctx).
+	err := s.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "scope_key"},
@@ -743,22 +746,21 @@ func normalizeRecordIDs(ids []string) []string {
 	return normalized
 }
 
-func scoreSearchRow(row any, opts ...SearchOptions) (float64, bool) {
-	resolvedRow, ok := resolveSearchRow(row)
-	if !ok {
+func scoreSearchRow(row *searchRow, opts ...SearchOptions) (float64, bool) {
+	if row == nil {
 		return 0, false
 	}
 
 	resolvedOpts := resolveVariadicSearchOptions(opts)
-	if resolvedRow.SemanticScore < resolvedOpts.MinScore {
+	if row.SemanticScore < resolvedOpts.MinScore {
 		return 0, false
 	}
 
-	freshness := freshnessScore(resolvedRow.UpdatedAt, resolvedOpts.Now, resolvedOpts.FreshnessHalfLife)
+	freshness := freshnessScore(row.UpdatedAt, resolvedOpts.Now, resolvedOpts.FreshnessHalfLife)
 
 	return blendSearchScore(
-		resolvedRow.SemanticScore,
-		resolvedRow.Importance,
+		row.SemanticScore,
+		row.Importance,
 		freshness,
 		resolvedOpts.SemanticWeight,
 		resolvedOpts.ImportanceWeight,
@@ -812,11 +814,12 @@ func migrateScopeRows(tx *gorm.DB, rows []memoryModel, toScope string, now time.
 	return processed, nil
 }
 
-func migratedMemoryModel(row any, toScope string, now time.Time) memoryModel {
-	resolvedRow, ok := resolveMemoryModel(row)
-	if !ok {
+func migratedMemoryModel(row *memoryModel, toScope string, now time.Time) memoryModel {
+	if row == nil {
 		return memoryModel{}
 	}
+
+	resolvedRow := *row
 
 	resolvedRow.ID = uuid.NewString()
 	resolvedRow.ScopeKey = toScope
@@ -989,23 +992,6 @@ func (o *SearchOptions) normalized() SearchOptions {
 	return normalized
 }
 
-func resolveSearchOptions(raw any) (SearchOptions, error) {
-	switch typed := raw.(type) {
-	case nil:
-		return SearchOptions{}, nil
-	case SearchOptions:
-		return typed, nil
-	case *SearchOptions:
-		if typed == nil {
-			return SearchOptions{}, nil
-		}
-
-		return *typed, nil
-	default:
-		return SearchOptions{}, fmt.Errorf("memory search options must be memory.SearchOptions or *memory.SearchOptions, got %T", raw)
-	}
-}
-
 func resolveVariadicSearchOptions(opts []SearchOptions) SearchOptions {
 	if len(opts) == 0 {
 		return SearchOptions{}
@@ -1014,59 +1000,12 @@ func resolveVariadicSearchOptions(opts []SearchOptions) SearchOptions {
 	return opts[0]
 }
 
-func resolveUpsertInput(raw any) (UpsertInput, error) {
-	switch typed := raw.(type) {
-	case nil:
-		return UpsertInput{}, nil
-	case UpsertInput:
-		return typed, nil
-	case *UpsertInput:
-		if typed == nil {
-			return UpsertInput{}, nil
-		}
-
-		return *typed, nil
-	default:
-		return UpsertInput{}, fmt.Errorf("memory upsert input must be memory.UpsertInput or *memory.UpsertInput, got %T", raw)
-	}
-}
-
 func resolveSearchPlan(plan []searchPlan) searchPlan {
 	if len(plan) == 0 {
 		return searchPlan{}
 	}
 
 	return plan[0]
-}
-
-func resolveSearchRow(row any) (searchRow, bool) {
-	switch typed := row.(type) {
-	case searchRow:
-		return typed, true
-	case *searchRow:
-		if typed == nil {
-			return searchRow{}, false
-		}
-
-		return *typed, true
-	default:
-		return searchRow{}, false
-	}
-}
-
-func resolveMemoryModel(row any) (memoryModel, bool) {
-	switch typed := row.(type) {
-	case memoryModel:
-		return typed, true
-	case *memoryModel:
-		if typed == nil {
-			return memoryModel{}, false
-		}
-
-		return *typed, true
-	default:
-		return memoryModel{}, false
-	}
 }
 
 func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
