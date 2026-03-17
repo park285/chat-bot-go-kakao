@@ -10,7 +10,6 @@ require (
 	github.com/mtibben/confusables v0.0.0-20210201002637-9d1b0723b659
 	github.com/openai/openai-go/v3 v3.28.0
 	github.com/pgvector/pgvector-go v0.3.0
-	github.com/sony/gobreaker/v2 v2.4.0
 	github.com/stretchr/testify v1.11.1
 	github.com/valkey-io/valkey-go v1.0.73
 	github.com/ymw0407/jamo v1.0.0

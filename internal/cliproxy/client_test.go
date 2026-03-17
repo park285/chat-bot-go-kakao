@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sony/gobreaker/v2"
-
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
@@ -387,8 +385,8 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	hitsAfterFailures := hits
 
 	_, err := client.Complete(t.Context(), CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
-	if !errors.Is(err, gobreaker.ErrOpenState) {
-		t.Fatalf("Complete() error = %v, want ErrOpenState", err)
+	if !errors.Is(err, errResponseBreakerOpen) {
+		t.Fatalf("Complete() error = %v, want errResponseBreakerOpen", err)
 	}
 
 	if hits != hitsAfterFailures {
