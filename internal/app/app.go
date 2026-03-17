@@ -254,7 +254,7 @@ var (
 			cfg.CLIProxyModel,
 			cfg.CLIProxyReasoningEffort,
 			cfg.CLIProxyTemperature,
-			cliproxy.ClientOptions{
+			&cliproxy.ClientOptions{
 				Logger:                logger,
 				Timeout:               cfg.CLIProxyTimeout,
 				DialTimeout:           cfg.CLIProxyDialTimeout,

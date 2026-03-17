@@ -52,13 +52,14 @@ type ClientOptions struct {
 	BreakerHalfOpenMax    uint32
 }
 
-func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt any) *Client {
+func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt *ClientOptions) *Client {
 	normalizedOpt := withDefaultClientOptions(opt)
+	normalizedOptPtr := &normalizedOpt
 
 	client := openai.NewClient(
 		option.WithBaseURL(normalizeBaseURL(baseURL)),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
-		option.WithHTTPClient(newHTTPClient(normalizedOpt)),
+		option.WithHTTPClient(newHTTPClient(normalizedOptPtr)),
 	)
 
 	return &Client{
@@ -66,13 +67,17 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperatur
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
 		temperature:     temperature,
-		breaker:         newResponseBreaker("cliproxy.responses", normalizedOpt),
+		breaker:         newResponseBreaker("cliproxy.responses", normalizedOptPtr),
 		logger:          normalizedOpt.Logger,
 	}
 }
 
-func withDefaultClientOptions(opt any) ClientOptions {
-	normalizedOpt := clientOptionsValue(opt)
+func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
+	normalizedOpt := ClientOptions{}
+
+	if opt != nil {
+		normalizedOpt = *opt
+	}
 
 	normalizedOpt.Timeout = defaultPositiveDuration(normalizedOpt.Timeout, 45*time.Second)
 	normalizedOpt.DialTimeout = defaultPositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
@@ -86,23 +91,6 @@ func withDefaultClientOptions(opt any) ClientOptions {
 	normalizedOpt.BreakerHalfOpenMax = defaultPositiveUint32(normalizedOpt.BreakerHalfOpenMax, 1)
 
 	return normalizedOpt
-}
-
-func clientOptionsValue(opt any) ClientOptions {
-	switch value := opt.(type) {
-	case nil:
-		return ClientOptions{}
-	case ClientOptions:
-		return value
-	case *ClientOptions:
-		if value == nil {
-			return ClientOptions{}
-		}
-
-		return *value
-	default:
-		return ClientOptions{}
-	}
 }
 
 func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
@@ -129,12 +117,13 @@ func defaultPositiveUint32(value, fallback uint32) uint32 {
 	return fallback
 }
 
-func newHTTPClient(opt any) *http.Client {
+func newHTTPClient(opt *ClientOptions) *http.Client {
 	normalizedOpt := withDefaultClientOptions(opt)
+	normalizedOptPtr := &normalizedOpt
 
 	return &http.Client{
 		Timeout:   normalizedOpt.Timeout,
-		Transport: newTransport(normalizedOpt),
+		Transport: newTransport(normalizedOptPtr),
 	}
 }
 
@@ -163,7 +152,7 @@ type responseBreaker struct {
 	lastResetAt         time.Time
 }
 
-func newResponseBreaker(name string, opt any) *responseBreaker {
+func newResponseBreaker(name string, opt *ClientOptions) *responseBreaker {
 	normalizedOpt := withDefaultClientOptions(opt)
 
 	if !normalizedOpt.BreakerEnabled {
@@ -182,7 +171,7 @@ func newResponseBreaker(name string, opt any) *responseBreaker {
 	}
 }
 
-func newTransport(opt any) *http.Transport {
+func newTransport(opt *ClientOptions) *http.Transport {
 	normalizedOpt := withDefaultClientOptions(opt)
 
 	return &http.Transport{
