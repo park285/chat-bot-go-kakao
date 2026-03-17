@@ -137,6 +137,34 @@ func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	}
 }
 
+func TestNewBotHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
+	t.Parallel()
+
+	server := newBotHTTPServer(&config.Config{
+		ServerPort:            31001,
+		HTTPReadHeaderTimeout: 5 * time.Second,
+		HTTPReadTimeout:       30 * time.Second,
+		HTTPWriteTimeout:      30 * time.Second,
+		HTTPIdleTimeout:       2 * time.Minute,
+	}, http.NewServeMux())
+
+	if server.ReadHeaderTimeout != 5*time.Second {
+		t.Fatalf("ReadHeaderTimeout = %v, want %v", server.ReadHeaderTimeout, 5*time.Second)
+	}
+
+	if server.ReadTimeout != 30*time.Second {
+		t.Fatalf("ReadTimeout = %v, want %v", server.ReadTimeout, 30*time.Second)
+	}
+
+	if server.WriteTimeout != 30*time.Second {
+		t.Fatalf("WriteTimeout = %v, want %v", server.WriteTimeout, 30*time.Second)
+	}
+
+	if server.IdleTimeout != 2*time.Minute {
+		t.Fatalf("IdleTimeout = %v, want %v", server.IdleTimeout, 2*time.Minute)
+	}
+}
+
 func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	t.Parallel()
 
