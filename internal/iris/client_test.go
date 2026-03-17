@@ -1,6 +1,8 @@
 package iris
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -162,6 +164,48 @@ func TestPingRetriesTransientFailures(t *testing.T) {
 
 	if got := atomic.LoadInt32(&hits); got != 3 {
 		t.Fatalf("server hits = %d, want 3", got)
+	}
+}
+
+func TestRetryPingRetriesTransientErrorThreeTimes(t *testing.T) {
+	t.Parallel()
+
+	var attempts int32
+
+	ok := retryPing(t.Context(), nil, "http://iris.example", func(context.Context) (bool, error) {
+		current := atomic.AddInt32(&attempts, 1)
+		if current < 3 {
+			return false, errors.New("temporary")
+		}
+
+		return true, nil
+	})
+
+	if !ok {
+		t.Fatal("retryPing() = false, want true")
+	}
+
+	if got := atomic.LoadInt32(&attempts); got != 3 {
+		t.Fatalf("attempts = %d, want 3", got)
+	}
+}
+
+func TestRetryPingStopsOnPermanentError(t *testing.T) {
+	t.Parallel()
+
+	var attempts int32
+
+	ok := retryPing(t.Context(), nil, "http://iris.example", func(context.Context) (bool, error) {
+		atomic.AddInt32(&attempts, 1)
+		return false, permanent(errors.New("permanent"))
+	})
+
+	if ok {
+		t.Fatal("retryPing() = true, want false")
+	}
+
+	if got := atomic.LoadInt32(&attempts); got != 1 {
+		t.Fatalf("attempts = %d, want 1", got)
 	}
 }
 

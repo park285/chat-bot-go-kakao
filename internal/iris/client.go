@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cenkalti/backoff/v5"
 	"golang.org/x/net/http2"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
@@ -140,31 +139,7 @@ func (c *Client) SendMessage(ctx context.Context, room, message string, opts ...
 }
 
 func (c *Client) Ping(ctx context.Context) bool {
-	exp := backoff.NewExponentialBackOff()
-
-	exp.InitialInterval = 50 * time.Millisecond
-	exp.MaxInterval = 100 * time.Millisecond
-	exp.RandomizationFactor = 0
-	exp.Multiplier = 2
-
-	_, err := backoff.Retry(ctx, func() (bool, error) {
-		return c.pingOnce(ctx)
-	},
-		backoff.WithBackOff(exp),
-		backoff.WithMaxTries(3),
-		backoff.WithMaxElapsedTime(300*time.Millisecond),
-		backoff.WithNotify(func(err error, d time.Duration) {
-			if c.logger != nil {
-				c.logger.Warn("iris_ready_ping_retry",
-					slog.Any("error", err),
-					slog.Duration("backoff", d),
-					slog.String("base_url", c.baseURL),
-				)
-			}
-		}),
-	)
-
-	return err == nil
+	return retryPing(ctx, c.logger, c.baseURL, c.pingOnce)
 }
 
 func (c *Client) pingOnce(ctx context.Context) (bool, error) {
@@ -222,7 +197,7 @@ func neverFallback(int) bool {
 func (c *Client) probe(ctx context.Context, method, path string) (pingProbeResult, error) {
 	req, err := c.newRequest(ctx, method, path, nil)
 	if err != nil {
-		return pingProbeResult{}, fmt.Errorf("build iris probe request: %w", backoff.Permanent(err))
+		return pingProbeResult{}, fmt.Errorf("build iris probe request: %w", permanent(err))
 	}
 
 	//nolint:bodyclose // The response body is closed explicitly after status handling.
@@ -261,7 +236,116 @@ func statusText(status int) string {
 }
 
 func permanentProbeError(status int) error {
-	return fmt.Errorf("permanent iris probe status %d: %w", status, backoff.Permanent(errors.New(statusText(status))))
+	return fmt.Errorf("permanent iris probe status %d: %w", status, permanent(errors.New(statusText(status))))
+}
+
+type permanentError struct {
+	err error
+}
+
+func (e permanentError) Error() string {
+	if e.err == nil {
+		return ""
+	}
+
+	return e.err.Error()
+}
+
+func (e permanentError) Unwrap() error {
+	return e.err
+}
+
+func permanent(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return permanentError{err: err}
+}
+
+func isPermanentError(err error) bool {
+	var target permanentError
+	return errors.As(err, &target)
+}
+
+const (
+	pingRetryInitialDelay = 50 * time.Millisecond
+	pingRetryMaxDelay     = 100 * time.Millisecond
+	pingRetryMaxAttempts  = 3
+)
+
+func retryPing(ctx context.Context, logger *slog.Logger, baseURL string, fn func(context.Context) (bool, error)) bool {
+	delay := pingRetryInitialDelay
+
+	for attempt := 1; attempt <= pingRetryMaxAttempts; attempt++ {
+		ok, err := fn(ctx)
+		if err == nil {
+			return ok
+		}
+
+		if shouldStopRetryPing(err, attempt) {
+			return false
+		}
+
+		logPingRetry(logger, baseURL, err, delay)
+
+		if !waitPingRetryDelay(ctx, delay) {
+			return false
+		}
+
+		delay = nextPingRetryDelay(delay)
+	}
+
+	return false
+}
+
+func shouldStopRetryPing(err error, attempt int) bool {
+	return isPermanentError(err) || attempt == pingRetryMaxAttempts
+}
+
+func logPingRetry(logger *slog.Logger, baseURL string, err error, delay time.Duration) {
+	if logger == nil {
+		return
+	}
+
+	logger.Warn("iris_ready_ping_retry",
+		slog.Any("error", err),
+		slog.Duration("backoff", delay),
+		slog.String("base_url", baseURL),
+	)
+}
+
+func waitPingRetryDelay(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+
+	defer func() {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func nextPingRetryDelay(delay time.Duration) time.Duration {
+	if delay >= pingRetryMaxDelay {
+		return pingRetryMaxDelay
+	}
+
+	delay *= 2
+	if delay > pingRetryMaxDelay {
+		return pingRetryMaxDelay
+	}
+
+	return delay
 }
 
 func (c *Client) postJSON(ctx context.Context, path string, body any) error {
