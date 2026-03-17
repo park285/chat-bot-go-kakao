@@ -124,6 +124,7 @@ type searchRow struct {
 	CreatedAt     time.Time `gorm:"column:created_at"`
 	UpdatedAt     time.Time `gorm:"column:updated_at"`
 	SemanticScore float64   `gorm:"column:semantic_score"`
+	FinalScore    *float64  `gorm:"column:final_score"`
 }
 
 type StoreOptions struct {
@@ -143,6 +144,11 @@ type searchPlan struct {
 	queryVector    pgvector.Vector
 	opts           SearchOptions
 	candidateLimit int
+}
+
+type searchScoreProjection struct {
+	sql  string
+	vars []any
 }
 
 const defaultSearchCandidateMultiplier = 8
@@ -477,7 +483,7 @@ func runSearchPlan(ctx context.Context, db *gorm.DB, plan ...searchPlan) ([]sear
 			return fmt.Errorf("apply search session settings: %w", err)
 		}
 
-		return scanSearchRows(tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &rows)
+		return scanSearchRows(tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &resolvedPlan.opts, &rows)
 	})
 	if err != nil {
 		return rows, fmt.Errorf("run search plan transaction: %w", err)
@@ -529,8 +535,14 @@ func applySearchSessionSettings(tx *gorm.DB, opts ...SearchOptions) error {
 	return nil
 }
 
-func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, candidateLimit int, rows *[]searchRow) error {
-	return tx.
+func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, candidateLimit int, opts *SearchOptions, rows *[]searchRow) error {
+	resolvedOpts := SearchOptions{}
+
+	if opts != nil {
+		resolvedOpts = opts.normalized()
+	}
+
+	candidateRows := tx.
 		Model(&memoryModel{}).
 		Where("scope_key = ?", scopeKey).
 		Select(strings.Join([]string{
@@ -545,12 +557,65 @@ func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, c
 				Vars: []any{queryVector},
 			},
 		}).
-		Limit(candidateLimit).
+		Limit(candidateLimit)
+
+	finalScoreProjection := searchFinalScoreProjection(&resolvedOpts)
+
+	return tx.
+		Table("(?) AS candidates", candidateRows).
+		Select(strings.Join([]string{
+			"id",
+			"importance",
+			"updated_at",
+			"semantic_score",
+			finalScoreProjection.sql + " AS final_score",
+		}, ", "), finalScoreProjection.vars...).
+		Where("semantic_score >= ?", resolvedOpts.MinScore).
+		Order(clause.Expr{SQL: "final_score DESC, semantic_score DESC, updated_at DESC, id ASC"}).
+		Limit(resolvedOpts.Limit).
 		Scan(rows).Error
+}
+
+func searchFinalScoreProjection(opts *SearchOptions) searchScoreProjection {
+	resolvedOpts := SearchOptions{}
+
+	if opts != nil {
+		resolvedOpts = opts.normalized()
+	}
+
+	totalWeight := resolvedOpts.SemanticWeight + resolvedOpts.ImportanceWeight + resolvedOpts.FreshnessWeight
+	if totalWeight <= 0 {
+		return searchScoreProjection{sql: "semantic_score"}
+	}
+
+	return searchScoreProjection{
+		sql: strings.Join([]string{
+			"(",
+			"(semantic_score * ?)",
+			"+ (importance * ?)",
+			"+ (",
+			"CASE",
+			"WHEN ? <= updated_at THEN 1",
+			"ELSE POWER(0.5, GREATEST(EXTRACT(EPOCH FROM (? - updated_at)), 0) / ?)",
+			"END",
+			") * ?",
+			") / ?",
+		}, " "),
+		vars: []any{
+			resolvedOpts.SemanticWeight,
+			resolvedOpts.ImportanceWeight,
+			resolvedOpts.Now,
+			resolvedOpts.Now,
+			resolvedOpts.FreshnessHalfLife.Seconds(),
+			resolvedOpts.FreshnessWeight,
+			totalWeight,
+		},
+	}
 }
 
 func buildSearchResults(rows []searchRow, opts ...SearchOptions) []SearchResult {
 	resolvedOpts := resolveVariadicSearchOptions(opts)
+	useProjectedFinalScore := searchRowsUseProjectedFinalScore(rows)
 
 	results := make([]SearchResult, 0, len(rows))
 	for i := range rows {
@@ -562,15 +627,31 @@ func buildSearchResults(rows []searchRow, opts ...SearchOptions) []SearchResult 
 		results = append(results, result)
 	}
 
-	sort.SliceStable(results, func(i, j int) bool {
-		return results[i].Score > results[j].Score
-	})
+	if !useProjectedFinalScore {
+		sort.SliceStable(results, func(i, j int) bool {
+			return results[i].Score > results[j].Score
+		})
+	}
 
 	if len(results) > resolvedOpts.Limit {
 		results = results[:resolvedOpts.Limit]
 	}
 
 	return results
+}
+
+func searchRowsUseProjectedFinalScore(rows []searchRow) bool {
+	if len(rows) == 0 {
+		return false
+	}
+
+	for i := range rows {
+		if rows[i].FinalScore == nil {
+			return false
+		}
+	}
+
+	return true
 }
 
 func searchResultIDs(results []SearchResult) []string {
@@ -622,6 +703,13 @@ func buildSearchResult(row *searchRow, opts ...SearchOptions) (SearchResult, boo
 	}
 
 	resolvedOpts := resolveVariadicSearchOptions(opts)
+
+	if row.FinalScore != nil {
+		return SearchResult{
+			Record: row.toRecord(),
+			Score:  *row.FinalScore,
+		}, true
+	}
 
 	score, ok := scoreSearchRow(row, resolvedOpts)
 	if !ok {

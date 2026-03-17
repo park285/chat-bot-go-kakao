@@ -355,6 +355,69 @@ func TestBuildSearchResults(t *testing.T) {
 	}
 }
 
+func TestBuildSearchResultsKeepsPreRankedFinalScoreOrder(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
+	firstScore := 0.91
+	secondScore := 0.72
+	rows := []searchRow{
+		{ID: "older", ScopeKey: "scope", Title: "older", Summary: "older", Body: "older", SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1, FinalScore: &firstScore},
+		{ID: "newer", ScopeKey: "scope", Title: "newer", Summary: "newer", Body: "newer", SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8, FinalScore: &secondScore},
+	}
+	opts := SearchOptions{
+		Limit:             1,
+		MinScore:          0.5,
+		SemanticWeight:    0.6,
+		ImportanceWeight:  0.2,
+		FreshnessWeight:   0.2,
+		FreshnessHalfLife: 24 * time.Hour,
+		Now:               now,
+	}
+
+	results := buildSearchResults(rows, opts)
+	if len(results) != 1 {
+		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
+	}
+
+	if results[0].ID != "older" {
+		t.Fatalf("buildSearchResults() top result = %q, want older", results[0].ID)
+	}
+
+	if results[0].Score != firstScore {
+		t.Fatalf("buildSearchResults() score = %v, want %v", results[0].Score, firstScore)
+	}
+}
+
+func TestSearchFinalScoreProjection(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
+	projection := searchFinalScoreProjection(&SearchOptions{
+		SemanticWeight:    0.6,
+		ImportanceWeight:  0.2,
+		FreshnessWeight:   0.2,
+		FreshnessHalfLife: 24 * time.Hour,
+		Now:               now,
+	})
+
+	if !strings.Contains(projection.sql, "semantic_score * ?") {
+		t.Fatalf("projection.sql = %q, want semantic_score weight", projection.sql)
+	}
+
+	if !strings.Contains(projection.sql, "importance * ?") {
+		t.Fatalf("projection.sql = %q, want importance weight", projection.sql)
+	}
+
+	if !strings.Contains(projection.sql, "POWER(0.5") {
+		t.Fatalf("projection.sql = %q, want freshness decay", projection.sql)
+	}
+
+	if len(projection.vars) != 7 {
+		t.Fatalf("len(projection.vars) = %d, want 7", len(projection.vars))
+	}
+}
+
 func TestHydrateSearchResultsPreservesScoreOrder(t *testing.T) {
 	t.Parallel()
 
