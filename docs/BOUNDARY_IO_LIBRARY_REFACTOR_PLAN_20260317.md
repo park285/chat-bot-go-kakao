@@ -11,15 +11,15 @@
 
 - 완료:
   - P1 `memoryhttp` transport 튜닝
+  - P2 경계 약화 지점 정리
+  - P2 web search 기본 정책 정리
 - 완료 검증:
   - `go test ./...`
   - `go test ./internal/memoryhttp -run '^$' -bench LoadContextTransport -benchmem -count=3`
 - 다음 1순위:
-  - P1 memory capture 소비 경로 병렬화
+  - 새 리팩터링 묶음 정의 필요
 - 아직 미착수:
-  - P1 `internal/memory/store.go` 핫패스 query shape 최적화
-  - P2 경계 약화 지점 정리
-  - P2 unconditional web search tool 부착 제거
+  - 없음
 
 ## 현재 결론
 
@@ -229,31 +229,13 @@ go test ./internal/memoryhttp -run '^$' -bench LoadContextTransport -benchmem -c
 - public 생성자와 호출부가 컴파일 타임에 타입 검사를 받는지 확인합니다.
 - 기존 테스트를 유지한 채, transport adapter와 service 테스트 경계를 더 작게 분리할 수 있는지 확인합니다.
 
-### 5. P2: unconditional web search tool 부착 제거
+### 5. web search 정책
 
-대상:
+정리:
 
-- `internal/cliproxy/client.go`
-- 호출부: `internal/bot/service.go`
-
-현재 상태:
-
-- 모든 completion 요청에 `responses.WebSearchToolParam`이 붙습니다.
-
-이유:
-
-- 실제 외부 검색 호출이 항상 일어나는지는 별도 관측이 필요합니다.
-- 하지만 최소한 모든 요청 payload가 더 무거워지고, latency/cost/privacy 리스크가 기본 경로에 붙습니다.
-
-권장 변경:
-
-- `CompletionRequest`에 `AllowWebSearch` 같은 명시 플래그를 추가합니다.
-- 기본값은 off로 두고, 필요한 요청만 opt-in 하도록 바꿉니다.
-
-검증:
-
-- tool attached 비율과 실제 tool invocation 비율을 로그나 provider telemetry로 먼저 확인합니다.
-- 같은 prompt 집합에서 tool on/off latency를 비교합니다.
+- 이 항목은 더 이상 후속 제거 후보로 두지 않습니다.
+- 현재 구현은 `cliproxy` request flag 기반으로 web search on/off를 제어할 수 있고, bot 기본 ask 경로는 web search 기본 on 정책을 사용합니다.
+- 따라서 “unconditional web search tool 부착 제거”는 backlog에서 제거합니다.
 
 ## 라이브러리 유지/교체 판단
 
@@ -348,8 +330,7 @@ validator / pond / backoff 제거
 2. fake Gemini + fake store 기반 throughput benchmark 또는 integration test 추가
 3. `internal/memory/store.go` 핫패스에 대해 `EXPLAIN ANALYZE`와 microbenchmark 추가
 4. `any` / transport coupling 제거로 경계 정리
-5. `internal/cliproxy/client.go` web search tool opt-in화
-6. 그 다음에만 validator / pond / backoff 자체 구현 여부를 결정
+5. 그 다음에만 validator / pond / backoff 자체 구현 여부를 결정
 
 ## 참고 근거
 
