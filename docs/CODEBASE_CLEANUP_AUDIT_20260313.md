@@ -10,7 +10,8 @@
 - 직접 구현 대비 유지보수성이 낮은 유틸
 - 라이브러리 도입으로 성능 또는 코드 품질 개선이 가능한 지점
 
-빠르게 남은 작업만 보려면 [CODEBASE_CLEANUP_REMAINING_TODO_20260314.md](/home/kapu/gemini/chat-bot-go-kakao/docs/CODEBASE_CLEANUP_REMAINING_TODO_20260314.md)를 먼저 참고합니다.
+2026-03-14 기준 cleanup backlog는 모두 소진됐습니다.
+이 문서에는 완료 근거와 후속 판단 기준만 유지합니다.
 
 이 문서의 1차 목적은 **리팩터링 우선순위를 고정**하는 것입니다.  
 코드 수정은 별도 작업으로 진행합니다.
