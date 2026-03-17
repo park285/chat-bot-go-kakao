@@ -40,7 +40,7 @@ type WebhookHandler struct {
 	handler     MessageHandler
 	cacheClient valkey.Client
 	logger      *slog.Logger
-	metrics     webhookMetricsObserverSet
+	metrics     webhookMetrics
 	options     WebhookHandlerOptions
 
 	queueLock sync.RWMutex
@@ -81,58 +81,41 @@ type webhookAcceptedObserver interface {
 	ObserveWebhookAccepted()
 }
 
-type webhookMetricsObserverSet struct {
-	raw any
+//nolint:interfacebloat // Webhook metrics are intentionally kept as one explicit contract with a no-op implementation.
+type webhookMetrics interface {
+	webhookRequestObserver
+	webhookUnauthorizedObserver
+	webhookBadRequestObserver
+	webhookDuplicateObserver
+	webhookEnqueueFailureObserver
+	webhookAcceptedObserver
 }
 
-func newWebhookMetricsObserverSet(raw any) webhookMetricsObserverSet {
-	return webhookMetricsObserverSet{raw: raw}
-}
+type noopWebhookMetrics struct{}
 
-func (m webhookMetricsObserverSet) ObserveWebhookRequest() {
-	if observer, ok := m.raw.(webhookRequestObserver); ok {
-		observer.ObserveWebhookRequest()
+func newWebhookMetrics(metrics webhookMetrics) webhookMetrics {
+	if metrics == nil {
+		return noopWebhookMetrics{}
 	}
+
+	return metrics
 }
 
-func (m webhookMetricsObserverSet) ObserveWebhookUnauthorized() {
-	if observer, ok := m.raw.(webhookUnauthorizedObserver); ok {
-		observer.ObserveWebhookUnauthorized()
-	}
-}
+func (noopWebhookMetrics) ObserveWebhookRequest()        {}
+func (noopWebhookMetrics) ObserveWebhookUnauthorized()   {}
+func (noopWebhookMetrics) ObserveWebhookBadRequest()     {}
+func (noopWebhookMetrics) ObserveWebhookDuplicate()      {}
+func (noopWebhookMetrics) ObserveWebhookEnqueueFailure() {}
+func (noopWebhookMetrics) ObserveWebhookAccepted()       {}
 
-func (m webhookMetricsObserverSet) ObserveWebhookBadRequest() {
-	if observer, ok := m.raw.(webhookBadRequestObserver); ok {
-		observer.ObserveWebhookBadRequest()
-	}
-}
-
-func (m webhookMetricsObserverSet) ObserveWebhookDuplicate() {
-	if observer, ok := m.raw.(webhookDuplicateObserver); ok {
-		observer.ObserveWebhookDuplicate()
-	}
-}
-
-func (m webhookMetricsObserverSet) ObserveWebhookEnqueueFailure() {
-	if observer, ok := m.raw.(webhookEnqueueFailureObserver); ok {
-		observer.ObserveWebhookEnqueueFailure()
-	}
-}
-
-func (m webhookMetricsObserverSet) ObserveWebhookAccepted() {
-	if observer, ok := m.raw.(webhookAcceptedObserver); ok {
-		observer.ObserveWebhookAccepted()
-	}
-}
-
-func NewWebhookHandler(ctx context.Context, token string, handler MessageHandler, cacheClient valkey.Client, logger *slog.Logger, metrics any, opt WebhookHandlerOptions) *WebhookHandler {
+func NewWebhookHandler(ctx context.Context, token string, handler MessageHandler, cacheClient valkey.Client, logger *slog.Logger, metrics webhookMetrics, opt WebhookHandlerOptions) *WebhookHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
 
 	opt = withDefaultWebhookHandlerOptions(opt)
 
-	metricSet := newWebhookMetricsObserverSet(metrics)
+	metricSet := newWebhookMetrics(metrics)
 
 	perStripeCap := (opt.QueueSize + opt.WorkerCount - 1) / opt.WorkerCount
 	if perStripeCap <= 0 {
