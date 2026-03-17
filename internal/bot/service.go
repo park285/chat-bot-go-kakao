@@ -466,8 +466,9 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 	defer cancel()
 
 	answer, err := s.generator.Complete(generationCtx, cliproxy.CompletionRequest{
-		Messages: messages,
-		CacheKey: promptCacheKey(meta),
+		Messages:       messages,
+		CacheKey:       promptCacheKey(meta),
+		AllowWebSearch: true,
 	})
 	if err != nil {
 		s.handleGenerationError(ctx, meta, promptText, err)
