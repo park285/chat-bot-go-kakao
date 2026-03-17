@@ -279,8 +279,13 @@ var (
 			MaxIdleConnsPerHost:   cfg.IrisMaxIdleConnsPerHost,
 		})
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{
-			Timeout: cfg.MemoryServiceTimeout,
-			Logger:  logger,
+			Timeout:               cfg.MemoryServiceTimeout,
+			DialTimeout:           cfg.MemoryServiceDialTimeout,
+			ResponseHeaderTimeout: cfg.MemoryServiceResponseHeaderTimeout,
+			IdleConnTimeout:       cfg.MemoryServiceIdleConnTimeout,
+			MaxIdleConns:          cfg.MemoryServiceMaxIdleConns,
+			MaxIdleConnsPerHost:   cfg.MemoryServiceMaxIdleConnsPerHost,
+			Logger:                logger,
 		})
 		publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(valkeyClient, cfg.MemoryCaptureStreamKey)}
 		contextClient := &botMemoryContextClient{client: memoryClient, includeKnowledge: cfg.HololiveCorpusEnabled}

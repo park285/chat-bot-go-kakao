@@ -9,10 +9,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
@@ -533,6 +535,112 @@ memory:
 	}
 
 	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath}
+}
+
+func TestBuildBotServiceUsesMemoryHTTPTransportConfig(t *testing.T) {
+	t.Parallel()
+
+	valkeyEnv := newTestValkeyClient(t)
+	defer valkeyEnv.cleanup()
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	msgProvider, promptStore, err := loadBotStores(cfg)
+	if err != nil {
+		t.Fatalf("loadBotStores() error = %v", err)
+	}
+
+	sessionStore := session.NewStore(valkeyEnv.client, time.Hour, 12)
+
+	_, _, memoryClient, err := buildBotService(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), observability.NewMetrics(), valkeyEnv.client, sessionStore, msgProvider, promptStore)
+	if err != nil {
+		t.Fatalf("buildBotService() error = %v", err)
+	}
+
+	httpClient := extractMemoryHTTPClient(t, memoryClient)
+	assertMemoryHTTPTransportConfig(t, httpClient)
+}
+
+func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
+	return &config.Config{
+		GuardEnabled:                       false,
+		MessagesPath:                       paths.messagesPath,
+		PromptsPath:                        paths.promptsPath,
+		CLIProxyBaseURL:                    "http://proxy.example/v1",
+		CLIProxyAPIKey:                     "proxy-key",
+		CLIProxyModel:                      "gpt-test",
+		CLIProxyTimeout:                    5 * time.Second,
+		CLIProxyDialTimeout:                time.Second,
+		CLIProxyResponseHeaderTimeout:      2 * time.Second,
+		CLIProxyIdleConnTimeout:            90 * time.Second,
+		CLIProxyMaxIdleConns:               10,
+		CLIProxyMaxIdleConnsPerHost:        10,
+		CLIProxyBreakerEnabled:             false,
+		IrisBaseURL:                        "http://iris.example",
+		IrisBotToken:                       "bot-token",
+		IrisTransport:                      "http1",
+		IrisClientTimeout:                  3 * time.Second,
+		IrisDialTimeout:                    time.Second,
+		IrisResponseHeaderTimeout:          2 * time.Second,
+		IrisIdleConnTimeout:                90 * time.Second,
+		IrisMaxIdleConns:                   10,
+		IrisMaxIdleConnsPerHost:            10,
+		MemoryServiceBaseURL:               "http://memory-service",
+		MemoryServiceToken:                 "memory-token",
+		MemoryServiceTimeout:               7 * time.Second,
+		MemoryServiceDialTimeout:           2 * time.Second,
+		MemoryServiceResponseHeaderTimeout: 4 * time.Second,
+		MemoryServiceIdleConnTimeout:       95 * time.Second,
+		MemoryServiceMaxIdleConns:          48,
+		MemoryServiceMaxIdleConnsPerHost:   24,
+		MemoryCaptureStreamKey:             "chatbot:memory:capture",
+		MemoryIndexWorkers:                 1,
+		MemoryIndexQueueSize:               8,
+		MemoryIndexRateBurst:               1,
+		IndexingTimeout:                    5 * time.Second,
+		AdminAuditMaxEntries:               100,
+		AdminAuditRetention:                24 * time.Hour,
+	}
+}
+
+func assertMemoryHTTPTransportConfig(t *testing.T, httpClient *http.Client) {
+	t.Helper()
+
+	transport, ok := httpClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("memory transport type = %T, want *http.Transport", httpClient.Transport)
+	}
+
+	if httpClient.Timeout != 7*time.Second {
+		t.Fatalf("memory timeout = %v, want %v", httpClient.Timeout, 7*time.Second)
+	}
+
+	if transport.ResponseHeaderTimeout != 4*time.Second {
+		t.Fatalf("memory ResponseHeaderTimeout = %v, want %v", transport.ResponseHeaderTimeout, 4*time.Second)
+	}
+
+	if transport.IdleConnTimeout != 95*time.Second {
+		t.Fatalf("memory IdleConnTimeout = %v, want %v", transport.IdleConnTimeout, 95*time.Second)
+	}
+
+	if transport.MaxIdleConns != 48 || transport.MaxIdleConnsPerHost != 24 {
+		t.Fatalf("memory pool = (%d,%d), want (48,24)", transport.MaxIdleConns, transport.MaxIdleConnsPerHost)
+	}
+}
+
+func extractMemoryHTTPClient(t *testing.T, client *memoryhttp.Client) *http.Client {
+	t.Helper()
+
+	field := reflect.ValueOf(client).Elem().FieldByName("httpClient")
+	if !field.IsValid() {
+		t.Fatal("memoryhttp.Client.httpClient field not found")
+	}
+
+	//nolint:gosec // Tests need access to another package's private field to assert buildBotService wires transport options through unchanged.
+	return *(**http.Client)(unsafe.Pointer(field.UnsafeAddr()))
 }
 
 func TestNew(t *testing.T) {

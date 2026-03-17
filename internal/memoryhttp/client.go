@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,21 +27,71 @@ type Client struct {
 }
 
 type ClientOptions struct {
-	Timeout time.Duration
-	Logger  *slog.Logger
+	Timeout               time.Duration
+	DialTimeout           time.Duration
+	ResponseHeaderTimeout time.Duration
+	IdleConnTimeout       time.Duration
+	MaxIdleConns          int
+	MaxIdleConnsPerHost   int
+	Logger                *slog.Logger
 }
 
 func NewClient(baseURL, token string, opt ClientOptions) *Client {
-	timeout := opt.Timeout
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
+	opt = withDefaultClientOptions(opt)
 
 	return &Client{
 		baseURL:    strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		token:      strings.TrimSpace(token),
-		httpClient: &http.Client{Timeout: timeout},
+		httpClient: newHTTPClient(opt),
 		logger:     opt.Logger,
+	}
+}
+
+func withDefaultClientOptions(opt ClientOptions) ClientOptions {
+	opt.Timeout = defaultPositiveDuration(opt.Timeout, 10*time.Second)
+	opt.DialTimeout = defaultPositiveDuration(opt.DialTimeout, 3*time.Second)
+	opt.ResponseHeaderTimeout = defaultPositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
+	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
+	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 64)
+	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 64)
+
+	return opt
+}
+
+func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+
+	return fallback
+}
+
+func defaultPositiveInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+
+	return fallback
+}
+
+func newHTTPClient(opt ClientOptions) *http.Client {
+	return &http.Client{
+		Timeout:   opt.Timeout,
+		Transport: newTransport(opt),
+	}
+}
+
+func newTransport(opt ClientOptions) *http.Transport {
+	return &http.Transport{
+		MaxIdleConns:          opt.MaxIdleConns,
+		MaxIdleConnsPerHost:   opt.MaxIdleConnsPerHost,
+		IdleConnTimeout:       opt.IdleConnTimeout,
+		ResponseHeaderTimeout: opt.ResponseHeaderTimeout,
+		DialContext: (&net.Dialer{
+			Timeout:   opt.DialTimeout,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout: 5 * time.Second,
 	}
 }
 
