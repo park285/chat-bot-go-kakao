@@ -7,10 +7,18 @@ import (
 	"time"
 )
 
+func TestHololiveEventHelperSignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
+
+	if got := reflect.TypeOf(HololiveMajorEventToUpsertInput).In(0); got != reflect.TypeFor[*HololiveMajorEvent]() {
+		t.Fatalf("HololiveMajorEventToUpsertInput event type = %v, want %v", got, reflect.TypeFor[*HololiveMajorEvent]())
+	}
+}
+
 func TestHololiveMajorEventToUpsertInput(t *testing.T) {
 	t.Parallel()
 
-	got := HololiveMajorEventToUpsertInput(HololiveMajorEvent{
+	got := HololiveMajorEventToUpsertInput(&HololiveMajorEvent{
 		ExternalID:     "ext-1",
 		Type:           "news",
 		Title:          "Concert Announced",
@@ -64,7 +72,7 @@ func TestHololiveMajorEventToUpsertInput(t *testing.T) {
 func TestHololiveMajorEventToUpsertInputFallsBackScopeAndType(t *testing.T) {
 	t.Parallel()
 
-	got := HololiveMajorEventToUpsertInput(HololiveMajorEvent{
+	got := HololiveMajorEventToUpsertInput(&HololiveMajorEvent{
 		Title:       "Generic Event",
 		Description: "Description",
 		UpdatedAt:   time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC),

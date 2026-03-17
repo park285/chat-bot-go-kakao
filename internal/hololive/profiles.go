@@ -75,7 +75,9 @@ func LoadOfficialProfiles(path string) ([]ProfileDocument, error) {
 
 	docs := make([]ProfileDocument, 0, len(keys))
 	for _, key := range keys {
-		doc, ok := buildProfileDocument(key, profiles[key])
+		profile := profiles[key]
+
+		doc, ok := buildProfileDocument(key, &profile)
 		if !ok {
 			continue
 		}
@@ -86,14 +88,18 @@ func LoadOfficialProfiles(path string) ([]ProfileDocument, error) {
 	return docs, nil
 }
 
-func buildProfileDocument(slug string, profile any) (ProfileDocument, bool) {
-	normalizedProfile := officialProfileValue(profile)
+func buildProfileDocument(slug string, profile *OfficialProfile) (ProfileDocument, bool) {
+	resolvedProfile := OfficialProfile{}
+
+	if profile != nil {
+		resolvedProfile = *profile
+	}
 
 	slug = strings.TrimSpace(slug)
 
-	title := strings.TrimSpace(normalizedProfile.DisplayName)
-	summary := strings.TrimSpace(normalizedProfile.Summary)
-	catchphrase := strings.TrimSpace(normalizedProfile.Catchphrase)
+	title := strings.TrimSpace(resolvedProfile.DisplayName)
+	summary := strings.TrimSpace(resolvedProfile.Summary)
+	catchphrase := strings.TrimSpace(resolvedProfile.Catchphrase)
 
 	if title == "" {
 		title = slug
@@ -111,29 +117,7 @@ func buildProfileDocument(slug string, profile any) (ProfileDocument, bool) {
 		return ProfileDocument{}, false
 	}
 
-	lines := make([]string, 0, 2+len(normalizedProfile.Highlights)+len(normalizedProfile.Data))
-
-	if catchphrase != "" {
-		lines = append(lines, "캐치프레이즈: "+catchphrase)
-	}
-
-	highlights := normalizeProfileValues(normalizedProfile.Highlights)
-	if len(highlights) > 0 {
-		lines = append(lines, "하이라이트: "+strings.Join(highlights, " / "))
-	}
-
-	for _, item := range normalizedProfile.Data {
-		label := strings.TrimSpace(item.Label)
-
-		value := strings.TrimSpace(item.Value)
-		if label == "" || value == "" {
-			continue
-		}
-
-		lines = append(lines, label+": "+value)
-	}
-
-	body := strings.TrimSpace(strings.Join(lines, "\n"))
+	body := buildProfileBody(&resolvedProfile, summary, catchphrase)
 	if body == "" {
 		body = summary
 	}
@@ -148,19 +132,39 @@ func buildProfileDocument(slug string, profile any) (ProfileDocument, bool) {
 	}, true
 }
 
-func officialProfileValue(profile any) OfficialProfile {
-	switch value := profile.(type) {
-	case OfficialProfile:
-		return value
-	case *OfficialProfile:
-		if value == nil {
-			return OfficialProfile{}
+func buildProfileBody(profile *OfficialProfile, fallbackSummary, catchphrase string) string {
+	if profile == nil {
+		return fallbackSummary
+	}
+
+	lines := make([]string, 0, 2+len(profile.Highlights)+len(profile.Data))
+
+	if catchphrase != "" {
+		lines = append(lines, "캐치프레이즈: "+catchphrase)
+	}
+
+	highlights := normalizeProfileValues(profile.Highlights)
+	if len(highlights) > 0 {
+		lines = append(lines, "하이라이트: "+strings.Join(highlights, " / "))
+	}
+
+	for _, item := range profile.Data {
+		label := strings.TrimSpace(item.Label)
+
+		value := strings.TrimSpace(item.Value)
+		if label == "" || value == "" {
+			continue
 		}
 
-		return *value
-	default:
-		return OfficialProfile{}
+		lines = append(lines, label+": "+value)
 	}
+
+	body := strings.TrimSpace(strings.Join(lines, "\n"))
+	if body != "" {
+		return body
+	}
+
+	return fallbackSummary
 }
 
 func normalizeProfileValues(values []string) []string {

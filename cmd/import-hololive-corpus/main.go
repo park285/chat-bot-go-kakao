@@ -188,7 +188,7 @@ func importMajorEvents(ctx context.Context, store *memory.Store, geminiClient *g
 }
 
 func buildUpsert(ctx context.Context, geminiClient *gemini.Client, row *sourceMajorEventRow, scopeKey string) (memory.UpsertInput, error) {
-	upsert := corpus.HololiveMajorEventToUpsertInput(corpus.HololiveMajorEvent{
+	upsert := corpus.HololiveMajorEventToUpsertInput(&corpus.HololiveMajorEvent{
 		ExternalID:     row.ExternalID,
 		Type:           row.Type,
 		Title:          row.Title,

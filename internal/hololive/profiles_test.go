@@ -3,8 +3,17 @@ package hololive
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
+
+func TestProfileHelperSignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
+
+	if got := reflect.TypeOf(buildProfileDocument).In(1); got != reflect.TypeFor[*OfficialProfile]() {
+		t.Fatalf("buildProfileDocument profile type = %v, want %v", got, reflect.TypeFor[*OfficialProfile]())
+	}
+}
 
 func TestLoadOfficialProfiles(t *testing.T) {
 	t.Parallel()
