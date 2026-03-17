@@ -14,6 +14,35 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
+func TestMemoryConsumerName(t *testing.T) {
+	t.Parallel()
+
+	if got := memoryConsumerName("memory-service", 0, 1); got != "memory-service" {
+		t.Fatalf("memoryConsumerName(single) = %q, want %q", got, "memory-service")
+	}
+
+	if got := memoryConsumerName("memory-service", 1, 3); got != "memory-service-2" {
+		t.Fatalf("memoryConsumerName(multi) = %q, want %q", got, "memory-service-2")
+	}
+}
+
+func TestNewMemoryConsumersRespectsConfiguredCount(t *testing.T) {
+	t.Parallel()
+
+	consumers := newMemoryConsumers(&config.Config{
+		MemoryCaptureStreamKey:     "capture",
+		MemoryCaptureDLQStreamKey:  "capture:dlq",
+		MemoryCaptureConsumerGroup: "memory-service",
+		MemoryCaptureConsumerCount: 3,
+		MemoryCaptureMaxRetries:    5,
+		MemoryCaptureClaimIdle:     time.Minute,
+	}, nil, nil, nil)
+
+	if len(consumers) != 3 {
+		t.Fatalf("len(consumers) = %d, want %d", len(consumers), 3)
+	}
+}
+
 func TestReadyIncludesDependencies(t *testing.T) {
 	t.Parallel()
 

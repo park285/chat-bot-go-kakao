@@ -235,8 +235,9 @@ go run ./cmd/import-hololive-corpus --source-dsn "$HOLOLIVE_DATABASE_URL" --dry-
 - 답변 후 capture는 bot이 Valkey Stream에 적재하고, `memory-service`가 재시도/DLQ 정책으로 비동기 처리함
 - `HOLOLIVE_CORPUS_ENABLED=true` 이고 corpus가 적재되어 있으면 `HOLOLIVE_CORPUS_SCOPE` 도 함께 검색하여 별도 knowledge block으로 주입됨
 - 메모리 후보는 인덱서 LLM 출력 직후 저장 전 가드 검증을 거치며, 최종 prompt bundle과 생성 answer도 재검증됨
-- capture durable queue는 `MEMORY_CAPTURE_STREAM_KEY`, `MEMORY_CAPTURE_DLQ_STREAM_KEY`, `MEMORY_CAPTURE_CONSUMER_GROUP`로 제어됨
+- capture durable queue는 `MEMORY_CAPTURE_STREAM_KEY`, `MEMORY_CAPTURE_DLQ_STREAM_KEY`, `MEMORY_CAPTURE_CONSUMER_GROUP`, `MEMORY_CAPTURE_CONSUMER_COUNT`로 제어됨
 - capture 재시도/DLQ 정책은 `MEMORY_CAPTURE_MAX_RETRIES`, `MEMORY_CAPTURE_CLAIM_IDLE`로 제어됨
+- `MEMORY_CAPTURE_CONSUMER_COUNT`를 늘리면 memory-service가 같은 consumer group 안에서 여러 capture consumer를 병렬로 실행함
 - 필요하면 `MEMORY_INDEX_RATE_LIMIT` / `MEMORY_INDEX_RATE_BURST`로 background indexing 시작 속도를 제한할 수 있음
 - Postgres pool / bootstrap 정책은 `DATABASE_BOOTSTRAP_ENABLED`, `DATABASE_MAX_*`, `DATABASE_CONN_MAX_*`로 제어됨
 - bot `/ready`는 Valkey / memory-service / Iris를 확인하지만 응답에는 `status`만 노출함

@@ -34,7 +34,7 @@ type App struct {
 	logCloser     io.Closer
 	server        *http.Server
 	store         *memory.Store
-	consumer      *memoryqueue.Consumer
+	consumers     []*memoryqueue.Consumer
 	metrics       *observability.Metrics
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
@@ -142,10 +142,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build memory app services: %w", err)
 	}
 
-	consumer := newMemoryConsumer(cfg, logger, valkeyClient, services.personal)
-	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumer: consumer, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
+	consumers := newMemoryConsumers(cfg, logger, valkeyClient, services.personal)
+	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumers: consumers, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
 
-	app.server = newMemoryHTTPServer(cfg, app, services, consumer, metrics)
+	app.server = newMemoryHTTPServer(cfg, app, services, consumers[0], metrics)
 	cleanupStore = false
 	cleanupRuntime = false
 
@@ -227,17 +227,45 @@ func newMemoryServices(cfg *config.Config, logger *slog.Logger, store *memory.St
 	return memoryAppServices{personal: personal, knowledge: knowledge}
 }
 
-func newMemoryConsumer(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service) *memoryqueue.Consumer {
-	return memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal}, memoryqueue.ConsumerOptions{
-		StreamKey:  cfg.MemoryCaptureStreamKey,
-		DLQKey:     cfg.MemoryCaptureDLQStreamKey,
-		Group:      cfg.MemoryCaptureConsumerGroup,
-		Consumer:   cfg.MemoryCaptureConsumerGroup,
-		Block:      time.Second,
-		MaxRetries: cfg.MemoryCaptureMaxRetries,
-		ClaimIdle:  cfg.MemoryCaptureClaimIdle,
-		Logger:     logger,
-	})
+func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service) []*memoryqueue.Consumer {
+	if cfg == nil {
+		cfg = &config.Config{}
+	}
+
+	count := 1
+
+	if cfg.MemoryCaptureConsumerCount > 0 {
+		count = cfg.MemoryCaptureConsumerCount
+	}
+
+	consumers := make([]*memoryqueue.Consumer, 0, count)
+	for i := range count {
+		consumers = append(consumers, memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal}, memoryqueue.ConsumerOptions{
+			StreamKey:  cfg.MemoryCaptureStreamKey,
+			DLQKey:     cfg.MemoryCaptureDLQStreamKey,
+			Group:      cfg.MemoryCaptureConsumerGroup,
+			Consumer:   memoryConsumerName(cfg.MemoryCaptureConsumerGroup, i, count),
+			Block:      time.Second,
+			MaxRetries: cfg.MemoryCaptureMaxRetries,
+			ClaimIdle:  cfg.MemoryCaptureClaimIdle,
+			Logger:     logger,
+		}))
+	}
+
+	return consumers
+}
+
+func memoryConsumerName(group string, index, total int) string {
+	name := strings.TrimSpace(group)
+	if name == "" {
+		name = "memory-consumer"
+	}
+
+	if total <= 1 {
+		return name
+	}
+
+	return fmt.Sprintf("%s-%d", name, index+1)
 }
 
 func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppServices, consumer *memoryqueue.Consumer, metrics *observability.Metrics) *http.Server {
@@ -271,9 +299,14 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 }
 
 func (a *App) Run(ctx context.Context) error {
-	errCh := make(chan error, 2)
+	errCh := make(chan error, len(a.consumers)+1)
 
-	go func() { errCh <- a.consumer.Run(ctx) }()
+	for i := range a.consumers {
+		consumer := a.consumers[i]
+
+		go func() { errCh <- consumer.Run(ctx) }()
+	}
+
 	go func() {
 		a.logger.Info("memory_service_started", slog.Int("port", a.cfg.ServerPort))
 

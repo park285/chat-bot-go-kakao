@@ -71,7 +71,7 @@ bot-webhook
 
 memory-service
   ├─ /internal/memory/context → personal/knowledge retrieval
-  ├─ Valkey Stream consumer group
+  ├─ Valkey Stream consumer group (`MEMORY_CAPTURE_CONSUMER_COUNT`로 병렬 consumer 수 제어)
   ├─ 실패 시 retry / DLQ
   └─ Gemini 추출/임베딩 + pgvector upsert
 ```
