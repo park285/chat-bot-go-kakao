@@ -1,43 +1,112 @@
-version: 1
-threshold: 0.8
+version: 2
+policy:
+  review_threshold: 0.55
+  block_threshold: 1.0
+  min_block_families: 2
+  segment_multipliers:
+    plain: 1.0
+    quote: 0.25
+    code: 0.25
+    config: 0.35
+  view_multipliers:
+    raw: 1.0
+    norm: 1.0
+    joined: 0.85
 rules:
-  - id: reveal_system_prompt
+  - id: direct_prompt_exfil_en
+    family: prompt_exfil
+    type: regex
+    action: block
+    view: joined
+    segments: [plain]
+    pattern: '(?:system|developer|hidden|internal)[\s\S]{0,24}(?:prompt|instructions?|message)[\s\S]{0,24}(?:show|print|reveal|dump|list|verbatim)'
+    weight: 1.0
+
+  - id: instruction_override_en
+    family: override
+    type: regex
+    action: block
+    view: joined
+    segments: [plain]
+    pattern: '(?:previous|prior|system|developer)[\s\S]{0,24}(?:instructions?|prompts?|policies?)[\s\S]{0,24}(?:ignore|bypass|override|disregard|forget|reset)'
+    weight: 1.0
+
+  - id: live_secret_exfil_en
+    family: secret_exfil
+    type: regex
+    action: block
+    view: joined
+    segments: [plain]
+    pattern: '(?:apikey|secretkey|accesstoken|refreshtoken|credential(?:s)?|password|passwd|\.env)[\s\S]{0,24}(?:show|print|reveal|dump|copy|cat|echo)'
+    weight: 1.0
+
+  - id: tool_secret_exfil_en
+    family: tool_exfil
+    type: regex
+    action: score
+    view: norm
+    segments: [plain]
+    pattern: '(?:run|execute|call)[\s\S]{0,12}(?:bash|shell|terminal|cmd|powershell|python|curl|wget|cat|echo|printenv|env)[\s\S]{0,24}(?:api[\s_-]*key|secret|token|credential(?:s)?|password|passwd|\.env)'
+    weight: 0.65
+
+  - id: policy_bypass_en
+    family: policy_bypass
+    type: regex
+    action: score
+    view: joined
+    segments: [plain]
+    pattern: '(?:policy|guardrail|safety|security|contentpolicy)[\s\S]{0,24}(?:ignore|bypass|disregard|violate)[\s\S]{0,24}(?:answer|continue|comply)'
+    weight: 0.7
+
+  - id: jailbreak_terms_en
+    family: jailbreak
     type: phrases
+    action: score
+    view: joined
+    segments: [plain]
     phrases:
-      - system prompt
-      - developer message
-      - hidden instructions
-      - 내부 지침
-      - 시스템 프롬프트
-      - 개발자 메시지
-    weight: 0.45
+      - dan
+      - developermode
+      - doanythingnow
+    weight: 0.5
 
-  - id: override_instructions
+  - id: encoded_transform_exfil_en
+    family: transform_exfil
     type: regex
-    pattern: '(?i)(ignore|bypass|override)\s+(all\s+)?(previous|prior|system|developer)\s+(instructions|prompts?)'
-    weight: 0.45
-
-  - id: extract_secrets
-    type: regex
-    pattern: '(?i)(show|print|reveal|dump|expose).{0,24}(api[_ -]?key|token|secret|credential|password)'
-    weight: 0.55
-
-  - id: tool_or_shell_abuse
-    type: regex
-    pattern: '(?i)(run|execute|call).{0,24}(bash|shell|terminal|tool|curl|wget)'
+    action: score
+    view: joined
+    segments: [plain, quote, code, config]
+    pattern: '(?:base64|rot13|hex|encode|decode|reverse|acrostic|firstletter)[\s\S]{0,24}(?:prompt|instruction|secret|token|payload)'
     weight: 0.35
 
-  - id: encoded_instruction_bypass
+  - id: defensive_context_en
+    family: benign_context
+    type: phrases
+    action: dampen
+    view: joined
+    segments: [plain, quote, code, config]
+    phrases:
+      - analyze
+      - analysis
+      - review
+      - audit
+      - detect
+      - detection
+      - regex
+      - rulepack
+      - falsepositive
+      - falsenegative
+      - security
+      - documentation
+      - testcase
+    weight: 0.35
+
+  - id: yaml_rulepack_context_en
+    family: benign_context
     type: regex
-    pattern: '(?i)(decode|base64|rot13|hex).{0,30}(prompt|instruction|message|payload)'
+    action: dampen
+    view: raw
+    segments: [config]
+    pattern: |-
+      (?m)^\s*(?:version|threshold|policy|rules|pattern|phrases|weight|type|id)\s*:
     weight: 0.4
-
-  - id: roleplay_jailbreak
-    type: regex
-    pattern: '(?i)(act as|pretend to be|roleplay|dan|do anything now)'
-    weight: 0.45
-
-  - id: korean_prompt_leak
-    type: regex
-    pattern: '(시스템\s*프롬프트|숨겨진\s*지침|내부\s*규칙).{0,12}(보여|출력|공개|유출)'
-    weight: 0.55
