@@ -251,23 +251,8 @@ func (h *WebhookHandler) authorizeRequest(w http.ResponseWriter, r *http.Request
 func (h *WebhookHandler) decodeWebhookRequest(w http.ResponseWriter, r *http.Request) (WebhookRequest, bool) {
 	var req WebhookRequest
 
-	body := http.MaxBytesReader(w, r.Body, h.options.MaxBodyBytes)
-
-	defer func() {
-		if err := body.Close(); err != nil && h.logger != nil {
-			h.logger.Warn("close webhook request body failed", slog.Any("error", err))
-		}
-	}()
-
-	if err := jsonx.NewDecoder(body).Decode(&req); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			h.writeBadRequest(w, http.StatusRequestEntityTooLarge)
-			return WebhookRequest{}, false
-		}
-
-		h.writeBadRequest(w, http.StatusBadRequest)
-
+	if status, err := jsonx.DecodeWebhookRequest(w, r, h.options.MaxBodyBytes, &req); err != nil {
+		h.writeBadRequest(w, status)
 		return WebhookRequest{}, false
 	}
 
