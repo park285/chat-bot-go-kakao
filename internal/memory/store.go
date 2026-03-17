@@ -264,7 +264,76 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 		return nil, fmt.Errorf("gorm vector search semantic memories: %w", err)
 	}
 
-	return buildSearchResults(rows, plan.opts), nil
+	results := buildSearchResults(rows, plan.opts)
+	if len(results) == 0 {
+		return nil, nil
+	}
+
+	records, err := s.LoadRecords(ctx, searchResultIDs(results))
+	if err != nil {
+		return nil, fmt.Errorf("load searched memory records: %w", err)
+	}
+
+	return hydrateSearchResults(results, records), nil
+}
+
+func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]Hit, error) {
+	searchOpts, err := resolveSearchOptions(opts)
+	if err != nil {
+		return nil, fmt.Errorf("resolve search options: %w", err)
+	}
+
+	plan := newSearchPlan(scopeKey, embedding, searchOpts)
+
+	rows, err := runSearchPlan(ctx, s.db, plan)
+	if err != nil {
+		return nil, fmt.Errorf("gorm vector search semantic memories: %w", err)
+	}
+
+	results := buildSearchResults(rows, plan.opts)
+	if len(results) == 0 {
+		return nil, nil
+	}
+
+	hits := make([]Hit, 0, len(results))
+	for i := range results {
+		hits = append(hits, Hit{ID: results[i].ID, Score: results[i].Score})
+	}
+
+	return hits, nil
+}
+
+func (s *Store) LoadRecords(ctx context.Context, ids []string) ([]Record, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	normalizedIDs := normalizeRecordIDs(ids)
+	if len(normalizedIDs) == 0 {
+		return nil, nil
+	}
+
+	var rows []memoryModel
+	if err := s.db.WithContext(ctx).Where("id IN ?", normalizedIDs).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("gorm load semantic memories by id: %w", err)
+	}
+
+	recordsByID := make(map[string]Record, len(rows))
+	for i := range rows {
+		recordsByID[rows[i].ID] = rows[i].toRecord()
+	}
+
+	records := make([]Record, 0, len(normalizedIDs))
+	for _, id := range normalizedIDs {
+		record, ok := recordsByID[id]
+		if !ok {
+			continue
+		}
+
+		records = append(records, record)
+	}
+
+	return records, nil
 }
 
 func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]Record, error) {
@@ -466,19 +535,7 @@ func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, c
 		Where("scope_key = ?", scopeKey).
 		Select(strings.Join([]string{
 			"id",
-			"scope_key",
-			"room_id",
-			"user_id",
-			"thread_id",
-			"title",
-			"summary",
-			"body",
-			"tags",
 			"importance",
-			"source_kind",
-			"embed_model",
-			"index_model",
-			"created_at",
 			"updated_at",
 			"1 - (embedding <=> ?) AS semantic_score",
 		}, ", "), queryVector).
@@ -516,6 +573,49 @@ func buildSearchResults(rows []searchRow, opts ...SearchOptions) []SearchResult 
 	return results
 }
 
+func searchResultIDs(results []SearchResult) []string {
+	if len(results) == 0 {
+		return nil
+	}
+
+	ids := make([]string, 0, len(results))
+	for i := range results {
+		if strings.TrimSpace(results[i].ID) == "" {
+			continue
+		}
+
+		ids = append(ids, results[i].ID)
+	}
+
+	return ids
+}
+
+func hydrateSearchResults(results []SearchResult, records []Record) []SearchResult {
+	if len(results) == 0 {
+		return nil
+	}
+
+	recordsByID := make(map[string]Record, len(records))
+	for i := range records {
+		recordsByID[records[i].ID] = records[i]
+	}
+
+	hydrated := make([]SearchResult, 0, len(results))
+	for i := range results {
+		record, ok := recordsByID[results[i].ID]
+		if !ok {
+			continue
+		}
+
+		hydrated = append(hydrated, SearchResult{
+			Record: record,
+			Score:  results[i].Score,
+		})
+	}
+
+	return hydrated
+}
+
 func buildSearchResult(row *searchRow, opts ...SearchOptions) (SearchResult, bool) {
 	if row == nil {
 		return SearchResult{}, false
@@ -532,6 +632,27 @@ func buildSearchResult(row *searchRow, opts ...SearchOptions) (SearchResult, boo
 		Record: row.toRecord(),
 		Score:  score,
 	}, true
+}
+
+func normalizeRecordIDs(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+
+	normalized := make([]string, 0, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
+			continue
+		}
+
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+
+		seen[trimmed] = struct{}{}
+		normalized = append(normalized, trimmed)
+	}
+
+	return normalized
 }
 
 func scoreSearchRow(row any, opts ...SearchOptions) (float64, bool) {
