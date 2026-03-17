@@ -18,7 +18,6 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -44,7 +43,7 @@ type generator interface {
 }
 
 type replier interface {
-	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
+	SendReply(ctx context.Context, command ReplyCommand) error
 }
 
 type promptGuard interface {
@@ -183,7 +182,6 @@ type messageContext struct {
 	roomType    string
 	roomLinkID  string
 	userID      string
-	replyOpts   []iris.SendOption
 }
 
 type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
@@ -309,13 +307,17 @@ func (s *Service) Close() error {
 	return nil
 }
 
-func (s *Service) HandleMessage(ctx context.Context, msg *iris.Message) {
+func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	if msg == nil {
 		return
 	}
 
-	parsed := ParseCommand(msg.Msg)
-	meta := messageContextFromMessage(msg)
+	if strings.TrimSpace(msg.Text) == "" && strings.TrimSpace(msg.RoomID) == "" {
+		return
+	}
+
+	parsed := ParseCommand(msg.Text)
+	meta := messageContextFromIncoming(msg)
 
 	if s.logger != nil {
 		attrs := []any{
@@ -325,7 +327,7 @@ func (s *Service) HandleMessage(ctx context.Context, msg *iris.Message) {
 			slog.Bool("command_accepted", parsed.Accepted),
 			slog.String("command_kind", string(parsed.Kind)),
 			slog.Bool("question_received", parsed.Kind == CommandAsk),
-			slog.Int("incoming_length", utf8.RuneCountInString(strings.TrimSpace(msg.Msg))),
+			slog.Int("incoming_length", utf8.RuneCountInString(strings.TrimSpace(msg.Text))),
 		}
 		if parsed.Kind == CommandAsk {
 			attrs = append(
@@ -668,7 +670,7 @@ func appendRequestTimeoutRemaining(ctx context.Context, attrs []any) []any {
 
 func (s *Service) sendReply(ctx context.Context, meta *messageContext, message string) error {
 	replyCtx := replyContext(ctx)
-	if err := s.irisClient.SendMessage(replyCtx, meta.roomID, message, meta.replyOpts...); err != nil {
+	if err := s.irisClient.SendReply(replyCtx, replyCommand(meta, message)); err != nil {
 		return fmt.Errorf("send iris reply: %w", err)
 	}
 
@@ -679,23 +681,26 @@ func replyContext(ctx context.Context) context.Context {
 	return context.WithoutCancel(ctx)
 }
 
-func messageContextFromMessage(msg *iris.Message) *messageContext {
-	meta := &messageContext{roomID: msg.Room}
-	if msg.JSON == nil {
+func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
+	if msg == nil {
+		return &messageContext{}
+	}
+
+	meta := &messageContext{
+		roomID:     msg.RoomID,
+		userID:     strings.TrimSpace(msg.UserID),
+		chatLogID:  strings.TrimSpace(msg.ChatLogID),
+		roomType:   strings.TrimSpace(msg.RoomType),
+		roomLinkID: strings.TrimSpace(msg.RoomLinkID),
+		threadID:   strings.TrimSpace(msg.ThreadID),
+	}
+
+	if msg.ThreadScope > 0 {
+		meta.threadScope = msg.ThreadScope
+	}
+
+	if meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == "" {
 		return meta
-	}
-
-	meta.userID = strings.TrimSpace(msg.JSON.UserID)
-	meta.chatLogID = strings.TrimSpace(msg.JSON.ChatLogID)
-	meta.roomType = strings.TrimSpace(msg.JSON.RoomType)
-
-	meta.roomLinkID = strings.TrimSpace(msg.JSON.RoomLinkID)
-	if msg.JSON.ThreadID != nil {
-		meta.threadID = strings.TrimSpace(*msg.JSON.ThreadID)
-	}
-
-	if msg.JSON.ThreadScope != nil && *msg.JSON.ThreadScope > 0 {
-		meta.threadScope = *msg.JSON.ThreadScope
 	}
 
 	if meta.threadID == "" && meta.chatLogID != "" && isOpenChat(meta) {
@@ -705,15 +710,20 @@ func messageContextFromMessage(msg *iris.Message) *messageContext {
 		}
 	}
 
-	if meta.threadID != "" {
-		meta.replyOpts = append(meta.replyOpts, iris.WithThreadID(meta.threadID))
-	}
-
-	if meta.threadScope > 0 {
-		meta.replyOpts = append(meta.replyOpts, iris.WithThreadScope(meta.threadScope))
-	}
-
 	return meta
+}
+
+func replyCommand(meta *messageContext, message string) ReplyCommand {
+	if meta == nil {
+		return ReplyCommand{Message: message}
+	}
+
+	return ReplyCommand{
+		RoomID:      meta.roomID,
+		Message:     message,
+		ThreadID:    meta.threadID,
+		ThreadScope: meta.threadScope,
+	}
 }
 
 func isOpenChat(meta *messageContext) bool {

@@ -298,7 +298,7 @@ var (
 			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
 		}
 
-		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisClient, guard, msgProvider, promptStore, metrics, &bot.Options{
+		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, bot.NewIrisReplySender(irisClient), guard, msgProvider, promptStore, metrics, &bot.Options{
 			GenerationTimeout: cfg.CLIProxyTimeout,
 			CaptureTimeout:    cfg.IndexingTimeout,
 			CaptureWorkers:    cfg.MemoryIndexWorkers,
@@ -322,7 +322,7 @@ var (
 			return nil, nil, nil, fmt.Errorf("create bot service: %w", err)
 		}
 
-		return botService, irisClient, memoryClient, nil
+		return bot.NewIrisMessageHandler(botService), irisClient, memoryClient, nil
 	}
 )
 

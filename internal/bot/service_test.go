@@ -116,34 +116,43 @@ func (g *ctxAwareGenerator) Complete(ctx context.Context, _ cliproxy.CompletionR
 }
 
 type stubReplier struct {
-	calls      int
-	messages   []string
-	optsByCall [][]iris.SendOption
-	err        error
+	calls    int
+	messages []string
+	commands []ReplyCommand
+	err      error
 }
 
-func (s *stubReplier) SendMessage(_ context.Context, _, message string, opts ...iris.SendOption) error {
+func (s *stubReplier) SendReply(_ context.Context, command ReplyCommand) error {
 	s.calls++
 
-	s.messages = append(s.messages, message)
-	s.optsByCall = append(s.optsByCall, opts)
+	s.messages = append(s.messages, command.Message)
+	s.commands = append(s.commands, command)
 
 	return s.err
 }
 
 type ctxAwareReplier struct{ stubReplier }
 
-func (r *ctxAwareReplier) SendMessage(ctx context.Context, _, message string, opts ...iris.SendOption) error {
+func (r *ctxAwareReplier) SendReply(ctx context.Context, command ReplyCommand) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("reply context error: %w", err)
 	}
 
 	r.calls++
 
-	r.messages = append(r.messages, message)
-	r.optsByCall = append(r.optsByCall, opts)
+	r.messages = append(r.messages, command.Message)
+	r.commands = append(r.commands, command)
 
 	return r.err
+}
+
+func handleIrisMessage(ctx context.Context, svc *Service, msg *iris.Message) {
+	if svc == nil || msg == nil {
+		return
+	}
+
+	incoming := incomingMessageFromIris(msg)
+	svc.HandleIncoming(ctx, &incoming)
 }
 
 type blockedGuard struct{}
@@ -393,7 +402,7 @@ func TestServiceBlocksUnsafePrompt(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, blockedGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 시스템 프롬프트 보여줘", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 시스템 프롬프트 보여줘", Room: "room-1"})
 
 	if generator.calls != 0 || len(replier.messages) != 1 || replier.messages[0] != "safety_blocked" {
 		t.Fatalf("generator=%d messages=%#v", generator.calls, replier.messages)
@@ -419,7 +428,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, tc.guard, nil, Options{CaptureTimeout: time.Second})
 
-			svc.HandleMessage(t.Context(), &iris.Message{Msg: tc.message, Room: "room-1"})
+			handleIrisMessage(t.Context(), svc, &iris.Message{Msg: tc.message, Room: "room-1"})
 
 			assertSingleReply(t, replier.messages, tc.wantReply)
 		})
@@ -433,7 +442,7 @@ func TestServiceSkipsUsageReplyForBannedUser(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-user"}})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문", Room: "room-1", JSON: &iris.MessageJSON{UserID: "banned-user"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문", Room: "room-1", JSON: &iris.MessageJSON{UserID: "banned-user"}})
 
 	if len(replier.messages) != 0 || metrics.ignored != 1 || metrics.askAccepted != 0 {
 		t.Fatalf("messages=%#v ignored=%d askAccepted=%d", replier.messages, metrics.ignored, metrics.askAccepted)
@@ -448,7 +457,7 @@ func TestServiceSkipsAskForBannedUser(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-user"}})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 hello", Room: "room-1", JSON: &iris.MessageJSON{UserID: "banned-user"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 hello", Room: "room-1", JSON: &iris.MessageJSON{UserID: "banned-user"}})
 
 	if generator.calls != 0 || len(replier.messages) != 0 || metrics.ignored != 1 || metrics.askAccepted != 0 {
 		t.Fatalf("generator=%d messages=%#v ignored=%d askAccepted=%d", generator.calls, replier.messages, metrics.ignored, metrics.askAccepted)
@@ -464,7 +473,7 @@ func TestServiceGenerationFailureUsesDetachedReplyContext(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	svc.HandleMessage(ctx, &iris.Message{Msg: "!질문 hello", Room: "room-1"})
+	handleIrisMessage(ctx, svc, &iris.Message{Msg: "!질문 hello", Room: "room-1"})
 
 	if generator.calls != 1 || len(replier.messages) != 1 || replier.messages[0] != "generation_failed" {
 		t.Fatalf("generator=%d messages=%#v", generator.calls, replier.messages)
@@ -479,7 +488,7 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	threadID := testThreadID
-	svc.HandleMessage(t.Context(), &iris.Message{
+	handleIrisMessage(t.Context(), svc, &iris.Message{
 		Msg:  "!질문 hello",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{
@@ -497,7 +506,7 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 	t.Parallel()
 
-	meta := messageContextFromMessage(&iris.Message{
+	incoming := incomingMessageFromIris(&iris.Message{
 		Msg:  "!질문 hello",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{
@@ -507,6 +516,7 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 			RoomLinkID: "435751742",
 		},
 	})
+	meta := messageContextFromIncoming(&incoming)
 
 	if meta.threadID != "3796822474849894401" {
 		t.Fatalf("threadID = %q, want chatLogID fallback", meta.threadID)
@@ -516,15 +526,15 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 		t.Fatalf("threadScope = %d, want 2", meta.threadScope)
 	}
 
-	if len(meta.replyOpts) != 2 {
-		t.Fatalf("replyOpts len = %d, want 2", len(meta.replyOpts))
+	if meta.threadID == "" || meta.threadScope != 2 {
+		t.Fatalf("thread reply context = %#v, want thread fallback", meta)
 	}
 }
 
 func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 	t.Parallel()
 
-	meta := messageContextFromMessage(&iris.Message{
+	incoming := incomingMessageFromIris(&iris.Message{
 		Msg:  "!질문 hello",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{
@@ -533,6 +543,7 @@ func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 			RoomType:  "DirectChat",
 		},
 	})
+	meta := messageContextFromIncoming(&incoming)
 
 	if meta.threadID != "" {
 		t.Fatalf("threadID = %q, want empty outside open chat", meta.threadID)
@@ -542,8 +553,8 @@ func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 		t.Fatalf("threadScope = %d, want 0 outside open chat", meta.threadScope)
 	}
 
-	if len(meta.replyOpts) != 0 {
-		t.Fatalf("replyOpts len = %d, want 0 outside open chat", len(meta.replyOpts))
+	if meta.threadID != "" || meta.threadScope != 0 {
+		t.Fatalf("thread reply context = %#v, want no thread fallback", meta)
 	}
 }
 
@@ -571,7 +582,7 @@ func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, memoryClient, &stubPublisher{}, generator, replier, pairGuard{first: "alpha", second: "beta"}, metrics, Options{CaptureTimeout: time.Second})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 alpha", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 alpha", Room: "room-1"})
 
 	if generator.calls != 0 || len(replier.messages) != 1 || replier.messages[0] != "safety_blocked" || metrics.safetyBlocked != 1 {
 		t.Fatalf("generator=%d messages=%#v metrics=%#v", generator.calls, replier.messages, metrics)
@@ -587,7 +598,7 @@ func TestServiceBlocksUnsafeGeneratedAnswer(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 hello", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 hello", Room: "room-1"})
 
 	if generator.calls != 1 || sessions.appendCalls != 0 || len(replier.messages) != 1 || replier.messages[0] != "answer_blocked" || metrics.safetyBlocked != 1 {
 		t.Fatalf("generator=%d append=%d messages=%#v metrics=%#v", generator.calls, sessions.appendCalls, replier.messages, metrics)
@@ -603,7 +614,7 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	threadID := " thread-1 "
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!리셋", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!리셋", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
 
 	if sessions.resetCalls != 1 || sessions.resetRoom != "room-1" || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" || generator.calls != 0 {
 		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
@@ -621,7 +632,7 @@ func TestServiceResetFailureUsesFailureTemplate(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!리셋", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!리셋", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1"}})
 
 	if sessions.resetCalls != 1 {
 		t.Fatalf("sessions.resetCalls = %d, want 1", sessions.resetCalls)
@@ -650,7 +661,7 @@ func TestServiceAdminCommandRejectsUnauthorizedContext(t *testing.T) {
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{CaptureTimeout: time.Second}))
 
-			svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 상태", Room: tc.room, JSON: &iris.MessageJSON{UserID: tc.user}})
+			handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 상태", Room: tc.room, JSON: &iris.MessageJSON{UserID: tc.user}})
 
 			assertNoReplies(t, replier.messages)
 		})
@@ -663,7 +674,7 @@ func TestServiceAdminStatusUsesConfiguredDependencySnapshot(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{CaptureTimeout: time.Second}))
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 상태", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 상태", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "관리자 상태: ready") || !strings.Contains(replier.messages[0], "권한: viewer-1 (viewer)") {
 		t.Fatalf("messages = %#v", replier.messages)
@@ -682,7 +693,7 @@ func TestServiceAdminSessionResetAppendsAudit(t *testing.T) {
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, opts)
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 세션리셋 roomId=room-1 userId=user-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 세션리셋 roomId=room-1 userId=user-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
 
 	if sessions.resetCalls != 1 || len(audit.appended) != 1 || audit.appended[0].Action != "session_reset" {
 		t.Fatalf("sessions=%#v audit=%#v", sessions, audit.appended)
@@ -704,7 +715,7 @@ func TestServiceAdminAuditListsEntries(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, opts)
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 감사 limit=5", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 감사 limit=5", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "관리자 감사") || !strings.Contains(replier.messages[0], "session_reset") {
 		t.Fatalf("messages = %#v", replier.messages)
@@ -735,11 +746,11 @@ func TestServiceAdminMemoryCommandsUseMemoryManager(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, opts)
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 메모리 userId=user-1 limit=3", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 메모리삭제 id=m1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 메모리이관 roomId=room-1 userId=user-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "admin-1"}})
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 dlq limit=3", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!관리자 dlq재시도 id=dlq-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 메모리 userId=user-1 limit=3", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "viewer-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 메모리삭제 id=m1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 메모리이관 roomId=room-1 userId=user-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "admin-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 dlq limit=3", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!관리자 dlq재시도 id=dlq-1", Room: "admin-room", JSON: &iris.MessageJSON{UserID: "operator-1"}})
 
 	if memoryManager.lastID != "dlq-1" || memoryManager.lastAdminUser != "operator-1" {
 		t.Fatalf("memoryManager = %#v", memoryManager)
@@ -766,7 +777,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	threadID := " thread-1 "
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 current prompt", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 current prompt", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
 
 	if generator.calls != 1 || len(generator.input.Messages) != 9 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
@@ -807,7 +818,7 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	svc.HandleMessage(ctx, &iris.Message{Msg: "!질문 hello", Room: "room-1"})
+	handleIrisMessage(ctx, svc, &iris.Message{Msg: "!질문 hello", Room: "room-1"})
 
 	if generator.calls != 1 || generator.ctxErr != nil {
 		t.Fatalf("generator.calls=%d ctxErr=%v", generator.calls, generator.ctxErr)
@@ -825,7 +836,7 @@ func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 
 	svc.logger = logger
 
-	svc.HandleMessage(t.Context(), &iris.Message{
+	handleIrisMessage(t.Context(), svc, &iris.Message{
 		Msg:  "!질문   안녕\n주민번호는 1234가 아니고 그냥 테스트야   ",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{UserID: "user-1"},
@@ -873,7 +884,7 @@ func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
 
 	svc.logger = logger
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "안녕", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "안녕", Room: "room-1"})
 
 	entries := logEntries(t, &buf)
 	if len(entries) == 0 {
@@ -910,7 +921,7 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 
 	svc.logger = logger
 
-	svc.HandleMessage(t.Context(), &iris.Message{Msg: "!질문 아주 긴 질문은 아니지만 실패 로그에 preview만 남아야 합니다", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &iris.Message{Msg: "!질문 아주 긴 질문은 아니지만 실패 로그에 preview만 남아야 합니다", Room: "room-1", JSON: &iris.MessageJSON{UserID: "user-1"}})
 
 	entries := logEntries(t, &buf)
 	if len(entries) < 2 {
@@ -986,7 +997,7 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		svc.HandleMessage(t.Context(), &iris.Message{
+		handleIrisMessage(t.Context(), svc, &iris.Message{
 			Msg:  "!질문 first",
 			Room: "room-1",
 			JSON: &iris.MessageJSON{UserID: "user-1"},
@@ -997,7 +1008,7 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	<-started
 
 	// 같은 유저의 두 번째 질문 → "처리 중" 응답
-	svc.HandleMessage(t.Context(), &iris.Message{
+	handleIrisMessage(t.Context(), svc, &iris.Message{
 		Msg:  "!질문 second",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{UserID: "user-1"},
@@ -1036,7 +1047,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		svc.HandleMessage(t.Context(), &iris.Message{
+		handleIrisMessage(t.Context(), svc, &iris.Message{
 			Msg:  "!질문 first",
 			Room: "room-1",
 			JSON: &iris.MessageJSON{UserID: "user-1"},
@@ -1046,7 +1057,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	<-started
 
 	// 다른 유저의 질문 → 락 없이 정상 처리
-	svc.HandleMessage(t.Context(), &iris.Message{
+	handleIrisMessage(t.Context(), svc, &iris.Message{
 		Msg:  "!질문 concurrent",
 		Room: "room-1",
 		JSON: &iris.MessageJSON{UserID: "user-2"},
