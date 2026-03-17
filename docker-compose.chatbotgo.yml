@@ -7,6 +7,9 @@ services:
     env_file:
       - .env
       - .env.chatbotgo
+    environment:
+      LOG_DIR: /app/logs
+      LOG_FILE: bot-chatbotgo.log
     ports:
       - "31001:31001"
     depends_on:
@@ -26,6 +29,7 @@ services:
       - .env.chatbotgo.memory
     environment:
       SERVER_PORT: 30002
+      LOG_DIR: /app/logs
       LOG_FILE: memory-service-chatbotgo.log
     volumes:
       - ./secrets:/run/secrets:ro
