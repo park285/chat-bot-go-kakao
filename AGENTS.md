@@ -24,6 +24,7 @@ Target Go `1.26.x` and keep code `gofmt`-formatted. Follow standard Go conventio
 
 ## Language & Output
 Write notes, reviews, and explanations in Korean by default. Keep code identifiers, package names, env vars, and API paths in their original form.
+When explaining something, use plain language, short sentences, and concrete examples so that even a complete beginner can understand. If a technical term is unavoidable, explain it immediately in simple Korean.
 
 ## Testing Guidelines
 Use Go’s `testing` package, with `testify` available for assertions. Place tests beside the code they cover and name them `*_test.go`. Prefer table-driven tests for parsers, guards, webhook handling, and memory edge cases. Use `t.Parallel()` when safe.

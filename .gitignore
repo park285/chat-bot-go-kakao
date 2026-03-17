@@ -3,7 +3,6 @@
 .env.chatbotgo.memory
 .env.local
 secrets/
-.omx/
 .codex/
 .runlogs/
 .tasklists/
