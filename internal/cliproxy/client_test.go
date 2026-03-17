@@ -34,7 +34,7 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 	return body
 }
 
-func assertCompleteRequest(t *testing.T, r *http.Request) {
+func assertCompleteRequest(t *testing.T, r *http.Request, wantWebSearch bool) {
 	t.Helper()
 
 	if r.URL.Path != "/v1/responses" {
@@ -45,10 +45,10 @@ func assertCompleteRequest(t *testing.T, r *http.Request) {
 		t.Fatalf("authorization = %q", got)
 	}
 
-	assertCompleteRequestBody(t, decodeRequestBody(t, r))
+	assertCompleteRequestBody(t, decodeRequestBody(t, r), wantWebSearch)
 }
 
-func assertCompleteRequestBody(t *testing.T, body map[string]any) {
+func assertCompleteRequestBody(t *testing.T, body map[string]any, wantWebSearch bool) {
 	t.Helper()
 
 	if got := body["model"]; got != "gpt-test" {
@@ -59,12 +59,26 @@ func assertCompleteRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
 	}
 
-	if got := body["tool_choice"]; got != "auto" {
-		t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
-	}
-
 	if got := body["prompt_cache_key"]; got != "cache-key-1" {
 		t.Fatalf("prompt_cache_key = %#v, want %#v", got, "cache-key-1")
+	}
+
+	if !wantWebSearch {
+		if _, ok := body["tool_choice"]; ok {
+			t.Fatalf("tool_choice = %#v, want omitted by default", body["tool_choice"])
+		}
+
+		if _, ok := body["tools"]; ok {
+			t.Fatalf("tools = %#v, want omitted by default", body["tools"])
+		}
+
+		assertMessageInput(t, body["input"])
+
+		return
+	}
+
+	if got := body["tool_choice"]; got != "auto" {
+		t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
 	}
 
 	tools, ok := body["tools"].([]any)
@@ -268,7 +282,7 @@ func TestComplete(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assertCompleteRequest(t, r)
+		assertCompleteRequest(t, r, false)
 		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}]}`)
 	}))
 	defer server.Close()
@@ -288,6 +302,34 @@ func TestComplete(t *testing.T) {
 
 	if got != "hello world" {
 		t.Fatalf("Complete() = %q, want %q", got, "hello world")
+	}
+}
+
+func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, true)
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"web result","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		CacheKey:       "cache-key-1",
+		AllowWebSearch: true,
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got != "web result" {
+		t.Fatalf("Complete() = %q, want %q", got, "web result")
 	}
 }
 

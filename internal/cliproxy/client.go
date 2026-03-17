@@ -23,8 +23,9 @@ type Message struct {
 }
 
 type CompletionRequest struct {
-	Messages []Message
-	CacheKey string
+	Messages       []Message
+	CacheKey       string
+	AllowWebSearch bool
 }
 
 type Client struct {
@@ -188,13 +189,16 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 		Model:       c.defaultModel,
 		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages)},
 		Temperature: openai.Float(c.temperature),
-		ToolChoice:  responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsAuto)},
-		Tools: []responses.ToolUnionParam{{
+	}
+	if req.AllowWebSearch {
+		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsAuto)}
+		params.Tools = []responses.ToolUnionParam{{
 			OfWebSearch: &responses.WebSearchToolParam{
 				Type: responses.WebSearchToolTypeWebSearch,
 			},
-		}},
+		}}
 	}
+
 	if c.reasoningEffort != "" {
 		params.Reasoning = shared.ReasoningParam{Effort: c.reasoningEffort}
 	}

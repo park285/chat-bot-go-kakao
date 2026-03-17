@@ -94,8 +94,9 @@ func (s *stubGenerator) Complete(_ context.Context, input cliproxy.CompletionReq
 	s.calls++
 
 	s.input = cliproxy.CompletionRequest{
-		Messages: append([]cliproxy.Message(nil), input.Messages...),
-		CacheKey: input.CacheKey,
+		Messages:       append([]cliproxy.Message(nil), input.Messages...),
+		CacheKey:       input.CacheKey,
+		AllowWebSearch: input.AllowWebSearch,
 	}
 
 	return s.reply, s.err
@@ -500,6 +501,10 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
+	}
+
+	if generator.input.AllowWebSearch {
+		t.Fatal("AllowWebSearch = true, want false by default")
 	}
 }
 
