@@ -61,6 +61,7 @@ func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextR
 		return out, fmt.Errorf("marshal memory context request: %w", err)
 	}
 
+	//nolint:gosec // endpoint is derived from validated internal service config, not direct user input.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return out, fmt.Errorf("build memory context request: %w", err)
@@ -73,7 +74,7 @@ func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextR
 	}
 
 	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.httpClient.Do(req) //nolint:gosec // outbound target is the configured memory-service boundary.
 	if err != nil {
 		return out, fmt.Errorf("request memory context: %w", err)
 	}
