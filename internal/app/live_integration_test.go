@@ -116,6 +116,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		MemoryCaptureStreamKey:        "chatbot:memory:capture",
 		MemoryCaptureDLQStreamKey:     "chatbot:memory:capture:dlq",
 		MemoryCaptureConsumerGroup:    "memory-service",
+		MemoryCaptureConsumerCount:    1,
 		MemoryCaptureMaxRetries:       5,
 		MemoryCaptureClaimIdle:        time.Minute,
 		MemoryTopK:                    5,

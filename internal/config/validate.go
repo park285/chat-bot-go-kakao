@@ -298,6 +298,15 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 	problems = appendRequiredString(problems, c.MemoryServiceBaseURL, "MEMORY_SERVICE_BASE_URL is required")
 	problems = appendRequiredString(problems, c.MemoryServiceToken, "MEMORY_SERVICE_TOKEN is required")
 	problems = appendPositiveDuration(problems, int64(c.MemoryServiceTimeout), "MEMORY_SERVICE_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.MemoryServiceDialTimeout), "MEMORY_SERVICE_DIAL_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.MemoryServiceResponseHeaderTimeout), "MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.MemoryServiceIdleConnTimeout), "MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0")
+	problems = appendMinInt(problems, c.MemoryServiceMaxIdleConns, 1, "MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1")
+	problems = appendMinInt(problems, c.MemoryServiceMaxIdleConnsPerHost, 1, "MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be >= 1")
+
+	if c.MemoryServiceMaxIdleConnsPerHost > c.MemoryServiceMaxIdleConns {
+		problems = append(problems, "MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS")
+	}
 
 	return problems
 }
@@ -422,6 +431,7 @@ func (c *Config) validateMemoryCaptureConsumer() []string {
 
 	problems = appendRequiredString(problems, c.MemoryCaptureDLQStreamKey, "MEMORY_CAPTURE_DLQ_STREAM_KEY is required")
 	problems = appendRequiredString(problems, c.MemoryCaptureConsumerGroup, "MEMORY_CAPTURE_CONSUMER_GROUP is required")
+	problems = appendMinInt(problems, c.MemoryCaptureConsumerCount, 1, "MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.MemoryCaptureMaxRetries, 1, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
 	problems = appendPositiveDuration(problems, int64(c.MemoryCaptureClaimIdle), "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
 

@@ -64,9 +64,14 @@ type Config struct {
 	SessionTTL         time.Duration
 	SessionMaxTurns    int
 
-	MemoryServiceBaseURL string
-	MemoryServiceToken   string
-	MemoryServiceTimeout time.Duration
+	MemoryServiceBaseURL               string
+	MemoryServiceToken                 string
+	MemoryServiceTimeout               time.Duration
+	MemoryServiceDialTimeout           time.Duration
+	MemoryServiceResponseHeaderTimeout time.Duration
+	MemoryServiceIdleConnTimeout       time.Duration
+	MemoryServiceMaxIdleConns          int
+	MemoryServiceMaxIdleConnsPerHost   int
 
 	DatabaseURL                     string
 	DatabaseBootstrapEnabled        bool
@@ -92,6 +97,7 @@ type Config struct {
 	MemoryCaptureStreamKey          string
 	MemoryCaptureDLQStreamKey       string
 	MemoryCaptureConsumerGroup      string
+	MemoryCaptureConsumerCount      int
 	MemoryCaptureMaxRetries         int
 	MemoryCaptureClaimIdle          time.Duration
 	HololiveCorpusEnabled           bool

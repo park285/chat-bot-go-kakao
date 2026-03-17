@@ -74,6 +74,7 @@ func applySharedCaptureEnvConfig(cfg *Config) {
 	cfg.MemoryCaptureStreamKey = env("MEMORY_CAPTURE_STREAM_KEY", "chatbot:memory:capture")
 	cfg.MemoryCaptureDLQStreamKey = env("MEMORY_CAPTURE_DLQ_STREAM_KEY", "chatbot:memory:capture:dlq")
 	cfg.MemoryCaptureConsumerGroup = env("MEMORY_CAPTURE_CONSUMER_GROUP", "memory-service")
+	cfg.MemoryCaptureConsumerCount = envInt("MEMORY_CAPTURE_CONSUMER_COUNT", 1)
 	cfg.MemoryCaptureMaxRetries = envInt("MEMORY_CAPTURE_MAX_RETRIES", 5)
 	cfg.MemoryCaptureClaimIdle = envDuration("MEMORY_CAPTURE_CLAIM_IDLE", time.Minute)
 }
@@ -143,6 +144,11 @@ func applyBotMemoryServiceEnvConfig(cfg *Config) {
 	cfg.MemoryServiceBaseURL = strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL"))
 	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
 	cfg.MemoryServiceTimeout = envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second)
+	cfg.MemoryServiceDialTimeout = envDuration("MEMORY_SERVICE_DIAL_TIMEOUT", 3*time.Second)
+	cfg.MemoryServiceResponseHeaderTimeout = envDuration("MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.MemoryServiceIdleConnTimeout = envDuration("MEMORY_SERVICE_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.MemoryServiceMaxIdleConns = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS", 64)
+	cfg.MemoryServiceMaxIdleConnsPerHost = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST", 64)
 }
 
 func applyBotWebhookEnvConfig(cfg *Config) {

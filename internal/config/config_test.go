@@ -97,48 +97,54 @@ func loadRuntimeEnvValues() map[string]string {
 
 func loadMemoryEnvValues() map[string]string {
 	return map[string]string{
-		"MEMORY_SERVICE_BASE_URL":            "http://memory-service:8080",
-		"MEMORY_SERVICE_TOKEN":               "memory-service-token",
-		"MEMORY_SERVICE_TIMEOUT":             "7s",
-		"MEMORY_CAPTURE_STREAM_KEY":          "chatbot:memory:capture",
-		"MEMORY_CAPTURE_DLQ_STREAM_KEY":      "chatbot:memory:capture:dlq",
-		"MEMORY_CAPTURE_CONSUMER_GROUP":      "memory-service",
-		"MEMORY_CAPTURE_MAX_RETRIES":         "5",
-		"MEMORY_CAPTURE_CLAIM_IDLE":          "1m",
-		"WEBHOOK_WORKER_COUNT":               "16",
-		"WEBHOOK_QUEUE_SIZE":                 "1000",
-		"WEBHOOK_ENQUEUE_TIMEOUT":            "50ms",
-		"WEBHOOK_HANDLER_TIMEOUT":            "30s",
-		"WEBHOOK_DEDUP_TTL":                  "60s",
-		"WEBHOOK_DEDUP_TIMEOUT":              "200ms",
-		"DATABASE_BOOTSTRAP_ENABLED":         "false",
-		"DATABASE_MAX_OPEN_CONNS":            "30",
-		"DATABASE_MAX_IDLE_CONNS":            "12",
-		"DATABASE_CONN_MAX_LIFETIME":         "2h",
-		"DATABASE_CONN_MAX_IDLE_TIME":        "20m",
-		"MEMORY_TOP_K":                       "7",
-		"MEMORY_MIN_SCORE":                   "0.5",
-		"MEMORY_CONTEXT_LIMIT":               "4",
-		"MEMORY_SCORE_SEMANTIC_WEIGHT":       "0.7",
-		"MEMORY_SCORE_IMPORTANCE_WEIGHT":     "0.2",
-		"MEMORY_SCORE_FRESHNESS_WEIGHT":      "0.1",
-		"MEMORY_FRESHNESS_HALF_LIFE":         "240h",
-		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER": "12",
-		"MEMORY_HNSW_EF_SEARCH":              "120",
-		"MEMORY_HNSW_ITERATIVE_SCAN":         "strict_order",
-		"MEMORY_INDEX_TIMEOUT":               "25s",
-		"MEMORY_INDEX_WORKERS":               "6",
-		"MEMORY_INDEX_QUEUE_SIZE":            "512",
-		"MEMORY_INDEX_RATE_LIMIT":            "3.5",
-		"MEMORY_INDEX_RATE_BURST":            "2",
-		"HOLOLIVE_CORPUS_ENABLED":            "true",
-		"HOLOLIVE_CORPUS_SCOPE":              "corpus::hololive:official_profiles_ko",
-		"HOLOLIVE_CORPUS_TOP_K":              "6",
-		"HOLOLIVE_CORPUS_MIN_SCORE":          "0.35",
-		"HOLOLIVE_CORPUS_CONTEXT_LIMIT":      "2",
-		"WEBHOOK_MAX_BODY_BYTES":             "131072",
-		"MESSAGES_PATH":                      "messages.yml",
-		"PROMPTS_PATH":                       "prompts.yml",
+		"MEMORY_SERVICE_BASE_URL":                "http://memory-service:8080",
+		"MEMORY_SERVICE_TOKEN":                   "memory-service-token",
+		"MEMORY_SERVICE_TIMEOUT":                 "7s",
+		"MEMORY_SERVICE_DIAL_TIMEOUT":            "2s",
+		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT": "6s",
+		"MEMORY_SERVICE_IDLE_CONN_TIMEOUT":       "95s",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS":          "48",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST": "24",
+		"MEMORY_CAPTURE_STREAM_KEY":              "chatbot:memory:capture",
+		"MEMORY_CAPTURE_DLQ_STREAM_KEY":          "chatbot:memory:capture:dlq",
+		"MEMORY_CAPTURE_CONSUMER_GROUP":          "memory-service",
+		"MEMORY_CAPTURE_CONSUMER_COUNT":          "3",
+		"MEMORY_CAPTURE_MAX_RETRIES":             "5",
+		"MEMORY_CAPTURE_CLAIM_IDLE":              "1m",
+		"WEBHOOK_WORKER_COUNT":                   "16",
+		"WEBHOOK_QUEUE_SIZE":                     "1000",
+		"WEBHOOK_ENQUEUE_TIMEOUT":                "50ms",
+		"WEBHOOK_HANDLER_TIMEOUT":                "30s",
+		"WEBHOOK_DEDUP_TTL":                      "60s",
+		"WEBHOOK_DEDUP_TIMEOUT":                  "200ms",
+		"DATABASE_BOOTSTRAP_ENABLED":             "false",
+		"DATABASE_MAX_OPEN_CONNS":                "30",
+		"DATABASE_MAX_IDLE_CONNS":                "12",
+		"DATABASE_CONN_MAX_LIFETIME":             "2h",
+		"DATABASE_CONN_MAX_IDLE_TIME":            "20m",
+		"MEMORY_TOP_K":                           "7",
+		"MEMORY_MIN_SCORE":                       "0.5",
+		"MEMORY_CONTEXT_LIMIT":                   "4",
+		"MEMORY_SCORE_SEMANTIC_WEIGHT":           "0.7",
+		"MEMORY_SCORE_IMPORTANCE_WEIGHT":         "0.2",
+		"MEMORY_SCORE_FRESHNESS_WEIGHT":          "0.1",
+		"MEMORY_FRESHNESS_HALF_LIFE":             "240h",
+		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER":     "12",
+		"MEMORY_HNSW_EF_SEARCH":                  "120",
+		"MEMORY_HNSW_ITERATIVE_SCAN":             "strict_order",
+		"MEMORY_INDEX_TIMEOUT":                   "25s",
+		"MEMORY_INDEX_WORKERS":                   "6",
+		"MEMORY_INDEX_QUEUE_SIZE":                "512",
+		"MEMORY_INDEX_RATE_LIMIT":                "3.5",
+		"MEMORY_INDEX_RATE_BURST":                "2",
+		"HOLOLIVE_CORPUS_ENABLED":                "true",
+		"HOLOLIVE_CORPUS_SCOPE":                  "corpus::hololive:official_profiles_ko",
+		"HOLOLIVE_CORPUS_TOP_K":                  "6",
+		"HOLOLIVE_CORPUS_MIN_SCORE":              "0.35",
+		"HOLOLIVE_CORPUS_CONTEXT_LIMIT":          "2",
+		"WEBHOOK_MAX_BODY_BYTES":                 "131072",
+		"MESSAGES_PATH":                          "messages.yml",
+		"PROMPTS_PATH":                           "prompts.yml",
 	}
 }
 
@@ -372,6 +378,22 @@ func assertLoadedMemoryWindowConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("MemoryServiceTimeout = %v, want %v", cfg.MemoryServiceTimeout, 7*time.Second)
 	}
 
+	if cfg.MemoryServiceDialTimeout != 2*time.Second {
+		t.Fatalf("MemoryServiceDialTimeout = %v, want %v", cfg.MemoryServiceDialTimeout, 2*time.Second)
+	}
+
+	if cfg.MemoryServiceResponseHeaderTimeout != 6*time.Second {
+		t.Fatalf("MemoryServiceResponseHeaderTimeout = %v, want %v", cfg.MemoryServiceResponseHeaderTimeout, 6*time.Second)
+	}
+
+	if cfg.MemoryServiceIdleConnTimeout != 95*time.Second {
+		t.Fatalf("MemoryServiceIdleConnTimeout = %v, want %v", cfg.MemoryServiceIdleConnTimeout, 95*time.Second)
+	}
+
+	if cfg.MemoryServiceMaxIdleConns != 48 || cfg.MemoryServiceMaxIdleConnsPerHost != 24 {
+		t.Fatalf("memory service pool = (%d,%d), want (48,24)", cfg.MemoryServiceMaxIdleConns, cfg.MemoryServiceMaxIdleConnsPerHost)
+	}
+
 	if cfg.MemoryTopK != 7 || cfg.MemoryContextLimit != 4 {
 		t.Fatalf("memory window = (%d,%d), want (7,4)", cfg.MemoryTopK, cfg.MemoryContextLimit)
 	}
@@ -406,6 +428,10 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 
 	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
 		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
+	}
+
+	if cfg.MemoryCaptureConsumerCount != 3 {
+		t.Fatalf("MemoryCaptureConsumerCount = %d, want %d", cfg.MemoryCaptureConsumerCount, 3)
 	}
 }
 
@@ -484,16 +510,30 @@ func newValidSharedConfig() *Config {
 }
 
 func applyValidRuntimeConfig(cfg *Config) {
+	applyValidObservabilityRuntimeConfig(cfg)
+	applyValidIrisRuntimeConfig(cfg)
+	applyValidCLIProxyRuntimeConfig(cfg)
+	applyValidMemoryServiceRuntimeConfig(cfg)
+	applyValidDatabaseRuntimeConfig(cfg)
+}
+
+func applyValidObservabilityRuntimeConfig(cfg *Config) {
 	cfg.OTelServiceName = "chat-bot-go-kakao"
 	cfg.OTelTraceSampleRatio = 0.1
 	cfg.MetricsEnabled = true
 	cfg.ReadyCacheTTL = time.Second
+}
+
+func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisBaseURL = "http://localhost:3000"
 	cfg.IrisWebhookToken = "webhook-token"
 	cfg.IrisBotToken = "bot-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
+}
+
+func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
 	cfg.CLIProxyAPIKey = "proxy-key"
 	cfg.CLIProxyModel = "gpt-test"
@@ -507,9 +547,20 @@ func applyValidRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyBreakerOpenTimeout = 30 * time.Second
 	cfg.CLIProxyBreakerFailureCount = 5
 	cfg.CLIProxyBreakerHalfOpenMax = 1
+}
+
+func applyValidMemoryServiceRuntimeConfig(cfg *Config) {
 	cfg.MemoryServiceBaseURL = "http://memory-service:8080"
 	cfg.MemoryServiceToken = "memory-service-token"
 	cfg.MemoryServiceTimeout = 5 * time.Second
+	cfg.MemoryServiceDialTimeout = 3 * time.Second
+	cfg.MemoryServiceResponseHeaderTimeout = 5 * time.Second
+	cfg.MemoryServiceIdleConnTimeout = 90 * time.Second
+	cfg.MemoryServiceMaxIdleConns = 64
+	cfg.MemoryServiceMaxIdleConnsPerHost = 64
+}
+
+func applyValidDatabaseRuntimeConfig(cfg *Config) {
 	cfg.DatabaseURL = "postgres://localhost/chatbot"
 	cfg.DatabaseMaxOpenConns = 20
 	cfg.DatabaseMaxIdleConns = 10
@@ -540,6 +591,7 @@ func applyValidMemoryConfig(cfg *Config) {
 	cfg.MemoryCaptureStreamKey = "chatbot:memory:capture"
 	cfg.MemoryCaptureDLQStreamKey = "chatbot:memory:capture:dlq"
 	cfg.MemoryCaptureConsumerGroup = "memory-service"
+	cfg.MemoryCaptureConsumerCount = 2
 	cfg.MemoryCaptureMaxRetries = 5
 	cfg.MemoryCaptureClaimIdle = time.Minute
 	cfg.HololiveCorpusScope = "corpus::hololive:official_profiles_ko"
@@ -577,6 +629,12 @@ func clearBotMemoryOnlyFields(cfg *Config) {
 }
 
 func clearMemoryRuntimeOnlyFields(cfg *Config) {
+	clearMemoryRuntimeBotEndpointFields(cfg)
+	clearMemoryRuntimeCLIProxyFields(cfg)
+	clearMemoryRuntimeLocalServiceFields(cfg)
+}
+
+func clearMemoryRuntimeBotEndpointFields(cfg *Config) {
 	cfg.ServerPort = 30002
 	cfg.LogFile = "memory-service.log"
 	cfg.OTelServiceName = "chat-bot-go-kakao-memory"
@@ -591,6 +649,9 @@ func clearMemoryRuntimeOnlyFields(cfg *Config) {
 	cfg.IrisMaxIdleConns = 0
 	cfg.IrisMaxIdleConnsPerHost = 0
 	cfg.IrisIdleConnTimeout = 0
+}
+
+func clearMemoryRuntimeCLIProxyFields(cfg *Config) {
 	cfg.CLIProxyBaseURL = ""
 	cfg.CLIProxyAPIKey = ""
 	cfg.CLIProxyModel = ""
@@ -604,9 +665,17 @@ func clearMemoryRuntimeOnlyFields(cfg *Config) {
 	cfg.CLIProxyBreakerOpenTimeout = 0
 	cfg.CLIProxyBreakerFailureCount = 0
 	cfg.CLIProxyBreakerHalfOpenMax = 0
+}
+
+func clearMemoryRuntimeLocalServiceFields(cfg *Config) {
 	cfg.MessagesPath = ""
 	cfg.MemoryServiceBaseURL = ""
 	cfg.MemoryServiceTimeout = 0
+	cfg.MemoryServiceDialTimeout = 0
+	cfg.MemoryServiceResponseHeaderTimeout = 0
+	cfg.MemoryServiceIdleConnTimeout = 0
+	cfg.MemoryServiceMaxIdleConns = 0
+	cfg.MemoryServiceMaxIdleConnsPerHost = 0
 	cfg.MemoryIndexRateLimit = 0
 }
 
@@ -764,6 +833,11 @@ func TestValidate(t *testing.T) {
 		"HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
 	)
 }
 
@@ -806,6 +880,11 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.HololiveCorpusContextLimit = 0
 	cfg.WebhookMaxBodyBytes = 0
 	cfg.CLIProxyIdleConnTimeout = 0
+	cfg.MemoryServiceDialTimeout = 0
+	cfg.MemoryServiceResponseHeaderTimeout = 0
+	cfg.MemoryServiceIdleConnTimeout = 0
+	cfg.MemoryServiceMaxIdleConns = 0
+	cfg.MemoryServiceMaxIdleConnsPerHost = 2
 }
 
 func TestValidateMethodsWrapValidationProblems(t *testing.T) {
@@ -933,6 +1012,26 @@ func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
 	)
 }
 
+func TestValidateBotRequiresMemoryServiceTransportSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.MemoryServiceDialTimeout = 0
+	cfg.MemoryServiceResponseHeaderTimeout = 0
+	cfg.MemoryServiceIdleConnTimeout = 0
+	cfg.MemoryServiceMaxIdleConns = 0
+	cfg.MemoryServiceMaxIdleConnsPerHost = 2
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
+		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
+	)
+}
+
 func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
 	t.Parallel()
 
@@ -964,6 +1063,7 @@ func TestValidateMemoryRequiresCaptureConsumerSettings(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateMemory(),
 		"MEMORY_CAPTURE_DLQ_STREAM_KEY is required",
 		"MEMORY_CAPTURE_CONSUMER_GROUP is required",
+		"MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1",
 		"MEMORY_CAPTURE_MAX_RETRIES must be >= 1",
 		"MEMORY_CAPTURE_CLAIM_IDLE must be > 0",
 	)
@@ -972,6 +1072,7 @@ func TestValidateMemoryRequiresCaptureConsumerSettings(t *testing.T) {
 func clearCaptureConsumerSettings(cfg *Config) {
 	cfg.MemoryCaptureDLQStreamKey = ""
 	cfg.MemoryCaptureConsumerGroup = ""
+	cfg.MemoryCaptureConsumerCount = 0
 	cfg.MemoryCaptureMaxRetries = 0
 	cfg.MemoryCaptureClaimIdle = 0
 }
