@@ -12,7 +12,8 @@ import (
 )
 
 type serviceStore interface {
-	Search(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]SearchResult, error)
+	SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts any) ([]Hit, error)
+	LoadRecords(ctx context.Context, ids []string) ([]Record, error)
 	Upsert(ctx context.Context, input any) error
 }
 
@@ -160,28 +161,23 @@ func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([
 
 	search.Now = time.Now().UTC()
 
-	results, err := s.store.Search(ctx, scopeKey, queryEmbedding, search)
+	hits, err := s.store.SearchCandidates(ctx, scopeKey, queryEmbedding, search)
 	if err != nil {
 		return nil, nil, fmt.Errorf("search memory store: %w", err)
 	}
 
-	if len(results) == 0 {
+	if len(hits) == 0 {
 		return nil, nil, nil
 	}
 
-	hits := make([]Hit, 0, len(results))
+	recordIDs := make([]string, 0, min(len(hits), s.contextLimit))
+	for i := 0; i < len(hits) && i < s.contextLimit; i++ {
+		recordIDs = append(recordIDs, hits[i].ID)
+	}
 
-	records := make([]Record, 0, min(len(results), s.contextLimit))
-	for i := range results {
-		result := &results[i]
-
-		hits = append(hits, Hit{ID: result.ID, Score: result.Score})
-
-		if i >= s.contextLimit {
-			continue
-		}
-
-		records = append(records, result.Record)
+	records, err := s.store.LoadRecords(ctx, recordIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load memory records: %w", err)
 	}
 
 	if s.logger != nil {
