@@ -4,7 +4,6 @@ go 1.26.1
 
 require (
 	github.com/alicebob/miniredis/v2 v2.37.0
-	github.com/alitto/pond/v2 v2.7.0
 	github.com/bytedance/sonic v1.15.0
 	github.com/go-playground/validator/v10 v10.30.1
 	github.com/google/uuid v1.6.0

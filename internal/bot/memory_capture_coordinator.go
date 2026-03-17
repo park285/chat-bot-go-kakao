@@ -6,14 +6,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/alitto/pond/v2"
 	"golang.org/x/time/rate"
 )
 
 type MemoryCaptureCoordinator struct {
 	publisher      capturePublisher
 	captureTimeout time.Duration
-	indexPool      pond.Pool
+	indexPool      captureTaskQueue
 	indexLimiter   *rate.Limiter
 	logger         *slog.Logger
 	metrics        botMetrics
@@ -22,7 +21,7 @@ type MemoryCaptureCoordinator struct {
 func NewMemoryCaptureCoordinator(
 	publisher capturePublisher,
 	captureTimeout time.Duration,
-	indexPool pond.Pool,
+	indexPool captureTaskQueue,
 	indexLimiter *rate.Limiter,
 	logger *slog.Logger,
 	metrics botMetrics,
@@ -77,7 +76,7 @@ func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, 
 		return
 	}
 
-	if _, ok := c.indexPool.TrySubmit(func() {
+	if ok := c.indexPool.TrySubmit(func() {
 		c.publish(ctx, roomID, userID, threadID, promptText, answer)
 	}); ok {
 		return

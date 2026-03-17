@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alitto/pond/v2"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/time/rate"
 
@@ -122,13 +121,8 @@ func newCaptureLimiter(opts *Options) *rate.Limiter {
 	return rate.NewLimiter(rate.Limit(opts.CaptureRateLimit), opts.CaptureRateBurst)
 }
 
-func newCapturePool(opts *Options) pond.Pool {
-	return pond.NewPool(
-		opts.CaptureWorkers,
-		pond.WithQueueSize(opts.CaptureQueueSize),
-		pond.WithNonBlocking(true),
-		pond.WithContext(context.Background()),
-	)
+func newCapturePool(opts *Options) captureTaskQueue {
+	return newCaptureWorkerPool(opts.CaptureWorkers, opts.CaptureQueueSize)
 }
 
 func (noopBotMetrics) ObserveBotAskAccepted()                 {}
@@ -154,7 +148,7 @@ type Service struct {
 	prompts           *prompt.Store
 	metrics           botMetrics
 	generationTimeout time.Duration
-	indexPool         pond.Pool
+	indexPool         captureTaskQueue
 	indexLimiter      *rate.Limiter
 	logger            *slog.Logger
 	bannedUserIDs     map[string]struct{}
