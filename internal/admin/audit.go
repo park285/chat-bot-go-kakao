@@ -14,9 +14,11 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-const defaultAuditLogKey = "chatbot:admin:audit"
-
-const auditListMaxLimit = 200
+const (
+	defaultAuditLogKey = "chatbot:admin:audit"
+	auditListMaxLimit  = 200
+	auditListChunkSize = 64
+)
 
 var (
 	errAuditLogUnavailable = errors.New("admin audit log unavailable")
@@ -59,6 +61,11 @@ type AuditListPage struct {
 type normalizedAuditListOptions struct {
 	limit  int
 	offset int
+}
+
+type auditTailValue struct {
+	value  string
+	exists bool
 }
 
 type ValkeyAuditLog struct {
@@ -150,22 +157,13 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 		return AuditListPage{}, fmt.Errorf("normalize audit list options: %w", err)
 	}
 
-	entries, err := l.listEntriesLocked(ctx, options.Since.UTC())
+	if pruneErr := l.pruneExpiredLocked(ctx); pruneErr != nil {
+		return AuditListPage{}, fmt.Errorf("prune expired admin audit entries before list: %w", pruneErr)
+	}
+
+	page, err := l.listEntriesLocked(ctx, normalized, options.Since.UTC())
 	if err != nil {
 		return AuditListPage{}, fmt.Errorf("list admin audit entries: %w", err)
-	}
-
-	offset := min(normalized.offset, len(entries))
-
-	end := min(len(entries), offset+normalized.limit)
-
-	page := AuditListPage{
-		Items:      append([]AuditEntry(nil), entries[offset:end]...),
-		HasMore:    end < len(entries),
-		TotalCount: len(entries),
-	}
-	if page.HasMore {
-		page.NextCursor = encodeAuditCursor(end)
 	}
 
 	return page, nil
@@ -184,21 +182,30 @@ func (l *ValkeyAuditLog) pruneExpiredLocked(ctx context.Context) error {
 		return nil
 	}
 
-	values, err := l.loadValuesLocked(ctx, "load admin audit entries for pruning")
-	if err != nil {
-		return fmt.Errorf("load admin audit entries for pruning: %w", err)
-	}
-
-	_, kept, rewrite := l.filterValues(values, time.Time{})
-	if !rewrite {
+	pruneExpired, cutoff := l.auditFilterCutoff()
+	if !pruneExpired {
 		return nil
 	}
 
-	if err := l.rewriteValuesLocked(ctx, kept, "rewrite pruned admin audit entries"); err != nil {
-		return fmt.Errorf("rewrite pruned admin audit entries: %w", err)
-	}
+	for {
+		tail, err := l.loadTailValueLocked(ctx, "load admin audit tail for pruning")
+		if err != nil {
+			return fmt.Errorf("load admin audit tail for pruning: %w", err)
+		}
 
-	return nil
+		if !tail.exists {
+			return nil
+		}
+
+		_, createdAt, ok := decodeAuditValue(tail.value)
+		if ok && !createdAt.Before(cutoff) {
+			return nil
+		}
+
+		if err := l.popTailValueLocked(ctx, "pop pruned admin audit tail"); err != nil {
+			return fmt.Errorf("pop pruned admin audit tail: %w", err)
+		}
+	}
 }
 
 func parseAuditCreatedAt(raw string) (time.Time, bool) {
@@ -237,26 +244,104 @@ func normalizeAuditListOptions(options AuditListOptions) (normalizedAuditListOpt
 	return normalizedAuditListOptions{limit: limit, offset: offset}, nil
 }
 
-func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, since time.Time) ([]AuditEntry, error) {
-	values, err := l.loadValuesLocked(ctx, "load admin audit entries")
+func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, options normalizedAuditListOptions, since time.Time) (AuditListPage, error) {
+	totalValues, err := l.loadValueCountLocked(ctx, "load admin audit length")
 	if err != nil {
-		return nil, fmt.Errorf("load admin audit entries: %w", err)
+		return AuditListPage{}, fmt.Errorf("load admin audit length: %w", err)
 	}
 
-	entries, kept, rewrite := l.filterValues(values, since)
-	if !rewrite {
-		return entries, nil
+	if totalValues == 0 {
+		return AuditListPage{}, nil
 	}
 
-	if err := l.rewriteValuesLocked(ctx, kept, "rewrite pruned admin audit entries"); err != nil {
-		return nil, fmt.Errorf("rewrite pruned admin audit entries: %w", err)
+	pruneExpired, cutoff := l.auditFilterCutoff()
+	scan := newAuditPageScan(options)
+
+	for start := 0; start < totalValues; start += auditListChunkSize {
+		if err := l.scanAuditChunkLocked(ctx, start, totalValues, since, pruneExpired, cutoff, &scan); err != nil {
+			return AuditListPage{}, fmt.Errorf("scan admin audit entries chunk: %w", err)
+		}
 	}
 
-	return entries, nil
+	page := AuditListPage{
+		Items:      scan.items,
+		TotalCount: scan.totalCount,
+		HasMore:    options.offset+len(scan.items) < scan.totalCount,
+	}
+	if page.HasMore {
+		page.NextCursor = encodeAuditCursor(options.offset + len(scan.items))
+	}
+
+	return page, nil
 }
 
-func (l *ValkeyAuditLog) loadValuesLocked(ctx context.Context, operation string) ([]string, error) {
-	resp := l.client.Do(ctx, l.client.B().Lrange().Key(l.key).Start(0).Stop(-1).Build())
+type auditPageScan struct {
+	items      []AuditEntry
+	limit      int
+	offset     int
+	totalCount int
+}
+
+func newAuditPageScan(options normalizedAuditListOptions) auditPageScan {
+	return auditPageScan{
+		items:  make([]AuditEntry, 0, options.limit),
+		limit:  options.limit,
+		offset: options.offset,
+	}
+}
+
+func (l *ValkeyAuditLog) scanAuditChunkLocked(ctx context.Context, start, totalValues int, since time.Time, pruneExpired bool, cutoff time.Time, scan *auditPageScan) error {
+	stop := min(totalValues-1, start+auditListChunkSize-1)
+
+	values, err := l.loadValuesRangeLocked(ctx, start, stop, "load admin audit entries page")
+	if err != nil {
+		return fmt.Errorf("load admin audit entries page: %w", err)
+	}
+
+	for _, value := range values {
+		entry, include := includeAuditEntry(value, since, pruneExpired, cutoff)
+		if !include {
+			continue
+		}
+
+		if scan.totalCount >= scan.offset && len(scan.items) < scan.limit {
+			scan.items = append(scan.items, entry)
+		}
+
+		scan.totalCount++
+	}
+
+	return nil
+}
+
+func (l *ValkeyAuditLog) loadValueCountLocked(ctx context.Context, operation string) (int, error) {
+	resp := l.client.Do(ctx, l.client.B().Llen().Key(l.key).Build())
+	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
+		return 0, fmt.Errorf("%s: %w", operation, err)
+	}
+
+	count, err := resp.ToInt64()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return 0, nil
+		}
+
+		return 0, fmt.Errorf("decode %s: %w", operation, err)
+	}
+
+	return int(count), nil
+}
+
+func (l *ValkeyAuditLog) auditFilterCutoff() (bool, time.Time) {
+	if l.retention <= 0 {
+		return false, time.Time{}
+	}
+
+	return true, l.now().Add(-l.retention)
+}
+
+func (l *ValkeyAuditLog) loadValuesRangeLocked(ctx context.Context, start, stop int, operation string) ([]string, error) {
+	resp := l.client.Do(ctx, l.client.B().Lrange().Key(l.key).Start(int64(start)).Stop(int64(stop)).Build())
 	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
 		return nil, fmt.Errorf("%s: %w", operation, err)
 	}
@@ -273,59 +358,41 @@ func (l *ValkeyAuditLog) loadValuesLocked(ctx context.Context, operation string)
 	return values, nil
 }
 
-func (l *ValkeyAuditLog) filterValues(values []string, since time.Time) ([]AuditEntry, []string, bool) {
-	pruneExpired, cutoff := l.auditFilterCutoff()
+func (l *ValkeyAuditLog) loadTailValueLocked(ctx context.Context, operation string) (auditTailValue, error) {
+	resp := l.client.Do(ctx, l.client.B().Lindex().Key(l.key).Index(-1).Build())
 
-	entries := make([]AuditEntry, 0, len(values))
-	kept := make([]string, 0, min(len(values), l.maxEntries))
-	rewrite := false
-
-	for _, value := range values {
-		entry, createdAt, ok := decodeAuditValue(value)
-		if !ok {
-			rewrite = rewrite || pruneExpired
-			continue
-		}
-
-		if !l.keepAuditValue(&kept, value, createdAt, pruneExpired, cutoff) {
-			rewrite = rewrite || pruneExpired
-			continue
-		}
-
-		if !since.IsZero() && createdAt.Before(since) {
-			continue
-		}
-
-		entries = append(entries, entry)
+	respErr := resp.Error()
+	if respErr != nil && !valkey.IsValkeyNil(respErr) {
+		return auditTailValue{}, fmt.Errorf("%s: %w", operation, respErr)
 	}
 
-	return entries, kept, rewrite
+	value, err := resp.ToString()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return auditTailValue{}, nil
+		}
+
+		return auditTailValue{}, fmt.Errorf("decode %s: %w", operation, err)
+	}
+
+	return auditTailValue{value: value, exists: true}, nil
 }
 
-func (l *ValkeyAuditLog) auditFilterCutoff() (bool, time.Time) {
-	if l.retention <= 0 {
-		return false, time.Time{}
+func includeAuditEntry(value string, since time.Time, pruneExpired bool, cutoff time.Time) (AuditEntry, bool) {
+	entry, createdAt, ok := decodeAuditValue(value)
+	if !ok {
+		return AuditEntry{}, false
 	}
 
-	return true, l.now().Add(-l.retention)
-}
-
-func (l *ValkeyAuditLog) keepAuditValue(kept *[]string, value string, createdAt time.Time, pruneExpired bool, cutoff time.Time) bool {
-	if !pruneExpired {
-		return true
+	if pruneExpired && createdAt.Before(cutoff) {
+		return AuditEntry{}, false
 	}
 
-	if createdAt.Before(cutoff) {
-		return false
+	if !since.IsZero() && createdAt.Before(since) {
+		return AuditEntry{}, false
 	}
 
-	if len(*kept) >= l.maxEntries {
-		return false
-	}
-
-	*kept = append(*kept, value)
-
-	return true
+	return entry, true
 }
 
 func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
@@ -342,19 +409,9 @@ func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
 	return entry, createdAt, true
 }
 
-func (l *ValkeyAuditLog) rewriteValuesLocked(ctx context.Context, values []string, operation string) error {
-	cmds := []valkey.Completed{
-		l.client.B().Del().Key(l.key).Build(),
-	}
-
-	if len(values) > 0 {
-		cmds = append(cmds, l.client.B().Rpush().Key(l.key).Element(values...).Build())
-	}
-
-	for _, result := range l.client.DoMulti(ctx, cmds...) {
-		if err := result.Error(); err != nil {
-			return fmt.Errorf("%s: %w", operation, err)
-		}
+func (l *ValkeyAuditLog) popTailValueLocked(ctx context.Context, operation string) error {
+	if err := l.client.Do(ctx, l.client.B().Rpop().Key(l.key).Build()).Error(); err != nil && !valkey.IsValkeyNil(err) {
+		return fmt.Errorf("%s: %w", operation, err)
 	}
 
 	return nil
