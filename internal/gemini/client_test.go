@@ -326,7 +326,7 @@ func TestBuildMemoryExtractionPrompts(t *testing.T) {
 		prompts:        testPromptStore(t),
 	}
 
-	prompts, err := client.buildMemoryExtractionPrompts(MemoryExtractionInput{
+	prompts, err := client.buildMemoryExtractionPrompts(&MemoryExtractionInput{
 		RoomID:   "room-1",
 		UserID:   "user-1",
 		ThreadID: "thread-1",
@@ -602,10 +602,29 @@ func TestNormalizeMemoryCandidates(t *testing.T) {
 	}
 }
 
+func TestGeminiMemoryExtractionSignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
+
+	buildPromptsType := reflect.TypeOf((*Client).buildMemoryExtractionPrompts)
+	if got := buildPromptsType.In(1); got != reflect.TypeFor[*MemoryExtractionInput]() {
+		t.Fatalf("buildMemoryExtractionPrompts input type = %v, want %v", got, reflect.TypeFor[*MemoryExtractionInput]())
+	}
+
+	normalizeCandidateType := reflect.TypeOf(normalizeMemoryCandidate)
+	if got := normalizeCandidateType.In(0); got != reflect.TypeFor[*MemoryCandidate]() {
+		t.Fatalf("normalizeMemoryCandidate input type = %v, want %v", got, reflect.TypeFor[*MemoryCandidate]())
+	}
+
+	identityType := reflect.TypeOf(memoryCandidateIdentity)
+	if got := identityType.In(0); got != reflect.TypeFor[*MemoryCandidate]() {
+		t.Fatalf("memoryCandidateIdentity input type = %v, want %v", got, reflect.TypeFor[*MemoryCandidate]())
+	}
+}
+
 func TestNormalizeMemoryCandidate(t *testing.T) {
 	t.Parallel()
 
-	got, ok := normalizeMemoryCandidate(MemoryCandidate{
+	got, ok := normalizeMemoryCandidate(&MemoryCandidate{
 		Title:      " Preferred Language ",
 		Summary:    "답변은 한국어를 선호함",
 		Body:       "한국어로 답변받고 싶어함",
@@ -627,7 +646,7 @@ func TestNormalizeMemoryCandidate(t *testing.T) {
 		t.Fatalf("normalizeMemoryCandidate() = %#v, want %#v", got, want)
 	}
 
-	if _, ok := normalizeMemoryCandidate(MemoryCandidate{Title: "", Summary: "x", Body: "y"}); ok {
+	if _, ok := normalizeMemoryCandidate(&MemoryCandidate{Title: "", Summary: "x", Body: "y"}); ok {
 		t.Fatal("normalizeMemoryCandidate() accepted empty title candidate")
 	}
 }
@@ -635,7 +654,7 @@ func TestNormalizeMemoryCandidate(t *testing.T) {
 func TestMemoryCandidateIdentity(t *testing.T) {
 	t.Parallel()
 
-	got := memoryCandidateIdentity(MemoryCandidate{Title: " Preferred Language ", Body: " 한국어로 답변받고 싶어함 "})
+	got := memoryCandidateIdentity(&MemoryCandidate{Title: " Preferred Language ", Body: " 한국어로 답변받고 싶어함 "})
 
 	want := "preferred language\n한국어로 답변받고 싶어함"
 	if got != want {

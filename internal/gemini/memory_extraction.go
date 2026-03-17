@@ -45,7 +45,9 @@ func (c *Client) ExtractMemories(ctx context.Context, input ...MemoryExtractionI
 	extractCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	prompts, err := c.buildMemoryExtractionPrompts(resolveMemoryExtractionInput(input))
+	resolvedInput := resolveMemoryExtractionInput(input)
+
+	prompts, err := c.buildMemoryExtractionPrompts(&resolvedInput)
 	if err != nil {
 		return nil, fmt.Errorf("build memory extraction prompts: %w", err)
 	}
@@ -76,8 +78,12 @@ func resolveMemoryExtractionInput(input []MemoryExtractionInput) MemoryExtractio
 	return input[0]
 }
 
-func (c *Client) buildMemoryExtractionPrompts(input any) (memoryExtractionPrompts, error) {
-	normalizedInput := memoryExtractionInputValue(input)
+func (c *Client) buildMemoryExtractionPrompts(input *MemoryExtractionInput) (memoryExtractionPrompts, error) {
+	resolvedInput := MemoryExtractionInput{}
+
+	if input != nil {
+		resolvedInput = *input
+	}
 
 	systemPrompt, err := c.prompts.Static("memory.extract.system")
 	if err != nil {
@@ -85,33 +91,18 @@ func (c *Client) buildMemoryExtractionPrompts(input any) (memoryExtractionPrompt
 	}
 
 	userPrompt, err := c.prompts.Render("memory.extract.user", map[string]string{
-		"roomId":    normalizedInput.RoomID,
-		"userId":    normalizedInput.UserID,
-		"threadId":  normalizedInput.ThreadID,
-		"timestamp": normalizedInput.When.UTC().Format(time.RFC3339),
-		"prompt":    normalizedInput.Prompt,
-		"answer":    normalizedInput.Answer,
+		"roomId":    resolvedInput.RoomID,
+		"userId":    resolvedInput.UserID,
+		"threadId":  resolvedInput.ThreadID,
+		"timestamp": resolvedInput.When.UTC().Format(time.RFC3339),
+		"prompt":    resolvedInput.Prompt,
+		"answer":    resolvedInput.Answer,
 	})
 	if err != nil {
 		return memoryExtractionPrompts{}, fmt.Errorf("render memory extract prompt: %w", err)
 	}
 
 	return memoryExtractionPrompts{system: systemPrompt, user: userPrompt}, nil
-}
-
-func memoryExtractionInputValue(input any) MemoryExtractionInput {
-	switch value := input.(type) {
-	case MemoryExtractionInput:
-		return value
-	case *MemoryExtractionInput:
-		if value == nil {
-			return MemoryExtractionInput{}
-		}
-
-		return *value
-	default:
-		return MemoryExtractionInput{}
-	}
 }
 
 func buildMemoryExtractionConfig(systemPrompt string) *genai.GenerateContentConfig {
@@ -228,12 +219,12 @@ func normalizeMemoryCandidates(candidates []MemoryCandidate) []MemoryCandidate {
 
 	normalized := make([]MemoryCandidate, 0, min(len(candidates), maxMemoryCandidates))
 	for _, candidate := range candidates {
-		normalizedCandidate, ok := normalizeMemoryCandidate(candidate)
+		normalizedCandidate, ok := normalizeMemoryCandidate(&candidate)
 		if !ok {
 			continue
 		}
 
-		key := memoryCandidateIdentity(normalizedCandidate)
+		key := memoryCandidateIdentity(&normalizedCandidate)
 		if _, ok := dedup[key]; ok {
 			continue
 		}
@@ -249,8 +240,12 @@ func normalizeMemoryCandidates(candidates []MemoryCandidate) []MemoryCandidate {
 	return normalized
 }
 
-func normalizeMemoryCandidate(candidate any) (MemoryCandidate, bool) {
-	normalizedCandidate := memoryCandidateValue(candidate)
+func normalizeMemoryCandidate(candidate *MemoryCandidate) (MemoryCandidate, bool) {
+	normalizedCandidate := MemoryCandidate{}
+
+	if candidate != nil {
+		normalizedCandidate = *candidate
+	}
 
 	normalizedCandidate.Title = strings.TrimSpace(normalizedCandidate.Title)
 	normalizedCandidate.Summary = strings.TrimSpace(normalizedCandidate.Summary)
@@ -265,25 +260,12 @@ func normalizeMemoryCandidate(candidate any) (MemoryCandidate, bool) {
 	return normalizedCandidate, true
 }
 
-func memoryCandidateValue(candidate any) MemoryCandidate {
-	switch value := candidate.(type) {
-	case MemoryCandidate:
-		return value
-	case *MemoryCandidate:
-		if value == nil {
-			return MemoryCandidate{}
-		}
-
-		return *value
-	default:
-		return MemoryCandidate{}
+func memoryCandidateIdentity(candidate *MemoryCandidate) string {
+	if candidate == nil {
+		return "\n"
 	}
-}
 
-func memoryCandidateIdentity(candidate any) string {
-	normalizedCandidate := memoryCandidateValue(candidate)
-
-	return normalizeCandidateIdentity(normalizedCandidate.Title) + "\n" + normalizeCandidateIdentity(normalizedCandidate.Body)
+	return normalizeCandidateIdentity(candidate.Title) + "\n" + normalizeCandidateIdentity(candidate.Body)
 }
 
 func normalizeCandidateIdentity(value string) string {
