@@ -167,8 +167,7 @@ func (h *adminHandler) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		RoomID string `json:"roomId"`
 		UserID string `json:"userId"`
 	}
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid memory scope migration request"})
+	if !decodeAdminJSON(w, r, &req, "invalid memory scope migration request") {
 		return
 	}
 
@@ -212,7 +211,11 @@ func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		ID string `json:"id"`
 	}
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.ID) == "" {
+	if !decodeAdminJSON(w, r, &req, "id is required") {
+		return
+	}
+
+	if strings.TrimSpace(req.ID) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "id is required"})
 		return
 	}
@@ -227,6 +230,24 @@ func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) 
 	if err := h.app.audit.Append(r.Context(), &admin.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)}); err != nil && h.app.logger != nil {
 		h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_capture_dlq_requeue"))
 	}
+}
+
+func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
+	status, err := jsonx.DecodeAdminRequest(w, r, target)
+	if err == nil {
+		return true
+	}
+
+	switch status {
+	case http.StatusRequestEntityTooLarge:
+		writeJSON(w, status, map[string]any{"status": "error", "error": "request body too large"})
+	case http.StatusUnsupportedMediaType:
+		writeJSON(w, status, map[string]any{"status": "error", "error": "content type must be application/json"})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": invalidMessage})
+	}
+
+	return false
 }
 
 func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {

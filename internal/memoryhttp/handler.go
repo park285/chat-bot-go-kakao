@@ -1,6 +1,8 @@
 package memoryhttp
 
 import (
+	"context"
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,7 +16,7 @@ import (
 var validateContextRequest = validator.New(validator.WithRequiredStructEnabled())
 
 type ContextLoader interface {
-	LoadContext(r *http.Request, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error)
+	LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error)
 }
 
 type Handler struct {
@@ -43,8 +45,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req memorytransport.ContextRequest
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid request"})
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
 		return
 	}
 
@@ -57,7 +59,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.loader.LoadContext(r, req)
+	resp, err := h.loader.LoadContext(r.Context(), req)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory context lookup failed"})
 		return
@@ -77,7 +79,9 @@ func authorized(r *http.Request, token string) bool {
 		return false
 	}
 
-	return strings.TrimSpace(strings.TrimPrefix(auth, prefix)) == token
+	provided := strings.TrimSpace(strings.TrimPrefix(auth, prefix))
+
+	return subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -86,5 +90,16 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 
 	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
 		slog.Error("encode memory json response", "error", err)
+	}
+}
+
+func writeDecodeError(w http.ResponseWriter, status int) {
+	switch status {
+	case http.StatusRequestEntityTooLarge:
+		writeJSON(w, status, map[string]any{"status": "error", "error": "request body too large"})
+	case http.StatusUnsupportedMediaType:
+		writeJSON(w, status, map[string]any{"status": "error", "error": "content type must be application/json"})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid request"})
 	}
 }

@@ -89,3 +89,34 @@ func TestAdminStatusUsesSharedReadyStatusText(t *testing.T) {
 		t.Fatalf("admin.ReadyStatusText() = %q, want degraded", got)
 	}
 }
+
+func TestAdminHandleMigrateRejectsUnsupportedMediaType(t *testing.T) {
+	t.Parallel()
+
+	handler := &adminHandler{app: &App{}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/memories/migrate-scope", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
+	req.Header.Set("Content-Type", "text/plain")
+
+	handler.handleMigrate(rec, req)
+
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusUnsupportedMediaType, rec.Body.String())
+	}
+}
+
+func TestAdminHandleDLQRequeueRejectsTooLargeRequest(t *testing.T) {
+	t.Parallel()
+
+	handler := &adminHandler{app: &App{}}
+	rec := httptest.NewRecorder()
+	body := `{"id":"` + strings.Repeat("a", 70<<10) + `"}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/capture-dlq/requeue", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+
+	handler.handleDLQRequeue(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+	}
+}

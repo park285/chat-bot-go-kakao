@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	sharedapp "github.com/kapu/chat-bot-go-kakao/internal/app"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
@@ -54,5 +55,33 @@ func TestReadyIncludesDependencies(t *testing.T) {
 
 	if payload.Dependencies.Valkey || payload.Dependencies.Postgres {
 		t.Fatalf("dependencies = %+v, want all false", payload.Dependencies)
+	}
+}
+
+func TestNewMemoryHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
+	t.Parallel()
+
+	server := newMemoryHTTPServer(&config.Config{
+		ServerPort:            30002,
+		HTTPReadHeaderTimeout: 5 * time.Second,
+		HTTPReadTimeout:       30 * time.Second,
+		HTTPWriteTimeout:      30 * time.Second,
+		HTTPIdleTimeout:       2 * time.Minute,
+	}, &App{cfg: &config.Config{}}, memoryAppServices{}, nil, nil)
+
+	if server.ReadHeaderTimeout != 5*time.Second {
+		t.Fatalf("ReadHeaderTimeout = %v, want %v", server.ReadHeaderTimeout, 5*time.Second)
+	}
+
+	if server.ReadTimeout != 30*time.Second {
+		t.Fatalf("ReadTimeout = %v, want %v", server.ReadTimeout, 30*time.Second)
+	}
+
+	if server.WriteTimeout != 30*time.Second {
+		t.Fatalf("WriteTimeout = %v, want %v", server.WriteTimeout, 30*time.Second)
+	}
+
+	if server.IdleTimeout != 2*time.Minute {
+		t.Fatalf("IdleTimeout = %v, want %v", server.IdleTimeout, 2*time.Minute)
 	}
 }

@@ -48,14 +48,8 @@ type contextLoader struct {
 	knowledge *memory.Service
 }
 
-func (l *contextLoader) LoadContext(r *http.Request, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
+func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
 	var out memorytransport.ContextResponse
-
-	if r == nil {
-		return out, errors.New("memory context request is nil")
-	}
-
-	ctx := r.Context()
 
 	if l.personal != nil {
 		hits, records, err := l.personal.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
@@ -266,7 +260,14 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 		ReadyIncludeDependency: true,
 	})
 
-	return &http.Server{Addr: fmt.Sprintf(":%d", cfg.ServerPort), Handler: h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}), ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout, IdleTimeout: cfg.HTTPIdleTimeout}
+	return &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.ServerPort),
+		Handler:           h2c.NewHandler(otelhttp.NewHandler(mux, "http.server"), &http2.Server{}),
+		ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout,
+		ReadTimeout:       cfg.HTTPReadTimeout,
+		WriteTimeout:      cfg.HTTPWriteTimeout,
+		IdleTimeout:       cfg.HTTPIdleTimeout,
+	}
 }
 
 func (a *App) Run(ctx context.Context) error {
