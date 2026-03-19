@@ -49,6 +49,10 @@ type promptGuard interface {
 	EnsureSafe(input string) error
 }
 
+type hangangReporter interface {
+	Report(ctx context.Context) (string, error)
+}
+
 type botAskAcceptedObserver interface {
 	ObserveBotAskAccepted()
 }
@@ -146,6 +150,7 @@ type Service struct {
 	guard             promptGuard
 	messages          *messageprovider.Provider
 	prompts           *prompt.Store
+	hangang           hangangReporter
 	metrics           botMetrics
 	generationTimeout time.Duration
 	indexPool         captureTaskQueue
@@ -165,6 +170,7 @@ type Options struct {
 	CaptureRateLimit  float64
 	CaptureRateBurst  int
 	BannedUserIDs     []string
+	Hangang           hangangReporter
 	Admin             *AdminOptions
 }
 
@@ -190,6 +196,7 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskUsage: (*Service).handleAskUsageCommand,
 	CommandAsk:      (*Service).handleAskCommand,
 	CommandReset:    (*Service).handleResetCommand,
+	CommandHangang:  (*Service).handleHangangCommand,
 	CommandAdmin:    (*Service).handleAdminCommand,
 }
 
@@ -229,6 +236,7 @@ func NewService(
 		guard:             guard,
 		messages:          messages,
 		prompts:           prompts,
+		hangang:           opts.Hangang,
 		metrics:           metricSet,
 		generationTimeout: opts.GenerationTimeout,
 		indexPool:         pool,

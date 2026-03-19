@@ -131,8 +131,10 @@ type Config struct {
 	CLIProxyIdleConnTimeout       time.Duration
 	GeminiTimeout                 time.Duration
 
-	MessagesPath string
-	PromptsPath  string
+	MessagesPath        string
+	PromptsPath         string
+	HangangCommentsPath string
+	HangangAPITimeout   time.Duration
 
 	GuardEnabled      bool
 	GuardThreshold    float64

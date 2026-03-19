@@ -125,6 +125,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.SessionTTL = envDuration("SESSION_TTL", 24*time.Hour)
 	cfg.SessionMaxTurns = envInt("SESSION_MAX_TURNS", 12)
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
+	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
+	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 
 func safeUint32FromEnv(key string, fallback int) uint32 {

@@ -27,6 +27,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
@@ -292,6 +293,21 @@ var (
 		adminAuditLog := admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
 		adminMemoryClient := &botAdminMemoryClient{client: memoryClient, adminToken: cfg.AdminToken}
 
+		var hangangReporter *hangang.Reporter
+
+		commentPicker, commentErr := hangang.NewCommentPickerFromPath(cfg.HangangCommentsPath)
+		if commentErr != nil {
+			logger.Warn("hangang_comments_load_failed_feature_disabled", slog.Any("error", commentErr))
+		} else {
+			hangangClient := hangang.NewClient(
+				"https://api.hangang.life/",
+				"https://api.ivl.is/hangangtemp",
+				&hangang.ClientOptions{Timeout: cfg.HangangAPITimeout},
+			)
+
+			hangangReporter = hangang.NewReporter(hangangClient, commentPicker)
+		}
+
 		var adminAuthorizer *admin.Authorizer
 
 		if cfg.AdminEnabled {
@@ -306,6 +322,7 @@ var (
 			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
 			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
 			BannedUserIDs:     append([]string(nil), cfg.BannedUserIDs...),
+			Hangang:           hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
 				Authorizer: adminAuthorizer,
@@ -399,6 +416,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.usage",
 		"bot.admin.usage",
 		"bot.reset.done",
+		"bot.hangang.error",
 		"bot.errors.generation_failed",
 		"bot.errors.safety_blocked",
 		"bot.errors.template_failed",

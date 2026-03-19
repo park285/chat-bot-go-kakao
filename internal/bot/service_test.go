@@ -284,6 +284,8 @@ func testMessages(t *testing.T) *messageprovider.Provider {
 	p, err := messageprovider.NewFromYAML(`
 bot:
   usage: "usage"
+  hangang:
+    error: "hangang_error"
   admin:
     usage: "admin_usage"
     errors:
