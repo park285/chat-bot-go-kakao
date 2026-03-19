@@ -13,6 +13,7 @@ const (
 	CommandAsk      CommandKind = "ask"
 	CommandReset    CommandKind = "reset"
 	CommandAdmin    CommandKind = "admin"
+	CommandHangang  CommandKind = "hangang"
 )
 
 type AdminAction string
@@ -64,6 +65,10 @@ func ParseCommand(raw string) ParsedCommand {
 
 	if _, ok := parseCommandRest(raw, "!리셋"); ok {
 		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	}
+
+	if _, ok := parseCommandRest(raw, "!한강"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandHangang}
 	}
 
 	if admin, ok := parseAdminCommand(raw); ok {
