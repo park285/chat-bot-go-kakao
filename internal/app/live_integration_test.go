@@ -14,8 +14,9 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/park285/iris-client-go/client"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -25,16 +26,16 @@ import (
 )
 
 type liveHandler struct {
-	replyClient *iris.Client
+	replyClient *client.H2CClient
 }
 
-func (h liveHandler) HandleMessage(ctx context.Context, msg *iris.Message) {
+func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if h.replyClient == nil || msg == nil {
 		return
 	}
-	var opts []iris.SendOption
+	var opts []client.SendOption
 	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
-		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
+		opts = append(opts, client.WithThreadID(*msg.JSON.ThreadID))
 	}
 	_ = h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...)
 }
@@ -49,13 +50,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		valkeyURL = "redis://127.0.0.1:6379/0"
 	}
 
-	replyCh := make(chan iris.ReplyRequest, 1)
+	replyCh := make(chan client.ReplyRequest, 1)
 	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case iris.PathReady:
+		case client.PathReady:
 			w.WriteHeader(http.StatusOK)
-		case iris.PathReply:
-			var req iris.ReplyRequest
+		case client.PathReply:
+			var req client.ReplyRequest
 			if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
 				t.Fatalf("Decode reply: %v", err)
 			}
@@ -72,8 +73,8 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotService = oldBuildBotService
 	}()
 
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
-		irisClient := iris.NewClient(cfg.IrisBaseURL, cfg.IrisBotToken, logger, iris.ClientOptions{Transport: "http1"})
+	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (webhook.MessageHandler, *client.H2CClient, *memoryhttp.Client, error) {
+		irisClient := client.NewH2CClient(cfg.IrisBaseURL, cfg.IrisBotToken, client.WithTransport("http1"), client.WithLogger(logger))
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
 		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil
 	}
@@ -166,12 +167,12 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	defer server.Close()
 
 	reqBody := bytes.NewBufferString(`{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`)
-	req, err := http.NewRequest(http.MethodPost, server.URL+iris.PathWebhook, reqBody)
+	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	req.Header.Set(iris.HeaderIrisToken, "webhook-secret")
-	req.Header.Set(iris.HeaderIrisMessageID, "mid-live-1")
+	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Do(webhook) error = %v", err)
