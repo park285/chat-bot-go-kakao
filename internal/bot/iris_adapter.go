@@ -56,10 +56,6 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 		return
 	}
 
-	if msg.JSON != nil && msg.JSON.Type != "" && msg.JSON.Type != "1" {
-		return
-	}
-
 	incoming := incomingMessageFromIris(msg)
 	a.service.HandleIncoming(ctx, &incoming)
 }

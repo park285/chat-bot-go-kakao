@@ -159,7 +159,8 @@ type Service struct {
 	bannedUserIDs     map[string]struct{}
 
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
-	activeLocks sync.Map
+	activeLocks   sync.Map
+	pendingImages *pendingImageStore
 }
 
 type Options struct {
@@ -193,11 +194,13 @@ type replyPolicy struct {
 }
 
 var commandHandlers = map[CommandKind]commandHandler{
-	CommandAskUsage: (*Service).handleAskUsageCommand,
-	CommandAsk:      (*Service).handleAskCommand,
-	CommandReset:    (*Service).handleResetCommand,
-	CommandHangang:  (*Service).handleHangangCommand,
-	CommandAdmin:    (*Service).handleAdminCommand,
+	CommandAskUsage:    (*Service).handleAskUsageCommand,
+	CommandAsk:         (*Service).handleAskCommand,
+	CommandAskImage:    (*Service).handleAskImageCommand,
+	CommandAskImageTip: (*Service).handleAskImageTipCommand,
+	CommandReset:       (*Service).handleResetCommand,
+	CommandHangang:     (*Service).handleHangangCommand,
+	CommandAdmin:       (*Service).handleAdminCommand,
 }
 
 func NewService(
@@ -243,6 +246,7 @@ func NewService(
 		indexLimiter:      limiter,
 		logger:            logger,
 		bannedUserIDs:     normalizeUserIDSet(opts.BannedUserIDs),
+		pendingImages:     newPendingImageStore(),
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -315,6 +319,12 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	}
 
 	if strings.TrimSpace(msg.Text) == "" && strings.TrimSpace(msg.RoomID) == "" {
+		return
+	}
+
+	if imageURL := extractImageURL(msg); imageURL != "" {
+		s.handleIncomingImage(ctx, msg, imageURL)
+
 		return
 	}
 
