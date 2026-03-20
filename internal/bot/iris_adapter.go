@@ -56,6 +56,10 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 		return
 	}
 
+	if msg.JSON != nil && msg.JSON.Type != "" && msg.JSON.Type != "1" {
+		return
+	}
+
 	incoming := incomingMessageFromIris(msg)
 	a.service.HandleIncoming(ctx, &incoming)
 }
@@ -86,6 +90,9 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	if msg.JSON.ThreadScope != nil && *msg.JSON.ThreadScope > 0 {
 		incoming.ThreadScope = *msg.JSON.ThreadScope
 	}
+
+	incoming.Type = strings.TrimSpace(msg.JSON.Type)
+	incoming.Attachment = msg.JSON.Attachment
 
 	return incoming
 }

@@ -9,6 +9,8 @@ type IncomingMessage struct {
 	RoomLinkID  string
 	ThreadID    string
 	ThreadScope int
+	Type        string
+	Attachment  string
 }
 
 type ReplyCommand struct {
