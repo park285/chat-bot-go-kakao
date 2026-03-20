@@ -8,12 +8,14 @@ import (
 type CommandKind string
 
 const (
-	CommandUnknown  CommandKind = ""
-	CommandAskUsage CommandKind = "ask_usage"
-	CommandAsk      CommandKind = "ask"
-	CommandReset    CommandKind = "reset"
-	CommandAdmin    CommandKind = "admin"
-	CommandHangang  CommandKind = "hangang"
+	CommandUnknown     CommandKind = ""
+	CommandAskUsage    CommandKind = "ask_usage"
+	CommandAsk         CommandKind = "ask"
+	CommandAskImage    CommandKind = "ask_image"
+	CommandAskImageTip CommandKind = "ask_image_tip"
+	CommandReset       CommandKind = "reset"
+	CommandAdmin       CommandKind = "admin"
+	CommandHangang     CommandKind = "hangang"
 )
 
 type AdminAction string
@@ -50,6 +52,19 @@ type parsedAdminArgs struct {
 }
 
 func ParseCommand(raw string) ParsedCommand {
+	if rest, ok := parseCommandRest(raw, "!이미지"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandAskImage,
+			Prompt:   prompt,
+		}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {

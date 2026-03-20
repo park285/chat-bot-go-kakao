@@ -500,6 +500,11 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	if err := os.WriteFile(messagesPath, []byte(`
 bot:
   usage: "usage"
+  image:
+    usage: "image_usage"
+    waiting: "image_waiting"
+    download_failed: "image_download_failed"
+    download_success: "image_download_success"
   hangang:
     error: "hangang_error"
   admin:
