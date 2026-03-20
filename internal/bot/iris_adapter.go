@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/iris"
+	"github.com/park285/iris-client-go/client"
+	"github.com/park285/iris-client-go/webhook"
 )
 
 type irisReplyClient interface {
-	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
+	SendMessage(ctx context.Context, room, message string, opts ...client.SendOption) error
 }
 
 type irisReplySender struct {
@@ -20,11 +21,11 @@ type irisMessageHandlerAdapter struct {
 	service *Service
 }
 
-func NewIrisReplySender(client irisReplyClient) replier {
-	return &irisReplySender{client: client}
+func NewIrisReplySender(c irisReplyClient) replier {
+	return &irisReplySender{client: c}
 }
 
-func NewIrisMessageHandler(service *Service) iris.MessageHandler {
+func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 	return &irisMessageHandlerAdapter{service: service}
 }
 
@@ -33,14 +34,14 @@ func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) e
 		return nil
 	}
 
-	var opts []iris.SendOption
+	var opts []client.SendOption
 
 	if threadID := strings.TrimSpace(command.ThreadID); threadID != "" {
-		opts = append(opts, iris.WithThreadID(threadID))
+		opts = append(opts, client.WithThreadID(threadID))
 	}
 
 	if command.ThreadScope > 0 {
-		opts = append(opts, iris.WithThreadScope(command.ThreadScope))
+		opts = append(opts, client.WithThreadScope(command.ThreadScope))
 	}
 
 	if err := a.client.SendMessage(ctx, command.RoomID, command.Message, opts...); err != nil {
@@ -50,7 +51,7 @@ func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) e
 	return nil
 }
 
-func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *iris.Message) {
+func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if a == nil || a.service == nil || msg == nil {
 		return
 	}
@@ -59,7 +60,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *iris
 	a.service.HandleIncoming(ctx, &incoming)
 }
 
-func incomingMessageFromIris(msg *iris.Message) IncomingMessage {
+func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming := IncomingMessage{}
 
 	if msg == nil {

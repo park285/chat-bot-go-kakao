@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/iris"
+	"github.com/park285/iris-client-go/webhook"
+
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -37,7 +38,7 @@ func benchmarkPayloads() []benchmarkPayload {
 	now := time.Unix(1_742_176_800, 0).UTC()
 
 	return []benchmarkPayload{
-		mustBenchmarkPayload("webhook_request", benchmarkWebhookRequest(), func() any { return &iris.WebhookRequest{} }),
+		mustBenchmarkPayload("webhook_request", benchmarkWebhookRequest(), func() any { return &webhook.WebhookRequest{} }),
 		mustBenchmarkPayload("memory_context_response", benchmarkContextResponse(now), func() any { return &memorytransport.ContextResponse{} }),
 		mustBenchmarkPayload("session_history", benchmarkSession(now), func() any { return &session.Session{} }),
 	}
@@ -86,10 +87,10 @@ func runUnmarshalBenchmark(b *testing.B, name string, raw []byte, newValue func(
 	})
 }
 
-func benchmarkWebhookRequest() iris.WebhookRequest {
+func benchmarkWebhookRequest() webhook.WebhookRequest {
 	threadScope := 2
 
-	return iris.WebhookRequest{
+	return webhook.WebhookRequest{
 		Text:        "안녕하세요. 오늘 방송 시간 알려줘.",
 		Room:        "room-1",
 		Sender:      "user-1",

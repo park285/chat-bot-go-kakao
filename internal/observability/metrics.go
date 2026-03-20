@@ -33,37 +33,37 @@ func NewMetrics() *Metrics {
 	return &Metrics{}
 }
 
-func (m *Metrics) ObserveWebhookRequest() {
+func (m *Metrics) ObserveRequest() {
 	if m != nil {
 		m.webhookRequests.Add(1)
 	}
 }
 
-func (m *Metrics) ObserveWebhookUnauthorized() {
+func (m *Metrics) ObserveUnauthorized() {
 	if m != nil {
 		m.webhookUnauthorized.Add(1)
 	}
 }
 
-func (m *Metrics) ObserveWebhookBadRequest() {
+func (m *Metrics) ObserveBadRequest() {
 	if m != nil {
 		m.webhookBadRequest.Add(1)
 	}
 }
 
-func (m *Metrics) ObserveWebhookDuplicate() {
+func (m *Metrics) ObserveDuplicate() {
 	if m != nil {
 		m.webhookDuplicates.Add(1)
 	}
 }
 
-func (m *Metrics) ObserveWebhookEnqueueFailure() {
+func (m *Metrics) ObserveEnqueueFailure() {
 	if m != nil {
 		m.webhookEnqueueFailures.Add(1)
 	}
 }
 
-func (m *Metrics) ObserveWebhookAccepted() {
+func (m *Metrics) ObserveAccepted() {
 	if m != nil {
 		m.webhookAccepted.Add(1)
 	}

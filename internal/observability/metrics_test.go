@@ -11,8 +11,8 @@ func TestMetricsHandlerRendersPrometheusText(t *testing.T) {
 	t.Parallel()
 
 	metrics := NewMetrics()
-	metrics.ObserveWebhookRequest()
-	metrics.ObserveWebhookAccepted()
+	metrics.ObserveRequest()
+	metrics.ObserveAccepted()
 	metrics.ObserveBotAskAccepted()
 	metrics.ObserveBotAnswerReply()
 
@@ -47,10 +47,10 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 	t.Parallel()
 
 	metrics := NewMetrics()
-	metrics.ObserveWebhookUnauthorized()
-	metrics.ObserveWebhookBadRequest()
-	metrics.ObserveWebhookDuplicate()
-	metrics.ObserveWebhookEnqueueFailure()
+	metrics.ObserveUnauthorized()
+	metrics.ObserveBadRequest()
+	metrics.ObserveDuplicate()
+	metrics.ObserveEnqueueFailure()
 	metrics.ObserveBotIgnored()
 	metrics.ObserveBotUsageReply()
 	metrics.ObserveGuardReview()

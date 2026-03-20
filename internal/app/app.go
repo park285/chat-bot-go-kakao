@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/lmittmann/tint"
+	"github.com/park285/iris-client-go/client"
+	"github.com/park285/iris-client-go/dedup"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/valkey-io/valkey-go"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/net/http2"
@@ -28,7 +31,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
-	"github.com/kapu/chat-bot-go-kakao/internal/iris"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
@@ -45,14 +47,14 @@ type App struct {
 	logger        *slog.Logger
 	logCloser     io.Closer
 	server        *http.Server
-	webhook       *iris.WebhookHandler
+	webhook       *webhook.Handler
 	botCloser     interface{ Close() error }
 	metrics       *observability.Metrics
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
 	sessionStore  appSessionManager
 	readyCache    *ReadyStatusCache
-	irisClient    *iris.Client
+	irisClient    *client.H2CClient
 	memoryClient  *memoryhttp.Client
 	valkeyClient  valkey.Client
 }
@@ -232,7 +234,7 @@ var (
 		sessionStore *session.Store,
 		msgProvider *messageprovider.Provider,
 		promptStore *prompt.Store,
-	) (iris.MessageHandler, *iris.Client, *memoryhttp.Client, error) {
+	) (webhook.MessageHandler, *client.H2CClient, *memoryhttp.Client, error) {
 		guard, err := security.NewGuard(security.Config{
 			Enabled:      cfg.GuardEnabled,
 			Threshold:    cfg.GuardThreshold,
@@ -270,15 +272,16 @@ var (
 				BreakerHalfOpenMax:    cfg.CLIProxyBreakerHalfOpenMax,
 			},
 		)
-		irisClient := iris.NewClient(cfg.IrisBaseURL, cfg.IrisBotToken, logger, iris.ClientOptions{
-			Transport:             cfg.IrisTransport,
-			Timeout:               cfg.IrisClientTimeout,
-			DialTimeout:           cfg.IrisDialTimeout,
-			ResponseHeaderTimeout: cfg.IrisResponseHeaderTimeout,
-			IdleConnTimeout:       cfg.IrisIdleConnTimeout,
-			MaxIdleConns:          cfg.IrisMaxIdleConns,
-			MaxIdleConnsPerHost:   cfg.IrisMaxIdleConnsPerHost,
-		})
+		irisClient := client.NewH2CClient(cfg.IrisBaseURL, cfg.IrisBotToken,
+			client.WithTransport(cfg.IrisTransport),
+			client.WithTimeout(cfg.IrisClientTimeout),
+			client.WithDialTimeout(cfg.IrisDialTimeout),
+			client.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
+			client.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
+			client.WithMaxIdleConns(cfg.IrisMaxIdleConns),
+			client.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
+			client.WithLogger(logger),
+		)
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{
 			Timeout:               cfg.MemoryServiceTimeout,
 			DialTimeout:           cfg.MemoryServiceDialTimeout,
@@ -349,11 +352,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
 
-	logger := runtime.Logger
-	logCloser := runtime.LogCloser
-	metrics := runtime.Metrics
-	traceShutdown := runtime.TraceShutdown
-	valkeyClient := runtime.ValkeyClient
+	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
+	traceShutdown, valkeyClient := runtime.TraceShutdown, runtime.ValkeyClient
 
 	msgProvider, promptStore, err := loadBotStores(cfg)
 	if err != nil {
@@ -369,16 +369,18 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
-	webhook := iris.NewWebhookHandler(ctx, cfg.IrisWebhookToken, handler, valkeyClient, logger, metrics, iris.WebhookHandlerOptions{
-		WorkerCount:    cfg.WebhookWorkerCount,
-		QueueSize:      cfg.WebhookQueueSize,
-		EnqueueTimeout: cfg.WebhookEnqueueTimeout,
-		HandlerTimeout: cfg.WebhookHandlerTimeout,
-		RequireHTTP2:   cfg.IrisRequireHTTP2,
-		DedupTTL:       cfg.WebhookDedupTTL,
-		DedupTimeout:   cfg.WebhookDedupTimeout,
-		MaxBodyBytes:   cfg.WebhookMaxBodyBytes,
-	})
+	wh := webhook.NewHandler(ctx, cfg.IrisWebhookToken, handler, logger,
+		webhook.WithDeduplicator(dedup.NewValkeyDeduplicator(valkeyClient)),
+		webhook.WithMetrics(metrics),
+		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
+		webhook.WithQueueSize(cfg.WebhookQueueSize),
+		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
+		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
+		webhook.WithRequireHTTP2(cfg.IrisRequireHTTP2),
+		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
+		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
+		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
+	)
 
 	var botCloser interface{ Close() error }
 	if closer, ok := handler.(interface{ Close() error }); ok {
@@ -389,7 +391,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		cfg:           cfg,
 		logger:        logger,
 		logCloser:     logCloser,
-		webhook:       webhook,
+		webhook:       wh,
 		botCloser:     botCloser,
 		metrics:       metrics,
 		traceShutdown: traceShutdown,
@@ -532,7 +534,7 @@ func (a *App) Close(ctx context.Context) error {
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(iris.PathWebhook, a.webhook)
+	mux.Handle(webhook.PathWebhook, a.webhook)
 
 	if a.metrics != nil && (a.cfg == nil || a.cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", a.metrics.Handler())
@@ -564,7 +566,7 @@ func (a *App) routes() http.Handler {
 	return otelhttp.NewHandler(mux, "http.server",
 		otelhttp.WithFilter(func(r *http.Request) bool {
 			switch r.URL.Path {
-			case iris.PathHealth, iris.PathReady, "/metrics":
+			case client.PathHealth, client.PathReady, "/metrics":
 				return false
 			default:
 				return true
@@ -585,7 +587,7 @@ func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapsh
 	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
-func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.Client) DependencyStatusSnapshot {
+func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *client.H2CClient) DependencyStatusSnapshot {
 	return EvaluateDependencyStatus(ctx,
 		NewValkeyDependencyCheck(valkeyClient),
 		NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
@@ -720,12 +722,12 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 		opts.Password = password
 	}
 
-	client, err := valkey.NewClient(opts)
+	vc, err := valkey.NewClient(opts)
 	if err != nil {
 		return nil, fmt.Errorf("create valkey client: %w", err)
 	}
 
-	return client, nil
+	return vc, nil
 }
 
 func NewLoggerForReuse(level slog.Level, format, dir, fileName string) (*slog.Logger, io.Closer, error) {
@@ -738,10 +740,10 @@ func NewLoggerForReuse(level slog.Level, format, dir, fileName string) (*slog.Lo
 }
 
 func NewValkeyClientForReuse(rawURL string, disableCache bool) (valkey.Client, error) {
-	client, err := newValkeyClient(rawURL, disableCache)
+	vc, err := newValkeyClient(rawURL, disableCache)
 	if err != nil {
 		return nil, fmt.Errorf("create reusable valkey client: %w", err)
 	}
 
-	return client, nil
+	return vc, nil
 }
