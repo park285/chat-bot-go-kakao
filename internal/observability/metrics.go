@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 type Metrics struct {
@@ -32,6 +33,13 @@ type Metrics struct {
 func NewMetrics() *Metrics {
 	return &Metrics{}
 }
+
+// iris-client-go webhook.Metrics 인터페이스 충족용 (latency/depth 관측은 미구현).
+func (m *Metrics) ObserveDecodeLatency(_ time.Duration)   {}
+func (m *Metrics) ObserveDedupLatency(_ time.Duration)    {}
+func (m *Metrics) ObserveEnqueueWait(_ time.Duration)     {}
+func (m *Metrics) ObserveQueueDepth(_ int)                {}
+func (m *Metrics) ObserveHandlerDuration(_ time.Duration) {}
 
 func (m *Metrics) ObserveRequest() {
 	if m != nil {
