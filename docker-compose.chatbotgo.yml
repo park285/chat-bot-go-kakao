@@ -2,7 +2,10 @@ name: chat-bot-go-kakao-chatbotgo
 
 services:
   bot-chatbotgo:
-    build: .
+    build:
+      context: .
+      ssh:
+        - default
     restart: unless-stopped
     env_file:
       - .env
@@ -21,7 +24,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   memory-service:
-    build: .
+    build:
+      context: .
+      ssh:
+        - default
     entrypoint: ["/app/memory-service"]
     restart: unless-stopped
     env_file:
