@@ -116,11 +116,11 @@ memory-service
 - 프롬프트 템플릿 렌더러
 - 정적 시스템 프롬프트 검증
 
-### `internal/iris`
+### `github.com/park285/iris-client-go/{client,webhook,dedup}`
 
-- Iris wire contract
-- `/reply` 클라이언트
-- webhook 인증 / dedup / queue / worker 처리
+- `client`: Iris wire contract, `/reply` 클라이언트, send option 제공
+- `webhook`: webhook 인증 / dedup / queue / worker 처리
+- `dedup`: Valkey 기반 webhook deduplicator
 - Iris readiness probe(`GET /ready` → `GET /health` → `OPTIONS /reply`) fallback
 
 ### `internal/bot`
@@ -252,4 +252,5 @@ memory-service
 - `internal/hololive/profiles.go`
 - `cmd/import-hololive/main.go`
 - `cmd/import-hololive-corpus/main.go`
-- `internal/iris/webhook_test.go`
+- `internal/app/app.go`
+- `internal/bot/iris_adapter.go`
