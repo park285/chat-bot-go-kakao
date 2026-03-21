@@ -99,11 +99,13 @@ func (g *Guard) evaluate(input, source string) Evaluation {
 	}
 
 	if cached, ok := g.cache.Get(input); ok {
+		cached.Source = source
+
 		return cached
 	}
 
 	value, err, _ := g.group.Do(input, func() (any, error) {
-		result := g.evaluateRaw(input, source)
+		result := g.evaluateRaw(input)
 		g.cache.Set(input, result)
 
 		return result, nil
@@ -115,6 +117,9 @@ func (g *Guard) evaluate(input, source string) Evaluation {
 	}
 
 	if evaluation, ok := value.(Evaluation); ok {
+		evaluation.Source = source
+		g.logReviewEvaluation(&evaluation)
+
 		return evaluation
 	}
 
@@ -135,15 +140,11 @@ func (g *Guard) threshold() float64 {
 	return g.policy().BlockThreshold
 }
 
-func (g *Guard) evaluateRaw(input, source string) Evaluation {
+func (g *Guard) evaluateRaw(input string) Evaluation {
 	policy := g.policy()
 	segments := splitTextSegments(input)
-	evaluation := g.evaluateSegments(policy, segments)
 
-	evaluation.Source = source
-	g.logReviewEvaluation(&evaluation)
-
-	return evaluation
+	return g.evaluateSegments(policy, segments)
 }
 
 func (g *Guard) evaluateSegments(policy compiledPolicy, segments []textSegment) Evaluation {
