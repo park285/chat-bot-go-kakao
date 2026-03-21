@@ -101,7 +101,11 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 	}
 	imageData := []byte("png-bytes")
 
-	got, err := client.CompleteWithImage(t.Context(), messages, imageData, "image/png")
+	got, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
+		Messages:  messages,
+		ImageData: imageData,
+		MIMEType:  "image/png",
+	})
 	if err != nil {
 		t.Fatalf("CompleteWithImage() error = %v", err)
 	}
@@ -130,11 +134,15 @@ func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
 	}}
 	client := testClient(t, fake)
 
-	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{
-		{Role: "system", Content: "system one"},
-		{Role: "system", Content: "system two"},
-		{Role: "user", Content: "question"},
-	}, []byte("image"), "image/jpeg")
+	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
+		Messages: []cliproxy.Message{
+			{Role: "system", Content: "system one"},
+			{Role: "system", Content: "system two"},
+			{Role: "user", Content: "question"},
+		},
+		ImageData: []byte("image"),
+		MIMEType:  "image/jpeg",
+	})
 	if err != nil {
 		t.Fatalf("CompleteWithImage() error = %v", err)
 	}
@@ -150,7 +158,11 @@ func TestCompleteWithImageGenerateError(t *testing.T) {
 
 	client := testClient(t, &fakeModelAPI{generateErr: errors.New("generate failed")})
 
-	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
+		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		ImageData: []byte("image"),
+		MIMEType:  "image/png",
+	})
 	if err == nil || !strings.Contains(err.Error(), "gemini vision generate") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
 	}
@@ -161,7 +173,11 @@ func TestCompleteWithImageEmptyResponse(t *testing.T) {
 
 	client := testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{}})
 
-	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
+		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		ImageData: []byte("image"),
+		MIMEType:  "image/png",
+	})
 	if err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
 	}
@@ -174,7 +190,11 @@ func TestCompleteWithImageVisionModelEmpty(t *testing.T) {
 
 	client.visionModel = ""
 
-	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
+		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		ImageData: []byte("image"),
+		MIMEType:  "image/png",
+	})
 	if err == nil || !strings.Contains(err.Error(), "vision model not configured") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
 	}

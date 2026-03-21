@@ -28,6 +28,13 @@ type CompletionRequest struct {
 	AllowWebSearch bool
 }
 
+// ImageCompletionRequest는 이미지 포함 멀티모달 완성 요청을 나타낸다.
+type ImageCompletionRequest struct {
+	Messages  []Message
+	ImageData []byte
+	MIMEType  string
+}
+
 type Client struct {
 	openai          *openai.Client
 	defaultModel    string

@@ -12,12 +12,12 @@ import (
 )
 
 // CompleteWithImage sends multimodal messages with image data to Gemini vision.
-func (c *Client) CompleteWithImage(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (string, error) {
+func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error) {
 	if c.visionModel == "" {
 		return "", errors.New("vision model not configured")
 	}
 
-	config, contents := buildVisionRequest(messages, imageData, mimeType)
+	config, contents := buildVisionRequest(req.Messages, req.ImageData, req.MIMEType)
 
 	resp, err := c.models.GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {

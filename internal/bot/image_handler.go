@@ -101,7 +101,11 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 	defer s.releaseUserLock(meta)
 
 	s.runAnswerPipeline(ctx, meta, pending.prompt, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
-		return s.imageGen.CompleteWithImage(ctx, messages, result.Data, result.MIMEType)
+		return s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
+			Messages:  messages,
+			ImageData: result.Data,
+			MIMEType:  result.MIMEType,
+		})
 	})
 }
 
