@@ -49,6 +49,25 @@ func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient 
 	return svc
 }
 
+func TestHandleAskImageCommand_RecordsAskAccepted(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	imageGen := &stubImageGenerator{reply: "answer"}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		RoomID: "room-1",
+		UserID: "user-1",
+		Text:   "!이미지 이 사진 뭐야?",
+	})
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
+}
+
 func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	t.Parallel()
 
