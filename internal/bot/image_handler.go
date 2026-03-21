@@ -2,9 +2,10 @@ package bot
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
@@ -46,7 +47,12 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
-	if !s.ensureImageGenerationAvailable(ctx, pending.meta) {
+	if s.imageGen == nil {
+		s.sendReplyWithPolicy(ctx, pending.meta,
+			s.messages.Get("bot.image.vision_unavailable"),
+			replyPolicy{failureLog: "send vision unavailable message failed"},
+		)
+
 		return
 	}
 
@@ -95,86 +101,9 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 
 	defer s.releaseUserLock(meta)
 
-	if !s.ensureImageGenerationAvailable(ctx, meta) {
-		return
-	}
-
-	answer, err := s.generateImageAnswer(ctx, meta, pending.prompt, result)
-	if err != nil {
-		s.handleGenerationError(ctx, meta, pending.prompt, err)
-
-		return
-	}
-
-	// guard/compose 실패 시 이미 에러 응답 전송 후 빈 문자열 반환
-	if answer == "" {
-		return
-	}
-
-	if err := validateGeneratedAnswer(answer); err != nil {
-		s.handleAnswerBlocked(ctx, meta, err)
-
-		return
-	}
-
-	if !s.sendAnswer(ctx, meta, answer) {
-		return
-	}
-
-	s.finalizeAnswer(ctx, meta, pending.prompt, answer)
-}
-
-func (s *Service) ensureImageGenerationAvailable(ctx context.Context, meta *messageContext) bool {
-	if s.imageGen != nil {
-		return true
-	}
-
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.image.vision_unavailable"),
-		replyPolicy{failureLog: "send vision unavailable message failed"},
-	)
-
-	return false
-}
-
-func (s *Service) generateImageAnswer(
-	ctx context.Context,
-	meta *messageContext,
-	promptText string,
-	result *ImageDownloadResult,
-) (string, error) {
-	if err := s.guard.EnsureSafe(promptText); err != nil {
-		s.handleGuardFailure(ctx, meta, err)
-
-		return "", nil
-	}
-
-	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
-	composer := newPromptComposer(s.prompts, s.guard, s.logger)
-
-	messages, err := composer.Compose(
-		sessionState,
-		contextBlock.PersonalHits,
-		contextBlock.PersonalRecords,
-		contextBlock.KnowledgeHits,
-		contextBlock.Knowledge,
-		promptText,
-	)
-	if err != nil {
-		s.handleComposeError(ctx, meta, composer, err)
-
-		return "", nil
-	}
-
-	generationCtx, cancel := s.newGenerationContext(ctx)
-	defer cancel()
-
-	answer, err := s.imageGen.CompleteWithImage(generationCtx, messages, result.Data, result.MIMEType)
-	if err != nil {
-		return "", fmt.Errorf("complete with image: %w", err)
-	}
-
-	return answer, nil
+	s.runAnswerPipeline(ctx, meta, pending.prompt, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
+		return s.imageGen.CompleteWithImage(ctx, messages, result.Data, result.MIMEType)
+	})
 }
 
 func (s *Service) logImageDownloadFailure(userID string, err error, imageURL string) {
