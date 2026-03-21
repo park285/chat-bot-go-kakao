@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"google.golang.org/genai"
 
@@ -17,7 +18,7 @@ func (c *Client) CompleteWithImage(ctx context.Context, messages []cliproxy.Mess
 		return "", errors.New("vision model not configured")
 	}
 
-	visionCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	visionCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
 	config, contents := buildVisionRequest(messages, imageData, mimeType)
