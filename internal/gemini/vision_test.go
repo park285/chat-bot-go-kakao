@@ -42,6 +42,18 @@ func assertVisionGoogleSearchEnabled(t *testing.T, fake *fakeModelAPI) {
 	}
 }
 
+func assertVisionThinkingLevel(t *testing.T, fake *fakeModelAPI, want genai.ThinkingLevel) {
+	t.Helper()
+
+	if fake.generateConfig == nil || fake.generateConfig.ThinkingConfig == nil {
+		t.Fatal("ThinkingConfig is nil")
+	}
+
+	if got := fake.generateConfig.ThinkingConfig.ThinkingLevel; got != want {
+		t.Fatalf("ThinkingLevel = %q, want %q", got, want)
+	}
+}
+
 func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wantMIMEType string) {
 	t.Helper()
 
@@ -105,6 +117,7 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 	assertVisionSystemInstruction(t, fake, []string{"system prompt"})
 	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
 	assertVisionGoogleSearchEnabled(t, fake)
+	assertVisionThinkingLevel(t, fake, genai.ThinkingLevelMedium)
 }
 
 func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
