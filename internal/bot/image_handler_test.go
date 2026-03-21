@@ -20,12 +20,12 @@ type stubImageGenerator struct {
 	mimeType string
 }
 
-func (s *stubImageGenerator) CompleteWithImage(_ context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (string, error) {
+func (s *stubImageGenerator) CompleteWithImage(_ context.Context, req cliproxy.ImageCompletionRequest) (string, error) {
 	s.calls++
 
-	s.messages = append([]cliproxy.Message(nil), messages...)
-	s.data = append([]byte(nil), imageData...)
-	s.mimeType = mimeType
+	s.messages = append([]cliproxy.Message(nil), req.Messages...)
+	s.data = append([]byte(nil), req.ImageData...)
+	s.mimeType = req.MIMEType
 
 	return s.reply, s.err
 }

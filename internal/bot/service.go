@@ -43,7 +43,7 @@ type generator interface {
 
 // ImageGenerator는 이미지 포함 멀티모달 완성을 제공한다.
 type ImageGenerator interface {
-	CompleteWithImage(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (string, error)
+	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
 
 type replier interface {
