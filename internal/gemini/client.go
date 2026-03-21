@@ -41,7 +41,16 @@ func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, conte
 	return resp, nil
 }
 
+// httpSafetyTimeout은 HTTP 클라이언트의 안전 상한이다.
+// 개별 연산(embed, extract, vision)은 context timeout으로 제어하며,
+// HTTP timeout은 가장 긴 연산(vision)보다 여유 있게 설정하여 간섭을 방지한다.
+const httpSafetyTimeout = 5 * time.Minute
+
 var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration) (modelAPI, error) {
+	if timeout < httpSafetyTimeout {
+		timeout = httpSafetyTimeout
+	}
+
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:  apiKey,
 		Backend: genai.BackendGeminiAPI,
