@@ -55,7 +55,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
-	if err := s.guard.EnsureSafe(pending.prompt); err != nil {
+	if err := s.guard.EnsureSafeFrom(pending.prompt, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, pending.meta, err)
 
 		return

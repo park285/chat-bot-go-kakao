@@ -31,7 +31,7 @@ func withFixedPromptClock(t *testing.T, when time.Time) {
 
 type keywordGuard struct{ keyword string }
 
-func (g keywordGuard) EnsureSafe(input string) error {
+func (g keywordGuard) EnsureSafeFrom(input, _ string) error {
 	if strings.Contains(input, g.keyword) {
 		return &security.BlockedError{Score: 1, Threshold: 0.65}
 	}

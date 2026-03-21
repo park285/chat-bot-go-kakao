@@ -159,20 +159,20 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 
 type blockedGuard struct{}
 
-func (blockedGuard) EnsureSafe(string) error {
+func (blockedGuard) EnsureSafeFrom(string, string) error {
 	return &security.BlockedError{Score: 1, Threshold: 0.65}
 }
 
 type allowGuard struct{}
 
-func (allowGuard) EnsureSafe(string) error { return nil }
+func (allowGuard) EnsureSafeFrom(string, string) error { return nil }
 
 type pairGuard struct {
 	first  string
 	second string
 }
 
-func (g pairGuard) EnsureSafe(input string) error {
+func (g pairGuard) EnsureSafeFrom(input, _ string) error {
 	if strings.Contains(input, g.first) && strings.Contains(input, g.second) {
 		return &security.BlockedError{Score: 1, Threshold: 0.65}
 	}
@@ -182,7 +182,7 @@ func (g pairGuard) EnsureSafe(input string) error {
 
 type failingGuard struct{}
 
-func (failingGuard) EnsureSafe(string) error { return errors.New("guard failed") }
+func (failingGuard) EnsureSafeFrom(string, string) error { return errors.New("guard failed") }
 
 type stubMetrics struct {
 	askAccepted          int

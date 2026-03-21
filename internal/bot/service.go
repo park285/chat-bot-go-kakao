@@ -51,7 +51,7 @@ type replier interface {
 }
 
 type promptGuard interface {
-	EnsureSafe(input string) error
+	EnsureSafeFrom(input, source string) error
 }
 
 type hangangReporter interface {
@@ -457,7 +457,7 @@ func (s *Service) releaseUserLock(meta *messageContext) {
 type generateFunc func(ctx context.Context, messages []cliproxy.Message) (string, error)
 
 func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, promptText string, generate generateFunc) {
-	if err := s.guard.EnsureSafe(promptText); err != nil {
+	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
 
 		return
