@@ -320,6 +320,38 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 	}
 }
 
+func TestApplySearchSessionSettingsRejectsInvalidMode(t *testing.T) {
+	t.Parallel()
+
+	err := applySearchSessionSettings(nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
+	if err == nil {
+		t.Fatal("applySearchSessionSettings() error = nil, want invalid mode error")
+	}
+
+	if !strings.Contains(err.Error(), "invalid hnsw.iterative_scan mode") {
+		t.Fatalf("applySearchSessionSettings() error = %q, want invalid mode substring", err.Error())
+	}
+}
+
+func TestApplySearchSessionSettingsAcceptsValidModes(t *testing.T) {
+	t.Parallel()
+
+	validModes := []string{"relaxed_order", "strict_order", "off"}
+	for _, mode := range validModes {
+		if !validHNSWIterativeScanModes[mode] {
+			t.Fatalf("validHNSWIterativeScanModes[%q] = false, want true", mode)
+		}
+	}
+}
+
+func TestApplySearchSessionSettingsClampsEFSearch(t *testing.T) {
+	t.Parallel()
+
+	if got := clampHNSWEFSearch(99999); got > 1000 {
+		t.Fatalf("clampHNSWEFSearch(99999) = %d, want <= 1000", got)
+	}
+}
+
 // TestFreshnessScore verifies exponential decay behavior.
 func TestFreshnessScore(t *testing.T) {
 	t.Parallel()
