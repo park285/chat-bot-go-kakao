@@ -88,3 +88,29 @@ func TestPendingImageStore_OverwritesPrevious(t *testing.T) {
 		t.Errorf("prompt = %q, want %q", got.prompt, "second")
 	}
 }
+
+func TestPendingImageStore_StoreSweepsExpired(t *testing.T) {
+	t.Parallel()
+
+	store := newPendingImageStore()
+	store.Store("user-old", "old prompt", &messageContext{})
+
+	store.mu.Lock()
+	store.items["user-old"].storedAt = time.Now().Add(-31 * time.Second)
+	store.mu.Unlock()
+
+	store.Store("user-new", "new prompt", &messageContext{})
+
+	store.mu.Lock()
+	_, oldExists := store.items["user-old"]
+	_, newExists := store.items["user-new"]
+	store.mu.Unlock()
+
+	if oldExists {
+		t.Fatal("expired entry should be swept on Store")
+	}
+
+	if !newExists {
+		t.Fatal("new entry should exist after Store")
+	}
+}
