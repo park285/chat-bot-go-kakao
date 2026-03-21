@@ -30,6 +30,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
@@ -226,7 +227,7 @@ var (
 	newMetrics         = observability.NewMetrics
 	createValkeyClient = newValkeyClient
 	buildBotService    = func(
-		_ context.Context,
+		ctx context.Context,
 		cfg *config.Config,
 		logger *slog.Logger,
 		metrics *observability.Metrics,
@@ -311,6 +312,22 @@ var (
 			hangangReporter = hangang.NewReporter(hangangClient, commentPicker)
 		}
 
+		var imageGen bot.ImageGenerator
+
+		if cfg.GeminiAPIKey != "" && cfg.GeminiVisionModel != "" {
+			geminiClient, geminiErr := gemini.NewClient(
+				ctx, cfg.GeminiAPIKey,
+				cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
+				cfg.GeminiVisionModel,
+				cfg.GeminiTimeout, promptStore, logger,
+			)
+			if geminiErr != nil {
+				logger.Warn("gemini_vision_client_init_failed", slog.Any("error", geminiErr))
+			} else {
+				imageGen = geminiClient
+			}
+		}
+
 		var adminAuthorizer *admin.Authorizer
 
 		if cfg.AdminEnabled {
@@ -325,6 +342,7 @@ var (
 			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
 			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
 			BannedUserIDs:     append([]string(nil), cfg.BannedUserIDs...),
+			ImageGen:          imageGen,
 			Hangang:           hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
