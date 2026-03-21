@@ -328,6 +328,47 @@ func TestWithDefaultConsumerOptionsFallsBackToGroup(t *testing.T) {
 	}
 }
 
+func TestConsumerRetryDelay(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name              string
+		consecutiveErrors int
+		wantMin           time.Duration
+		wantMax           time.Duration
+	}{
+		{
+			name:              "zero errors uses base range",
+			consecutiveErrors: 0,
+			wantMin:           consumerRetryBaseDelay / 2,
+			wantMax:           consumerRetryBaseDelay - time.Nanosecond,
+		},
+		{
+			name:              "middle errors grow exponentially",
+			consecutiveErrors: 5,
+			wantMin:           8 * time.Second,
+			wantMax:           16*time.Second - time.Nanosecond,
+		},
+		{
+			name:              "large errors cap at max delay",
+			consecutiveErrors: 20,
+			wantMin:           consumerRetryMaxDelay / 2,
+			wantMax:           consumerRetryMaxDelay - time.Nanosecond,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := consumerRetryDelay(tt.consecutiveErrors)
+			if got < tt.wantMin || got > tt.wantMax {
+				t.Fatalf("consumerRetryDelay(%d) = %v, want within [%v, %v]", tt.consecutiveErrors, got, tt.wantMin, tt.wantMax)
+			}
+		})
+	}
+}
+
 func TestNewConsumerAllowsOmittedOptions(t *testing.T) {
 	t.Parallel()
 
