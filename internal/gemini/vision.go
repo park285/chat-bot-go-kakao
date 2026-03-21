@@ -38,7 +38,12 @@ func (c *Client) CompleteWithImage(ctx context.Context, messages []cliproxy.Mess
 
 func buildVisionRequest(messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content) {
 	temperature := float32(1.0)
-	config := &genai.GenerateContentConfig{Temperature: &temperature}
+	config := &genai.GenerateContentConfig{
+		Temperature: &temperature,
+		Tools: []*genai.Tool{
+			{GoogleSearch: &genai.GoogleSearch{}},
+		},
+	}
 
 	contents := make([]*genai.Content, 0, len(messages))
 	for _, message := range messages {
