@@ -55,11 +55,7 @@ func (s *Service) executeAdminCommand(ctx context.Context, principal admin.Princ
 		AdminActionSessionReset: func() (string, error) { return s.handleAdminSessionReset(ctx, principal, command) },
 		AdminActionMemory:       func() (string, error) { return s.handleAdminMemoryList(ctx, principal, command) },
 		AdminActionMemoryDelete: func() (string, error) {
-			return s.handleNamedOperatorMemoryAction(
-				ctx,
-				principal,
-				command,
-				"admin memory delete command",
+			return s.runOperatorIDAction(ctx, principal, command,
 				func(id string) error { return s.admin.memory.DeleteMemory(ctx, principal.UserID, id) },
 				"메모리 삭제 실패",
 				"메모리 삭제 완료: id=%s",
@@ -70,11 +66,7 @@ func (s *Service) executeAdminCommand(ctx context.Context, principal admin.Princ
 		},
 		AdminActionDLQ: func() (string, error) { return s.handleAdminDLQList(ctx, principal, command) },
 		AdminActionDLQRequeue: func() (string, error) {
-			return s.handleNamedOperatorMemoryAction(
-				ctx,
-				principal,
-				command,
-				"admin dlq requeue command",
+			return s.runOperatorIDAction(ctx, principal, command,
 				func(id string) error { return s.admin.memory.RequeueCaptureDLQ(ctx, principal.UserID, id) },
 				"DLQ 재시도 실패",
 				"DLQ 재시도 요청 완료: id=%s",
@@ -308,24 +300,6 @@ func (s *Service) runOperatorIDAction(_ context.Context, principal admin.Princip
 	}
 
 	return fmt.Sprintf(successFormat, id), nil
-}
-
-func (s *Service) handleOperatorMemoryAction(ctx context.Context, principal admin.Principal, command *AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
-	message, err := s.runOperatorIDAction(ctx, principal, command, action, failureMessage, successFormat)
-	if err != nil {
-		return "", fmt.Errorf("run operator memory action: %w", err)
-	}
-
-	return message, nil
-}
-
-func (s *Service) handleNamedOperatorMemoryAction(ctx context.Context, principal admin.Principal, command *AdminCommand, name string, action func(id string) error, failureMessage, successFormat string) (string, error) {
-	message, err := s.handleOperatorMemoryAction(ctx, principal, command, action, failureMessage, successFormat)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
-	}
-
-	return message, nil
 }
 
 func (s *Service) adminUsageMessage() string {
