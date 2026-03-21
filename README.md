@@ -44,11 +44,16 @@ docker compose up --build
 ### chatbotgo lane
 
 ```bash
-docker compose -f docker-compose.chatbotgo.yml up -d --build
+CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compose.chatbotgo.yml up -d --build
 ./scripts/chatbotgo-redeploy.sh              # 빌드 + 재시작 + 헬스체크
 ./scripts/chatbotgo-redeploy.sh --no-build   # 재시작만
 ./scripts/chatbotgo-redeploy.sh --follow-logs
 ```
+
+`github.com/park285/iris-client-go` 는 private module 이므로 빌드 시
+`MODULES_TOKEN` 또는 `MODULES_TOKEN_FILE` 이 필요하다.
+로컬에서는 `gh auth login` 이 되어 있으면 `chatbotgo-redeploy.sh`,
+`build-go-binaries.sh` 가 `gh auth token` 을 자동 fallback 으로 사용한다.
 
 ## 설정
 
