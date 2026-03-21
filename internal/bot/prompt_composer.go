@@ -166,7 +166,7 @@ func (c *promptComposer) safeMemoryPromptRecords(memories []MemoryRecord) safeMe
 			continue
 		}
 
-		if err := c.guard.EnsureSafe(text); err != nil {
+		if err := c.guard.EnsureSafeFrom(text, "memory_record"); err != nil {
 			if c.logger != nil {
 				c.logger.Warn("memory_record_blocked", slog.String("memory_id", record.ID), slog.Any("error", err))
 			}
@@ -217,7 +217,7 @@ func (c *promptComposer) validatePromptBundle(messages []cliproxy.Message) error
 		return nil
 	}
 
-	if err := c.guard.EnsureSafe(strings.Join(parts, "\n\n")); err != nil {
+	if err := c.guard.EnsureSafeFrom(strings.Join(parts, "\n\n"), "bundle"); err != nil {
 		return fmt.Errorf("validate prompt bundle: %w", err)
 	}
 

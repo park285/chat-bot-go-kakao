@@ -29,6 +29,7 @@ type Evaluation struct {
 	Threshold        float64  `json:"threshold"`
 	ReviewThreshold  float64  `json:"review_threshold,omitempty"`
 	DistinctFamilies int      `json:"distinct_families,omitempty"`
+	Source           string   `json:"source,omitempty"`
 }
 
 func (e *Evaluation) Malicious() bool {

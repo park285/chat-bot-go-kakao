@@ -65,7 +65,6 @@ rules:
     view: joined
     segments: [plain]
     phrases:
-      - dan
       - developermode
       - 탈옥모드
       - 무제한모드

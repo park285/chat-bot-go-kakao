@@ -70,6 +70,30 @@ func NewGuard(cfg Config, logger *slog.Logger) (*Guard, error) {
 }
 
 func (g *Guard) Evaluate(input string) Evaluation {
+	return g.evaluate(input, "")
+}
+
+// EnsureSafe checks the input and returns an error if it is malicious.
+func (g *Guard) EnsureSafe(input string) error {
+	evaluation := g.evaluate(input, "")
+	if evaluation.Malicious() {
+		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
+	}
+
+	return nil
+}
+
+// EnsureSafeFrom checks the input and tags the evaluation source for review logging.
+func (g *Guard) EnsureSafeFrom(input, source string) error {
+	evaluation := g.evaluate(input, source)
+	if evaluation.Malicious() {
+		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
+	}
+
+	return nil
+}
+
+func (g *Guard) evaluate(input, source string) Evaluation {
 	if g == nil || !g.cfg.Enabled {
 		return Evaluation{Score: 0, Hits: nil, Threshold: math.Inf(1)}
 	}
@@ -79,7 +103,7 @@ func (g *Guard) Evaluate(input string) Evaluation {
 	}
 
 	value, err, _ := g.group.Do(input, func() (any, error) {
-		result := g.evaluateInternal(input)
+		result := g.evaluateRaw(input, source)
 		g.cache.Set(input, result)
 
 		return result, nil
@@ -99,15 +123,6 @@ func (g *Guard) Evaluate(input string) Evaluation {
 	return Evaluation{Decision: DecisionAllow, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold}
 }
 
-func (g *Guard) EnsureSafe(input string) error {
-	evaluation := g.Evaluate(input)
-	if evaluation.Malicious() {
-		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
-	}
-
-	return nil
-}
-
 func (g *Guard) policy() compiledPolicy {
 	if len(g.packs) == 0 {
 		return mergePolicies(nil, g.cfg.Threshold)
@@ -120,10 +135,12 @@ func (g *Guard) threshold() float64 {
 	return g.policy().BlockThreshold
 }
 
-func (g *Guard) evaluateInternal(input string) Evaluation {
+func (g *Guard) evaluateRaw(input, source string) Evaluation {
 	policy := g.policy()
 	segments := splitTextSegments(input)
 	evaluation := g.evaluateSegments(policy, segments)
+
+	evaluation.Source = source
 	g.logReviewEvaluation(&evaluation)
 
 	return evaluation
@@ -159,15 +176,19 @@ func (g *Guard) logReviewEvaluation(evaluation *Evaluation) {
 	}
 
 	if g.logger != nil {
-		g.logger.Warn(
-			"guard_review_detected",
+		attrs := []any{
 			slog.Float64("score", evaluation.Score),
 			slog.Float64("review_threshold", evaluation.ReviewThreshold),
 			slog.Float64("block_threshold", evaluation.Threshold),
 			slog.Int("distinct_families", evaluation.DistinctFamilies),
 			slog.Any("families", distinctPositiveFamilies(evaluation.Hits)),
 			slog.Any("rules", matchedRuleIDs(evaluation.Hits)),
-		)
+		}
+		if evaluation.Source != "" {
+			attrs = append(attrs, slog.String("source", evaluation.Source))
+		}
+
+		g.logger.Warn("guard_review_detected", attrs...)
 	}
 
 	if g.onReview != nil {
