@@ -46,7 +46,7 @@ func main() {
 	}
 	defer store.Close()
 
-	geminiClient, err := gemini.NewClient(ctx, opts.apiKey, opts.indexModel, opts.embedModel, opts.embedDim, opts.timeout, nil, logger)
+	geminiClient, err := gemini.NewClient(ctx, opts.apiKey, opts.indexModel, opts.embedModel, opts.embedDim, "", opts.timeout, nil, logger)
 	if err != nil {
 		cmdutil.Exitf("create gemini client: %v", err)
 	}

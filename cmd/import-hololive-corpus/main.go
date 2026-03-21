@@ -78,7 +78,7 @@ func main() {
 		cmdutil.Exitf("create minimal prompt store: %v", err)
 	}
 
-	geminiClient, err := gemini.NewClient(ctx, geminiOpts.apiKey, geminiOpts.indexModel, geminiOpts.embedModel, geminiOpts.embedDim, geminiOpts.timeout, prompts, logger)
+	geminiClient, err := gemini.NewClient(ctx, geminiOpts.apiKey, geminiOpts.indexModel, geminiOpts.embedModel, geminiOpts.embedDim, "", geminiOpts.timeout, prompts, logger)
 	if err != nil {
 		cmdutil.Exitf("create gemini client: %v", err)
 	}

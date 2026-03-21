@@ -106,6 +106,7 @@ func testClient(t *testing.T, models modelAPI) *Client {
 		indexModel:     "index-model",
 		embeddingModel: "embedding-model",
 		embeddingDim:   2,
+		visionModel:    "vision-model",
 		timeout:        time.Second,
 		prompts:        testPromptStore(t),
 	}
@@ -161,7 +162,7 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 		return fake, nil
 	}
 
-	client, err := NewClient(t.Context(), "api-key", " index-model ", " embedding-model ", 1536, 0, testPromptStore(t), nil)
+	client, err := NewClient(t.Context(), "api-key", " index-model ", " embedding-model ", 1536, " vision-model ", 0, testPromptStore(t), nil)
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
@@ -176,6 +177,10 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 
 	if client.IndexModel() != "index-model" || client.EmbeddingModel() != "embedding-model" {
 		t.Fatalf("models = (%q, %q)", client.IndexModel(), client.EmbeddingModel())
+	}
+
+	if client.VisionModel() != "vision-model" {
+		t.Fatalf("VisionModel() = %q, want %q", client.VisionModel(), "vision-model")
 	}
 
 	if client.embeddingDim != 1536 || client.timeout != 20*time.Second || client.logger == nil {
@@ -194,7 +199,7 @@ func TestNewClientPropagatesFactoryError(t *testing.T) {
 		return nil, errors.New("factory failed")
 	}
 
-	_, err := NewClient(t.Context(), "api-key", "index", "embed", 2, time.Second, testPromptStore(t), nil)
+	_, err := NewClient(t.Context(), "api-key", "index", "embed", 2, "vision", time.Second, testPromptStore(t), nil)
 	if err == nil || !strings.Contains(err.Error(), "initialize gemini model api") || !strings.Contains(err.Error(), "factory failed") {
 		t.Fatalf("NewClient() error = %v, want wrapped factory error", err)
 	}

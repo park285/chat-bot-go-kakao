@@ -169,7 +169,7 @@ func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slo
 		return memoryAppServices{}, fmt.Errorf("create memory guard: %w", err)
 	}
 
-	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, cfg.GeminiTimeout, promptStore, logger)
+	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, "", cfg.GeminiTimeout, promptStore, logger)
 	if err != nil {
 		return memoryAppServices{}, fmt.Errorf("create gemini client: %w", err)
 	}

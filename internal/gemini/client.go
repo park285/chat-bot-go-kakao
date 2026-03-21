@@ -61,12 +61,13 @@ type Client struct {
 	indexModel     string
 	embeddingModel string
 	embeddingDim   int32
+	visionModel    string
 	timeout        time.Duration
 	prompts        *prompt.Store
 	logger         *slog.Logger
 }
 
-func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, embeddingDim int, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) (*Client, error) {
+func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, embeddingDim int, visionModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) (*Client, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -85,6 +86,7 @@ func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, e
 		indexModel:     strings.TrimSpace(indexModel),
 		embeddingModel: strings.TrimSpace(embeddingModel),
 		embeddingDim:   safeEmbeddingDim(embeddingDim),
+		visionModel:    strings.TrimSpace(visionModel),
 		timeout:        timeout,
 		prompts:        prompts,
 		logger:         logger,
@@ -109,6 +111,10 @@ func (c *Client) IndexModel() string {
 
 func (c *Client) EmbeddingModel() string {
 	return c.embeddingModel
+}
+
+func (c *Client) VisionModel() string {
+	return c.visionModel
 }
 
 func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
