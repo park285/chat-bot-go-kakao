@@ -1,0 +1,154 @@
+package gemini
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"google.golang.org/genai"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+)
+
+func assertVisionSystemInstruction(t *testing.T, fake *fakeModelAPI, wantParts []string) {
+	t.Helper()
+
+	if fake.generateConfig == nil || fake.generateConfig.SystemInstruction == nil {
+		t.Fatalf("generate config = %#v", fake.generateConfig)
+	}
+
+	instruction := fake.generateConfig.SystemInstruction
+	if len(instruction.Parts) != len(wantParts) {
+		t.Fatalf("system instruction parts len = %d, want %d", len(instruction.Parts), len(wantParts))
+	}
+
+	for i, want := range wantParts {
+		if instruction.Parts[i] == nil || instruction.Parts[i].Text != want {
+			t.Fatalf("system instruction part[%d] = %#v, want %q", i, instruction.Parts[i], want)
+		}
+	}
+}
+
+func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wantMIMEType string) {
+	t.Helper()
+
+	if len(fake.generateContent) != 3 {
+		t.Fatalf("generate contents len = %d, want %d", len(fake.generateContent), 3)
+	}
+
+	last := fake.generateContent[len(fake.generateContent)-1]
+	if last == nil || last.Role != "user" {
+		t.Fatalf("last content = %#v", last)
+	}
+
+	if len(last.Parts) != 2 {
+		t.Fatalf("last content parts len = %d, want %d", len(last.Parts), 2)
+	}
+
+	if last.Parts[0] == nil || last.Parts[0].Text != wantText {
+		t.Fatalf("last text part = %#v", last.Parts[0])
+	}
+
+	if last.Parts[1] == nil || last.Parts[1].InlineData == nil {
+		t.Fatalf("last image part = %#v", last.Parts[1])
+	}
+
+	if last.Parts[1].InlineData.MIMEType != wantMIMEType {
+		t.Fatalf("inline data mime type = %q, want %q", last.Parts[1].InlineData.MIMEType, wantMIMEType)
+	}
+}
+
+func TestCompleteWithImageSuccess(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{{
+			Content: &genai.Content{Parts: []*genai.Part{{Text: "vision answer"}}},
+		}},
+	}}
+	client := testClient(t, fake)
+
+	messages := []cliproxy.Message{
+		{Role: "system", Content: "system prompt"},
+		{Role: "user", Content: "first user"},
+		{Role: "assistant", Content: "assistant reply"},
+		{Role: "user", Content: "describe this image"},
+	}
+	imageData := []byte("png-bytes")
+
+	got, err := client.CompleteWithImage(t.Context(), messages, imageData, "image/png")
+	if err != nil {
+		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+
+	if got != "vision answer" {
+		t.Fatalf("CompleteWithImage() = %q, want %q", got, "vision answer")
+	}
+
+	if fake.generateModel != "vision-model" {
+		t.Fatalf("generate model = %q, want %q", fake.generateModel, "vision-model")
+	}
+
+	assertVisionSystemInstruction(t, fake, []string{"system prompt"})
+	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
+}
+
+func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{{
+			Content: &genai.Content{Parts: []*genai.Part{{Text: "vision answer"}}},
+		}},
+	}}
+	client := testClient(t, fake)
+
+	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{
+		{Role: "system", Content: "system one"},
+		{Role: "system", Content: "system two"},
+		{Role: "user", Content: "question"},
+	}, []byte("image"), "image/jpeg")
+	if err != nil {
+		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+
+	instruction := fake.generateConfig.SystemInstruction
+	if instruction == nil || len(instruction.Parts) != 2 {
+		t.Fatalf("system instruction = %#v", instruction)
+	}
+}
+
+func TestCompleteWithImageGenerateError(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, &fakeModelAPI{generateErr: errors.New("generate failed")})
+
+	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	if err == nil || !strings.Contains(err.Error(), "gemini vision generate") {
+		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+}
+
+func TestCompleteWithImageEmptyResponse(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{}})
+
+	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+}
+
+func TestCompleteWithImageVisionModelEmpty(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, &fakeModelAPI{})
+
+	client.visionModel = ""
+
+	_, err := client.CompleteWithImage(t.Context(), []cliproxy.Message{{Role: "user", Content: "question"}}, []byte("image"), "image/png")
+	if err == nil || !strings.Contains(err.Error(), "vision model not configured") {
+		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+}
