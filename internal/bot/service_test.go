@@ -296,6 +296,11 @@ bot:
       invalid: "admin_invalid {usage}"
       rate_limited: "admin_rate_limited"
       unavailable: "admin_unavailable"
+  image:
+    usage: "image_usage"
+    waiting: "image_waiting"
+    download_failed: "image_download_failed"
+    vision_unavailable: "vision_unavailable"
   reset:
     done: "reset_done"
   errors:

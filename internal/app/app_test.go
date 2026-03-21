@@ -505,6 +505,7 @@ bot:
     waiting: "image_waiting"
     download_failed: "image_download_failed"
     download_success: "image_download_success"
+    vision_unavailable: "vision_unavailable"
   hangang:
     error: "hangang_error"
   admin:
