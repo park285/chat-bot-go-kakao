@@ -45,6 +45,8 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 
 	pending, ok := s.pendingImages.Take(meta)
 	if !ok {
+		s.logImageNoPending(meta.roomID, userID)
+
 		return
 	}
 
@@ -109,6 +111,17 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 			MIMEType:  result.MIMEType,
 		})
 	})
+}
+
+func (s *Service) logImageNoPending(roomID, userID string) {
+	if s.logger == nil {
+		return
+	}
+
+	s.logger.Debug("image_no_pending_question",
+		slog.String("room", roomID),
+		slog.String("user_id", userID),
+	)
 }
 
 func (s *Service) logImageDownloadFailure(userID string, err error, imageURL string) {
