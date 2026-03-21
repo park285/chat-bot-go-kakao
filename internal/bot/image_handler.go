@@ -46,6 +46,16 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
+	if !s.ensureImageGenerationAvailable(ctx, pending.meta) {
+		return
+	}
+
+	if err := s.guard.EnsureSafe(pending.prompt); err != nil {
+		s.handleGuardFailure(ctx, pending.meta, err)
+
+		return
+	}
+
 	if s.logger != nil {
 		s.logger.Info("image_download_attempt",
 			slog.String("room", pending.meta.roomID),
