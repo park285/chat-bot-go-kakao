@@ -23,6 +23,8 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
+	s.metrics.ObserveBotAskAccepted()
+
 	s.pendingImages.Store(userID, parsed.Prompt, meta)
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.waiting"), replyPolicy{
