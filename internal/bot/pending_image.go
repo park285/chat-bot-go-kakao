@@ -1,12 +1,17 @@
 package bot
 
 import (
-	"strings"
 	"sync"
 	"time"
 )
 
 const pendingImageTTL = 30 * time.Second
+
+const (
+	pendingScopeThread   = "thread:"
+	pendingScopeAnchor   = "anchor:"
+	pendingScopeRoomRoot = "room-root"
+)
 
 type pendingImageQuestion struct {
 	prompt   string
@@ -24,66 +29,12 @@ func newPendingImageStore() *pendingImageStore {
 }
 
 func pendingImageKey(meta *messageContext) string {
-	if meta == nil {
-		return ""
-	}
-
-	room := strings.TrimSpace(meta.roomID)
-	user := strings.TrimSpace(meta.userID)
-	scope := pendingImageScope(meta)
-
-	if room == "" || user == "" || scope == "" {
-		return ""
-	}
-
-	return room + ":" + scope + ":" + user
-}
-
-func pendingImageLookupKeys(meta *messageContext) []string {
-	if meta == nil {
-		return nil
-	}
-
-	room := strings.TrimSpace(meta.roomID)
-
-	user := strings.TrimSpace(meta.userID)
-	if room == "" || user == "" {
-		return nil
-	}
-
 	scopes := pendingImageLookupScopes(meta)
 	if len(scopes) == 0 {
-		return nil
-	}
-
-	keys := make([]string, 0, len(scopes))
-	for _, scope := range scopes {
-		if scope == "" {
-			continue
-		}
-
-		keys = append(keys, room+":"+scope+":"+user)
-	}
-
-	return keys
-}
-
-func pendingImageScope(meta *messageContext) string {
-	if meta == nil {
 		return ""
 	}
 
-	if threadID := strings.TrimSpace(meta.observedThreadID); threadID != "" {
-		return "thread:" + threadID
-	}
-
-	if isOpenChat(meta) {
-		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
-			return "anchor:" + anchor
-		}
-	}
-
-	return "room-root"
+	return scopes[0]
 }
 
 func pendingImageLookupScopes(meta *messageContext) []string {
@@ -91,23 +42,34 @@ func pendingImageLookupScopes(meta *messageContext) []string {
 		return nil
 	}
 
-	if threadID := strings.TrimSpace(meta.observedThreadID); threadID != "" {
-		scopes := []string{"thread:" + threadID}
+	room := meta.roomID
+	user := meta.userID
+
+	if room == "" || user == "" {
+		return nil
+	}
+
+	build := func(scope string) string {
+		return room + ":" + scope + ":" + user
+	}
+
+	if tid := meta.observedThreadID; tid != "" {
+		keys := []string{build(pendingScopeThread + tid)}
 
 		if isOpenChat(meta) {
-			scopes = append(scopes, "anchor:"+threadID)
+			keys = append(keys, build(pendingScopeAnchor+tid))
 		}
 
-		return scopes
+		return keys
 	}
 
 	if isOpenChat(meta) {
-		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
-			return []string{"anchor:" + anchor}
+		if anchor := meta.chatLogID; anchor != "" {
+			return []string{build(pendingScopeAnchor + anchor)}
 		}
 	}
 
-	return []string{"room-root"}
+	return []string{build(pendingScopeRoomRoot)}
 }
 
 // Store는 사용자의 이미지 질문을 pending 상태로 저장한다.
@@ -137,7 +99,7 @@ func (s *pendingImageStore) Store(prompt string, meta *messageContext) {
 
 // Take는 TTL 이내의 pending 질문을 반환하고 삭제한다.
 func (s *pendingImageStore) Take(meta *messageContext) (*pendingImageQuestion, bool) {
-	keys := pendingImageLookupKeys(meta)
+	keys := pendingImageLookupScopes(meta)
 	if len(keys) == 0 {
 		return nil, false
 	}

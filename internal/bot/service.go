@@ -183,15 +183,14 @@ type Options struct {
 }
 
 type messageContext struct {
-	roomID              string
-	threadID            string
-	threadScope         int
-	observedThreadID    string
-	observedThreadScope int
-	chatLogID           string
-	roomType            string
-	roomLinkID          string
-	userID              string
+	roomID           string
+	threadID         string
+	threadScope      int
+	observedThreadID string
+	chatLogID        string
+	roomType         string
+	roomLinkID       string
+	userID           string
 }
 
 type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
@@ -716,7 +715,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 	}
 
 	meta := &messageContext{
-		roomID:           msg.RoomID,
+		roomID:           strings.TrimSpace(msg.RoomID),
 		userID:           strings.TrimSpace(msg.UserID),
 		chatLogID:        strings.TrimSpace(msg.ChatLogID),
 		roomType:         strings.TrimSpace(msg.RoomType),
@@ -727,7 +726,6 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 
 	if msg.ThreadScope > 0 {
 		meta.threadScope = msg.ThreadScope
-		meta.observedThreadScope = msg.ThreadScope
 	}
 
 	if meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == "" {
