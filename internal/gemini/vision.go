@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"google.golang.org/genai"
 
@@ -18,12 +17,9 @@ func (c *Client) CompleteWithImage(ctx context.Context, messages []cliproxy.Mess
 		return "", errors.New("vision model not configured")
 	}
 
-	visionCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-
 	config, contents := buildVisionRequest(messages, imageData, mimeType)
 
-	resp, err := c.models.GenerateContent(visionCtx, c.visionModel, contents, config)
+	resp, err := c.models.GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {
 		return "", fmt.Errorf("gemini vision generate: %w", err)
 	}
