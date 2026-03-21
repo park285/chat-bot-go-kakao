@@ -22,3 +22,12 @@ coverage.out
 *.pprof
 *.prof
 .DS_Store
+
+# LLM 산출물
+AGENTS.md
+GEMINI.md
+docs/superpowers/
+docs/IMPLEMENTATION.md
+docs/CODEBASE_CLEANUP_AUDIT_*.md
+docs/BOUNDARY_IO_LIBRARY_REFACTOR_PLAN_*.md
+docs/SECURITY_BOUNDARY_PERFORMANCE_AUDIT_*.md
