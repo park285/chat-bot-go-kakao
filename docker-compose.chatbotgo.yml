@@ -5,14 +5,16 @@ services:
     build:
       context: .
       target: bot
-      ssh:
-        - default
+      secrets:
+        - modules_token
     image: chat-bot-go-kakao-chatbotgo-bot:local
+    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
     restart: unless-stopped
     env_file:
       - .env
       - .env.chatbotgo
     environment:
+      TZ: Asia/Seoul
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
     ports:
@@ -42,14 +44,16 @@ services:
     build:
       context: .
       target: memory-service
-      ssh:
-        - default
+      secrets:
+        - modules_token
     image: chat-bot-go-kakao-chatbotgo-memory:local
+    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
     restart: unless-stopped
     env_file:
       - .env
       - .env.chatbotgo.memory
     environment:
+      TZ: Asia/Seoul
       SERVER_PORT: 30002
       LOG_DIR: /app/logs
       LOG_FILE: memory-service-chatbotgo.log
@@ -70,3 +74,7 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+secrets:
+  modules_token:
+    environment: MODULES_TOKEN
