@@ -1,8 +1,32 @@
 package bot
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 )
+
+func TestDownloadImage_ClientTimeout(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(2 * time.Second)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	orig := imageHTTPClient
+
+	imageHTTPClient = &http.Client{Timeout: 50 * time.Millisecond}
+
+	t.Cleanup(func() { imageHTTPClient = orig })
+
+	_, err := downloadImage(t.Context(), server.URL+"/slow.jpg")
+	if err == nil {
+		t.Fatal("expected timeout error from HTTP client")
+	}
+}
 
 func TestExtractImageURL(t *testing.T) {
 	t.Parallel()

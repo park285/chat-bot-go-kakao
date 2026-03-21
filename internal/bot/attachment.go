@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
@@ -14,6 +15,12 @@ const (
 	imageMessageType     = "2"
 	maxImageDownloadSize = 20 << 20 // 20 MB (Gemini InlineData 상한)
 )
+
+const imageDownloadTimeout = 15 * time.Second
+
+var imageHTTPClient = &http.Client{
+	Timeout: imageDownloadTimeout,
+}
 
 type imageAttachment struct {
 	URL string `json:"url"`
@@ -51,7 +58,7 @@ func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, 
 		return nil, fmt.Errorf("create image download request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := imageHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("download image: %w", err)
 	}
