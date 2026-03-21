@@ -39,6 +39,18 @@ func newTestImageMessage(serverURL, userID string) *IncomingMessage {
 	}
 }
 
+func newTestOpenChatImageMessage(serverURL, userID, chatLogID string) *IncomingMessage {
+	return &IncomingMessage{
+		RoomID:     "room-1",
+		UserID:     userID,
+		ChatLogID:  chatLogID,
+		RoomType:   "OD",
+		RoomLinkID: "open-chat-1",
+		Type:       imageMessageType,
+		Attachment: `{"url":"` + serverURL + `/image.jpg"}`,
+	}
+}
+
 func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
@@ -90,7 +102,7 @@ func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	svc.pendingImages.Store("user-1", promptText, &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store(promptText, &messageContext{roomID: "room-1", userID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -119,6 +131,50 @@ func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	}
 }
 
+func TestHandleIncomingImage_OpenChatRequiresMatchingThread(t *testing.T) {
+	t.Parallel()
+
+	const promptText = "이 사진 뭐야?"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	imageGen := &stubImageGenerator{reply: "vision answer"}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+
+	svc.pendingImages.Store(promptText, &messageContext{
+		roomID:      "room-1",
+		userID:      "user-1",
+		threadID:    "thread-1",
+		threadScope: 2,
+		roomType:    "OD",
+		roomLinkID:  "open-chat-1",
+	})
+
+	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "thread-2"))
+
+	assertNoReplies(t, replier.messages)
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls after mismatched thread = %d, want 0", imageGen.calls)
+	}
+
+	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "thread-1"))
+
+	assertSingleReply(t, replier.messages, "vision answer")
+
+	if imageGen.calls != 1 {
+		t.Fatalf("imageGen.calls after matched thread = %d, want 1", imageGen.calls)
+	}
+}
+
 func TestHandleIncomingImage_VisionNil(t *testing.T) {
 	t.Parallel()
 
@@ -133,7 +189,7 @@ func TestHandleIncomingImage_VisionNil(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
-	svc.pendingImages.Store("user-1", "이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store("이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -158,7 +214,7 @@ func TestHandleIncomingImage_VisionNilSkipsDownload(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
-	svc.pendingImages.Store("user-1", "prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store("prompt", &messageContext{roomID: "room-1", userID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -191,7 +247,7 @@ func TestHandleIncomingImage_UnsafePromptSkipsDownload(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, blockedGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
 
 	svc.imageGen = imageGen
-	svc.pendingImages.Store("user-1", "unsafe prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store("unsafe prompt", &messageContext{roomID: "room-1", userID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -221,7 +277,7 @@ func TestHandleIncomingImage_VisionError(t *testing.T) {
 	replier := &stubReplier{}
 	imageGen := &stubImageGenerator{err: errors.New("boom")}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
-	svc.pendingImages.Store("user-1", "이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store("이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -244,7 +300,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 	metrics := &stubMetrics{}
 	imageGen := &stubImageGenerator{reply: "vision answer"}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
-	svc.pendingImages.Store("user-1", "이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
+	svc.pendingImages.Store("이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
 	svc.activeLocks.Store("user-1", struct{}{})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))

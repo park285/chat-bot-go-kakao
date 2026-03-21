@@ -22,7 +22,7 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 
 	s.metrics.ObserveBotAskAccepted()
 
-	s.pendingImages.Store(userID, parsed.Prompt, meta)
+	s.pendingImages.Store(parsed.Prompt, meta)
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.waiting"), replyPolicy{
 		failureLog: "send image waiting message failed",
@@ -36,12 +36,14 @@ func (s *Service) handleAskImageTipCommand(ctx context.Context, meta *messageCon
 }
 
 func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
-	userID := strings.TrimSpace(msg.UserID)
+	meta := messageContextFromIncoming(msg)
+
+	userID := strings.TrimSpace(meta.userID)
 	if userID == "" {
 		return
 	}
 
-	pending, ok := s.pendingImages.Take(userID)
+	pending, ok := s.pendingImages.Take(meta)
 	if !ok {
 		return
 	}
