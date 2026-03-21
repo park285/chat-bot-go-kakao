@@ -459,14 +459,17 @@ func (s *Service) releaseUserLock(meta *messageContext) {
 	}
 }
 
-func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptText string) {
+// generateFunc는 조립된 메시지로 답변을 생성한다.
+type generateFunc func(ctx context.Context, messages []cliproxy.Message) (string, error)
+
+func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, promptText string, generate generateFunc) {
 	if err := s.guard.EnsureSafe(promptText); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
+
 		return
 	}
 
 	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
-
 	composer := newPromptComposer(s.prompts, s.guard, s.logger)
 
 	messages, err := composer.Compose(
@@ -479,24 +482,23 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 	)
 	if err != nil {
 		s.handleComposeError(ctx, meta, composer, err)
+
 		return
 	}
 
 	generationCtx, cancel := s.newGenerationContext(ctx)
 	defer cancel()
 
-	answer, err := s.generator.Complete(generationCtx, cliproxy.CompletionRequest{
-		Messages:       messages,
-		CacheKey:       promptCacheKey(meta),
-		AllowWebSearch: true,
-	})
+	answer, err := generate(generationCtx, messages)
 	if err != nil {
 		s.handleGenerationError(ctx, meta, promptText, err)
+
 		return
 	}
 
 	if err := validateGeneratedAnswer(answer); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
+
 		return
 	}
 
@@ -505,6 +507,16 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 	}
 
 	s.finalizeAnswer(ctx, meta, promptText, answer)
+}
+
+func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptText string) {
+	s.runAnswerPipeline(ctx, meta, promptText, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
+		return s.generator.Complete(ctx, cliproxy.CompletionRequest{
+			Messages:       messages,
+			CacheKey:       promptCacheKey(meta),
+			AllowWebSearch: true,
+		})
+	})
 }
 
 func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, MemoryContext) {
