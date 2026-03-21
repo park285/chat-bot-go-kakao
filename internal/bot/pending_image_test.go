@@ -129,25 +129,47 @@ func TestPendingImageStore_StoreSweepsExpired(t *testing.T) {
 	}
 }
 
-func TestPendingImageStore_OpenChatScopesByThread(t *testing.T) {
+// MatchesByRoomAndUserIgnoringThread verifies that pending image
+// questions match by room+user only, ignoring threadID.
+func TestPendingImageStore_MatchesByRoomAndUserIgnoringThread(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	storedMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"}
-	mismatchedMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-2"}
+	commandMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"}
+	imageMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-2"}
 
-	store.Store("prompt", storedMeta)
+	store.Store("이 사진 뭐야?", commandMeta)
 
-	if _, ok := store.Take(mismatchedMeta); ok {
-		t.Fatal("different thread should not consume pending image")
-	}
-
-	got, ok := store.Take(storedMeta)
+	got, ok := store.Take(imageMeta)
 	if !ok {
-		t.Fatal("matching thread should consume pending image")
+		t.Fatal("Take should match by room+user regardless of threadID")
 	}
 
-	if got.prompt != "prompt" {
-		t.Fatalf("prompt = %q, want %q", got.prompt, "prompt")
+	if got.prompt != "이 사진 뭐야?" {
+		t.Fatalf("prompt = %q, want %q", got.prompt, "이 사진 뭐야?")
+	}
+}
+
+func TestPendingImageStore_DifferentUserSameRoomDoesNotMatch(t *testing.T) {
+	t.Parallel()
+
+	store := newPendingImageStore()
+	store.Store("prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+
+	_, ok := store.Take(&messageContext{roomID: "room-1", userID: "user-2"})
+	if ok {
+		t.Fatal("different user in same room should not match")
+	}
+}
+
+func TestPendingImageStore_DifferentRoomSameUserDoesNotMatch(t *testing.T) {
+	t.Parallel()
+
+	store := newPendingImageStore()
+	store.Store("prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+
+	_, ok := store.Take(&messageContext{roomID: "room-2", userID: "user-1"})
+	if ok {
+		t.Fatal("different room with same user should not match")
 	}
 }

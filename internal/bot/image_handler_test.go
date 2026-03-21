@@ -131,7 +131,9 @@ func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingImage_OpenChatRequiresMatchingThread(t *testing.T) {
+// 스레드 방에서 !이미지 명령(thread-1)과 이미지 전송(thread-2)의
+// threadID가 달라도 room+user로 매칭되어야 한다.
+func TestHandleIncomingImage_OpenChatMatchesDifferentThread(t *testing.T) {
 	t.Parallel()
 
 	const promptText = "이 사진 뭐야?"
@@ -160,18 +162,10 @@ func TestHandleIncomingImage_OpenChatRequiresMatchingThread(t *testing.T) {
 
 	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "thread-2"))
 
-	assertNoReplies(t, replier.messages)
-
-	if imageGen.calls != 0 {
-		t.Fatalf("imageGen.calls after mismatched thread = %d, want 0", imageGen.calls)
-	}
-
-	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "thread-1"))
-
 	assertSingleReply(t, replier.messages, "vision answer")
 
 	if imageGen.calls != 1 {
-		t.Fatalf("imageGen.calls after matched thread = %d, want 1", imageGen.calls)
+		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
 	}
 }
 

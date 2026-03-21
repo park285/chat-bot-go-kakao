@@ -28,26 +28,14 @@ func pendingImageKey(meta *messageContext) string {
 		return ""
 	}
 
-	parts := []string{
-		strings.TrimSpace(meta.roomID),
-		strings.TrimSpace(meta.threadID),
-		strings.TrimSpace(meta.userID),
-	}
+	room := strings.TrimSpace(meta.roomID)
+	user := strings.TrimSpace(meta.userID)
 
-	filtered := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-
-		filtered = append(filtered, part)
-	}
-
-	if len(filtered) == 0 {
+	if room == "" || user == "" {
 		return ""
 	}
 
-	return strings.Join(filtered, ":")
+	return room + ":" + user
 }
 
 // Store는 사용자의 이미지 질문을 pending 상태로 저장한다.
