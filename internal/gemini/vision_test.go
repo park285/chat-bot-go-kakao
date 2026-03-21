@@ -29,6 +29,19 @@ func assertVisionSystemInstruction(t *testing.T, fake *fakeModelAPI, wantParts [
 	}
 }
 
+func assertVisionGoogleSearchEnabled(t *testing.T, fake *fakeModelAPI) {
+	t.Helper()
+
+	if fake.generateConfig == nil {
+		t.Fatal("generate config is nil")
+	}
+
+	tools := fake.generateConfig.Tools
+	if len(tools) != 1 || tools[0] == nil || tools[0].GoogleSearch == nil {
+		t.Fatalf("tools = %#v, want single GoogleSearch tool", tools)
+	}
+}
+
 func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wantMIMEType string) {
 	t.Helper()
 
@@ -91,6 +104,7 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 
 	assertVisionSystemInstruction(t, fake, []string{"system prompt"})
 	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
+	assertVisionGoogleSearchEnabled(t, fake)
 }
 
 func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
