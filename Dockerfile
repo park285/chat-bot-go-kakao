@@ -8,14 +8,15 @@ WORKDIR /src
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 
 ENV GOPRIVATE=github.com/park285/iris-client-go
-RUN git config --global url."git@github.com:".insteadOf "https://github.com/" && \
-    mkdir -p -m 0700 ~/.ssh && ssh-keyscan github.com >> ~/.ssh/known_hosts
 
 # 1) 의존성 레이어 (go.mod/go.sum 변경 시에만 무효화)
 COPY go.mod go.sum ./
-RUN --mount=type=ssh \
+RUN --mount=type=secret,id=modules_token,required=true \
     --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+    MODULES_TOKEN="$(tr -d '\r\n' < /run/secrets/modules_token)" && \
+    git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/" && \
+    go mod download && \
+    rm -f ~/.gitconfig
 
 # 2) 소스 레이어 (빌드에 필요한 디렉토리만 선택적 복사)
 COPY .golangci.yml ./
