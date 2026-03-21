@@ -6,6 +6,13 @@
 - **영향 범위**: 스레드가 존재하는 방(오픈채팅 포함)에서 `!이미지` 명령 후 사진 전송 시 응답 없음
 - **심각도**: 기능 장애 (에러 없이 silent failure)
 
+> **후속 메모 (저장소 현재 코드 + 2026-03-21 19:57 KST 실기기 검증 기준)**
+> 이 문서는 incident 당시 배포 스택을 설명한다. 이후 저장소 기준으로는 다음이 달라졌다.
+> - `Iris`: 이미지(`type=2`)에서도 direct DB `thread_id`가 있으면 webhook payload에 포함되도록 수정됨
+> - `iris-client-go`: webhook 수신 시 `ChatLogID -> ThreadID` synthetic fallback 제거
+> - `chat-bot-go-kakao`: pending image 키를 단순 `room:user`가 아니라 conversation scope 기반으로 재정리
+> - 실기기 재검증에서, 오픈채팅 루트 명령의 `chatLogId`와 후속 이미지의 observed `thread_id`가 같은 케이스를 확인함
+
 ## 증상
 
 - 스레드 방에서 `!이미지 질문` 입력 후 사진을 보내도 봇이 응답하지 않음
@@ -60,6 +67,45 @@ _id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 → 
 
 명령의 threadID(`""`)와 이미지의 threadID(`3801242668783149058`)가 구조적으로 불일치.
 
+## 후속 구조 메모
+
+### 저장소 현재 코드 기준
+
+- `Iris`는 이미지 메시지에서도 direct DB `thread_id`가 있으면 webhook payload의 `threadId`로 전달한다.
+- `iris-client-go`는 webhook `ThreadID`를 더 이상 `ChatLogID`로 합성하지 않는다.
+- `chat-bot-go-kakao`는 pending image를 `room:user` 대신 conversation scope 기준으로 묶는다.
+  - `thread:<observedThreadID>`: 관측된 스레드가 있는 경우
+  - `anchor:<chatLogID>`: 오픈채팅 루트 명령에서 아직 observed thread가 없을 때
+  - `room-root`: 그 외 fallback
+
+### 추가 실기기 검증 (2026-03-21 19:57 KST)
+
+오픈채팅 루트에서 다음 흐름을 재현했다.
+
+```
+[카푸치노] !이미지 테스트
+[kapu봇] 이미지를 보내주세요. (30초 이내)
+[카푸치노] 사진
+```
+
+해당 방 `chat_id = 18477992485199234`의 `chat_logs`를 `/query`로 조회한 결과:
+
+```
+_id=37625 id=3801326889178873858 type=1 user=6881229111782686823 thread_id=null
+_id=37626 id=3801326891732740098 type=1 user=433971580          thread_id=3801326889178873858
+_id=37628 id=3801326967928870912 type=2 user=6881229111782686823 thread_id=3801326889178873858
+_id=37629 id=3801327043834980353 type=1 user=433971580          thread_id=3801326889178873858
+```
+
+이 캡처는 다음을 보여준다.
+
+1. 루트 명령의 `chatLogId` = `3801326889178873858`
+2. 봇 대기 응답의 `thread_id` = `3801326889178873858`
+3. 후속 이미지의 observed `thread_id` = `3801326889178873858`
+4. 최종 봇 응답도 같은 `thread_id`에 붙음
+
+즉 이번 검증 케이스에서는 `anchor:<sourceChatLogId>`가 실제 observed thread root와 일치했다.
+
 ## 수정 내용
 
 ### 변경 파일
@@ -77,7 +123,8 @@ _id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 → 
 |------|---------|------|
 | `1b70c89` 이전 | `userID` | 방 구분 없음 |
 | `1b70c89` | `room:thread:user` | 스레드 불일치로 매칭 불가 |
-| `105e9b9` (현재) | `room:user` | 정상 동작 |
+| `105e9b9` (긴급 복구) | `room:user` | 즉시 복구됐지만 다른 스레드/루트 이미지 오매칭 가능 |
+| 저장소 현재 코드 기준 | `room:conversation:user` | conversation=`thread:<observedThreadID>` 또는 `anchor:<chatLogID>` 또는 `room-root` |
 
 ## 발견 과정에서의 교훈
 
@@ -136,31 +183,36 @@ Take  (이미지 — threadID가 DB thread_id에서 직접 설정됨):
 ```
 
 명령 메시지는 threadID="" + chatLogID 변환에 의존하지만,
-이미지 메시지는 DB의 thread_id 컬럼에서 직접 threadID를 받기 때문에
-변환 실패 여부와 무관하게 항상 threadID가 설정됨.
+incident 당시에는 이미지 쪽이 이후 단계에서 populated `threadID`를 갖는 반면,
+명령 메시지는 chatLogID 보정 실패 시 빈 `threadID`로 남을 수 있다는 비대칭이 있었다.
+현재 저장소 기준으로는 webhook `ThreadID`는 observed 값으로만 해석해야 한다.
 
 이 비대칭이 `pendingImageKey`의 필터링 로직과 결합되어
 키 길이 불일치 → 매칭 실패를 일으킴.
 
 ## 미해결 과제
 
-### threadID 스코핑 복원 가능성
+### open chat 첫 스레드 생성 검증
 
-카카오톡 스레드 모델: threadID = 첫 메시지의 chatLogID(서버 할당 message ID).
-현재 `messageContextFromIncoming`이 이 변환을 수행:
+현재 구조의 핵심 검증 포인트는 “오픈채팅 루트 명령의 `chatLogId`가
+후속 이미지의 observed `thread_id`와 같은가”였다.
 
-```go
-if meta.threadID == "" && meta.chatLogID != "" && isOpenChat(meta) {
-    meta.threadID = meta.chatLogID
-}
-```
+2026-03-21 19:57 KST의 실기기 검증에서는 이 값이 같음을 확인했다.
+다만 다른 room type / client version / edge case까지 모두 일반화하려면
+추가 샘플은 더 필요하다.
 
-이론적으로 threadID 기반 매칭이 동작해야 하나, 실증에서 실패.
-복원하려면 다음을 먼저 해결:
+### media thread reply 미지원
 
-1. Iris DEBUG + chatbotgo payload 동시 로깅으로 런타임 불일치 원인 특정
-2. `isOpenChat()` 판정 경계 케이스 검증 (roomType 미전달 등)
-3. chatLogID → threadID 변환이 모든 메시지 타입에서 일관되게 작동하는지 확인
+현재 `Iris /reply`는 `threadId`를 text reply에만 허용한다.
+즉 현재 복구 범위는 “이미지 입력 → 같은 스레드의 텍스트 답변”까지이고,
+“봇이 이미지/media 자체를 스레드에 업로드”하는 기능은 별도 검증 대상이다.
+
+### 로컬 통합 검증 메모
+
+- `chat-bot-go-kakao/go.work`는 로컬 `iris-client-go` 작업본을 함께 검증하기 위한
+  개발용 workspace 파일이다.
+- 배포 기준으로는 `iris-client-go` 정식 버전 반영 후 `go.mod`를 올리고,
+  그 시점에 `go.work` 유지/제거 여부를 다시 결정해야 한다.
 
 ### 이미지 경로 로깅 강화
 
