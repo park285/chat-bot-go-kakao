@@ -43,6 +43,9 @@ func buildVisionRequest(messages []cliproxy.Message, imageData []byte, mimeType 
 		Tools: []*genai.Tool{
 			{GoogleSearch: &genai.GoogleSearch{}},
 		},
+		ThinkingConfig: &genai.ThinkingConfig{
+			ThinkingLevel: genai.ThinkingLevelMedium,
+		},
 	}
 
 	contents := make([]*genai.Content, 0, len(messages))
