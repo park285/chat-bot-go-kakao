@@ -375,10 +375,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 }
 
 func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
-	if s.isBannedUser(meta) {
-		s.observeIgnoredCommand()
-		s.logBannedUser(meta)
-
+	if s.rejectIfBanned(meta) {
 		return
 	}
 
@@ -393,10 +390,7 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 }
 
 func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.isBannedUser(meta) {
-		s.observeIgnoredCommand()
-		s.logBannedUser(meta)
-
+	if s.rejectIfBanned(meta) {
 		return
 	}
 
@@ -797,6 +791,18 @@ func (s *Service) isBannedUser(meta *messageContext) bool {
 	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.userID)]
 
 	return ok
+}
+
+// RejectIfBanned는 차단된 사용자이면 무시 메트릭을 기록하고 true를 반환한다.
+func (s *Service) rejectIfBanned(meta *messageContext) bool {
+	if !s.isBannedUser(meta) {
+		return false
+	}
+
+	s.observeIgnoredCommand()
+	s.logBannedUser(meta)
+
+	return true
 }
 
 func (s *Service) logBannedUser(meta *messageContext) {

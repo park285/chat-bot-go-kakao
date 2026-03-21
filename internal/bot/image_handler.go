@@ -9,10 +9,7 @@ import (
 )
 
 func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.isBannedUser(meta) {
-		s.observeIgnoredCommand()
-		s.logBannedUser(meta)
-
+	if s.rejectIfBanned(meta) {
 		return
 	}
 
