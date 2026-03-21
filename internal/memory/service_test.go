@@ -23,8 +23,9 @@ type fakeServiceStore struct {
 	loadRecords []Record
 	loadErr     error
 
-	upserts   []UpsertInput
-	upsertErr error
+	upserts      []UpsertInput
+	upsertErr    error
+	upsertErrors []error
 }
 
 func TestMemoryServiceBoundarySignaturesUseConcreteTypes(t *testing.T) {
@@ -81,6 +82,11 @@ func (f *fakeServiceStore) LoadRecords(_ context.Context, ids []string) ([]Recor
 func (f *fakeServiceStore) Upsert(_ context.Context, input *UpsertInput) error {
 	if input != nil {
 		f.upserts = append(f.upserts, *input)
+	}
+
+	callIndex := len(f.upserts) - 1
+	if callIndex >= 0 && callIndex < len(f.upsertErrors) && f.upsertErrors[callIndex] != nil {
+		return f.upsertErrors[callIndex]
 	}
 
 	return f.upsertErr
@@ -146,6 +152,30 @@ func (f *fakeServiceModelClient) EmbedDocument(_ context.Context, title, text st
 	return []float32{1, 0}, nil
 }
 
+func (f *fakeServiceModelClient) BatchEmbedDocuments(_ context.Context, docs []gemini.BatchEmbedInput) ([][]float32, error) {
+	for _, doc := range docs {
+		f.lastDocTitles = append(f.lastDocTitles, doc.Title)
+		f.lastDocTexts = append(f.lastDocTexts, doc.Text)
+	}
+
+	if f.embedErr != nil {
+		return nil, f.embedErr
+	}
+
+	results := make([][]float32, 0, len(docs))
+	for i := range docs {
+		if i < len(f.embedResponses) {
+			results = append(results, append([]float32(nil), f.embedResponses[i]...))
+		} else {
+			results = append(results, []float32{1, 0})
+		}
+	}
+
+	f.embedCalls += len(docs)
+
+	return results, nil
+}
+
 func (f *fakeServiceModelClient) EmbeddingModel() string { return f.embedModel }
 func (f *fakeServiceModelClient) IndexModel() string     { return f.indexModel }
 
@@ -191,7 +221,7 @@ func TestServiceCapture(t *testing.T) {
 	t.Run("blank body skipped", func(t *testing.T) { testServiceCaptureBlankBodySkipped(t, &input) })
 	t.Run("embed document error", func(t *testing.T) { testServiceCaptureEmbedDocumentError(t, &input) })
 	t.Run("upsert error", func(t *testing.T) { testServiceCaptureUpsertError(t, &input) })
-	t.Run("best effort continues after earlier failure", func(t *testing.T) { testServiceCaptureBestEffort(t, &input) })
+	t.Run("best effort continues after earlier upsert failure", func(t *testing.T) { testServiceCaptureBestEffort(t, &input) })
 	t.Run("success", func(t *testing.T) { testServiceCaptureSuccess(t, &input) })
 	t.Run("candidate validator skips suspicious candidate before embed and upsert", func(t *testing.T) {
 		testServiceCaptureCandidateValidator(t, &input)
@@ -439,7 +469,7 @@ func testServiceCaptureEmbedDocumentError(t *testing.T, input *CaptureInput) {
 	}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	err := service.Capture(t.Context(), *input)
-	if err == nil || !strings.Contains(err.Error(), `embed memory document for "Title": embed doc failed`) {
+	if err == nil || !strings.Contains(err.Error(), "embed") || !strings.Contains(err.Error(), "failed") {
 		t.Fatalf("Capture() error = %v", err)
 	}
 }
@@ -471,30 +501,33 @@ func testServiceCaptureBestEffort(t *testing.T, input *CaptureInput) {
 	t.Helper()
 	t.Parallel()
 
-	store := &fakeServiceStore{}
+	store := &fakeServiceStore{upsertErrors: []error{errors.New("upsert first failed"), nil}}
 	g := &fakeServiceModelClient{
 		candidates: []gemini.MemoryCandidate{
 			{Title: "First", Summary: "Summary 1", Body: "Body 1", Importance: 0.7},
 			{Title: "Second", Summary: "Summary 2", Body: "Body 2", Importance: 0.2},
 		},
-		embedErrors:    []error{errors.New("embed first failed"), nil},
-		embedResponses: [][]float32{{0.3, 0.4}},
+		embedResponses: [][]float32{{0.3, 0.4}, {0.5, 0.6}},
 		indexModel:     "index-model",
 		embedModel:     "embed-model",
 	}
 	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 
 	err := service.Capture(t.Context(), *input)
-	if err == nil || !strings.Contains(err.Error(), `embed memory document for "First": embed first failed`) {
+	if err == nil || !strings.Contains(err.Error(), `upsert memory document for "First": upsert first failed`) {
 		t.Fatalf("Capture() error = %v", err)
 	}
 
-	if len(store.upserts) != 1 {
-		t.Fatalf("upserts = %#v, want 1 successful upsert", store.upserts)
+	if g.embedCalls != 2 {
+		t.Fatalf("embedCalls = %d, want 2", g.embedCalls)
 	}
 
-	if store.upserts[0].Title != "Second" {
-		t.Fatalf("successful upsert = %#v, want Second", store.upserts[0])
+	if len(store.upserts) != 2 {
+		t.Fatalf("upserts = %#v, want 2 attempted upserts", store.upserts)
+	}
+
+	if store.upserts[1].Title != "Second" {
+		t.Fatalf("second upsert = %#v, want Second", store.upserts[1])
 	}
 }
 

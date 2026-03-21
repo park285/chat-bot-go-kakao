@@ -81,14 +81,8 @@ type appDependencyStatus struct {
 	problems []string
 }
 
-func (p *captureProcessor) Process(ctx context.Context, task ...memoryqueue.CaptureTask) error {
-	if len(task) == 0 {
-		return nil
-	}
-
-	currentTask := task[0]
-
-	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: currentTask.RoomID, UserID: currentTask.UserID, ThreadID: currentTask.ThreadID, Prompt: currentTask.Prompt, Answer: currentTask.Answer, When: currentTask.When}); err != nil {
+func (p *captureProcessor) Process(ctx context.Context, task memoryqueue.CaptureTask) error { //nolint:gocritic // CaptureTask는 변경 불필요 — 값 전달 의도적.
+	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: task.RoomID, UserID: task.UserID, ThreadID: task.ThreadID, Prompt: task.Prompt, Answer: task.Answer, When: task.When}); err != nil {
 		return fmt.Errorf("capture memory task: %w", err)
 	}
 

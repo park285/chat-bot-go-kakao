@@ -17,10 +17,12 @@ type serviceStore interface {
 	Upsert(ctx context.Context, input *UpsertInput) error
 }
 
+//nolint:interfacebloat // 서비스 경계에서 retrieval/capture/model 메타데이터를 함께 사용한다.
 type serviceGemini interface {
 	EmbedQuery(ctx context.Context, query string) ([]float32, error)
 	ExtractMemories(ctx context.Context, input *gemini.MemoryExtractionInput) ([]gemini.MemoryCandidate, error)
 	EmbedDocument(ctx context.Context, title, text string) ([]float32, error)
+	BatchEmbedDocuments(ctx context.Context, docs []gemini.BatchEmbedInput) ([][]float32, error)
 	EmbeddingModel() string
 	IndexModel() string
 }
@@ -91,6 +93,15 @@ func (a geminiServiceAdapter) EmbedDocument(ctx context.Context, title, text str
 	return embedding, nil
 }
 
+func (a geminiServiceAdapter) BatchEmbedDocuments(ctx context.Context, docs []gemini.BatchEmbedInput) ([][]float32, error) {
+	embeddings, err := a.client.BatchEmbedDocuments(ctx, docs)
+	if err != nil {
+		return nil, fmt.Errorf("batch embed documents with gemini client: %w", err)
+	}
+
+	return embeddings, nil
+}
+
 func (a geminiServiceAdapter) EmbeddingModel() string {
 	return a.client.EmbeddingModel()
 }
@@ -106,6 +117,14 @@ type CaptureInput struct {
 	Prompt   string
 	Answer   string
 	When     time.Time
+}
+
+type preparedCandidate struct {
+	index    int
+	title    string
+	summary  string
+	body     string
+	document string
 }
 
 func NewService(store *Store, geminiClient *gemini.Client, opts *Options, logger *slog.Logger) *Service {
@@ -225,62 +244,103 @@ func (s *Service) Capture(ctx context.Context, input ...CaptureInput) error {
 }
 
 func (s *Service) captureCandidates(ctx context.Context, input *CaptureInput, scopeKey string, candidates []gemini.MemoryCandidate) (int, []error) {
+	prepared := s.prepareCandidates(candidates)
+	if len(prepared) == 0 {
+		return 0, nil
+	}
+
+	embeddings, err := s.batchEmbedPrepared(ctx, prepared)
+	if err != nil {
+		return 0, []error{err}
+	}
+
+	return s.upsertPrepared(ctx, input, scopeKey, candidates, prepared, embeddings)
+}
+
+func (s *Service) prepareCandidates(candidates []gemini.MemoryCandidate) []preparedCandidate {
+	prepared := make([]preparedCandidate, 0, len(candidates))
+	for i := range candidates {
+		normalized := normalizeCapturedCandidate(&candidates[i])
+		if !normalized.ok {
+			continue
+		}
+
+		document := strings.TrimSpace(strings.Join([]string{normalized.title, normalized.summary, normalized.body}, "\n"))
+		if s.blockedCapturedCandidate(document, normalized.title) {
+			continue
+		}
+
+		prepared = append(prepared, preparedCandidate{
+			index:    i,
+			title:    normalized.title,
+			summary:  normalized.summary,
+			body:     normalized.body,
+			document: document,
+		})
+	}
+
+	return prepared
+}
+
+func (s *Service) batchEmbedPrepared(ctx context.Context, prepared []preparedCandidate) ([][]float32, error) {
+	docs := make([]gemini.BatchEmbedInput, 0, len(prepared))
+	for _, candidate := range prepared {
+		docs = append(docs, gemini.BatchEmbedInput{
+			Title: candidate.title,
+			Text:  candidate.document,
+		})
+	}
+
+	embeddings, err := s.gemini.BatchEmbedDocuments(ctx, docs)
+	if err != nil {
+		return nil, fmt.Errorf("batch embed memory documents: %w", err)
+	}
+
+	if len(embeddings) != len(prepared) {
+		return nil, fmt.Errorf("batch embed memory documents: count mismatch got %d want %d", len(embeddings), len(prepared))
+	}
+
+	return embeddings, nil
+}
+
+func (s *Service) upsertPrepared(
+	ctx context.Context,
+	input *CaptureInput,
+	scopeKey string,
+	candidates []gemini.MemoryCandidate,
+	prepared []preparedCandidate,
+	embeddings [][]float32,
+) (int, []error) {
 	var errs []error
 
 	stored := 0
 
-	for i := range candidates {
-		ok, err := s.captureCandidate(ctx, input, scopeKey, &candidates[i])
-		if err != nil {
-			errs = append(errs, err)
+	for i, candidate := range prepared {
+		upsert := UpsertInput{
+			ScopeKey:   scopeKey,
+			RoomID:     input.RoomID,
+			UserID:     input.UserID,
+			ThreadID:   input.ThreadID,
+			Title:      candidate.title,
+			Summary:    candidate.summary,
+			Body:       candidate.body,
+			Tags:       candidates[candidate.index].Tags,
+			Importance: candidates[candidate.index].Importance,
+			SourceKind: "chat_turn",
+			EmbedModel: s.gemini.EmbeddingModel(),
+			IndexModel: s.gemini.IndexModel(),
+			Embedding:  embeddings[i],
+			CreatedAt:  input.When.UTC(),
+		}
+		if err := s.store.Upsert(ctx, &upsert); err != nil {
+			errs = append(errs, fmt.Errorf("upsert memory document for %q: %w", candidate.title, err))
 			continue
 		}
 
-		if ok {
-			stored++
-		}
+		stored++
 	}
 
 	return stored, errs
-}
-
-func (s *Service) captureCandidate(ctx context.Context, input *CaptureInput, scopeKey string, candidate *gemini.MemoryCandidate) (bool, error) {
-	normalized := normalizeCapturedCandidate(candidate)
-	if !normalized.ok {
-		return false, nil
-	}
-
-	document := strings.TrimSpace(strings.Join([]string{normalized.title, normalized.summary, normalized.body}, "\n"))
-	if s.blockedCapturedCandidate(document, normalized.title) {
-		return false, nil
-	}
-
-	embedding, err := s.gemini.EmbedDocument(ctx, normalized.title, document)
-	if err != nil {
-		return false, fmt.Errorf("embed memory document for %q: %w", normalized.title, err)
-	}
-
-	upsert := UpsertInput{
-		ScopeKey:   scopeKey,
-		RoomID:     input.RoomID,
-		UserID:     input.UserID,
-		ThreadID:   input.ThreadID,
-		Title:      normalized.title,
-		Summary:    normalized.summary,
-		Body:       normalized.body,
-		Tags:       candidate.Tags,
-		Importance: candidate.Importance,
-		SourceKind: "chat_turn",
-		EmbedModel: s.gemini.EmbeddingModel(),
-		IndexModel: s.gemini.IndexModel(),
-		Embedding:  embedding,
-		CreatedAt:  input.When.UTC(),
-	}
-	if err := s.store.Upsert(ctx, &upsert); err != nil {
-		return false, fmt.Errorf("upsert memory document for %q: %w", normalized.title, err)
-	}
-
-	return true, nil
 }
 
 type normalizedCapturedCandidate struct {

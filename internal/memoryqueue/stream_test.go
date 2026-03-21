@@ -14,7 +14,7 @@ import (
 
 type stubProcessor struct{ err error }
 
-func (s stubProcessor) Process(context.Context, ...CaptureTask) error { return s.err }
+func (s stubProcessor) Process(context.Context, CaptureTask) error { return s.err }
 
 type countingProcessor struct {
 	err       error
@@ -22,7 +22,7 @@ type countingProcessor struct {
 	count     *int
 }
 
-func (p countingProcessor) Process(context.Context, ...CaptureTask) error {
+func (p countingProcessor) Process(context.Context, CaptureTask) error {
 	if p.count != nil {
 		*p.count++
 	}
@@ -44,7 +44,7 @@ type blockingProcessor struct {
 	maxInFlight atomic.Int32
 }
 
-func (p *blockingProcessor) Process(ctx context.Context, _ ...CaptureTask) error {
+func (p *blockingProcessor) Process(ctx context.Context, _ CaptureTask) error { //nolint:gocritic // 테스트 헬퍼 — 값 전달 의도적.
 	current := p.inFlight.Add(1)
 	defer p.inFlight.Add(-1)
 
