@@ -68,6 +68,11 @@ var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration
 	}, nil
 }
 
+type BatchEmbedInput struct {
+	Title string
+	Text  string
+}
+
 type Client struct {
 	models         modelAPI
 	indexModel     string
@@ -152,6 +157,86 @@ func (c *Client) EmbedQuery(ctx context.Context, query string) ([]float32, error
 	}
 
 	return vector, nil
+}
+
+func (c *Client) BatchEmbedDocuments(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
+	switch len(docs) {
+	case 0:
+		return nil, nil
+	case 1:
+		vectors, err := c.batchEmbedSingle(ctx, docs[0])
+		if err != nil {
+			return nil, fmt.Errorf("batch embed documents: %w", err)
+		}
+
+		return vectors, nil
+	default:
+		vectors, err := c.batchEmbedMultiple(ctx, docs)
+		if err != nil {
+			return nil, fmt.Errorf("batch embed documents: %w", err)
+		}
+
+		return vectors, nil
+	}
+}
+
+func (c *Client) batchEmbedSingle(ctx context.Context, doc BatchEmbedInput) ([][]float32, error) {
+	vector, err := c.EmbedDocument(ctx, doc.Title, doc.Text)
+	if err != nil {
+		return nil, fmt.Errorf("batch embed single document: %w", err)
+	}
+
+	return [][]float32{vector}, nil
+}
+
+func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
+	contents := make([]*genai.Content, 0, len(docs))
+	for _, doc := range docs {
+		contents = append(contents, genai.Text(strings.TrimSpace(doc.Title)+"\n"+doc.Text)...)
+	}
+
+	embedCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.models.EmbedContent(embedCtx, c.embeddingModel, contents, &genai.EmbedContentConfig{
+		TaskType:             "RETRIEVAL_DOCUMENT",
+		OutputDimensionality: &c.embeddingDim,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gemini batch embed content: %w", err)
+	}
+
+	vectors, err := c.extractBatchEmbeddings(resp, len(docs))
+	if err != nil {
+		return nil, fmt.Errorf("extract batch embeddings: %w", err)
+	}
+
+	return vectors, nil
+}
+
+func (c *Client) extractBatchEmbeddings(resp *genai.EmbedContentResponse, wantCount int) ([][]float32, error) {
+	if resp == nil || len(resp.Embeddings) == 0 {
+		return nil, errors.New("gemini batch embedding was empty")
+	}
+
+	if len(resp.Embeddings) != wantCount {
+		return nil, fmt.Errorf("gemini batch embedding count mismatch: got %d want %d", len(resp.Embeddings), wantCount)
+	}
+
+	vectors := make([][]float32, 0, len(resp.Embeddings))
+	for _, embedding := range resp.Embeddings {
+		if embedding == nil || len(embedding.Values) == 0 {
+			return nil, errors.New("gemini batch embedding was empty")
+		}
+
+		if len(embedding.Values) != int(c.embeddingDim) {
+			return nil, fmt.Errorf("gemini embedding dimension mismatch: got %d want %d", len(embedding.Values), c.embeddingDim)
+		}
+
+		vectors = append(vectors, normalizeVector(embedding.Values))
+	}
+
+	return vectors, nil
 }
 
 func (c *Client) embed(ctx context.Context, text string, cfg *genai.EmbedContentConfig) ([]float32, error) {

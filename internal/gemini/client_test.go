@@ -460,6 +460,111 @@ func TestEmbedErrorPaths(t *testing.T) {
 	}
 }
 
+func TestBatchEmbedDocumentsEmptyInput(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{}
+	client := testClient(t, fake)
+
+	got, err := client.BatchEmbedDocuments(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+
+	if got != nil {
+		t.Fatalf("BatchEmbedDocuments() = %#v, want nil", got)
+	}
+
+	if fake.embedContent != nil {
+		t.Fatalf("EmbedContent() was called for empty input: %#v", fake.embedContent)
+	}
+}
+
+func TestBatchEmbedDocumentsSingleDocument(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}},
+	}}
+	client := testClient(t, fake)
+
+	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: " title ", Text: "body"}})
+	if err != nil {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+
+	want := [][]float32{{0.6, 0.8}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
+	}
+
+	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "title" {
+		t.Fatalf("embed config = %#v", fake.embedConfig)
+	}
+
+	if len(fake.embedContent) != 1 || len(fake.embedContent[0].Parts) != 1 || fake.embedContent[0].Parts[0].Text != "body" {
+		t.Fatalf("embed contents = %#v", fake.embedContent)
+	}
+}
+
+func TestBatchEmbedDocumentsMultipleDocuments(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}, {Values: []float32{0, 5}}},
+	}}
+	client := testClient(t, fake)
+
+	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{
+		{Title: " First ", Text: "alpha"},
+		{Title: "Second", Text: "beta"},
+	})
+	if err != nil {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+
+	want := [][]float32{{0.6, 0.8}, {0, 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
+	}
+
+	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "" {
+		t.Fatalf("embed config = %#v", fake.embedConfig)
+	}
+
+	if len(fake.embedContent) != 2 {
+		t.Fatalf("embed contents len = %d, want 2", len(fake.embedContent))
+	}
+
+	if fake.embedContent[0].Parts[0].Text != "First\nalpha" || fake.embedContent[1].Parts[0].Text != "Second\nbeta" {
+		t.Fatalf("embed contents = %#v", fake.embedContent)
+	}
+}
+
+func TestBatchEmbedDocumentsCountMismatch(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 0}}},
+	}})
+
+	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: "one", Text: "a"}, {Title: "two", Text: "b"}})
+	if err == nil || !strings.Contains(err.Error(), "extract batch embeddings") || !strings.Contains(err.Error(), "gemini batch embedding count mismatch") {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+}
+
+func TestBatchEmbedDocumentsAPIError(t *testing.T) {
+	t.Parallel()
+
+	client := testClient(t, &fakeModelAPI{embedErr: errors.New("embed failed")})
+
+	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: "one", Text: "a"}, {Title: "two", Text: "b"}})
+	if err == nil || !strings.Contains(err.Error(), "gemini batch embed content") || !strings.Contains(err.Error(), "embed failed") {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+}
+
 func TestExtractGenerateContentText(t *testing.T) {
 	t.Parallel()
 
