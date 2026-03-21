@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,22 @@ type DLQItem struct {
 type failureTarget struct {
 	streamKey string
 	action    string
+}
+
+const (
+	consumerRetryBaseDelay = 500 * time.Millisecond
+	consumerRetryMaxDelay  = 30 * time.Second
+)
+
+func consumerRetryDelay(consecutiveErrors int) time.Duration {
+	if consecutiveErrors < 0 {
+		consecutiveErrors = 0
+	}
+
+	base := min(consumerRetryBaseDelay<<uint(consecutiveErrors), consumerRetryMaxDelay)
+	jitter := time.Duration(rand.Int64N(int64(base / 2))) //nolint:gosec // jitter에 암호학적 난수 불필요.
+
+	return base/2 + jitter
 }
 
 // Publisher appends capture tasks to a Valkey stream.
@@ -176,24 +193,69 @@ func (c *Consumer) Run(ctx context.Context) error {
 		return fmt.Errorf("drain pending capture tasks: %w", err)
 	}
 
+	consecutiveErrors := 0
+
 	for {
-		if ctx.Err() != nil {
-			return fmt.Errorf("memory queue consumer context done: %w", ctx.Err())
-		}
-
-		reclaimed, err := c.reclaim(ctx, 10)
-		if err != nil {
-			return fmt.Errorf("reclaim capture tasks: %w", err)
-		}
-
-		if reclaimed > 0 {
-			continue
-		}
-
-		if _, err := c.consume(ctx, ">", 10, c.block); err != nil {
-			return fmt.Errorf("consume capture tasks: %w", err)
+		if err := c.runOnce(ctx, &consecutiveErrors); err != nil {
+			return fmt.Errorf("run capture consumer iteration: %w", err)
 		}
 	}
+}
+
+func (c *Consumer) runOnce(ctx context.Context, consecutiveErrors *int) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("memory queue consumer context done: %w", ctx.Err())
+	}
+
+	if err := c.consumeOnce(ctx); err != nil {
+		if retryErr := c.handleConsumeError(ctx, consecutiveErrors, err); retryErr != nil {
+			return fmt.Errorf("handle capture consumer retry: %w", retryErr)
+		}
+
+		return nil
+	}
+
+	*consecutiveErrors = 0
+
+	return nil
+}
+
+func (c *Consumer) handleConsumeError(ctx context.Context, consecutiveErrors *int, consumeErr error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("memory queue consumer context done: %w", ctx.Err())
+	}
+
+	*consecutiveErrors++
+
+	wait := consumerRetryDelay(*consecutiveErrors)
+
+	if c.logger != nil {
+		c.logger.Warn("memory_capture_consumer_transient_error", slog.Int("consecutive_errors", *consecutiveErrors), slog.Duration("retry_delay", wait), slog.Any("error", consumeErr))
+	}
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("memory queue consumer context done: %w", ctx.Err())
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+func (c *Consumer) consumeOnce(ctx context.Context) error {
+	reclaimed, err := c.reclaim(ctx, 10)
+	if err != nil {
+		return fmt.Errorf("reclaim capture tasks: %w", err)
+	}
+
+	if reclaimed > 0 {
+		return nil
+	}
+
+	if _, err := c.consume(ctx, ">", 10, c.block); err != nil {
+		return fmt.Errorf("consume capture tasks: %w", err)
+	}
+
+	return nil
 }
 
 func (c *Consumer) drainPending(ctx context.Context, count int64) error {
