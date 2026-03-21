@@ -129,24 +129,75 @@ func TestPendingImageStore_StoreSweepsExpired(t *testing.T) {
 	}
 }
 
-// MatchesByRoomAndUserIgnoringThread verifies that pending image
-// questions match by room+user only, ignoring threadID.
-func TestPendingImageStore_MatchesByRoomAndUserIgnoringThread(t *testing.T) {
+func TestPendingImageStore_DifferentObservedThreadDoesNotMatch(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	commandMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"}
-	imageMeta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-2"}
+	commandMeta := &messageContext{roomID: "room-1", userID: "user-1", observedThreadID: "thread-1"}
+	imageMeta := &messageContext{roomID: "room-1", userID: "user-1", observedThreadID: "thread-2"}
+
+	store.Store("이 사진 뭐야?", commandMeta)
+
+	if _, ok := store.Take(imageMeta); ok {
+		t.Fatal("different observed thread should not match")
+	}
+}
+
+func TestPendingImageStore_OpenChatRootUsesChatLogAnchor(t *testing.T) {
+	t.Parallel()
+
+	store := newPendingImageStore()
+	commandMeta := &messageContext{
+		roomID:     "room-1",
+		userID:     "user-1",
+		chatLogID:  "anchor-1",
+		roomType:   "OD",
+		roomLinkID: "open-chat-1",
+	}
+	imageMeta := &messageContext{
+		roomID:           "room-1",
+		userID:           "user-1",
+		observedThreadID: "anchor-1",
+		chatLogID:        "image-log-1",
+		roomType:         "OD",
+		roomLinkID:       "open-chat-1",
+	}
 
 	store.Store("이 사진 뭐야?", commandMeta)
 
 	got, ok := store.Take(imageMeta)
 	if !ok {
-		t.Fatal("Take should match by room+user regardless of threadID")
+		t.Fatal("observed thread matching stored open-chat anchor should succeed")
 	}
 
 	if got.prompt != "이 사진 뭐야?" {
 		t.Fatalf("prompt = %q, want %q", got.prompt, "이 사진 뭐야?")
+	}
+}
+
+func TestPendingImageStore_OpenChatRootDifferentAnchorDoesNotMatch(t *testing.T) {
+	t.Parallel()
+
+	store := newPendingImageStore()
+	commandMeta := &messageContext{
+		roomID:     "room-1",
+		userID:     "user-1",
+		chatLogID:  "anchor-1",
+		roomType:   "OD",
+		roomLinkID: "open-chat-1",
+	}
+	imageMeta := &messageContext{
+		roomID:     "room-1",
+		userID:     "user-1",
+		chatLogID:  "image-log-1",
+		roomType:   "OD",
+		roomLinkID: "open-chat-1",
+	}
+
+	store.Store("이 사진 뭐야?", commandMeta)
+
+	if _, ok := store.Take(imageMeta); ok {
+		t.Fatal("different open-chat anchor should not match")
 	}
 }
 

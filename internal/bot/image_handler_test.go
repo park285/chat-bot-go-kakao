@@ -51,6 +51,19 @@ func newTestOpenChatImageMessage(serverURL, userID, chatLogID string) *IncomingM
 	}
 }
 
+func newTestOpenChatThreadImageMessage(serverURL, userID, chatLogID, threadID string) *IncomingMessage {
+	return &IncomingMessage{
+		RoomID:     "room-1",
+		UserID:     userID,
+		ChatLogID:  chatLogID,
+		RoomType:   "OD",
+		RoomLinkID: "open-chat-1",
+		ThreadID:   threadID,
+		Type:       imageMessageType,
+		Attachment: `{"url":"` + serverURL + `/image.jpg"}`,
+	}
+}
+
 func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
@@ -131,9 +144,9 @@ func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	}
 }
 
-// 스레드 방에서 !이미지 명령(thread-1)과 이미지 전송(thread-2)의
-// threadID가 달라도 room+user로 매칭되어야 한다.
-func TestHandleIncomingImage_OpenChatMatchesDifferentThread(t *testing.T) {
+// 오픈채팅 루트 명령은 source chatLogID를 anchor로 저장하고,
+// 이후 이미지의 observed threadID가 해당 anchor와 같을 때만 매칭되어야 한다.
+func TestHandleIncomingImage_OpenChatRootAnchorMatchesObservedThread(t *testing.T) {
 	t.Parallel()
 
 	const promptText = "이 사진 뭐야?"
@@ -154,18 +167,54 @@ func TestHandleIncomingImage_OpenChatMatchesDifferentThread(t *testing.T) {
 	svc.pendingImages.Store(promptText, &messageContext{
 		roomID:      "room-1",
 		userID:      "user-1",
-		threadID:    "thread-1",
+		chatLogID:   "anchor-1",
+		threadID:    "anchor-1",
 		threadScope: 2,
 		roomType:    "OD",
 		roomLinkID:  "open-chat-1",
 	})
 
-	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "thread-2"))
+	svc.HandleIncoming(t.Context(), newTestOpenChatThreadImageMessage(server.URL, "user-1", "image-log-1", "anchor-1"))
 
 	assertSingleReply(t, replier.messages, "vision answer")
 
 	if imageGen.calls != 1 {
 		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	}
+}
+
+func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorDoesNotMatch(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	imageGen := &stubImageGenerator{reply: "vision answer"}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+
+	svc.pendingImages.Store("이 사진 뭐야?", &messageContext{
+		roomID:      "room-1",
+		userID:      "user-1",
+		chatLogID:   "anchor-1",
+		threadID:    "anchor-1",
+		threadScope: 2,
+		roomType:    "OD",
+		roomLinkID:  "open-chat-1",
+	})
+
+	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "other-root-image"))
+
+	assertNoReplies(t, replier.messages)
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 }
 
