@@ -121,6 +121,72 @@ func TestHandleIncomingImage_VisionNil(t *testing.T) {
 	assertSingleReply(t, replier.messages, "vision_unavailable")
 }
 
+func TestHandleIncomingImage_VisionNilSkipsDownload(t *testing.T) {
+	t.Parallel()
+
+	downloadAttempted := false
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		downloadAttempted = true
+
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
+	svc.pendingImages.Store("user-1", "prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+
+	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
+
+	assertSingleReply(t, replier.messages, "vision_unavailable")
+
+	if downloadAttempted {
+		t.Fatal("download should not be attempted when imageGen is nil")
+	}
+}
+
+func TestHandleIncomingImage_UnsafePromptSkipsDownload(t *testing.T) {
+	t.Parallel()
+
+	downloadAttempted := false
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		downloadAttempted = true
+
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	imageGen := &stubImageGenerator{reply: "answer"}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, blockedGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
+
+	svc.imageGen = imageGen
+	svc.pendingImages.Store("user-1", "unsafe prompt", &messageContext{roomID: "room-1", userID: "user-1"})
+
+	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
+
+	assertSingleReply(t, replier.messages, "safety_blocked")
+
+	if downloadAttempted {
+		t.Fatal("download should not be attempted for unsafe prompt")
+	}
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
+	}
+}
+
 func TestHandleIncomingImage_VisionError(t *testing.T) {
 	t.Parallel()
 
