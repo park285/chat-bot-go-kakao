@@ -64,8 +64,8 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 		{Role: messageRoleUser, Content: "previous user"},
 		{Role: "assistant", Content: "previous assistant"},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
-		{Role: messageRoleUser, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2"},
-		{Role: messageRoleUser, Content: "knowledge header\n- [k1] score=0.73 importance=0.80 date=2026-03-12 | News 1 | Knowledge 1"},
+		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2"},
+		{Role: messageRoleSystem, Content: "knowledge header\n- [k1] score=0.73 importance=0.80 date=2026-03-12 | News 1 | Knowledge 1"},
 		{Role: messageRoleUser, Content: "current prompt"},
 	}
 	if !slices.Equal(messages, want) {
