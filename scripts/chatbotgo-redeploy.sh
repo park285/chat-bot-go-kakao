@@ -119,8 +119,26 @@ require_command curl
 
 cd "$ROOT_DIR"
 
+# SSH agent 자동 설정 (Docker build에 private module 인증 필요)
+ensure_ssh_agent() {
+  if ssh-add -l &>/dev/null; then
+    return 0
+  fi
+
+  local key="$HOME/.ssh/id_ed25519"
+  if [[ ! -f "$key" ]]; then
+    echo "[chatbotgo-redeploy] SSH key not found: $key (required for private module auth)" >&2
+    exit 1
+  fi
+
+  eval "$(ssh-agent -s)" >/dev/null
+  ssh-add "$key" 2>/dev/null
+  log_step "SSH agent started (key: $key)"
+}
+
 log_step "redeploying chatbotgo stack"
 if [[ -n "$BUILD_FLAG" ]]; then
+  ensure_ssh_agent
   compose up -d --build
 else
   compose up -d
