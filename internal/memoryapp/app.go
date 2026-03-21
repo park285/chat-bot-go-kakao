@@ -366,6 +366,14 @@ func (a *App) dependencyStatus(ctx context.Context) appDependencyStatus {
 		sharedapp.NewErrorPingDependencyCheck("postgres", a.store, func(report *admin.DependencyStatus) { report.Postgres = true }),
 	)
 
+	for _, consumer := range a.consumers {
+		if !consumer.IsHealthy(2 * time.Minute) {
+			status.Problems = append(status.Problems, "memory capture consumer unhealthy")
+
+			break
+		}
+	}
+
 	return appDependencyStatus{deps: status.Deps, problems: status.Problems}
 }
 

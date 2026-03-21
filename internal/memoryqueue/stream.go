@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -42,6 +43,21 @@ const (
 	consumerRetryBaseDelay = 500 * time.Millisecond
 	consumerRetryMaxDelay  = 30 * time.Second
 )
+
+const requeueDLQLua = `
+local dlqKey = KEYS[1]
+local streamKey = KEYS[2]
+local entryId = ARGV[1]
+local numFields = tonumber(ARGV[2])
+local xaddArgs = {'XADD', streamKey, '*'}
+for i = 1, numFields do
+  xaddArgs[#xaddArgs+1] = ARGV[2 + (i-1)*2 + 1]
+  xaddArgs[#xaddArgs+1] = ARGV[2 + (i-1)*2 + 2]
+end
+redis.call(unpack(xaddArgs))
+redis.call('XDEL', dlqKey, entryId)
+return 1
+`
 
 func consumerRetryDelay(consecutiveErrors int) time.Duration {
 	if consecutiveErrors < 0 {
@@ -113,16 +129,17 @@ type Processor interface {
 
 // Consumer reads capture tasks from a Valkey stream group.
 type Consumer struct {
-	client     valkey.Client
-	streamKey  string
-	dlqKey     string
-	group      string
-	consumer   string
-	block      time.Duration
-	maxRetries int
-	claimIdle  time.Duration
-	logger     *slog.Logger
-	processor  Processor
+	client        valkey.Client
+	streamKey     string
+	dlqKey        string
+	group         string
+	consumer      string
+	block         time.Duration
+	maxRetries    int
+	claimIdle     time.Duration
+	logger        *slog.Logger
+	processor     Processor
+	lastConsumeAt atomic.Int64
 }
 
 // NewConsumer creates a Consumer with defaulted options.
@@ -247,6 +264,8 @@ func (c *Consumer) consumeOnce(ctx context.Context) error {
 		return fmt.Errorf("reclaim capture tasks: %w", err)
 	}
 
+	c.lastConsumeAt.Store(time.Now().Unix())
+
 	if reclaimed > 0 {
 		return nil
 	}
@@ -255,7 +274,19 @@ func (c *Consumer) consumeOnce(ctx context.Context) error {
 		return fmt.Errorf("consume capture tasks: %w", err)
 	}
 
+	c.lastConsumeAt.Store(time.Now().Unix())
+
 	return nil
+}
+
+// IsHealthy reports whether the consumer has successfully consumed within maxIdle.
+func (c *Consumer) IsHealthy(maxIdle time.Duration) bool {
+	last := c.lastConsumeAt.Load()
+	if last == 0 {
+		return false
+	}
+
+	return time.Since(time.Unix(last, 0)) < maxIdle
 }
 
 func (c *Consumer) drainPending(ctx context.Context, count int64) error {
@@ -331,14 +362,27 @@ func (c *Consumer) RequeueDLQ(ctx context.Context, id string) error {
 
 	task.Attempts = 0
 	task.LastError = ""
-
 	task.FailedAt = time.Time{}
-	if err := NewPublisher(c.client, c.streamKey).Publish(ctx, task); err != nil {
+
+	if err := c.atomicRequeue(ctx, id, &task); err != nil {
 		return fmt.Errorf("requeue dlq task %s: %w", id, err)
 	}
 
-	if err := c.client.Do(ctx, c.client.B().Xdel().Key(c.dlqKey).Id(id).Build()).Error(); err != nil {
-		return fmt.Errorf("delete dlq entry: %w", err)
+	return nil
+}
+
+func (c *Consumer) atomicRequeue(ctx context.Context, dlqEntryID string, task *CaptureTask) error {
+	fields := taskFields(task)
+
+	args := []string{dlqEntryID, strconv.Itoa(len(fields))}
+
+	for key, value := range fields {
+		args = append(args, key, value)
+	}
+
+	evalCmd := c.client.B().Arbitrary("EVAL", requeueDLQLua, "2").Args(c.dlqKey, c.streamKey).Args(args...).Build()
+	if err := c.client.Do(ctx, evalCmd).Error(); err != nil {
+		return fmt.Errorf("atomic requeue dlq task %s: %w", dlqEntryID, err)
 	}
 
 	return nil

@@ -482,6 +482,68 @@ func TestConsumerRequeuesFailedMessageBeforeMaxRetries(t *testing.T) {
 	}
 }
 
+func TestRequeueDLQAtomicPublishAndDelete(t *testing.T) {
+	t.Parallel()
+
+	client, cleanup := newTestValkey(t)
+	defer cleanup()
+
+	consumer := NewConsumer(client, stubProcessor{}, ConsumerOptions{
+		StreamKey: "stream",
+		DLQKey:    "stream:dlq",
+		Group:     "memory-service",
+		Consumer:  "memory-service",
+	})
+
+	dlqTask := CaptureTask{
+		RoomID:    "room-1",
+		UserID:    "user-1",
+		Prompt:    "prompt",
+		Answer:    "answer",
+		When:      time.Now().UTC(),
+		Attempts:  3,
+		LastError: "boom",
+		FailedAt:  time.Now().UTC(),
+	}
+	if err := NewPublisher(client, "stream:dlq").Publish(t.Context(), dlqTask); err != nil {
+		t.Fatalf("Publish() dlq error = %v", err)
+	}
+
+	items, err := consumer.ListDLQ(t.Context(), 10)
+	if err != nil {
+		t.Fatalf("ListDLQ() before requeue error = %v", err)
+	}
+
+	if len(items) != 1 {
+		t.Fatalf("len(items) before requeue = %d, want 1", len(items))
+	}
+
+	err = consumer.RequeueDLQ(t.Context(), items[0].ID)
+	if err != nil {
+		t.Fatalf("RequeueDLQ() error = %v", err)
+	}
+
+	items, err = consumer.ListDLQ(t.Context(), 10)
+	if err != nil {
+		t.Fatalf("ListDLQ() after requeue error = %v", err)
+	}
+
+	if len(items) != 0 {
+		t.Fatalf("len(items) after requeue = %d, want 0", len(items))
+	}
+
+	entries := requireStreamEntries(t, client, "stream", 1)
+
+	task, err := parseTask(entries[0].FieldValues)
+	if err != nil {
+		t.Fatalf("parseTask() error = %v", err)
+	}
+
+	if task.Attempts != 0 {
+		t.Fatalf("task.Attempts = %d, want 0", task.Attempts)
+	}
+}
+
 func TestPublisherPublishRejectsMissingTask(t *testing.T) {
 	t.Parallel()
 
