@@ -99,7 +99,7 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 func assertPromptContextTail(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
-	if got[6].Role != messageRoleUser || !strings.Contains(got[6].Content, "memory header") || got[7].Role != messageRoleUser || !strings.Contains(got[7].Content, "knowledge header") {
+	if got[6].Role != messageRoleSystem || !strings.Contains(got[6].Content, "memory header") || got[7].Role != messageRoleSystem || !strings.Contains(got[7].Content, "knowledge header") {
 		t.Fatalf("prompt context tail = %#v", got[6:8])
 	}
 }

@@ -52,7 +52,7 @@ func (c *promptComposer) renderMemoryBlock(block *promptMemoryBlock) (cliproxy.M
 		return cliproxy.Message{}, false, fmt.Errorf("render memory block lines: %w", err)
 	}
 
-	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(header + "\n" + strings.Join(lines, "\n"))}, true, nil
+	return cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(header + "\n" + strings.Join(lines, "\n"))}, true, nil
 }
 
 func (c *promptComposer) renderPromptBlockLines(block *promptMemoryBlock) ([]string, error) {
