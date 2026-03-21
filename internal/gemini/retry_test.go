@@ -239,8 +239,8 @@ func TestRetryingContextCancelledDuringWait(t *testing.T) {
 	}
 
 	_, err := r.GenerateContent(ctx, "model", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "503") {
-		t.Fatalf("error = %v, want containing 503", err)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want errors.Is context.Canceled", err)
 	}
 
 	if inner.callCount != 1 {

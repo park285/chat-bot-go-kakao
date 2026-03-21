@@ -46,7 +46,7 @@ func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, conte
 // HTTP timeout은 가장 긴 연산(vision)보다 여유 있게 설정하여 간섭을 방지한다.
 const httpSafetyTimeout = 5 * time.Minute
 
-var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration) (modelAPI, error) {
+var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	if timeout < httpSafetyTimeout {
 		timeout = httpSafetyTimeout
 	}
@@ -62,7 +62,10 @@ var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration
 		return nil, fmt.Errorf("create gemini client: %w", err)
 	}
 
-	return genaiModelAdapter{client: client}, nil
+	return &retryingModelAPI{
+		inner:  genaiModelAdapter{client: client},
+		logger: logger,
+	}, nil
 }
 
 type Client struct {
@@ -85,7 +88,7 @@ func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, e
 		timeout = 20 * time.Second
 	}
 
-	models, err := newModelAPI(ctx, apiKey, timeout)
+	models, err := newModelAPI(ctx, apiKey, timeout, logger)
 	if err != nil {
 		return nil, fmt.Errorf("initialize gemini model api: %w", err)
 	}

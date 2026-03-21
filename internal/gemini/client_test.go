@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"reflect"
 	"strings"
@@ -155,7 +156,7 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 		gotTimeout time.Duration
 	)
 
-	newModelAPI = func(_ context.Context, apiKey string, timeout time.Duration) (modelAPI, error) {
+	newModelAPI = func(_ context.Context, apiKey string, timeout time.Duration, _ *slog.Logger) (modelAPI, error) {
 		gotAPIKey = apiKey
 		gotTimeout = timeout
 
@@ -195,7 +196,7 @@ func TestNewClientPropagatesFactoryError(t *testing.T) {
 
 	defer func() { newModelAPI = old }()
 
-	newModelAPI = func(context.Context, string, time.Duration) (modelAPI, error) {
+	newModelAPI = func(context.Context, string, time.Duration, *slog.Logger) (modelAPI, error) {
 		return nil, errors.New("factory failed")
 	}
 

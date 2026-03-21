@@ -93,7 +93,7 @@ func (r *retryingModelAPI) retryGenerate(ctx context.Context, model string, cont
 
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("gemini retry canceled: %w", lastErr)
+			return nil, fmt.Errorf("gemini retry: %w", ctx.Err())
 		case <-afterFn(wait):
 		}
 
