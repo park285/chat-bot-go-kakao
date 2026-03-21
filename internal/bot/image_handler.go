@@ -96,6 +96,11 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 		return
 	}
 
+	// guard/compose 실패 시 이미 에러 응답 전송 후 빈 문자열 반환
+	if answer == "" {
+		return
+	}
+
 	if err := validateGeneratedAnswer(answer); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
 
