@@ -21,6 +21,12 @@ import (
 
 const annEmbeddingDim = 1536
 
+var validHNSWIterativeScanModes = map[string]bool{
+	"relaxed_order": true,
+	"strict_order":  true,
+	"off":           true,
+}
+
 type Hit struct {
 	ID    string
 	Score float64
@@ -258,20 +264,11 @@ func (s *Store) Ping(ctx context.Context) error {
 }
 
 func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
-	searchOpts := SearchOptions{}
-
-	if opts != nil {
-		searchOpts = *opts
-	}
-
-	plan := newSearchPlan(scopeKey, embedding, searchOpts)
-
-	rows, err := runSearchPlan(ctx, s.db, plan)
+	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
 	if err != nil {
-		return nil, fmt.Errorf("gorm vector search semantic memories: %w", err)
+		return nil, fmt.Errorf("search semantic memories: %w", err)
 	}
 
-	results := buildSearchResults(rows, plan.opts)
 	if len(results) == 0 {
 		return nil, nil
 	}
@@ -285,6 +282,24 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 }
 
 func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
+	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
+	if err != nil {
+		return nil, fmt.Errorf("search candidate semantic memories: %w", err)
+	}
+
+	if len(results) == 0 {
+		return nil, nil
+	}
+
+	hits := make([]Hit, 0, len(results))
+	for i := range results {
+		hits = append(hits, Hit{ID: results[i].ID, Score: results[i].Score})
+	}
+
+	return hits, nil
+}
+
+func (s *Store) searchInternal(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
 	searchOpts := SearchOptions{}
 
 	if opts != nil {
@@ -298,17 +313,7 @@ func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding
 		return nil, fmt.Errorf("gorm vector search semantic memories: %w", err)
 	}
 
-	results := buildSearchResults(rows, plan.opts)
-	if len(results) == 0 {
-		return nil, nil
-	}
-
-	hits := make([]Hit, 0, len(results))
-	for i := range results {
-		hits = append(hits, Hit{ID: results[i].ID, Score: results[i].Score})
-	}
-
-	return hits, nil
+	return buildSearchResults(rows, plan.opts), nil
 }
 
 func (s *Store) LoadRecords(ctx context.Context, ids []string) ([]Record, error) {
@@ -524,18 +529,31 @@ func applySearchSessionSettings(tx *gorm.DB, opts ...SearchOptions) error {
 	resolvedOpts := resolveVariadicSearchOptions(opts)
 
 	if resolvedOpts.HNSWEFSearch > 0 {
-		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", resolvedOpts.HNSWEFSearch)).Error; err != nil {
+		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", clampHNSWEFSearch(resolvedOpts.HNSWEFSearch))).Error; err != nil {
 			return fmt.Errorf("set local hnsw.ef_search: %w", err)
 		}
 	}
 
 	if mode := strings.TrimSpace(resolvedOpts.HNSWIterativeScan); mode != "" {
+		if !validHNSWIterativeScanModes[mode] {
+			return fmt.Errorf("invalid hnsw.iterative_scan mode: %s", mode)
+		}
+
 		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.iterative_scan = %s", mode)).Error; err != nil {
 			return fmt.Errorf("set local hnsw.iterative_scan: %w", err)
 		}
 	}
 
 	return nil
+}
+
+func clampHNSWEFSearch(value int) int {
+	const maxEFSearch = 1000
+	if value > maxEFSearch {
+		return maxEFSearch
+	}
+
+	return value
 }
 
 func scanSearchRows(tx *gorm.DB, scopeKey string, queryVector pgvector.Vector, candidateLimit int, opts *SearchOptions, rows *[]searchRow) error {
