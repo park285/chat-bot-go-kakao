@@ -24,11 +24,17 @@ type fakeAttempt struct {
 	err  error
 }
 
+type fakeEmbedAttempt struct {
+	resp *genai.EmbedContentResponse
+	err  error
+}
+
 type sequentialModelAPI struct {
 	attempts  []fakeAttempt
 	callCount int
 }
 
+//nolint:dupl // Generate/Embed 순차 호출 더블은 응답 타입만 달라 동일 흐름을 유지한다.
 func (s *sequentialModelAPI) GenerateContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	idx := s.callCount
 	s.callCount++
@@ -47,6 +53,32 @@ func (s *sequentialModelAPI) GenerateContent(_ context.Context, _ string, _ []*g
 
 func (s *sequentialModelAPI) EmbedContent(context.Context, string, []*genai.Content, *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
 	return nil, errors.New("not implemented")
+}
+
+type sequentialEmbedModelAPI struct {
+	attempts  []fakeEmbedAttempt
+	callCount int
+}
+
+func (s *sequentialEmbedModelAPI) GenerateContent(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+	return nil, errors.New("not implemented")
+}
+
+//nolint:dupl // Generate/Embed 순차 호출 더블은 응답 타입만 달라 동일 흐름을 유지한다.
+func (s *sequentialEmbedModelAPI) EmbedContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
+	idx := s.callCount
+	s.callCount++
+
+	if idx >= len(s.attempts) {
+		return nil, errors.New("unexpected call")
+	}
+
+	a := s.attempts[idx]
+	if a.err != nil {
+		return nil, a.err
+	}
+
+	return a.resp, nil
 }
 
 func instantDelay(_ time.Duration) <-chan time.Time {
@@ -156,6 +188,7 @@ func TestRetryingRetryAfter504ThenSuccess(t *testing.T) {
 	}
 }
 
+//nolint:dupl // EmbedContent 대응 테스트와 동일한 재시도 계약을 GenerateContent에도 검증한다.
 func TestRetryingNonRetryableErrorNoRetry(t *testing.T) {
 	t.Parallel()
 
@@ -264,5 +297,66 @@ func TestRetryingEmbedContentPassthrough(t *testing.T) {
 
 	if got != wantResp {
 		t.Fatal("EmbedContent() response mismatch")
+	}
+}
+
+func TestRetryingEmbedContentRetryAfter429ThenSuccess(t *testing.T) {
+	t.Parallel()
+
+	wantResp := &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 0}}},
+	}
+	inner := &sequentialEmbedModelAPI{attempts: []fakeEmbedAttempt{
+		{err: genai.APIError{Code: 429, Message: "rate limit"}},
+		{resp: wantResp},
+	}}
+	r := newTestRetrying(inner)
+
+	resp, err := r.EmbedContent(t.Context(), "model", nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error = %v", err)
+	}
+
+	if resp != wantResp || inner.callCount != 2 {
+		t.Fatalf("resp=%v, calls=%d", resp, inner.callCount)
+	}
+}
+
+//nolint:dupl // GenerateContent와 동일한 재시도 계약을 EmbedContent에도 검증한다.
+func TestRetryingEmbedContentNonRetryableNoRetry(t *testing.T) {
+	t.Parallel()
+
+	inner := &sequentialEmbedModelAPI{attempts: []fakeEmbedAttempt{
+		{err: genai.APIError{Code: 400, Message: "bad request"}},
+	}}
+	r := newTestRetrying(inner)
+
+	_, err := r.EmbedContent(t.Context(), "model", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("error = %v, want containing 400", err)
+	}
+
+	if inner.callCount != 1 {
+		t.Fatalf("call count = %d, want 1", inner.callCount)
+	}
+}
+
+func TestRetryingEmbedContentMaxRetriesExhausted(t *testing.T) {
+	t.Parallel()
+
+	inner := &sequentialEmbedModelAPI{attempts: []fakeEmbedAttempt{
+		{err: genai.APIError{Code: 503}},
+		{err: genai.APIError{Code: 503}},
+		{err: genai.APIError{Code: 503}},
+	}}
+	r := newTestRetrying(inner)
+
+	_, err := r.EmbedContent(t.Context(), "model", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("error = %v, want containing 503", err)
+	}
+
+	if inner.callCount != 3 {
+		t.Fatalf("call count = %d, want 3", inner.callCount)
 	}
 }

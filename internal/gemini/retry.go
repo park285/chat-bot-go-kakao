@@ -61,7 +61,7 @@ func (r *retryingModelAPI) delay() func(time.Duration) <-chan time.Time {
 	return time.After
 }
 
-//nolint:wrapcheck // 투명 데코레이터 — inner(genaiModelAdapter)가 이미 에러를 래핑한다.
+//nolint:wrapcheck,dupl // 투명 데코레이터이며 EmbedContent 재시도와 동일한 흐름을 GenerateContent에 유지한다.
 func (r *retryingModelAPI) GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	resp, err := r.inner.GenerateContent(ctx, model, contents, config)
 	if err == nil {
@@ -112,7 +112,53 @@ func (r *retryingModelAPI) retryGenerate(ctx context.Context, model string, cont
 	return nil, fmt.Errorf("gemini retry exhausted: %w", lastErr)
 }
 
-//nolint:wrapcheck // 투명 데코레이터 — inner가 이미 에러를 래핑한다.
+//nolint:wrapcheck,dupl // 투명 데코레이터이며 GenerateContent 재시도 흐름을 EmbedContent에 동일 적용한다.
 func (r *retryingModelAPI) EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	return r.inner.EmbedContent(ctx, model, contents, config)
+	resp, err := r.inner.EmbedContent(ctx, model, contents, config)
+	if err == nil {
+		return resp, nil
+	}
+
+	if !isRetryable(err) {
+		return nil, err
+	}
+
+	return r.retryEmbed(ctx, model, contents, config, err)
+}
+
+func (r *retryingModelAPI) retryEmbed(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig, lastErr error) (*genai.EmbedContentResponse, error) {
+	afterFn := r.delay()
+
+	for attempt := range maxRetries {
+		wait := retryDelay(attempt)
+
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
+			return nil, fmt.Errorf("gemini retry deadline insufficient: %w", lastErr)
+		}
+
+		r.logger.Warn("gemini_embed_retry",
+			slog.Int("attempt", attempt+1),
+			slog.Any("error", lastErr),
+			slog.String("model", model),
+		)
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("gemini retry: %w", ctx.Err())
+		case <-afterFn(wait):
+		}
+
+		resp, err := r.inner.EmbedContent(ctx, model, contents, config)
+		if err == nil {
+			return resp, nil
+		}
+
+		if !isRetryable(err) {
+			return nil, fmt.Errorf("gemini retry non-retryable: %w", err)
+		}
+
+		lastErr = err
+	}
+
+	return nil, fmt.Errorf("gemini retry exhausted: %w", lastErr)
 }
