@@ -8,7 +8,7 @@ import (
 
 type successProcessor struct{}
 
-func (successProcessor) Process(context.Context, ...CaptureTask) error { return nil }
+func (successProcessor) Process(context.Context, CaptureTask) error { return nil }
 
 func TestConsumerReclaimsPendingWithXAUTOCLAIM(t *testing.T) {
 	t.Parallel()

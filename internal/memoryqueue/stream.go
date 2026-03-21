@@ -108,7 +108,7 @@ type ConsumerOptions struct {
 
 // Processor handles one capture task from the stream.
 type Processor interface {
-	Process(ctx context.Context, task ...CaptureTask) error
+	Process(ctx context.Context, task CaptureTask) error
 }
 
 // Consumer reads capture tasks from a Valkey stream group.
@@ -295,6 +295,10 @@ func (c *Consumer) ListDLQ(ctx context.Context, limit int) ([]DLQItem, error) {
 	for _, entry := range entries {
 		task, err := parseTask(entry.FieldValues)
 		if err != nil {
+			if c.logger != nil {
+				c.logger.Warn("memory_dlq_entry_malformed", slog.String("entry_id", entry.ID), slog.Any("error", err))
+			}
+
 			continue
 		}
 
