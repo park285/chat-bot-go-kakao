@@ -428,7 +428,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.image.usage",
 		"bot.image.waiting",
 		"bot.image.download_failed",
-		"bot.image.download_success",
+		"bot.image.vision_unavailable",
 		"bot.admin.errors.disabled",
 		"bot.admin.errors.room_only",
 		"bot.admin.errors.forbidden",
