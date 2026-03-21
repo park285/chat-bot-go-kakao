@@ -41,6 +41,11 @@ type generator interface {
 	Complete(ctx context.Context, req cliproxy.CompletionRequest) (string, error)
 }
 
+// ImageGenerator는 이미지 포함 멀티모달 완성을 제공한다.
+type ImageGenerator interface {
+	CompleteWithImage(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (string, error)
+}
+
 type replier interface {
 	SendReply(ctx context.Context, command ReplyCommand) error
 }
@@ -145,6 +150,7 @@ type Service struct {
 	memory            memoryContextClient
 	memoryCapture     *MemoryCaptureCoordinator
 	generator         generator
+	imageGen          ImageGenerator
 	irisClient        replier
 	admin             *adminChatController
 	guard             promptGuard
@@ -172,6 +178,7 @@ type Options struct {
 	CaptureRateBurst  int
 	BannedUserIDs     []string
 	Hangang           hangangReporter
+	ImageGen          ImageGenerator
 	Admin             *AdminOptions
 }
 
@@ -234,6 +241,7 @@ func NewService(
 		sessions:          sessions,
 		memory:            memoryService,
 		generator:         generator,
+		imageGen:          opts.ImageGen,
 		irisClient:        irisClient,
 		admin:             newAdminChatController(opts.Admin),
 		guard:             guard,
