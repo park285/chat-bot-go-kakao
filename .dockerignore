@@ -1,0 +1,33 @@
+# VCS
+.git
+.gitignore
+
+# Environment / secrets
+.env*
+secrets/
+
+# Build artifacts
+bin/
+bot
+
+# Logs
+logs/
+
+# Documentation
+docs/
+*.md
+
+# Tooling / IDE
+.claude/
+.codex/
+.tasklists/
+.runlogs/
+.github/
+githooks/
+.editorconfig
+.vscode/
+.idea/
+
+# Docker (self-referential)
+Dockerfile
+docker-compose*.yml
