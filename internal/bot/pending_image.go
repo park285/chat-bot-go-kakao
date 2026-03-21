@@ -27,10 +27,18 @@ func (s *pendingImageStore) Store(userID, prompt string, meta *messageContext) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	now := time.Now()
+
+	for id, item := range s.items {
+		if now.Sub(item.storedAt) > pendingImageTTL {
+			delete(s.items, id)
+		}
+	}
+
 	s.items[userID] = &pendingImageQuestion{
 		prompt:   prompt,
 		meta:     meta,
-		storedAt: time.Now(),
+		storedAt: now,
 	}
 }
 
