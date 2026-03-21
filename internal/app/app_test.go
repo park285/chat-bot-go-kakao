@@ -89,6 +89,43 @@ func TestNewLoggerAndClose(t *testing.T) {
 	}
 }
 
+func TestNewLoggerUsesKSTTimestamp(t *testing.T) {
+	prevLocal := time.Local
+
+	time.Local = time.UTC
+
+	t.Cleanup(func() {
+		time.Local = prevLocal
+	})
+
+	dir := t.TempDir()
+
+	logger, closer, err := newLogger(slog.LevelInfo, "text", dir, "kst.log")
+	if err != nil {
+		t.Fatalf("newLogger() error = %v", err)
+	}
+
+	logger.Info("kst_check")
+
+	closeErr := closer.Close()
+	if closeErr != nil {
+		t.Fatalf("closer.Close() error = %v", closeErr)
+	}
+
+	logPath := filepath.Join(dir, "kst.log")
+
+	// #nosec G304 -- test reads a temp file created by this test.
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+
+	got := string(data)
+	if !strings.Contains(got, "+09:00") {
+		t.Fatalf("log timestamp = %q, want KST offset +09:00", got)
+	}
+}
+
 func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	t.Parallel()
 

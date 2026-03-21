@@ -60,6 +60,8 @@ type App struct {
 	valkeyClient  valkey.Client
 }
 
+var logKoreaStandardTime = time.FixedZone("KST", 9*60*60)
+
 type appSessionManager interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	Reset(ctx context.Context, roomID, threadID, userID string) error
@@ -678,6 +680,16 @@ func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Clos
 		TimeFormat: time.RFC3339,
 		AddSource:  true,
 		NoColor:    true,
+		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
+			if attr.Key != slog.TimeKey || attr.Value.Kind() != slog.KindTime {
+				return attr
+			}
+
+			return slog.Attr{
+				Key:   attr.Key,
+				Value: slog.TimeValue(attr.Value.Time().In(logKoreaStandardTime)),
+			}
+		},
 	})
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
