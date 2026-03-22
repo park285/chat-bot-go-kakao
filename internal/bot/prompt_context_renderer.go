@@ -21,19 +21,13 @@ type memoryTemplateRenderData struct {
 	values map[string]string
 }
 
-func promptContextBlocks(memoryHits []MemoryHit, memories []MemoryRecord, knowledgeHits []MemoryHit, knowledge []MemoryRecord) []promptMemoryBlock {
+func promptContextBlocks(memoryHits []MemoryHit, memories []MemoryRecord) []promptMemoryBlock {
 	return []promptMemoryBlock{{
 		headerKey: "bot.memory.header",
 		itemKey:   "bot.memory.item",
 		itemBody:  "bot.memory.item_with_body",
 		hits:      memoryHits,
 		records:   memories,
-	}, {
-		headerKey: "bot.knowledge.header",
-		itemKey:   "bot.knowledge.item",
-		itemBody:  "bot.knowledge.item_with_body",
-		hits:      knowledgeHits,
-		records:   knowledge,
 	}}
 }
 

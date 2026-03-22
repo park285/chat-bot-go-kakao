@@ -471,8 +471,6 @@ func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, p
 		sessionState,
 		contextBlock.PersonalHits,
 		contextBlock.PersonalRecords,
-		contextBlock.KnowledgeHits,
-		contextBlock.Knowledge,
 		promptText,
 	)
 	if err != nil {

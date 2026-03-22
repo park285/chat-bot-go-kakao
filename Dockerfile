@@ -40,7 +40,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       go build -trimpath -ldflags="-s -w" -o /out/memory-service ./cmd/memory-service
 
 # --- Runtime: bot ---
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:a9329520abc449e3b14d5bc3a6ffae065bdde0f02667fa10880c49b35c109fd1 AS bot
+FROM alpine:3.23 AS bot
+RUN apk add --no-cache tzdata && \
+    cp /usr/share/zoneinfo/Asia/Seoul /etc/localtime && \
+    echo "Asia/Seoul" > /etc/timezone && \
+    apk del tzdata
 WORKDIR /app
 COPY --from=build /out/bot /app/chat-bot
 COPY configs/ /app/configs/
@@ -48,7 +52,11 @@ EXPOSE 30001 31001
 ENTRYPOINT ["/app/chat-bot"]
 
 # --- Runtime: memory-service ---
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:a9329520abc449e3b14d5bc3a6ffae065bdde0f02667fa10880c49b35c109fd1 AS memory-service
+FROM alpine:3.23 AS memory-service
+RUN apk add --no-cache tzdata && \
+    cp /usr/share/zoneinfo/Asia/Seoul /etc/localtime && \
+    echo "Asia/Seoul" > /etc/timezone && \
+    apk del tzdata
 WORKDIR /app
 COPY --from=build /out/memory-service /app/memory-service
 COPY configs/ /app/configs/

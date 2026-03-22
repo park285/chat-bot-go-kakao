@@ -20,8 +20,6 @@ type MemoryRecord struct {
 type MemoryContext struct {
 	PersonalHits    []MemoryHit
 	PersonalRecords []MemoryRecord
-	KnowledgeHits   []MemoryHit
-	Knowledge       []MemoryRecord
 }
 
 type MemoryCaptureRequest struct {

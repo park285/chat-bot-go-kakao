@@ -25,7 +25,7 @@ func BenchmarkLoadContextTransport(b *testing.B) {
 }
 
 func benchmarkLoadContextResponseBody() []byte {
-	return []byte(`{"personal":{"hits":[{"id":"mem-1","score":0.91}],"records":[{"id":"mem-1","title":"title","summary":"summary","body":"body","importance":0.9,"createdAt":"2026-03-17T00:00:00Z","updatedAt":"2026-03-17T00:05:00Z"}]},"knowledge":{"hits":[{"id":"know-1","score":0.73}],"records":[{"id":"know-1","title":"title","summary":"summary","body":"body","importance":0.6,"createdAt":"2026-03-16T00:00:00Z","updatedAt":"2026-03-16T00:05:00Z"}]}}`)
+	return []byte(`{"personal":{"hits":[{"id":"mem-1","score":0.91}],"records":[{"id":"mem-1","title":"title","summary":"summary","body":"body","importance":0.9,"createdAt":"2026-03-17T00:00:00Z","updatedAt":"2026-03-17T00:05:00Z"}]}}`)
 }
 
 func newBenchmarkMemoryServer(responseBody []byte) *httptest.Server {
@@ -75,11 +75,10 @@ func discardAndCloseRequestBody(body io.ReadCloser) error {
 
 func benchmarkLoadContextRequest() memorytransport.ContextRequest {
 	return memorytransport.ContextRequest{
-		RoomID:           "room-1",
-		ThreadID:         "12345",
-		UserID:           "user-1",
-		Query:            "오늘 방송 시간 알려줘",
-		IncludeKnowledge: true,
+		RoomID:   "room-1",
+		ThreadID: "12345",
+		UserID:   "user-1",
+		Query:    "오늘 방송 시간 알려줘",
 	}
 }
 

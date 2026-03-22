@@ -3,11 +3,10 @@ package memorytransport
 import "time"
 
 type ContextRequest struct {
-	RoomID           string `json:"roomId"`
-	ThreadID         string `json:"threadId,omitempty"`
-	UserID           string `json:"userId"`
-	Query            string `json:"query"`
-	IncludeKnowledge bool   `json:"includeKnowledge"`
+	RoomID   string `json:"roomId"`
+	ThreadID string `json:"threadId,omitempty"`
+	UserID   string `json:"userId"`
+	Query    string `json:"query"`
 }
 
 type SearchHit struct {
@@ -31,6 +30,5 @@ type SearchBlock struct {
 }
 
 type ContextResponse struct {
-	Personal  SearchBlock `json:"personal"`
-	Knowledge SearchBlock `json:"knowledge"`
+	Personal SearchBlock `json:"personal"`
 }

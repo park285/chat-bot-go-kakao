@@ -44,8 +44,7 @@ type App struct {
 }
 
 type contextLoader struct {
-	personal  *memory.Service
-	knowledge *memory.Service
+	personal *memory.Service
 }
 
 func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
@@ -58,15 +57,6 @@ func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.C
 		}
 
 		out.Personal = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
-	}
-
-	if input.IncludeKnowledge && l.knowledge != nil {
-		hits, records, err := l.knowledge.Retrieve(ctx, input.RoomID, input.UserID, input.Query)
-		if err != nil {
-			return out, fmt.Errorf("retrieve knowledge memory context: %w", err)
-		}
-
-		out.Knowledge = memorytransport.SearchBlock{Hits: mapHits(hits), Records: mapRecords(records)}
 	}
 
 	return out, nil
@@ -147,9 +137,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 }
 
 type memoryAppServices struct {
-	guard     *security.Guard
-	personal  *memory.Service
-	knowledge *memory.Service
+	guard    *security.Guard
+	personal *memory.Service
 }
 
 func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, store *memory.Store) (memoryAppServices, error) {
@@ -170,7 +159,7 @@ func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slo
 
 	services := newMemoryServices(cfg, logger, store, geminiClient, guard)
 
-	return memoryAppServices{guard: guard, personal: services.personal, knowledge: services.knowledge}, nil
+	return memoryAppServices{guard: guard, personal: services.personal}, nil
 }
 
 func loadMemoryPromptStore(cfg *config.Config) (*prompt.Store, error) {
@@ -212,13 +201,8 @@ func newMemoryGuard(cfg *config.Config, logger *slog.Logger, metrics *observabil
 
 func newMemoryServices(cfg *config.Config, logger *slog.Logger, store *memory.Store, geminiClient *gemini.Client, guard *security.Guard) memoryAppServices {
 	personal := memory.NewService(store, geminiClient, &memory.Options{TopK: cfg.MemoryTopK, MinScore: cfg.MemoryMinScore, ContextLimit: cfg.MemoryContextLimit, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
-	if !cfg.HololiveCorpusEnabled {
-		return memoryAppServices{personal: personal}
-	}
 
-	knowledge := memory.NewService(store, geminiClient, &memory.Options{TopK: cfg.HololiveCorpusTopK, MinScore: cfg.HololiveCorpusMinScore, ContextLimit: cfg.HololiveCorpusContextLimit, ScopeOverride: cfg.HololiveCorpusScope, SemanticWeight: cfg.MemoryScoreSemanticWeight, ImportanceWeight: cfg.MemoryScoreImportanceWeight, FreshnessWeight: cfg.MemoryScoreFreshnessWeight, FreshnessHalfLife: cfg.MemoryFreshnessHalfLife, CandidateMultiplier: cfg.MemorySearchCandidateMultiplier, HNSWEFSearch: cfg.MemoryHNSWEFSearch, HNSWIterativeScan: cfg.MemoryHNSWIterativeScan, CandidateValidator: guard}, logger)
-
-	return memoryAppServices{personal: personal, knowledge: knowledge}
+	return memoryAppServices{personal: personal}
 }
 
 func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service) []*memoryqueue.Consumer {
@@ -263,7 +247,7 @@ func memoryConsumerName(group string, index, total int) string {
 }
 
 func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppServices, consumer *memoryqueue.Consumer, metrics *observability.Metrics) *http.Server {
-	loader := &contextLoader{personal: services.personal, knowledge: services.knowledge}
+	loader := &contextLoader{personal: services.personal}
 	memoryHandler := memoryhttp.NewHandler(cfg.MemoryServiceToken, loader)
 	adminHandler := newAdminHandler(app, services.guard, consumer)
 	mux := http.NewServeMux()

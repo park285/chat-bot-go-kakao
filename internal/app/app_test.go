@@ -576,10 +576,6 @@ bot:
     header: "header"
     item: "- [{id}] {title} | {summary}"
     item_with_body: "- [{id}] {title} | {summary} | {body}"
-  knowledge:
-    header: "knowledge header"
-    item: "- [{id}] {title} | {summary}"
-    item_with_body: "- [{id}] {title} | {summary} | {body}"
 memory:
   extract:
     system: "extract system"

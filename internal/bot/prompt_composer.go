@@ -43,14 +43,11 @@ func (c *promptComposer) Compose(
 	sess session.Session,
 	memoryHits []MemoryHit,
 	memories []MemoryRecord,
-	knowledgeHits []MemoryHit,
-	knowledge []MemoryRecord,
 	promptText string,
 ) ([]cliproxy.Message, error) {
 	memoryHits, memories = c.filterSafeMemories(memoryHits, memories)
-	knowledgeHits, knowledge = c.filterSafeMemories(knowledgeHits, knowledge)
 
-	messages, err := c.buildMessages(sess, memoryHits, memories, knowledgeHits, knowledge, promptText)
+	messages, err := c.buildMessages(sess, memoryHits, memories, promptText)
 	if err != nil {
 		return nil, fmt.Errorf("build prompt messages: %w", err)
 	}
@@ -66,8 +63,6 @@ func (c *promptComposer) buildMessages(
 	sess session.Session,
 	memoryHits []MemoryHit,
 	memories []MemoryRecord,
-	knowledgeHits []MemoryHit,
-	knowledge []MemoryRecord,
 	promptText string,
 ) ([]cliproxy.Message, error) {
 	systemPrompt, err := c.prompts.Static("bot.system")
@@ -95,7 +90,7 @@ func (c *promptComposer) buildMessages(
 
 	messages = append(messages, sessionTurnMessages(sess)...)
 
-	blocks := promptContextBlocks(memoryHits, memories, knowledgeHits, knowledge)
+	blocks := promptContextBlocks(memoryHits, memories)
 	for i := range blocks {
 		block := blocks[i]
 

@@ -87,8 +87,6 @@ main() {
 
   build_binary "bot" "./cmd/bot"
   build_binary "memory-service" "./cmd/memory-service"
-  build_binary "import-hololive" "./cmd/import-hololive"
-  build_binary "import-hololive-corpus" "./cmd/import-hololive-corpus"
 
   log_step "build completed successfully"
 }

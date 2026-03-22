@@ -40,20 +40,10 @@ func testPersonalRecords() []MemoryRecord {
 	}
 }
 
-func testKnowledgeHits() []MemoryHit {
-	return []MemoryHit{{ID: "k1", Score: 0.73}}
-}
-
-func testKnowledgeRecords() []MemoryRecord {
-	return []MemoryRecord{{ID: "k1", Title: "Hololive News", Summary: "New concert announced", Importance: 0.8, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}
-}
-
 func testMemoryContext() MemoryContext {
 	return MemoryContext{
 		PersonalHits:    testPersonalHits(),
 		PersonalRecords: testPersonalRecords(),
-		KnowledgeHits:   []MemoryHit{{ID: "k1", Score: 0.74}},
-		Knowledge:       testKnowledgeRecords(),
 	}
 }
 
@@ -99,7 +89,7 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 func assertPromptContextTail(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
-	if got[6].Role != messageRoleSystem || !strings.Contains(got[6].Content, "memory header") || got[7].Role != messageRoleSystem || !strings.Contains(got[7].Content, "knowledge header") {
-		t.Fatalf("prompt context tail = %#v", got[6:8])
+	if got[6].Role != messageRoleSystem || !strings.Contains(got[6].Content, "memory header") {
+		t.Fatalf("prompt context tail = %#v", got[6:])
 	}
 }
