@@ -2,6 +2,7 @@ package bot
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -59,7 +60,7 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 		{Role: messageRoleSystem, Content: "system"},
 		{Role: messageRoleSystem, Content: "final output rules"},
 		{Role: messageRoleSystem, Content: "time context 18:11:18"},
-		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2"},
+		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []"},
 		{Role: messageRoleUser, Content: "previous user"},
 		{Role: "assistant", Content: "previous assistant"},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
@@ -117,7 +118,7 @@ func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 		t.Fatalf("filterSafeMemories() hits = %#v, want %#v", filteredHits, wantHits)
 	}
 
-	if !slices.Equal(filteredRecords, wantRecords) {
+	if !reflect.DeepEqual(filteredRecords, wantRecords) {
 		t.Fatalf("filterSafeMemories() records = %#v, want %#v", filteredRecords, wantRecords)
 	}
 }
@@ -311,8 +312,8 @@ func TestRenderPromptBlockLines(t *testing.T) {
 	}
 
 	want := []string{
-		"- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1",
-		"- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2",
+		"- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []",
+		"- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []",
 	}
 	if !slices.Equal(lines, want) {
 		t.Fatalf("renderPromptBlockLines() = %#v, want %#v", lines, want)

@@ -19,6 +19,7 @@ type Record struct {
 	Title      string    `json:"title"`
 	Summary    string    `json:"summary"`
 	Body       string    `json:"body,omitempty"`
+	Tags       []string  `json:"tags,omitempty"`
 	Importance float64   `json:"importance"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`

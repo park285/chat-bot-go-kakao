@@ -328,8 +328,8 @@ bot:
   time_context: "time context {currentTime}"
   memory:
     header: "memory header"
-    item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary}"
-    item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body}"
+    item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"
+    item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
 memory:
   extract:
     system: "extract system"

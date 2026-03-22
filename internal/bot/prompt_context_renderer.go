@@ -56,10 +56,10 @@ func (c *promptComposer) renderPromptBlockLines(block *promptMemoryBlock) ([]str
 	}
 
 	lines := make([]string, 0, len(block.records))
-	for _, item := range block.records {
-		line, err := c.renderMemoryItem(block, &item, hitByID[item.ID])
+	for i := range block.records {
+		line, err := c.renderMemoryItem(block, &block.records[i], hitByID[block.records[i].ID])
 		if err != nil {
-			return nil, fmt.Errorf("render memory item for %q: %w", item.ID, err)
+			return nil, fmt.Errorf("render memory item for %q: %w", block.records[i].ID, err)
 		}
 
 		lines = append(lines, line)
@@ -86,6 +86,7 @@ func memoryTemplateData(block *promptMemoryBlock, item *MemoryRecord, hit Memory
 		"id":         item.ID,
 		"title":      sanitizeMemoryTemplateValue(item.Title),
 		"summary":    sanitizeMemoryTemplateValue(item.Summary),
+		"tags":       formatMemoryTags(item.Tags),
 		"score":      formatMemoryMetric(hit.Score),
 		"importance": formatMemoryMetric(item.Importance),
 		"createdAt":  formatMemoryDate(memoryDisplayTime(item)),
@@ -96,6 +97,21 @@ func memoryTemplateData(block *promptMemoryBlock, item *MemoryRecord, hit Memory
 	}
 
 	return memoryTemplateRenderData{key: key, values: values}
+}
+
+func formatMemoryTags(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+
+	sanitized := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		if trimmed := strings.TrimSpace(tag); trimmed != "" {
+			sanitized = append(sanitized, trimmed)
+		}
+	}
+
+	return strings.Join(sanitized, ", ")
 }
 
 func formatMemoryMetric(value float64) string { return fmt.Sprintf("%.2f", value) }

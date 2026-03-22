@@ -631,15 +631,16 @@ func mapRecords(records []memorytransport.Record) []bot.MemoryRecord {
 	}
 
 	out := make([]bot.MemoryRecord, 0, len(records))
-	for _, record := range records {
+	for i := range records {
 		out = append(out, bot.MemoryRecord{
-			ID:         record.ID,
-			Title:      record.Title,
-			Summary:    record.Summary,
-			Body:       record.Body,
-			Importance: record.Importance,
-			CreatedAt:  record.CreatedAt,
-			UpdatedAt:  record.UpdatedAt,
+			ID:         records[i].ID,
+			Title:      records[i].Title,
+			Summary:    records[i].Summary,
+			Body:       records[i].Body,
+			Tags:       records[i].Tags,
+			Importance: records[i].Importance,
+			CreatedAt:  records[i].CreatedAt,
+			UpdatedAt:  records[i].UpdatedAt,
 		})
 	}
 
