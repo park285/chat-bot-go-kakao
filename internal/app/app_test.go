@@ -17,8 +17,8 @@ import (
 	"unsafe"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/park285/iris-client-go/client"
-	"github.com/park285/iris-client-go/webhook"
+	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
+	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -149,7 +149,7 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
-	handler.ServeHTTP(healthRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, client.PathHealth, http.NoBody))
+	handler.ServeHTTP(healthRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, iris.PathHealth, http.NoBody))
 
 	if healthRec.Code != http.StatusOK {
 		t.Fatalf("health status = %d", healthRec.Code)
@@ -244,7 +244,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	)
 
 	irisReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == client.PathReady {
+		if r.URL.Path == iris.PathReady {
 			atomic.AddInt32(&irisHits, 1)
 			w.WriteHeader(http.StatusOK)
 
@@ -273,7 +273,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(time.Second),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   client.NewH2CClient(irisReady.URL, "", client.WithTransport("http1")),
+		irisClient:   iris.NewH2CClient(irisReady.URL, "", iris.WithTransport("http1")),
 		memoryClient: memoryhttp.NewClient(memoryReady.URL, "", memoryhttp.ClientOptions{}),
 	}
 	handler := app.routes()
@@ -294,7 +294,7 @@ func assertReadyRequestsStayCached(t *testing.T, handler http.Handler) {
 
 	for range 2 {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, client.PathReady, http.NoBody))
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, iris.PathReady, http.NoBody))
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("ready status = %d", rec.Code)
@@ -320,7 +320,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
-	handler.ServeHTTP(healthRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, client.PathHealth, http.NoBody))
+	handler.ServeHTTP(healthRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, iris.PathHealth, http.NoBody))
 
 	if healthRec.Code != http.StatusOK {
 		t.Fatalf("health status = %d", healthRec.Code)
@@ -336,7 +336,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	readyRec := httptest.NewRecorder()
-	handler.ServeHTTP(readyRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, client.PathReady, http.NoBody))
+	handler.ServeHTTP(readyRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, iris.PathReady, http.NoBody))
 
 	if readyRec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("ready status = %d, want %d", readyRec.Code, http.StatusServiceUnavailable)
@@ -362,7 +362,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()
 
-	irisReady := newReadyServer(client.PathReady)
+	irisReady := newReadyServer(iris.PathReady)
 	defer irisReady.Close()
 
 	memoryReady := newReadyServer("/ready")
@@ -375,7 +375,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		startedAt:    time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour, 12),
 		valkeyClient: valkeyEnv.client,
-		irisClient:   client.NewH2CClient(irisReady.URL, "", client.WithTransport("http1")),
+		irisClient:   iris.NewH2CClient(irisReady.URL, "", iris.WithTransport("http1")),
 		memoryClient: memoryhttp.NewClient(memoryReady.URL, "", memoryhttp.ClientOptions{}),
 	}
 	handler := app.routes()
@@ -712,8 +712,8 @@ func TestNew(t *testing.T) {
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
-		buildBotService = func(context.Context, *config.Config, *slog.Logger, *observability.Metrics, valkey.Client, *session.Store, *messageprovider.Provider, *prompt.Store) (webhook.MessageHandler, *client.H2CClient, *memoryhttp.Client, error) {
-			return stubMessageHandler{}, client.NewH2CClient("http://127.0.0.1:1", "", client.WithTransport("http1")), memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}), nil
+		buildBotService = func(context.Context, *config.Config, *slog.Logger, *observability.Metrics, valkey.Client, *session.Store, *messageprovider.Provider, *prompt.Store) (webhook.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
+			return stubMessageHandler{}, iris.NewH2CClient("http://127.0.0.1:1", "", iris.WithTransport("http1")), memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}), nil
 		}
 
 		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, IrisWebhookToken: "webhook-token", IrisBaseURL: "http://iris.example", IrisBotToken: "bot-token", MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second})

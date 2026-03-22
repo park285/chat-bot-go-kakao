@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/park285/iris-client-go/client"
-	"github.com/park285/iris-client-go/webhook"
+	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
+	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
 )
 
 type irisReplyClient interface {
-	SendMessage(ctx context.Context, room, message string, opts ...client.SendOption) error
+	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
 }
 
 type irisReplySender struct {
@@ -34,14 +34,14 @@ func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) e
 		return nil
 	}
 
-	var opts []client.SendOption
+	var opts []iris.SendOption
 
 	if threadID := strings.TrimSpace(command.ThreadID); threadID != "" {
-		opts = append(opts, client.WithThreadID(threadID))
+		opts = append(opts, iris.WithThreadID(threadID))
 	}
 
 	if command.ThreadScope > 0 {
-		opts = append(opts, client.WithThreadScope(command.ThreadScope))
+		opts = append(opts, iris.WithThreadScope(command.ThreadScope))
 	}
 
 	if err := a.client.SendMessage(ctx, command.RoomID, command.Message, opts...); err != nil {

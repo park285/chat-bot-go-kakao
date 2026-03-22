@@ -15,27 +15,27 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/park285/iris-client-go/client"
-	"github.com/park285/iris-client-go/webhook"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
+	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
 	"github.com/valkey-io/valkey-go"
 )
 
 type liveHandler struct {
-	replyClient *client.H2CClient
+	replyClient *iris.H2CClient
 }
 
 func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if h.replyClient == nil || msg == nil {
 		return
 	}
-	var opts []client.SendOption
+	var opts []iris.SendOption
 	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
-		opts = append(opts, client.WithThreadID(*msg.JSON.ThreadID))
+		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
 	}
 	_ = h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...)
 }
@@ -50,13 +50,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		valkeyURL = "redis://127.0.0.1:6379/0"
 	}
 
-	replyCh := make(chan client.ReplyRequest, 1)
+	replyCh := make(chan iris.ReplyRequest, 1)
 	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case client.PathReady:
+		case iris.PathReady:
 			w.WriteHeader(http.StatusOK)
-		case client.PathReply:
-			var req client.ReplyRequest
+		case iris.PathReply:
+			var req iris.ReplyRequest
 			if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
 				t.Fatalf("Decode reply: %v", err)
 			}
@@ -73,8 +73,8 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotService = oldBuildBotService
 	}()
 
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (webhook.MessageHandler, *client.H2CClient, *memoryhttp.Client, error) {
-		irisClient := client.NewH2CClient(cfg.IrisBaseURL, cfg.IrisBotToken, client.WithTransport("http1"), client.WithLogger(logger))
+	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (webhook.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
+		irisClient := iris.NewH2CClient(cfg.IrisBaseURL, cfg.IrisBotToken, iris.WithTransport("http1"), iris.WithLogger(logger))
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
 		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil
 	}
