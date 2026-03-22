@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
-	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/iris/webhook"
 )
 
 type irisReplyClient interface {

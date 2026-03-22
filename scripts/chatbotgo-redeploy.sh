@@ -22,7 +22,7 @@ Options:
 EOF
 }
 
-private_module_host="github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
+private_module_host="github.com/park285/iris-client-go"
 
 require_command() {
   local cmd="$1"

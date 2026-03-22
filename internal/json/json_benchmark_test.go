@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
+	"github.com/park285/iris-client-go/iris/webhook"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"

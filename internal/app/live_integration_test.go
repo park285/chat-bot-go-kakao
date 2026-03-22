@@ -20,8 +20,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
-	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/iris/webhook"
 	"github.com/valkey-io/valkey-go"
 )
 
