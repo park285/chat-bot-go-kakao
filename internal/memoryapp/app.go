@@ -392,7 +392,7 @@ func mapRecords(records []memory.Record) []memorytransport.Record {
 	for i := range records {
 		record := &records[i]
 
-		out = append(out, memorytransport.Record{ID: record.ID, Title: record.Title, Summary: record.Summary, Body: record.Body, Importance: record.Importance, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
+		out = append(out, memorytransport.Record{ID: record.ID, Title: record.Title, Summary: record.Summary, Body: record.Body, Tags: record.Tags, Importance: record.Importance, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
 	}
 
 	return out

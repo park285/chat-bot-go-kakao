@@ -12,6 +12,7 @@ type MemoryRecord struct {
 	Title      string
 	Summary    string
 	Body       string
+	Tags       []string
 	Importance float64
 	CreatedAt  time.Time
 	UpdatedAt  time.Time

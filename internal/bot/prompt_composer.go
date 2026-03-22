@@ -154,22 +154,22 @@ func (c *promptComposer) safeMemoryPromptRecords(memories []MemoryRecord) safeMe
 	safeIDs := make(map[string]struct{}, len(memories))
 
 	filteredRecords := make([]MemoryRecord, 0, len(memories))
-	for _, record := range memories {
-		text := memoryPromptText(&record)
+	for i := range memories {
+		text := memoryPromptText(&memories[i])
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
 
 		if err := c.guard.EnsureSafeFrom(text, "memory_record"); err != nil {
 			if c.logger != nil {
-				c.logger.Warn("memory_record_blocked", slog.String("memory_id", record.ID), slog.Any("error", err))
+				c.logger.Warn("memory_record_blocked", slog.String("memory_id", memories[i].ID), slog.Any("error", err))
 			}
 
 			continue
 		}
 
-		filteredRecords = append(filteredRecords, record)
-		safeIDs[record.ID] = struct{}{}
+		filteredRecords = append(filteredRecords, memories[i])
+		safeIDs[memories[i].ID] = struct{}{}
 	}
 
 	return safeMemoryPromptRecordsResult{filteredRecords: filteredRecords, safeIDs: safeIDs}
