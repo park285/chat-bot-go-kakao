@@ -83,8 +83,8 @@ github.com/openai/openai-go/v3 v3.28.0 h1:2+FfrCVMdGXSQrBv1tLWtokm+BU7+3hJ/8rAHP
 github.com/openai/openai-go/v3 v3.28.0/go.mod h1:cdufnVK14cWcT9qA1rRtrXx4FTRsgbDPW7Ia7SS5cZo=
 github.com/park285/iris-client-go v0.4.0 h1:woQe42RZy62PgEEfew7FbHKMrAA8i0mYTsFX+7LkFy0=
 github.com/park285/iris-client-go v0.4.0/go.mod h1:zx+9LkC5eRMRC1By06GkgHMF5D3+Z2QZHfPI0o+EjBk=
-github.com/park285/llm-kakao-bots/shared-go v0.1.0 h1:iA8hHik9UaqyTMgBcB54rZ9lNMjwn87SHm2EeFDBupk=
-github.com/park285/llm-kakao-bots/shared-go v0.1.0/go.mod h1:7BdSwpYsVaRsWNVqAKVde1+F6e4rcVrD1a5bTb1N76o=
+github.com/park285/llm-kakao-bots/shared-go v0.1.1 h1:bvI4zwm/g6Ukfq4uaej8Rsa/LswZ/zCuhymLGy8cHg0=
+github.com/park285/llm-kakao-bots/shared-go v0.1.1/go.mod h1:7BdSwpYsVaRsWNVqAKVde1+F6e4rcVrD1a5bTb1N76o=
 github.com/pgvector/pgvector-go v0.3.0 h1:Ij+Yt78R//uYqs3Zk35evZFvr+G0blW0OUN+Q2D1RWc=
 github.com/pgvector/pgvector-go v0.3.0/go.mod h1:duFy+PXWfW7QQd5ibqutBO4GxLsUZ9RVXhFZGIBsWSA=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
