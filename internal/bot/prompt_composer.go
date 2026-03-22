@@ -88,8 +88,6 @@ func (c *promptComposer) buildMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
 
-	messages = append(messages, sessionTurnMessages(sess)...)
-
 	blocks := promptContextBlocks(memoryHits, memories)
 	for i := range blocks {
 		block := blocks[i]
@@ -104,6 +102,7 @@ func (c *promptComposer) buildMessages(
 		}
 	}
 
+	messages = append(messages, sessionTurnMessages(sess)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
 
 	return messages, nil
