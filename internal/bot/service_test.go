@@ -796,10 +796,9 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 		{Role: messageRoleSystem, Content: "system"},
 		{Role: messageRoleSystem, Content: "final output rules"},
 		{Role: messageRoleSystem, Content: "time context 18:11:18"},
-		{Role: messageRoleUser, Content: "previous user"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
-	assertPromptContextTail(t, generator.input.Messages)
+	assertPromptContextMemoryBlock(t, generator.input.Messages)
 
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {

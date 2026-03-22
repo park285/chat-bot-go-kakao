@@ -86,10 +86,10 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 	}
 }
 
-func assertPromptContextTail(t *testing.T, got []cliproxy.Message) {
+func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
-	if got[6].Role != messageRoleSystem || !strings.Contains(got[6].Content, "memory header") {
-		t.Fatalf("prompt context tail = %#v", got[6:])
+	if got[3].Role != messageRoleSystem || !strings.Contains(got[3].Content, "memory header") {
+		t.Fatalf("prompt memory block = %#v", got[3])
 	}
 }
