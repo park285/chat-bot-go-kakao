@@ -121,7 +121,7 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 	assertVisionSystemInstruction(t, fake, []string{"system prompt"})
 	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
 	assertVisionGoogleSearchEnabled(t, fake)
-	assertVisionThinkingLevel(t, fake, genai.ThinkingLevelMedium)
+	assertVisionThinkingLevel(t, fake, genai.ThinkingLevelLow)
 }
 
 func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {

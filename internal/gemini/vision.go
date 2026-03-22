@@ -33,14 +33,14 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 }
 
 func buildVisionRequest(messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content) {
-	temperature := float32(1.0)
+	temperature := float32(0.5)
 	config := &genai.GenerateContentConfig{
 		Temperature: &temperature,
 		Tools: []*genai.Tool{
 			{GoogleSearch: &genai.GoogleSearch{}},
 		},
 		ThinkingConfig: &genai.ThinkingConfig{
-			ThinkingLevel: genai.ThinkingLevelMedium,
+			ThinkingLevel: genai.ThinkingLevelLow,
 		},
 	}
 
