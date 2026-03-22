@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/lmittmann/tint"
-	iris "github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
-	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/preset"
-	"github.com/park285/llm-kakao-bots/shared-go/pkg/iris/webhook"
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/iris/preset"
+	"github.com/park285/iris-client-go/iris/webhook"
 	"github.com/valkey-io/valkey-go"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/net/http2"

@@ -7,7 +7,7 @@ WORKDIR /src
 
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 
-ENV GOPRIVATE=github.com/park285/llm-kakao-bots/shared-go/pkg/iris
+ENV GOPRIVATE=github.com/park285/iris-client-go
 
 # 1) 의존성 레이어 (go.mod/go.sum 변경 시에만 무효화)
 COPY go.mod go.sum ./

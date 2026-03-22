@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
-PRIVATE_MODULE_HOST="github.com/park285/llm-kakao-bots/shared-go/pkg/iris"
+PRIVATE_MODULE_HOST="github.com/park285/iris-client-go"
 PRIVATE_MODULE_GITCONFIG=""
 
 require_command() {
