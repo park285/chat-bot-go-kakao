@@ -101,11 +101,6 @@ type Config struct {
 	MemoryCaptureConsumerCount      int
 	MemoryCaptureMaxRetries         int
 	MemoryCaptureClaimIdle          time.Duration
-	HololiveCorpusEnabled           bool
-	HololiveCorpusScope             string
-	HololiveCorpusTopK              int
-	HololiveCorpusMinScore          float64
-	HololiveCorpusContextLimit      int
 
 	WebhookWorkerCount    int
 	WebhookQueueSize      int

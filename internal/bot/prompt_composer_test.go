@@ -49,8 +49,6 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 		testPromptSession(),
 		testPersonalHits(),
 		testPersonalRecords(),
-		testKnowledgeHits(),
-		[]MemoryRecord{{ID: "k1", Title: "News 1", Summary: "Knowledge 1", Importance: 0.8, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}},
 		"current prompt",
 	)
 	if err != nil {
@@ -65,7 +63,6 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 		{Role: "assistant", Content: "previous assistant"},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
 		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2"},
-		{Role: messageRoleSystem, Content: "knowledge header\n- [k1] score=0.73 importance=0.80 date=2026-03-12 | News 1 | Knowledge 1"},
 		{Role: messageRoleUser, Content: "current prompt"},
 	}
 	if !slices.Equal(messages, want) {
@@ -141,8 +138,6 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 			{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 			{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 		},
-		nil,
-		nil,
 		"안녕",
 	)
 	if err != nil {
@@ -183,8 +178,6 @@ func TestPromptComposerComposeWrapsPromptValidationError(t *testing.T) {
 		session.Session{},
 		[]MemoryHit{{ID: "m1", Score: 0.8}},
 		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}},
-		nil,
-		nil,
 		"hello",
 	)
 	if err == nil {
@@ -286,33 +279,19 @@ func TestPromptContextBlocks(t *testing.T) {
 
 	memoryHits := []MemoryHit{{ID: "m1", Score: 0.91}}
 	memories := []MemoryRecord{{ID: "m1", Title: "Title 1"}}
-	knowledgeHits := []MemoryHit{{ID: "k1", Score: 0.73}}
-	knowledge := []MemoryRecord{{ID: "k1", Title: "Knowledge 1"}}
 
-	blocks := promptContextBlocks(memoryHits, memories, knowledgeHits, knowledge)
-	if len(blocks) != 2 {
-		t.Fatalf("len(promptContextBlocks()) = %d, want 2", len(blocks))
+	blocks := promptContextBlocks(memoryHits, memories)
+	if len(blocks) != 1 {
+		t.Fatalf("len(promptContextBlocks()) = %d, want 1", len(blocks))
 	}
 
-	cases := []struct {
-		name      string
-		block     promptMemoryBlock
-		headerKey string
-		itemKey   string
-		itemBody  string
-		recordID  string
-	}{
-		{name: "memory", block: blocks[0], headerKey: "bot.memory.header", itemKey: "bot.memory.item", itemBody: "bot.memory.item_with_body", recordID: "m1"},
-		{name: "knowledge", block: blocks[1], headerKey: "bot.knowledge.header", itemKey: "bot.knowledge.item", itemBody: "bot.knowledge.item_with_body", recordID: "k1"},
+	block := blocks[0]
+	if block.headerKey != "bot.memory.header" || block.itemKey != "bot.memory.item" || block.itemBody != "bot.memory.item_with_body" {
+		t.Fatalf("memory block descriptor = %#v", block)
 	}
-	for _, tc := range cases {
-		if tc.block.headerKey != tc.headerKey || tc.block.itemKey != tc.itemKey || tc.block.itemBody != tc.itemBody {
-			t.Fatalf("%s block descriptor = %#v", tc.name, tc.block)
-		}
 
-		if len(tc.block.hits) != 1 || len(tc.block.records) != 1 || tc.block.records[0].ID != tc.recordID {
-			t.Fatalf("%s block payload = %#v", tc.name, tc.block)
-		}
+	if len(block.hits) != 1 || len(block.records) != 1 || block.records[0].ID != "m1" {
+		t.Fatalf("memory block payload = %#v", block)
 	}
 }
 

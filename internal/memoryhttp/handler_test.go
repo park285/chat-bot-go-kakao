@@ -105,7 +105,7 @@ func TestHandlerReturnsContext(t *testing.T) {
 	loader := &stubLoader{resp: memorytransport.ContextResponse{Personal: memorytransport.SearchBlock{Hits: []memorytransport.SearchHit{{ID: "m1", Score: 0.9}}}}}
 	h := NewHandler("secret", loader)
 	ctx := context.WithValue(t.Context(), testContextKey{}, "request-context")
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/internal/memory/context", strings.NewReader(`{"roomId":"room-1","userId":"user-1","query":"hello","includeKnowledge":true}`))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/internal/memory/context", strings.NewReader(`{"roomId":"room-1","userId":"user-1","query":"hello"}`))
 	req.Header.Set(HeaderServiceAuthorization, "Bearer secret")
 	req.Header.Set("Content-Type", "application/json")
 

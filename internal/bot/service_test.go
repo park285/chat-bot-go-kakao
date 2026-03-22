@@ -330,10 +330,6 @@ bot:
     header: "memory header"
     item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary}"
     item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body}"
-  knowledge:
-    header: "knowledge header"
-    item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary}"
-    item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body}"
 memory:
   extract:
     system: "extract system"
@@ -792,7 +788,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 9 {
+	if generator.calls != 1 || len(generator.input.Messages) != 8 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 

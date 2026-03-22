@@ -179,7 +179,6 @@ func applyMemoryRuntimeEnvConfig(cfg *Config) {
 	applyMemoryDatabaseEnvConfig(cfg)
 	applyMemorySearchEnvConfig(cfg)
 	applyMemoryIndexingEnvConfig(cfg)
-	applyMemoryCorpusEnvConfig(cfg)
 	applyMemoryClientTimeoutEnvConfig(cfg)
 }
 
@@ -219,14 +218,6 @@ func applyMemoryIndexingEnvConfig(cfg *Config) {
 	cfg.MemoryIndexQueueSize = envInt("MEMORY_INDEX_QUEUE_SIZE", 256)
 	cfg.MemoryIndexRateLimit = envFloat("MEMORY_INDEX_RATE_LIMIT", 0)
 	cfg.MemoryIndexRateBurst = envInt("MEMORY_INDEX_RATE_BURST", 1)
-}
-
-func applyMemoryCorpusEnvConfig(cfg *Config) {
-	cfg.HololiveCorpusEnabled = envBool("HOLOLIVE_CORPUS_ENABLED", false)
-	cfg.HololiveCorpusScope = env("HOLOLIVE_CORPUS_SCOPE", "corpus::hololive:official_profiles_ko")
-	cfg.HololiveCorpusTopK = envInt("HOLOLIVE_CORPUS_TOP_K", 4)
-	cfg.HololiveCorpusMinScore = envFloat("HOLOLIVE_CORPUS_MIN_SCORE", 0.2)
-	cfg.HololiveCorpusContextLimit = envInt("HOLOLIVE_CORPUS_CONTEXT_LIMIT", 3)
 }
 
 func applyMemoryClientTimeoutEnvConfig(cfg *Config) {

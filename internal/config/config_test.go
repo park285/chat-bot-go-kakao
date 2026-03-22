@@ -137,11 +137,6 @@ func loadMemoryEnvValues() map[string]string {
 		"MEMORY_INDEX_QUEUE_SIZE":                "512",
 		"MEMORY_INDEX_RATE_LIMIT":                "3.5",
 		"MEMORY_INDEX_RATE_BURST":                "2",
-		"HOLOLIVE_CORPUS_ENABLED":                "true",
-		"HOLOLIVE_CORPUS_SCOPE":                  "corpus::hololive:official_profiles_ko",
-		"HOLOLIVE_CORPUS_TOP_K":                  "6",
-		"HOLOLIVE_CORPUS_MIN_SCORE":              "0.35",
-		"HOLOLIVE_CORPUS_CONTEXT_LIMIT":          "2",
 		"WEBHOOK_MAX_BODY_BYTES":                 "131072",
 		"MESSAGES_PATH":                          "messages.yml",
 		"PROMPTS_PATH":                           "prompts.yml",
@@ -355,7 +350,6 @@ func assertLoadedMemoryConfig(t *testing.T, cfg *Config) {
 
 	for _, check := range []func(*testing.T, *Config){
 		assertLoadedMemoryServiceConfig,
-		assertLoadedMemoryScoringConfig,
 		assertLoadedMemoryCorpusConfig,
 	} {
 		check(t, cfg)
@@ -432,14 +426,6 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 
 	if cfg.MemoryCaptureConsumerCount != 3 {
 		t.Fatalf("MemoryCaptureConsumerCount = %d, want %d", cfg.MemoryCaptureConsumerCount, 3)
-	}
-}
-
-func assertLoadedMemoryScoringConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if !cfg.HololiveCorpusEnabled || cfg.HololiveCorpusScope != "corpus::hololive:official_profiles_ko" || cfg.HololiveCorpusTopK != 6 || cfg.HololiveCorpusMinScore != 0.35 || cfg.HololiveCorpusContextLimit != 2 {
-		t.Fatalf("hololive corpus config = enabled:%t scope:%q topk:%d min:%v limit:%d", cfg.HololiveCorpusEnabled, cfg.HololiveCorpusScope, cfg.HololiveCorpusTopK, cfg.HololiveCorpusMinScore, cfg.HololiveCorpusContextLimit)
 	}
 }
 
@@ -594,10 +580,6 @@ func applyValidMemoryConfig(cfg *Config) {
 	cfg.MemoryCaptureConsumerCount = 2
 	cfg.MemoryCaptureMaxRetries = 5
 	cfg.MemoryCaptureClaimIdle = time.Minute
-	cfg.HololiveCorpusScope = "corpus::hololive:official_profiles_ko"
-	cfg.HololiveCorpusTopK = 4
-	cfg.HololiveCorpusMinScore = 0.2
-	cfg.HololiveCorpusContextLimit = 3
 }
 
 func newValidSplitBotConfig() *Config {
@@ -829,8 +811,6 @@ func TestValidate(t *testing.T) {
 		"MEMORY_INDEX_WORKERS must be >= 1",
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
-		"HOLOLIVE_CORPUS_TOP_K must be >= 1",
-		"HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
 		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
@@ -876,8 +856,6 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.MemoryIndexWorkers = 0
 	cfg.MemoryIndexQueueSize = -1
 	cfg.MemoryIndexRateBurst = 0
-	cfg.HololiveCorpusTopK = 0
-	cfg.HololiveCorpusContextLimit = 0
 	cfg.WebhookMaxBodyBytes = 0
 	cfg.CLIProxyIdleConnTimeout = 0
 	cfg.MemoryServiceDialTimeout = 0
@@ -1167,13 +1145,11 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	}
 }
 
-//nolint:dupl // The bot-runtime case intentionally mirrors the memory-runtime case to keep each role-specific contract explicit.
 func TestApplyBotRuntimeEnvConfigKeepsMemoryRuntimeFieldsUntouched(t *testing.T) {
 	tc := newRuntimeEnvApplyTestCase(
 		&Config{
-			DatabaseURL:         "keep-db",
-			GeminiAPIKey:        "keep-gemini",
-			HololiveCorpusScope: "keep-scope",
+			DatabaseURL:  "keep-db",
+			GeminiAPIKey: "keep-gemini",
 		},
 		applyBotRuntimeEnvConfig,
 		map[string]string{
@@ -1191,13 +1167,11 @@ func TestApplyBotRuntimeEnvConfigKeepsMemoryRuntimeFieldsUntouched(t *testing.T)
 		[]stringFieldExpectation{
 			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "keep-db"),
 			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "keep-gemini"),
-			newStringFieldExpectation("HololiveCorpusScope", func(cfg *Config) string { return cfg.HololiveCorpusScope }, "keep-scope"),
 		},
 	)
 	runApplyRuntimeEnvConfigTest(t, tc.cfg, tc.apply, tc.setEnv, tc.assertMutated, tc.untouched)
 }
 
-//nolint:dupl // The memory-runtime case intentionally mirrors the bot-runtime case to keep each role-specific contract explicit.
 func TestApplyMemoryRuntimeEnvConfigKeepsBotRuntimeFieldsUntouched(t *testing.T) {
 	tc := newRuntimeEnvApplyTestCase(
 		&Config{
@@ -1207,16 +1181,14 @@ func TestApplyMemoryRuntimeEnvConfigKeepsBotRuntimeFieldsUntouched(t *testing.T)
 		},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
-			"GEMINI_API_KEY":        "gemini-key",
-			"DATABASE_URL":          "postgres://localhost/chatbot",
-			"MEMORY_INDEX_MODEL":    "gemini-3.1-flash-lite-preview",
-			"HOLOLIVE_CORPUS_SCOPE": "corpus::hololive:test",
+			"GEMINI_API_KEY":     "gemini-key",
+			"DATABASE_URL":       "postgres://localhost/chatbot",
+			"MEMORY_INDEX_MODEL": "gemini-3.1-flash-lite-preview",
 		},
 		[]stringFieldExpectation{
 			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "gemini-key"),
 			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "postgres://localhost/chatbot"),
 			newStringFieldExpectation("GeminiIndexModel", func(cfg *Config) string { return cfg.GeminiIndexModel }, "gemini-3.1-flash-lite-preview"),
-			newStringFieldExpectation("HololiveCorpusScope", func(cfg *Config) string { return cfg.HololiveCorpusScope }, "corpus::hololive:test"),
 		},
 		[]stringFieldExpectation{
 			newStringFieldExpectation("IrisBaseURL", func(cfg *Config) string { return cfg.IrisBaseURL }, "keep-iris"),

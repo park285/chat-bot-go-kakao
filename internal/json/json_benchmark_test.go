@@ -120,16 +120,6 @@ func benchmarkContextResponse(now time.Time) memorytransport.ContextResponse {
 				record("mem-3", now.Add(-2*time.Hour), 1152),
 			},
 		},
-		Knowledge: memorytransport.SearchBlock{
-			Hits: []memorytransport.SearchHit{
-				{ID: "know-1", Score: 0.73},
-				{ID: "know-2", Score: 0.67},
-			},
-			Records: []memorytransport.Record{
-				record("know-1", now.Add(-24*time.Hour), 1408),
-				record("know-2", now.Add(-48*time.Hour), 1664),
-			},
-		},
 	}
 }
 

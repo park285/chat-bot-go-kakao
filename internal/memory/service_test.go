@@ -262,7 +262,7 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 		TopK:                7,
 		MinScore:            0.4,
 		ContextLimit:        3,
-		ScopeOverride:       "corpus::hololive",
+		ScopeOverride:       "scope::test-override",
 		SemanticWeight:      0.6,
 		ImportanceWeight:    0.2,
 		FreshnessWeight:     0.2,
@@ -279,8 +279,8 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 		t.Fatalf("service config = %#v", service)
 	}
 
-	if service.scopeKey != "corpus::hololive" {
-		t.Fatalf("scopeKey = %q, want %q", service.scopeKey, "corpus::hololive")
+	if service.scopeKey != "scope::test-override" {
+		t.Fatalf("scopeKey = %q, want %q", service.scopeKey, "scope::test-override")
 	}
 
 	if service.search.CandidateMultiplier != 12 || service.search.HNSWEFSearch != 140 || service.search.HNSWIterativeScan != "strict_order" {
@@ -391,7 +391,7 @@ func testServiceRetrieveScopeOverride(t *testing.T) {
 	service := newService(store, &fakeServiceModelClient{queryEmbedding: []float32{1, 2}}, &Options{
 		TopK:          5,
 		ContextLimit:  2,
-		ScopeOverride: "corpus::hololive",
+		ScopeOverride: "scope::test-override",
 	}, nil)
 
 	_, _, err := service.Retrieve(t.Context(), "room", "user", "query")
@@ -399,8 +399,8 @@ func testServiceRetrieveScopeOverride(t *testing.T) {
 		t.Fatalf("Retrieve() error = %v", err)
 	}
 
-	if store.scopeKey != "corpus::hololive" {
-		t.Fatalf("scopeKey = %q, want %q", store.scopeKey, "corpus::hololive")
+	if store.scopeKey != "scope::test-override" {
+		t.Fatalf("scopeKey = %q, want %q", store.scopeKey, "scope::test-override")
 	}
 }
 

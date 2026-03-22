@@ -17,8 +17,6 @@ func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 		session.Session{},
 		[]MemoryHit{{ID: "m1", Score: 0.8}},
 		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta"}},
-		nil,
-		nil,
 		"hello",
 	)
 	if err == nil {
@@ -54,7 +52,7 @@ bot:
 
 	composer := newPromptComposer(badPrompts, allowGuard{}, nil)
 
-	_, err = composer.Compose(session.Session{}, nil, nil, nil, nil, "hello")
+	_, err = composer.Compose(session.Session{}, nil, nil, "hello")
 	if err == nil {
 		t.Fatal("Compose() error = nil, want template error")
 	}

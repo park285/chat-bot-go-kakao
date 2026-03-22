@@ -338,7 +338,6 @@ func (c *Config) validateMemorySpecific() []string {
 	problems = append(problems, c.validateMemoryDatabase()...)
 	problems = append(problems, c.validateMemorySearch()...)
 	problems = append(problems, c.validateMemoryCaptureConsumer()...)
-	problems = append(problems, c.validateMemoryCorpus()...)
 
 	return problems
 }
@@ -434,21 +433,6 @@ func (c *Config) validateMemoryCaptureConsumer() []string {
 	problems = appendMinInt(problems, c.MemoryCaptureConsumerCount, 1, "MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.MemoryCaptureMaxRetries, 1, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
 	problems = appendPositiveDuration(problems, int64(c.MemoryCaptureClaimIdle), "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
-
-	return problems
-}
-
-func (c *Config) validateMemoryCorpus() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.HololiveCorpusScope, "HOLOLIVE_CORPUS_SCOPE is required")
-	problems = appendMinInt(problems, c.HololiveCorpusTopK, 1, "HOLOLIVE_CORPUS_TOP_K must be >= 1")
-	problems = appendFloatRange(problems, c.HololiveCorpusMinScore, -1, 1, "HOLOLIVE_CORPUS_MIN_SCORE must be between -1 and 1")
-
-	problems = appendMinInt(problems, c.HololiveCorpusContextLimit, 1, "HOLOLIVE_CORPUS_CONTEXT_LIMIT must be >= 1")
-	if c.HololiveCorpusContextLimit > c.HololiveCorpusTopK {
-		problems = append(problems, "HOLOLIVE_CORPUS_CONTEXT_LIMIT must be <= HOLOLIVE_CORPUS_TOP_K")
-	}
 
 	return problems
 }

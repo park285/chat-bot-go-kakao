@@ -68,17 +68,15 @@ type appSessionManager interface {
 }
 
 type botMemoryContextClient struct {
-	client           *memoryhttp.Client
-	includeKnowledge bool
+	client *memoryhttp.Client
 }
 
 func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error) {
 	resp, err := c.client.LoadContext(ctx, memorytransport.ContextRequest{
-		RoomID:           roomID,
-		ThreadID:         threadID,
-		UserID:           userID,
-		Query:            query,
-		IncludeKnowledge: c.includeKnowledge,
+		RoomID:   roomID,
+		ThreadID: threadID,
+		UserID:   userID,
+		Query:    query,
 	})
 	if err != nil {
 		return bot.MemoryContext{}, fmt.Errorf("load bot memory context: %w", err)
@@ -87,8 +85,6 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 	return bot.MemoryContext{
 		PersonalHits:    mapHits(resp.Personal.Hits),
 		PersonalRecords: mapRecords(resp.Personal.Records),
-		KnowledgeHits:   mapHits(resp.Knowledge.Hits),
-		Knowledge:       mapRecords(resp.Knowledge.Records),
 	}, nil
 }
 
@@ -295,7 +291,7 @@ var (
 			Logger:                logger,
 		})
 		publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(valkeyClient, cfg.MemoryCaptureStreamKey)}
-		contextClient := &botMemoryContextClient{client: memoryClient, includeKnowledge: cfg.HololiveCorpusEnabled}
+		contextClient := &botMemoryContextClient{client: memoryClient}
 		adminAuditLog := admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
 		adminMemoryClient := &botAdminMemoryClient{client: memoryClient, adminToken: cfg.AdminToken}
 
@@ -473,9 +469,6 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.memory.header",
 		"bot.memory.item",
 		"bot.memory.item_with_body",
-		"bot.knowledge.header",
-		"bot.knowledge.item",
-		"bot.knowledge.item_with_body",
 	); requireErr != nil {
 		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
