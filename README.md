@@ -61,6 +61,8 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 
 - 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
 - lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override) + `.env.chatbotgo.memory`(memory-service override)
+- Iris SDK 생성자는 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 환경 변수에서 직접 읽습니다.
+- `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용, `IRIS_BOT_TOKEN`은 chatbotgo -> Iris reply/send 인증용입니다.
 
 ## 명령어
 

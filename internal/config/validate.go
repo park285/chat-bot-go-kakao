@@ -224,9 +224,6 @@ func (c *Config) validateBotSpecific() []string {
 func (c *Config) validateBotIris() []string {
 	var problems []string
 
-	problems = appendRequiredString(problems, c.IrisBaseURL, "IRIS_BASE_URL is required")
-	problems = appendRequiredString(problems, c.IrisWebhookToken, "IRIS_WEBHOOK_TOKEN is required")
-	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
 	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")
 
 	problems = appendMinInt(problems, c.IrisMaxIdleConnsPerHost, 1, "IRIS_MAX_IDLE_CONNS_PER_HOST must be >= 1")

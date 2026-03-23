@@ -62,9 +62,6 @@ func loadAdminEnvValues() map[string]string {
 
 func loadRuntimeEnvValues() map[string]string {
 	return map[string]string{
-		"IRIS_BASE_URL":                           "http://localhost:3000",
-		"IRIS_WEBHOOK_TOKEN":                      "webhook-token",
-		"IRIS_BOT_TOKEN":                          "bot-token",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
@@ -511,9 +508,6 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
-	cfg.IrisBaseURL = "http://localhost:3000"
-	cfg.IrisWebhookToken = "webhook-token"
-	cfg.IrisBotToken = "bot-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
@@ -625,9 +619,6 @@ func clearMemoryRuntimeBotEndpointFields(cfg *Config) {
 	cfg.AdminUserIDs = nil
 	cfg.AdminUserRoles = nil
 	cfg.AdminRoomIDs = nil
-	cfg.IrisBaseURL = ""
-	cfg.IrisWebhookToken = ""
-	cfg.IrisBotToken = ""
 	cfg.IrisMaxIdleConns = 0
 	cfg.IrisMaxIdleConnsPerHost = 0
 	cfg.IrisIdleConnTimeout = 0
@@ -697,6 +688,11 @@ type stringFieldExpectation struct {
 	want    string
 }
 
+type stringFieldSpec struct {
+	label string
+	want  string
+}
+
 func assertStringFields(t *testing.T, cfg *Config, fields []stringFieldExpectation) {
 	t.Helper()
 
@@ -723,14 +719,6 @@ func runApplyRuntimeEnvConfigTest(
 	})
 }
 
-type runtimeEnvApplyTestCase struct {
-	cfg           *Config
-	apply         func(*Config)
-	setEnv        func(*testing.T)
-	assertMutated func(*testing.T, *Config)
-	untouched     []stringFieldExpectation
-}
-
 func envSetter(env map[string]string) func(*testing.T) {
 	return func(t *testing.T) {
 		t.Helper()
@@ -745,22 +733,58 @@ func newStringFieldExpectation(label string, current func(*Config) string, want 
 	return stringFieldExpectation{label: label, current: current, want: want}
 }
 
-func newRuntimeEnvApplyTestCase(
+type runtimeBoundaryTestCase struct {
+	name      string
+	cfg       *Config
+	apply     func(*Config)
+	env       map[string]string
+	mutated   []stringFieldExpectation
+	untouched []stringFieldExpectation
+}
+
+func newRuntimeBoundaryTestCase(
+	name string,
 	cfg *Config,
 	apply func(*Config),
 	env map[string]string,
 	mutated []stringFieldExpectation,
 	untouched []stringFieldExpectation,
-) runtimeEnvApplyTestCase {
-	return runtimeEnvApplyTestCase{
-		cfg:    cfg,
-		apply:  apply,
-		setEnv: envSetter(env),
-		assertMutated: func(t *testing.T, cfg *Config) {
-			t.Helper()
-			assertStringFields(t, cfg, mutated)
-		},
+) runtimeBoundaryTestCase {
+	return runtimeBoundaryTestCase{
+		name:      name,
+		cfg:       cfg,
+		apply:     apply,
+		env:       env,
+		mutated:   mutated,
 		untouched: untouched,
+	}
+}
+
+func newStringFieldExpectations(specs ...stringFieldSpec) []stringFieldExpectation {
+	fields := make([]stringFieldExpectation, 0, len(specs))
+	for _, spec := range specs {
+		fields = append(fields, newStringFieldExpectation(spec.label, configStringField(spec.label), spec.want))
+	}
+
+	return fields
+}
+
+func configStringField(label string) func(*Config) string {
+	switch label {
+	case "CLIProxyAPIKey":
+		return func(cfg *Config) string { return cfg.CLIProxyAPIKey }
+	case "MessagesPath":
+		return func(cfg *Config) string { return cfg.MessagesPath }
+	case "MemoryServiceBaseURL":
+		return func(cfg *Config) string { return cfg.MemoryServiceBaseURL }
+	case "DatabaseURL":
+		return func(cfg *Config) string { return cfg.DatabaseURL }
+	case "GeminiAPIKey":
+		return func(cfg *Config) string { return cfg.GeminiAPIKey }
+	case "GeminiIndexModel":
+		return func(cfg *Config) string { return cfg.GeminiIndexModel }
+	default:
+		panic("unknown config field label: " + label)
 	}
 }
 
@@ -932,7 +956,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 			name:  "LoadBot wraps validation",
 			level: "info",
 			load:  LoadBot,
-			wants: []string{"validate loaded bot config", "IRIS_BASE_URL is required"},
+			wants: []string{"validate loaded bot config", "CLIPROXY_API_KEY is required"},
 		},
 		{
 			name:  "LoadMemory wraps validation",
@@ -1104,7 +1128,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:test:capture")
 
 	cfg := &Config{
-		IrisBaseURL:  "keep-iris",
 		MessagesPath: "keep-messages",
 		GeminiAPIKey: "keep-gemini",
 		DatabaseURL:  "keep-db",
@@ -1128,10 +1151,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 		t.Fatalf("applySharedRuntimeEnvConfig() MemoryCaptureStreamKey = %q, want %q", cfg.MemoryCaptureStreamKey, "chatbot:test:capture")
 	}
 
-	if cfg.IrisBaseURL != "keep-iris" {
-		t.Fatalf("applySharedRuntimeEnvConfig() IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "keep-iris")
-	}
-
 	if cfg.MessagesPath != "keep-messages" {
 		t.Fatalf("applySharedRuntimeEnvConfig() MessagesPath = %q, want %q", cfg.MessagesPath, "keep-messages")
 	}
@@ -1145,58 +1164,98 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	}
 }
 
-func TestApplyBotRuntimeEnvConfigKeepsMemoryRuntimeFieldsUntouched(t *testing.T) {
-	tc := newRuntimeEnvApplyTestCase(
-		&Config{
-			DatabaseURL:  "keep-db",
-			GeminiAPIKey: "keep-gemini",
-		},
+func TestApplyRuntimeEnvConfigKeepsRoleBoundaries(t *testing.T) {
+	t.Run("bot keeps memory runtime fields untouched", func(t *testing.T) {
+		tc := newBotRuntimeBoundaryTestCase()
+		assertRuntimeEnvLeavesUntouched(t, tc.cfg, tc.apply, tc.env, tc.mutated, tc.untouched)
+	})
+
+	t.Run("memory keeps bot runtime fields untouched", func(t *testing.T) {
+		tc := newMemoryRuntimeBoundaryTestCase()
+		assertRuntimeEnvLeavesUntouched(t, tc.cfg, tc.apply, tc.env, tc.mutated, tc.untouched)
+	})
+}
+
+func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
+	return newRuntimeBoundaryTestCase(
+		"bot keeps memory runtime fields untouched",
+		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini"},
 		applyBotRuntimeEnvConfig,
 		map[string]string{
-			"IRIS_BASE_URL":           "http://iris.example",
 			"CLIPROXY_API_KEY":        "proxy-key",
 			"MESSAGES_PATH":           "messages.bot.yml",
 			"MEMORY_SERVICE_BASE_URL": "http://memory.example",
 		},
-		[]stringFieldExpectation{
-			newStringFieldExpectation("IrisBaseURL", func(cfg *Config) string { return cfg.IrisBaseURL }, "http://iris.example"),
-			newStringFieldExpectation("CLIProxyAPIKey", func(cfg *Config) string { return cfg.CLIProxyAPIKey }, "proxy-key"),
-			newStringFieldExpectation("MessagesPath", func(cfg *Config) string { return cfg.MessagesPath }, "messages.bot.yml"),
-			newStringFieldExpectation("MemoryServiceBaseURL", func(cfg *Config) string { return cfg.MemoryServiceBaseURL }, "http://memory.example"),
-		},
-		[]stringFieldExpectation{
-			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "keep-db"),
-			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "keep-gemini"),
-		},
+		runtimeFieldExpectations("bot-mutated"),
+		runtimeFieldExpectations("bot-untouched"),
 	)
-	runApplyRuntimeEnvConfigTest(t, tc.cfg, tc.apply, tc.setEnv, tc.assertMutated, tc.untouched)
 }
 
-func TestApplyMemoryRuntimeEnvConfigKeepsBotRuntimeFieldsUntouched(t *testing.T) {
-	tc := newRuntimeEnvApplyTestCase(
-		&Config{
-			IrisBaseURL:    "keep-iris",
-			CLIProxyAPIKey: "keep-proxy",
-			MessagesPath:   "keep-messages",
-		},
+func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
+	return newRuntimeBoundaryTestCase(
+		"memory keeps bot runtime fields untouched",
+		&Config{CLIProxyAPIKey: "keep-proxy", MessagesPath: "keep-messages"},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
 			"GEMINI_API_KEY":     "gemini-key",
 			"DATABASE_URL":       "postgres://localhost/chatbot",
 			"MEMORY_INDEX_MODEL": "gemini-3.1-flash-lite-preview",
 		},
-		[]stringFieldExpectation{
-			newStringFieldExpectation("GeminiAPIKey", func(cfg *Config) string { return cfg.GeminiAPIKey }, "gemini-key"),
-			newStringFieldExpectation("DatabaseURL", func(cfg *Config) string { return cfg.DatabaseURL }, "postgres://localhost/chatbot"),
-			newStringFieldExpectation("GeminiIndexModel", func(cfg *Config) string { return cfg.GeminiIndexModel }, "gemini-3.1-flash-lite-preview"),
-		},
-		[]stringFieldExpectation{
-			newStringFieldExpectation("IrisBaseURL", func(cfg *Config) string { return cfg.IrisBaseURL }, "keep-iris"),
-			newStringFieldExpectation("CLIProxyAPIKey", func(cfg *Config) string { return cfg.CLIProxyAPIKey }, "keep-proxy"),
-			newStringFieldExpectation("MessagesPath", func(cfg *Config) string { return cfg.MessagesPath }, "keep-messages"),
-		},
+		runtimeFieldExpectations("memory-mutated"),
+		runtimeFieldExpectations("memory-untouched"),
 	)
-	runApplyRuntimeEnvConfigTest(t, tc.cfg, tc.apply, tc.setEnv, tc.assertMutated, tc.untouched)
+}
+
+func runtimeFieldExpectations(kind string) []stringFieldExpectation {
+	switch kind {
+	case "bot-mutated":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "CLIProxyAPIKey", want: "proxy-key"},
+			stringFieldSpec{label: "MessagesPath", want: "messages.bot.yml"},
+			stringFieldSpec{label: "MemoryServiceBaseURL", want: "http://memory.example"},
+		)
+	case "bot-untouched":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "DatabaseURL", want: "keep-db"},
+			stringFieldSpec{label: "GeminiAPIKey", want: "keep-gemini"},
+		)
+	case "memory-mutated":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
+			stringFieldSpec{label: "DatabaseURL", want: "postgres://localhost/chatbot"},
+			stringFieldSpec{label: "GeminiIndexModel", want: "gemini-3.1-flash-lite-preview"},
+		)
+	case "memory-untouched":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "CLIProxyAPIKey", want: "keep-proxy"},
+			stringFieldSpec{label: "MessagesPath", want: "keep-messages"},
+		)
+	default:
+		panic("unknown runtime field expectation kind: " + kind)
+	}
+}
+
+func assertRuntimeEnvLeavesUntouched(
+	t *testing.T,
+	cfg *Config,
+	apply func(*Config),
+	env map[string]string,
+	mutated []stringFieldExpectation,
+	untouched []stringFieldExpectation,
+) {
+	t.Helper()
+
+	runApplyRuntimeEnvConfigTest(
+		t,
+		cfg,
+		apply,
+		envSetter(env),
+		func(t *testing.T, cfg *Config) {
+			t.Helper()
+			assertStringFields(t, cfg, mutated)
+		},
+		untouched,
+	)
 }
 
 func TestEnvStringHelpers(t *testing.T) {
