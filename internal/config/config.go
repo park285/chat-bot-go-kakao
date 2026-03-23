@@ -33,9 +33,6 @@ type Config struct {
 	AdminAuditMaxEntries int
 	AdminAuditRetention  time.Duration
 
-	IrisBaseURL             string
-	IrisWebhookToken        string
-	IrisBotToken            string
 	IrisTransport           string
 	IrisRequireHTTP2        bool
 	IrisMaxIdleConns        int

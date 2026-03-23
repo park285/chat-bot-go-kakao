@@ -97,9 +97,6 @@ func applyBotRuntimeEnvConfig(cfg *Config) {
 }
 
 func applyBotIrisEnvConfig(cfg *Config) {
-	cfg.IrisBaseURL = strings.TrimSpace(os.Getenv("IRIS_BASE_URL"))
-	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
-	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
 	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)

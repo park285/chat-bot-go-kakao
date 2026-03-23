@@ -21,7 +21,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/iris/webhook"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -29,7 +28,7 @@ type liveHandler struct {
 	replyClient *iris.H2CClient
 }
 
-func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
+func (h liveHandler) HandleMessage(ctx context.Context, msg *iris.Message) {
 	if h.replyClient == nil || msg == nil {
 		return
 	}
@@ -73,11 +72,18 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotService = oldBuildBotService
 	}()
 
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (webhook.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
-		irisClient := iris.NewH2CClient(cfg.IrisBaseURL, cfg.IrisBotToken, iris.WithTransport("http1"), iris.WithLogger(logger))
+	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
+		irisClient, irisClientErr := iris.NewClient(iris.WithTransport("http1"), iris.WithLogger(logger))
+		if irisClientErr != nil {
+			return nil, nil, nil, irisClientErr
+		}
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
 		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil
 	}
+
+	t.Setenv("IRIS_BASE_URL", irisStub.URL)
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-secret")
+	t.Setenv("IRIS_BOT_TOKEN", "bot-secret")
 
 	app, err := New(context.Background(), &config.Config{
 		ServerPort:                    30001,
@@ -95,9 +101,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		AdminRateWindow:               time.Minute,
 		AdminAuditMaxEntries:          100,
 		AdminAuditRetention:           24 * time.Hour,
-		IrisBaseURL:                   irisStub.URL,
-		IrisWebhookToken:              "webhook-secret",
-		IrisBotToken:                  "bot-secret",
 		IrisTransport:                 "http1",
 		CLIProxyBaseURL:               "http://example.com/v1",
 		CLIProxyAPIKey:                "dummy",
@@ -167,12 +170,12 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	defer server.Close()
 
 	reqBody := bytes.NewBufferString(`{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`)
-	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
+	req, err := http.NewRequest(http.MethodPost, server.URL+iris.PathWebhook, reqBody)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
-	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
+	req.Header.Set(iris.HeaderIrisToken, "webhook-secret")
+	req.Header.Set(iris.HeaderIrisMessageID, "mid-live-1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Do(webhook) error = %v", err)
