@@ -544,18 +544,6 @@ func TestRequeueDLQAtomicPublishAndDelete(t *testing.T) {
 	}
 }
 
-func TestPublisherPublishRejectsMissingTask(t *testing.T) {
-	t.Parallel()
-
-	client, cleanup := newTestValkey(t)
-	defer cleanup()
-
-	err := NewPublisher(client, "stream").Publish(t.Context())
-	if err == nil {
-		t.Fatal("Publish() error = nil, want error")
-	}
-}
-
 func TestConsumerHandleEntryAcksMalformedTask(t *testing.T) {
 	t.Parallel()
 

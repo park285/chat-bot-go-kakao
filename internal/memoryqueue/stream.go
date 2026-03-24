@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -101,7 +102,7 @@ func NewPublisher(client valkey.Client, streamKey string, opts ...PublisherOptio
 }
 
 // Publish appends one capture task to the configured stream.
-func (p *Publisher) Publish(ctx context.Context, tasks ...CaptureTask) error {
+func (p *Publisher) Publish(ctx context.Context, task CaptureTask) error { //nolint:gocritic // hugeParam: 호출부 값 시맨틱 유지 위해 값 전달 사용.
 	if p == nil || p.client == nil {
 		return errors.New("memory queue publisher unavailable")
 	}
@@ -110,11 +111,6 @@ func (p *Publisher) Publish(ctx context.Context, tasks ...CaptureTask) error {
 		return errors.New("memory queue stream key is empty")
 	}
 
-	if len(tasks) != 1 {
-		return errors.New("memory queue publish requires exactly one task")
-	}
-
-	task := tasks[0]
 	fields := taskFields(&task)
 
 	if err := p.client.Do(ctx, p.buildXaddCmd(fields)).Error(); err != nil {
@@ -397,8 +393,15 @@ func (c *Consumer) atomicRequeue(ctx context.Context, dlqEntryID string, task *C
 
 	args := []string{dlqEntryID, strconv.Itoa(len(fields))}
 
-	for key, value := range fields {
-		args = append(args, key, value)
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+
+	sort.Strings(keys)
+
+	for _, k := range keys {
+		args = append(args, k, fields[k])
 	}
 
 	evalCmd := c.client.B().Arbitrary("EVAL", requeueDLQLua, "2").Args(c.dlqKey, c.streamKey).Args(args...).Build()
@@ -587,7 +590,14 @@ func (c *Consumer) processEntries(ctx context.Context, entries []valkey.XRangeEn
 
 	for _, entry := range entries {
 		if err := c.handleEntry(ctx, entry); err != nil {
-			return processed, fmt.Errorf("handle capture task %s: %w", entry.ID, err)
+			if c.logger != nil {
+				c.logger.Warn("handle_entry_ack_failed",
+					slog.String("entry_id", entry.ID),
+					slog.Any("error", err),
+				)
+			}
+
+			continue
 		}
 
 		processed++
