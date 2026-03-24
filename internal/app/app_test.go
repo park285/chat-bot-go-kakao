@@ -523,27 +523,7 @@ type stubMessageHandler struct{}
 
 func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
 
-func newTestWebhook(ctx context.Context) *iris.WebhookHandler {
-	handler, err := iris.NewWebhookHandler(
-		noopMsgHandler{},
-		iris.WithContext(ctx),
-		iris.WithWebhookToken("test-token"),
-		iris.WithWebhookLogger(slog.Default()),
-	)
-	if err != nil {
-		panic(err)
-	}
-
-	return handler
-}
-
-func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
-	t.Helper()
-
-	messagesPath := filepath.Join(dir, "messages.yml")
-	promptsPath := filepath.Join(dir, "prompts.yml")
-
-	if err := os.WriteFile(messagesPath, []byte(`
+const testMessagesYAML = `
 bot:
   usage: "usage"
   image:
@@ -552,6 +532,12 @@ bot:
     download_failed: "image_download_failed"
     download_success: "image_download_success"
     vision_unavailable: "vision_unavailable"
+  draw:
+    usage: "draw_usage"
+    unavailable: "draw_unavailable"
+    failed: "draw_failed"
+    no_image: "draw_no_image"
+    image_send_failed: "draw_image_send_failed"
   hangang:
     error: "hangang_error"
   admin:
@@ -572,11 +558,9 @@ bot:
     session_reset_failed: "session_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
-`), 0o600); err != nil {
-		t.Fatalf("WriteFile(messages) error = %v", err)
-	}
+`
 
-	if err := os.WriteFile(promptsPath, []byte(`
+const testPromptsYAML = `
 bot:
   system: "system"
   final_output_rules: "final output rules"
@@ -589,9 +573,38 @@ memory:
   extract:
     system: "extract system"
     user: "roomId: {roomId}"
-`), 0o600); err != nil {
-		t.Fatalf("WriteFile(prompts) error = %v", err)
+`
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile(%s) error = %v", filepath.Base(path), err)
 	}
+}
+
+func newTestWebhook(ctx context.Context) *iris.WebhookHandler {
+	handler, err := iris.NewWebhookHandler(
+		noopMsgHandler{},
+		iris.WithContext(ctx),
+		iris.WithWebhookToken("test-token"),
+		iris.WithWebhookLogger(slog.Default()),
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	return handler
+}
+
+func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
+	t.Helper()
+
+	messagesPath := filepath.Join(dir, "messages.yml")
+	promptsPath := filepath.Join(dir, "prompts.yml")
+
+	writeTestFile(t, messagesPath, testMessagesYAML)
+	writeTestFile(t, promptsPath, testPromptsYAML)
 
 	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath}
 }
