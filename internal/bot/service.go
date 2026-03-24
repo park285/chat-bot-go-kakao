@@ -17,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -272,30 +273,14 @@ func withDefaultOptions(opts *Options) *Options {
 		opts = &Options{}
 	}
 
-	opts.CaptureTimeout = defaultPositiveDuration(opts.CaptureTimeout, 20*time.Second)
-	opts.GenerationTimeout = defaultPositiveDuration(opts.GenerationTimeout, 45*time.Second)
-	opts.CaptureWorkers = defaultPositiveInt(opts.CaptureWorkers, 4)
-	opts.CaptureQueueSize = defaultPositiveInt(opts.CaptureQueueSize, 256)
+	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
+	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
+	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
 
-	opts.CaptureRateBurst = defaultPositiveInt(opts.CaptureRateBurst, 1)
+	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
 
 	return opts
-}
-
-func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func defaultPositiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
 }
 
 func isNilDependency(value any) bool {

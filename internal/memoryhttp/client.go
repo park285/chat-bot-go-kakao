@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 )
@@ -48,30 +49,14 @@ func NewClient(baseURL, token string, opt ClientOptions) *Client {
 }
 
 func withDefaultClientOptions(opt ClientOptions) ClientOptions {
-	opt.Timeout = defaultPositiveDuration(opt.Timeout, 10*time.Second)
-	opt.DialTimeout = defaultPositiveDuration(opt.DialTimeout, 3*time.Second)
-	opt.ResponseHeaderTimeout = defaultPositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
-	opt.IdleConnTimeout = defaultPositiveDuration(opt.IdleConnTimeout, 90*time.Second)
-	opt.MaxIdleConns = defaultPositiveInt(opt.MaxIdleConns, 64)
-	opt.MaxIdleConnsPerHost = defaultPositiveInt(opt.MaxIdleConnsPerHost, 64)
+	opt.Timeout = defaults.PositiveDuration(opt.Timeout, 10*time.Second)
+	opt.DialTimeout = defaults.PositiveDuration(opt.DialTimeout, 3*time.Second)
+	opt.ResponseHeaderTimeout = defaults.PositiveDuration(opt.ResponseHeaderTimeout, 5*time.Second)
+	opt.IdleConnTimeout = defaults.PositiveDuration(opt.IdleConnTimeout, 90*time.Second)
+	opt.MaxIdleConns = defaults.PositiveInt(opt.MaxIdleConns, 64)
+	opt.MaxIdleConnsPerHost = defaults.PositiveInt(opt.MaxIdleConnsPerHost, 64)
 
 	return opt
-}
-
-func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func defaultPositiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
 }
 
 func newHTTPClient(opt ClientOptions) *http.Client {
