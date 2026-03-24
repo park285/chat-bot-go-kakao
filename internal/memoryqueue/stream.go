@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 // CaptureTask is the payload stored in the memory capture stream.
@@ -74,15 +77,32 @@ func consumerRetryDelay(consecutiveErrors int) time.Duration {
 type Publisher struct {
 	client    valkey.Client
 	streamKey string
+	maxLen    int64 // 0이면 트리밍 없음.
+}
+
+// PublisherOption은 Publisher 생성 시 선택적 설정을 적용하는 함수 타입.
+type PublisherOption func(*Publisher)
+
+// WithMaxLen은 XADD 시 근사 MAXLEN 트리밍 임계값을 설정한다.
+func WithMaxLen(n int64) PublisherOption {
+	return func(p *Publisher) {
+		p.maxLen = n
+	}
 }
 
 // NewPublisher creates a Publisher for the provided stream key.
-func NewPublisher(client valkey.Client, streamKey string) *Publisher {
-	return &Publisher{client: client, streamKey: strings.TrimSpace(streamKey)}
+func NewPublisher(client valkey.Client, streamKey string, opts ...PublisherOption) *Publisher {
+	p := &Publisher{client: client, streamKey: strings.TrimSpace(streamKey)}
+
+	for _, opt := range opts {
+		opt(p)
+	}
+
+	return p
 }
 
 // Publish appends one capture task to the configured stream.
-func (p *Publisher) Publish(ctx context.Context, tasks ...CaptureTask) error {
+func (p *Publisher) Publish(ctx context.Context, task CaptureTask) error { //nolint:gocritic // hugeParam: 호출부 값 시맨틱 유지 위해 값 전달 사용.
 	if p == nil || p.client == nil {
 		return errors.New("memory queue publisher unavailable")
 	}
@@ -91,23 +111,36 @@ func (p *Publisher) Publish(ctx context.Context, tasks ...CaptureTask) error {
 		return errors.New("memory queue stream key is empty")
 	}
 
-	if len(tasks) != 1 {
-		return errors.New("memory queue publish requires exactly one task")
+	fields := taskFields(&task)
+
+	if err := p.client.Do(ctx, p.buildXaddCmd(fields)).Error(); err != nil {
+		return fmt.Errorf("xadd capture task: %w", err)
 	}
 
-	task := tasks[0]
-	fields := taskFields(&task)
-	cmd := p.client.B().Xadd().Key(p.streamKey).Id("*").FieldValue()
+	return nil
+}
+
+// buildXaddCmd은 maxLen 설정에 따라 XADD 커맨드를 조립한다.
+func (p *Publisher) buildXaddCmd(fields map[string]string) valkey.Completed {
+	xaddKey := p.client.B().Xadd().Key(p.streamKey)
+
+	if p.maxLen > 0 {
+		cmd := xaddKey.Maxlen().Almost().Threshold(strconv.FormatInt(p.maxLen, 10)).Id("*").FieldValue()
+
+		for key, value := range fields {
+			cmd = cmd.FieldValue(key, value)
+		}
+
+		return cmd.Build()
+	}
+
+	cmd := xaddKey.Id("*").FieldValue()
 
 	for key, value := range fields {
 		cmd = cmd.FieldValue(key, value)
 	}
 
-	if err := p.client.Do(ctx, cmd.Build()).Error(); err != nil {
-		return fmt.Errorf("xadd capture task: %w", err)
-	}
-
-	return nil
+	return cmd.Build()
 }
 
 // ConsumerOptions configures a stream consumer.
@@ -171,29 +204,13 @@ func withDefaultConsumerOptions(opt *ConsumerOptions) {
 		return
 	}
 
-	opt.Block = defaultPositiveDuration(opt.Block, time.Second)
-	opt.MaxRetries = defaultPositiveInt(opt.MaxRetries, 5)
+	opt.Block = defaults.PositiveDuration(opt.Block, time.Second)
+	opt.MaxRetries = defaults.PositiveInt(opt.MaxRetries, 5)
 
-	opt.ClaimIdle = defaultPositiveDuration(opt.ClaimIdle, time.Minute)
+	opt.ClaimIdle = defaults.PositiveDuration(opt.ClaimIdle, time.Minute)
 	if strings.TrimSpace(opt.Consumer) == "" {
 		opt.Consumer = opt.Group
 	}
-}
-
-func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func defaultPositiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
 }
 
 // Run starts consuming the configured stream until the context is done.
@@ -376,8 +393,15 @@ func (c *Consumer) atomicRequeue(ctx context.Context, dlqEntryID string, task *C
 
 	args := []string{dlqEntryID, strconv.Itoa(len(fields))}
 
-	for key, value := range fields {
-		args = append(args, key, value)
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+
+	sort.Strings(keys)
+
+	for _, k := range keys {
+		args = append(args, k, fields[k])
 	}
 
 	evalCmd := c.client.B().Arbitrary("EVAL", requeueDLQLua, "2").Args(c.dlqKey, c.streamKey).Args(args...).Build()
@@ -566,7 +590,14 @@ func (c *Consumer) processEntries(ctx context.Context, entries []valkey.XRangeEn
 
 	for _, entry := range entries {
 		if err := c.handleEntry(ctx, entry); err != nil {
-			return processed, fmt.Errorf("handle capture task %s: %w", entry.ID, err)
+			if c.logger != nil {
+				c.logger.Warn("handle_entry_ack_failed",
+					slog.String("entry_id", entry.ID),
+					slog.Any("error", err),
+				)
+			}
+
+			continue
 		}
 
 		processed++

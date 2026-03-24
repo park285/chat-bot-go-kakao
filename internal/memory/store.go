@@ -3,9 +3,11 @@ package memory
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -19,7 +21,13 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-const annEmbeddingDim = 1536
+const (
+	annEmbeddingDim               = 1536
+	defaultSemanticDedupThreshold = 0.95
+)
+
+// ErrNoSimilarRecord is returned by FindSimilar when no record meets the similarity threshold.
+var ErrNoSimilarRecord = errors.New("no similar memory record found")
 
 var validHNSWIterativeScanModes = map[string]bool{
 	"relaxed_order": true,
@@ -33,21 +41,22 @@ type Hit struct {
 }
 
 type Record struct {
-	ID         string
-	ScopeKey   string
-	RoomID     string
-	UserID     string
-	ThreadID   string
-	Title      string
-	Summary    string
-	Body       string
-	Tags       []string
-	Importance float64
-	SourceKind string
-	EmbedModel string
-	IndexModel string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID          string
+	ScopeKey    string
+	ContentHash string
+	RoomID      string
+	UserID      string
+	ThreadID    string
+	Title       string
+	Summary     string
+	Body        string
+	Tags        []string
+	Importance  float64
+	SourceKind  string
+	EmbedModel  string
+	IndexModel  string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type SearchResult struct {
@@ -113,6 +122,8 @@ type memoryModel struct {
 	UpdatedAt   time.Time
 }
 
+func (*memoryModel) TableName() string { return "memory_models" }
+
 type searchRow struct {
 	ID            string    `gorm:"column:id"`
 	ScopeKey      string    `gorm:"column:scope_key"`
@@ -142,7 +153,8 @@ type StoreOptions struct {
 }
 
 type Store struct {
-	db *gorm.DB
+	db     *gorm.DB
+	logger *slog.Logger
 }
 
 type searchPlan struct {
@@ -159,7 +171,7 @@ type searchScoreProjection struct {
 
 const defaultSearchCandidateMultiplier = 8
 
-func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts StoreOptions, _ any) (*Store, error) {
+func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts StoreOptions, logger *slog.Logger) (*Store, error) {
 	if strings.TrimSpace(databaseURL) == "" {
 		return nil, errors.New("database url is required")
 	}
@@ -179,7 +191,7 @@ func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts Stor
 		return nil, fmt.Errorf("configure memory store sql db: %w", err)
 	}
 
-	store := &Store{db: db}
+	store := &Store{db: db, logger: logger}
 
 	if opts.BootstrapEnabled {
 		if err := store.bootstrap(); err != nil {
@@ -220,6 +232,12 @@ func configureSQLDB(db *gorm.DB, opts StoreOptions) error {
 }
 
 func (s *Store) bootstrap() error {
+	if s.logger != nil {
+		s.logger.Warn("memory_store_bootstrap_enabled",
+			slog.String("warning", "AutoMigrate runs on every startup; disable MEMORY_BOOTSTRAP in production and use explicit migrations"),
+		)
+	}
+
 	if err := s.db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		return fmt.Errorf("enable pgvector extension: %w", err)
 	}
@@ -228,7 +246,8 @@ func (s *Store) bootstrap() error {
 		return fmt.Errorf("auto migrate semantic memories: %w", err)
 	}
 
-	if err := s.db.Exec("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON memory_models USING hnsw (embedding vector_cosine_ops)").Error; err != nil {
+	// HNSW 인덱스 파라미터 변경 시 DROP INDEX + 재생성 필요.
+	if err := s.db.Exec("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON memory_models USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 128)").Error; err != nil {
 		return fmt.Errorf("create pgvector hnsw index: %w", err)
 	}
 
@@ -349,22 +368,65 @@ func (s *Store) LoadRecords(ctx context.Context, ids []string) ([]Record, error)
 	return records, nil
 }
 
-func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]Record, error) {
-	if limit <= 0 {
-		limit = 50
+// ListCursor represents a pagination cursor for ListByScope.
+type ListCursor struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// IsZero returns true if the cursor is empty.
+func (c ListCursor) IsZero() bool {
+	return c.UpdatedAt.IsZero() && c.ID == ""
+}
+
+// ListOptions configures ListByScope pagination.
+type ListOptions struct {
+	Limit  int
+	Cursor ListCursor
+}
+
+// ListResult contains paginated records and the cursor for the next page.
+type ListResult struct {
+	Records []Record
+	Next    *ListCursor
+}
+
+// Normalized returns a copy with defaults applied.
+func (o ListOptions) Normalized() ListOptions {
+	out := o
+	if out.Limit <= 0 {
+		out.Limit = 50
 	}
 
-	if limit > 500 {
-		limit = 500
+	if out.Limit > 500 {
+		out.Limit = 500
+	}
+
+	return out
+}
+
+func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOptions) (ListResult, error) {
+	o := ListOptions{Limit: 50}
+
+	if len(opts) > 0 {
+		o = opts[0].Normalized()
+	}
+
+	query := s.db.WithContext(ctx).
+		Where("scope_key = ?", strings.TrimSpace(scopeKey)).
+		Order("updated_at DESC, id ASC").
+		Limit(o.Limit)
+
+	if !o.Cursor.IsZero() {
+		query = query.Where(
+			"(updated_at < ? OR (updated_at = ? AND id > ?))",
+			o.Cursor.UpdatedAt, o.Cursor.UpdatedAt, o.Cursor.ID,
+		)
 	}
 
 	var rows []memoryModel
-	if err := s.db.WithContext(ctx).
-		Where("scope_key = ?", strings.TrimSpace(scopeKey)).
-		Order("updated_at DESC").
-		Limit(limit).
-		Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("gorm list semantic memories: %w", err)
+	if err := query.Find(&rows).Error; err != nil {
+		return ListResult{}, fmt.Errorf("gorm list semantic memories: %w", err)
 	}
 
 	records := make([]Record, 0, len(rows))
@@ -372,7 +434,14 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]
 		records = append(records, rows[i].toRecord())
 	}
 
-	return records, nil
+	result := ListResult{Records: records}
+	if len(records) == o.Limit {
+		last := records[len(records)-1]
+
+		result.Next = &ListCursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
+	}
+
+	return result, nil
 }
 
 func (s *Store) DeleteByID(ctx context.Context, id string) error {
@@ -387,53 +456,146 @@ func (s *Store) DeleteByID(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
-	resolvedInput := UpsertInput{}
+// isSemanticDuplicate reports whether a cosine similarity score meets the dedup threshold.
+func isSemanticDuplicate(score, threshold float64) bool {
+	return score >= threshold
+}
+
+// dedupRow holds the minimal fields needed for semantic dedup merging.
+type dedupRow struct {
+	ID            string  `gorm:"column:id"`
+	ContentHash   string  `gorm:"column:content_hash"`
+	Importance    float64 `gorm:"column:importance"`
+	SemanticScore float64 `gorm:"column:semantic_score"`
+}
+
+// findSimilarRow는 트랜잭션 내에서 의미적 유사 레코드를 조회한다.
+func findSimilarRow(tx *gorm.DB, scopeKey string, vec pgvector.Vector, threshold float64) (dedupRow, bool) {
+	var row dedupRow
+
+	err := tx.Model(&memoryModel{}).
+		Where("scope_key = ?", scopeKey).
+		Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", vec).
+		Order("semantic_score DESC").
+		Limit(1).
+		Scan(&row).Error
+	if err != nil || row.ID == "" {
+		return row, false
+	}
+
+	return row, isSemanticDuplicate(row.SemanticScore, threshold)
+}
+
+// FindSimilar returns the most similar existing record in the same scope.
+// Returns ErrNoSimilarRecord if no record meets the threshold.
+func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []float32, threshold float64) (*Record, error) {
+	if threshold <= 0 {
+		threshold = defaultSemanticDedupThreshold
+	}
+
+	var row dedupRow
+
+	var found bool
+
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := applySearchSessionSettings(tx); err != nil {
+			return fmt.Errorf("apply search session settings: %w", err)
+		}
+
+		row, found = findSimilarRow(tx, scopeKey, pgvector.NewVector(embedding), threshold)
+
+		return nil
+	}, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("gorm find similar memory: %w", err)
+	}
+
+	if !found {
+		return nil, ErrNoSimilarRecord
+	}
+
+	return &Record{ID: row.ID, ContentHash: row.ContentHash, Importance: row.Importance}, nil
+}
+
+// resolveUpsertInput는 nil 입력을 처리하고 타임스탬프 기본값을 적용한다.
+func resolveUpsertInput(input *UpsertInput) UpsertInput {
+	resolved := UpsertInput{}
 
 	if input != nil {
-		resolvedInput = *input
+		resolved = *input
 	}
 
+	if resolved.CreatedAt.IsZero() {
+		resolved.CreatedAt = time.Now().UTC()
+	}
+
+	return resolved
+}
+
+// buildUpsertModel은 입력으로부터 upsert용 memoryModel을 구성한다.
+func buildUpsertModel(input *UpsertInput) memoryModel {
 	now := time.Now().UTC()
+	hash := hashContent(input.ScopeKey, input.Title, input.Summary, input.Body)
 
-	if resolvedInput.CreatedAt.IsZero() {
-		resolvedInput.CreatedAt = now
-	}
-
-	hash := hashContent(resolvedInput.ScopeKey, resolvedInput.Title, resolvedInput.Summary, resolvedInput.Body)
-	vector := pgvector.NewVector(resolvedInput.Embedding)
-
-	model := memoryModel{
+	return memoryModel{
 		ID:          uuid.NewString(),
-		ScopeKey:    resolvedInput.ScopeKey,
+		ScopeKey:    input.ScopeKey,
 		ContentHash: hash,
-		RoomID:      resolvedInput.RoomID,
-		UserID:      resolvedInput.UserID,
-		ThreadID:    resolvedInput.ThreadID,
-		Title:       resolvedInput.Title,
-		Summary:     resolvedInput.Summary,
-		Body:        resolvedInput.Body,
-		Tags:        resolvedInput.Tags,
-		Importance:  resolvedInput.Importance,
-		SourceKind:  resolvedInput.SourceKind,
-		EmbedModel:  resolvedInput.EmbedModel,
-		IndexModel:  resolvedInput.IndexModel,
-		Embedding:   vector,
-		CreatedAt:   resolvedInput.CreatedAt,
+		RoomID:      input.RoomID,
+		UserID:      input.UserID,
+		ThreadID:    input.ThreadID,
+		Title:       input.Title,
+		Summary:     input.Summary,
+		Body:        input.Body,
+		Tags:        input.Tags,
+		Importance:  input.Importance,
+		SourceKind:  input.SourceKind,
+		EmbedModel:  input.EmbedModel,
+		IndexModel:  input.IndexModel,
+		Embedding:   pgvector.NewVector(input.Embedding),
+		CreatedAt:   input.CreatedAt,
 		UpdatedAt:   now,
 	}
+}
 
-	err := s.db.WithContext(ctx).
-		Clauses(clause.OnConflict{
-			Columns: []clause.Column{
-				{Name: "scope_key"},
-				{Name: "content_hash"},
-			},
+// applySemanticDedup는 동일 TX 내에서 의미적 중복 레코드를 조회하여
+// content_hash와 importance를 기존 레코드에 맞게 조정한다.
+func applySemanticDedup(tx *gorm.DB, model *memoryModel, input *UpsertInput) {
+	if len(input.Embedding) == 0 {
+		return
+	}
+
+	// 동일 scope에 cosine >= 0.95인 기존 레코드가 있으면 content_hash를 재사용하여 UPDATE로 동작.
+	row, found := findSimilarRow(tx, input.ScopeKey, model.Embedding, defaultSemanticDedupThreshold)
+	if !found {
+		return
+	}
+
+	model.ContentHash = row.ContentHash
+
+	if row.Importance > model.Importance {
+		model.Importance = row.Importance
+	}
+}
+
+func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
+	resolved := resolveUpsertInput(input)
+	model := buildUpsertModel(&resolved)
+
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		applySemanticDedup(tx, &model, &resolved)
+
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "scope_key"}, {Name: "content_hash"}},
 			DoUpdates: upsertAssignmentColumns(),
-		}).
-		Create(&model).Error
+		}).Create(&model).Error; err != nil {
+			return fmt.Errorf("gorm upsert semantic memory: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("gorm upsert semantic memory: %w", err)
+		return fmt.Errorf("upsert semantic memory transaction: %w", err)
 	}
 
 	return nil
@@ -492,7 +654,7 @@ func runSearchPlan(ctx context.Context, db *gorm.DB, plan ...searchPlan) ([]sear
 		}
 
 		return scanSearchRows(tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &resolvedPlan.opts, &rows)
-	})
+	}, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return rows, fmt.Errorf("run search plan transaction: %w", err)
 	}
@@ -812,24 +974,29 @@ func executeScopeMigration(ctx context.Context, db *gorm.DB, rows []memoryModel,
 }
 
 func migrateScopeRows(tx *gorm.DB, rows []memoryModel, toScope string, now time.Time) (int, error) {
-	processed := 0
+	const batchSize = 50
 
+	migrated := make([]memoryModel, 0, len(rows))
 	for i := range rows {
-		row := migratedMemoryModel(&rows[i], toScope, now)
+		migrated = append(migrated, migratedMemoryModel(&rows[i], toScope, now))
+	}
+
+	for start := 0; start < len(migrated); start += batchSize {
+		end := min(start+batchSize, len(migrated))
+		batch := migrated[start:end]
+
 		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "scope_key"},
 				{Name: "content_hash"},
 			},
 			DoUpdates: upsertAssignmentColumns(),
-		}).Create(&row).Error; err != nil {
-			return processed, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
+		}).Create(&batch).Error; err != nil {
+			return start, fmt.Errorf("gorm batch upsert migrated semantic memories: %w", err)
 		}
-
-		processed++
 	}
 
-	return processed, nil
+	return len(migrated), nil
 }
 
 func migratedMemoryModel(row *memoryModel, toScope string, now time.Time) memoryModel {
@@ -894,6 +1061,7 @@ func (m *memoryModel) toRecord() Record {
 	return newRecord(
 		m.ID,
 		m.ScopeKey,
+		m.ContentHash,
 		m.RoomID,
 		m.UserID,
 		m.ThreadID,
@@ -918,6 +1086,7 @@ func (r *searchRow) toRecord() Record {
 	return newRecord(
 		r.ID,
 		r.ScopeKey,
+		"",
 		r.RoomID,
 		r.UserID,
 		r.ThreadID,
@@ -935,28 +1104,29 @@ func (r *searchRow) toRecord() Record {
 }
 
 func newRecord(
-	id, scopeKey, roomID, userID, threadID, title, summary, body string,
+	id, scopeKey, contentHash, roomID, userID, threadID, title, summary, body string,
 	tags []string,
 	importance float64,
 	sourceKind, embedModel, indexModel string,
 	createdAt, updatedAt time.Time,
 ) Record {
 	return Record{
-		ID:         id,
-		ScopeKey:   scopeKey,
-		RoomID:     roomID,
-		UserID:     userID,
-		ThreadID:   threadID,
-		Title:      title,
-		Summary:    summary,
-		Body:       body,
-		Tags:       tags,
-		Importance: importance,
-		SourceKind: sourceKind,
-		EmbedModel: embedModel,
-		IndexModel: indexModel,
-		CreatedAt:  createdAt,
-		UpdatedAt:  updatedAt,
+		ID:          id,
+		ScopeKey:    scopeKey,
+		ContentHash: contentHash,
+		RoomID:      roomID,
+		UserID:      userID,
+		ThreadID:    threadID,
+		Title:       title,
+		Summary:     summary,
+		Body:        body,
+		Tags:        tags,
+		Importance:  importance,
+		SourceKind:  sourceKind,
+		EmbedModel:  embedModel,
+		IndexModel:  indexModel,
+		CreatedAt:   createdAt,
+		UpdatedAt:   updatedAt,
 	}
 }
 
@@ -1026,8 +1196,8 @@ func resolveSearchPlan(plan []searchPlan) searchPlan {
 	return plan[0]
 }
 
-func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
-	if createdAt.IsZero() {
+func freshnessScore(updatedAt, now time.Time, halfLife time.Duration) float64 {
+	if updatedAt.IsZero() {
 		return 0
 	}
 
@@ -1039,11 +1209,11 @@ func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
 		now = time.Now().UTC()
 	}
 
-	if createdAt.After(now) {
+	if updatedAt.After(now) {
 		return 1
 	}
 
-	age := now.Sub(createdAt)
+	age := now.Sub(updatedAt)
 
 	return math.Pow(0.5, float64(age)/float64(halfLife))
 }

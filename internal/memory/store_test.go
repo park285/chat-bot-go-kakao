@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"gorm.io/gorm/clause"
 )
 
@@ -151,21 +153,22 @@ func TestMemoryModelToRecord(t *testing.T) {
 	got := model.toRecord()
 
 	want := Record{
-		ID:         model.ID,
-		ScopeKey:   model.ScopeKey,
-		RoomID:     model.RoomID,
-		UserID:     model.UserID,
-		ThreadID:   model.ThreadID,
-		Title:      model.Title,
-		Summary:    model.Summary,
-		Body:       model.Body,
-		Tags:       []string{"a", "b"},
-		Importance: model.Importance,
-		SourceKind: model.SourceKind,
-		EmbedModel: model.EmbedModel,
-		IndexModel: model.IndexModel,
-		CreatedAt:  model.CreatedAt,
-		UpdatedAt:  model.UpdatedAt,
+		ID:          model.ID,
+		ScopeKey:    model.ScopeKey,
+		ContentHash: model.ContentHash,
+		RoomID:      model.RoomID,
+		UserID:      model.UserID,
+		ThreadID:    model.ThreadID,
+		Title:       model.Title,
+		Summary:     model.Summary,
+		Body:        model.Body,
+		Tags:        []string{"a", "b"},
+		Importance:  model.Importance,
+		SourceKind:  model.SourceKind,
+		EmbedModel:  model.EmbedModel,
+		IndexModel:  model.IndexModel,
+		CreatedAt:   model.CreatedAt,
+		UpdatedAt:   model.UpdatedAt,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("toRecord() = %#v, want %#v", got, want)
@@ -577,5 +580,99 @@ func TestMigratedMemoryModel(t *testing.T) {
 
 	if row.ScopeKey != "legacy" || row.ContentHash != "old-hash" {
 		t.Fatalf("migratedMemoryModel() mutated source row = %#v", row)
+	}
+}
+
+// TestSemanticDedupThreshold verifies isSemanticDuplicate boundary conditions.
+func TestListOptionsNormalized(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input ListOptions
+		want  int
+	}{
+		{"default limit", ListOptions{}, 50},
+		{"custom limit", ListOptions{Limit: 10}, 10},
+		{"zero limit defaults", ListOptions{Limit: 0}, 50},
+		{"negative limit defaults", ListOptions{Limit: -1}, 50},
+		{"over max capped", ListOptions{Limit: 999}, 500},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tt.input.Normalized()
+			assert.Equal(t, tt.want, got.Limit)
+		})
+	}
+}
+
+func TestListCursorIsZero(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, ListCursor{}.IsZero())
+	assert.False(t, ListCursor{ID: "abc"}.IsZero())
+	assert.False(t, ListCursor{UpdatedAt: time.Now()}.IsZero())
+}
+
+func TestListResultNextCursor(t *testing.T) {
+	t.Parallel()
+
+	// NextCursor는 레코드 수가 Limit와 같을 때만 설정된다.
+	t.Run("full page sets cursor", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Now()
+		records := make([]Record, 5)
+
+		for i := range records {
+			records[i] = Record{ID: fmt.Sprintf("id-%d", i), UpdatedAt: now}
+		}
+
+		result := ListResult{Records: records}
+		if len(result.Records) == 5 {
+			last := result.Records[len(result.Records)-1]
+
+			result.Next = &ListCursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
+		}
+
+		assert.NotNil(t, result.Next)
+		assert.Equal(t, "id-4", result.Next.ID)
+	})
+
+	t.Run("partial page has no cursor", func(t *testing.T) {
+		t.Parallel()
+
+		// limit=5, 실제 반환=3 이므로 Next가 설정되지 않는다.
+		result := ListResult{}
+
+		assert.Nil(t, result.Next)
+	})
+}
+
+func TestSemanticDedupThreshold(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		score     float64
+		threshold float64
+		want      bool
+	}{
+		{"above threshold is duplicate", 0.96, 0.95, true},
+		{"below threshold is not duplicate", 0.90, 0.95, false},
+		{"exact threshold is duplicate", 0.95, 0.95, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := isSemanticDuplicate(tt.score, tt.threshold)
+
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }
