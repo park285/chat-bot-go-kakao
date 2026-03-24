@@ -47,6 +47,21 @@ type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
 
+// DrawImageResult는 이미지 생성 결과 DTO이다.
+type DrawImageResult struct {
+	Text      string
+	ImageData []byte
+	MIMEType  string
+}
+
+type imageCreator interface {
+	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)
+}
+
+type imageReplier interface {
+	SendImageReply(ctx context.Context, command ImageReplyCommand) error
+}
+
 type replier interface {
 	SendReply(ctx context.Context, command ReplyCommand) error
 }
@@ -168,6 +183,8 @@ type Service struct {
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
 	activeLocks   sync.Map
 	pendingImages *pendingImageStore
+	imageCreator  imageCreator
+	imageReplier  imageReplier
 }
 
 type Options struct {
@@ -180,6 +197,8 @@ type Options struct {
 	BannedUserIDs     []string
 	Hangang           hangangReporter
 	ImageGen          ImageGenerator
+	ImageCreator      imageCreator
+	ImageReplier      imageReplier
 	Admin             *AdminOptions
 }
 
@@ -203,13 +222,15 @@ type replyPolicy struct {
 }
 
 var commandHandlers = map[CommandKind]commandHandler{
-	CommandAskUsage:    (*Service).handleAskUsageCommand,
-	CommandAsk:         (*Service).handleAskCommand,
-	CommandAskImage:    (*Service).handleAskImageCommand,
-	CommandAskImageTip: (*Service).handleAskImageTipCommand,
-	CommandReset:       (*Service).handleResetCommand,
-	CommandHangang:     (*Service).handleHangangCommand,
-	CommandAdmin:       (*Service).handleAdminCommand,
+	CommandAskUsage:     (*Service).handleAskUsageCommand,
+	CommandAsk:          (*Service).handleAskCommand,
+	CommandAskImage:     (*Service).handleAskImageCommand,
+	CommandAskImageTip:  (*Service).handleAskImageTipCommand,
+	CommandDrawImage:    (*Service).handleDrawImageCommand,
+	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
+	CommandReset:        (*Service).handleResetCommand,
+	CommandHangang:      (*Service).handleHangangCommand,
+	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
 func NewService(
@@ -257,6 +278,8 @@ func NewService(
 		logger:            logger,
 		bannedUserIDs:     normalizeUserIDSet(opts.BannedUserIDs),
 		pendingImages:     newPendingImageStore(),
+		imageCreator:      opts.ImageCreator,
+		imageReplier:      opts.ImageReplier,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
