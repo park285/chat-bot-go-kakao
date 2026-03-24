@@ -385,6 +385,12 @@ type ListOptions struct {
 	Cursor ListCursor
 }
 
+// ListResult contains paginated records and the cursor for the next page.
+type ListResult struct {
+	Records []Record
+	Next    *ListCursor
+}
+
 // Normalized returns a copy with defaults applied.
 func (o ListOptions) Normalized() ListOptions {
 	out := o
@@ -399,7 +405,7 @@ func (o ListOptions) Normalized() ListOptions {
 	return out
 }
 
-func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOptions) ([]Record, error) {
+func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOptions) (ListResult, error) {
 	o := ListOptions{Limit: 50}
 
 	if len(opts) > 0 {
@@ -420,7 +426,7 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOp
 
 	var rows []memoryModel
 	if err := query.Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("gorm list semantic memories: %w", err)
+		return ListResult{}, fmt.Errorf("gorm list semantic memories: %w", err)
 	}
 
 	records := make([]Record, 0, len(rows))
@@ -428,7 +434,14 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOp
 		records = append(records, rows[i].toRecord())
 	}
 
-	return records, nil
+	result := ListResult{Records: records}
+	if len(records) == o.Limit {
+		last := records[len(records)-1]
+
+		result.Next = &ListCursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
+	}
+
+	return result, nil
 }
 
 func (s *Store) DeleteByID(ctx context.Context, id string) error {

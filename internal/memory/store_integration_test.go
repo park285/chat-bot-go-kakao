@@ -76,20 +76,20 @@ func TestStoreUpsertTagsIntegration(t *testing.T) {
 		t.Fatalf("Upsert(conflict update) error = %v", upsertErr)
 	}
 
-	records, err := env.store.ListByScope(ctx, env.scopeKey, ListOptions{Limit: 10})
+	listResult, err := env.store.ListByScope(ctx, env.scopeKey, ListOptions{Limit: 10})
 	if err != nil {
 		t.Fatalf("ListByScope() error = %v", err)
 	}
 
-	if len(records) != 1 {
-		t.Fatalf("len(ListByScope()) = %d, want 1", len(records))
+	if len(listResult.Records) != 1 {
+		t.Fatalf("len(ListByScope()) = %d, want 1", len(listResult.Records))
 	}
 
-	if got, want := records[0].Tags, input.Tags; strings.Join(got, ",") != strings.Join(want, ",") {
+	if got, want := listResult.Records[0].Tags, input.Tags; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("ListByScope()[0].Tags = %#v, want %#v", got, want)
 	}
 
-	if got, want := records[0].Importance, input.Importance; got != want {
+	if got, want := listResult.Records[0].Importance, input.Importance; got != want {
 		t.Fatalf("ListByScope()[0].Importance = %v, want %v", got, want)
 	}
 }
