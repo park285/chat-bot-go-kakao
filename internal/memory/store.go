@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -456,13 +457,18 @@ func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []fl
 
 	var row dedupRow
 
-	err := s.db.WithContext(ctx).
-		Model(&memoryModel{}).
-		Where("scope_key = ?", scopeKey).
-		Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", pgvector.NewVector(embedding)).
-		Order("semantic_score DESC").
-		Limit(1).
-		Scan(&row).Error
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := applySearchSessionSettings(tx); err != nil {
+			return fmt.Errorf("apply search session settings: %w", err)
+		}
+
+		return tx.Model(&memoryModel{}).
+			Where("scope_key = ?", scopeKey).
+			Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", pgvector.NewVector(embedding)).
+			Order("semantic_score DESC").
+			Limit(1).
+			Scan(&row).Error
+	}, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("gorm find similar memory: %w", err)
 	}
@@ -596,7 +602,7 @@ func runSearchPlan(ctx context.Context, db *gorm.DB, plan ...searchPlan) ([]sear
 		}
 
 		return scanSearchRows(tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &resolvedPlan.opts, &rows)
-	})
+	}, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return rows, fmt.Errorf("run search plan transaction: %w", err)
 	}
