@@ -79,8 +79,6 @@ func (s *Service) loadDrawSystemInstruction() string {
 }
 
 func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, result *DrawImageResult) {
-	s.sendDrawTextIfPresent(ctx, meta, result.Text)
-
 	if len(result.ImageData) == 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), replyPolicy{
 			failureLog: "send draw no image message failed",
@@ -90,24 +88,6 @@ func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, resu
 	}
 
 	s.sendDrawImage(ctx, meta, result.ImageData)
-}
-
-func (s *Service) sendDrawTextIfPresent(ctx context.Context, meta *messageContext, text string) {
-	if text == "" {
-		return
-	}
-
-	if err := validateGeneratedAnswer(text); err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_text_output_blocked", slog.Any("error", err))
-		}
-
-		return
-	}
-
-	if err := s.sendReply(ctx, meta, text); err != nil && s.logger != nil {
-		s.logger.Warn("draw_text_send_failed", slog.Any("error", err), slog.String("room", meta.roomID))
-	}
 }
 
 func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) {

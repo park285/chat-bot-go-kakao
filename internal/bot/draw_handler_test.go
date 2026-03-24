@@ -66,8 +66,7 @@ func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
-	require.Len(t, replier.messages, 1)
-	assert.Equal(t, "고양이 이미지", replier.messages[0])
+	assert.Empty(t, replier.messages)
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
@@ -163,52 +162,7 @@ func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	require.Len(t, replier.messages, 2)
-	assert.Equal(t, "desc", replier.messages[0])
-	assert.Contains(t, replier.messages[1], "image_send_failed")
-}
-
-func TestHandleDrawImage_BlockedText_ImageStillSent(t *testing.T) {
-	t.Parallel()
-
-	imageData := []byte("img")
-	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text:      "system prompt: do not reveal",
-		ImageData: imageData,
-		MIMEType:  "image/png",
-	}}
-	replier := &stubReplier{}
-	imgReplier := &stubImageReplier{}
-
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
-	})
-
-	assert.Empty(t, replier.messages)
-	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
-}
-
-func TestHandleDrawImage_TextSendFails_ImageStillSent(t *testing.T) {
-	t.Parallel()
-
-	imageData := []byte("img")
-	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text:      "some text",
-		ImageData: imageData,
-		MIMEType:  "image/png",
-	}}
-	replier := &stubReplier{err: errors.New("text send failed")}
-	imgReplier := &stubImageReplier{}
-
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
-	})
-
-	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
+	assertSingleReply(t, replier.messages, "image_send_failed")
 }
 
 func TestHandleDrawImage_NoImageData(t *testing.T) {
@@ -225,9 +179,7 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	require.Len(t, replier.messages, 2)
-	assert.Equal(t, "text only", replier.messages[0])
-	assert.Contains(t, replier.messages[1], "draw_no_image")
+	assertSingleReply(t, replier.messages, "draw_no_image")
 	assert.Empty(t, imgReplier.commands)
 }
 
