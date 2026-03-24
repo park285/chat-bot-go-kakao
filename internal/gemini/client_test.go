@@ -151,31 +151,50 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 	defer func() { newModelAPI = old }()
 
 	fake := &fakeModelAPI{}
+	captured := newModelFactoryCapture()
 
-	var (
-		gotAPIKey  string
-		gotTimeout time.Duration
-	)
-
-	newModelAPI = func(_ context.Context, apiKey string, timeout time.Duration, _ *slog.Logger) (modelAPI, error) {
-		gotAPIKey = apiKey
-		gotTimeout = timeout
+	newModelAPI = func(_ context.Context, project, location string, timeout time.Duration, _ *slog.Logger) (modelAPI, error) {
+		captured.project = project
+		captured.location = location
+		captured.timeout = timeout
 
 		return fake, nil
 	}
 
-	client, err := NewClient(t.Context(), "api-key", " index-model ", " embedding-model ", 1536, " vision-model ", " image-gen-model ", 0, testPromptStore(t), nil)
+	client, err := NewClient(t.Context(), "test-project", "us-central1", " index-model ", " embedding-model ", 1536, " vision-model ", " image-gen-model ", 0, testPromptStore(t), nil)
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
+
+	assertNewClientFactoryArgs(t, client, fake, captured)
+	assertNewClientModels(t, client)
+	assertNewClientMetadata(t, client)
+}
+
+type modelFactoryCapture struct {
+	project  string
+	location string
+	timeout  time.Duration
+}
+
+func newModelFactoryCapture() *modelFactoryCapture {
+	return &modelFactoryCapture{}
+}
+
+func assertNewClientFactoryArgs(t *testing.T, client *Client, fake *fakeModelAPI, captured *modelFactoryCapture) {
+	t.Helper()
 
 	if client.models != fake {
 		t.Fatal("NewClient() did not store returned model API")
 	}
 
-	if gotAPIKey != "api-key" || gotTimeout != 20*time.Second {
-		t.Fatalf("factory args = (%q, %v)", gotAPIKey, gotTimeout)
+	if captured.project != "test-project" || captured.location != "us-central1" || captured.timeout != 20*time.Second {
+		t.Fatalf("factory args = (%q, %q, %v)", captured.project, captured.location, captured.timeout)
 	}
+}
+
+func assertNewClientModels(t *testing.T, client *Client) {
+	t.Helper()
 
 	if client.IndexModel() != "index-model" || client.EmbeddingModel() != "embedding-model" {
 		t.Fatalf("models = (%q, %q)", client.IndexModel(), client.EmbeddingModel())
@@ -188,6 +207,10 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 	if client.ImageGenModel() != "image-gen-model" {
 		t.Fatalf("ImageGenModel() = %q, want %q", client.ImageGenModel(), "image-gen-model")
 	}
+}
+
+func assertNewClientMetadata(t *testing.T, client *Client) {
+	t.Helper()
 
 	if client.embeddingDim != 1536 || client.timeout != 20*time.Second || client.logger == nil {
 		t.Fatalf("client = %#v", client)
@@ -201,11 +224,11 @@ func TestNewClientPropagatesFactoryError(t *testing.T) {
 
 	defer func() { newModelAPI = old }()
 
-	newModelAPI = func(context.Context, string, time.Duration, *slog.Logger) (modelAPI, error) {
+	newModelAPI = func(context.Context, string, string, time.Duration, *slog.Logger) (modelAPI, error) {
 		return nil, errors.New("factory failed")
 	}
 
-	_, err := NewClient(t.Context(), "api-key", "index", "embed", 2, "vision", "image-gen", time.Second, testPromptStore(t), nil)
+	_, err := NewClient(t.Context(), "test-project", "us-central1", "index", "embed", 2, "vision", "image-gen", time.Second, testPromptStore(t), nil)
 	if err == nil || !strings.Contains(err.Error(), "initialize gemini model api") || !strings.Contains(err.Error(), "factory failed") {
 		t.Fatalf("NewClient() error = %v, want wrapped factory error", err)
 	}
