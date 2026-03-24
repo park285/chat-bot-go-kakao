@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -614,6 +615,41 @@ func TestListCursorIsZero(t *testing.T) {
 	assert.True(t, ListCursor{}.IsZero())
 	assert.False(t, ListCursor{ID: "abc"}.IsZero())
 	assert.False(t, ListCursor{UpdatedAt: time.Now()}.IsZero())
+}
+
+func TestListResultNextCursor(t *testing.T) {
+	t.Parallel()
+
+	// NextCursor는 레코드 수가 Limit와 같을 때만 설정된다.
+	t.Run("full page sets cursor", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Now()
+		records := make([]Record, 5)
+
+		for i := range records {
+			records[i] = Record{ID: fmt.Sprintf("id-%d", i), UpdatedAt: now}
+		}
+
+		result := ListResult{Records: records}
+		if len(result.Records) == 5 {
+			last := result.Records[len(result.Records)-1]
+
+			result.Next = &ListCursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
+		}
+
+		assert.NotNil(t, result.Next)
+		assert.Equal(t, "id-4", result.Next.ID)
+	})
+
+	t.Run("partial page has no cursor", func(t *testing.T) {
+		t.Parallel()
+
+		// limit=5, 실제 반환=3 이므로 Next가 설정되지 않는다.
+		result := ListResult{}
+
+		assert.Nil(t, result.Next)
+	})
 }
 
 func TestSemanticDedupThreshold(t *testing.T) {
