@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"gorm.io/gorm/clause"
 )
 
@@ -151,21 +152,22 @@ func TestMemoryModelToRecord(t *testing.T) {
 	got := model.toRecord()
 
 	want := Record{
-		ID:         model.ID,
-		ScopeKey:   model.ScopeKey,
-		RoomID:     model.RoomID,
-		UserID:     model.UserID,
-		ThreadID:   model.ThreadID,
-		Title:      model.Title,
-		Summary:    model.Summary,
-		Body:       model.Body,
-		Tags:       []string{"a", "b"},
-		Importance: model.Importance,
-		SourceKind: model.SourceKind,
-		EmbedModel: model.EmbedModel,
-		IndexModel: model.IndexModel,
-		CreatedAt:  model.CreatedAt,
-		UpdatedAt:  model.UpdatedAt,
+		ID:          model.ID,
+		ScopeKey:    model.ScopeKey,
+		ContentHash: model.ContentHash,
+		RoomID:      model.RoomID,
+		UserID:      model.UserID,
+		ThreadID:    model.ThreadID,
+		Title:       model.Title,
+		Summary:     model.Summary,
+		Body:        model.Body,
+		Tags:        []string{"a", "b"},
+		Importance:  model.Importance,
+		SourceKind:  model.SourceKind,
+		EmbedModel:  model.EmbedModel,
+		IndexModel:  model.IndexModel,
+		CreatedAt:   model.CreatedAt,
+		UpdatedAt:   model.UpdatedAt,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("toRecord() = %#v, want %#v", got, want)
@@ -577,5 +579,31 @@ func TestMigratedMemoryModel(t *testing.T) {
 
 	if row.ScopeKey != "legacy" || row.ContentHash != "old-hash" {
 		t.Fatalf("migratedMemoryModel() mutated source row = %#v", row)
+	}
+}
+
+// TestSemanticDedupThreshold verifies isSemanticDuplicate boundary conditions.
+func TestSemanticDedupThreshold(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		score     float64
+		threshold float64
+		want      bool
+	}{
+		{"above threshold is duplicate", 0.96, 0.95, true},
+		{"below threshold is not duplicate", 0.90, 0.95, false},
+		{"exact threshold is duplicate", 0.95, 0.95, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := isSemanticDuplicate(tt.score, tt.threshold)
+
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }

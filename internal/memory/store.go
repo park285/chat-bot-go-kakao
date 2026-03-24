@@ -19,7 +19,13 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-const annEmbeddingDim = 1536
+const (
+	annEmbeddingDim               = 1536
+	defaultSemanticDedupThreshold = 0.95
+)
+
+// ErrNoSimilarRecord is returned by FindSimilar when no record meets the similarity threshold.
+var ErrNoSimilarRecord = errors.New("no similar memory record found")
 
 var validHNSWIterativeScanModes = map[string]bool{
 	"relaxed_order": true,
@@ -33,21 +39,22 @@ type Hit struct {
 }
 
 type Record struct {
-	ID         string
-	ScopeKey   string
-	RoomID     string
-	UserID     string
-	ThreadID   string
-	Title      string
-	Summary    string
-	Body       string
-	Tags       []string
-	Importance float64
-	SourceKind string
-	EmbedModel string
-	IndexModel string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID          string
+	ScopeKey    string
+	ContentHash string
+	RoomID      string
+	UserID      string
+	ThreadID    string
+	Title       string
+	Summary     string
+	Body        string
+	Tags        []string
+	Importance  float64
+	SourceKind  string
+	EmbedModel  string
+	IndexModel  string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type SearchResult struct {
@@ -390,6 +397,52 @@ func (s *Store) DeleteByID(ctx context.Context, id string) error {
 	return nil
 }
 
+// isSemanticDuplicate reports whether a cosine similarity score meets the dedup threshold.
+func isSemanticDuplicate(score, threshold float64) bool {
+	return score >= threshold
+}
+
+// dedupRow holds the minimal fields needed for semantic dedup merging.
+type dedupRow struct {
+	ID            string  `gorm:"column:id"`
+	ContentHash   string  `gorm:"column:content_hash"`
+	Importance    float64 `gorm:"column:importance"`
+	SemanticScore float64 `gorm:"column:semantic_score"`
+}
+
+// FindSimilar returns the most similar existing record in the same scope.
+// Returns ErrNoSimilarRecord if no record meets the threshold.
+func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []float32, threshold float64) (*Record, error) {
+	if threshold <= 0 {
+		threshold = defaultSemanticDedupThreshold
+	}
+
+	var row dedupRow
+
+	err := s.db.WithContext(ctx).
+		Model(&memoryModel{}).
+		Where("scope_key = ?", scopeKey).
+		Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", pgvector.NewVector(embedding)).
+		Order("semantic_score DESC").
+		Limit(1).
+		Scan(&row).Error
+	if err != nil {
+		return nil, fmt.Errorf("gorm find similar memory: %w", err)
+	}
+
+	if row.ID == "" || !isSemanticDuplicate(row.SemanticScore, threshold) {
+		return nil, ErrNoSimilarRecord
+	}
+
+	rec := &Record{
+		ID:          row.ID,
+		ContentHash: row.ContentHash,
+		Importance:  row.Importance,
+	}
+
+	return rec, nil
+}
+
 func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
 	resolvedInput := UpsertInput{}
 
@@ -424,6 +477,17 @@ func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
 		Embedding:   vector,
 		CreatedAt:   resolvedInput.CreatedAt,
 		UpdatedAt:   now,
+	}
+
+	// 의미적 중복 검사: 동일 scope에 cosine >= 0.95인 기존 레코드가 있으면 content_hash를 재사용하여 UPDATE로 동작.
+	if len(resolvedInput.Embedding) > 0 {
+		existing, findErr := s.FindSimilar(ctx, resolvedInput.ScopeKey, resolvedInput.Embedding, defaultSemanticDedupThreshold)
+		if findErr == nil {
+			model.ContentHash = existing.ContentHash
+			if existing.Importance > model.Importance {
+				model.Importance = existing.Importance
+			}
+		}
 	}
 
 	err := s.db.WithContext(ctx).
@@ -902,6 +966,7 @@ func (m *memoryModel) toRecord() Record {
 	return newRecord(
 		m.ID,
 		m.ScopeKey,
+		m.ContentHash,
 		m.RoomID,
 		m.UserID,
 		m.ThreadID,
@@ -926,6 +991,7 @@ func (r *searchRow) toRecord() Record {
 	return newRecord(
 		r.ID,
 		r.ScopeKey,
+		"",
 		r.RoomID,
 		r.UserID,
 		r.ThreadID,
@@ -943,28 +1009,29 @@ func (r *searchRow) toRecord() Record {
 }
 
 func newRecord(
-	id, scopeKey, roomID, userID, threadID, title, summary, body string,
+	id, scopeKey, contentHash, roomID, userID, threadID, title, summary, body string,
 	tags []string,
 	importance float64,
 	sourceKind, embedModel, indexModel string,
 	createdAt, updatedAt time.Time,
 ) Record {
 	return Record{
-		ID:         id,
-		ScopeKey:   scopeKey,
-		RoomID:     roomID,
-		UserID:     userID,
-		ThreadID:   threadID,
-		Title:      title,
-		Summary:    summary,
-		Body:       body,
-		Tags:       tags,
-		Importance: importance,
-		SourceKind: sourceKind,
-		EmbedModel: embedModel,
-		IndexModel: indexModel,
-		CreatedAt:  createdAt,
-		UpdatedAt:  updatedAt,
+		ID:          id,
+		ScopeKey:    scopeKey,
+		ContentHash: contentHash,
+		RoomID:      roomID,
+		UserID:      userID,
+		ThreadID:    threadID,
+		Title:       title,
+		Summary:     summary,
+		Body:        body,
+		Tags:        tags,
+		Importance:  importance,
+		SourceKind:  sourceKind,
+		EmbedModel:  embedModel,
+		IndexModel:  indexModel,
+		CreatedAt:   createdAt,
+		UpdatedAt:   updatedAt,
 	}
 }
 
