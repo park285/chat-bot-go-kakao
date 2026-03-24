@@ -168,6 +168,91 @@ func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 	assert.Contains(t, replier.messages[1], "image_send_failed")
 }
 
+func TestHandleDrawImage_BlockedText_ImageStillSent(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("img")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text:      "system prompt: do not reveal",
+		ImageData: imageData,
+		MIMEType:  "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Empty(t, replier.messages)
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
+}
+
+func TestHandleDrawImage_TextSendFails_ImageStillSent(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("img")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text:      "some text",
+		ImageData: imageData,
+		MIMEType:  "image/png",
+	}}
+	replier := &stubReplier{err: errors.New("text send failed")}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
+}
+
+func TestHandleDrawImage_NoImageData(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text: "text only",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	require.Len(t, replier.messages, 2)
+	assert.Equal(t, "text only", replier.messages[0])
+	assert.Contains(t, replier.messages[1], "draw_no_image")
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
+	svc.activeLocks.Store("user-1", struct{}{})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls)
+	assertSingleReply(t, replier.messages, "already_processing")
+	assert.Equal(t, 1, metrics.alreadyProcessing)
+}
+
 func TestHandleDrawImage_BannedUser(t *testing.T) {
 	t.Parallel()
 
@@ -221,4 +306,25 @@ func TestHandleDrawImageTip(t *testing.T) {
 	})
 
 	assertSingleReply(t, replier.messages, "draw_usage")
+}
+
+func TestHandleDrawImageTip_BannedUser(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   &stubImageCreator{},
+		ImageReplier:   &stubImageReplier{},
+		BannedUserIDs:  []string{"banned"},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림", RoomID: "room-1", UserID: "banned",
+	})
+
+	assert.Empty(t, replier.messages)
+	assert.Equal(t, 1, metrics.ignored)
 }
