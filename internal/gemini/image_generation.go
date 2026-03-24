@@ -101,6 +101,10 @@ func collectImageGenParts(parts []*genai.Part) (*ImageGenerationResult, []string
 	textParts := make([]string, 0, len(parts))
 
 	for _, part := range parts {
+		if part != nil && part.Thought {
+			continue
+		}
+
 		appendImageGenText(&textParts, part)
 
 		if err := assignImageGenInlineData(result, part); err != nil {
