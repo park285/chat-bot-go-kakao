@@ -66,6 +66,7 @@ func (a *App) build(ctx context.Context, cfg *config.Config, migrate bool) error
 		cfg.GeminiEmbeddingModel,
 		cfg.GeminiEmbeddingDim,
 		"",
+		"",
 		cfg.GeminiTimeout,
 		nil,
 		a.logger,

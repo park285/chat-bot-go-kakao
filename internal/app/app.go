@@ -320,6 +320,7 @@ var (
 				ctx, cfg.GeminiAPIKey,
 				cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
 				cfg.GeminiVisionModel,
+				"",
 				cfg.GeminiTimeout, promptStore, logger,
 			)
 			if geminiErr != nil {
