@@ -56,6 +56,7 @@ type Config struct {
 	GeminiEmbeddingModel string
 	GeminiEmbeddingDim   int
 	GeminiVisionModel    string
+	GeminiImageGenModel  string
 
 	ValkeyURL          string
 	ValkeyDisableCache bool

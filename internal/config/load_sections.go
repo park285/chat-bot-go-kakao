@@ -185,6 +185,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiEmbeddingModel = env("MEMORY_EMBED_MODEL", "gemini-embedding-2-preview")
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
+	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
 }
 
 func applyMemoryDatabaseEnvConfig(cfg *Config) {
