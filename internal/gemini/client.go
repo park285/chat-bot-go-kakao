@@ -136,7 +136,8 @@ func (c *Client) VisionModel() string {
 
 func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
 	vector, err := c.embed(ctx, text, &genai.EmbedContentConfig{
-		TaskType:             "RETRIEVAL_DOCUMENT",
+		TaskType: "RETRIEVAL_DOCUMENT",
+		// Title config 힌트는 batch 경로에서 사용 불가 — batchEmbedMultiple 참고.
 		Title:                strings.TrimSpace(title),
 		OutputDimensionality: &c.embeddingDim,
 	})
@@ -189,6 +190,10 @@ func (c *Client) batchEmbedSingle(ctx context.Context, doc BatchEmbedInput) ([][
 	return [][]float32{vector}, nil
 }
 
+// Gemini batch embed API는 개별 문서별 Title 힌트를 지원하지 않으므로,
+// Title을 본문에 포함시켜 전달한다. 단일 경로(EmbedDocument)의 Title config 힌트와
+// 미세한 벡터 차이가 발생할 수 있으나, batch fallback 시 개별 호출로 재시도되므로
+// 실질적 영향은 제한적이다.
 func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
 	contents := make([]*genai.Content, 0, len(docs))
 	for _, doc := range docs {
