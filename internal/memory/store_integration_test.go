@@ -76,7 +76,7 @@ func TestStoreUpsertTagsIntegration(t *testing.T) {
 		t.Fatalf("Upsert(conflict update) error = %v", upsertErr)
 	}
 
-	records, err := env.store.ListByScope(ctx, env.scopeKey, 10)
+	records, err := env.store.ListByScope(ctx, env.scopeKey, ListOptions{Limit: 10})
 	if err != nil {
 		t.Fatalf("ListByScope() error = %v", err)
 	}
