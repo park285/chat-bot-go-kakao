@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const drawImageTimeout = 2 * time.Minute
+const drawImageTimeout = 3 * time.Minute
 
 func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
