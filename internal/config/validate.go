@@ -72,6 +72,22 @@ func (c *Config) ValidateMemory() error {
 	return nil
 }
 
+func (c *Config) ValidateFactorioBot() error {
+	if err := joinValidationProblems(c.validateFactorioBotSpecific()); err != nil {
+		return fmt.Errorf("validate factorio bot config: %w", err)
+	}
+
+	return nil
+}
+
+func (c *Config) ValidateFactorioIngest() error {
+	if err := joinValidationProblems(c.validateFactorioIngestSpecific()); err != nil {
+		return fmt.Errorf("validate factorio ingest config: %w", err)
+	}
+
+	return nil
+}
+
 func joinValidationProblems(groups ...[]string) error {
 	total := 0
 
@@ -430,6 +446,28 @@ func (c *Config) validateMemoryCaptureConsumer() []string {
 	problems = appendMinInt(problems, c.MemoryCaptureConsumerCount, 1, "MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.MemoryCaptureMaxRetries, 1, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
 	problems = appendPositiveDuration(problems, int64(c.MemoryCaptureClaimIdle), "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
+
+	return problems
+}
+
+func (c *Config) validateFactorioBotSpecific() []string {
+	var problems []string
+
+	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
+	problems = appendRequiredString(problems, c.FactorioGeminiAPIKey, "FACTORIO_BOT_GEMINI_API_KEY is required")
+	problems = appendRequiredString(problems, c.FactorioIrisToken, "FACTORIO_BOT_IRIS_TOKEN is required")
+	problems = appendRequiredString(problems, c.FactorioIrisReplyURL, "FACTORIO_BOT_IRIS_REPLY_URL is required")
+	problems = appendRequiredString(problems, c.FactorioCLIProxyURL, "FACTORIO_BOT_CLIPROXY_URL is required")
+
+	return problems
+}
+
+func (c *Config) validateFactorioIngestSpecific() []string {
+	var problems []string
+
+	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
+	problems = appendRequiredString(problems, c.FactorioGeminiAPIKey, "FACTORIO_BOT_GEMINI_API_KEY is required")
+	problems = appendRequiredString(problems, c.FactorioWikiBaseURL, "FACTORIO_WIKI_BASE_URL is required")
 
 	return problems
 }
