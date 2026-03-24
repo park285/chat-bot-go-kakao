@@ -448,6 +448,23 @@ type dedupRow struct {
 	SemanticScore float64 `gorm:"column:semantic_score"`
 }
 
+// findSimilarRow는 트랜잭션 내에서 의미적 유사 레코드를 조회한다.
+func findSimilarRow(tx *gorm.DB, scopeKey string, vec pgvector.Vector, threshold float64) (dedupRow, bool) {
+	var row dedupRow
+
+	err := tx.Model(&memoryModel{}).
+		Where("scope_key = ?", scopeKey).
+		Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", vec).
+		Order("semantic_score DESC").
+		Limit(1).
+		Scan(&row).Error
+	if err != nil || row.ID == "" {
+		return row, false
+	}
+
+	return row, isSemanticDuplicate(row.SemanticScore, threshold)
+}
+
 // FindSimilar returns the most similar existing record in the same scope.
 // Returns ErrNoSimilarRecord if no record meets the threshold.
 func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []float32, threshold float64) (*Record, error) {
@@ -457,93 +474,107 @@ func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []fl
 
 	var row dedupRow
 
+	var found bool
+
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := applySearchSessionSettings(tx); err != nil {
 			return fmt.Errorf("apply search session settings: %w", err)
 		}
 
-		return tx.Model(&memoryModel{}).
-			Where("scope_key = ?", scopeKey).
-			Select("id, content_hash, importance, 1 - (embedding <=> ?) AS semantic_score", pgvector.NewVector(embedding)).
-			Order("semantic_score DESC").
-			Limit(1).
-			Scan(&row).Error
+		row, found = findSimilarRow(tx, scopeKey, pgvector.NewVector(embedding), threshold)
+
+		return nil
 	}, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("gorm find similar memory: %w", err)
 	}
 
-	if row.ID == "" || !isSemanticDuplicate(row.SemanticScore, threshold) {
+	if !found {
 		return nil, ErrNoSimilarRecord
 	}
 
-	rec := &Record{
-		ID:          row.ID,
-		ContentHash: row.ContentHash,
-		Importance:  row.Importance,
+	return &Record{ID: row.ID, ContentHash: row.ContentHash, Importance: row.Importance}, nil
+}
+
+// resolveUpsertInput는 nil 입력을 처리하고 타임스탬프 기본값을 적용한다.
+func resolveUpsertInput(input *UpsertInput) UpsertInput {
+	resolved := UpsertInput{}
+
+	if input != nil {
+		resolved = *input
 	}
 
-	return rec, nil
+	if resolved.CreatedAt.IsZero() {
+		resolved.CreatedAt = time.Now().UTC()
+	}
+
+	return resolved
+}
+
+// buildUpsertModel은 입력으로부터 upsert용 memoryModel을 구성한다.
+func buildUpsertModel(input *UpsertInput) memoryModel {
+	now := time.Now().UTC()
+	hash := hashContent(input.ScopeKey, input.Title, input.Summary, input.Body)
+
+	return memoryModel{
+		ID:          uuid.NewString(),
+		ScopeKey:    input.ScopeKey,
+		ContentHash: hash,
+		RoomID:      input.RoomID,
+		UserID:      input.UserID,
+		ThreadID:    input.ThreadID,
+		Title:       input.Title,
+		Summary:     input.Summary,
+		Body:        input.Body,
+		Tags:        input.Tags,
+		Importance:  input.Importance,
+		SourceKind:  input.SourceKind,
+		EmbedModel:  input.EmbedModel,
+		IndexModel:  input.IndexModel,
+		Embedding:   pgvector.NewVector(input.Embedding),
+		CreatedAt:   input.CreatedAt,
+		UpdatedAt:   now,
+	}
+}
+
+// applySemanticDedup는 동일 TX 내에서 의미적 중복 레코드를 조회하여
+// content_hash와 importance를 기존 레코드에 맞게 조정한다.
+func applySemanticDedup(tx *gorm.DB, model *memoryModel, input *UpsertInput) {
+	if len(input.Embedding) == 0 {
+		return
+	}
+
+	// 동일 scope에 cosine >= 0.95인 기존 레코드가 있으면 content_hash를 재사용하여 UPDATE로 동작.
+	row, found := findSimilarRow(tx, input.ScopeKey, model.Embedding, defaultSemanticDedupThreshold)
+	if !found {
+		return
+	}
+
+	model.ContentHash = row.ContentHash
+
+	if row.Importance > model.Importance {
+		model.Importance = row.Importance
+	}
 }
 
 func (s *Store) Upsert(ctx context.Context, input *UpsertInput) error {
-	resolvedInput := UpsertInput{}
+	resolved := resolveUpsertInput(input)
+	model := buildUpsertModel(&resolved)
 
-	if input != nil {
-		resolvedInput = *input
-	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		applySemanticDedup(tx, &model, &resolved)
 
-	now := time.Now().UTC()
-
-	if resolvedInput.CreatedAt.IsZero() {
-		resolvedInput.CreatedAt = now
-	}
-
-	hash := hashContent(resolvedInput.ScopeKey, resolvedInput.Title, resolvedInput.Summary, resolvedInput.Body)
-	vector := pgvector.NewVector(resolvedInput.Embedding)
-
-	model := memoryModel{
-		ID:          uuid.NewString(),
-		ScopeKey:    resolvedInput.ScopeKey,
-		ContentHash: hash,
-		RoomID:      resolvedInput.RoomID,
-		UserID:      resolvedInput.UserID,
-		ThreadID:    resolvedInput.ThreadID,
-		Title:       resolvedInput.Title,
-		Summary:     resolvedInput.Summary,
-		Body:        resolvedInput.Body,
-		Tags:        resolvedInput.Tags,
-		Importance:  resolvedInput.Importance,
-		SourceKind:  resolvedInput.SourceKind,
-		EmbedModel:  resolvedInput.EmbedModel,
-		IndexModel:  resolvedInput.IndexModel,
-		Embedding:   vector,
-		CreatedAt:   resolvedInput.CreatedAt,
-		UpdatedAt:   now,
-	}
-
-	// 의미적 중복 검사: 동일 scope에 cosine >= 0.95인 기존 레코드가 있으면 content_hash를 재사용하여 UPDATE로 동작.
-	if len(resolvedInput.Embedding) > 0 {
-		existing, findErr := s.FindSimilar(ctx, resolvedInput.ScopeKey, resolvedInput.Embedding, defaultSemanticDedupThreshold)
-		if findErr == nil {
-			model.ContentHash = existing.ContentHash
-			if existing.Importance > model.Importance {
-				model.Importance = existing.Importance
-			}
-		}
-	}
-
-	err := s.db.WithContext(ctx).
-		Clauses(clause.OnConflict{
-			Columns: []clause.Column{
-				{Name: "scope_key"},
-				{Name: "content_hash"},
-			},
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "scope_key"}, {Name: "content_hash"}},
 			DoUpdates: upsertAssignmentColumns(),
-		}).
-		Create(&model).Error
+		}).Create(&model).Error; err != nil {
+			return fmt.Errorf("gorm upsert semantic memory: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("gorm upsert semantic memory: %w", err)
+		return fmt.Errorf("upsert semantic memory transaction: %w", err)
 	}
 
 	return nil
