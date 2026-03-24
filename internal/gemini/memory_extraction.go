@@ -112,7 +112,9 @@ func buildMemoryExtractionConfig(systemPrompt string) *genai.GenerateContentConf
 		Temperature:        &temperature,
 		ResponseMIMEType:   "application/json",
 		ResponseJsonSchema: memoryExtractionSchema(),
-		SystemInstruction:  genai.NewContentFromText(systemPrompt, genai.RoleUser),
+		SystemInstruction: &genai.Content{
+			Parts: []*genai.Part{{Text: systemPrompt}},
+		},
 	}
 }
 

@@ -15,6 +15,8 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 type Message struct {
@@ -86,34 +88,18 @@ func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
 		normalizedOpt = *opt
 	}
 
-	normalizedOpt.Timeout = defaultPositiveDuration(normalizedOpt.Timeout, 45*time.Second)
-	normalizedOpt.DialTimeout = defaultPositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
-	normalizedOpt.ResponseHeaderTimeout = defaultPositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
-	normalizedOpt.IdleConnTimeout = defaultPositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
-	normalizedOpt.MaxIdleConns = defaultPositiveInt(normalizedOpt.MaxIdleConns, 20)
-	normalizedOpt.MaxIdleConnsPerHost = defaultPositiveInt(normalizedOpt.MaxIdleConnsPerHost, 20)
-	normalizedOpt.BreakerInterval = defaultPositiveDuration(normalizedOpt.BreakerInterval, time.Minute)
-	normalizedOpt.BreakerOpenTimeout = defaultPositiveDuration(normalizedOpt.BreakerOpenTimeout, 30*time.Second)
+	normalizedOpt.Timeout = defaults.PositiveDuration(normalizedOpt.Timeout, 45*time.Second)
+	normalizedOpt.DialTimeout = defaults.PositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
+	normalizedOpt.ResponseHeaderTimeout = defaults.PositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
+	normalizedOpt.IdleConnTimeout = defaults.PositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
+	normalizedOpt.MaxIdleConns = defaults.PositiveInt(normalizedOpt.MaxIdleConns, 20)
+	normalizedOpt.MaxIdleConnsPerHost = defaults.PositiveInt(normalizedOpt.MaxIdleConnsPerHost, 20)
+	normalizedOpt.BreakerInterval = defaults.PositiveDuration(normalizedOpt.BreakerInterval, time.Minute)
+	normalizedOpt.BreakerOpenTimeout = defaults.PositiveDuration(normalizedOpt.BreakerOpenTimeout, 30*time.Second)
 	normalizedOpt.BreakerFailureCount = defaultPositiveUint32(normalizedOpt.BreakerFailureCount, 5)
 	normalizedOpt.BreakerHalfOpenMax = defaultPositiveUint32(normalizedOpt.BreakerHalfOpenMax, 1)
 
 	return normalizedOpt
-}
-
-func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func defaultPositiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
 }
 
 func defaultPositiveUint32(value, fallback uint32) uint32 {

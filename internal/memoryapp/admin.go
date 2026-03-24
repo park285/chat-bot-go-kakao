@@ -128,13 +128,13 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 
 		scopeKey := memory.LongTermScope(roomID, userID)
 
-		items, err := h.app.store.ListByScope(r.Context(), scopeKey, 50)
+		result, err := h.app.store.ListByScope(r.Context(), scopeKey, memory.ListOptions{Limit: 50})
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin memory list failed"})
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": sanitizeMemoryRecords(items)})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": sanitizeMemoryRecords(result.Records)})
 	case http.MethodDelete:
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
