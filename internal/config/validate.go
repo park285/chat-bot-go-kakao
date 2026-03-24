@@ -366,7 +366,7 @@ func (c *Config) validateMemoryServiceBoundary() []string {
 func (c *Config) validateMemoryGemini() []string {
 	var problems []string
 
-	problems = appendRequiredString(problems, c.GeminiAPIKey, "GEMINI_API_KEY is required")
+	problems = appendRequiredString(problems, c.GCPProject, "GCP_PROJECT is required")
 
 	problems = appendRequiredString(problems, c.GeminiIndexModel, "MEMORY_INDEX_MODEL is required")
 	if !strings.HasPrefix(strings.ToLower(c.GeminiEmbeddingModel), "gemini-embedding-2") {
@@ -454,7 +454,7 @@ func (c *Config) validateFactorioBotSpecific() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGeminiAPIKey, "FACTORIO_BOT_GEMINI_API_KEY is required")
+	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
 	problems = appendRequiredString(problems, c.FactorioIrisToken, "FACTORIO_BOT_IRIS_TOKEN is required")
 	problems = appendRequiredString(problems, c.FactorioIrisReplyURL, "FACTORIO_BOT_IRIS_REPLY_URL is required")
 	problems = appendRequiredString(problems, c.FactorioCLIProxyURL, "FACTORIO_BOT_CLIPROXY_URL is required")
@@ -466,7 +466,7 @@ func (c *Config) validateFactorioIngestSpecific() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGeminiAPIKey, "FACTORIO_BOT_GEMINI_API_KEY is required")
+	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
 	problems = appendRequiredString(problems, c.FactorioWikiBaseURL, "FACTORIO_WIKI_BASE_URL is required")
 
 	return problems

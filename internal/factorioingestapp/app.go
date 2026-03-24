@@ -61,7 +61,8 @@ func (a *App) build(ctx context.Context, cfg *config.Config, migrate bool) error
 
 	geminiClient, err := gemini.NewClient(
 		ctx,
-		cfg.FactorioGeminiAPIKey,
+		cfg.FactorioGCPProject,
+		cfg.FactorioGCPLocation,
 		cfg.GeminiIndexModel,
 		cfg.GeminiEmbeddingModel,
 		cfg.GeminiEmbeddingDim,

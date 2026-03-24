@@ -317,9 +317,9 @@ var (
 
 		var imgCreator *geminiImageCreatorAdapter
 
-		if cfg.GeminiAPIKey != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
+		if cfg.GCPProject != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
 			geminiClient, geminiErr := gemini.NewClient(
-				ctx, cfg.GeminiAPIKey,
+				ctx, cfg.GCPProject, cfg.GCPLocation,
 				cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
 				cfg.GeminiVisionModel,
 				cfg.GeminiImageGenModel,

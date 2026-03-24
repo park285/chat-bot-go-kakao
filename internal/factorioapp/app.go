@@ -85,17 +85,7 @@ func (a *App) build(ctx context.Context, cfg *config.Config) error {
 	a.store = store
 	a.addCleanup("factorio store", store.Close)
 
-	geminiClient, err := gemini.NewClient(ctx,
-		cfg.FactorioGeminiAPIKey,
-		cfg.GeminiIndexModel,
-		cfg.GeminiEmbeddingModel,
-		cfg.GeminiEmbeddingDim,
-		"",
-		"",
-		cfg.GeminiTimeout,
-		nil,
-		a.logger,
-	)
+	geminiClient, err := newFactorioGeminiClient(ctx, cfg, a.logger)
 	if err != nil {
 		return fmt.Errorf("create factorio gemini client: %w", err)
 	}
@@ -150,6 +140,27 @@ func newFactorioStore(ctx context.Context, cfg *config.Config, logger *slog.Logg
 	}
 
 	return store, nil
+}
+
+func newFactorioGeminiClient(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*gemini.Client, error) {
+	client, err := gemini.NewClient(
+		ctx,
+		cfg.FactorioGCPProject,
+		cfg.FactorioGCPLocation,
+		cfg.GeminiIndexModel,
+		cfg.GeminiEmbeddingModel,
+		cfg.GeminiEmbeddingDim,
+		"",
+		"",
+		cfg.GeminiTimeout,
+		nil,
+		logger,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("new factorio gemini client: %w", err)
+	}
+
+	return client, nil
 }
 
 func newFactorioCLIProxyClient(cfg *config.Config, logger *slog.Logger) *cliproxy.Client {

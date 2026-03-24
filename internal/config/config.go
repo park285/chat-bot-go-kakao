@@ -52,6 +52,8 @@ type Config struct {
 	CLIProxyBreakerHalfOpenMax  uint32
 
 	GeminiAPIKey         string
+	GCPProject           string
+	GCPLocation          string
 	GeminiIndexModel     string
 	GeminiEmbeddingModel string
 	GeminiEmbeddingDim   int
@@ -144,6 +146,8 @@ type Config struct {
 	FactorioDBDSN          string
 	FactorioValkeyAddr     string
 	FactorioGeminiAPIKey   string
+	FactorioGCPProject     string
+	FactorioGCPLocation    string
 	FactorioSearchTopK     int
 	FactorioSearchMinScore float64
 	FactorioListenAddr     string
