@@ -583,6 +583,39 @@ func TestMigratedMemoryModel(t *testing.T) {
 }
 
 // TestSemanticDedupThreshold verifies isSemanticDuplicate boundary conditions.
+func TestListOptionsNormalized(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input ListOptions
+		want  int
+	}{
+		{"default limit", ListOptions{}, 50},
+		{"custom limit", ListOptions{Limit: 10}, 10},
+		{"zero limit defaults", ListOptions{Limit: 0}, 50},
+		{"negative limit defaults", ListOptions{Limit: -1}, 50},
+		{"over max capped", ListOptions{Limit: 999}, 500},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tt.input.Normalized()
+			assert.Equal(t, tt.want, got.Limit)
+		})
+	}
+}
+
+func TestListCursorIsZero(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, ListCursor{}.IsZero())
+	assert.False(t, ListCursor{ID: "abc"}.IsZero())
+	assert.False(t, ListCursor{UpdatedAt: time.Now()}.IsZero())
+}
+
 func TestSemanticDedupThreshold(t *testing.T) {
 	t.Parallel()
 

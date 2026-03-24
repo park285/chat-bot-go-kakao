@@ -61,7 +61,7 @@ type SessionManager interface {
 }
 
 type MemoryManager interface {
-	ListByScope(ctx context.Context, scopeKey string, limit int) ([]memory.Record, error)
+	ListByScope(ctx context.Context, scopeKey string, opts ...memory.ListOptions) ([]memory.Record, error)
 	DeleteByID(ctx context.Context, id string) error
 	MigrateScope(ctx context.Context, fromScope, toScope string) (memory.MigrationResult, error)
 }
@@ -481,7 +481,7 @@ func (h *Handler) handleMemoriesList(w http.ResponseWriter, r *http.Request) {
 
 	scopeKey := memory.LongTermScope(roomID, userID)
 
-	records, err := h.memory.ListByScope(r.Context(), scopeKey, limit)
+	records, err := h.memory.ListByScope(r.Context(), scopeKey, memory.ListOptions{Limit: limit})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory list failed")
 		return

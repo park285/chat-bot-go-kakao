@@ -359,21 +359,58 @@ func (s *Store) LoadRecords(ctx context.Context, ids []string) ([]Record, error)
 	return records, nil
 }
 
-func (s *Store) ListByScope(ctx context.Context, scopeKey string, limit int) ([]Record, error) {
-	if limit <= 0 {
-		limit = 50
+// ListCursor represents a pagination cursor for ListByScope.
+type ListCursor struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// IsZero returns true if the cursor is empty.
+func (c ListCursor) IsZero() bool {
+	return c.UpdatedAt.IsZero() && c.ID == ""
+}
+
+// ListOptions configures ListByScope pagination.
+type ListOptions struct {
+	Limit  int
+	Cursor ListCursor
+}
+
+// Normalized returns a copy with defaults applied.
+func (o ListOptions) Normalized() ListOptions {
+	out := o
+	if out.Limit <= 0 {
+		out.Limit = 50
 	}
 
-	if limit > 500 {
-		limit = 500
+	if out.Limit > 500 {
+		out.Limit = 500
+	}
+
+	return out
+}
+
+func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOptions) ([]Record, error) {
+	o := ListOptions{Limit: 50}
+
+	if len(opts) > 0 {
+		o = opts[0].Normalized()
+	}
+
+	query := s.db.WithContext(ctx).
+		Where("scope_key = ?", strings.TrimSpace(scopeKey)).
+		Order("updated_at DESC, id ASC").
+		Limit(o.Limit)
+
+	if !o.Cursor.IsZero() {
+		query = query.Where(
+			"(updated_at < ? OR (updated_at = ? AND id > ?))",
+			o.Cursor.UpdatedAt, o.Cursor.UpdatedAt, o.Cursor.ID,
+		)
 	}
 
 	var rows []memoryModel
-	if err := s.db.WithContext(ctx).
-		Where("scope_key = ?", strings.TrimSpace(scopeKey)).
-		Order("updated_at DESC").
-		Limit(limit).
-		Find(&rows).Error; err != nil {
+	if err := query.Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("gorm list semantic memories: %w", err)
 	}
 

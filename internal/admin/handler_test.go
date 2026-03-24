@@ -122,9 +122,12 @@ func nextAuditCursor(end, total int) string {
 	return ""
 }
 
-func (f *fakeMemoryManager) ListByScope(_ context.Context, scopeKey string, limit int) ([]memory.Record, error) {
+func (f *fakeMemoryManager) ListByScope(_ context.Context, scopeKey string, opts ...memory.ListOptions) ([]memory.Record, error) {
 	f.listScope = scopeKey
-	f.listLimit = limit
+
+	if len(opts) > 0 {
+		f.listLimit = opts[0].Limit
+	}
 
 	return f.listItems, nil
 }
