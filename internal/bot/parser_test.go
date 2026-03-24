@@ -77,6 +77,54 @@ func assertAdminPositionals(t *testing.T, got, want []string) {
 }
 
 // TestParseCommand verifies supported user and admin command parsing cases.
+func TestParseCommand_DrawImage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  ParsedCommand
+	}{
+		{
+			name:  "draw with prompt",
+			input: "!그림 귀여운 고양이",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: "귀여운 고양이"},
+		},
+		{
+			name:  "draw without prompt shows tip",
+			input: "!그림",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImageTip},
+		},
+		{
+			name:  "draw with only spaces shows tip",
+			input: "!그림   ",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImageTip},
+		},
+		{
+			name:  "not a prefix match",
+			input: "!그림자",
+			want:  ParsedCommand{},
+		},
+		{
+			name:  "draw with multiword prompt",
+			input: "!그림 a beautiful sunset over the ocean",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: "a beautiful sunset over the ocean"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := ParseCommand(tc.input)
+			if got.Accepted != tc.want.Accepted || got.Kind != tc.want.Kind || got.Prompt != tc.want.Prompt {
+				t.Fatalf("ParseCommand(%q) = %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestParseCommand verifies supported user and admin command parsing cases.
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 
