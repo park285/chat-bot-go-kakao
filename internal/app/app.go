@@ -315,18 +315,24 @@ var (
 
 		var imageGen bot.ImageGenerator
 
-		if cfg.GeminiAPIKey != "" && cfg.GeminiVisionModel != "" {
+		var imgCreator *geminiImageCreatorAdapter
+
+		if cfg.GeminiAPIKey != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
 			geminiClient, geminiErr := gemini.NewClient(
 				ctx, cfg.GeminiAPIKey,
 				cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
 				cfg.GeminiVisionModel,
-				"",
+				cfg.GeminiImageGenModel,
 				cfg.GeminiTimeout, promptStore, logger,
 			)
 			if geminiErr != nil {
 				logger.Warn("gemini_vision_client_init_failed", slog.Any("error", geminiErr))
 			} else {
 				imageGen = geminiClient
+
+				if cfg.GeminiImageGenModel != "" {
+					imgCreator = &geminiImageCreatorAdapter{client: geminiClient}
+				}
 			}
 		}
 
@@ -336,7 +342,9 @@ var (
 			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
 		}
 
-		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, bot.NewIrisReplySender(irisClient), guard, msgProvider, promptStore, metrics, &bot.Options{
+		irisSender := bot.NewIrisReplySender(irisClient)
+
+		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisSender, guard, msgProvider, promptStore, metrics, &bot.Options{
 			GenerationTimeout: cfg.CLIProxyTimeout,
 			CaptureTimeout:    cfg.IndexingTimeout,
 			CaptureWorkers:    cfg.MemoryIndexWorkers,
@@ -345,6 +353,8 @@ var (
 			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
 			BannedUserIDs:     append([]string(nil), cfg.BannedUserIDs...),
 			ImageGen:          imageGen,
+			ImageCreator:      imgCreator,
+			ImageReplier:      irisSender,
 			Hangang:           hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
@@ -485,6 +495,11 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.image.waiting",
 		"bot.image.download_failed",
 		"bot.image.vision_unavailable",
+		"bot.draw.usage",
+		"bot.draw.unavailable",
+		"bot.draw.failed",
+		"bot.draw.no_image",
+		"bot.draw.image_send_failed",
 		"bot.admin.errors.disabled",
 		"bot.admin.errors.room_only",
 		"bot.admin.errors.forbidden",
@@ -650,6 +665,23 @@ func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client
 		NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
 	)
+}
+
+type geminiImageCreatorAdapter struct {
+	client *gemini.Client
+}
+
+func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, userPrompt, systemInstruction)
+	if err != nil {
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
 }
 
 func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
