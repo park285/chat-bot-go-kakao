@@ -301,6 +301,12 @@ bot:
     waiting: "image_waiting"
     download_failed: "image_download_failed"
     vision_unavailable: "vision_unavailable"
+  draw:
+    usage: "draw_usage"
+    unavailable: "draw_unavailable"
+    failed: "draw_failed"
+    no_image: "draw_no_image"
+    image_send_failed: "image_send_failed"
   reset:
     done: "reset_done"
   errors:
@@ -322,6 +328,8 @@ func testPrompts(t *testing.T) *prompt.Store {
 	t.Helper()
 
 	store, err := prompt.NewStoreFromYAML(`
+image_generation:
+  system: "test system instruction"
 bot:
   system: "system"
   final_output_rules: "final output rules"
