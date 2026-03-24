@@ -79,12 +79,13 @@ type Client struct {
 	embeddingModel string
 	embeddingDim   int32
 	visionModel    string
+	imageGenModel  string
 	timeout        time.Duration
 	prompts        *prompt.Store
 	logger         *slog.Logger
 }
 
-func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, embeddingDim int, visionModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) (*Client, error) {
+func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, embeddingDim int, visionModel, imageGenModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) (*Client, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -104,6 +105,7 @@ func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, e
 		embeddingModel: strings.TrimSpace(embeddingModel),
 		embeddingDim:   safeEmbeddingDim(embeddingDim),
 		visionModel:    strings.TrimSpace(visionModel),
+		imageGenModel:  strings.TrimSpace(imageGenModel),
 		timeout:        timeout,
 		prompts:        prompts,
 		logger:         logger,
@@ -132,6 +134,11 @@ func (c *Client) EmbeddingModel() string {
 
 func (c *Client) VisionModel() string {
 	return c.visionModel
+}
+
+// ImageGenModel은 이미지 생성 모델명을 반환한다.
+func (c *Client) ImageGenModel() string {
+	return c.imageGenModel
 }
 
 func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
