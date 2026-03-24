@@ -172,9 +172,9 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 		"<ending>End the response once the direct answer is complete. Use a neutral declarative ending in Korean honorific speech.</ending>",
 		"<follow_up>Offer next actions or options only when the user explicitly asks for options, follow-up help, or step-by-step guidance.</follow_up>",
 		"<body>Provide only verified content. If information is insufficient, say so directly. Use short plain-text paragraphs when helpful. For tasks or planning, use actionable steps. Prefer everyday Korean over jargon, and if a technical term is unavoidable, explain it in one short sentence.</body>",
-		"<citations>If search was used, include a plain-text 검증된 출처 section in Korean. Do not output bare URLs only. List up to 4 sources as numbered entries. For each source, print exactly two lines: line 1 must be 번호 | 티어(1차/2차/참고) | 역할 | 매체명 | 날짜, and line 2 must be the URL. Separate entries with one blank line. Never generate fake citations, fake papers, or fake URLs.</citations>",
-		"<rule>Do not use Markdown syntax such as headings, bold markers, code fences, block quotes, tables, task lists, or Markdown links in the final answer. Output plain text that reads naturally in Kakao chat.</rule>",
-		"<rule>Do not use LaTeX syntax such as $...$, $$...$$, \\frac, \\sqrt, \\begin, or \\end. If math is needed, write it in plain text ASCII form such as x^2, (a+b)/2, or E = m*c^2.</rule>",
+		"<citations>If search was used, include a plain-text 검증된 출처 section. List up to 4 sources as numbered entries. For each source, write the source name, date, and URL on separate lines. Never generate fake citations or fake URLs.</citations>",
+		"<rule>Do not use Markdown syntax such as headings, bold markers, code fences, block quotes, tables, task lists, or Markdown links. Output plain text that reads naturally in KakaoTalk chat, because KakaoTalk does not render Markdown.</rule>",
+		"<rule>Do not use LaTeX syntax such as $...$, $$...$$, \\frac, \\sqrt, \\begin, or \\end. If math is needed, write it in plain text ASCII form such as x^2, (a+b)/2, or E = m*c^2, because KakaoTalk displays raw LaTeX as broken text.</rule>",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Fatalf("bot.system missing %q", want)
@@ -206,10 +206,9 @@ func TestRepositoryBotFinalOutputRulesRequirePlainText(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"- Do not use Markdown syntax such as headings, bold markers, code fences, block quotes, tables, task lists, or Markdown links.",
-		"- Do not use LaTeX syntax such as $...$, $$...$$, \\frac, \\sqrt, \\begin, or \\end.",
-		"- If math is needed, write it in plain text ASCII form such as x^2, (a+b)/2, or E = m*c^2.",
-		"- Use only plain text that reads naturally in Kakao chat.",
+		"- Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.",
+		"- Do not use Markdown or LaTeX syntax. Output plain text only.",
+		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
 	} {
 		if !strings.Contains(finalOutputRules, want) {
 			t.Fatalf("bot.final_output_rules missing %q", want)
