@@ -19,7 +19,7 @@ services:
       LOG_FILE: bot-chatbotgo.log
       GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
       GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
-      GCP_LOCATION: us-central1
+      GCP_LOCATION: global
     ports:
       - "31001:31001"
     depends_on:
@@ -63,7 +63,7 @@ services:
       LOG_FILE: memory-service-chatbotgo.log
       GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
       GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
-      GCP_LOCATION: us-central1
+      GCP_LOCATION: global
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
