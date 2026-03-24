@@ -81,6 +81,8 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
 		"GEMINI_API_KEY":                          "gemini-key",
+		"GCP_PROJECT":                             "test-project",
+		"GCP_LOCATION":                            "us-central1",
 		"MEMORY_INDEX_MODEL":                      "gemini-3.1-flash-lite-preview",
 		"MEMORY_EMBED_MODEL":                      "gemini-embedding-2-preview",
 		"MEMORY_EMBED_DIM":                        "1536",
@@ -550,6 +552,8 @@ func applyValidDatabaseRuntimeConfig(cfg *Config) {
 
 func applyValidMemoryConfig(cfg *Config) {
 	cfg.GeminiAPIKey = "gemini-key"
+	cfg.GCPProject = "test-project"
+	cfg.GCPLocation = "us-central1"
 	cfg.GeminiIndexModel = "gemini-3.1-flash-lite-preview"
 	cfg.GeminiEmbeddingModel = "gemini-embedding-2-preview"
 	cfg.GeminiEmbeddingDim = 1536
@@ -781,6 +785,10 @@ func configStringField(label string) func(*Config) string {
 		return func(cfg *Config) string { return cfg.DatabaseURL }
 	case "GeminiAPIKey":
 		return func(cfg *Config) string { return cfg.GeminiAPIKey }
+	case "GCPProject":
+		return func(cfg *Config) string { return cfg.GCPProject }
+	case "GCPLocation":
+		return func(cfg *Config) string { return cfg.GCPLocation }
 	case "GeminiIndexModel":
 		return func(cfg *Config) string { return cfg.GeminiIndexModel }
 	default:
@@ -1130,6 +1138,8 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	cfg := &Config{
 		MessagesPath: "keep-messages",
 		GeminiAPIKey: "keep-gemini",
+		GCPProject:   "keep-project",
+		GCPLocation:  "keep-location",
 		DatabaseURL:  "keep-db",
 	}
 
@@ -1159,6 +1169,14 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 		t.Fatalf("applySharedRuntimeEnvConfig() GeminiAPIKey = %q, want %q", cfg.GeminiAPIKey, "keep-gemini")
 	}
 
+	if cfg.GCPProject != "keep-project" {
+		t.Fatalf("applySharedRuntimeEnvConfig() GCPProject = %q, want %q", cfg.GCPProject, "keep-project")
+	}
+
+	if cfg.GCPLocation != "keep-location" {
+		t.Fatalf("applySharedRuntimeEnvConfig() GCPLocation = %q, want %q", cfg.GCPLocation, "keep-location")
+	}
+
 	if cfg.DatabaseURL != "keep-db" {
 		t.Fatalf("applySharedRuntimeEnvConfig() DatabaseURL = %q, want %q", cfg.DatabaseURL, "keep-db")
 	}
@@ -1179,7 +1197,7 @@ func TestApplyRuntimeEnvConfigKeepsRoleBoundaries(t *testing.T) {
 func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"bot keeps memory runtime fields untouched",
-		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini"},
+		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"},
 		applyBotRuntimeEnvConfig,
 		map[string]string{
 			"CLIPROXY_API_KEY":        "proxy-key",
@@ -1198,6 +1216,8 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
 			"GEMINI_API_KEY":     "gemini-key",
+			"GCP_PROJECT":        "test-project",
+			"GCP_LOCATION":       "us-central1",
 			"DATABASE_URL":       "postgres://localhost/chatbot",
 			"MEMORY_INDEX_MODEL": "gemini-3.1-flash-lite-preview",
 		},
@@ -1218,10 +1238,14 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "DatabaseURL", want: "keep-db"},
 			stringFieldSpec{label: "GeminiAPIKey", want: "keep-gemini"},
+			stringFieldSpec{label: "GCPProject", want: "keep-project"},
+			stringFieldSpec{label: "GCPLocation", want: "keep-location"},
 		)
 	case "memory-mutated":
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
+			stringFieldSpec{label: "GCPProject", want: "test-project"},
+			stringFieldSpec{label: "GCPLocation", want: "us-central1"},
 			stringFieldSpec{label: "DatabaseURL", want: "postgres://localhost/chatbot"},
 			stringFieldSpec{label: "GeminiIndexModel", want: "gemini-3.1-flash-lite-preview"},
 		)
