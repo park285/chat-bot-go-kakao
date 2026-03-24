@@ -85,12 +85,12 @@ func (a *App) build(ctx context.Context, cfg *config.Config) error {
 	a.store = store
 	a.addCleanup("factorio store", store.Close)
 
-	geminiClient, err := gemini.NewClient(
-		ctx,
+	geminiClient, err := gemini.NewClient(ctx,
 		cfg.FactorioGeminiAPIKey,
 		cfg.GeminiIndexModel,
 		cfg.GeminiEmbeddingModel,
 		cfg.GeminiEmbeddingDim,
+		"",
 		"",
 		cfg.GeminiTimeout,
 		nil,
