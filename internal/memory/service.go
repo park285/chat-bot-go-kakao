@@ -298,10 +298,17 @@ func (s *Service) batchEmbedPrepared(ctx context.Context, prepared []preparedCan
 
 	// 배치 실패 시 개별 호출로 폴백
 	if s.logger != nil {
-		s.logger.Warn("batch_embed_failed_falling_back_to_individual",
-			slog.Any("error", err),
-			slog.Int("count", len(prepared)),
-		)
+		if err != nil {
+			s.logger.Warn("batch_embed_api_error_falling_back_to_individual",
+				slog.Any("error", err),
+				slog.Int("count", len(prepared)),
+			)
+		} else {
+			s.logger.Warn("batch_embed_count_mismatch_falling_back_to_individual",
+				slog.Int("got", len(embeddings)),
+				slog.Int("want", len(prepared)),
+			)
+		}
 	}
 
 	return s.embedPreparedIndividually(ctx, prepared) //nolint:wrapcheck // 동일 패키지 내부 메서드; 에러는 내부에서 래핑됨
