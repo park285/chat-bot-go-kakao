@@ -815,24 +815,29 @@ func executeScopeMigration(ctx context.Context, db *gorm.DB, rows []memoryModel,
 }
 
 func migrateScopeRows(tx *gorm.DB, rows []memoryModel, toScope string, now time.Time) (int, error) {
-	processed := 0
+	const batchSize = 50
 
+	migrated := make([]memoryModel, 0, len(rows))
 	for i := range rows {
-		row := migratedMemoryModel(&rows[i], toScope, now)
+		migrated = append(migrated, migratedMemoryModel(&rows[i], toScope, now))
+	}
+
+	for start := 0; start < len(migrated); start += batchSize {
+		end := min(start+batchSize, len(migrated))
+		batch := migrated[start:end]
+
 		if err := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "scope_key"},
 				{Name: "content_hash"},
 			},
 			DoUpdates: upsertAssignmentColumns(),
-		}).Create(&row).Error; err != nil {
-			return processed, fmt.Errorf("gorm upsert migrated semantic memory: %w", err)
+		}).Create(&batch).Error; err != nil {
+			return start, fmt.Errorf("gorm batch upsert migrated semantic memories: %w", err)
 		}
-
-		processed++
 	}
 
-	return processed, nil
+	return len(migrated), nil
 }
 
 func migratedMemoryModel(row *memoryModel, toScope string, now time.Time) memoryModel {
