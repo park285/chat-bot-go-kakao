@@ -34,6 +34,10 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 }
 
 func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	if s.rejectIfBanned(meta) {
+		return
+	}
+
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), replyPolicy{
 		failureLog: "send draw usage message failed",
 	})
