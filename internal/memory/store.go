@@ -113,6 +113,8 @@ type memoryModel struct {
 	UpdatedAt   time.Time
 }
 
+func (*memoryModel) TableName() string { return "memory_models" }
+
 type searchRow struct {
 	ID            string    `gorm:"column:id"`
 	ScopeKey      string    `gorm:"column:scope_key"`
@@ -228,7 +230,8 @@ func (s *Store) bootstrap() error {
 		return fmt.Errorf("auto migrate semantic memories: %w", err)
 	}
 
-	if err := s.db.Exec("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON memory_models USING hnsw (embedding vector_cosine_ops)").Error; err != nil {
+	// HNSW 인덱스 파라미터 변경 시 DROP INDEX + 재생성 필요.
+	if err := s.db.Exec("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON memory_models USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 128)").Error; err != nil {
 		return fmt.Errorf("create pgvector hnsw index: %w", err)
 	}
 
@@ -1026,8 +1029,8 @@ func resolveSearchPlan(plan []searchPlan) searchPlan {
 	return plan[0]
 }
 
-func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
-	if createdAt.IsZero() {
+func freshnessScore(updatedAt, now time.Time, halfLife time.Duration) float64 {
+	if updatedAt.IsZero() {
 		return 0
 	}
 
@@ -1039,11 +1042,11 @@ func freshnessScore(createdAt, now time.Time, halfLife time.Duration) float64 {
 		now = time.Now().UTC()
 	}
 
-	if createdAt.After(now) {
+	if updatedAt.After(now) {
 		return 1
 	}
 
-	age := now.Sub(createdAt)
+	age := now.Sub(updatedAt)
 
 	return math.Pow(0.5, float64(age)/float64(halfLife))
 }

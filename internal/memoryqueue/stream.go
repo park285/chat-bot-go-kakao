@@ -12,8 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 // CaptureTask is the payload stored in the memory capture stream.

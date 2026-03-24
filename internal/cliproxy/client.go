@@ -11,11 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 type Message struct {
