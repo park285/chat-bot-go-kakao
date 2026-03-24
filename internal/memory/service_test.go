@@ -104,6 +104,7 @@ type fakeServiceModelClient struct {
 	embedResponses [][]float32
 	embedErrors    []error
 	embedErr       error
+	batchEmbedErr  error // batch-only 에러; nil이면 embedErr 사용
 	embedCalls     int
 	lastDocTitles  []string
 	lastDocTexts   []string
@@ -156,6 +157,10 @@ func (f *fakeServiceModelClient) BatchEmbedDocuments(_ context.Context, docs []g
 	for _, doc := range docs {
 		f.lastDocTitles = append(f.lastDocTitles, doc.Title)
 		f.lastDocTexts = append(f.lastDocTexts, doc.Text)
+	}
+
+	if f.batchEmbedErr != nil {
+		return nil, f.batchEmbedErr
 	}
 
 	if f.embedErr != nil {
@@ -226,6 +231,34 @@ func TestServiceCapture(t *testing.T) {
 	t.Run("candidate validator skips suspicious candidate before embed and upsert", func(t *testing.T) {
 		testServiceCaptureCandidateValidator(t, &input)
 	})
+}
+
+func TestServiceCaptureFallsBackToIndividualEmbed(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeServiceStore{}
+	model := &fakeServiceModelClient{
+		batchEmbedErr:  errors.New("batch failed"),
+		embedResponses: [][]float32{{0.1, 0.2}, {0.3, 0.4}},
+		candidates: []gemini.MemoryCandidate{
+			{Title: "t1", Body: "b1", Summary: "s1", Importance: 0.8},
+			{Title: "t2", Body: "b2", Summary: "s2", Importance: 0.7},
+		},
+	}
+
+	svc := newService(store, model, &Options{TopK: 5, ContextLimit: 2}, nil)
+
+	err := svc.Capture(t.Context(), CaptureInput{
+		RoomID: "room", UserID: "user",
+		Prompt: "q", Answer: "a",
+	})
+	if err != nil {
+		t.Fatalf("Capture() error = %v", err)
+	}
+
+	if len(store.upserts) != 2 {
+		t.Fatalf("upserts = %d, want 2 (both candidates via individual embed fallback)", len(store.upserts))
+	}
 }
 
 func testNewServiceDefaults(t *testing.T) {
