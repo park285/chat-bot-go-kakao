@@ -134,4 +134,20 @@ type Config struct {
 	GuardRulepacksDir string
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
+
+	// Factorio Bot
+	FactorioIrisToken      string
+	FactorioIrisReplyURL   string
+	FactorioCLIProxyURL    string
+	FactorioCLIProxyModel  string
+	FactorioDBDSN          string
+	FactorioValkeyAddr     string
+	FactorioGeminiAPIKey   string
+	FactorioSearchTopK     int
+	FactorioSearchMinScore float64
+	FactorioListenAddr     string
+	// Factorio Ingest
+	FactorioWikiBaseURL    string
+	FactorioWikiCategories []string
+	FactorioMarkdownDir    string
 }
