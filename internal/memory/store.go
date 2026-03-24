@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -152,7 +153,8 @@ type StoreOptions struct {
 }
 
 type Store struct {
-	db *gorm.DB
+	db     *gorm.DB
+	logger *slog.Logger
 }
 
 type searchPlan struct {
@@ -169,7 +171,7 @@ type searchScoreProjection struct {
 
 const defaultSearchCandidateMultiplier = 8
 
-func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts StoreOptions, _ any) (*Store, error) {
+func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts StoreOptions, logger *slog.Logger) (*Store, error) {
 	if strings.TrimSpace(databaseURL) == "" {
 		return nil, errors.New("database url is required")
 	}
@@ -189,7 +191,7 @@ func NewStore(_ context.Context, databaseURL string, embeddingDim int, opts Stor
 		return nil, fmt.Errorf("configure memory store sql db: %w", err)
 	}
 
-	store := &Store{db: db}
+	store := &Store{db: db, logger: logger}
 
 	if opts.BootstrapEnabled {
 		if err := store.bootstrap(); err != nil {
@@ -230,6 +232,12 @@ func configureSQLDB(db *gorm.DB, opts StoreOptions) error {
 }
 
 func (s *Store) bootstrap() error {
+	if s.logger != nil {
+		s.logger.Warn("memory_store_bootstrap_enabled",
+			slog.String("warning", "AutoMigrate runs on every startup; disable MEMORY_BOOTSTRAP in production and use explicit migrations"),
+		)
+	}
+
 	if err := s.db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		return fmt.Errorf("enable pgvector extension: %w", err)
 	}
