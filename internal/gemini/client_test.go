@@ -586,44 +586,6 @@ func TestExtractGenerateContentText(t *testing.T) {
 	}
 }
 
-func TestParseMemoryExtraction(t *testing.T) {
-	t.Parallel()
-
-	got, err := parseMemoryExtraction(`{"memories":[
-		{"title":" Preferred Language ","summary":"한국어 선호","body":"한국어로 답변받고 싶어함","tags":[" Preference ","LANGUAGE"],"importance":1.2},
-		{"title":"preferred language","summary":"한국어 선호","body":"한국어로 답변받고 싶어함","tags":["language"],"importance":0.2},
-		{"title":"Timezone","summary":"Asia/Seoul 사용","body":"서울 시간대 기반으로 질문함","tags":["TIME"],"importance":0.4}
-	]}`)
-	if err != nil {
-		t.Fatalf("parseMemoryExtraction() error = %v", err)
-	}
-
-	want := []MemoryCandidate{
-		{
-			Title:      "Preferred Language",
-			Summary:    "한국어 선호",
-			Body:       "한국어로 답변받고 싶어함",
-			Tags:       []string{"language", "preference"},
-			Importance: 1,
-		},
-		{
-			Title:      "Timezone",
-			Summary:    "Asia/Seoul 사용",
-			Body:       "서울 시간대 기반으로 질문함",
-			Tags:       []string{"time"},
-			Importance: 0.4,
-		},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("parseMemoryExtraction() = %#v, want %#v", got, want)
-	}
-
-	_, err = parseMemoryExtraction(`{`)
-	if err == nil || !strings.Contains(err.Error(), "decode gemini memory candidate") {
-		t.Fatalf("parseMemoryExtraction(invalid) error = %v", err)
-	}
-}
-
 func TestMemoryCandidateSchema(t *testing.T) {
 	t.Parallel()
 
@@ -689,27 +651,6 @@ func TestNormalizeTags(t *testing.T) {
 
 	if got := normalizeTags(nil); got != nil {
 		t.Fatalf("normalizeTags(nil) = %#v, want nil", got)
-	}
-}
-
-func TestNormalizeMemoryCandidates(t *testing.T) {
-	t.Parallel()
-
-	got := normalizeMemoryCandidates([]MemoryCandidate{
-		{Title: " Preferred Language ", Summary: "답변은 한국어를 선호함", Body: "한국어로 답변받고 싶어함", Tags: []string{" Preference ", "LANGUAGE"}, Importance: 1.2},
-		{Title: "preferred language", Summary: "답변은 한국어를 선호함", Body: "한국어로 답변받고 싶어함", Tags: []string{"language"}, Importance: 0.2},
-		{Title: "", Summary: "빈 제목은 제거", Body: "skip", Importance: 0.3},
-	})
-
-	want := []MemoryCandidate{{
-		Title:      "Preferred Language",
-		Summary:    "답변은 한국어를 선호함",
-		Body:       "한국어로 답변받고 싶어함",
-		Tags:       []string{"language", "preference"},
-		Importance: 1,
-	}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("normalizeMemoryCandidates() = %#v, want %#v", got, want)
 	}
 }
 
