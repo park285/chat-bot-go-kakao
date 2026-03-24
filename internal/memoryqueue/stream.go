@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/valkey-io/valkey-go"
 )
 
@@ -171,29 +172,13 @@ func withDefaultConsumerOptions(opt *ConsumerOptions) {
 		return
 	}
 
-	opt.Block = defaultPositiveDuration(opt.Block, time.Second)
-	opt.MaxRetries = defaultPositiveInt(opt.MaxRetries, 5)
+	opt.Block = defaults.PositiveDuration(opt.Block, time.Second)
+	opt.MaxRetries = defaults.PositiveInt(opt.MaxRetries, 5)
 
-	opt.ClaimIdle = defaultPositiveDuration(opt.ClaimIdle, time.Minute)
+	opt.ClaimIdle = defaults.PositiveDuration(opt.ClaimIdle, time.Minute)
 	if strings.TrimSpace(opt.Consumer) == "" {
 		opt.Consumer = opt.Group
 	}
-}
-
-func defaultPositiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func defaultPositiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
 }
 
 // Run starts consuming the configured stream until the context is done.
