@@ -87,6 +87,8 @@ main() {
 
   build_binary "bot" "./cmd/bot"
   build_binary "memory-service" "./cmd/memory-service"
+  build_binary "factorio-bot" "./cmd/factorio-bot"
+  build_binary "factorio-ingest" "./cmd/factorio-ingest"
 
   log_step "build completed successfully"
 }
