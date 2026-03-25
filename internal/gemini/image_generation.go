@@ -33,7 +33,7 @@ func (c *Client) GenerateImage(ctx context.Context, prompt, systemInstruction st
 		Parts: []*genai.Part{{Text: prompt}},
 	}}
 
-	resp, err := c.models.GenerateContent(ctx, c.imageGenModel, contents, config)
+	resp, err := c.imageAPI().GenerateContent(ctx, c.imageGenModel, contents, config)
 	if err != nil {
 		return nil, fmt.Errorf("gemini image generate: %w", err)
 	}
