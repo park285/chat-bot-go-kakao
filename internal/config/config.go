@@ -28,6 +28,7 @@ type Config struct {
 	AdminUserRoles       map[string]string
 	AdminRoomIDs         []string
 	BannedUserIDs        []string
+	BannedRoomIDs        []string
 	AdminRateLimit       int
 	AdminRateWindow      time.Duration
 	AdminAuditMaxEntries int
