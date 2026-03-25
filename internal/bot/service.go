@@ -179,6 +179,7 @@ type Service struct {
 	indexLimiter      *rate.Limiter
 	logger            *slog.Logger
 	bannedUserIDs     map[string]struct{}
+	bannedRoomIDs     map[string]struct{}
 
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
 	activeLocks   sync.Map
@@ -195,6 +196,7 @@ type Options struct {
 	CaptureRateLimit  float64
 	CaptureRateBurst  int
 	BannedUserIDs     []string
+	BannedRoomIDs     []string
 	Hangang           hangangReporter
 	ImageGen          ImageGenerator
 	ImageCreator      imageCreator
@@ -277,6 +279,7 @@ func NewService(
 		indexLimiter:      limiter,
 		logger:            logger,
 		bannedUserIDs:     normalizeUserIDSet(opts.BannedUserIDs),
+		bannedRoomIDs:     normalizeUserIDSet(opts.BannedRoomIDs),
 		pendingImages:     newPendingImageStore(),
 		imageCreator:      opts.ImageCreator,
 		imageReplier:      opts.ImageReplier,
@@ -801,9 +804,19 @@ func (s *Service) isBannedUser(meta *messageContext) bool {
 	return ok
 }
 
-// RejectIfBanned는 차단된 사용자이면 무시 메트릭을 기록하고 true를 반환한다.
+func (s *Service) isBannedRoom(meta *messageContext) bool {
+	if s == nil || len(s.bannedRoomIDs) == 0 {
+		return false
+	}
+
+	_, ok := s.bannedRoomIDs[strings.TrimSpace(meta.roomID)]
+
+	return ok
+}
+
+// rejectIfBanned는 차단된 사용자 또는 방이면 무시 메트릭을 기록하고 true를 반환한다.
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
-	if !s.isBannedUser(meta) {
+	if !s.isBannedUser(meta) && !s.isBannedRoom(meta) {
 		return false
 	}
 
