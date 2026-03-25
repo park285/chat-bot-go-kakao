@@ -217,6 +217,61 @@ func assertNewClientMetadata(t *testing.T, client *Client) {
 	}
 }
 
+func TestImageAPIFallsBackToModels(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{}
+	client := &Client{models: fake}
+
+	if client.imageAPI() != fake {
+		t.Fatal("imageAPI() should fall back to models when imageModels is nil")
+	}
+}
+
+func TestImageAPIUsesImageModels(t *testing.T) {
+	t.Parallel()
+
+	defaultAPI := &fakeModelAPI{}
+	imageAPI := &fakeModelAPI{}
+	client := &Client{models: defaultAPI, imageModels: imageAPI}
+
+	if client.imageAPI() != imageAPI {
+		t.Fatal("imageAPI() should return imageModels when set")
+	}
+}
+
+func TestWithImageModelsOption(t *testing.T) {
+	t.Parallel()
+
+	old := newModelAPI
+
+	defer func() { newModelAPI = old }()
+
+	fake := &fakeModelAPI{}
+	imageFake := &fakeModelAPI{}
+
+	newModelAPI = func(context.Context, string, string, time.Duration, *slog.Logger) (modelAPI, error) {
+		return fake, nil
+	}
+
+	client, err := NewClient(t.Context(), "test-project", "us-central1", "index", "embed", 2, "vision", "image-gen", time.Second, testPromptStore(t), nil, WithImageModels(imageFake))
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	if client.models != fake {
+		t.Fatal("models should be the default API")
+	}
+
+	if client.imageModels != imageFake {
+		t.Fatal("imageModels should be the image-specific API")
+	}
+
+	if client.imageAPI() != imageFake {
+		t.Fatal("imageAPI() should return imageModels")
+	}
+}
+
 func TestNewClientPropagatesFactoryError(t *testing.T) {
 	t.Parallel()
 

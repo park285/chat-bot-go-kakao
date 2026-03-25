@@ -280,6 +280,31 @@ func TestBuildImageGenConfigWithoutSystemInstruction(t *testing.T) {
 	assert.Nil(t, cfg.SystemInstruction)
 }
 
+func TestGenerateImageUsesImageAPI(t *testing.T) {
+	t.Parallel()
+
+	defaultFake := &fakeModelAPI{generateErr: errors.New("should not be called")}
+	imageFake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{{
+			Content: &genai.Content{Parts: []*genai.Part{
+				{InlineData: &genai.Blob{Data: []byte("png"), MIMEType: "image/png"}},
+			}},
+		}},
+	}}
+
+	client := &Client{
+		models:        defaultFake,
+		imageModels:   imageFake,
+		imageGenModel: "image-model",
+		timeout:       1,
+	}
+
+	got, err := client.GenerateImage(t.Context(), "draw", "")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("png"), got.ImageData)
+	assert.Equal(t, "image-model", imageFake.generateModel)
+}
+
 func TestParseImageGenResponseEmptyCandidateContent(t *testing.T) {
 	t.Parallel()
 
