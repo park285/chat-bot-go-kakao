@@ -183,6 +183,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiAPIKey = envOrFile("GEMINI_API_KEY", "")
 	cfg.GCPProject = env("GCP_PROJECT", "")
 	cfg.GCPLocation = env("GCP_LOCATION", "us-central1")
+	cfg.GCPImageLocation = env("GCP_IMAGE_LOCATION", "global")
 	cfg.GeminiIndexModel = env("MEMORY_INDEX_MODEL", "gemini-3.1-flash-lite-preview")
 	cfg.GeminiEmbeddingModel = env("MEMORY_EMBED_MODEL", "gemini-embedding-2-preview")
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
