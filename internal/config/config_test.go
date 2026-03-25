@@ -47,16 +47,17 @@ func loadCoreEnvValues() map[string]string {
 
 func loadAdminEnvValues() map[string]string {
 	return map[string]string{
-		"ADMIN_ENABLED":           "true",
-		"ADMIN_TOKEN":             "admin-secret",
-		"ADMIN_USER_IDS":          "admin-1,admin-2",
-		"ADMIN_USER_ROLES":        "admin-1:viewer,admin-2:operator",
-		"ADMIN_ROOM_IDS":          "room-admin-1,room-admin-2",
-		"BANNED_USER_IDS":         "banned-1,banned-2",
-		"ADMIN_RATE_LIMIT":        "15",
-		"ADMIN_RATE_WINDOW":       "2m",
-		"ADMIN_AUDIT_MAX_ENTRIES": "250",
-		"ADMIN_AUDIT_RETENTION":   "168h",
+		"ADMIN_ENABLED":            "true",
+		"ADMIN_TOKEN":              "admin-secret",
+		"ADMIN_USER_IDS":           "admin-1,admin-2",
+		"ADMIN_USER_ROLES":         "admin-1:viewer,admin-2:operator",
+		"ADMIN_ROOM_IDS":           "room-admin-1,room-admin-2",
+		"BANNED_USER_IDS":          "banned-1,banned-2",
+		"IMAGE_THREAD_GRAFT_READY": "true",
+		"ADMIN_RATE_LIMIT":         "15",
+		"ADMIN_RATE_WINDOW":        "2m",
+		"ADMIN_AUDIT_MAX_ENTRIES":  "250",
+		"ADMIN_AUDIT_RETENTION":    "168h",
 	}
 }
 
@@ -249,6 +250,10 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 
 	if len(cfg.BannedUserIDs) != 2 || cfg.BannedUserIDs[0] != "banned-1" || cfg.BannedUserIDs[1] != "banned-2" {
 		t.Fatalf("banned user config = %#v", cfg.BannedUserIDs)
+	}
+
+	if !cfg.ImageThreadGraftReady {
+		t.Fatal("ImageThreadGraftReady = false, want true")
 	}
 }
 

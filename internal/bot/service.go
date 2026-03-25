@@ -162,24 +162,24 @@ func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
-	sessions          sessionStore
-	memory            memoryContextClient
-	memoryCapture     *MemoryCaptureCoordinator
-	generator         generator
-	imageGen          ImageGenerator
-	irisClient        replier
-	admin             *adminChatController
-	guard             promptGuard
-	messages          *messageprovider.Provider
-	prompts           *prompt.Store
-	hangang           hangangReporter
-	metrics           botMetrics
-	generationTimeout time.Duration
-	indexPool         captureTaskQueue
-	indexLimiter      *rate.Limiter
-	logger            *slog.Logger
-	bannedUserIDs     map[string]struct{}
-	bannedRoomIDs     map[string]struct{}
+	sessions              sessionStore
+	memory                memoryContextClient
+	memoryCapture         *MemoryCaptureCoordinator
+	generator             generator
+	imageGen              ImageGenerator
+	irisClient            replier
+	admin                 *adminChatController
+	guard                 promptGuard
+	messages              *messageprovider.Provider
+	prompts               *prompt.Store
+	hangang               hangangReporter
+	metrics               botMetrics
+	generationTimeout     time.Duration
+	indexPool             captureTaskQueue
+	indexLimiter          *rate.Limiter
+	logger                *slog.Logger
+	bannedUserIDs         map[string]struct{}
+	imageThreadGraftReady bool
 
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
 	activeLocks   sync.Map
@@ -189,19 +189,19 @@ type Service struct {
 }
 
 type Options struct {
-	GenerationTimeout time.Duration
-	CaptureTimeout    time.Duration
-	CaptureWorkers    int
-	CaptureQueueSize  int
-	CaptureRateLimit  float64
-	CaptureRateBurst  int
-	BannedUserIDs     []string
-	BannedRoomIDs     []string
-	Hangang           hangangReporter
-	ImageGen          ImageGenerator
-	ImageCreator      imageCreator
-	ImageReplier      imageReplier
-	Admin             *AdminOptions
+	GenerationTimeout     time.Duration
+	CaptureTimeout        time.Duration
+	CaptureWorkers        int
+	CaptureQueueSize      int
+	CaptureRateLimit      float64
+	CaptureRateBurst      int
+	BannedUserIDs         []string
+	ImageThreadGraftReady bool
+	Hangang               hangangReporter
+	ImageGen              ImageGenerator
+	ImageCreator          imageCreator
+	ImageReplier          imageReplier
+	Admin                 *AdminOptions
 }
 
 type messageContext struct {
@@ -263,26 +263,26 @@ func NewService(
 	pool := newCapturePool(opts)
 
 	return &Service{
-		sessions:          sessions,
-		memory:            memoryService,
-		generator:         generator,
-		imageGen:          opts.ImageGen,
-		irisClient:        irisClient,
-		admin:             newAdminChatController(opts.Admin),
-		guard:             guard,
-		messages:          messages,
-		prompts:           prompts,
-		hangang:           opts.Hangang,
-		metrics:           metricSet,
-		generationTimeout: opts.GenerationTimeout,
-		indexPool:         pool,
-		indexLimiter:      limiter,
-		logger:            logger,
-		bannedUserIDs:     normalizeUserIDSet(opts.BannedUserIDs),
-		bannedRoomIDs:     normalizeUserIDSet(opts.BannedRoomIDs),
-		pendingImages:     newPendingImageStore(),
-		imageCreator:      opts.ImageCreator,
-		imageReplier:      opts.ImageReplier,
+		sessions:              sessions,
+		memory:                memoryService,
+		generator:             generator,
+		imageGen:              opts.ImageGen,
+		irisClient:            irisClient,
+		admin:                 newAdminChatController(opts.Admin),
+		guard:                 guard,
+		messages:              messages,
+		prompts:               prompts,
+		hangang:               opts.Hangang,
+		metrics:               metricSet,
+		generationTimeout:     opts.GenerationTimeout,
+		indexPool:             pool,
+		indexLimiter:          limiter,
+		logger:                logger,
+		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
+		imageThreadGraftReady: opts.ImageThreadGraftReady,
+		pendingImages:         newPendingImageStore(),
+		imageCreator:          opts.ImageCreator,
+		imageReplier:          opts.ImageReplier,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -804,24 +804,34 @@ func (s *Service) isBannedUser(meta *messageContext) bool {
 	return ok
 }
 
-func (s *Service) isBannedRoom(meta *messageContext) bool {
-	if s == nil || len(s.bannedRoomIDs) == 0 {
-		return false
-	}
-
-	_, ok := s.bannedRoomIDs[strings.TrimSpace(meta.roomID)]
-
-	return ok
-}
-
-// rejectIfBanned는 차단된 사용자 또는 방이면 무시 메트릭을 기록하고 true를 반환한다.
+// rejectIfBanned는 차단된 사용자이면 무시 메트릭을 기록하고 true를 반환한다.
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
-	if !s.isBannedUser(meta) && !s.isBannedRoom(meta) {
+	if !s.isBannedUser(meta) {
 		return false
 	}
 
 	s.observeIgnoredCommand()
 	s.logBannedUser(meta)
+
+	return true
+}
+
+func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
+	if s.imageThreadGraftReady {
+		return false
+	}
+
+	if meta.threadID == "" {
+		return false
+	}
+
+	if s.logger != nil {
+		s.logger.Info(
+			"draw_skipped_graft_not_ready",
+			slog.String("room", meta.roomID),
+			slog.String("thread_id", meta.threadID),
+		)
+	}
 
 	return true
 }

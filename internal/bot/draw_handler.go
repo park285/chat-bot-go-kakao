@@ -14,6 +14,10 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
+	if s.skipThreadedImageIfGraftNotReady(meta) {
+		return
+	}
+
 	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
 			failureLog: "send draw unavailable message failed",
