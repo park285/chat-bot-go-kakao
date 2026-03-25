@@ -1,0 +1,265 @@
+package com.kakao.talk.bubble.leverage.model.component;
+
+import My0.o;
+import Py0.c;
+import Py0.d;
+import Qy0.J0;
+import Qy0.N;
+import Qy0.T0;
+import Qy0.i;
+import Tm.b;
+import com.kakao.talk.bubble.leverage.model.component.Link;
+import com.kakao.talk.bubble.leverage.model.component.Thumbnail;
+import com.kakao.talk.bubble.leverage.model.component.TitleDesc;
+import kotlin.Deprecated;
+import kotlin.Metadata;
+import kotlin.jvm.JvmStatic;
+import kotlin.jvm.internal.DefaultConstructorMarker;
+import kotlin.jvm.internal.Intrinsics;
+import kotlinx.serialization.KSerializer;
+import kotlinx.serialization.UnknownFieldException;
+import kotlinx.serialization.descriptors.SerialDescriptor;
+import kotlinx.serialization.encoding.Decoder;
+import kotlinx.serialization.encoding.Encoder;
+
+/* JADX INFO: compiled from: MelonMusicListItem.kt */
+/* JADX INFO: loaded from: /home/kapu/gemini/chat-bot-go-kakao/.tools/dex/classes8.dex */
+@o
+@Metadata(d1 = {"\u0000T\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u000b\n\u0002\b\u0003\n\u0002\u0010\b\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u0002\n\u0002\b\u0004\n\u0002\u0010\u000e\n\u0002\b\u0004\n\u0002\u0010\u0000\n\u0002\b\u001d\b\u0087\b\u0018\u0000 <2\u00020\u0001:\u0002$<B5\u0012\n\b\u0002\u0010\u0003\u001a\u0004\u0018\u00010\u0002\u0012\n\b\u0002\u0010\u0005\u001a\u0004\u0018\u00010\u0004\u0012\n\b\u0002\u0010\u0007\u001a\u0004\u0018\u00010\u0006\u0012\b\b\u0002\u0010\t\u001a\u00020\b¢\u0006\u0004\b\n\u0010\u000bBA\b\u0010\u0012\u0006\u0010\r\u001a\u00020\f\u0012\b\u0010\u0003\u001a\u0004\u0018\u00010\u0002\u0012\b\u0010\u0005\u001a\u0004\u0018\u00010\u0004\u0012\b\u0010\u0007\u001a\u0004\u0018\u00010\u0006\u0012\u0006\u0010\t\u001a\u00020\b\u0012\b\u0010\u000f\u001a\u0004\u0018\u00010\u000e¢\u0006\u0004\b\n\u0010\u0010J'\u0010\u0017\u001a\u00020\u00162\u0006\u0010\u0011\u001a\u00020\u00002\u0006\u0010\u0013\u001a\u00020\u00122\u0006\u0010\u0015\u001a\u00020\u0014H\u0001¢\u0006\u0004\b\u0017\u0010\u0018J\u000f\u0010\u0019\u001a\u00020\bH\u0016¢\u0006\u0004\b\u0019\u0010\u001aJ\u0010\u0010\u001c\u001a\u00020\u001bHÖ\u0001¢\u0006\u0004\b\u001c\u0010\u001dJ\u0010\u0010\u001e\u001a\u00020\fHÖ\u0001¢\u0006\u0004\b\u001e\u0010\u001fJ\u001a\u0010\"\u001a\u00020\b2\b\u0010!\u001a\u0004\u0018\u00010 HÖ\u0003¢\u0006\u0004\b\"\u0010#R*\u0010\u0003\u001a\u0004\u0018\u00010\u00028\u0006@\u0006X\u0087\u000e¢\u0006\u0018\n\u0004\b$\u0010%\u0012\u0004\b*\u0010+\u001a\u0004\b&\u0010'\"\u0004\b(\u0010)R*\u0010\u0005\u001a\u0004\u0018\u00010\u00048\u0006@\u0006X\u0087\u000e¢\u0006\u0018\n\u0004\b&\u0010,\u0012\u0004\b0\u0010+\u001a\u0004\b$\u0010-\"\u0004\b.\u0010/R*\u0010\u0007\u001a\u0004\u0018\u00010\u00068\u0006@\u0006X\u0087\u000e¢\u0006\u0018\n\u0004\b1\u00102\u0012\u0004\b6\u0010+\u001a\u0004\b1\u00103\"\u0004\b4\u00105R(\u0010\t\u001a\u00020\b8\u0006@\u0006X\u0087\u000e¢\u0006\u0018\n\u0004\b7\u00108\u0012\u0004\b;\u0010+\u001a\u0004\b7\u0010\u001a\"\u0004\b9\u0010:¨\u0006="}, d2 = {"Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;", "LTm/b;", "Lcom/kakao/talk/bubble/leverage/model/component/Thumbnail;", "thumbnail", "Lcom/kakao/talk/bubble/leverage/model/component/Link;", "link", "Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;", "titleDesc", "", "isAdult", "<init>", "(Lcom/kakao/talk/bubble/leverage/model/component/Thumbnail;Lcom/kakao/talk/bubble/leverage/model/component/Link;Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;Z)V", "", "seen0", "LQy0/T0;", "serializationConstructorMarker", "(ILcom/kakao/talk/bubble/leverage/model/component/Thumbnail;Lcom/kakao/talk/bubble/leverage/model/component/Link;Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;ZLQy0/T0;)V", "self", "LPy0/d;", "output", "Lkotlinx/serialization/descriptors/SerialDescriptor;", "serialDesc", "", "e", "(Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;LPy0/d;Lkotlinx/serialization/descriptors/SerialDescriptor;)V", "isValid", "()Z", "", "toString", "()Ljava/lang/String;", "hashCode", "()I", "", "other", "equals", "(Ljava/lang/Object;)Z", "a", "Lcom/kakao/talk/bubble/leverage/model/component/Thumbnail;", "b", "()Lcom/kakao/talk/bubble/leverage/model/component/Thumbnail;", "setThumbnail", "(Lcom/kakao/talk/bubble/leverage/model/component/Thumbnail;)V", "getThumbnail$annotations", "()V", "Lcom/kakao/talk/bubble/leverage/model/component/Link;", "()Lcom/kakao/talk/bubble/leverage/model/component/Link;", "setLink", "(Lcom/kakao/talk/bubble/leverage/model/component/Link;)V", "getLink$annotations", "c", "Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;", "()Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;", "setTitleDesc", "(Lcom/kakao/talk/bubble/leverage/model/component/TitleDesc;)V", "getTitleDesc$annotations", "d", "Z", "setAdult", "(Z)V", "isAdult$annotations", "Companion", "app_realRelease"}, k = 1, mv = {2, 1, 0}, xi = 48)
+public final /* data */ class MelonMusicListItem implements b {
+
+    /* JADX INFO: renamed from: Companion, reason: from kotlin metadata */
+    public static final Companion INSTANCE = new Companion(null);
+    public static final int e = 8;
+
+    /* JADX INFO: renamed from: a, reason: from kotlin metadata and from toString */
+    public Thumbnail thumbnail;
+
+    /* JADX INFO: renamed from: b, reason: from kotlin metadata and from toString */
+    public Link link;
+
+    /* JADX INFO: renamed from: c, reason: from kotlin metadata and from toString */
+    public TitleDesc titleDesc;
+
+    /* JADX INFO: renamed from: d, reason: from kotlin metadata and from toString */
+    public boolean isAdult;
+
+    /* JADX INFO: compiled from: MelonMusicListItem.kt */
+    @Metadata(d1 = {"\u0000\u0016\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0000\b\u0087\u0003\u0018\u00002\u00020\u0001B\t\b\u0002¢\u0006\u0004\b\u0002\u0010\u0003J\f\u0010\u0004\u001a\b\u0012\u0004\u0012\u00020\u00060\u0005¨\u0006\u0007"}, d2 = {"Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem$Companion;", "", "<init>", "()V", "serializer", "Lkotlinx/serialization/KSerializer;", "Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;", "app_realRelease"}, k = 1, mv = {2, 1, 0}, xi = 48)
+    public static final class Companion {
+        public Companion() {
+        }
+
+        public final KSerializer<MelonMusicListItem> serializer() {
+            return a.a;
+        }
+
+        public /* synthetic */ Companion(DefaultConstructorMarker defaultConstructorMarker) {
+            this();
+        }
+    }
+
+    /* JADX INFO: compiled from: MelonMusicListItem.kt */
+    @Metadata(d1 = {"\u0000:\n\u0000\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0010\u0011\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\b\u0005\bÇ\u0002\u0018\u00002\b\u0012\u0004\u0012\u00020\u00020\u0001B\t\b\u0002¢\u0006\u0004\b\u0003\u0010\u0004J\u001d\u0010\t\u001a\u00020\b2\u0006\u0010\u0006\u001a\u00020\u00052\u0006\u0010\u0007\u001a\u00020\u0002¢\u0006\u0004\b\t\u0010\nJ\u0015\u0010\r\u001a\u00020\u00022\u0006\u0010\f\u001a\u00020\u000b¢\u0006\u0004\b\r\u0010\u000eJ\u0017\u0010\u0011\u001a\f\u0012\b\u0012\u0006\u0012\u0002\b\u00030\u00100\u000f¢\u0006\u0004\b\u0011\u0010\u0012R\u0017\u0010\u0014\u001a\u00020\u00138\u0006¢\u0006\f\n\u0004\b\u0014\u0010\u0015\u001a\u0004\b\u0016\u0010\u0017¨\u0006\u0018"}, d2 = {"com/kakao/talk/bubble/leverage/model/component/MelonMusicListItem.$serializer", "LQy0/N;", "Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;", "<init>", "()V", "Lkotlinx/serialization/encoding/Encoder;", "encoder", "value", "", "c", "(Lkotlinx/serialization/encoding/Encoder;Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;)V", "Lkotlinx/serialization/encoding/Decoder;", "decoder", "b", "(Lkotlinx/serialization/encoding/Decoder;)Lcom/kakao/talk/bubble/leverage/model/component/MelonMusicListItem;", "", "Lkotlinx/serialization/KSerializer;", "childSerializers", "()[Lkotlinx/serialization/KSerializer;", "Lkotlinx/serialization/descriptors/SerialDescriptor;", "descriptor", "Lkotlinx/serialization/descriptors/SerialDescriptor;", "getDescriptor", "()Lkotlinx/serialization/descriptors/SerialDescriptor;", "app_realRelease"}, k = 1, mv = {2, 1, 0}, xi = 48)
+    @Deprecated
+    public /* synthetic */ class a implements N<MelonMusicListItem> {
+        public static final a a;
+        public static final int b;
+        private static final SerialDescriptor descriptor;
+
+        static {
+            a aVar = new a();
+            a = aVar;
+            b = 8;
+            J0 j0 = new J0("com.kakao.talk.bubble.leverage.model.component.MelonMusicListItem", aVar, 4);
+            j0.p("TH", true);
+            j0.p("L", true);
+            j0.p("TD", true);
+            j0.p("KMA", true);
+            descriptor = j0;
+        }
+
+        /* JADX INFO: Thrown type has an unknown type hierarchy: kotlinx.serialization.UnknownFieldException */
+        /* JADX INFO: renamed from: b, reason: merged with bridge method [inline-methods] */
+        public final MelonMusicListItem deserialize(Decoder decoder) throws UnknownFieldException {
+            boolean zC;
+            int i;
+            Thumbnail thumbnail;
+            Link link;
+            TitleDesc titleDesc;
+            Intrinsics.j(decoder, "decoder");
+            SerialDescriptor serialDescriptor = descriptor;
+            c cVarB = decoder.b(serialDescriptor);
+            if (cVarB.i()) {
+                Thumbnail thumbnail2 = (Thumbnail) cVarB.y(serialDescriptor, 0, Thumbnail.a.a, (Object) null);
+                Link link2 = (Link) cVarB.y(serialDescriptor, 1, Link.a.a, (Object) null);
+                TitleDesc titleDesc2 = (TitleDesc) cVarB.y(serialDescriptor, 2, TitleDesc.a.a, (Object) null);
+                thumbnail = thumbnail2;
+                zC = cVarB.C(serialDescriptor, 3);
+                titleDesc = titleDesc2;
+                link = link2;
+                i = 15;
+            } else {
+                boolean z = true;
+                boolean zC2 = false;
+                Thumbnail thumbnail3 = null;
+                Link link3 = null;
+                TitleDesc titleDesc3 = null;
+                int i2 = 0;
+                while (z) {
+                    int iU = cVarB.u(serialDescriptor);
+                    if (iU == -1) {
+                        z = false;
+                    } else if (iU == 0) {
+                        thumbnail3 = (Thumbnail) cVarB.y(serialDescriptor, 0, Thumbnail.a.a, thumbnail3);
+                        i2 |= 1;
+                    } else if (iU == 1) {
+                        link3 = (Link) cVarB.y(serialDescriptor, 1, Link.a.a, link3);
+                        i2 |= 2;
+                    } else if (iU == 2) {
+                        titleDesc3 = (TitleDesc) cVarB.y(serialDescriptor, 2, TitleDesc.a.a, titleDesc3);
+                        i2 |= 4;
+                    } else {
+                        if (iU != 3) {
+                            throw new UnknownFieldException(iU);
+                        }
+                        zC2 = cVarB.C(serialDescriptor, 3);
+                        i2 |= 8;
+                    }
+                }
+                zC = zC2;
+                i = i2;
+                thumbnail = thumbnail3;
+                link = link3;
+                titleDesc = titleDesc3;
+            }
+            cVarB.c(serialDescriptor);
+            return new MelonMusicListItem(i, thumbnail, link, titleDesc, zC, (T0) null);
+        }
+
+        /* JADX INFO: renamed from: c, reason: merged with bridge method [inline-methods] */
+        public final void serialize(Encoder encoder, MelonMusicListItem value) {
+            Intrinsics.j(encoder, "encoder");
+            Intrinsics.j(value, "value");
+            SerialDescriptor serialDescriptor = descriptor;
+            d dVarB = encoder.b(serialDescriptor);
+            MelonMusicListItem.e(value, dVarB, serialDescriptor);
+            dVarB.c(serialDescriptor);
+        }
+
+        public final KSerializer<?>[] childSerializers() {
+            return new KSerializer[]{Ny0.a.u(Thumbnail.a.a), Ny0.a.u(Link.a.a), Ny0.a.u(TitleDesc.a.a), i.a};
+        }
+
+        public final SerialDescriptor getDescriptor() {
+            return descriptor;
+        }
+    }
+
+    public MelonMusicListItem() {
+        this((Thumbnail) null, (Link) null, (TitleDesc) null, false, 15, (DefaultConstructorMarker) null);
+    }
+
+    @JvmStatic
+    public static final /* synthetic */ void e(MelonMusicListItem self, d output, SerialDescriptor serialDesc) {
+        if (output.o(serialDesc, 0) || self.thumbnail != null) {
+            output.z(serialDesc, 0, Thumbnail.a.a, self.thumbnail);
+        }
+        if (output.o(serialDesc, 1) || self.link != null) {
+            output.z(serialDesc, 1, Link.a.a, self.link);
+        }
+        if (output.o(serialDesc, 2) || self.titleDesc != null) {
+            output.z(serialDesc, 2, TitleDesc.a.a, self.titleDesc);
+        }
+        if (output.o(serialDesc, 3) || self.isAdult) {
+            output.m(serialDesc, 3, self.isAdult);
+        }
+    }
+
+    /* JADX INFO: renamed from: a, reason: from getter */
+    public final Link getLink() {
+        return this.link;
+    }
+
+    /* JADX INFO: renamed from: b, reason: from getter */
+    public final Thumbnail getThumbnail() {
+        return this.thumbnail;
+    }
+
+    /* JADX INFO: renamed from: c, reason: from getter */
+    public final TitleDesc getTitleDesc() {
+        return this.titleDesc;
+    }
+
+    /* JADX INFO: renamed from: d, reason: from getter */
+    public final boolean getIsAdult() {
+        return this.isAdult;
+    }
+
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof MelonMusicListItem)) {
+            return false;
+        }
+        MelonMusicListItem melonMusicListItem = (MelonMusicListItem) other;
+        return Intrinsics.e(this.thumbnail, melonMusicListItem.thumbnail) && Intrinsics.e(this.link, melonMusicListItem.link) && Intrinsics.e(this.titleDesc, melonMusicListItem.titleDesc) && this.isAdult == melonMusicListItem.isAdult;
+    }
+
+    public int hashCode() {
+        Thumbnail thumbnail = this.thumbnail;
+        int iHashCode = (thumbnail == null ? 0 : thumbnail.hashCode()) * 31;
+        Link link = this.link;
+        int iHashCode2 = (iHashCode + (link == null ? 0 : link.hashCode())) * 31;
+        TitleDesc titleDesc = this.titleDesc;
+        return ((iHashCode2 + (titleDesc != null ? titleDesc.hashCode() : 0)) * 31) + Boolean.hashCode(this.isAdult);
+    }
+
+    @Override // Tm.b
+    public boolean isValid() {
+        TitleDesc titleDesc = this.titleDesc;
+        if (titleDesc != null) {
+            return titleDesc.f();
+        }
+        return false;
+    }
+
+    public String toString() {
+        return "MelonMusicListItem(thumbnail=" + this.thumbnail + ", link=" + this.link + ", titleDesc=" + this.titleDesc + ", isAdult=" + this.isAdult + ")";
+    }
+
+    public /* synthetic */ MelonMusicListItem(int i, Thumbnail thumbnail, Link link, TitleDesc titleDesc, boolean z, T0 t0) {
+        if ((i & 1) == 0) {
+            this.thumbnail = null;
+        } else {
+            this.thumbnail = thumbnail;
+        }
+        if ((i & 2) == 0) {
+            this.link = null;
+        } else {
+            this.link = link;
+        }
+        if ((i & 4) == 0) {
+            this.titleDesc = null;
+        } else {
+            this.titleDesc = titleDesc;
+        }
+        if ((i & 8) == 0) {
+            this.isAdult = false;
+        } else {
+            this.isAdult = z;
+        }
+    }
+
+    public MelonMusicListItem(Thumbnail thumbnail, Link link, TitleDesc titleDesc, boolean z) {
+        this.thumbnail = thumbnail;
+        this.link = link;
+        this.titleDesc = titleDesc;
+        this.isAdult = z;
+    }
+
+    public /* synthetic */ MelonMusicListItem(Thumbnail thumbnail, Link link, TitleDesc titleDesc, boolean z, int i, DefaultConstructorMarker defaultConstructorMarker) {
+        this((i & 1) != 0 ? null : thumbnail, (i & 2) != 0 ? null : link, (i & 4) != 0 ? null : titleDesc, (i & 8) != 0 ? false : z);
+    }
+}

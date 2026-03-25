@@ -55,6 +55,7 @@ type Config struct {
 	GeminiAPIKey         string
 	GCPProject           string
 	GCPLocation          string
+	GCPIndexLocation     string
 	GCPImageLocation     string
 	GeminiIndexModel     string
 	GeminiEmbeddingModel string

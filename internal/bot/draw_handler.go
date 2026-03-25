@@ -3,8 +3,11 @@ package bot
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 const drawImageTimeout = 3 * time.Minute
@@ -111,6 +114,15 @@ func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, image
 
 func (s *Service) handleDrawGenerationError(ctx context.Context, meta *messageContext, err error) {
 	s.logDrawGenerationError(meta, err)
+
+	if errors.Is(err, gemini.ErrNoImagePart) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), replyPolicy{
+			failureLog: "send draw no image message failed",
+		})
+
+		return
+	}
+
 	s.sendDrawFailureReply(ctx, meta)
 }
 

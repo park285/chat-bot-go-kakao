@@ -16,6 +16,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
+const testEmbeddingModel = "embedding-model"
+
 type fakeModelAPI struct {
 	generateResp *genai.GenerateContentResponse
 	generateErr  error
@@ -105,7 +107,7 @@ func testClient(t *testing.T, models modelAPI) *Client {
 	return &Client{
 		models:         models,
 		indexModel:     "index-model",
-		embeddingModel: "embedding-model",
+		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		visionModel:    "vision-model",
 		imageGenModel:  "image-gen-model",
@@ -131,7 +133,7 @@ func assertExtractMemoriesPromptError(t *testing.T, promptYAML, want string) {
 	client := &Client{
 		models:         &fakeModelAPI{},
 		indexModel:     "index-model",
-		embeddingModel: "embedding-model",
+		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		timeout:        time.Second,
 		prompts:        promptStoreFromYAML(t, promptYAML),
@@ -144,8 +146,6 @@ func assertExtractMemoriesPromptError(t *testing.T, promptYAML, want string) {
 }
 
 func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
-	t.Parallel()
-
 	old := newModelAPI
 
 	defer func() { newModelAPI = old }()
@@ -196,7 +196,7 @@ func assertNewClientFactoryArgs(t *testing.T, client *Client, fake *fakeModelAPI
 func assertNewClientModels(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.IndexModel() != "index-model" || client.EmbeddingModel() != "embedding-model" {
+	if client.IndexModel() != "index-model" || client.EmbeddingModel() != testEmbeddingModel {
 		t.Fatalf("models = (%q, %q)", client.IndexModel(), client.EmbeddingModel())
 	}
 
@@ -228,6 +228,90 @@ func TestImageAPIFallsBackToModels(t *testing.T) {
 	}
 }
 
+func TestEmbedAPIFallsBackToModels(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeModelAPI{}
+	client := &Client{models: fake}
+
+	if client.embedAPI() != fake {
+		t.Fatal("embedAPI() should fall back to models when embedModels is nil")
+	}
+}
+
+func TestEmbedAPIUsesEmbedModels(t *testing.T) {
+	t.Parallel()
+
+	defaultAPI := &fakeModelAPI{}
+	embedAPI := &fakeModelAPI{}
+	client := &Client{models: defaultAPI, embedModels: embedAPI}
+
+	if client.embedAPI() != embedAPI {
+		t.Fatal("embedAPI() should return embedModels when set")
+	}
+}
+
+func TestEmbedUsesEmbedModelsWhenConfigured(t *testing.T) {
+	t.Parallel()
+
+	defaultAPI := &fakeModelAPI{}
+	embedFake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}},
+	}}
+	client := &Client{
+		models:         defaultAPI,
+		embedModels:    embedFake,
+		embeddingModel: testEmbeddingModel,
+		embeddingDim:   2,
+		timeout:        time.Second,
+	}
+
+	_, err := client.EmbedDocument(t.Context(), "title", "body")
+	if err != nil {
+		t.Fatalf("EmbedDocument() error = %v", err)
+	}
+
+	if embedFake.embedModel != testEmbeddingModel {
+		t.Fatalf("embed API model = %q, want %q", embedFake.embedModel, testEmbeddingModel)
+	}
+
+	if defaultAPI.embedModel != "" {
+		t.Fatalf("default API should not receive embed request, got %q", defaultAPI.embedModel)
+	}
+}
+
+func TestBatchEmbedUsesEmbedModelsWhenConfigured(t *testing.T) {
+	t.Parallel()
+
+	defaultAPI := &fakeModelAPI{}
+	embedFake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
+		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}, {Values: []float32{0, 5}}},
+	}}
+	client := &Client{
+		models:         defaultAPI,
+		embedModels:    embedFake,
+		embeddingModel: testEmbeddingModel,
+		embeddingDim:   2,
+		timeout:        time.Second,
+	}
+
+	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{
+		{Title: "A", Text: "alpha"},
+		{Title: "B", Text: "beta"},
+	})
+	if err != nil {
+		t.Fatalf("BatchEmbedDocuments() error = %v", err)
+	}
+
+	if embedFake.embedModel != testEmbeddingModel {
+		t.Fatalf("embed API model = %q, want %q", embedFake.embedModel, testEmbeddingModel)
+	}
+
+	if defaultAPI.embedModel != "" {
+		t.Fatalf("default API should not receive batch embed request, got %q", defaultAPI.embedModel)
+	}
+}
+
 func TestImageAPIUsesImageModels(t *testing.T) {
 	t.Parallel()
 
@@ -241,8 +325,6 @@ func TestImageAPIUsesImageModels(t *testing.T) {
 }
 
 func TestWithImageModelsOption(t *testing.T) {
-	t.Parallel()
-
 	old := newModelAPI
 
 	defer func() { newModelAPI = old }()
@@ -272,9 +354,40 @@ func TestWithImageModelsOption(t *testing.T) {
 	}
 }
 
-func TestNewClientPropagatesFactoryError(t *testing.T) {
+func TestExtractMemoriesUsesIndexModelsWhenConfigured(t *testing.T) {
 	t.Parallel()
 
+	defaultAPI := &fakeModelAPI{}
+	indexAPI := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+		Candidates: []*genai.Candidate{{
+			Content: &genai.Content{Parts: []*genai.Part{{Text: `{"memories":[]}`}}},
+		}},
+	}}
+	client := &Client{
+		models:         defaultAPI,
+		indexModels:    indexAPI,
+		indexModel:     "index-model",
+		embeddingModel: testEmbeddingModel,
+		embeddingDim:   2,
+		timeout:        time.Second,
+		prompts:        testPromptStore(t),
+	}
+
+	_, err := client.ExtractMemories(t.Context(), MemoryExtractionInput{RoomID: "room-1"})
+	if err != nil {
+		t.Fatalf("ExtractMemories() error = %v", err)
+	}
+
+	if indexAPI.generateModel != "index-model" {
+		t.Fatalf("index API generate model = %q, want %q", indexAPI.generateModel, "index-model")
+	}
+
+	if defaultAPI.generateModel != "" {
+		t.Fatalf("default API should not receive extract request, got %q", defaultAPI.generateModel)
+	}
+}
+
+func TestNewClientPropagatesFactoryError(t *testing.T) {
 	old := newModelAPI
 
 	defer func() { newModelAPI = old }()
@@ -409,7 +522,7 @@ func TestBuildMemoryExtractionPrompts(t *testing.T) {
 	client := &Client{
 		models:         &fakeModelAPI{},
 		indexModel:     "index-model",
-		embeddingModel: "embedding-model",
+		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		timeout:        time.Second,
 		prompts:        testPromptStore(t),
@@ -489,8 +602,8 @@ func TestEmbedDocumentSuccess(t *testing.T) {
 		t.Fatalf("EmbedDocument() = %#v", got)
 	}
 
-	if fake.embedModel != "embedding-model" {
-		t.Fatalf("embed model = %q, want %q", fake.embedModel, "embedding-model")
+	if fake.embedModel != testEmbeddingModel {
+		t.Fatalf("embed model = %q, want %q", fake.embedModel, testEmbeddingModel)
 	}
 
 	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "title" {

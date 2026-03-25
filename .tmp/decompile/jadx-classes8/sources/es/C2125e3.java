@@ -1,0 +1,49 @@
+package es;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/* JADX INFO: renamed from: es.e3, reason: case insensitive filesystem */
+/* JADX INFO: compiled from: DottedParagraphViewBinding.java */
+/* JADX INFO: loaded from: /home/kapu/gemini/chat-bot-go-kakao/.tools/dex/classes8.dex */
+public final class C2125e3 implements H5.a {
+    public final LinearLayout a;
+    public final ImageView b;
+    public final TextView c;
+
+    public C2125e3(LinearLayout linearLayout, ImageView imageView, TextView textView) {
+        this.a = linearLayout;
+        this.b = imageView;
+        this.c = textView;
+    }
+
+    public static C2125e3 a(View view) {
+        int i = 2131364517;
+        ImageView imageView = (ImageView) H5.b.a(view, 2131364517);
+        if (imageView != null) {
+            i = 2131367424;
+            TextView textView = (TextView) H5.b.a(view, 2131367424);
+            if (textView != null) {
+                return new C2125e3((LinearLayout) view, imageView, textView);
+            }
+        }
+        throw new NullPointerException("Missing required view with ID: ".concat(view.getResources().getResourceName(i)));
+    }
+
+    public static C2125e3 c(LayoutInflater layoutInflater, ViewGroup viewGroup, boolean z) {
+        View viewInflate = layoutInflater.inflate(2131559381, viewGroup, false);
+        if (z) {
+            viewGroup.addView(viewInflate);
+        }
+        return a(viewInflate);
+    }
+
+    /* JADX INFO: renamed from: b, reason: merged with bridge method [inline-methods] */
+    public LinearLayout getRoot() {
+        return this.a;
+    }
+}

@@ -52,7 +52,7 @@ func (c *Client) ExtractMemories(ctx context.Context, input ...MemoryExtractionI
 		return nil, fmt.Errorf("build memory extraction prompts: %w", err)
 	}
 
-	resp, err := c.models.GenerateContent(extractCtx, c.indexModel, genai.Text(prompts.user), buildMemoryExtractionConfig(prompts.system))
+	resp, err := c.indexAPI().GenerateContent(extractCtx, c.indexModel, genai.Text(prompts.user), buildMemoryExtractionConfig(prompts.system))
 	if err != nil {
 		return nil, fmt.Errorf("gemini extract memory: %w", err)
 	}

@@ -148,6 +148,25 @@ func (r *ctxAwareReplier) SendReply(ctx context.Context, command ReplyCommand) e
 	return r.err
 }
 
+type ctxAwareSessionStore struct {
+	stubSessionStore
+
+	appendCtxErr error
+}
+
+func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string) error {
+	s.appendCtxErr = ctx.Err()
+
+	s.appendCalls++
+
+	s.appendedThread = threadID
+	s.appendedUser = userID
+	s.appendedPrompt = promptText
+	s.appendedAnswer = answer
+
+	return s.appendErr
+}
+
 func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) {
 	if svc == nil || msg == nil {
 		return
@@ -374,7 +393,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 }
 
 //nolint:gocritic // Passing Options by value keeps test call sites aligned with NewService.
-func newTestService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
+func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
 	svc, err := NewService(sessions, memoryClient, publisher, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
@@ -841,6 +860,56 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 	}
 }
 
+func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
+	t.Parallel()
+
+	sessions := &ctxAwareSessionStore{}
+	generator := &ctxAwareGenerator{reply: "answer"}
+	replier := &ctxAwareReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if sessions.appendCalls != 1 {
+		t.Fatalf("appendCalls = %d, want 1", sessions.appendCalls)
+	}
+
+	if sessions.appendCtxErr != nil {
+		t.Fatalf("appendCtxErr = %v, want nil", sessions.appendCtxErr)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+}
+
+func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{})
+
+	parentCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	appendCtx, appendCancel := svc.newSessionAppendContext(parentCtx)
+	defer appendCancel()
+
+	if err := appendCtx.Err(); err != nil {
+		t.Fatalf("appendCtx.Err() = %v, want nil", err)
+	}
+
+	deadline, ok := appendCtx.Deadline()
+	if !ok {
+		t.Fatal("appendCtx.Deadline() missing")
+	}
+
+	remaining := time.Until(deadline)
+	if remaining <= 0 || remaining > 3200*time.Millisecond {
+		t.Fatalf("session append timeout remaining = %v, want 0 < remaining <= 3.2s", remaining)
+	}
+}
+
 func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 	t.Parallel()
 
@@ -981,6 +1050,10 @@ func TestWithDefaultOptions(t *testing.T) {
 
 	if got.GenerationTimeout != 45*time.Second {
 		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
+	}
+
+	if got.SessionAppendTimeout != 3*time.Second {
+		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
 	}
 
 	if got.CaptureWorkers != 4 {

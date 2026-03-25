@@ -2,13 +2,12 @@ package memory
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"gorm.io/gorm"
 )
 
 type integrationStoreEnv struct {
@@ -115,7 +114,9 @@ func newIntegrationStore(t *testing.T, scopePrefix string) integrationStoreEnv {
 
 	t.Cleanup(func() {
 		if store.db != nil {
-			_ = store.db.WithContext(t.Context()).Where("scope_key = ?", scopeKey).Delete(&memoryModel{}).Error
+			if _, err := store.db.ExecContext(t.Context(), "DELETE FROM "+memoryTableName+" WHERE scope_key = $1", scopeKey); err != nil {
+				t.Errorf("cleanup scope rows: %v", err)
+			}
 		}
 	})
 
@@ -184,7 +185,7 @@ func upsertIntegrationRecord(ctx context.Context, t *testing.T, store *Store, in
 	}
 }
 
-func setUpdatedAt(ctx context.Context, t *testing.T, db *gorm.DB, scopeKey, title string, updatedAt time.Time) {
+func setUpdatedAt(ctx context.Context, t *testing.T, db *sql.DB, scopeKey, title string, updatedAt time.Time) {
 	t.Helper()
 
 	if err := forceUpdatedAt(ctx, db, scopeKey, title, updatedAt); err != nil {
@@ -225,9 +226,17 @@ func unitVector(x, y float32) []float32 {
 	return out
 }
 
-func forceUpdatedAt(ctx context.Context, db *gorm.DB, scopeKey, title string, updatedAt time.Time) error {
-	return db.WithContext(ctx).
-		Model(&memoryModel{}).
-		Where("scope_key = ? AND title = ?", scopeKey, title).
-		Update("updated_at", updatedAt).Error
+func forceUpdatedAt(ctx context.Context, db *sql.DB, scopeKey, title string, updatedAt time.Time) error {
+	_, err := db.ExecContext(
+		ctx,
+		"UPDATE "+memoryTableName+" SET updated_at = $1 WHERE scope_key = $2 AND title = $3",
+		updatedAt,
+		scopeKey,
+		title,
+	)
+	if err != nil {
+		return fmt.Errorf("update integration record updated_at: %w", err)
+	}
+
+	return nil
 }
