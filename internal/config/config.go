@@ -22,17 +22,17 @@ type Config struct {
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
 
-	AdminEnabled         bool
-	AdminToken           string
-	AdminUserIDs         []string
-	AdminUserRoles       map[string]string
-	AdminRoomIDs         []string
-	BannedUserIDs        []string
-	BannedRoomIDs        []string
-	AdminRateLimit       int
-	AdminRateWindow      time.Duration
-	AdminAuditMaxEntries int
-	AdminAuditRetention  time.Duration
+	AdminEnabled          bool
+	AdminToken            string
+	AdminUserIDs          []string
+	AdminUserRoles        map[string]string
+	AdminRoomIDs          []string
+	BannedUserIDs         []string
+	ImageThreadGraftReady bool
+	AdminRateLimit        int
+	AdminRateWindow       time.Duration
+	AdminAuditMaxEntries  int
+	AdminAuditRetention   time.Duration
 
 	IrisTransport           string
 	IrisRequireHTTP2        bool

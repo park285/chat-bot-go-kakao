@@ -50,7 +50,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminUserRoles = envMap("ADMIN_USER_ROLES")
 	cfg.AdminRoomIDs = envList("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
-	cfg.BannedRoomIDs = envList("BANNED_ROOM_IDS")
+	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.AdminRateLimit = envInt("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envDuration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envInt("ADMIN_AUDIT_MAX_ENTRIES", 500)
