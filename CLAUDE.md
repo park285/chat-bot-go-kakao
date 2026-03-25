@@ -63,6 +63,14 @@ KakaoTalk → Iris webhook (POST /webhook/iris) → bot-webhook
     internal/observability — Prometheus metrics (atomic counters) + OTLP trace
   </packages>
 
+  <image-thread-graft>
+    IMAGE_THREAD_GRAFT_READY (bool, default: false) — Iris Frida agent의 session-chain graft readiness.
+    false: threadID가 있는 !그림 요청은 skipThreadedImageIfGraftNotReady()에서 fail-closed (draw_handler.go).
+    true: 이미지가 thread 내부로 전송 (Iris agent가 b6→bh.c.A 경로로 threadId/scope 주입).
+    기존 BANNED_ROOM_IDS는 제거됨 — room 기반 차단에서 readiness 기반 admission으로 전환.
+    Iris side spec: /home/kapu/gemini/Iris/docs/superpowers/specs/2026-03-25-session-chain-graft-live-validation.md
+  </image-thread-graft>
+
   <deploy>
     Dockerfile: multi-stage (golangci-lint → go build → distroless)
     Lane separation: default docker-compose.yml / chatbotgo-specific docker-compose.chatbotgo.yml

@@ -152,7 +152,27 @@ func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slo
 		return memoryAppServices{}, fmt.Errorf("create memory guard: %w", err)
 	}
 
-	geminiClient, err := gemini.NewClient(ctx, cfg.GCPProject, cfg.GCPLocation, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, "", "", cfg.GeminiTimeout, promptStore, logger)
+	var opts []gemini.ClientOption
+
+	if cfg.GCPIndexLocation != "" && cfg.GCPIndexLocation != cfg.GCPLocation {
+		indexAPI, indexAPIErr := gemini.NewIndexModelAPI(ctx, cfg.GCPProject, cfg.GCPIndexLocation, cfg.GeminiTimeout, logger)
+		if indexAPIErr != nil {
+			return memoryAppServices{}, fmt.Errorf("create gemini index model api: %w", indexAPIErr)
+		}
+
+		opts = append(opts, gemini.WithIndexModels(indexAPI))
+	}
+
+	if cfg.GeminiAPIKey != "" {
+		apiKeyAPI, apiKeyErr := gemini.NewAPIKeyModelAPI(ctx, cfg.GeminiAPIKey, cfg.GeminiTimeout, logger)
+		if apiKeyErr != nil {
+			return memoryAppServices{}, fmt.Errorf("create gemini api-key model api: %w", apiKeyErr)
+		}
+
+		opts = append(opts, gemini.WithEmbedModels(apiKeyAPI), gemini.WithIndexModels(apiKeyAPI))
+	}
+
+	geminiClient, err := gemini.NewClient(ctx, cfg.GCPProject, cfg.GCPLocation, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, "", "", cfg.GeminiTimeout, promptStore, logger, opts...)
 	if err != nil {
 		return memoryAppServices{}, fmt.Errorf("create gemini client: %w", err)
 	}

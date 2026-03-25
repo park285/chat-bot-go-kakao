@@ -175,6 +175,7 @@ type Service struct {
 	hangang               hangangReporter
 	metrics               botMetrics
 	generationTimeout     time.Duration
+	sessionAppendTimeout  time.Duration
 	indexPool             captureTaskQueue
 	indexLimiter          *rate.Limiter
 	logger                *slog.Logger
@@ -190,6 +191,7 @@ type Service struct {
 
 type Options struct {
 	GenerationTimeout     time.Duration
+	SessionAppendTimeout  time.Duration
 	CaptureTimeout        time.Duration
 	CaptureWorkers        int
 	CaptureQueueSize      int
@@ -275,6 +277,7 @@ func NewService(
 		hangang:               opts.Hangang,
 		metrics:               metricSet,
 		generationTimeout:     opts.GenerationTimeout,
+		sessionAppendTimeout:  opts.SessionAppendTimeout,
 		indexPool:             pool,
 		indexLimiter:          limiter,
 		logger:                logger,
@@ -301,6 +304,7 @@ func withDefaultOptions(opts *Options) *Options {
 
 	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
 	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
 
@@ -584,7 +588,10 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 }
 
 func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string) {
-	if err := s.sessions.AppendTurnPair(ctx, meta.roomID, meta.threadID, meta.userID, promptText, answer); err != nil && s.logger != nil {
+	appendCtx, cancel := s.newSessionAppendContext(ctx)
+	defer cancel()
+
+	if err := s.sessions.AppendTurnPair(appendCtx, meta.roomID, meta.threadID, meta.userID, promptText, answer); err != nil && s.logger != nil {
 		s.logger.Warn("session_append_failed", slog.Any("error", err))
 	}
 
@@ -601,6 +608,16 @@ func (s *Service) newGenerationContext(ctx context.Context) (context.Context, co
 	}
 
 	return context.WithTimeout(generationCtx, s.generationTimeout)
+}
+
+func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	appendCtx := context.WithoutCancel(ctx)
+
+	if s.sessionAppendTimeout <= 0 {
+		return appendCtx, func() {}
+	}
+
+	return context.WithTimeout(appendCtx, s.sessionAppendTimeout)
 }
 
 func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, err error) {
