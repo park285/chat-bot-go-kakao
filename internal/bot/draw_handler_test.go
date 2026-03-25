@@ -228,7 +228,29 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 	assert.Equal(t, 1, metrics.ignored)
 }
 
-func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
+func TestHandleDrawImage_ThreadedSkippedWhenGraftNotReady(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-99", ThreadScope: 2,
+	})
+
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Empty(t, replier.messages)
+	assert.Empty(t, imgReplier.commands)
+	assert.Equal(t, 0, metrics.ignored)
+}
+
+func TestHandleDrawImage_ThreadPropagationWhenGraftReady(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
@@ -237,7 +259,13 @@ func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 		ThreadID: "thread-99", ThreadScope: 2,
