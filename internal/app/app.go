@@ -346,6 +346,7 @@ var (
 			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
 			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
 			BannedUserIDs:     append([]string(nil), cfg.BannedUserIDs...),
+			BannedRoomIDs:     append([]string(nil), cfg.BannedRoomIDs...),
 			ImageGen:          imageGen,
 			ImageCreator:      imgCreator,
 			ImageReplier:      irisSender,
