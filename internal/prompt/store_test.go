@@ -168,12 +168,12 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 	for _, want := range []string{
 		"You are 카푸봇",
 		"First line: [KST HH:MM:SS]",
-		"Answer only the user's requested scope. Do not expand beyond what was asked.",
+		"Stay within the user's requested scope. End once the direct answer is complete.",
 		"direct answer first, then brief supporting detail only when it materially helps",
 		"End once the direct answer is complete.",
-		"KakaoTalk does not render Markdown or LaTeX",
+		"KakaoTalk renders raw text only",
 		"Search first, answer second.",
-		"Never fabricate facts, URLs, numbers, or dates.",
+		"Only state facts, URLs, numbers, or dates that appear in search results or are verifiably established knowledge.",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Fatalf("bot.system missing %q", want)
@@ -206,7 +206,7 @@ func TestRepositoryBotFinalOutputRulesRequirePlainText(t *testing.T) {
 
 	for _, want := range []string{
 		"- Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.",
-		"- Do not use Markdown or LaTeX syntax. Output plain text only.",
+		"- MUST output plain text only.",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
 	} {
 		if !strings.Contains(finalOutputRules, want) {
