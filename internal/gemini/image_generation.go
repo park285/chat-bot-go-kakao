@@ -16,6 +16,9 @@ type ImageGenerationResult struct {
 	MIMEType  string
 }
 
+// ErrNoImagePart는 모델이 이미지 없이 텍스트만 반환했을 때 발생한다.
+var ErrNoImagePart = errors.New("gemini image generate returned no image part")
+
 var allowedImageMIME = map[string]bool{
 	"image/png":  true,
 	"image/jpeg": true,
@@ -52,6 +55,9 @@ func buildImageGenConfig(systemInstruction string) *genai.GenerateContentConfig 
 		ImageConfig: &genai.ImageConfig{
 			ImageSize: "1K",
 		},
+		Tools: []*genai.Tool{
+			{GoogleSearch: &genai.GoogleSearch{}},
+		},
 	}
 
 	if trimmed := strings.TrimSpace(systemInstruction); trimmed != "" {
@@ -75,7 +81,7 @@ func parseImageGenResponse(resp *genai.GenerateContentResponse) (*ImageGeneratio
 	}
 
 	if result.ImageData == nil {
-		return nil, errors.New("gemini image generate returned no image part")
+		return nil, ErrNoImagePart
 	}
 
 	result.Text = strings.Join(textParts, "\n")

@@ -91,7 +91,7 @@ func loadMarkdownFile(dir, path string) (MarkdownDoc, error) {
 	}, nil
 }
 
-func parseMarkdownDoc(path, raw string) (title string, tags []string, content string, err error) {
+func parseMarkdownDoc(path, raw string) (title string, tags []string, body string, err error) { //nolint:nonamedreturns // gocritic unnamedResult 충돌 해소.
 	frontmatter, content, hasFrontmatter := splitMarkdownFrontmatter(raw)
 	if !hasFrontmatter {
 		return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), nil, strings.TrimSpace(raw), nil
@@ -102,15 +102,15 @@ func parseMarkdownDoc(path, raw string) (title string, tags []string, content st
 		return "", nil, "", fmt.Errorf("parse markdown frontmatter %s: %w", path, err)
 	}
 
-	title = strings.TrimSpace(meta.Title)
-	if title == "" {
-		title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	resolvedTitle := strings.TrimSpace(meta.Title)
+	if resolvedTitle == "" {
+		resolvedTitle = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
 
-	return title, append([]string(nil), meta.Tags...), strings.TrimSpace(content), nil
+	return resolvedTitle, append([]string(nil), meta.Tags...), strings.TrimSpace(content), nil
 }
 
-func splitMarkdownFrontmatter(raw string) (frontmatter string, content string, ok bool) {
+func splitMarkdownFrontmatter(raw string) (front, body string, ok bool) { //nolint:nonamedreturns // gocritic unnamedResult 충돌 해소.
 	if !strings.HasPrefix(raw, markdownFrontmatterDelimiter+"\n") {
 		return "", raw, false
 	}
@@ -127,7 +127,7 @@ func parseMarkdownFrontmatter(raw string) (markdownFrontmatter, error) {
 	var meta markdownFrontmatter
 
 	if err := yaml.Unmarshal([]byte(raw), &meta); err != nil {
-		return markdownFrontmatter{}, err
+		return markdownFrontmatter{}, fmt.Errorf("unmarshal markdown frontmatter yaml: %w", err)
 	}
 
 	return meta, nil

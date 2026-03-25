@@ -184,6 +184,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiAPIKey = envOrFile("GEMINI_API_KEY", "")
 	cfg.GCPProject = env("GCP_PROJECT", "")
 	cfg.GCPLocation = env("GCP_LOCATION", "us-central1")
+	cfg.GCPIndexLocation = env("MEMORY_INDEX_LOCATION", "global")
 	cfg.GCPImageLocation = env("GCP_IMAGE_LOCATION", "global")
 	cfg.GeminiIndexModel = env("MEMORY_INDEX_MODEL", "gemini-3.1-flash-lite-preview")
 	cfg.GeminiEmbeddingModel = env("MEMORY_EMBED_MODEL", "gemini-embedding-2-preview")
@@ -194,7 +195,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 
 func applyMemoryDatabaseEnvConfig(cfg *Config) {
 	cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
-	cfg.DatabaseBootstrapEnabled = envBool("DATABASE_BOOTSTRAP_ENABLED", true)
+	cfg.DatabaseBootstrapEnabled = envBool("DATABASE_BOOTSTRAP_ENABLED", false)
 	cfg.DatabaseMaxOpenConns = envInt("DATABASE_MAX_OPEN_CONNS", 20)
 	cfg.DatabaseMaxIdleConns = envInt("DATABASE_MAX_IDLE_CONNS", 10)
 	cfg.DatabaseConnMaxLifetime = envDuration("DATABASE_CONN_MAX_LIFETIME", time.Hour)

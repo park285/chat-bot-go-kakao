@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"reflect"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"gorm.io/gorm/clause"
 )
 
 // TestNewStoreRejectsInvalidInput covers basic constructor validation errors.
@@ -87,6 +87,19 @@ func TestMemoryStorePublicAPISignaturesUseConcreteTypes(t *testing.T) {
 
 	if got := upsertMethod.Type.In(2); got != reflect.TypeFor[*UpsertInput]() {
 		t.Fatalf("Store.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
+	}
+
+	migrateMethod, ok := storeType.MethodByName("Migrate")
+	if !ok {
+		t.Fatal("Store.Migrate method missing")
+	}
+
+	if migrateMethod.Type.NumIn() != 2 || migrateMethod.Type.In(1) != reflect.TypeFor[context.Context]() {
+		t.Fatalf("Store.Migrate signature = %v, want func(*Store, context.Context) error", migrateMethod.Type)
+	}
+
+	if migrateMethod.Type.NumOut() != 1 || migrateMethod.Type.Out(0) != reflect.TypeFor[error]() {
+		t.Fatalf("Store.Migrate return type = %v, want error", migrateMethod.Type.Out(0))
 	}
 }
 
@@ -184,11 +197,6 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		t.Fatal("upsertAssignmentColumns() returned no assignments")
 	}
 
-	gotByColumn := make(map[string]clause.Assignment, len(got))
-	for _, assignment := range got {
-		gotByColumn[assignment.Column.Name] = assignment
-	}
-
 	wantColumns := []string{
 		"room_id",
 		"user_id",
@@ -204,29 +212,18 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		"embedding",
 		"updated_at",
 	}
+
+	if !slices.Equal(got, wantColumns) {
+		t.Fatalf("upsertAssignmentColumns() = %#v, want %#v", got, wantColumns)
+	}
+
+	clause := upsertAssignmentClause()
+
 	for _, column := range wantColumns {
-		assignment, ok := gotByColumn[column]
-		if !ok {
-			t.Fatalf("upsertAssignmentColumns() missing %q in %#v", column, got)
+		wantFragment := column + " = EXCLUDED." + column
+		if !strings.Contains(clause, wantFragment) {
+			t.Fatalf("upsertAssignmentClause() = %q, want fragment %q", clause, wantFragment)
 		}
-
-		excludedColumn, ok := assignment.Value.(clause.Column)
-		if !ok {
-			t.Fatalf("assignment for %q uses %T, want clause.Column", column, assignment.Value)
-		}
-
-		if excludedColumn.Table != "excluded" || excludedColumn.Name != column {
-			t.Fatalf("assignment for %q = %#v, want excluded.%s", column, excludedColumn, column)
-		}
-	}
-
-	gotColumns := make([]string, 0, len(got))
-	for _, assignment := range got {
-		gotColumns = append(gotColumns, assignment.Column.Name)
-	}
-
-	if !slices.Equal(gotColumns, wantColumns) {
-		t.Fatalf("upsertAssignmentColumns() order = %#v, want %#v", gotColumns, wantColumns)
 	}
 }
 
@@ -326,7 +323,7 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 func TestApplySearchSessionSettingsRejectsInvalidMode(t *testing.T) {
 	t.Parallel()
 
-	err := applySearchSessionSettings(nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
+	err := applySearchSessionSettings(t.Context(), nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
 	if err == nil {
 		t.Fatal("applySearchSessionSettings() error = nil, want invalid mode error")
 	}
@@ -461,7 +458,7 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
-	projection := searchFinalScoreProjection(&SearchOptions{
+	projection := searchFinalScoreProjection(4, &SearchOptions{
 		SemanticWeight:    0.6,
 		ImportanceWeight:  0.2,
 		FreshnessWeight:   0.2,
@@ -469,11 +466,11 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 		Now:               now,
 	})
 
-	if !strings.Contains(projection.sql, "semantic_score * ?") {
+	if !strings.Contains(projection.sql, "semantic_score * $4") {
 		t.Fatalf("projection.sql = %q, want semantic_score weight", projection.sql)
 	}
 
-	if !strings.Contains(projection.sql, "importance * ?") {
+	if !strings.Contains(projection.sql, "importance * $5") {
 		t.Fatalf("projection.sql = %q, want importance weight", projection.sql)
 	}
 

@@ -66,6 +66,7 @@ func runLoadMarkdownDirTest(t *testing.T, tt loadMarkdownDirTestCase) {
 	require.NoError(t, writeMarkdownTestFiles(dir, tt.files))
 
 	docs, err := LoadMarkdownDir(dir)
+
 	if tt.wantErr {
 		require.Error(t, err)
 

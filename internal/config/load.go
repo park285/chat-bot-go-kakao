@@ -40,6 +40,15 @@ func LoadMemory() (*Config, error) {
 	return cfg, nil
 }
 
+func LoadMemoryMigrate() (*Config, error) {
+	cfg, err := load("memory")
+	if err != nil {
+		return nil, fmt.Errorf("load memory migrate config: %w", err)
+	}
+
+	return cfg, nil
+}
+
 func LoadFactorioBot() (*Config, error) {
 	cfg, err := load("factorio-bot")
 	if err != nil {
