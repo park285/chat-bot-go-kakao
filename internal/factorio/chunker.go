@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"golang.org/x/net/html"
 )
 
@@ -593,6 +594,7 @@ func newChunk(pageTitle, sourceKey, sourceURL, revisionID, section, content stri
 	copiedTags := append([]string(nil), tags...)
 
 	return Chunk{
+		ID:          uuid.NewString(),
 		SourceType:  factorioSourceType,
 		SourceKey:   sourceKey,
 		SourceURL:   sourceURL,
