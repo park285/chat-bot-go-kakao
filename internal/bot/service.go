@@ -237,6 +237,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
 	CommandReset:        (*Service).handleResetCommand,
 	CommandResetMemory:  (*Service).handleResetMemoryCommand,
+	CommandMemoryOff:    (*Service).handleMemoryOffCommand,
+	CommandMemoryOn:     (*Service).handleMemoryOnCommand,
 	CommandHangang:      (*Service).handleHangangCommand,
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
@@ -431,6 +433,55 @@ func (s *Service) handleResetCommand(ctx context.Context, meta *messageContext, 
 
 func (s *Service) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.handleResetMemory(ctx, meta)
+}
+
+func (s *Service) handleMemoryOffCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleMemoryToggle(ctx, meta, false)
+}
+
+func (s *Service) handleMemoryOnCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleMemoryToggle(ctx, meta, true)
+}
+
+func (s *Service) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
+	current, err := s.memory.IsMemoryEnabled(ctx, meta.userID)
+	if err != nil && s.logger != nil {
+		s.logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.userID))
+	}
+
+	if err == nil && current == enable {
+		var msg string
+
+		if enable {
+			msg = s.messages.Get("bot.memory.already_enabled")
+		} else {
+			msg = s.messages.Get("bot.memory.already_disabled")
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory already toggled message failed"})
+
+		return
+	}
+
+	if setErr := s.memory.SetMemoryEnabled(ctx, meta.userID, enable); setErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.userID))
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.toggle_failed"), replyPolicy{failureLog: "send memory toggle failure message failed"})
+
+		return
+	}
+
+	var msg string
+
+	if enable {
+		msg = s.messages.Get("bot.memory.enabled")
+	} else {
+		msg = s.messages.Get("bot.memory.disabled")
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory toggle message failed"})
 }
 
 func (s *Service) handleAdminCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {

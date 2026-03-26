@@ -359,6 +359,12 @@ bot:
   reset:
     done: "reset_done"
     memory_done: "reset_memory_done"
+  memory:
+    disabled: "memory_disabled"
+    enabled: "memory_enabled"
+    already_disabled: "memory_already_disabled"
+    already_enabled: "memory_already_enabled"
+    toggle_failed: "memory_toggle_failed"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
@@ -1287,4 +1293,73 @@ func (g *blockingGenerator) Complete(_ context.Context, _ cliproxy.CompletionReq
 	}
 
 	return g.reply, nil
+}
+
+func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		initialEnabled bool
+		command        string
+		wantSetEnabled bool
+		wantMessage    string
+	}{
+		{
+			name:           "off disables memory",
+			initialEnabled: true,
+			command:        "!리셋 메모리끄기",
+			wantSetEnabled: false,
+			wantMessage:    "memory_disabled",
+		},
+		{
+			name:           "on enables memory",
+			initialEnabled: false,
+			command:        "!리셋 메모리켜기",
+			wantSetEnabled: true,
+			wantMessage:    "memory_enabled",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			memClient := &stubMemoryContextClient{memoryEnabled: tc.initialEnabled}
+			replier := &stubReplier{}
+			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+			if memClient.setCalls != 1 {
+				t.Fatalf("setCalls = %d, want 1", memClient.setCalls)
+			}
+
+			if memClient.setEnabled != tc.wantSetEnabled {
+				t.Fatalf("setEnabled = %v, want %v", memClient.setEnabled, tc.wantSetEnabled)
+			}
+
+			if len(replier.messages) != 1 || replier.messages[0] != tc.wantMessage {
+				t.Fatalf("messages = %#v, want [%s]", replier.messages, tc.wantMessage)
+			}
+		})
+	}
+}
+
+func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.setCalls != 0 {
+		t.Fatalf("setCalls = %d, want 0 (already disabled)", memClient.setCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_already_disabled" {
+		t.Fatalf("messages = %#v, want [memory_already_disabled]", replier.messages)
+	}
 }
