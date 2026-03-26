@@ -16,6 +16,9 @@ const (
 	CommandDrawImage    CommandKind = "draw_image"
 	CommandDrawImageTip CommandKind = "draw_image_tip"
 	CommandReset        CommandKind = "reset"
+	CommandResetMemory  CommandKind = "reset_memory"
+	CommandMemoryOff    CommandKind = "memory_off"
+	CommandMemoryOn     CommandKind = "memory_on"
 	CommandAdmin        CommandKind = "admin"
 	CommandHangang      CommandKind = "hangang"
 )
@@ -93,8 +96,8 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
-	if _, ok := parseCommandRest(raw, "!리셋"); ok {
-		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	if rest, ok := parseCommandRest(raw, "!리셋"); ok {
+		return parseResetSubcommand(rest)
 	}
 
 	if _, ok := parseCommandRest(raw, "!한강"); ok {
@@ -106,6 +109,21 @@ func ParseCommand(raw string) ParsedCommand {
 	}
 
 	return ParsedCommand{}
+}
+
+func parseResetSubcommand(rest string) ParsedCommand {
+	switch strings.TrimSpace(rest) {
+	case "":
+		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	case "메모리":
+		return ParsedCommand{Accepted: true, Kind: CommandResetMemory}
+	case "메모리끄기":
+		return ParsedCommand{Accepted: true, Kind: CommandMemoryOff}
+	case "메모리켜기":
+		return ParsedCommand{Accepted: true, Kind: CommandMemoryOn}
+	default:
+		return ParsedCommand{}
+	}
 }
 
 func parseCommandRest(raw, command string) (string, bool) {
