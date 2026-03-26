@@ -86,6 +86,41 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 	}, nil
 }
 
+func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID string) error {
+	_, err := c.client.ResetMemory(ctx, memorytransport.ResetRequest{
+		RoomID: roomID,
+		UserID: userID,
+	})
+	if err != nil {
+		return fmt.Errorf("reset bot memory: %w", err)
+	}
+
+	return nil
+}
+
+func (c *botMemoryContextClient) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
+	resp, err := c.client.GetMemoryPreference(ctx, memorytransport.PreferenceRequest{
+		UserID: userID,
+	})
+	if err != nil {
+		return true, fmt.Errorf("get memory preference: %w", err)
+	}
+
+	return resp.MemoryEnabled, nil
+}
+
+func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
+	_, err := c.client.SetMemoryPreference(ctx, memorytransport.SetPreferenceRequest{
+		UserID:        userID,
+		MemoryEnabled: enabled,
+	})
+	if err != nil {
+		return fmt.Errorf("set memory preference: %w", err)
+	}
+
+	return nil
+}
+
 type botAdminMemoryClient struct {
 	client     *memoryhttp.Client
 	adminToken string
