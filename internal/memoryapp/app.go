@@ -45,6 +45,7 @@ type App struct {
 
 type contextLoader struct {
 	personal *memory.Service
+	store    *memory.Store
 }
 
 func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
@@ -60,6 +61,37 @@ func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.C
 	}
 
 	return out, nil
+}
+
+func (l *contextLoader) ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error) {
+	scopeKey := memory.LongTermScope(input.RoomID, input.UserID)
+
+	deleted, err := l.store.DeleteByScope(ctx, scopeKey)
+	if err != nil {
+		return memorytransport.ResetResponse{}, fmt.Errorf("delete memory scope: %w", err)
+	}
+
+	return memorytransport.ResetResponse{
+		ScopeKey: scopeKey,
+		Deleted:  deleted,
+	}, nil
+}
+
+func (l *contextLoader) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
+	enabled, err := l.store.IsMemoryEnabled(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("check memory enabled preference: %w", err)
+	}
+
+	return enabled, nil
+}
+
+func (l *contextLoader) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
+	if err := l.store.SetMemoryEnabled(ctx, userID, enabled); err != nil {
+		return fmt.Errorf("set memory enabled preference: %w", err)
+	}
+
+	return nil
 }
 
 type captureProcessor struct {
@@ -267,11 +299,11 @@ func memoryConsumerName(group string, index, total int) string {
 }
 
 func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppServices, consumer *memoryqueue.Consumer, metrics *observability.Metrics) *http.Server {
-	loader := &contextLoader{personal: services.personal}
+	loader := &contextLoader{personal: services.personal, store: app.store}
 	memoryHandler := memoryhttp.NewHandler(cfg.MemoryServiceToken, loader)
 	adminHandler := newAdminHandler(app, services.guard, consumer)
 	mux := http.NewServeMux()
-	mux.Handle("/internal/memory/context", memoryHandler)
+	mux.Handle("/internal/memory/", memoryHandler)
 	mux.Handle("/admin/", adminHandler)
 
 	if metrics != nil && (cfg == nil || cfg.MetricsPublicEnabled) {
