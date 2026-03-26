@@ -32,6 +32,9 @@ type sessionStore interface {
 
 type memoryContextClient interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (MemoryContext, error)
+	ResetMemory(ctx context.Context, roomID, userID string) error
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
 }
 
 type capturePublisher interface {
@@ -233,6 +236,7 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandDrawImage:    (*Service).handleDrawImageCommand,
 	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
 	CommandReset:        (*Service).handleResetCommand,
+	CommandResetMemory:  (*Service).handleResetMemoryCommand,
 	CommandHangang:      (*Service).handleHangangCommand,
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
@@ -423,6 +427,10 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 
 func (s *Service) handleResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.handleReset(ctx, meta)
+}
+
+func (s *Service) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleResetMemory(ctx, meta)
 }
 
 func (s *Service) handleAdminCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
@@ -653,17 +661,47 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext,
 }
 
 func (s *Service) handleReset(ctx context.Context, meta *messageContext) {
+	if err := s.resetSession(ctx, meta); err != nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.done"), replyPolicy{failureLog: "send session reset message failed"})
+}
+
+func (s *Service) handleResetMemory(ctx context.Context, meta *messageContext) {
+	if err := s.resetSession(ctx, meta); err != nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
+		return
+	}
+
+	if err := s.memory.ResetMemory(ctx, meta.roomID, meta.userID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_reset_failed",
+				slog.Any("error", err),
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+			)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.memory_reset_failed"), replyPolicy{failureLog: "send memory reset failure message failed"})
+
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.memory_done"), replyPolicy{failureLog: "send memory reset message failed"})
+}
+
+func (s *Service) resetSession(ctx context.Context, meta *messageContext) error {
 	if err := s.sessions.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_reset_failed", slog.Any("error", err), slog.String("room", meta.roomID))
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
-
-		return
+		return fmt.Errorf("reset session store: %w", err)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.done"), replyPolicy{failureLog: "send session reset message failed"})
+	return nil
 }
 
 func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {

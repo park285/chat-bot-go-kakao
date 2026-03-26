@@ -64,14 +64,44 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 }
 
 type stubMemoryContextClient struct {
-	context   MemoryContext
-	err       error
-	loadCalls int
+	context          MemoryContext
+	err              error
+	loadCalls        int
+	resetErr         error
+	resetCalls       int
+	resetRoom        string
+	resetUser        string
+	memoryEnabled    bool
+	memoryEnabledErr error
+	setCalls         int
+	setEnabled       bool
+	setErr           error
 }
 
 func (s *stubMemoryContextClient) LoadContext(context.Context, string, string, string, string) (MemoryContext, error) {
 	s.loadCalls++
 	return s.context, s.err
+}
+
+func (s *stubMemoryContextClient) ResetMemory(_ context.Context, roomID, userID string) error {
+	s.resetCalls++
+
+	s.resetRoom = roomID
+	s.resetUser = userID
+
+	return s.resetErr
+}
+
+func (s *stubMemoryContextClient) IsMemoryEnabled(_ context.Context, _ string) (bool, error) {
+	return s.memoryEnabled, s.memoryEnabledErr
+}
+
+func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, enabled bool) error {
+	s.setCalls++
+
+	s.setEnabled = enabled
+
+	return s.setErr
 }
 
 type stubPublisher struct {
@@ -328,11 +358,13 @@ bot:
     image_send_failed: "image_send_failed"
   reset:
     done: "reset_done"
+    memory_done: "reset_memory_done"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"
+    memory_reset_failed: "memory_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `)
@@ -649,10 +681,10 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	threadID := " thread-1 "
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+	threadID := " " + testThreadID + " "
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if sessions.resetCalls != 1 || sessions.resetRoom != "room-1" || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" || generator.calls != 0 {
+	if sessions.resetCalls != 1 || sessions.resetRoom != captureTestRoomID || sessions.resetThread != testThreadID || sessions.resetUser != captureTestUserID || generator.calls != 0 {
 		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
 	}
 
@@ -668,10 +700,76 @@ func TestServiceResetFailureUsesFailureTemplate(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if sessions.resetCalls != 1 {
 		t.Fatalf("sessions.resetCalls = %d, want 1", sessions.resetCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "session_reset_failed" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryClearsSessionAndLongTermMemoryWithoutGenerator(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	memoryClient := &stubMemoryContextClient{}
+	generator := &stubGenerator{reply: "answer"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if sessions.resetCalls != 1 || sessions.resetRoom != captureTestRoomID || sessions.resetUser != captureTestUserID || generator.calls != 0 {
+		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
+	}
+
+	if memoryClient.resetCalls != 1 || memoryClient.resetRoom != captureTestRoomID || memoryClient.resetUser != captureTestUserID {
+		t.Fatalf("memory reset = %#v", memoryClient)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "reset_memory_done" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryFailureUsesFailureTemplate(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	memoryClient := &stubMemoryContextClient{resetErr: errors.New("boom")}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if sessions.resetCalls != 1 {
+		t.Fatalf("sessions.resetCalls = %d, want 1", sessions.resetCalls)
+	}
+
+	if memoryClient.resetCalls != 1 {
+		t.Fatalf("memoryClient.resetCalls = %d, want 1", memoryClient.resetCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_reset_failed" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryStopsWhenSessionResetFails(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{resetErr: errors.New("boom")}
+	memoryClient := &stubMemoryContextClient{}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if memoryClient.resetCalls != 0 {
+		t.Fatalf("memoryClient.resetCalls = %d, want 0", memoryClient.resetCalls)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "session_reset_failed" {
