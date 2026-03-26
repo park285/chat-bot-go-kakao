@@ -9,7 +9,7 @@ func applyFactorioBotEnvConfig(cfg *Config) {
 	cfg.FactorioValkeyAddr = env("FACTORIO_BOT_VALKEY_ADDR", "localhost:6379")
 	cfg.FactorioGeminiAPIKey = envOrFile("FACTORIO_BOT_GEMINI_API_KEY", "")
 	cfg.FactorioGCPProject = env("FACTORIO_BOT_GCP_PROJECT", "")
-	cfg.FactorioGCPLocation = env("FACTORIO_BOT_GCP_LOCATION", "global")
+	cfg.FactorioGCPLocation = env("FACTORIO_BOT_GCP_LOCATION", "us-central1")
 	cfg.FactorioSearchTopK = envInt("FACTORIO_BOT_SEARCH_TOP_K", 5)
 	cfg.FactorioSearchMinScore = envFloat("FACTORIO_BOT_SEARCH_MIN_SCORE", 0.3)
 	cfg.FactorioListenAddr = env("FACTORIO_BOT_LISTEN_ADDR", ":8081")
