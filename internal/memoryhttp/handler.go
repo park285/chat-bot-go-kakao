@@ -16,6 +16,15 @@ type ContextLoader interface {
 	LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error)
 }
 
+type MemoryResetter interface {
+	ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error)
+}
+
+type PreferenceManager interface {
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+}
+
 type Handler struct {
 	token  string
 	loader ContextLoader
@@ -26,11 +35,21 @@ func NewHandler(token string, loader ContextLoader) *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/internal/memory/context" {
+	switch r.URL.Path {
+	case "/internal/memory/context":
+		h.serveContext(w, r)
+	case "/internal/memory/reset":
+		h.serveReset(w, r)
+	case "/internal/memory/preference/get":
+		h.serveGetPreference(w, r)
+	case "/internal/memory/preference/set":
+		h.serveSetPreference(w, r)
+	default:
 		w.WriteHeader(http.StatusNotFound)
-		return
 	}
+}
 
+func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -59,6 +78,124 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) serveReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	resetter, ok := h.loader.(MemoryResetter)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory reset unavailable"})
+		return
+	}
+
+	var req memorytransport.ResetRequest
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
+		return
+	}
+
+	if !validResetRequest(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId is required"})
+		return
+	}
+
+	resp, err := resetter.ResetMemory(r.Context(), req)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory reset failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	pm, ok := h.loader.(PreferenceManager)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference unavailable"})
+		return
+	}
+
+	var req memorytransport.PreferenceRequest
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
+		return
+	}
+
+	if !validPreferenceRequest(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		return
+	}
+
+	enabled, err := pm.IsMemoryEnabled(r.Context(), strings.TrimSpace(req.UserID))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference lookup failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, memorytransport.PreferenceResponse{
+		UserID:        strings.TrimSpace(req.UserID),
+		MemoryEnabled: enabled,
+	})
+}
+
+func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	pm, ok := h.loader.(PreferenceManager)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference unavailable"})
+		return
+	}
+
+	var req memorytransport.SetPreferenceRequest
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
+		return
+	}
+
+	if !validSetPreferenceRequest(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		return
+	}
+
+	userID := strings.TrimSpace(req.UserID)
+
+	if err := pm.SetMemoryEnabled(r.Context(), userID, req.MemoryEnabled); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference update failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, memorytransport.PreferenceResponse{
+		UserID:        userID,
+		MemoryEnabled: req.MemoryEnabled,
+	})
 }
 
 func authorized(r *http.Request, token string) bool {
@@ -105,6 +242,23 @@ func validContextRequest(req *memorytransport.ContextRequest) bool {
 	return validContextRequired(req.RoomID, 256) &&
 		validContextOptional(req.UserID, 256) &&
 		validContextRequired(req.Query, 0)
+}
+
+func validResetRequest(req *memorytransport.ResetRequest) bool {
+	if req == nil {
+		return false
+	}
+
+	return validContextRequired(req.RoomID, 256) &&
+		validContextOptional(req.UserID, 256)
+}
+
+func validPreferenceRequest(req *memorytransport.PreferenceRequest) bool {
+	return req != nil && validContextRequired(req.UserID, 256)
+}
+
+func validSetPreferenceRequest(req *memorytransport.SetPreferenceRequest) bool {
+	return req != nil && validContextRequired(req.UserID, 256)
 }
 
 func validContextRequired(value string, limit int) bool {
