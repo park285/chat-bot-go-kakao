@@ -57,43 +57,39 @@ func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestMemoryStorePublicAPISignaturesUseConcreteTypes(t *testing.T) {
+func TestMemoryStoreSearchMethodUsesConcreteSearchOptions(t *testing.T) {
 	t.Parallel()
 
 	storeType := reflect.TypeFor[*Store]()
 
-	searchMethod, ok := storeType.MethodByName("Search")
-	if !ok {
-		t.Fatal("Store.Search method missing")
-	}
-
+	searchMethod := requireStoreMethod(t, storeType, "Search")
 	if got := searchMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
 		t.Fatalf("Store.Search opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
 	}
+}
 
-	searchCandidatesMethod, ok := storeType.MethodByName("SearchCandidates")
-	if !ok {
-		t.Fatal("Store.SearchCandidates method missing")
-	}
+func TestMemoryStoreSearchCandidatesMethodUsesConcreteSearchOptions(t *testing.T) {
+	t.Parallel()
 
+	storeType := reflect.TypeFor[*Store]()
+
+	searchCandidatesMethod := requireStoreMethod(t, storeType, "SearchCandidates")
 	if got := searchCandidatesMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
 		t.Fatalf("Store.SearchCandidates opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
 	}
+}
 
-	upsertMethod, ok := storeType.MethodByName("Upsert")
-	if !ok {
-		t.Fatal("Store.Upsert method missing")
-	}
+func TestMemoryStoreMutationMethodSignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
 
+	storeType := reflect.TypeFor[*Store]()
+
+	upsertMethod := requireStoreMethod(t, storeType, "Upsert")
 	if got := upsertMethod.Type.In(2); got != reflect.TypeFor[*UpsertInput]() {
 		t.Fatalf("Store.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
 	}
 
-	migrateMethod, ok := storeType.MethodByName("Migrate")
-	if !ok {
-		t.Fatal("Store.Migrate method missing")
-	}
-
+	migrateMethod := requireStoreMethod(t, storeType, "Migrate")
 	if migrateMethod.Type.NumIn() != 2 || migrateMethod.Type.In(1) != reflect.TypeFor[context.Context]() {
 		t.Fatalf("Store.Migrate signature = %v, want func(*Store, context.Context) error", migrateMethod.Type)
 	}
@@ -101,6 +97,26 @@ func TestMemoryStorePublicAPISignaturesUseConcreteTypes(t *testing.T) {
 	if migrateMethod.Type.NumOut() != 1 || migrateMethod.Type.Out(0) != reflect.TypeFor[error]() {
 		t.Fatalf("Store.Migrate return type = %v, want error", migrateMethod.Type.Out(0))
 	}
+
+	deleteByScopeMethod := requireStoreMethod(t, storeType, "DeleteByScope")
+	if deleteByScopeMethod.Type.NumIn() != 3 || deleteByScopeMethod.Type.In(1) != reflect.TypeFor[context.Context]() || deleteByScopeMethod.Type.In(2) != reflect.TypeFor[string]() {
+		t.Fatalf("Store.DeleteByScope signature = %v, want func(*Store, context.Context, string) (int64, error)", deleteByScopeMethod.Type)
+	}
+
+	if deleteByScopeMethod.Type.NumOut() != 2 || deleteByScopeMethod.Type.Out(0) != reflect.TypeFor[int64]() || deleteByScopeMethod.Type.Out(1) != reflect.TypeFor[error]() {
+		t.Fatalf("Store.DeleteByScope return types = (%v, %v), want (int64, error)", deleteByScopeMethod.Type.Out(0), deleteByScopeMethod.Type.Out(1))
+	}
+}
+
+func requireStoreMethod(t *testing.T, storeType reflect.Type, name string) reflect.Method {
+	t.Helper()
+
+	method, ok := storeType.MethodByName(name)
+	if !ok {
+		t.Fatalf("Store.%s method missing", name)
+	}
+
+	return method
 }
 
 // TestLongTermScope prefers user scope and falls back to room scope.
@@ -647,6 +663,44 @@ func TestListResultNextCursor(t *testing.T) {
 
 		assert.Nil(t, result.Next)
 	})
+}
+
+func TestStoreHasIsMemoryEnabledMethod(t *testing.T) { //nolint:dupl // symmetric test for SetMemoryEnabled
+	t.Parallel()
+
+	storeType := reflect.TypeFor[*Store]()
+
+	method, ok := storeType.MethodByName("IsMemoryEnabled")
+	if !ok {
+		t.Fatal("Store must have IsMemoryEnabled method")
+	}
+
+	if got := method.Type.NumIn(); got != 3 {
+		t.Fatalf("IsMemoryEnabled params = %d, want 3 (receiver + ctx + userID)", got)
+	}
+
+	if got := method.Type.NumOut(); got != 2 {
+		t.Fatalf("IsMemoryEnabled returns = %d, want 2 (bool, error)", got)
+	}
+}
+
+func TestStoreHasSetMemoryEnabledMethod(t *testing.T) { //nolint:dupl // symmetric test for IsMemoryEnabled
+	t.Parallel()
+
+	storeType := reflect.TypeFor[*Store]()
+
+	method, ok := storeType.MethodByName("SetMemoryEnabled")
+	if !ok {
+		t.Fatal("Store must have SetMemoryEnabled method")
+	}
+
+	if got := method.Type.NumIn(); got != 4 {
+		t.Fatalf("SetMemoryEnabled params = %d, want 4 (receiver + ctx + userID + enabled)", got)
+	}
+
+	if got := method.Type.NumOut(); got != 1 {
+		t.Fatalf("SetMemoryEnabled returns = %d, want 1 (error)", got)
+	}
 }
 
 func TestSemanticDedupThreshold(t *testing.T) {

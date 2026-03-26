@@ -288,7 +288,64 @@ func bootstrapStatements() []string {
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_%s_user_id ON %s (user_id)", memoryTableName, memoryTableName),
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_%s_created_at ON %s (created_at)", memoryTableName, memoryTableName),
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS semantic_memories_embedding_hnsw_idx ON %s USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 128)", memoryTableName),
+		`CREATE TABLE IF NOT EXISTS user_preferences (
+	user_id TEXT PRIMARY KEY,
+	memory_enabled BOOLEAN NOT NULL DEFAULT true,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+)`,
 	}
+}
+
+func (s *Store) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
+	if s == nil || s.db == nil {
+		return true, nil
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return true, nil
+	}
+
+	var enabled bool
+
+	err := s.db.QueryRowContext(ctx,
+		"SELECT memory_enabled FROM user_preferences WHERE user_id = $1",
+		userID,
+	).Scan(&enabled)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+
+	if err != nil {
+		return true, fmt.Errorf("query memory preference: %w", err)
+	}
+
+	return enabled, nil
+}
+
+func (s *Store) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
+	if s == nil || s.db == nil {
+		return errors.New("memory store unavailable")
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return errors.New("user id is required")
+	}
+
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO user_preferences (user_id, memory_enabled, created_at, updated_at)
+		 VALUES ($1, $2, now(), now())
+		 ON CONFLICT (user_id) DO UPDATE SET memory_enabled = $2, updated_at = now()`,
+		userID, enabled,
+	)
+	if err != nil {
+		return fmt.Errorf("upsert memory preference: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Store) Close() {
@@ -525,6 +582,24 @@ func (s *Store) DeleteByID(ctx context.Context, id string) error {
 	}
 
 	return nil
+}
+
+func (s *Store) DeleteByScope(ctx context.Context, scopeKey string) (int64, error) {
+	if strings.TrimSpace(scopeKey) == "" {
+		return 0, errors.New("memory scope key is required")
+	}
+
+	result, err := s.db.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s WHERE scope_key = $1", memoryTableName), strings.TrimSpace(scopeKey))
+	if err != nil {
+		return 0, fmt.Errorf("delete semantic memories by scope: %w", err)
+	}
+
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("rows affected delete semantic memories by scope: %w", err)
+	}
+
+	return deleted, nil
 }
 
 // isSemanticDuplicate reports whether a cosine similarity score meets the dedup threshold.
