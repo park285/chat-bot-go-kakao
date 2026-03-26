@@ -274,18 +274,9 @@ func (i *Ingester) embedAndUpsert(ctx context.Context, chunks []Chunk) error {
 		return nil
 	}
 
-	docs := make([]EmbedInput, 0, len(chunks))
-	for idx := range chunks {
-		docs = append(docs, EmbedInput{Title: chunks[idx].PageTitle, Text: chunks[idx].Content})
-	}
-
-	embeddings, err := i.embedder.BatchEmbedDocuments(ctx, docs)
+	embeddings, err := i.batchEmbed(ctx, chunks)
 	if err != nil {
-		return fmt.Errorf("batch embed chunks: %w", err)
-	}
-
-	if len(embeddings) != len(chunks) {
-		return fmt.Errorf("embedding count mismatch: got %d want %d", len(embeddings), len(chunks))
+		return fmt.Errorf("embed chunks: %w", err)
 	}
 
 	assignEmbeddings(chunks, embeddings, i.embedder.EmbeddingModel())
@@ -295,6 +286,45 @@ func (i *Ingester) embedAndUpsert(ctx context.Context, chunks []Chunk) error {
 	}
 
 	return nil
+}
+
+func (i *Ingester) batchEmbed(ctx context.Context, chunks []Chunk) ([][]float32, error) {
+	docs := make([]EmbedInput, 0, len(chunks))
+	for idx := range chunks {
+		docs = append(docs, EmbedInput{Title: chunks[idx].PageTitle, Text: chunks[idx].Content})
+	}
+
+	embeddings, err := i.embedder.BatchEmbedDocuments(ctx, docs)
+	if err == nil && len(embeddings) == len(chunks) {
+		return embeddings, nil
+	}
+
+	// 배치 실패 시 개별 호출로 폴백.
+	if i.logger != nil {
+		i.logger.Warn("batch_embed_fallback_to_individual", slog.Any("error", err), slog.Int("count", len(chunks)))
+	}
+
+	individual, individualErr := i.embedIndividually(ctx, chunks)
+	if individualErr != nil {
+		return nil, fmt.Errorf("individual embed fallback: %w", individualErr)
+	}
+
+	return individual, nil
+}
+
+func (i *Ingester) embedIndividually(ctx context.Context, chunks []Chunk) ([][]float32, error) {
+	embeddings := make([][]float32, 0, len(chunks))
+
+	for idx := range chunks {
+		vec, err := i.embedder.EmbedDocument(ctx, chunks[idx].PageTitle, chunks[idx].Content)
+		if err != nil {
+			return nil, fmt.Errorf("embed chunk %d of %q: %w", idx, chunks[idx].PageTitle, err)
+		}
+
+		embeddings = append(embeddings, vec)
+	}
+
+	return embeddings, nil
 }
 
 func assignEmbeddings(chunks []Chunk, embeddings [][]float32, model string) {

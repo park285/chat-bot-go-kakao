@@ -271,13 +271,17 @@ func TestWikiSourceURL(t *testing.T) {
 	assert.Empty(t, wikiSourceURL("   "))
 }
 
-func TestIngesterEmbedAndUpsertEmbeddingCountMismatch(t *testing.T) {
+func TestIngesterEmbedAndUpsertFallbackToIndividual(t *testing.T) {
 	t.Parallel()
 
-	ingester := NewIngester(&ingesterStoreMock{}, &ingesterEmbedderMock{model: "embed", vectors: [][]float32{}}, &ingesterWikiMock{}, nil, "", nil)
+	store := &ingesterStoreMock{}
+	// 배치가 빈 벡터를 반환하면 개별 폴백이 작동하여 upsert까지 성공해야 한다.
+	embedder := &ingesterEmbedderMock{model: "embed", vectors: [][]float32{{0.1, 0.2}}}
+	ingester := NewIngester(store, embedder, &ingesterWikiMock{}, nil, "", nil)
+
 	err := ingester.embedAndUpsert(t.Context(), []Chunk{{PageTitle: "Title", Content: "Body"}})
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "embedding count mismatch")
+	require.NoError(t, err)
+	assert.Len(t, store.upsertCalls, 1, "폴백 후 upsert가 호출되어야 한다")
 }
 
 func TestMarkdownChunksContentHash(t *testing.T) {
