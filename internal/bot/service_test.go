@@ -650,7 +650,7 @@ func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	memoryClient := &stubMemoryContextClient{context: MemoryContext{PersonalHits: []MemoryHit{{ID: "m1", Score: 0.8}}, PersonalRecords: []MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: MemoryContext{PersonalHits: []MemoryHit{{ID: "m1", Score: 0.8}}, PersonalRecords: []MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
 	generator := &stubGenerator{reply: "answer"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
@@ -909,7 +909,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	t.Parallel()
 
 	sessions := &stubSessionStore{session: testPromptSession()}
-	memoryClient := &stubMemoryContextClient{context: testMemoryContext()}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	generator := &stubGenerator{reply: "answer"}
 	replier := &stubReplier{}
@@ -1361,5 +1361,33 @@ func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
 
 	if len(replier.messages) != 1 || replier.messages[0] != "memory_already_disabled" {
 		t.Fatalf("messages = %#v, want [memory_already_disabled]", replier.messages)
+	}
+}
+
+func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	publisher := &stubPublisher{}
+	replier := &stubReplier{}
+	generator := &stubGenerator{reply: "answer"}
+	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.loadCalls != 0 {
+		t.Fatalf("loadCalls = %d, want 0 (memory disabled)", memClient.loadCalls)
+	}
+
+	if len(publisher.requests) != 0 {
+		t.Fatalf("capture requests = %d, want 0 (memory disabled)", len(publisher.requests))
+	}
+
+	if generator.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1 (should still generate answer)", generator.calls)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replier.messages = %#v, want 1 message", replier.messages)
 	}
 }

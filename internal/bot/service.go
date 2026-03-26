@@ -218,6 +218,7 @@ type messageContext struct {
 	roomType         string
 	roomLinkID       string
 	userID           string
+	memoryEnabled    bool
 }
 
 type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
@@ -538,6 +539,16 @@ func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, p
 		return
 	}
 
+	meta.memoryEnabled = true
+
+	if enabled, prefErr := s.memory.IsMemoryEnabled(ctx, meta.userID); prefErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_preference_check_failed", slog.Any("error", prefErr), slog.String("user_id", meta.userID))
+		}
+	} else {
+		meta.memoryEnabled = enabled
+	}
+
 	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
 	composer := newPromptComposer(s.prompts, s.guard, s.logger)
 
@@ -599,10 +610,13 @@ func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, pr
 		sessionState, loadErr = s.sessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
 		return nil
 	})
-	group.Go(func() error {
-		contextBlock, memoryErr = s.memory.LoadContext(ctx, meta.roomID, meta.threadID, meta.userID, promptText)
-		return nil
-	})
+
+	if meta.memoryEnabled {
+		group.Go(func() error {
+			contextBlock, memoryErr = s.memory.LoadContext(ctx, meta.roomID, meta.threadID, meta.userID, promptText)
+			return nil
+		})
+	}
 
 	if err := group.Wait(); err != nil && s.logger != nil {
 		s.logger.Warn("load bot context wait failed", slog.Any("error", err))
@@ -654,7 +668,7 @@ func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, prom
 		s.logger.Warn("session_append_failed", slog.Any("error", err))
 	}
 
-	if s.memoryCapture != nil {
+	if s.memoryCapture != nil && meta.memoryEnabled {
 		s.memoryCapture.Enqueue(ctx, meta.roomID, meta.userID, meta.threadID, promptText, answer)
 	}
 }

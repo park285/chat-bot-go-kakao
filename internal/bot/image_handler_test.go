@@ -108,7 +108,7 @@ func TestHandleIncomingImage_VisionSuccess(t *testing.T) {
 	defer server.Close()
 
 	sessions := &stubSessionStore{session: testPromptSession()}
-	memoryClient := &stubMemoryContextClient{context: testMemoryContext()}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
 	imageGen := &stubImageGenerator{reply: "vision answer"}
