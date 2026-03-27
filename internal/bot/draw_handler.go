@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 const drawImageTimeout = 3 * time.Minute
@@ -62,14 +63,51 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 	genCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drawImageTimeout)
 	defer cancel()
 
-	result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+	if s.quotaEnforcer == nil {
+		result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+		if err != nil {
+			s.handleDrawGenerationError(ctx, meta, err)
+
+			return
+		}
+
+		s.sendDrawResult(ctx, meta, result)
+
+		return
+	}
+
+	var qe *QuotaExceededError
+
+	result, remaining, err := s.quotaEnforcer.Execute(genCtx, meta.userID, func() (*DrawImageResult, error) {
+		return s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+	})
 	if err != nil {
+		if errors.As(err, &qe) {
+			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_exceeded",
+				messageprovider.P("Used", qe.Used),
+				messageprovider.P("Limit", qe.Limit),
+			), replyPolicy{
+				failureLog: "send draw quota exceeded message failed",
+			})
+
+			return
+		}
+
 		s.handleDrawGenerationError(ctx, meta, err)
 
 		return
 	}
 
 	s.sendDrawResult(ctx, meta, result)
+
+	if remaining >= 0 {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
+			messageprovider.P("Remaining", remaining),
+			messageprovider.P("Limit", s.quotaEnforcer.Limit()),
+		), replyPolicy{
+			failureLog: "send draw quota remaining message failed",
+		})
+	}
 }
 
 func (s *Service) loadDrawSystemInstruction() string {

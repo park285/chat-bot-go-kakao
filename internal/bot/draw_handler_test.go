@@ -308,3 +308,76 @@ func TestHandleDrawImageTip_BannedUser(t *testing.T) {
 	assert.Empty(t, replier.messages)
 	assert.Equal(t, 1, metrics.ignored)
 }
+
+func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 5}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
+	assertSingleReply(t, replier.messages, "quota_exceeded")
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	// usage=2, limit=5, after increment newCount=3 → remaining = 5-3 = 2
+	repo := &stubQuotaRepo{usage: 2, incrCount: 3}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls)
+	require.Len(t, imgReplier.commands, 1, "image must be sent")
+	require.Len(t, replier.messages, 1, "quota remaining message must be sent")
+	assert.Equal(t, "quota_remaining", replier.messages[0])
+}
+
+func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls)
+	assert.Empty(t, replier.messages, "no quota messages when enforcer is nil")
+	require.Len(t, imgReplier.commands, 1)
+}
