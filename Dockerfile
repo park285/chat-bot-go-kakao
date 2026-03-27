@@ -37,6 +37,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
       go build -trimpath -ldflags="-s -w" -o /out/bot ./cmd/bot && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+      go build -trimpath -ldflags="-s -w" -o /out/memory-migrate ./cmd/memory-migrate && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
       go build -trimpath -ldflags="-s -w" -o /out/memory-service ./cmd/memory-service
 
 # --- Runtime: bot ---
@@ -58,6 +60,7 @@ RUN apk add --no-cache tzdata && \
     echo "Asia/Seoul" > /etc/timezone && \
     apk del tzdata
 WORKDIR /app
+COPY --from=build /out/memory-migrate /app/memory-migrate
 COPY --from=build /out/memory-service /app/memory-service
 COPY configs/ /app/configs/
 EXPOSE 30002

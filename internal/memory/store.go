@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // Register pgx as the database/sql driver for the memory store.
 	"github.com/pgvector/pgvector-go"
 )
@@ -23,6 +24,7 @@ const (
 	annEmbeddingDim               = 1536
 	defaultSemanticDedupThreshold = 0.95
 	memoryTableName               = "memory_models"
+	undefinedTableSQLState        = "42P01"
 )
 
 // ErrNoSimilarRecord is returned by FindSimilar when no record meets the similarity threshold.
@@ -319,6 +321,18 @@ func (s *Store) IsMemoryEnabled(ctx context.Context, userID string) (bool, error
 	}
 
 	if err != nil {
+		if isUndefinedTableError(err) {
+			if s.logger != nil {
+				s.logger.Warn("memory_preference_schema_missing",
+					slog.String("hint", "run cmd/memory-migrate to create user_preferences"),
+					slog.String("user_id", userID),
+					slog.Any("error", err),
+				)
+			}
+
+			return true, nil
+		}
+
 		return true, fmt.Errorf("query memory preference: %w", err)
 	}
 
@@ -366,6 +380,12 @@ func (s *Store) Ping(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func isUndefinedTableError(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) && pgErr.Code == undefinedTableSQLState
 }
 
 func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
