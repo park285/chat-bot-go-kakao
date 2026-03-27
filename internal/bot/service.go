@@ -204,6 +204,7 @@ type Service struct {
 	pendingImages *pendingImageStore
 	imageCreator  imageCreator
 	imageReplier  imageReplier
+	quotaEnforcer *QuotaEnforcer
 }
 
 type Options struct {
@@ -223,6 +224,7 @@ type Options struct {
 	ImageCreator          imageCreator
 	ImageReplier          imageReplier
 	Admin                 *AdminOptions
+	QuotaEnforcer         *QuotaEnforcer
 }
 
 type messageContext struct {
@@ -315,6 +317,7 @@ func NewService(
 		pendingImages:         newPendingImageStore(),
 		imageCreator:          opts.ImageCreator,
 		imageReplier:          opts.ImageReplier,
+		quotaEnforcer:         opts.QuotaEnforcer,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
