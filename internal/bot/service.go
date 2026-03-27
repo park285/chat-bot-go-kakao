@@ -22,6 +22,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type sessionStore interface {
@@ -39,6 +40,17 @@ type memoryContextClient interface {
 
 type capturePublisher interface {
 	Publish(ctx context.Context, input *MemoryCaptureRequest) error
+}
+
+//nolint:interfacebloat // Simulation persistence is kept as one explicit contract between service and store.
+type simStateStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
+	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+	LoadSnapshot(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
+	SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+	Export(state simstate.SimState) (string, error)
+	Import(raw string) (simstate.SimState, error)
 }
 
 type generator interface {
@@ -181,6 +193,8 @@ type Service struct {
 	sessionAppendTimeout  time.Duration
 	indexPool             captureTaskQueue
 	indexLimiter          *rate.Limiter
+	simSessions           sessionStore
+	simStates             simStateStore
 	logger                *slog.Logger
 	bannedUserIDs         map[string]struct{}
 	imageThreadGraftReady bool
@@ -202,6 +216,8 @@ type Options struct {
 	CaptureRateBurst      int
 	BannedUserIDs         []string
 	ImageThreadGraftReady bool
+	SimSessionStore       sessionStore
+	SimStateStore         simStateStore
 	Hangang               hangangReporter
 	ImageGen              ImageGenerator
 	ImageCreator          imageCreator
@@ -236,6 +252,10 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskImageTip:  (*Service).handleAskImageTipCommand,
 	CommandDrawImage:    (*Service).handleDrawImageCommand,
 	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
+	CommandSim:          (*Service).handleSimCommand,
+	CommandSimSave:      (*Service).handleSimSaveCommand,
+	CommandSimLoad:      (*Service).handleSimLoadCommand,
+	CommandSimReset:     (*Service).handleSimResetCommand,
 	CommandReset:        (*Service).handleResetCommand,
 	CommandResetMemory:  (*Service).handleResetMemoryCommand,
 	CommandMemoryOff:    (*Service).handleMemoryOffCommand,
@@ -287,6 +307,8 @@ func NewService(
 		sessionAppendTimeout:  opts.SessionAppendTimeout,
 		indexPool:             pool,
 		indexLimiter:          limiter,
+		simSessions:           opts.SimSessionStore,
+		simStates:             opts.SimStateStore,
 		logger:                logger,
 		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
 		imageThreadGraftReady: opts.ImageThreadGraftReady,
