@@ -98,9 +98,9 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 		return
 	}
 
-	s.sendDrawResult(ctx, meta, result)
+	sent := s.sendDrawResult(ctx, meta, result)
 
-	if remaining >= 0 {
+	if sent && remaining >= 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
 			messageprovider.P("Remaining", remaining),
 			messageprovider.P("Limit", s.quotaEnforcer.Limit()),
@@ -123,19 +123,19 @@ func (s *Service) loadDrawSystemInstruction() string {
 	return text
 }
 
-func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, result *DrawImageResult) {
+func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, result *DrawImageResult) bool {
 	if len(result.ImageData) == 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), replyPolicy{
 			failureLog: "send draw no image message failed",
 		})
 
-		return
+		return false
 	}
 
-	s.sendDrawImage(ctx, meta, result.ImageData)
+	return s.sendDrawImage(ctx, meta, result.ImageData)
 }
 
-func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) {
+func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) bool {
 	encoded := base64.StdEncoding.EncodeToString(imageData)
 	replyCtx := replyContext(ctx)
 
@@ -147,7 +147,11 @@ func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, image
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.image_send_failed"), replyPolicy{
 			failureLog: "send draw image failure message failed",
 		})
+
+		return false
 	}
+
+	return true
 }
 
 func (s *Service) handleDrawGenerationError(ctx context.Context, meta *messageContext, err error) {
