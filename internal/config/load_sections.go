@@ -185,6 +185,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	if strings.TrimSpace(cfg.GeminiAPIKey) == "" {
 		cfg.GeminiAPIKey = envOrFile("GEMINI_API_KEY", "")
 	}
+
 	cfg.GCPProject = env("GCP_PROJECT", "")
 	cfg.GCPLocation = env("GCP_LOCATION", "us-central1")
 	cfg.GCPIndexLocation = env("MEMORY_INDEX_LOCATION", "global")
