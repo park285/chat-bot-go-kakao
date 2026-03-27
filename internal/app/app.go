@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib" // pgx를 database/sql 드라이버로 등록한다.
 	"github.com/lmittmann/tint"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
@@ -57,6 +59,7 @@ type App struct {
 	irisClient    *iris.H2CClient
 	memoryClient  *memoryhttp.Client
 	valkeyClient  valkey.Client
+	quotaDB       *sql.DB
 }
 
 var logKoreaStandardTime = time.FixedZone("KST", 9*60*60)
@@ -258,7 +261,8 @@ func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.Memory
 var (
 	newMetrics         = observability.NewMetrics
 	createValkeyClient = newValkeyClient
-	buildBotService    = func(
+	//nolint:gocyclo // Service wiring is inherently conditional; each branch is a discrete optional feature.
+	buildBotService = func(
 		ctx context.Context,
 		cfg *config.Config,
 		logger *slog.Logger,
@@ -267,6 +271,7 @@ var (
 		sessionStore *session.Store,
 		msgProvider *messageprovider.Provider,
 		promptStore *prompt.Store,
+		quotaDB *sql.DB,
 	) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
 		guard, err := security.NewGuard(security.Config{
 			Enabled:      cfg.GuardEnabled,
@@ -351,18 +356,68 @@ var (
 
 		var imageGen bot.ImageGenerator
 
-		var imgCreator *geminiImageCreatorAdapter
-
+		// Build Vertex AI gemini client for vision and image generation (existing path).
 		if cfg.GCPProject != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
 			geminiClient, geminiErr := buildGeminiClient(ctx, cfg, promptStore, logger)
 			if geminiErr != nil {
 				logger.Warn("gemini_vision_client_init_failed", slog.Any("error", geminiErr))
 			} else {
 				imageGen = geminiClient
+			}
+		}
 
-				if cfg.GeminiImageGenModel != "" {
-					imgCreator = &geminiImageCreatorAdapter{client: geminiClient}
+		// Build image creator fallback chain.
+		// Primary: API key based; Fallback: Vertex AI based.
+		var primaryImageCreator, fallbackImageCreator imageCreatorIface
+
+		if cfg.GeminiImageAPIKey != "" && cfg.GeminiImageGenModel != "" {
+			apiKeyModels, apiKeyErr := gemini.NewAPIKeyModelAPI(ctx, cfg.GeminiImageAPIKey, cfg.GeminiTimeout, logger)
+			if apiKeyErr != nil {
+				logger.Warn("image_api_key_client_init_failed_skipping_primary", slog.Any("error", apiKeyErr))
+			} else {
+				apiKeyClient := gemini.NewImageOnlyClient(apiKeyModels, cfg.GeminiImageGenModel, logger)
+
+				primaryImageCreator = &geminiImageCreatorAdapter{client: apiKeyClient}
+			}
+		}
+
+		if cfg.GCPProject != "" && cfg.GeminiImageFallbackModel != "" {
+			fallbackImageModels, fallbackErr := gemini.NewImageModelAPI(ctx, cfg.GCPProject, cfg.GCPImageLocation, cfg.GeminiTimeout, logger)
+			if fallbackErr != nil {
+				logger.Warn("fallback_image_client_init_failed", slog.Any("error", fallbackErr))
+			} else {
+				fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, cfg.GeminiImageFallbackModel, logger)
+
+				fallbackImageCreator = &geminiImageCreatorAdapter{client: fallbackClient}
+			}
+		}
+
+		var imgCreator imageCreatorIface
+
+		switch {
+		case primaryImageCreator != nil && fallbackImageCreator != nil:
+			imgCreator = bot.NewChainedImageCreator(primaryImageCreator, fallbackImageCreator,
+				90*time.Second, 90*time.Second, logger)
+		case primaryImageCreator != nil:
+			imgCreator = primaryImageCreator
+		case fallbackImageCreator != nil:
+			imgCreator = fallbackImageCreator
+		}
+
+		// Build quota enforcer if quotaDB is available.
+		var quotaEnforcer *bot.QuotaEnforcer
+
+		if quotaDB != nil {
+			quotaRepo, quotaRepoErr := bot.NewPostgresQuotaRepo(ctx, quotaDB)
+			if quotaRepoErr != nil {
+				logger.Warn("quota_repo_bootstrap_failed_quota_disabled", slog.Any("error", quotaRepoErr))
+			} else {
+				limit := cfg.ImageQuotaDaily
+				if limit <= 0 {
+					limit = 5
 				}
+
+				quotaEnforcer = bot.NewQuotaEnforcer(quotaRepo, limit, logger)
 			}
 		}
 
@@ -390,6 +445,7 @@ var (
 			ImageGen:              imageGen,
 			ImageCreator:          imgCreator,
 			ImageReplier:          irisSender,
+			QuotaEnforcer:         quotaEnforcer,
 			Hangang:               hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
@@ -428,19 +484,33 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
 
-	handler, irisClient, memoryClient, err := buildBotService(ctx, cfg, logger, metrics, valkeyClient, sessionStore, msgProvider, promptStore)
+	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, logger)
+
+	closeQuotaDB := func() {
+		if quotaDB != nil {
+			if closeErr := quotaDB.Close(); closeErr != nil {
+				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+			}
+		}
+	}
+
+	handler, irisClient, memoryClient, err := buildBotService(ctx, cfg, logger, metrics, valkeyClient, sessionStore, msgProvider, promptStore, quotaDB)
 	if err != nil {
+		closeQuotaDB()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
+
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
 	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, handler)
 	if err != nil {
+		closeQuotaDB()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
+
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	return newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, handler, irisClient, memoryClient, metrics), nil
+	return newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, handler, irisClient, memoryClient, metrics, quotaDB), nil
 }
 
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler) (*iris.WebhookHandler, error) {
@@ -482,6 +552,7 @@ func newApp(
 	irisClient *iris.H2CClient,
 	memoryClient *memoryhttp.Client,
 	metrics *observability.Metrics,
+	quotaDB *sql.DB,
 ) *App {
 	var botCloser interface{ Close() error }
 	if closer, ok := handler.(interface{ Close() error }); ok {
@@ -502,6 +573,7 @@ func newApp(
 		irisClient:    irisClient,
 		memoryClient:  memoryClient,
 		valkeyClient:  valkeyClient,
+		quotaDB:       quotaDB,
 	}
 
 	app.server = newBotHTTPServer(cfg, app.routes())
@@ -545,6 +617,8 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.draw.failed",
 		"bot.draw.no_image",
 		"bot.draw.image_send_failed",
+		"bot.draw.quota_exceeded",
+		"bot.draw.quota_remaining",
 		"bot.admin.errors.disabled",
 		"bot.admin.errors.room_only",
 		"bot.admin.errors.forbidden",
@@ -623,6 +697,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 }
 
+//nolint:gocognit // Shutdown sequence checks each resource individually so all errors are surfaced.
 func (a *App) Close(ctx context.Context) error {
 	var errs []string
 
@@ -640,6 +715,12 @@ func (a *App) Close(ctx context.Context) error {
 
 	if a.server != nil {
 		if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, err.Error())
+		}
+	}
+
+	if a.quotaDB != nil {
+		if err := a.quotaDB.Close(); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -711,6 +792,31 @@ func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapsh
 	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
+func openQuotaDB(ctx context.Context, databaseURL string, logger *slog.Logger) *sql.DB {
+	if databaseURL == "" {
+		return nil
+	}
+
+	db, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		logger.Warn("quota_db_open_failed_quota_disabled", slog.Any("error", err))
+
+		return nil
+	}
+
+	if pingErr := db.PingContext(ctx); pingErr != nil {
+		logger.Warn("quota_db_ping_failed_quota_disabled", slog.Any("error", pingErr))
+
+		if closeErr := db.Close(); closeErr != nil {
+			logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+		}
+
+		return nil
+	}
+
+	return db
+}
+
 func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient) DependencyStatusSnapshot {
 	return EvaluateDependencyStatus(ctx,
 		NewValkeyDependencyCheck(valkeyClient),
@@ -743,6 +849,11 @@ func buildGeminiClient(ctx context.Context, cfg *config.Config, promptStore *pro
 	}
 
 	return client, nil
+}
+
+// imageCreatorIface mirrors bot.imageCreator for use in the app wiring layer.
+type imageCreatorIface interface {
+	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
 }
 
 type geminiImageCreatorAdapter struct {
