@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"log/slog"
 	"net/http"
@@ -538,6 +539,8 @@ bot:
     failed: "draw_failed"
     no_image: "draw_no_image"
     image_send_failed: "draw_image_send_failed"
+    quota_exceeded: "draw_quota_exceeded"
+    quota_remaining: "draw_quota_remaining"
   hangang:
     error: "hangang_error"
   admin:
@@ -1032,6 +1035,7 @@ func buildBotServiceForTest(t *testing.T) (iris.MessageHandler, *memoryhttp.Clie
 		setup.sessionStore,
 		setup.msgProvider,
 		setup.promptStore,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("buildBotService() error = %v", err)
@@ -1059,7 +1063,7 @@ func TestNew(t *testing.T) {
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
-		buildBotService = func(context.Context, *config.Config, *slog.Logger, *observability.Metrics, valkey.Client, *session.Store, *messageprovider.Provider, *prompt.Store) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
+		buildBotService = func(context.Context, *config.Config, *slog.Logger, *observability.Metrics, valkey.Client, *session.Store, *messageprovider.Provider, *prompt.Store, *sql.DB) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
 			return stubMessageHandler{}, iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")), memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}), nil
 		}
 
