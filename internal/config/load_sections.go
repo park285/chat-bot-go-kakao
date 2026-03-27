@@ -122,6 +122,9 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.SessionTTL = envDuration("SESSION_TTL", 24*time.Hour)
 	cfg.SessionMaxTurns = envInt("SESSION_MAX_TURNS", 12)
+
+	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 5)
+
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
@@ -142,7 +145,12 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 
 func applyBotMemoryServiceEnvConfig(cfg *Config) {
 	cfg.MemoryServiceBaseURL = strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL"))
+
 	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
+	if strings.TrimSpace(cfg.DatabaseURL) == "" {
+		cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
+	}
+
 	cfg.MemoryServiceTimeout = envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second)
 	cfg.MemoryServiceDialTimeout = envDuration("MEMORY_SERVICE_DIAL_TIMEOUT", 3*time.Second)
 	cfg.MemoryServiceResponseHeaderTimeout = envDuration("MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
@@ -195,6 +203,13 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
+
+	// Image fallback chain
+	if v := envOrFile("GEMINI_IMAGE_API_KEY", "GEMINI_IMAGE_APIKEY"); v != "" {
+		cfg.GeminiImageAPIKey = v
+	}
+
+	cfg.GeminiImageFallbackModel = env("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")
 }
 
 func applyMemoryDatabaseEnvConfig(cfg *Config) {

@@ -52,16 +52,19 @@ type Config struct {
 	CLIProxyBreakerFailureCount uint32
 	CLIProxyBreakerHalfOpenMax  uint32
 
-	GeminiAPIKey         string
-	GCPProject           string
-	GCPLocation          string
-	GCPIndexLocation     string
-	GCPImageLocation     string
-	GeminiIndexModel     string
-	GeminiEmbeddingModel string
-	GeminiEmbeddingDim   int
-	GeminiVisionModel    string
-	GeminiImageGenModel  string
+	GeminiAPIKey             string
+	GCPProject               string
+	GCPLocation              string
+	GCPIndexLocation         string
+	GCPImageLocation         string
+	GeminiIndexModel         string
+	GeminiEmbeddingModel     string
+	GeminiEmbeddingDim       int
+	GeminiVisionModel        string
+	GeminiImageGenModel      string
+	GeminiImageAPIKey        string
+	GeminiImageFallbackModel string
+	ImageQuotaDaily          int
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
