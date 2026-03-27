@@ -1,0 +1,52 @@
+package es;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import com.kakao.adfit.ads.media.MediaAdView;
+import com.kakao.talk.widget.ad.BizBoardFrameLayout;
+
+/* JADX INFO: renamed from: es.a6, reason: case insensitive filesystem */
+/* JADX INFO: compiled from: FriendTabBirthdayFriendsBizBoardAdViewHolderBinding.java */
+/* JADX INFO: loaded from: /home/kapu/gemini/chat-bot-go-kakao/.tools/dex/classes8.dex */
+public final class C2055a6 implements H5.a {
+    public final BizBoardFrameLayout a;
+    public final ImageView b;
+    public final BizBoardFrameLayout c;
+    public final MediaAdView d;
+
+    public C2055a6(BizBoardFrameLayout bizBoardFrameLayout, ImageView imageView, BizBoardFrameLayout bizBoardFrameLayout2, MediaAdView mediaAdView) {
+        this.a = bizBoardFrameLayout;
+        this.b = imageView;
+        this.c = bizBoardFrameLayout2;
+        this.d = mediaAdView;
+    }
+
+    public static C2055a6 a(View view) {
+        int i = 2131361964;
+        ImageView imageView = (ImageView) H5.b.a(view, 2131361964);
+        if (imageView != null) {
+            BizBoardFrameLayout bizBoardFrameLayout = (BizBoardFrameLayout) view;
+            MediaAdView mediaAdViewA = H5.b.a(view, 2131365228);
+            if (mediaAdViewA != null) {
+                return new C2055a6(bizBoardFrameLayout, imageView, bizBoardFrameLayout, mediaAdViewA);
+            }
+            i = 2131365228;
+        }
+        throw new NullPointerException("Missing required view with ID: ".concat(view.getResources().getResourceName(i)));
+    }
+
+    public static C2055a6 c(LayoutInflater layoutInflater, ViewGroup viewGroup, boolean z) {
+        View viewInflate = layoutInflater.inflate(2131559586, viewGroup, false);
+        if (z) {
+            viewGroup.addView(viewInflate);
+        }
+        return a(viewInflate);
+    }
+
+    /* JADX INFO: renamed from: b, reason: merged with bridge method [inline-methods] */
+    public BizBoardFrameLayout getRoot() {
+        return this.a;
+    }
+}

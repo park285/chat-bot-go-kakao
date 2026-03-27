@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -64,14 +64,44 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 }
 
 type stubMemoryContextClient struct {
-	context   MemoryContext
-	err       error
-	loadCalls int
+	context          MemoryContext
+	err              error
+	loadCalls        int
+	resetErr         error
+	resetCalls       int
+	resetRoom        string
+	resetUser        string
+	memoryEnabled    bool
+	memoryEnabledErr error
+	setCalls         int
+	setEnabled       bool
+	setErr           error
 }
 
 func (s *stubMemoryContextClient) LoadContext(context.Context, string, string, string, string) (MemoryContext, error) {
 	s.loadCalls++
 	return s.context, s.err
+}
+
+func (s *stubMemoryContextClient) ResetMemory(_ context.Context, roomID, userID string) error {
+	s.resetCalls++
+
+	s.resetRoom = roomID
+	s.resetUser = userID
+
+	return s.resetErr
+}
+
+func (s *stubMemoryContextClient) IsMemoryEnabled(_ context.Context, _ string) (bool, error) {
+	return s.memoryEnabled, s.memoryEnabledErr
+}
+
+func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, enabled bool) error {
+	s.setCalls++
+
+	s.setEnabled = enabled
+
+	return s.setErr
 }
 
 type stubPublisher struct {
@@ -85,19 +115,33 @@ func (s *stubPublisher) Publish(_ context.Context, input *MemoryCaptureRequest) 
 }
 
 type stubGenerator struct {
-	calls int
-	reply string
-	err   error
-	input cliproxy.CompletionRequest
+	calls   int
+	reply   string
+	err     error
+	input   cliproxy.CompletionRequest
+	replies []string
+	errs    []error
+	inputs  []cliproxy.CompletionRequest
 }
 
+//nolint:wsl_v5 // Keeping request capture assignments grouped helps these tests stay readable.
 func (s *stubGenerator) Complete(_ context.Context, input cliproxy.CompletionRequest) (string, error) {
 	s.calls++
 
-	s.input = cliproxy.CompletionRequest{
+	copied := cliproxy.CompletionRequest{
 		Messages:       append([]cliproxy.Message(nil), input.Messages...),
 		CacheKey:       input.CacheKey,
 		AllowWebSearch: input.AllowWebSearch,
+	}
+	s.input = copied
+	s.inputs = append(s.inputs, copied)
+
+	if len(s.errs) >= s.calls && s.errs[s.calls-1] != nil {
+		return "", s.errs[s.calls-1]
+	}
+
+	if len(s.replies) >= s.calls {
+		return s.replies[s.calls-1], nil
 	}
 
 	return s.reply, s.err
@@ -146,6 +190,25 @@ func (r *ctxAwareReplier) SendReply(ctx context.Context, command ReplyCommand) e
 	r.commands = append(r.commands, command)
 
 	return r.err
+}
+
+type ctxAwareSessionStore struct {
+	stubSessionStore
+
+	appendCtxErr error
+}
+
+func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string) error {
+	s.appendCtxErr = ctx.Err()
+
+	s.appendCalls++
+
+	s.appendedThread = threadID
+	s.appendedUser = userID
+	s.appendedPrompt = promptText
+	s.appendedAnswer = answer
+
+	return s.appendErr
 }
 
 func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) {
@@ -279,6 +342,7 @@ func (s *stubAdminMemory) RequeueCaptureDLQ(_ context.Context, adminUserID, id s
 	return s.requeueErr
 }
 
+//nolint:funlen // Test fixture stays explicit so message coverage is easy to audit.
 func testMessages(t *testing.T) *messageprovider.Provider {
 	t.Helper()
 
@@ -301,13 +365,42 @@ bot:
     waiting: "image_waiting"
     download_failed: "image_download_failed"
     vision_unavailable: "vision_unavailable"
+  draw:
+    usage: "draw_usage"
+    unavailable: "draw_unavailable"
+    failed: "draw_failed"
+    no_image: "draw_no_image"
+    image_send_failed: "image_send_failed"
   reset:
     done: "reset_done"
+    memory_done: "reset_memory_done"
+  sim:
+    reset:
+      done: "sim_reset_done"
+    terminal:
+      done: "sim_terminal_done"
+    save:
+      empty: "sim_save_empty"
+      done: "sim_save_done"
+      recommended: "sim_save_recommended"
+    load:
+      done: "sim_load_done {summary}"
+      empty: "sim_load_empty"
+      invalid: "sim_load_invalid"
+    errors:
+      state_update_failed: "sim_state_update_failed"
+  memory:
+    disabled: "memory_disabled"
+    enabled: "memory_enabled"
+    already_disabled: "memory_already_disabled"
+    already_enabled: "memory_already_enabled"
+    toggle_failed: "memory_toggle_failed"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"
+    memory_reset_failed: "memory_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `)
@@ -322,6 +415,8 @@ func testPrompts(t *testing.T) *prompt.Store {
 	t.Helper()
 
 	store, err := prompt.NewStoreFromYAML(`
+image_generation:
+  system: "test system instruction"
 bot:
   system: "system"
   final_output_rules: "final output rules"
@@ -330,6 +425,19 @@ bot:
     header: "memory header"
     item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"
     item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
+sim:
+  system: "sim system"
+  final_output_rules: "sim final output rules"
+  time_context: "sim time context {currentTime}"
+  state:
+    header: "sim state header"
+    item: "- {label}: {value}"
+  save:
+    system: "sim save system"
+    user: "sim save user"
+  state_update:
+    system: "sim state update system"
+    user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:
     system: "extract system"
@@ -355,7 +463,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 		}
 
 		var entry map[string]any
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+		if err := jsonx.Unmarshal([]byte(line), &entry); err != nil {
 			t.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
 		}
 
@@ -366,7 +474,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 }
 
 //nolint:gocritic // Passing Options by value keeps test call sites aligned with NewService.
-func newTestService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
+func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
 	svc, err := NewService(sessions, memoryClient, publisher, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
@@ -585,7 +693,7 @@ func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	memoryClient := &stubMemoryContextClient{context: MemoryContext{PersonalHits: []MemoryHit{{ID: "m1", Score: 0.8}}, PersonalRecords: []MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: MemoryContext{PersonalHits: []MemoryHit{{ID: "m1", Score: 0.8}}, PersonalRecords: []MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
 	generator := &stubGenerator{reply: "answer"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
@@ -622,10 +730,10 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	threadID := " thread-1 "
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+	threadID := " " + testThreadID + " "
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if sessions.resetCalls != 1 || sessions.resetRoom != "room-1" || sessions.resetThread != "thread-1" || sessions.resetUser != "user-1" || generator.calls != 0 {
+	if sessions.resetCalls != 1 || sessions.resetRoom != captureTestRoomID || sessions.resetThread != testThreadID || sessions.resetUser != captureTestUserID || generator.calls != 0 {
 		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
 	}
 
@@ -641,10 +749,76 @@ func TestServiceResetFailureUsesFailureTemplate(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if sessions.resetCalls != 1 {
 		t.Fatalf("sessions.resetCalls = %d, want 1", sessions.resetCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "session_reset_failed" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryClearsSessionAndLongTermMemoryWithoutGenerator(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	memoryClient := &stubMemoryContextClient{}
+	generator := &stubGenerator{reply: "answer"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if sessions.resetCalls != 1 || sessions.resetRoom != captureTestRoomID || sessions.resetUser != captureTestUserID || generator.calls != 0 {
+		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
+	}
+
+	if memoryClient.resetCalls != 1 || memoryClient.resetRoom != captureTestRoomID || memoryClient.resetUser != captureTestUserID {
+		t.Fatalf("memory reset = %#v", memoryClient)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "reset_memory_done" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryFailureUsesFailureTemplate(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	memoryClient := &stubMemoryContextClient{resetErr: errors.New("boom")}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if sessions.resetCalls != 1 {
+		t.Fatalf("sessions.resetCalls = %d, want 1", sessions.resetCalls)
+	}
+
+	if memoryClient.resetCalls != 1 {
+		t.Fatalf("memoryClient.resetCalls = %d, want 1", memoryClient.resetCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_reset_failed" {
+		t.Fatalf("replier.messages = %#v", replier.messages)
+	}
+}
+
+func TestServiceResetMemoryStopsWhenSessionResetFails(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{resetErr: errors.New("boom")}
+	memoryClient := &stubMemoryContextClient{}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if memoryClient.resetCalls != 0 {
+		t.Fatalf("memoryClient.resetCalls = %d, want 0", memoryClient.resetCalls)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "session_reset_failed" {
@@ -778,7 +952,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	t.Parallel()
 
 	sessions := &stubSessionStore{session: testPromptSession()}
-	memoryClient := &stubMemoryContextClient{context: testMemoryContext()}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	generator := &stubGenerator{reply: "answer"}
 	replier := &stubReplier{}
@@ -830,6 +1004,56 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 
 	if generator.calls != 1 || generator.ctxErr != nil {
 		t.Fatalf("generator.calls=%d ctxErr=%v", generator.calls, generator.ctxErr)
+	}
+}
+
+func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
+	t.Parallel()
+
+	sessions := &ctxAwareSessionStore{}
+	generator := &ctxAwareGenerator{reply: "answer"}
+	replier := &ctxAwareReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if sessions.appendCalls != 1 {
+		t.Fatalf("appendCalls = %d, want 1", sessions.appendCalls)
+	}
+
+	if sessions.appendCtxErr != nil {
+		t.Fatalf("appendCtxErr = %v, want nil", sessions.appendCtxErr)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+}
+
+func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{})
+
+	parentCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	appendCtx, appendCancel := svc.newSessionAppendContext(parentCtx)
+	defer appendCancel()
+
+	if err := appendCtx.Err(); err != nil {
+		t.Fatalf("appendCtx.Err() = %v, want nil", err)
+	}
+
+	deadline, ok := appendCtx.Deadline()
+	if !ok {
+		t.Fatal("appendCtx.Deadline() missing")
+	}
+
+	remaining := time.Until(deadline)
+	if remaining <= 0 || remaining > 3200*time.Millisecond {
+		t.Fatalf("session append timeout remaining = %v, want 0 < remaining <= 3.2s", remaining)
 	}
 }
 
@@ -975,6 +1199,10 @@ func TestWithDefaultOptions(t *testing.T) {
 		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
 	}
 
+	if got.SessionAppendTimeout != 3*time.Second {
+		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
+	}
+
 	if got.CaptureWorkers != 4 {
 		t.Fatalf("CaptureWorkers = %d, want %d", got.CaptureWorkers, 4)
 	}
@@ -1108,4 +1336,101 @@ func (g *blockingGenerator) Complete(_ context.Context, _ cliproxy.CompletionReq
 	}
 
 	return g.reply, nil
+}
+
+func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		initialEnabled bool
+		command        string
+		wantSetEnabled bool
+		wantMessage    string
+	}{
+		{
+			name:           "off disables memory",
+			initialEnabled: true,
+			command:        "!리셋 메모리끄기",
+			wantSetEnabled: false,
+			wantMessage:    "memory_disabled",
+		},
+		{
+			name:           "on enables memory",
+			initialEnabled: false,
+			command:        "!리셋 메모리켜기",
+			wantSetEnabled: true,
+			wantMessage:    "memory_enabled",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			memClient := &stubMemoryContextClient{memoryEnabled: tc.initialEnabled}
+			replier := &stubReplier{}
+			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+			if memClient.setCalls != 1 {
+				t.Fatalf("setCalls = %d, want 1", memClient.setCalls)
+			}
+
+			if memClient.setEnabled != tc.wantSetEnabled {
+				t.Fatalf("setEnabled = %v, want %v", memClient.setEnabled, tc.wantSetEnabled)
+			}
+
+			if len(replier.messages) != 1 || replier.messages[0] != tc.wantMessage {
+				t.Fatalf("messages = %#v, want [%s]", replier.messages, tc.wantMessage)
+			}
+		})
+	}
+}
+
+func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.setCalls != 0 {
+		t.Fatalf("setCalls = %d, want 0 (already disabled)", memClient.setCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_already_disabled" {
+		t.Fatalf("messages = %#v, want [memory_already_disabled]", replier.messages)
+	}
+}
+
+func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	publisher := &stubPublisher{}
+	replier := &stubReplier{}
+	generator := &stubGenerator{reply: "answer"}
+	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.loadCalls != 0 {
+		t.Fatalf("loadCalls = %d, want 0 (memory disabled)", memClient.loadCalls)
+	}
+
+	if len(publisher.requests) != 0 {
+		t.Fatalf("capture requests = %d, want 0 (memory disabled)", len(publisher.requests))
+	}
+
+	if generator.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1 (should still generate answer)", generator.calls)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replier.messages = %#v, want 1 message", replier.messages)
+	}
 }

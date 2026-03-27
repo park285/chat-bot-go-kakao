@@ -81,26 +81,61 @@ func newTransport(opt ClientOptions) *http.Transport {
 }
 
 func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
-	var out memorytransport.ContextResponse
+	return postInternalJSON[memorytransport.ContextResponse](ctx, c, "/internal/memory/context", input, "memory context")
+}
+
+func (c *Client) ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error) {
+	return postInternalJSON[memorytransport.ResetResponse](ctx, c, "/internal/memory/reset", input, "memory reset")
+}
+
+func (c *Client) GetMemoryPreference(ctx context.Context, input memorytransport.PreferenceRequest) (memorytransport.PreferenceResponse, error) {
+	return postInternalJSON[memorytransport.PreferenceResponse](ctx, c, "/internal/memory/preference/get", input, "memory preference get")
+}
+
+func (c *Client) SetMemoryPreference(ctx context.Context, input memorytransport.SetPreferenceRequest) (memorytransport.PreferenceResponse, error) {
+	return postInternalJSON[memorytransport.PreferenceResponse](ctx, c, "/internal/memory/preference/set", input, "memory preference set")
+}
+
+func postInternalJSON[T any](ctx context.Context, c *Client, path string, input any, label string) (T, error) {
+	var out T
+
+	if c == nil {
+		return out, errors.New("memory client is nil")
+	}
 
 	if strings.TrimSpace(c.baseURL) == "" {
 		return out, errors.New("memory service base url is empty")
 	}
 
-	endpoint, err := url.JoinPath(c.baseURL, "/internal/memory/context")
+	req, err := buildInternalJSONRequest(ctx, c, path, input, label)
 	if err != nil {
-		return out, fmt.Errorf("join memory context url: %w", err)
+		return out, fmt.Errorf("prepare %s request: %w", label, err)
+	}
+
+	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
+	resp, err := c.httpClient.Do(req) //nolint:gosec // outbound target is the configured memory-service boundary.
+	if err != nil {
+		return out, fmt.Errorf("request %s: %w", label, err)
+	}
+
+	return decodeInternalJSONResponse[T](resp, label)
+}
+
+func buildInternalJSONRequest(ctx context.Context, c *Client, path string, input any, label string) (*http.Request, error) {
+	endpoint, err := url.JoinPath(c.baseURL, path)
+	if err != nil {
+		return nil, fmt.Errorf("join %s url: %w", label, err)
 	}
 
 	body, err := jsonx.Marshal(input)
 	if err != nil {
-		return out, fmt.Errorf("marshal memory context request: %w", err)
+		return nil, fmt.Errorf("marshal %s request: %w", label, err)
 	}
 
 	//nolint:gosec // endpoint is derived from validated internal service config, not direct user input.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return out, fmt.Errorf("build memory context request: %w", err)
+		return nil, fmt.Errorf("build %s request: %w", label, err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -109,30 +144,30 @@ func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextR
 		req.Header.Set(HeaderServiceAuthorization, "Bearer "+c.token)
 	}
 
-	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
-	resp, err := c.httpClient.Do(req) //nolint:gosec // outbound target is the configured memory-service boundary.
-	if err != nil {
-		return out, fmt.Errorf("request memory context: %w", err)
-	}
+	return req, nil
+}
+
+func decodeInternalJSONResponse[T any](resp *http.Response, label string) (T, error) {
+	var out T
 
 	if resp.StatusCode != http.StatusOK {
-		if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
-			return out, fmt.Errorf("close memory context error response body: %w", closeErr)
+		if closeErr := closeResponseBody(resp.Body, "close "+label+" response body"); closeErr != nil {
+			return out, fmt.Errorf("close %s error response body: %w", label, closeErr)
 		}
 
-		return out, fmt.Errorf("memory context returned %s", resp.Status)
+		return out, fmt.Errorf("%s returned %s", label, resp.Status)
 	}
 
 	if err := jsonx.NewDecoder(resp.Body).Decode(&out); err != nil {
-		if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
-			return out, fmt.Errorf("decode memory context response: %w", errors.Join(err, closeErr))
+		if closeErr := closeResponseBody(resp.Body, "close "+label+" response body"); closeErr != nil {
+			return out, fmt.Errorf("decode %s response: %w", label, errors.Join(err, closeErr))
 		}
 
-		return out, fmt.Errorf("decode memory context response: %w", err)
+		return out, fmt.Errorf("decode %s response: %w", label, err)
 	}
 
-	if closeErr := closeResponseBody(resp.Body, "close memory context response body"); closeErr != nil {
-		return out, fmt.Errorf("close memory context response body: %w", closeErr)
+	if closeErr := closeResponseBody(resp.Body, "close "+label+" response body"); closeErr != nil {
+		return out, fmt.Errorf("close %s response body: %w", label, closeErr)
 	}
 
 	return out, nil

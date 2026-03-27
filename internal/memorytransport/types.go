@@ -9,6 +9,16 @@ type ContextRequest struct {
 	Query    string `json:"query"`
 }
 
+type ResetRequest struct {
+	RoomID string `json:"roomId"`
+	UserID string `json:"userId,omitempty"`
+}
+
+type ResetResponse struct {
+	ScopeKey string `json:"scopeKey"`
+	Deleted  int64  `json:"deleted"`
+}
+
 type SearchHit struct {
 	ID    string  `json:"id"`
 	Score float64 `json:"score"`
@@ -32,4 +42,18 @@ type SearchBlock struct {
 
 type ContextResponse struct {
 	Personal SearchBlock `json:"personal"`
+}
+
+type PreferenceRequest struct {
+	UserID string `json:"userId"`
+}
+
+type SetPreferenceRequest struct {
+	UserID        string `json:"userId"`
+	MemoryEnabled bool   `json:"memoryEnabled"`
+}
+
+type PreferenceResponse struct {
+	UserID        string `json:"userId"`
+	MemoryEnabled bool   `json:"memoryEnabled"`
 }
