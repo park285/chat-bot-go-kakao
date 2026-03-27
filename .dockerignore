@@ -18,6 +18,9 @@ docs/
 *.md
 
 # Tooling / IDE
+.tmp/
+.tools/
+artifacts/
 .claude/
 .codex/
 .tasklists/
