@@ -371,6 +371,8 @@ bot:
     failed: "draw_failed"
     no_image: "draw_no_image"
     image_send_failed: "image_send_failed"
+    quota_exceeded: "quota_exceeded"
+    quota_remaining: "quota_remaining"
   reset:
     done: "reset_done"
     memory_done: "reset_memory_done"
