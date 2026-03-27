@@ -204,6 +204,17 @@ func NewClient(ctx context.Context, project, location, indexModel, embeddingMode
 	return c, nil
 }
 
+// NewImageOnlyClient creates a Client that only supports image generation
+// via the provided modelAPI. Used for API-key-based image generation
+// where a full Vertex AI project is not required.
+func NewImageOnlyClient(imageModels modelAPI, imageGenModel string, logger *slog.Logger) *Client {
+	return &Client{
+		imageModels:   imageModels,
+		imageGenModel: imageGenModel,
+		logger:        logger,
+	}
+}
+
 // indexAPI는 memory extract에 사용할 modelAPI를 반환한다.
 func (c *Client) indexAPI() modelAPI {
 	if c.indexModels != nil {
