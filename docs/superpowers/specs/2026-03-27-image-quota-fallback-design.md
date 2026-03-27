@@ -13,12 +13,23 @@
 
 Primary가 에러를 반환하면 fallback 시도. 둘 다 실패하면 에러 반환.
 
+### Initialization Modes
+
+환경 변수 조합에 따라 3가지 모드로 초기화된다. Primary(API key) 경로는 기존 `GCP_PROJECT` 조건과 독립적으로 초기화한다.
+
+| `GEMINI_IMAGE_API_KEY` | `GCP_PROJECT` | 결과 |
+|---|---|---|
+| set | set | API key + Vertex chain (primary → fallback) |
+| set | empty | API key only (fallback 없음) |
+| empty | set | Vertex only (기존 동작) |
+| empty | empty | 이미지 생성 비활성 |
+
 ## Quota Rules
 
 - 성공 시에만 1회 차감 (primary든 fallback이든 무관)
 - 실패 시 무차감
 - 쿼터 초과 시 primary + fallback 모두 차단 (`ErrQuotaExceeded` sentinel error)
-- 성공 후 잔여량 안내 -- 이미지 전송 후 별도 텍스트 reply (예: `"(남은 횟수: 3/5)"`)
+- 성공 후 잔여량 안내 -- 이미지 전송 성공 후에만 별도 텍스트 reply (예: `"(남은 횟수: 3/5)"`). `sendDrawImage` 에러 시 잔여량 미전송.
 - 리셋: KST 자정 (UTC+9) 기준 일일 리셋
 - 기본값: 5장/일, `IMAGE_QUOTA_DAILY` 환경 변수로 설정 가능
 
@@ -43,6 +54,16 @@ chainedImageCreator
 - primary: 개별 timeout 90초. 90초 내 non-timeout 에러(4xx 등)로 빠르게 실패하면 남은 시간을 fallback에 넘김.
 - fallback: 전체 budget 잔여 시간 사용 (최소 90초 보장).
 - primary가 timeout으로 실패하면 fallback에 최소 90초가 남아 있어야 시도. 아니면 skip.
+
+#### Fallback Error Classification
+
+| 에러 유형 | 동작 |
+|---|---|
+| HTTP 4xx (400, 403 등), rate limit (429) | fallback 시도 |
+| timeout / context deadline exceeded | 잔여 budget >= 90초면 fallback, 아니면 즉시 종료 |
+| context canceled (사용자 취소) | 즉시 종료, fallback 미시도 |
+| `gemini.ErrNoImagePart` (생성 거부) | 즉시 종료 -- 프롬프트 문제이므로 fallback해도 동일 |
+| 인증 오류 (API key invalid) | fallback 시도 |
 
 #### Fallback Telemetry
 
@@ -70,17 +91,20 @@ remaining, err := s.quotaEnforcer.Execute(ctx, userID, func() (*DrawImageResult,
 3. **Deduct** -- 성공 시에만 usage_count + 1, 실패 시 무차감
 4. **Return** -- 잔여 횟수 반환
 
-차감 실패 정책: 이미지 생성은 성공했으나 DB 차감이 실패하면 -- 이미지는 전송하되 운영 경고 로그를 남긴다 (사용자에게 불이익 없음).
+차감 실패 정책: 이미지 생성은 성공했으나 DB 차감이 실패하면 -- 이미지는 전송하되 운영 경고 로그(`quota_deduct_failed`)를 남긴다 (사용자에게 불이익 없음).
 
-KST 날짜 계산은 `time.Now().In(kstLoc).Format("2006-01-02")` 공통 함수로 분리하여 테스트 용이성을 확보한다.
+`ErrQuotaExceeded`는 `Used`, `Limit` 필드를 가진 typed error로 구현하여 메시지 템플릿 렌더링에 필요한 값을 전달한다.
+
+KST 날짜 계산은 `func kstToday(now time.Time) time.Time` 형태로 분리한다. `time.Time`을 받아 `time.Time`(KST 자정)을 반환하여 SQL DATE 타입과의 정합성을 유지하고 테스트 시 시간 주입이 가능하도록 한다.
 
 ### DB Connection (bot 앱)
 
 bot 앱에 PostgreSQL 직접 연결을 추가한다.
 
 - `internal/app/app.go`에서 `DATABASE_URL` 환경 변수로 `*sql.DB` pool 생성
-- memory-service의 기존 bootstrap 패턴을 참고하되, quota 테이블 생성은 `CREATE TABLE IF NOT EXISTS`로 앱 시작 시 자동 보장
-- 별도 migration 체계 도입 없이, memory-service와 동일한 bootstrap 방식 사용
+- memory-service의 sql.DB 패턴을 참고하되 bot quota용으로 단순화: `CREATE TABLE IF NOT EXISTS`를 startup 시 항상 실행 (별도 bootstrap 게이트 없음)
+- `App.Close()`에 DB pool close 추가
+- PostgreSQL 연결 실패 시 quota 비활성 (이미지 생성은 동작, 무제한 모드)
 
 ### DB Schema
 
@@ -176,3 +200,7 @@ bot.draw.quota_remaining: "(남은 횟수: {{.Remaining}}/{{.Limit}})"
 | `DATABASE_URL` 미설정 | quota 미적용 (무제한) |
 | DB 차감 실패 | 이미지 전송 성공, 운영 경고 로그 |
 | timeout budget | primary 90초 초과 시 fallback 전환 |
+| API key only 모드 | `GCP_PROJECT` 없이 `GEMINI_IMAGE_API_KEY`만으로 동작 |
+| context canceled | fallback 미시도, 즉시 종료 |
+| `ErrNoImagePart` | fallback 미시도 (프롬프트 문제) |
+| 이미지 전송 실패 | 잔여량 안내 미전송 |
