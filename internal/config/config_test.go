@@ -81,7 +81,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
-		"GEMINI_API_KEY":                          "gemini-key",
+		"GEMINI_APIKEY":                           "gemini-key",
 		"GCP_PROJECT":                             "test-project",
 		"GCP_LOCATION":                            "us-central1",
 		"MEMORY_INDEX_LOCATION":                   "global",
@@ -1280,7 +1280,7 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		&Config{CLIProxyAPIKey: "keep-proxy", MessagesPath: "keep-messages"},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
-			"GEMINI_API_KEY":        "gemini-key",
+			"GEMINI_APIKEY":         "gemini-key",
 			"GCP_PROJECT":           "test-project",
 			"GCP_LOCATION":          "us-central1",
 			"DATABASE_URL":          "postgres://localhost/chatbot",
@@ -1290,6 +1290,18 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		runtimeFieldExpectations("memory-mutated"),
 		runtimeFieldExpectations("memory-untouched"),
 	)
+}
+
+func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "")
+	t.Setenv("GEMINI_API_KEY", "legacy-gemini-key")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiAPIKey = %q, want %q", got, want)
+	}
 }
 
 func runtimeFieldExpectations(kind string) []stringFieldExpectation {
