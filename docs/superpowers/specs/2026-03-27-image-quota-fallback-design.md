@@ -17,8 +17,8 @@ Primary가 에러를 반환하면 fallback 시도. 둘 다 실패하면 에러 �
 
 - 성공 시에만 1회 차감 (primary든 fallback이든 무관)
 - 실패 시 무차감
-- 쿼터 초과 시 primary + fallback 모두 차단
-- 성공 후 잔여량 안내 (예: `"(남은 횟수: 3/5)"`)
+- 쿼터 초과 시 primary + fallback 모두 차단 (`ErrQuotaExceeded` sentinel error)
+- 성공 후 잔여량 안내 -- 이미지 전송 후 별도 텍스트 reply (예: `"(남은 횟수: 3/5)"`)
 - 리셋: KST 자정 (UTC+9) 기준 일일 리셋
 - 기본값: 5장/일, `IMAGE_QUOTA_DAILY` 환경 변수로 설정 가능
 
@@ -34,11 +34,28 @@ chainedImageCreator
   └─ fallback: vertexClient.GenerateImage  (나노바나나Pro, Vertex AI)
 ```
 
-두 클라이언트는 각각 별도의 `genai.Client`로 초기화된다.
+두 클라이언트는 각각 별도의 `genai.Client`로 초기화된다. 기존 `NewAPIKeyModelAPI`를 재사용하여 primary 클라이언트를 생성한다.
+
+#### Timeout Budget
+
+전체 budget은 기존 `drawImageTimeout = 3분`을 유지한다.
+
+- primary: 개별 timeout 90초. 90초 내 non-timeout 에러(4xx 등)로 빠르게 실패하면 남은 시간을 fallback에 넘김.
+- fallback: 전체 budget 잔여 시간 사용 (최소 90초 보장).
+- primary가 timeout으로 실패하면 fallback에 최소 90초가 남아 있어야 시도. 아니면 skip.
+
+#### Fallback Telemetry
+
+primary 실패 후 fallback 시도/성공/실패를 구분하는 structured log를 남긴다.
+
+- `draw_primary_failed`: primary 에러 + fallback 시도 여부
+- `draw_fallback_used`: fallback 성공/실패 결과
 
 ### Quota Enforcer (Handler-level)
 
 `imageCreator` 인터페이스에 user ID가 없으므로, 쿼터는 handler 레벨 enforcer 패턴으로 처리한다.
+
+실행 순서: `tryAcquireUserLock` -> `quotaEnforcer.Execute` (기존 user lock 안에서 quota 동작).
 
 ```go
 remaining, err := s.quotaEnforcer.Execute(ctx, userID, func() (*DrawImageResult, error) {
@@ -48,15 +65,27 @@ remaining, err := s.quotaEnforcer.Execute(ctx, userID, func() (*DrawImageResult,
 
 `quotaEnforcer.Execute` 흐름:
 
-1. **Check** -- DB에서 오늘(KST) 사용량 조회, 초과 시 즉시 에러 반환
+1. **Check** -- DB에서 오늘(KST) 사용량 조회, 초과 시 `ErrQuotaExceeded` 반환
 2. **Execute** -- 콜백(이미지 생성) 실행
 3. **Deduct** -- 성공 시에만 usage_count + 1, 실패 시 무차감
 4. **Return** -- 잔여 횟수 반환
 
+차감 실패 정책: 이미지 생성은 성공했으나 DB 차감이 실패하면 -- 이미지는 전송하되 운영 경고 로그를 남긴다 (사용자에게 불이익 없음).
+
+KST 날짜 계산은 `time.Now().In(kstLoc).Format("2006-01-02")` 공통 함수로 분리하여 테스트 용이성을 확보한다.
+
+### DB Connection (bot 앱)
+
+bot 앱에 PostgreSQL 직접 연결을 추가한다.
+
+- `internal/app/app.go`에서 `DATABASE_URL` 환경 변수로 `*sql.DB` pool 생성
+- memory-service의 기존 bootstrap 패턴을 참고하되, quota 테이블 생성은 `CREATE TABLE IF NOT EXISTS`로 앱 시작 시 자동 보장
+- 별도 migration 체계 도입 없이, memory-service와 동일한 bootstrap 방식 사용
+
 ### DB Schema
 
 ```sql
-CREATE TABLE image_quota_usage (
+CREATE TABLE IF NOT EXISTS image_quota_usage (
     user_id     TEXT NOT NULL,
     used_date   DATE NOT NULL,  -- KST 기준
     usage_count INT  NOT NULL DEFAULT 0,
@@ -64,55 +93,86 @@ CREATE TABLE image_quota_usage (
 );
 ```
 
-차감 쿼리: `INSERT ... ON CONFLICT (user_id, used_date) DO UPDATE SET usage_count = usage_count + 1 RETURNING usage_count` (atomic).
+차감 쿼리: `INSERT INTO image_quota_usage (user_id, used_date, usage_count) VALUES ($1, $2, 1) ON CONFLICT (user_id, used_date) DO UPDATE SET usage_count = image_quota_usage.usage_count + 1 RETURNING usage_count` (atomic).
 
 ### Environment Variables
 
 | 변수 | 기본값 | 용도 |
 |---|---|---|
-| `GEMINI_IMAGE_API_KEY` | `""` | 나노바나나2 API key 인증 |
+| `GEMINI_IMAGE_API_KEY` | `""` | 나노바나나2 API key 인증 (비어있으면 Vertex 단독) |
 | `GEMINI_IMAGE_FALLBACK_MODEL` | `gemini-3-pro-image-preview` | Fallback 모델 ID |
 | `IMAGE_QUOTA_DAILY` | `5` | 인당 일일 쿼터 |
+| `DATABASE_URL` | `""` | bot 앱 PostgreSQL 연결 (quota 저장용) |
+
+`GEMINI_IMAGE_API_KEY`는 기존 `GEMINI_APIKEY`/`GEMINI_API_KEY` alias 패턴을 따른다.
 
 ### Wiring (app.go)
 
 ```
 buildGeminiClient (기존 Vertex AI)
-  + buildImageAPIKeyClient (새로, API key 기반)
+  + NewAPIKeyModelAPI 재사용 (API key 기반 primary)
 
-primaryCreator  <- apiKeyClient.GenerateImage  (나노바나나2)
-fallbackCreator <- vertexClient.GenerateImage  (나노바나나Pro)
-chainedCreator  <- chainedImageCreator{primary, fallback}
+primaryCreator  <- apiKeyImageCreator  (나노바나나2, API key)
+fallbackCreator <- vertexImageCreator  (나노바나나Pro, Vertex AI)
+chainedCreator  <- chainedImageCreator{primary, fallback, timeoutBudget}
+quotaRepo       <- NewPostgresQuotaRepo(db)
 quotaEnforcer   <- NewQuotaEnforcer(quotaRepo, dailyLimit)
 
-Service{
-    imageCreator:  chainedCreator,
-    quotaEnforcer: quotaEnforcer,
+bot.Options{
+    ImageCreator:  chainedCreator,
+    QuotaEnforcer: quotaEnforcer,
+    ...
 }
 ```
 
+Startup 시 API key client 초기화 실패 -> warn 로그 후 Vertex 단독 degrade.
+
 ### Backward Compatibility
 
-`GEMINI_IMAGE_API_KEY`가 비어 있으면 chain 없이 기존 Vertex AI 단독으로 동작한다. 기존 동작 유지.
+- `GEMINI_IMAGE_API_KEY`가 비어 있으면 chain 없이 기존 Vertex AI 단독으로 동작한다.
+- `DATABASE_URL`이 비어 있으면 quota 미적용 (무제한).
+
+### Message Templates
+
+`configs/messages.ko.yml`에 추가:
+
+```yaml
+bot.draw.quota_exceeded: "일일 이미지 생성 한도에 도달했습니다. ({{.Used}}/{{.Limit}})"
+bot.draw.quota_remaining: "(남은 횟수: {{.Remaining}}/{{.Limit}})"
+```
+
+`internal/app/app.go`의 필수 메시지 키 검증 목록에 위 두 키를 추가한다.
 
 ## New Packages / Files
 
 | 경로 | 역할 |
 |---|---|
-| `internal/bot/chained_image_creator.go` | `chainedImageCreator` 구현 |
-| `internal/bot/quota_enforcer.go` | `QuotaEnforcer` + `QuotaRepo` 인터페이스 |
-| `internal/postgres/image_quota_repo.go` | PostgreSQL `QuotaRepo` 구현 |
-| `migrations/NNNN_image_quota_usage.sql` | DB 마이그레이션 |
+| `internal/bot/chained_image_creator.go` | `chainedImageCreator` 구현 + timeout budget |
+| `internal/bot/quota_enforcer.go` | `QuotaEnforcer` + `QuotaRepo` 인터페이스 + `ErrQuotaExceeded` |
+| `internal/bot/quota_repo_postgres.go` | PostgreSQL `QuotaRepo` 구현 + KST 날짜 유틸 |
 
 기존 파일 수정:
 
 | 경로 | 변경 |
 |---|---|
 | `internal/config/config.go` | 새 환경 변수 struct 필드 추가 |
-| `internal/config/load_sections.go` | 환경 변수 로드 |
-| `internal/gemini/client.go` | API key 기반 클라이언트 팩토리 추가 |
-| `internal/app/app.go` | wiring: chain + quota enforcer 조립 |
-| `internal/bot/draw_handler.go` | `quotaEnforcer.Execute` 호출, 잔여량 메시지 |
-| `internal/bot/service.go` | `quotaEnforcer` 필드 추가 |
+| `internal/config/load_sections.go` | 환경 변수 로드 (`GEMINI_IMAGE_API_KEY` alias 포함) |
+| `internal/app/app.go` | wiring: DB pool, chain, quota enforcer 조립 + 필수 메시지 키 추가 + startup degrade 로직 |
+| `internal/bot/draw_handler.go` | `quotaEnforcer.Execute` 호출, `ErrQuotaExceeded` 분기, 잔여량 텍스트 reply |
+| `internal/bot/service.go` | `Options`/`Service`에 `QuotaEnforcer` 필드 추가 |
 | `configs/messages.ko.yml` | 쿼터 초과/잔여량 메시지 템플릿 |
-| `.env.example` | 새 환경 변수 예시 |
+| `.env.example` | 새 환경 변수 예시 + primary/fallback 역할 주석 |
+
+## Test Plan
+
+| 시나리오 | 검증 |
+|---|---|
+| primary 성공 | fallback 미호출, quota 1 차감, 잔여량 반환 |
+| primary 실패 -> fallback 성공 | quota 1 차감, fallback telemetry 로그 |
+| primary + fallback 모두 실패 | 무차감 |
+| quota 초과 | `ErrQuotaExceeded`, imageCreator 미호출 |
+| KST 날짜 경계 | 23:59 KST vs 00:01 KST 차감 분리 |
+| `GEMINI_IMAGE_API_KEY` 미설정 | Vertex 단독, chain 미생성 |
+| `DATABASE_URL` 미설정 | quota 미적용 (무제한) |
+| DB 차감 실패 | 이미지 전송 성공, 운영 경고 로그 |
+| timeout budget | primary 90초 초과 시 fallback 전환 |
