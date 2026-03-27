@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -115,19 +115,33 @@ func (s *stubPublisher) Publish(_ context.Context, input *MemoryCaptureRequest) 
 }
 
 type stubGenerator struct {
-	calls int
-	reply string
-	err   error
-	input cliproxy.CompletionRequest
+	calls   int
+	reply   string
+	err     error
+	input   cliproxy.CompletionRequest
+	replies []string
+	errs    []error
+	inputs  []cliproxy.CompletionRequest
 }
 
+//nolint:wsl_v5 // Keeping request capture assignments grouped helps these tests stay readable.
 func (s *stubGenerator) Complete(_ context.Context, input cliproxy.CompletionRequest) (string, error) {
 	s.calls++
 
-	s.input = cliproxy.CompletionRequest{
+	copied := cliproxy.CompletionRequest{
 		Messages:       append([]cliproxy.Message(nil), input.Messages...),
 		CacheKey:       input.CacheKey,
 		AllowWebSearch: input.AllowWebSearch,
+	}
+	s.input = copied
+	s.inputs = append(s.inputs, copied)
+
+	if len(s.errs) >= s.calls && s.errs[s.calls-1] != nil {
+		return "", s.errs[s.calls-1]
+	}
+
+	if len(s.replies) >= s.calls {
+		return s.replies[s.calls-1], nil
 	}
 
 	return s.reply, s.err
@@ -328,6 +342,7 @@ func (s *stubAdminMemory) RequeueCaptureDLQ(_ context.Context, adminUserID, id s
 	return s.requeueErr
 }
 
+//nolint:funlen // Test fixture stays explicit so message coverage is easy to audit.
 func testMessages(t *testing.T) *messageprovider.Provider {
 	t.Helper()
 
@@ -359,6 +374,21 @@ bot:
   reset:
     done: "reset_done"
     memory_done: "reset_memory_done"
+  sim:
+    reset:
+      done: "sim_reset_done"
+    terminal:
+      done: "sim_terminal_done"
+    save:
+      empty: "sim_save_empty"
+      done: "sim_save_done"
+      recommended: "sim_save_recommended"
+    load:
+      done: "sim_load_done {summary}"
+      empty: "sim_load_empty"
+      invalid: "sim_load_invalid"
+    errors:
+      state_update_failed: "sim_state_update_failed"
   memory:
     disabled: "memory_disabled"
     enabled: "memory_enabled"
@@ -395,6 +425,19 @@ bot:
     header: "memory header"
     item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"
     item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
+sim:
+  system: "sim system"
+  final_output_rules: "sim final output rules"
+  time_context: "sim time context {currentTime}"
+  state:
+    header: "sim state header"
+    item: "- {label}: {value}"
+  save:
+    system: "sim save system"
+    user: "sim save user"
+  state_update:
+    system: "sim state update system"
+    user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:
     system: "extract system"
@@ -420,7 +463,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 		}
 
 		var entry map[string]any
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+		if err := jsonx.Unmarshal([]byte(line), &entry); err != nil {
 			t.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
 		}
 
