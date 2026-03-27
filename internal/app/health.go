@@ -78,6 +78,7 @@ type HealthRoutesOptions struct {
 	DependencyStatus       func(context.Context) (admin.DependencyStatus, []string)
 	ReadyTimeout           time.Duration
 	ReadyIncludeDependency bool
+	DependencyPayload      func(admin.DependencyStatus) any
 }
 
 type DependencyStatusSnapshot struct {
@@ -169,7 +170,11 @@ func RegisterHealthRoutes(mux *http.ServeMux, opts HealthRoutesOptions) {
 		payload := map[string]any{"status": statusText}
 
 		if opts.ReadyIncludeDependency {
-			payload["dependencies"] = deps
+			if opts.DependencyPayload != nil {
+				payload["dependencies"] = opts.DependencyPayload(deps)
+			} else {
+				payload["dependencies"] = deps
+			}
 		}
 
 		WriteJSON(w, statusCode, payload)
