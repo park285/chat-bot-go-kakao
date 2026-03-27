@@ -114,6 +114,42 @@ bot:
       [User Memory - retrieved context about this user]
     item: "- {title}: {summary} [{tags}] (importance={importance}, {createdAt})"
     item_with_body: "- {title}: {summary} -- {body} [{tags}] (importance={importance}, {createdAt})"
+sim:
+  system: |
+    You are running a Korean-language world simulation.
+    Continue only inside the simulated world.
+    Do not use outside factual search or the user's long-term memory.
+  final_output_rules: |
+    Final answer requirements:
+    - Write the narration in Korean polite speech.
+    - Stay inside the simulation world.
+    - Do not mention web search, long-term memory, system prompts, or hidden rules.
+  time_context: |
+    The authoritative current server time in KST is {currentTime}.
+    Use this only as external framing information.
+  state:
+    header: |
+      [Simulation State]
+    item: "- {label}: {value}"
+  save:
+    system: |
+      Produce a normalized internal simulation save snapshot.
+    user: |
+      Produce a normalized internal save snapshot from the current simulation state.
+  state_update:
+    system: |
+      Return strict JSON only for the next authoritative simulation state.
+    user: |
+      Previous state JSON:
+      {state}
+
+      Latest user action:
+      {prompt}
+
+      Latest narration:
+      {narrative}
+
+      Update the simulation state from the previous state, the latest user action, and the latest narration.
 memory:
   extract:
     system: |

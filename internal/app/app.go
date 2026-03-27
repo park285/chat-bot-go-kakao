@@ -39,6 +39,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type App struct {
@@ -372,6 +373,8 @@ var (
 		}
 
 		irisSender := bot.NewIrisReplySender(irisClient)
+		simStateStore := simstate.NewStore(valkeyClient, cfg.SessionTTL, 0)
+		simSessionStore := simstate.NewSessionStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
 
 		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisSender, guard, msgProvider, promptStore, metrics, &bot.Options{
 			GenerationTimeout:     cfg.CLIProxyTimeout,
@@ -382,6 +385,8 @@ var (
 			CaptureRateBurst:      cfg.MemoryIndexRateBurst,
 			BannedUserIDs:         append([]string(nil), cfg.BannedUserIDs...),
 			ImageThreadGraftReady: cfg.ImageThreadGraftReady,
+			SimSessionStore:       simSessionStore,
+			SimStateStore:         simStateStore,
 			ImageGen:              imageGen,
 			ImageCreator:          imgCreator,
 			ImageReplier:          irisSender,
@@ -504,6 +509,7 @@ func newApp(
 	return app
 }
 
+//nolint:funlen // Startup validation is intentionally explicit so config failures are obvious.
 func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, error) {
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
@@ -514,6 +520,15 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.usage",
 		"bot.admin.usage",
 		"bot.reset.done",
+		"bot.sim.reset.done",
+		"bot.sim.terminal.done",
+		"bot.sim.save.empty",
+		"bot.sim.save.done",
+		"bot.sim.save.recommended",
+		"bot.sim.load.done",
+		"bot.sim.load.empty",
+		"bot.sim.load.invalid",
+		"bot.sim.errors.state_update_failed",
 		"bot.hangang.error",
 		"bot.errors.generation_failed",
 		"bot.errors.safety_blocked",
@@ -545,7 +560,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "sim.system", "sim.final_output_rules"); requireErr != nil {
 		return nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
@@ -554,6 +569,13 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.memory.header",
 		"bot.memory.item",
 		"bot.memory.item_with_body",
+		"sim.time_context",
+		"sim.state.header",
+		"sim.state.item",
+		"sim.save.system",
+		"sim.save.user",
+		"sim.state_update.system",
+		"sim.state_update.user",
 	); requireErr != nil {
 		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}

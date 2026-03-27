@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,6 +20,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
@@ -326,7 +326,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var healthBody map[string]any
-	if err := json.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
+	if err := jsonx.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
 		t.Fatalf("json.Unmarshal(health) error = %v", err)
 	}
 
@@ -342,7 +342,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var readyBody map[string]any
-	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
+	if err := jsonx.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
 		t.Fatalf("json.Unmarshal(ready) error = %v", err)
 	}
 
@@ -551,11 +551,28 @@ bot:
       unavailable: "admin_unavailable"
   reset:
     done: "reset_done"
+    memory_done: "reset_memory_done"
+  sim:
+    reset:
+      done: "sim_reset_done"
+    terminal:
+      done: "sim_terminal_done"
+    save:
+      empty: "sim_save_empty"
+      done: "sim_save_done"
+      recommended: "sim_save_recommended"
+    load:
+      done: "sim_load_done {summary}"
+      empty: "sim_load_empty"
+      invalid: "sim_load_invalid"
+    errors:
+      state_update_failed: "sim_state_update_failed"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"
+    memory_reset_failed: "memory_reset_failed"
     answer_blocked: "answer_blocked"
     already_processing: "already_processing"
 `
@@ -569,6 +586,19 @@ bot:
     header: "header"
     item: "- [{id}] {title} | {summary}"
     item_with_body: "- [{id}] {title} | {summary} | {body}"
+sim:
+  system: "sim system"
+  final_output_rules: "sim final output rules"
+  time_context: "sim time context {currentTime}"
+  state:
+    header: "sim state header"
+    item: "- {label}: {value}"
+  save:
+    system: "sim save system"
+    user: "sim save user"
+  state_update:
+    system: "sim state update system"
+    user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:
     system: "extract system"
@@ -610,31 +640,68 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 }
 
 func TestBuildBotServiceUsesMemoryHTTPTransportConfig(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
-
-	dir := t.TempDir()
-	paths := writeRepoFiles(t, dir)
-
-	t.Setenv("IRIS_BASE_URL", "http://iris.example")
-	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
-
-	cfg := newMemoryHTTPTransportConfig(paths)
-
-	msgProvider, promptStore, err := loadBotStores(cfg)
-	if err != nil {
-		t.Fatalf("loadBotStores() error = %v", err)
-	}
-
-	sessionStore := session.NewStore(valkeyEnv.client, time.Hour, 12)
-
-	_, _, memoryClient, err := buildBotService(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), observability.NewMetrics(), valkeyEnv.client, sessionStore, msgProvider, promptStore)
-	if err != nil {
-		t.Fatalf("buildBotService() error = %v", err)
-	}
+	_, memoryClient := buildBotServiceForTest(t)
 
 	httpClient := extractMemoryHTTPClient(t, memoryClient)
 	assertMemoryHTTPTransportConfig(t, httpClient)
+}
+
+func TestBuildBotServiceWiresSimulationStores(t *testing.T) {
+	handler, _ := buildBotServiceForTest(t)
+
+	service := extractBotService(t, handler)
+	assertBotServiceHasSimulationStores(t, service)
+}
+
+func TestRepoSimulationStateUpdatePromptIncludesTurnDataPlaceholders(t *testing.T) {
+	store, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "configs", "prompts.ko.yml"))
+	if err != nil {
+		t.Fatalf("NewStoreFromPath() error = %v", err)
+	}
+
+	value, err := store.Static("sim.state_update.user")
+	if err != nil {
+		t.Fatalf("Static() error = %v", err)
+	}
+
+	for _, token := range []string{"{state}", "{prompt}", "{narrative}"} {
+		if !strings.Contains(value, token) {
+			t.Fatalf("sim.state_update.user = %q, want token %q", value, token)
+		}
+	}
+}
+
+func TestLoadBotStoresRequiresSimulationKeys(t *testing.T) {
+	dir := t.TempDir()
+	messagesPath := filepath.Join(dir, "messages.yml")
+	promptsPath := filepath.Join(dir, "prompts.yml")
+
+	writeTestFile(t, messagesPath, testMessagesYAML)
+	writeTestFile(t, promptsPath, `
+bot:
+  system: "system"
+  final_output_rules: "final output rules"
+  time_context: "time context {currentTime}"
+  memory:
+    header: "header"
+    item: "- [{id}] {title} | {summary}"
+    item_with_body: "- [{id}] {title} | {summary} | {body}"
+memory:
+  extract:
+    system: "extract system"
+    user: "roomId: {roomId}"
+`)
+
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
+
+	_, _, err := loadBotStores(cfg)
+	if err == nil {
+		t.Fatal("loadBotStores() error = nil, want missing sim key error")
+	}
+
+	if !strings.Contains(err.Error(), "sim.system") {
+		t.Fatalf("loadBotStores() error = %v, want sim.system", err)
+	}
 }
 
 func TestIrisNewClientPreservesConfig(t *testing.T) {
@@ -882,6 +949,95 @@ func extractMemoryHTTPClient(t *testing.T, mc *memoryhttp.Client) *http.Client {
 
 	//nolint:gosec // Tests need access to another package's private field to assert buildBotService wires transport options through unchanged.
 	return *(**http.Client)(unsafe.Pointer(field.UnsafeAddr()))
+}
+
+func extractBotService(t *testing.T, handler iris.MessageHandler) *bot.Service {
+	t.Helper()
+
+	field := reflect.ValueOf(handler).Elem().FieldByName("service")
+	if !field.IsValid() {
+		t.Fatal("bot iris handler service field not found")
+	}
+
+	//nolint:gosec // Tests need access to another package's private field to assert runtime wiring.
+	return *(**bot.Service)(unsafe.Pointer(field.UnsafeAddr()))
+}
+
+func assertBotServiceHasSimulationStores(t *testing.T, service *bot.Service) {
+	t.Helper()
+
+	value := reflect.ValueOf(service).Elem()
+
+	for _, fieldName := range []string{"simStates", "simSessions"} {
+		field := value.FieldByName(fieldName)
+		if !field.IsValid() {
+			t.Fatalf("bot.Service.%s field not found", fieldName)
+		}
+
+		//nolint:gosec // Tests need access to another package's private field to assert runtime wiring.
+		copied := reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem()
+		if copied.IsNil() {
+			t.Fatalf("bot.Service.%s = nil, want non-nil", fieldName)
+		}
+	}
+}
+
+type buildBotServiceTestSetup struct {
+	cfg          *config.Config
+	msgProvider  *messageprovider.Provider
+	promptStore  *prompt.Store
+	sessionStore *session.Store
+	valkeyClient valkey.Client
+}
+
+func newBuildBotServiceTestSetup(t *testing.T) buildBotServiceTestSetup {
+	t.Helper()
+
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+
+	t.Setenv("IRIS_BASE_URL", "http://iris.example")
+	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	msgProvider, promptStore, err := loadBotStores(cfg)
+	if err != nil {
+		t.Fatalf("loadBotStores() error = %v", err)
+	}
+
+	return buildBotServiceTestSetup{
+		cfg:          cfg,
+		msgProvider:  msgProvider,
+		promptStore:  promptStore,
+		sessionStore: session.NewStore(valkeyEnv.client, time.Hour, 12),
+		valkeyClient: valkeyEnv.client,
+	}
+}
+
+func buildBotServiceForTest(t *testing.T) (iris.MessageHandler, *memoryhttp.Client) {
+	t.Helper()
+
+	setup := newBuildBotServiceTestSetup(t)
+
+	handler, _, memoryClient, err := buildBotService(
+		t.Context(),
+		setup.cfg,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		observability.NewMetrics(),
+		setup.valkeyClient,
+		setup.sessionStore,
+		setup.msgProvider,
+		setup.promptStore,
+	)
+	if err != nil {
+		t.Fatalf("buildBotService() error = %v", err)
+	}
+
+	return handler, memoryClient
 }
 
 func TestNew(t *testing.T) {
