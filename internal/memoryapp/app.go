@@ -316,6 +316,7 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 			return status.deps, status.problems
 		},
 		ReadyIncludeDependency: true,
+		DependencyPayload:      memoryReadyDependencyPayload,
 	})
 
 	return &http.Server{
@@ -325,6 +326,13 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
+	}
+}
+
+func memoryReadyDependencyPayload(deps admin.DependencyStatus) any {
+	return map[string]bool{
+		"valkey":   deps.Valkey,
+		"postgres": deps.Postgres,
 	}
 }
 
