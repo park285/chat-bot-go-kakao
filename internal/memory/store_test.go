@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -700,6 +701,54 @@ func TestStoreHasSetMemoryEnabledMethod(t *testing.T) { //nolint:dupl // symmetr
 
 	if got := method.Type.NumOut(); got != 1 {
 		t.Fatalf("SetMemoryEnabled returns = %d, want 1 (error)", got)
+	}
+}
+
+func TestIsUndefinedTableError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "matches postgres undefined table",
+			err: &pgconn.PgError{
+				Code:    "42P01",
+				Message: `relation "user_preferences" does not exist`,
+			},
+			want: true,
+		},
+		{
+			name: "matches wrapped postgres undefined table",
+			err: fmt.Errorf("query memory preference: %w", &pgconn.PgError{
+				Code:    "42P01",
+				Message: `relation "user_preferences" does not exist`,
+			}),
+			want: true,
+		},
+		{
+			name: "rejects different postgres code",
+			err: &pgconn.PgError{
+				Code:    "42501",
+				Message: "permission denied",
+			},
+			want: false,
+		},
+		{
+			name: "rejects nil",
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, isUndefinedTableError(tt.err))
+		})
 	}
 }
 
