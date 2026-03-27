@@ -2,8 +2,11 @@ package memoryhttp
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 )
 
 func TestWithDefaultClientOptions(t *testing.T) {
@@ -92,5 +95,42 @@ func TestNewClientBuildsTunedTransport(t *testing.T) {
 
 	if transport.TLSHandshakeTimeout != 5*time.Second {
 		t.Fatalf("TLSHandshakeTimeout = %v, want %v", transport.TLSHandshakeTimeout, 5*time.Second)
+	}
+}
+
+func TestClientExposesResetMemoryMethod(t *testing.T) {
+	t.Parallel()
+
+	clientType := reflect.TypeFor[*Client]()
+
+	method, ok := clientType.MethodByName("ResetMemory")
+	if !ok {
+		t.Fatal("Client.ResetMemory method missing")
+	}
+
+	if got := method.Type.In(2); got != reflect.TypeFor[memorytransport.ResetRequest]() {
+		t.Fatalf("Client.ResetMemory input type = %v, want %v", got, reflect.TypeFor[memorytransport.ResetRequest]())
+	}
+
+	if method.Type.NumOut() != 2 || method.Type.Out(0) != reflect.TypeFor[memorytransport.ResetResponse]() || method.Type.Out(1) != reflect.TypeFor[error]() {
+		t.Fatalf("Client.ResetMemory signature = %v, want func(*Client, context.Context, memorytransport.ResetRequest) (memorytransport.ResetResponse, error)", method.Type)
+	}
+}
+
+func TestClientHasGetMemoryPreferenceMethod(t *testing.T) {
+	t.Parallel()
+
+	clientType := reflect.TypeFor[*Client]()
+	if _, ok := clientType.MethodByName("GetMemoryPreference"); !ok {
+		t.Fatal("Client must have GetMemoryPreference method")
+	}
+}
+
+func TestClientHasSetMemoryPreferenceMethod(t *testing.T) {
+	t.Parallel()
+
+	clientType := reflect.TypeFor[*Client]()
+	if _, ok := clientType.MethodByName("SetMemoryPreference"); !ok {
+		t.Fatal("Client must have SetMemoryPreference method")
 	}
 }

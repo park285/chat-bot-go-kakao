@@ -168,10 +168,15 @@ log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
   load_modules_token
   require_modules_token
-  compose up -d --build
-else
-  compose up -d
+  log_step "building chatbotgo images"
+  compose build bot-chatbotgo memory-service
 fi
+
+log_step "running memory schema migration"
+compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
+
+log_step "starting chatbotgo services"
+compose up -d
 
 log_step "current compose status"
 compose ps

@@ -22,6 +22,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type sessionStore interface {
@@ -32,10 +33,24 @@ type sessionStore interface {
 
 type memoryContextClient interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (MemoryContext, error)
+	ResetMemory(ctx context.Context, roomID, userID string) error
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
 }
 
 type capturePublisher interface {
 	Publish(ctx context.Context, input *MemoryCaptureRequest) error
+}
+
+//nolint:interfacebloat // Simulation persistence is kept as one explicit contract between service and store.
+type simStateStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
+	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+	LoadSnapshot(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
+	SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+	Export(state simstate.SimState) (string, error)
+	Import(raw string) (simstate.SimState, error)
 }
 
 type generator interface {
@@ -45,6 +60,21 @@ type generator interface {
 // ImageGenerator는 이미지 포함 멀티모달 완성을 제공한다.
 type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
+}
+
+// DrawImageResult는 이미지 생성 결과 DTO이다.
+type DrawImageResult struct {
+	Text      string
+	ImageData []byte
+	MIMEType  string
+}
+
+type imageCreator interface {
+	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)
+}
+
+type imageReplier interface {
+	SendImageReply(ctx context.Context, command ImageReplyCommand) error
 }
 
 type replier interface {
@@ -147,40 +177,52 @@ func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
-	sessions          sessionStore
-	memory            memoryContextClient
-	memoryCapture     *MemoryCaptureCoordinator
-	generator         generator
-	imageGen          ImageGenerator
-	irisClient        replier
-	admin             *adminChatController
-	guard             promptGuard
-	messages          *messageprovider.Provider
-	prompts           *prompt.Store
-	hangang           hangangReporter
-	metrics           botMetrics
-	generationTimeout time.Duration
-	indexPool         captureTaskQueue
-	indexLimiter      *rate.Limiter
-	logger            *slog.Logger
-	bannedUserIDs     map[string]struct{}
+	sessions              sessionStore
+	memory                memoryContextClient
+	memoryCapture         *MemoryCaptureCoordinator
+	generator             generator
+	imageGen              ImageGenerator
+	irisClient            replier
+	admin                 *adminChatController
+	guard                 promptGuard
+	messages              *messageprovider.Provider
+	prompts               *prompt.Store
+	hangang               hangangReporter
+	metrics               botMetrics
+	generationTimeout     time.Duration
+	sessionAppendTimeout  time.Duration
+	indexPool             captureTaskQueue
+	indexLimiter          *rate.Limiter
+	simSessions           sessionStore
+	simStates             simStateStore
+	logger                *slog.Logger
+	bannedUserIDs         map[string]struct{}
+	imageThreadGraftReady bool
 
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
 	activeLocks   sync.Map
 	pendingImages *pendingImageStore
+	imageCreator  imageCreator
+	imageReplier  imageReplier
 }
 
 type Options struct {
-	GenerationTimeout time.Duration
-	CaptureTimeout    time.Duration
-	CaptureWorkers    int
-	CaptureQueueSize  int
-	CaptureRateLimit  float64
-	CaptureRateBurst  int
-	BannedUserIDs     []string
-	Hangang           hangangReporter
-	ImageGen          ImageGenerator
-	Admin             *AdminOptions
+	GenerationTimeout     time.Duration
+	SessionAppendTimeout  time.Duration
+	CaptureTimeout        time.Duration
+	CaptureWorkers        int
+	CaptureQueueSize      int
+	CaptureRateLimit      float64
+	CaptureRateBurst      int
+	BannedUserIDs         []string
+	ImageThreadGraftReady bool
+	SimSessionStore       sessionStore
+	SimStateStore         simStateStore
+	Hangang               hangangReporter
+	ImageGen              ImageGenerator
+	ImageCreator          imageCreator
+	ImageReplier          imageReplier
+	Admin                 *AdminOptions
 }
 
 type messageContext struct {
@@ -192,6 +234,7 @@ type messageContext struct {
 	roomType         string
 	roomLinkID       string
 	userID           string
+	memoryEnabled    bool
 }
 
 type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
@@ -203,13 +246,22 @@ type replyPolicy struct {
 }
 
 var commandHandlers = map[CommandKind]commandHandler{
-	CommandAskUsage:    (*Service).handleAskUsageCommand,
-	CommandAsk:         (*Service).handleAskCommand,
-	CommandAskImage:    (*Service).handleAskImageCommand,
-	CommandAskImageTip: (*Service).handleAskImageTipCommand,
-	CommandReset:       (*Service).handleResetCommand,
-	CommandHangang:     (*Service).handleHangangCommand,
-	CommandAdmin:       (*Service).handleAdminCommand,
+	CommandAskUsage:     (*Service).handleAskUsageCommand,
+	CommandAsk:          (*Service).handleAskCommand,
+	CommandAskImage:     (*Service).handleAskImageCommand,
+	CommandAskImageTip:  (*Service).handleAskImageTipCommand,
+	CommandDrawImage:    (*Service).handleDrawImageCommand,
+	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
+	CommandSim:          (*Service).handleSimCommand,
+	CommandSimSave:      (*Service).handleSimSaveCommand,
+	CommandSimLoad:      (*Service).handleSimLoadCommand,
+	CommandSimReset:     (*Service).handleSimResetCommand,
+	CommandReset:        (*Service).handleResetCommand,
+	CommandResetMemory:  (*Service).handleResetMemoryCommand,
+	CommandMemoryOff:    (*Service).handleMemoryOffCommand,
+	CommandMemoryOn:     (*Service).handleMemoryOnCommand,
+	CommandHangang:      (*Service).handleHangangCommand,
+	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
 func NewService(
@@ -240,23 +292,29 @@ func NewService(
 	pool := newCapturePool(opts)
 
 	return &Service{
-		sessions:          sessions,
-		memory:            memoryService,
-		generator:         generator,
-		imageGen:          opts.ImageGen,
-		irisClient:        irisClient,
-		admin:             newAdminChatController(opts.Admin),
-		guard:             guard,
-		messages:          messages,
-		prompts:           prompts,
-		hangang:           opts.Hangang,
-		metrics:           metricSet,
-		generationTimeout: opts.GenerationTimeout,
-		indexPool:         pool,
-		indexLimiter:      limiter,
-		logger:            logger,
-		bannedUserIDs:     normalizeUserIDSet(opts.BannedUserIDs),
-		pendingImages:     newPendingImageStore(),
+		sessions:              sessions,
+		memory:                memoryService,
+		generator:             generator,
+		imageGen:              opts.ImageGen,
+		irisClient:            irisClient,
+		admin:                 newAdminChatController(opts.Admin),
+		guard:                 guard,
+		messages:              messages,
+		prompts:               prompts,
+		hangang:               opts.Hangang,
+		metrics:               metricSet,
+		generationTimeout:     opts.GenerationTimeout,
+		sessionAppendTimeout:  opts.SessionAppendTimeout,
+		indexPool:             pool,
+		indexLimiter:          limiter,
+		simSessions:           opts.SimSessionStore,
+		simStates:             opts.SimStateStore,
+		logger:                logger,
+		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
+		imageThreadGraftReady: opts.ImageThreadGraftReady,
+		pendingImages:         newPendingImageStore(),
+		imageCreator:          opts.ImageCreator,
+		imageReplier:          opts.ImageReplier,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -275,6 +333,7 @@ func withDefaultOptions(opts *Options) *Options {
 
 	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
 	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
 
@@ -395,6 +454,59 @@ func (s *Service) handleResetCommand(ctx context.Context, meta *messageContext, 
 	s.handleReset(ctx, meta)
 }
 
+func (s *Service) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleResetMemory(ctx, meta)
+}
+
+func (s *Service) handleMemoryOffCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleMemoryToggle(ctx, meta, false)
+}
+
+func (s *Service) handleMemoryOnCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+	s.handleMemoryToggle(ctx, meta, true)
+}
+
+func (s *Service) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
+	current, err := s.memory.IsMemoryEnabled(ctx, meta.userID)
+	if err != nil && s.logger != nil {
+		s.logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.userID))
+	}
+
+	if err == nil && current == enable {
+		var msg string
+
+		if enable {
+			msg = s.messages.Get("bot.memory.already_enabled")
+		} else {
+			msg = s.messages.Get("bot.memory.already_disabled")
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory already toggled message failed"})
+
+		return
+	}
+
+	if setErr := s.memory.SetMemoryEnabled(ctx, meta.userID, enable); setErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.userID))
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.toggle_failed"), replyPolicy{failureLog: "send memory toggle failure message failed"})
+
+		return
+	}
+
+	var msg string
+
+	if enable {
+		msg = s.messages.Get("bot.memory.enabled")
+	} else {
+		msg = s.messages.Get("bot.memory.disabled")
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory toggle message failed"})
+}
+
 func (s *Service) handleAdminCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	s.handleAdmin(ctx, meta, parsed.Admin)
 }
@@ -447,6 +559,16 @@ func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, p
 		s.handleGuardFailure(ctx, meta, err)
 
 		return
+	}
+
+	meta.memoryEnabled = true
+
+	if enabled, prefErr := s.memory.IsMemoryEnabled(ctx, meta.userID); prefErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_preference_check_failed", slog.Any("error", prefErr), slog.String("user_id", meta.userID))
+		}
+	} else {
+		meta.memoryEnabled = enabled
 	}
 
 	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
@@ -510,10 +632,13 @@ func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, pr
 		sessionState, loadErr = s.sessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
 		return nil
 	})
-	group.Go(func() error {
-		contextBlock, memoryErr = s.memory.LoadContext(ctx, meta.roomID, meta.threadID, meta.userID, promptText)
-		return nil
-	})
+
+	if meta.memoryEnabled {
+		group.Go(func() error {
+			contextBlock, memoryErr = s.memory.LoadContext(ctx, meta.roomID, meta.threadID, meta.userID, promptText)
+			return nil
+		})
+	}
 
 	if err := group.Wait(); err != nil && s.logger != nil {
 		s.logger.Warn("load bot context wait failed", slog.Any("error", err))
@@ -558,11 +683,14 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 }
 
 func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string) {
-	if err := s.sessions.AppendTurnPair(ctx, meta.roomID, meta.threadID, meta.userID, promptText, answer); err != nil && s.logger != nil {
+	appendCtx, cancel := s.newSessionAppendContext(ctx)
+	defer cancel()
+
+	if err := s.sessions.AppendTurnPair(appendCtx, meta.roomID, meta.threadID, meta.userID, promptText, answer); err != nil && s.logger != nil {
 		s.logger.Warn("session_append_failed", slog.Any("error", err))
 	}
 
-	if s.memoryCapture != nil {
+	if s.memoryCapture != nil && meta.memoryEnabled {
 		s.memoryCapture.Enqueue(ctx, meta.roomID, meta.userID, meta.threadID, promptText, answer)
 	}
 }
@@ -575,6 +703,16 @@ func (s *Service) newGenerationContext(ctx context.Context) (context.Context, co
 	}
 
 	return context.WithTimeout(generationCtx, s.generationTimeout)
+}
+
+func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	appendCtx := context.WithoutCancel(ctx)
+
+	if s.sessionAppendTimeout <= 0 {
+		return appendCtx, func() {}
+	}
+
+	return context.WithTimeout(appendCtx, s.sessionAppendTimeout)
 }
 
 func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, err error) {
@@ -610,17 +748,47 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext,
 }
 
 func (s *Service) handleReset(ctx context.Context, meta *messageContext) {
+	if err := s.resetSession(ctx, meta); err != nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.done"), replyPolicy{failureLog: "send session reset message failed"})
+}
+
+func (s *Service) handleResetMemory(ctx context.Context, meta *messageContext) {
+	if err := s.resetSession(ctx, meta); err != nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
+		return
+	}
+
+	if err := s.memory.ResetMemory(ctx, meta.roomID, meta.userID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("memory_reset_failed",
+				slog.Any("error", err),
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+			)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.memory_reset_failed"), replyPolicy{failureLog: "send memory reset failure message failed"})
+
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.memory_done"), replyPolicy{failureLog: "send memory reset message failed"})
+}
+
+func (s *Service) resetSession(ctx context.Context, meta *messageContext) error {
 	if err := s.sessions.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_reset_failed", slog.Any("error", err), slog.String("room", meta.roomID))
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
-
-		return
+		return fmt.Errorf("reset session store: %w", err)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.done"), replyPolicy{failureLog: "send session reset message failed"})
+	return nil
 }
 
 func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {
@@ -778,7 +946,7 @@ func (s *Service) isBannedUser(meta *messageContext) bool {
 	return ok
 }
 
-// RejectIfBanned는 차단된 사용자이면 무시 메트릭을 기록하고 true를 반환한다.
+// rejectIfBanned는 차단된 사용자이면 무시 메트릭을 기록하고 true를 반환한다.
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
 	if !s.isBannedUser(meta) {
 		return false
@@ -786,6 +954,26 @@ func (s *Service) rejectIfBanned(meta *messageContext) bool {
 
 	s.observeIgnoredCommand()
 	s.logBannedUser(meta)
+
+	return true
+}
+
+func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
+	if s.imageThreadGraftReady {
+		return false
+	}
+
+	if meta.threadID == "" {
+		return false
+	}
+
+	if s.logger != nil {
+		s.logger.Info(
+			"draw_skipped_graft_not_ready",
+			slog.String("room", meta.roomID),
+			slog.String("thread_id", meta.threadID),
+		)
+	}
 
 	return true
 }

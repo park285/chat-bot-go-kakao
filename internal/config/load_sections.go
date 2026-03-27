@@ -50,6 +50,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminUserRoles = envMap("ADMIN_USER_ROLES")
 	cfg.AdminRoomIDs = envList("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
+	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.AdminRateLimit = envInt("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envDuration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envInt("ADMIN_AUDIT_MAX_ENTRIES", 500)
@@ -180,16 +181,25 @@ func applyMemoryRuntimeEnvConfig(cfg *Config) {
 }
 
 func applyMemoryGeminiEnvConfig(cfg *Config) {
-	cfg.GeminiAPIKey = envOrFile("GEMINI_API_KEY", "")
+	cfg.GeminiAPIKey = envOrFile("GEMINI_APIKEY", "")
+	if strings.TrimSpace(cfg.GeminiAPIKey) == "" {
+		cfg.GeminiAPIKey = envOrFile("GEMINI_API_KEY", "")
+	}
+
+	cfg.GCPProject = env("GCP_PROJECT", "")
+	cfg.GCPLocation = env("GCP_LOCATION", "us-central1")
+	cfg.GCPIndexLocation = env("MEMORY_INDEX_LOCATION", "global")
+	cfg.GCPImageLocation = env("GCP_IMAGE_LOCATION", "global")
 	cfg.GeminiIndexModel = env("MEMORY_INDEX_MODEL", "gemini-3.1-flash-lite-preview")
 	cfg.GeminiEmbeddingModel = env("MEMORY_EMBED_MODEL", "gemini-embedding-2-preview")
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
+	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
 }
 
 func applyMemoryDatabaseEnvConfig(cfg *Config) {
 	cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
-	cfg.DatabaseBootstrapEnabled = envBool("DATABASE_BOOTSTRAP_ENABLED", true)
+	cfg.DatabaseBootstrapEnabled = envBool("DATABASE_BOOTSTRAP_ENABLED", false)
 	cfg.DatabaseMaxOpenConns = envInt("DATABASE_MAX_OPEN_CONNS", 20)
 	cfg.DatabaseMaxIdleConns = envInt("DATABASE_MAX_IDLE_CONNS", 10)
 	cfg.DatabaseConnMaxLifetime = envDuration("DATABASE_CONN_MAX_LIFETIME", time.Hour)

@@ -17,6 +17,8 @@ services:
       TZ: Asia/Seoul
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
+      GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
+      GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
     ports:
       - "31001:31001"
     depends_on:
@@ -25,6 +27,7 @@ services:
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
+      - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     read_only: true
@@ -57,9 +60,12 @@ services:
       SERVER_PORT: 30002
       LOG_DIR: /app/logs
       LOG_FILE: memory-service-chatbotgo.log
+      GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
+      GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
+      - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     read_only: true

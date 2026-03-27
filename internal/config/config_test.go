@@ -47,16 +47,17 @@ func loadCoreEnvValues() map[string]string {
 
 func loadAdminEnvValues() map[string]string {
 	return map[string]string{
-		"ADMIN_ENABLED":           "true",
-		"ADMIN_TOKEN":             "admin-secret",
-		"ADMIN_USER_IDS":          "admin-1,admin-2",
-		"ADMIN_USER_ROLES":        "admin-1:viewer,admin-2:operator",
-		"ADMIN_ROOM_IDS":          "room-admin-1,room-admin-2",
-		"BANNED_USER_IDS":         "banned-1,banned-2",
-		"ADMIN_RATE_LIMIT":        "15",
-		"ADMIN_RATE_WINDOW":       "2m",
-		"ADMIN_AUDIT_MAX_ENTRIES": "250",
-		"ADMIN_AUDIT_RETENTION":   "168h",
+		"ADMIN_ENABLED":            "true",
+		"ADMIN_TOKEN":              "admin-secret",
+		"ADMIN_USER_IDS":           "admin-1,admin-2",
+		"ADMIN_USER_ROLES":         "admin-1:viewer,admin-2:operator",
+		"ADMIN_ROOM_IDS":           "room-admin-1,room-admin-2",
+		"BANNED_USER_IDS":          "banned-1,banned-2",
+		"IMAGE_THREAD_GRAFT_READY": "true",
+		"ADMIN_RATE_LIMIT":         "15",
+		"ADMIN_RATE_WINDOW":        "2m",
+		"ADMIN_AUDIT_MAX_ENTRIES":  "250",
+		"ADMIN_AUDIT_RETENTION":    "168h",
 	}
 }
 
@@ -80,7 +81,10 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
-		"GEMINI_API_KEY":                          "gemini-key",
+		"GEMINI_APIKEY":                           "gemini-key",
+		"GCP_PROJECT":                             "test-project",
+		"GCP_LOCATION":                            "us-central1",
+		"MEMORY_INDEX_LOCATION":                   "global",
 		"MEMORY_INDEX_MODEL":                      "gemini-3.1-flash-lite-preview",
 		"MEMORY_EMBED_MODEL":                      "gemini-embedding-2-preview",
 		"MEMORY_EMBED_DIM":                        "1536",
@@ -247,6 +251,10 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 
 	if len(cfg.BannedUserIDs) != 2 || cfg.BannedUserIDs[0] != "banned-1" || cfg.BannedUserIDs[1] != "banned-2" {
 		t.Fatalf("banned user config = %#v", cfg.BannedUserIDs)
+	}
+
+	if !cfg.ImageThreadGraftReady {
+		t.Fatal("ImageThreadGraftReady = false, want true")
 	}
 }
 
@@ -429,6 +437,10 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
+	if cfg.GCPIndexLocation != "global" {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "global")
+	}
+
 	if cfg.WebhookMaxBodyBytes != 131072 {
 		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
 	}
@@ -550,6 +562,9 @@ func applyValidDatabaseRuntimeConfig(cfg *Config) {
 
 func applyValidMemoryConfig(cfg *Config) {
 	cfg.GeminiAPIKey = "gemini-key"
+	cfg.GCPProject = "test-project"
+	cfg.GCPLocation = "us-central1"
+	cfg.GCPIndexLocation = "global"
 	cfg.GeminiIndexModel = "gemini-3.1-flash-lite-preview"
 	cfg.GeminiEmbeddingModel = "gemini-embedding-2-preview"
 	cfg.GeminiEmbeddingDim = 1536
@@ -781,6 +796,12 @@ func configStringField(label string) func(*Config) string {
 		return func(cfg *Config) string { return cfg.DatabaseURL }
 	case "GeminiAPIKey":
 		return func(cfg *Config) string { return cfg.GeminiAPIKey }
+	case "GCPProject":
+		return func(cfg *Config) string { return cfg.GCPProject }
+	case "GCPLocation":
+		return func(cfg *Config) string { return cfg.GCPLocation }
+	case "GCPIndexLocation":
+		return func(cfg *Config) string { return cfg.GCPIndexLocation }
 	case "GeminiIndexModel":
 		return func(cfg *Config) string { return cfg.GeminiIndexModel }
 	default:
@@ -939,6 +960,42 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 	}
 }
 
+func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
+	cfg := &Config{}
+
+	applyMemoryGeminiEnvConfig(cfg)
+
+	if cfg.GeminiIndexModel != "gemini-3.1-flash-lite-preview" {
+		t.Fatalf("GeminiIndexModel = %q, want %q", cfg.GeminiIndexModel, "gemini-3.1-flash-lite-preview")
+	}
+
+	if cfg.GCPIndexLocation != "global" {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "global")
+	}
+}
+
+func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("MEMORY_INDEX_LOCATION", "us-central1")
+
+	applyMemoryGeminiEnvConfig(cfg)
+
+	if cfg.GCPIndexLocation != "us-central1" {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "us-central1")
+	}
+}
+
+func TestApplyMemoryDatabaseEnvConfigDisablesBootstrapByDefault(t *testing.T) {
+	cfg := &Config{}
+
+	applyMemoryDatabaseEnvConfig(cfg)
+
+	if cfg.DatabaseBootstrapEnabled {
+		t.Fatal("DatabaseBootstrapEnabled = true, want false")
+	}
+}
+
 func TestLoadFunctionsWrapErrors(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -974,6 +1031,22 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)
 		})
+	}
+}
+
+func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("DATABASE_URL", "postgres://localhost/chatbot")
+	t.Setenv("MEMORY_EMBED_DIM", "1536")
+
+	cfg, err := LoadMemoryMigrate()
+	if err != nil {
+		t.Fatalf("LoadMemoryMigrate() error = %v", err)
+	}
+
+	if cfg.DatabaseURL != "postgres://localhost/chatbot" {
+		t.Fatalf("DatabaseURL = %q, want %q", cfg.DatabaseURL, "postgres://localhost/chatbot")
 	}
 }
 
@@ -1130,6 +1203,8 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	cfg := &Config{
 		MessagesPath: "keep-messages",
 		GeminiAPIKey: "keep-gemini",
+		GCPProject:   "keep-project",
+		GCPLocation:  "keep-location",
 		DatabaseURL:  "keep-db",
 	}
 
@@ -1159,6 +1234,14 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 		t.Fatalf("applySharedRuntimeEnvConfig() GeminiAPIKey = %q, want %q", cfg.GeminiAPIKey, "keep-gemini")
 	}
 
+	if cfg.GCPProject != "keep-project" {
+		t.Fatalf("applySharedRuntimeEnvConfig() GCPProject = %q, want %q", cfg.GCPProject, "keep-project")
+	}
+
+	if cfg.GCPLocation != "keep-location" {
+		t.Fatalf("applySharedRuntimeEnvConfig() GCPLocation = %q, want %q", cfg.GCPLocation, "keep-location")
+	}
+
 	if cfg.DatabaseURL != "keep-db" {
 		t.Fatalf("applySharedRuntimeEnvConfig() DatabaseURL = %q, want %q", cfg.DatabaseURL, "keep-db")
 	}
@@ -1179,7 +1262,7 @@ func TestApplyRuntimeEnvConfigKeepsRoleBoundaries(t *testing.T) {
 func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"bot keeps memory runtime fields untouched",
-		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini"},
+		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"},
 		applyBotRuntimeEnvConfig,
 		map[string]string{
 			"CLIPROXY_API_KEY":        "proxy-key",
@@ -1197,13 +1280,28 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		&Config{CLIProxyAPIKey: "keep-proxy", MessagesPath: "keep-messages"},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
-			"GEMINI_API_KEY":     "gemini-key",
-			"DATABASE_URL":       "postgres://localhost/chatbot",
-			"MEMORY_INDEX_MODEL": "gemini-3.1-flash-lite-preview",
+			"GEMINI_APIKEY":         "gemini-key",
+			"GCP_PROJECT":           "test-project",
+			"GCP_LOCATION":          "us-central1",
+			"DATABASE_URL":          "postgres://localhost/chatbot",
+			"MEMORY_INDEX_LOCATION": "global",
+			"MEMORY_INDEX_MODEL":    "gemini-3.1-flash-lite-preview",
 		},
 		runtimeFieldExpectations("memory-mutated"),
 		runtimeFieldExpectations("memory-untouched"),
 	)
+}
+
+func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "")
+	t.Setenv("GEMINI_API_KEY", "legacy-gemini-key")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiAPIKey = %q, want %q", got, want)
+	}
 }
 
 func runtimeFieldExpectations(kind string) []stringFieldExpectation {
@@ -1218,10 +1316,15 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "DatabaseURL", want: "keep-db"},
 			stringFieldSpec{label: "GeminiAPIKey", want: "keep-gemini"},
+			stringFieldSpec{label: "GCPProject", want: "keep-project"},
+			stringFieldSpec{label: "GCPLocation", want: "keep-location"},
 		)
 	case "memory-mutated":
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
+			stringFieldSpec{label: "GCPProject", want: "test-project"},
+			stringFieldSpec{label: "GCPLocation", want: "us-central1"},
+			stringFieldSpec{label: "GCPIndexLocation", want: "global"},
 			stringFieldSpec{label: "DatabaseURL", want: "postgres://localhost/chatbot"},
 			stringFieldSpec{label: "GeminiIndexModel", want: "gemini-3.1-flash-lite-preview"},
 		)

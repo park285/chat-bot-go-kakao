@@ -22,16 +22,17 @@ type Config struct {
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
 
-	AdminEnabled         bool
-	AdminToken           string
-	AdminUserIDs         []string
-	AdminUserRoles       map[string]string
-	AdminRoomIDs         []string
-	BannedUserIDs        []string
-	AdminRateLimit       int
-	AdminRateWindow      time.Duration
-	AdminAuditMaxEntries int
-	AdminAuditRetention  time.Duration
+	AdminEnabled          bool
+	AdminToken            string
+	AdminUserIDs          []string
+	AdminUserRoles        map[string]string
+	AdminRoomIDs          []string
+	BannedUserIDs         []string
+	ImageThreadGraftReady bool
+	AdminRateLimit        int
+	AdminRateWindow       time.Duration
+	AdminAuditMaxEntries  int
+	AdminAuditRetention   time.Duration
 
 	IrisTransport           string
 	IrisRequireHTTP2        bool
@@ -52,10 +53,15 @@ type Config struct {
 	CLIProxyBreakerHalfOpenMax  uint32
 
 	GeminiAPIKey         string
+	GCPProject           string
+	GCPLocation          string
+	GCPIndexLocation     string
+	GCPImageLocation     string
 	GeminiIndexModel     string
 	GeminiEmbeddingModel string
 	GeminiEmbeddingDim   int
 	GeminiVisionModel    string
+	GeminiImageGenModel  string
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
@@ -134,4 +140,22 @@ type Config struct {
 	GuardRulepacksDir string
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
+
+	// Factorio Bot
+	FactorioIrisToken      string
+	FactorioIrisReplyURL   string
+	FactorioCLIProxyURL    string
+	FactorioCLIProxyModel  string
+	FactorioDBDSN          string
+	FactorioValkeyAddr     string
+	FactorioGeminiAPIKey   string
+	FactorioGCPProject     string
+	FactorioGCPLocation    string
+	FactorioSearchTopK     int
+	FactorioSearchMinScore float64
+	FactorioListenAddr     string
+	// Factorio Ingest
+	FactorioWikiBaseURL    string
+	FactorioWikiCategories []string
+	FactorioMarkdownDir    string
 }

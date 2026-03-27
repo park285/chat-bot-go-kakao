@@ -39,6 +39,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type App struct {
@@ -84,6 +85,41 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 		PersonalHits:    mapHits(resp.Personal.Hits),
 		PersonalRecords: mapRecords(resp.Personal.Records),
 	}, nil
+}
+
+func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID string) error {
+	_, err := c.client.ResetMemory(ctx, memorytransport.ResetRequest{
+		RoomID: roomID,
+		UserID: userID,
+	})
+	if err != nil {
+		return fmt.Errorf("reset bot memory: %w", err)
+	}
+
+	return nil
+}
+
+func (c *botMemoryContextClient) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
+	resp, err := c.client.GetMemoryPreference(ctx, memorytransport.PreferenceRequest{
+		UserID: userID,
+	})
+	if err != nil {
+		return true, fmt.Errorf("get memory preference: %w", err)
+	}
+
+	return resp.MemoryEnabled, nil
+}
+
+func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
+	_, err := c.client.SetMemoryPreference(ctx, memorytransport.SetPreferenceRequest{
+		UserID:        userID,
+		MemoryEnabled: enabled,
+	})
+	if err != nil {
+		return fmt.Errorf("set memory preference: %w", err)
+	}
+
+	return nil
 }
 
 type botAdminMemoryClient struct {
@@ -315,17 +351,18 @@ var (
 
 		var imageGen bot.ImageGenerator
 
-		if cfg.GeminiAPIKey != "" && cfg.GeminiVisionModel != "" {
-			geminiClient, geminiErr := gemini.NewClient(
-				ctx, cfg.GeminiAPIKey,
-				cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
-				cfg.GeminiVisionModel,
-				cfg.GeminiTimeout, promptStore, logger,
-			)
+		var imgCreator *geminiImageCreatorAdapter
+
+		if cfg.GCPProject != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
+			geminiClient, geminiErr := buildGeminiClient(ctx, cfg, promptStore, logger)
 			if geminiErr != nil {
 				logger.Warn("gemini_vision_client_init_failed", slog.Any("error", geminiErr))
 			} else {
 				imageGen = geminiClient
+
+				if cfg.GeminiImageGenModel != "" {
+					imgCreator = &geminiImageCreatorAdapter{client: geminiClient}
+				}
 			}
 		}
 
@@ -335,16 +372,25 @@ var (
 			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
 		}
 
-		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, bot.NewIrisReplySender(irisClient), guard, msgProvider, promptStore, metrics, &bot.Options{
-			GenerationTimeout: cfg.CLIProxyTimeout,
-			CaptureTimeout:    cfg.IndexingTimeout,
-			CaptureWorkers:    cfg.MemoryIndexWorkers,
-			CaptureQueueSize:  cfg.MemoryIndexQueueSize,
-			CaptureRateLimit:  cfg.MemoryIndexRateLimit,
-			CaptureRateBurst:  cfg.MemoryIndexRateBurst,
-			BannedUserIDs:     append([]string(nil), cfg.BannedUserIDs...),
-			ImageGen:          imageGen,
-			Hangang:           hangangReporter,
+		irisSender := bot.NewIrisReplySender(irisClient)
+		simStateStore := simstate.NewStore(valkeyClient, cfg.SessionTTL, 0)
+		simSessionStore := simstate.NewSessionStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
+
+		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisSender, guard, msgProvider, promptStore, metrics, &bot.Options{
+			GenerationTimeout:     cfg.CLIProxyTimeout,
+			CaptureTimeout:        cfg.IndexingTimeout,
+			CaptureWorkers:        cfg.MemoryIndexWorkers,
+			CaptureQueueSize:      cfg.MemoryIndexQueueSize,
+			CaptureRateLimit:      cfg.MemoryIndexRateLimit,
+			CaptureRateBurst:      cfg.MemoryIndexRateBurst,
+			BannedUserIDs:         append([]string(nil), cfg.BannedUserIDs...),
+			ImageThreadGraftReady: cfg.ImageThreadGraftReady,
+			SimSessionStore:       simSessionStore,
+			SimStateStore:         simStateStore,
+			ImageGen:              imageGen,
+			ImageCreator:          imgCreator,
+			ImageReplier:          irisSender,
+			Hangang:               hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
 				Authorizer: adminAuthorizer,
@@ -463,6 +509,7 @@ func newApp(
 	return app
 }
 
+//nolint:funlen // Startup validation is intentionally explicit so config failures are obvious.
 func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, error) {
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
@@ -473,6 +520,15 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.usage",
 		"bot.admin.usage",
 		"bot.reset.done",
+		"bot.sim.reset.done",
+		"bot.sim.terminal.done",
+		"bot.sim.save.empty",
+		"bot.sim.save.done",
+		"bot.sim.save.recommended",
+		"bot.sim.load.done",
+		"bot.sim.load.empty",
+		"bot.sim.load.invalid",
+		"bot.sim.errors.state_update_failed",
 		"bot.hangang.error",
 		"bot.errors.generation_failed",
 		"bot.errors.safety_blocked",
@@ -484,6 +540,11 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.image.waiting",
 		"bot.image.download_failed",
 		"bot.image.vision_unavailable",
+		"bot.draw.usage",
+		"bot.draw.unavailable",
+		"bot.draw.failed",
+		"bot.draw.no_image",
+		"bot.draw.image_send_failed",
 		"bot.admin.errors.disabled",
 		"bot.admin.errors.room_only",
 		"bot.admin.errors.forbidden",
@@ -499,7 +560,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "sim.system", "sim.final_output_rules"); requireErr != nil {
 		return nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
@@ -508,6 +569,13 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.memory.header",
 		"bot.memory.item",
 		"bot.memory.item_with_body",
+		"sim.time_context",
+		"sim.state.header",
+		"sim.state.item",
+		"sim.save.system",
+		"sim.save.user",
+		"sim.state_update.system",
+		"sim.state_update.user",
 	); requireErr != nil {
 		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
@@ -649,6 +717,49 @@ func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client
 		NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
 	)
+}
+
+func buildGeminiClient(ctx context.Context, cfg *config.Config, promptStore *prompt.Store, logger *slog.Logger) (*gemini.Client, error) {
+	var opts []gemini.ClientOption
+
+	if cfg.GCPImageLocation != "" && cfg.GCPImageLocation != cfg.GCPLocation {
+		imageAPI, err := gemini.NewImageModelAPI(ctx, cfg.GCPProject, cfg.GCPImageLocation, cfg.GeminiTimeout, logger)
+		if err != nil {
+			logger.Warn("gemini_image_model_api_init_failed", slog.Any("error", err))
+		} else {
+			opts = append(opts, gemini.WithImageModels(imageAPI))
+		}
+	}
+
+	client, err := gemini.NewClient(
+		ctx, cfg.GCPProject, cfg.GCPLocation,
+		cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim,
+		cfg.GeminiVisionModel, cfg.GeminiImageGenModel,
+		cfg.GeminiTimeout, promptStore, logger,
+		opts...,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create gemini client: %w", err)
+	}
+
+	return client, nil
+}
+
+type geminiImageCreatorAdapter struct {
+	client *gemini.Client
+}
+
+func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, userPrompt, systemInstruction)
+	if err != nil {
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
 }
 
 func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
