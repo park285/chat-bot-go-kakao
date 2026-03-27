@@ -28,6 +28,7 @@ func NewChainedImageCreator(primary, fallback imageCreator, primaryTimeout, minF
 //nolint:wrapcheck // Pass-through errors preserve sentinel identity across the chain boundary.
 func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error) {
 	primaryCtx, cancel := context.WithTimeout(ctx, c.primaryTimeout)
+
 	result, err := c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
 
 	cancel()
