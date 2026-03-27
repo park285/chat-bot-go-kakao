@@ -87,6 +87,50 @@ func TestReadyIncludesDependencies(t *testing.T) {
 	}
 }
 
+func TestMemoryReadyDependenciesOmitUntrackedServices(t *testing.T) {
+	t.Parallel()
+
+	app := &App{readyCache: sharedapp.NewReadyStatusCache(time.Second)}
+	mux := http.NewServeMux()
+	sharedapp.RegisterHealthRoutes(mux, sharedapp.HealthRoutesOptions{
+		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
+			status := app.cachedDependencyStatus(ctx)
+			return status.deps, status.problems
+		},
+		ReadyIncludeDependency: true,
+		DependencyPayload:      memoryReadyDependencyPayload,
+	})
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready", http.NoBody))
+
+	var payload map[string]any
+	if err := jsonx.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal ready body: %v", err)
+	}
+
+	deps, ok := payload["dependencies"].(map[string]any)
+	if !ok {
+		t.Fatalf("dependencies type = %T, want map[string]any", payload["dependencies"])
+	}
+
+	if _, exists := deps["memoryService"]; exists {
+		t.Fatalf("dependencies = %#v, memoryService should be omitted", deps)
+	}
+
+	if _, exists := deps["iris"]; exists {
+		t.Fatalf("dependencies = %#v, iris should be omitted", deps)
+	}
+
+	if _, exists := deps["valkey"]; !exists {
+		t.Fatalf("dependencies = %#v, valkey should exist", deps)
+	}
+
+	if _, exists := deps["postgres"]; !exists {
+		t.Fatalf("dependencies = %#v, postgres should exist", deps)
+	}
+}
+
 func TestNewMemoryHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
 	t.Parallel()
 
