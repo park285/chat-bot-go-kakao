@@ -166,15 +166,14 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 	}
 
 	for _, want := range []string{
-		"<first_line>[KST HH:MM:SS]</first_line>",
-		"<scope>Answer only the user's requested scope. Do not expand the task on your own.</scope>",
-		"<structure>Default structure: direct answer first, then brief supporting detail only when it materially helps.</structure>",
-		"<ending>End the response once the direct answer is complete. Use a neutral declarative ending in Korean honorific speech.</ending>",
-		"<follow_up>Offer next actions or options only when the user explicitly asks for options, follow-up help, or step-by-step guidance.</follow_up>",
-		"<body>Provide only verified content. If information is insufficient, say so directly. Use short plain-text paragraphs when helpful. For tasks or planning, use actionable steps. Prefer everyday Korean over jargon, and if a technical term is unavoidable, explain it in one short sentence.</body>",
-		"<citations>If search was used, include a plain-text 검증된 출처 section. List up to 4 sources as numbered entries. For each source, write the source name, date, and URL on separate lines. Never generate fake citations or fake URLs.</citations>",
-		"<rule>Do not use Markdown syntax such as headings, bold markers, code fences, block quotes, tables, task lists, or Markdown links. Output plain text that reads naturally in KakaoTalk chat, because KakaoTalk does not render Markdown.</rule>",
-		"<rule>Do not use LaTeX syntax such as $...$, $$...$$, \\frac, \\sqrt, \\begin, or \\end. If math is needed, write it in plain text ASCII form such as x^2, (a+b)/2, or E = m*c^2, because KakaoTalk displays raw LaTeX as broken text.</rule>",
+		"You are 카푸봇",
+		"First line: [KST HH:MM:SS]",
+		"Stay within the user's requested scope. End once the direct answer is complete.",
+		"direct answer first, then brief supporting detail only when it materially helps",
+		"End once the direct answer is complete.",
+		"KakaoTalk renders raw text only",
+		"Search first, answer second.",
+		"Only state facts, URLs, numbers, or dates that appear in search results or are verifiably established knowledge.",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Fatalf("bot.system missing %q", want)
@@ -207,7 +206,7 @@ func TestRepositoryBotFinalOutputRulesRequirePlainText(t *testing.T) {
 
 	for _, want := range []string{
 		"- Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.",
-		"- Do not use Markdown or LaTeX syntax. Output plain text only.",
+		"- MUST output plain text only.",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
 	} {
 		if !strings.Contains(finalOutputRules, want) {

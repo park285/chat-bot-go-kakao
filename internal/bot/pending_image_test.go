@@ -9,7 +9,7 @@ func TestPendingImageStore_StoreAndTake(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
 
 	store.Store("test prompt", meta)
 
@@ -22,8 +22,8 @@ func TestPendingImageStore_StoreAndTake(t *testing.T) {
 		t.Errorf("prompt = %q, want %q", got.prompt, "test prompt")
 	}
 
-	if got.meta.roomID != "room-1" {
-		t.Errorf("roomID = %q, want %q", got.meta.roomID, "room-1")
+	if got.meta.roomID != captureTestRoomID {
+		t.Errorf("roomID = %q, want %q", got.meta.roomID, captureTestRoomID)
 	}
 }
 
@@ -31,7 +31,7 @@ func TestPendingImageStore_TakeRemoves(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
 
 	store.Store("prompt", meta)
 
@@ -50,7 +50,7 @@ func TestPendingImageStore_TakeExpired(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
 
 	store.Store("prompt", meta)
 
@@ -71,7 +71,7 @@ func TestPendingImageStore_TakeUnknownUser(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	meta := &messageContext{roomID: "room-1", userID: "unknown"}
+	meta := &messageContext{roomID: captureTestRoomID, userID: "unknown"}
 
 	_, ok := store.Take(meta)
 	if ok {
@@ -83,7 +83,7 @@ func TestPendingImageStore_OverwritesPrevious(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
 	store.Store("first", meta)
 	store.Store("second", meta)
 
@@ -101,8 +101,8 @@ func TestPendingImageStore_StoreSweepsExpired(t *testing.T) {
 	t.Parallel()
 
 	store := newPendingImageStore()
-	oldMeta := &messageContext{roomID: "room-1", userID: "user-old"}
-	newMeta := &messageContext{roomID: "room-1", userID: "user-new"}
+	oldMeta := &messageContext{roomID: captureTestRoomID, userID: "user-old"}
+	newMeta := &messageContext{roomID: captureTestRoomID, userID: "user-new"}
 
 	store.Store("old prompt", oldMeta)
 

@@ -11,6 +11,7 @@ import (
 
 type irisReplyClient interface {
 	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
+	SendImage(ctx context.Context, room, imageBase64 string, opts ...iris.SendOption) error
 }
 
 type irisReplySender struct {
@@ -21,7 +22,8 @@ type irisMessageHandlerAdapter struct {
 	service *Service
 }
 
-func NewIrisReplySender(c irisReplyClient) replier {
+//nolint:revive // 생성자는 구체 sender에 추가 메서드를 노출해야 한다.
+func NewIrisReplySender(c irisReplyClient) *irisReplySender {
 	return &irisReplySender{client: c}
 }
 
@@ -34,21 +36,44 @@ func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) e
 		return nil
 	}
 
-	var opts []iris.SendOption
-
-	if threadID := strings.TrimSpace(command.ThreadID); threadID != "" {
-		opts = append(opts, iris.WithThreadID(threadID))
-	}
-
-	if command.ThreadScope > 0 {
-		opts = append(opts, iris.WithThreadScope(command.ThreadScope))
-	}
-
-	if err := a.client.SendMessage(ctx, command.RoomID, command.Message, opts...); err != nil {
+	if err := a.client.SendMessage(ctx, command.RoomID, command.Message, buildIrisSendOptions(command.ThreadID, command.ThreadScope)...); err != nil {
 		return fmt.Errorf("send iris reply command: %w", err)
 	}
 
 	return nil
+}
+
+// SendImageReply는 Iris를 통해 이미지를 발송한다.
+func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReplyCommand) error {
+	if a == nil {
+		return nil
+	}
+
+	client := a.client
+	if client == nil {
+		return nil
+	}
+
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	if err := client.SendImage(ctx, command.RoomID, command.ImageBase64, opts...); err != nil {
+		return fmt.Errorf("send iris image reply: %w", err)
+	}
+
+	return nil
+}
+
+func buildIrisSendOptions(threadID string, threadScope int) []iris.SendOption {
+	var opts []iris.SendOption
+
+	if trimmedThreadID := strings.TrimSpace(threadID); trimmedThreadID != "" {
+		opts = append(opts, iris.WithThreadID(trimmedThreadID))
+	}
+
+	if threadScope > 0 {
+		opts = append(opts, iris.WithThreadScope(threadScope))
+	}
+
+	return opts
 }
 
 func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {

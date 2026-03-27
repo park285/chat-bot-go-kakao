@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+const (
+	captureTestRoomID   = "room-1"
+	captureTestUserID   = "user-1"
+	captureTestThreadID = "thread-1"
+)
+
 type recordingPublisher struct {
 	inputs []MemoryCaptureRequest
 }
@@ -28,13 +34,13 @@ func TestMemoryCaptureCoordinatorEnqueueFallsBackWithoutPool(t *testing.T) {
 		nil,
 	)
 
-	coordinator.Enqueue(t.Context(), "room-1", "user-1", "thread-1", "prompt", "answer")
+	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer")
 
 	if got := len(publisher.inputs); got != 1 {
 		t.Fatalf("len(publisher.inputs) = %d, want 1", got)
 	}
 
-	if publisher.inputs[0].RoomID != "room-1" || publisher.inputs[0].UserID != "user-1" || publisher.inputs[0].ThreadID != "thread-1" {
+	if publisher.inputs[0].RoomID != captureTestRoomID || publisher.inputs[0].UserID != captureTestUserID || publisher.inputs[0].ThreadID != captureTestThreadID {
 		t.Fatalf("publisher.inputs[0] metadata = %#v", publisher.inputs[0])
 	}
 }
@@ -51,5 +57,5 @@ func TestMemoryCaptureCoordinatorEnqueueNoopsWithoutPublisher(t *testing.T) {
 		nil,
 	)
 
-	coordinator.Enqueue(t.Context(), "room-1", "user-1", "thread-1", "prompt", "answer")
+	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer")
 }

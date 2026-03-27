@@ -20,7 +20,7 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot-webhook
 |---------|------|
 | 답변 생성 | CLIProxy (OpenAI 호환) |
 | 세션 / 캡처 큐 | Valkey (Stream + DLQ) |
-| 장기 메모리 | Gemini API + PostgreSQL (pgvector, GORM) |
+| 장기 메모리 | Gemini API + PostgreSQL (pgvector, native SQL via pgx) |
 | 보안 가드 | YAML rulepack (`configs/rulepacks/`) |
 | JSON 처리 | sonic |
 
@@ -31,6 +31,7 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot-webhook
 ```bash
 cp .env.example .env   # 값 입력
 docker compose up -d valkey postgres
+go run ./cmd/memory-migrate
 go run ./cmd/bot
 go run ./cmd/memory-service
 ```
@@ -68,6 +69,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 
 | 명령 | 설명 |
 |------|------|
+| `go run ./cmd/memory-migrate` | memory store schema/pgvector 명시적 migration |
 | `!질문 <내용>` | 답변 생성 |
 | `!리셋` | 현재 세션 초기화 |
 | `!관리자 상태` | 봇 상태 조회 (admin room 전용) |

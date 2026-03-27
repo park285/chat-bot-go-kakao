@@ -45,6 +45,7 @@ type App struct {
 
 type contextLoader struct {
 	personal *memory.Service
+	store    *memory.Store
 }
 
 func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
@@ -60,6 +61,37 @@ func (l *contextLoader) LoadContext(ctx context.Context, input memorytransport.C
 	}
 
 	return out, nil
+}
+
+func (l *contextLoader) ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error) {
+	scopeKey := memory.LongTermScope(input.RoomID, input.UserID)
+
+	deleted, err := l.store.DeleteByScope(ctx, scopeKey)
+	if err != nil {
+		return memorytransport.ResetResponse{}, fmt.Errorf("delete memory scope: %w", err)
+	}
+
+	return memorytransport.ResetResponse{
+		ScopeKey: scopeKey,
+		Deleted:  deleted,
+	}, nil
+}
+
+func (l *contextLoader) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
+	enabled, err := l.store.IsMemoryEnabled(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("check memory enabled preference: %w", err)
+	}
+
+	return enabled, nil
+}
+
+func (l *contextLoader) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
+	if err := l.store.SetMemoryEnabled(ctx, userID, enabled); err != nil {
+		return fmt.Errorf("set memory enabled preference: %w", err)
+	}
+
+	return nil
 }
 
 type captureProcessor struct {
@@ -152,7 +184,27 @@ func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slo
 		return memoryAppServices{}, fmt.Errorf("create memory guard: %w", err)
 	}
 
-	geminiClient, err := gemini.NewClient(ctx, cfg.GeminiAPIKey, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, "", cfg.GeminiTimeout, promptStore, logger)
+	var opts []gemini.ClientOption
+
+	if cfg.GCPIndexLocation != "" && cfg.GCPIndexLocation != cfg.GCPLocation {
+		indexAPI, indexAPIErr := gemini.NewIndexModelAPI(ctx, cfg.GCPProject, cfg.GCPIndexLocation, cfg.GeminiTimeout, logger)
+		if indexAPIErr != nil {
+			return memoryAppServices{}, fmt.Errorf("create gemini index model api: %w", indexAPIErr)
+		}
+
+		opts = append(opts, gemini.WithIndexModels(indexAPI))
+	}
+
+	if cfg.GeminiAPIKey != "" {
+		apiKeyAPI, apiKeyErr := gemini.NewAPIKeyModelAPI(ctx, cfg.GeminiAPIKey, cfg.GeminiTimeout, logger)
+		if apiKeyErr != nil {
+			return memoryAppServices{}, fmt.Errorf("create gemini api-key model api: %w", apiKeyErr)
+		}
+
+		opts = append(opts, gemini.WithEmbedModels(apiKeyAPI), gemini.WithIndexModels(apiKeyAPI))
+	}
+
+	geminiClient, err := gemini.NewClient(ctx, cfg.GCPProject, cfg.GCPLocation, cfg.GeminiIndexModel, cfg.GeminiEmbeddingModel, cfg.GeminiEmbeddingDim, "", "", cfg.GeminiTimeout, promptStore, logger, opts...)
 	if err != nil {
 		return memoryAppServices{}, fmt.Errorf("create gemini client: %w", err)
 	}
@@ -247,11 +299,11 @@ func memoryConsumerName(group string, index, total int) string {
 }
 
 func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppServices, consumer *memoryqueue.Consumer, metrics *observability.Metrics) *http.Server {
-	loader := &contextLoader{personal: services.personal}
+	loader := &contextLoader{personal: services.personal, store: app.store}
 	memoryHandler := memoryhttp.NewHandler(cfg.MemoryServiceToken, loader)
 	adminHandler := newAdminHandler(app, services.guard, consumer)
 	mux := http.NewServeMux()
-	mux.Handle("/internal/memory/context", memoryHandler)
+	mux.Handle("/internal/memory/", memoryHandler)
 	mux.Handle("/admin/", adminHandler)
 
 	if metrics != nil && (cfg == nil || cfg.MetricsPublicEnabled) {
@@ -264,6 +316,7 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 			return status.deps, status.problems
 		},
 		ReadyIncludeDependency: true,
+		DependencyPayload:      memoryReadyDependencyPayload,
 	})
 
 	return &http.Server{
@@ -273,6 +326,13 @@ func newMemoryHTTPServer(cfg *config.Config, app *App, services memoryAppService
 		ReadTimeout:       cfg.HTTPReadTimeout,
 		WriteTimeout:      cfg.HTTPWriteTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
+	}
+}
+
+func memoryReadyDependencyPayload(deps admin.DependencyStatus) any {
+	return map[string]bool{
+		"valkey":   deps.Valkey,
+		"postgres": deps.Postgres,
 	}
 }
 

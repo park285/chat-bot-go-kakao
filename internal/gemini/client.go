@@ -46,14 +46,37 @@ func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, conte
 // HTTP timeout은 가장 긴 연산(vision)보다 여유 있게 설정하여 간섭을 방지한다.
 const httpSafetyTimeout = 5 * time.Minute
 
-var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
+// NewImageModelAPI는 vision/imageGen 전용 modelAPI를 생성한다.
+// 이미지 모델이 다른 리전에서만 사용 가능할 때 WithImageModels 옵션과 함께 사용한다.
+func NewImageModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
+	m, err := newModelAPI(ctx, project, location, timeout, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create image model api: %w", err)
+	}
+
+	return m, nil
+}
+
+// NewIndexModelAPI는 memory extract 전용 modelAPI를 생성한다.
+// 추출 모델이 embedding 모델과 다른 리전에서만 사용 가능할 때 WithIndexModels 옵션과 함께 사용한다.
+func NewIndexModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
+	m, err := newModelAPI(ctx, project, location, timeout, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create index model api: %w", err)
+	}
+
+	return m, nil
+}
+
+var newModelAPI = func(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	if timeout < httpSafetyTimeout {
 		timeout = httpSafetyTimeout
 	}
 
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:  apiKey,
-		Backend: genai.BackendGeminiAPI,
+		Backend:  genai.BackendVertexAI,
+		Project:  project,
+		Location: location,
 		HTTPOptions: genai.HTTPOptions{
 			Timeout: &timeout,
 		},
@@ -68,23 +91,87 @@ var newModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration
 	}, nil
 }
 
+var newAPIKeyModelAPI = func(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
+	if timeout < httpSafetyTimeout {
+		timeout = httpSafetyTimeout
+	}
+
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		Backend: genai.BackendGeminiAPI,
+		APIKey:  apiKey,
+		HTTPOptions: genai.HTTPOptions{
+			Timeout: &timeout,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create gemini api-key client: %w", err)
+	}
+
+	return &retryingModelAPI{
+		inner:  genaiModelAdapter{client: client},
+		logger: logger,
+	}, nil
+}
+
+// NewAPIKeyModelAPI는 Gemini API Key 기반 modelAPI를 생성한다.
+// Vertex AI global endpoint에서 지원하지 않는 모델(embedding, flash-lite 등)에 사용한다.
+func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
+	m, err := newAPIKeyModelAPI(ctx, apiKey, timeout, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create api-key model api: %w", err)
+	}
+
+	return m, nil
+}
+
 type BatchEmbedInput struct {
 	Title string
 	Text  string
 }
 
+// ClientOption은 Client 생성 시 선택적 설정을 적용한다.
+type ClientOption func(*Client)
+
+// WithImageModels는 vision/imageGen 전용 modelAPI를 설정한다.
+// 설정하지 않으면 기본 models를 사용한다.
+func WithImageModels(m modelAPI) ClientOption {
+	return func(c *Client) {
+		c.imageModels = m
+	}
+}
+
+// WithIndexModels는 memory extract 전용 modelAPI를 설정한다.
+// 설정하지 않으면 기본 models를 사용한다.
+func WithIndexModels(m modelAPI) ClientOption {
+	return func(c *Client) {
+		c.indexModels = m
+	}
+}
+
+// WithEmbedModels는 embedding 전용 modelAPI를 설정한다.
+// 설정하지 않으면 기본 models를 사용한다.
+func WithEmbedModels(m modelAPI) ClientOption {
+	return func(c *Client) {
+		c.embedModels = m
+	}
+}
+
 type Client struct {
 	models         modelAPI
+	indexModels    modelAPI
+	imageModels    modelAPI
+	embedModels    modelAPI
 	indexModel     string
 	embeddingModel string
 	embeddingDim   int32
 	visionModel    string
+	imageGenModel  string
 	timeout        time.Duration
 	prompts        *prompt.Store
 	logger         *slog.Logger
 }
 
-func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, embeddingDim int, visionModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) (*Client, error) {
+func NewClient(ctx context.Context, project, location, indexModel, embeddingModel string, embeddingDim int, visionModel, imageGenModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger, opts ...ClientOption) (*Client, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -93,21 +180,55 @@ func NewClient(ctx context.Context, apiKey, indexModel, embeddingModel string, e
 		timeout = 20 * time.Second
 	}
 
-	models, err := newModelAPI(ctx, apiKey, timeout, logger)
+	models, err := newModelAPI(ctx, project, location, timeout, logger)
 	if err != nil {
 		return nil, fmt.Errorf("initialize gemini model api: %w", err)
 	}
 
-	return &Client{
+	c := &Client{
 		models:         models,
 		indexModel:     strings.TrimSpace(indexModel),
 		embeddingModel: strings.TrimSpace(embeddingModel),
 		embeddingDim:   safeEmbeddingDim(embeddingDim),
 		visionModel:    strings.TrimSpace(visionModel),
+		imageGenModel:  strings.TrimSpace(imageGenModel),
 		timeout:        timeout,
 		prompts:        prompts,
 		logger:         logger,
-	}, nil
+	}
+
+	for _, opt := range opts {
+		opt(c)
+	}
+
+	return c, nil
+}
+
+// indexAPI는 memory extract에 사용할 modelAPI를 반환한다.
+func (c *Client) indexAPI() modelAPI {
+	if c.indexModels != nil {
+		return c.indexModels
+	}
+
+	return c.models
+}
+
+// embedAPI는 embedding에 사용할 modelAPI를 반환한다.
+func (c *Client) embedAPI() modelAPI {
+	if c.embedModels != nil {
+		return c.embedModels
+	}
+
+	return c.models
+}
+
+// imageAPI는 vision/imageGen에 사용할 modelAPI를 반환한다.
+func (c *Client) imageAPI() modelAPI {
+	if c.imageModels != nil {
+		return c.imageModels
+	}
+
+	return c.models
 }
 
 func safeEmbeddingDim(value int) int32 {
@@ -132,6 +253,11 @@ func (c *Client) EmbeddingModel() string {
 
 func (c *Client) VisionModel() string {
 	return c.visionModel
+}
+
+// ImageGenModel은 이미지 생성 모델명을 반환한다.
+func (c *Client) ImageGenModel() string {
+	return c.imageGenModel
 }
 
 func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
@@ -203,7 +329,7 @@ func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput)
 	embedCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	resp, err := c.models.EmbedContent(embedCtx, c.embeddingModel, contents, &genai.EmbedContentConfig{
+	resp, err := c.embedAPI().EmbedContent(embedCtx, c.embeddingModel, contents, &genai.EmbedContentConfig{
 		TaskType:             "RETRIEVAL_DOCUMENT",
 		OutputDimensionality: &c.embeddingDim,
 	})
@@ -248,7 +374,7 @@ func (c *Client) embed(ctx context.Context, text string, cfg *genai.EmbedContent
 	embedCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	resp, err := c.models.EmbedContent(embedCtx, c.embeddingModel, genai.Text(text), cfg)
+	resp, err := c.embedAPI().EmbedContent(embedCtx, c.embeddingModel, genai.Text(text), cfg)
 	if err != nil {
 		return nil, fmt.Errorf("gemini embed content: %w", err)
 	}

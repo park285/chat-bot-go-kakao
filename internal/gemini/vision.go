@@ -19,7 +19,7 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 
 	config, contents := buildVisionRequest(req.Messages, req.ImageData, req.MIMEType)
 
-	resp, err := c.models.GenerateContent(ctx, c.visionModel, contents, config)
+	resp, err := c.imageAPI().GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {
 		return "", fmt.Errorf("gemini vision generate: %w", err)
 	}

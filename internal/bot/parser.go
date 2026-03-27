@@ -8,14 +8,23 @@ import (
 type CommandKind string
 
 const (
-	CommandUnknown     CommandKind = ""
-	CommandAskUsage    CommandKind = "ask_usage"
-	CommandAsk         CommandKind = "ask"
-	CommandAskImage    CommandKind = "ask_image"
-	CommandAskImageTip CommandKind = "ask_image_tip"
-	CommandReset       CommandKind = "reset"
-	CommandAdmin       CommandKind = "admin"
-	CommandHangang     CommandKind = "hangang"
+	CommandUnknown      CommandKind = ""
+	CommandAskUsage     CommandKind = "ask_usage"
+	CommandAsk          CommandKind = "ask"
+	CommandAskImage     CommandKind = "ask_image"
+	CommandAskImageTip  CommandKind = "ask_image_tip"
+	CommandDrawImage    CommandKind = "draw_image"
+	CommandDrawImageTip CommandKind = "draw_image_tip"
+	CommandReset        CommandKind = "reset"
+	CommandResetMemory  CommandKind = "reset_memory"
+	CommandMemoryOff    CommandKind = "memory_off"
+	CommandMemoryOn     CommandKind = "memory_on"
+	CommandSim          CommandKind = "sim"
+	CommandSimSave      CommandKind = "sim_save"
+	CommandSimLoad      CommandKind = "sim_load"
+	CommandSimReset     CommandKind = "sim_reset"
+	CommandAdmin        CommandKind = "admin"
+	CommandHangang      CommandKind = "hangang"
 )
 
 type AdminAction string
@@ -52,6 +61,19 @@ type parsedAdminArgs struct {
 }
 
 func ParseCommand(raw string) ParsedCommand {
+	if rest, ok := parseCommandRest(raw, "!그림"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandDrawImage,
+			Prompt:   prompt,
+		}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!이미지"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
@@ -78,8 +100,12 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
-	if _, ok := parseCommandRest(raw, "!리셋"); ok {
-		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	if rest, ok := parseCommandRest(raw, "!리셋"); ok {
+		return parseResetSubcommand(rest)
+	}
+
+	if rest, ok := parseCommandRest(raw, "!시뮬"); ok {
+		return parseSimSubcommand(rest)
 	}
 
 	if _, ok := parseCommandRest(raw, "!한강"); ok {
@@ -91,6 +117,60 @@ func ParseCommand(raw string) ParsedCommand {
 	}
 
 	return ParsedCommand{}
+}
+
+func parseResetSubcommand(rest string) ParsedCommand {
+	switch strings.TrimSpace(rest) {
+	case "":
+		return ParsedCommand{Accepted: true, Kind: CommandReset}
+	case "메모리":
+		return ParsedCommand{Accepted: true, Kind: CommandResetMemory}
+	case "메모리끄기":
+		return ParsedCommand{Accepted: true, Kind: CommandMemoryOff}
+	case "메모리켜기":
+		return ParsedCommand{Accepted: true, Kind: CommandMemoryOn}
+	default:
+		return ParsedCommand{}
+	}
+}
+
+func parseSimSubcommand(rest string) ParsedCommand {
+	trimmed := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	if trimmed == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandSim}
+	}
+
+	switch trimmed {
+	case "저장":
+		return ParsedCommand{Accepted: true, Kind: CommandSimSave}
+	case "리셋":
+		return ParsedCommand{Accepted: true, Kind: CommandSimReset}
+	}
+
+	if _, ok := parseCommandRest(trimmed, "저장"); ok {
+		return ParsedCommand{}
+	}
+
+	if _, ok := parseCommandRest(trimmed, "리셋"); ok {
+		return ParsedCommand{}
+	}
+
+	if loadRest, ok := parseCommandRest(trimmed, "불러오기"); ok {
+		if strings.TrimSpace(loadRest) != "" {
+			return ParsedCommand{}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandSimLoad,
+		}
+	}
+
+	return ParsedCommand{
+		Accepted: true,
+		Kind:     CommandSim,
+		Prompt:   strings.TrimSpace(trimmed),
+	}
 }
 
 func parseCommandRest(raw, command string) (string, bool) {

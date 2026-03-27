@@ -40,6 +40,41 @@ func LoadMemory() (*Config, error) {
 	return cfg, nil
 }
 
+func LoadMemoryMigrate() (*Config, error) {
+	cfg, err := load("memory")
+	if err != nil {
+		return nil, fmt.Errorf("load memory migrate config: %w", err)
+	}
+
+	return cfg, nil
+}
+
+func LoadFactorioBot() (*Config, error) {
+	cfg, err := load("factorio-bot")
+	if err != nil {
+		return nil, fmt.Errorf("load factorio bot config: %w", err)
+	}
+
+	if err := cfg.ValidateFactorioBot(); err != nil {
+		return nil, fmt.Errorf("validate loaded factorio bot config: %w", err)
+	}
+
+	return cfg, nil
+}
+
+func LoadFactorioIngest() (*Config, error) {
+	cfg, err := load("factorio-ingest")
+	if err != nil {
+		return nil, fmt.Errorf("load factorio ingest config: %w", err)
+	}
+
+	if err := cfg.ValidateFactorioIngest(); err != nil {
+		return nil, fmt.Errorf("validate loaded factorio ingest config: %w", err)
+	}
+
+	return cfg, nil
+}
+
 func load(role string) (*Config, error) {
 	if err := loadDotEnvFile(".env"); err != nil {
 		return nil, fmt.Errorf("load .env: %w", err)
@@ -55,6 +90,7 @@ func load(role string) (*Config, error) {
 
 func loadRoleEnvConfig(role string, level slog.Level) *Config {
 	cfg := loadConfigFromEnv(level)
+	applyFactorioRoleEnvConfig(cfg, role)
 	applyRoleDefaults(cfg, role)
 
 	return cfg

@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"reflect"
@@ -9,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
-	"gorm.io/gorm/clause"
 )
 
 // TestNewStoreRejectsInvalidInput covers basic constructor validation errors.
@@ -57,37 +58,66 @@ func TestNewStoreRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestMemoryStorePublicAPISignaturesUseConcreteTypes(t *testing.T) {
+func TestMemoryStoreSearchMethodUsesConcreteSearchOptions(t *testing.T) {
 	t.Parallel()
 
 	storeType := reflect.TypeFor[*Store]()
 
-	searchMethod, ok := storeType.MethodByName("Search")
-	if !ok {
-		t.Fatal("Store.Search method missing")
-	}
-
+	searchMethod := requireStoreMethod(t, storeType, "Search")
 	if got := searchMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
 		t.Fatalf("Store.Search opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
 	}
+}
 
-	searchCandidatesMethod, ok := storeType.MethodByName("SearchCandidates")
-	if !ok {
-		t.Fatal("Store.SearchCandidates method missing")
-	}
+func TestMemoryStoreSearchCandidatesMethodUsesConcreteSearchOptions(t *testing.T) {
+	t.Parallel()
 
+	storeType := reflect.TypeFor[*Store]()
+
+	searchCandidatesMethod := requireStoreMethod(t, storeType, "SearchCandidates")
 	if got := searchCandidatesMethod.Type.In(4); got != reflect.TypeFor[*SearchOptions]() {
 		t.Fatalf("Store.SearchCandidates opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
 	}
+}
 
-	upsertMethod, ok := storeType.MethodByName("Upsert")
-	if !ok {
-		t.Fatal("Store.Upsert method missing")
-	}
+func TestMemoryStoreMutationMethodSignaturesUseConcreteTypes(t *testing.T) {
+	t.Parallel()
 
+	storeType := reflect.TypeFor[*Store]()
+
+	upsertMethod := requireStoreMethod(t, storeType, "Upsert")
 	if got := upsertMethod.Type.In(2); got != reflect.TypeFor[*UpsertInput]() {
 		t.Fatalf("Store.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
 	}
+
+	migrateMethod := requireStoreMethod(t, storeType, "Migrate")
+	if migrateMethod.Type.NumIn() != 2 || migrateMethod.Type.In(1) != reflect.TypeFor[context.Context]() {
+		t.Fatalf("Store.Migrate signature = %v, want func(*Store, context.Context) error", migrateMethod.Type)
+	}
+
+	if migrateMethod.Type.NumOut() != 1 || migrateMethod.Type.Out(0) != reflect.TypeFor[error]() {
+		t.Fatalf("Store.Migrate return type = %v, want error", migrateMethod.Type.Out(0))
+	}
+
+	deleteByScopeMethod := requireStoreMethod(t, storeType, "DeleteByScope")
+	if deleteByScopeMethod.Type.NumIn() != 3 || deleteByScopeMethod.Type.In(1) != reflect.TypeFor[context.Context]() || deleteByScopeMethod.Type.In(2) != reflect.TypeFor[string]() {
+		t.Fatalf("Store.DeleteByScope signature = %v, want func(*Store, context.Context, string) (int64, error)", deleteByScopeMethod.Type)
+	}
+
+	if deleteByScopeMethod.Type.NumOut() != 2 || deleteByScopeMethod.Type.Out(0) != reflect.TypeFor[int64]() || deleteByScopeMethod.Type.Out(1) != reflect.TypeFor[error]() {
+		t.Fatalf("Store.DeleteByScope return types = (%v, %v), want (int64, error)", deleteByScopeMethod.Type.Out(0), deleteByScopeMethod.Type.Out(1))
+	}
+}
+
+func requireStoreMethod(t *testing.T, storeType reflect.Type, name string) reflect.Method {
+	t.Helper()
+
+	method, ok := storeType.MethodByName(name)
+	if !ok {
+		t.Fatalf("Store.%s method missing", name)
+	}
+
+	return method
 }
 
 // TestLongTermScope prefers user scope and falls back to room scope.
@@ -184,11 +214,6 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		t.Fatal("upsertAssignmentColumns() returned no assignments")
 	}
 
-	gotByColumn := make(map[string]clause.Assignment, len(got))
-	for _, assignment := range got {
-		gotByColumn[assignment.Column.Name] = assignment
-	}
-
 	wantColumns := []string{
 		"room_id",
 		"user_id",
@@ -204,29 +229,18 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		"embedding",
 		"updated_at",
 	}
+
+	if !slices.Equal(got, wantColumns) {
+		t.Fatalf("upsertAssignmentColumns() = %#v, want %#v", got, wantColumns)
+	}
+
+	clause := upsertAssignmentClause()
+
 	for _, column := range wantColumns {
-		assignment, ok := gotByColumn[column]
-		if !ok {
-			t.Fatalf("upsertAssignmentColumns() missing %q in %#v", column, got)
+		wantFragment := column + " = EXCLUDED." + column
+		if !strings.Contains(clause, wantFragment) {
+			t.Fatalf("upsertAssignmentClause() = %q, want fragment %q", clause, wantFragment)
 		}
-
-		excludedColumn, ok := assignment.Value.(clause.Column)
-		if !ok {
-			t.Fatalf("assignment for %q uses %T, want clause.Column", column, assignment.Value)
-		}
-
-		if excludedColumn.Table != "excluded" || excludedColumn.Name != column {
-			t.Fatalf("assignment for %q = %#v, want excluded.%s", column, excludedColumn, column)
-		}
-	}
-
-	gotColumns := make([]string, 0, len(got))
-	for _, assignment := range got {
-		gotColumns = append(gotColumns, assignment.Column.Name)
-	}
-
-	if !slices.Equal(gotColumns, wantColumns) {
-		t.Fatalf("upsertAssignmentColumns() order = %#v, want %#v", gotColumns, wantColumns)
 	}
 }
 
@@ -326,7 +340,7 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 func TestApplySearchSessionSettingsRejectsInvalidMode(t *testing.T) {
 	t.Parallel()
 
-	err := applySearchSessionSettings(nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
+	err := applySearchSessionSettings(t.Context(), nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
 	if err == nil {
 		t.Fatal("applySearchSessionSettings() error = nil, want invalid mode error")
 	}
@@ -461,7 +475,7 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
-	projection := searchFinalScoreProjection(&SearchOptions{
+	projection := searchFinalScoreProjection(4, &SearchOptions{
 		SemanticWeight:    0.6,
 		ImportanceWeight:  0.2,
 		FreshnessWeight:   0.2,
@@ -469,11 +483,11 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 		Now:               now,
 	})
 
-	if !strings.Contains(projection.sql, "semantic_score * ?") {
+	if !strings.Contains(projection.sql, "semantic_score * $4") {
 		t.Fatalf("projection.sql = %q, want semantic_score weight", projection.sql)
 	}
 
-	if !strings.Contains(projection.sql, "importance * ?") {
+	if !strings.Contains(projection.sql, "importance * $5") {
 		t.Fatalf("projection.sql = %q, want importance weight", projection.sql)
 	}
 
@@ -650,6 +664,92 @@ func TestListResultNextCursor(t *testing.T) {
 
 		assert.Nil(t, result.Next)
 	})
+}
+
+func TestStoreHasIsMemoryEnabledMethod(t *testing.T) { //nolint:dupl // symmetric test for SetMemoryEnabled
+	t.Parallel()
+
+	storeType := reflect.TypeFor[*Store]()
+
+	method, ok := storeType.MethodByName("IsMemoryEnabled")
+	if !ok {
+		t.Fatal("Store must have IsMemoryEnabled method")
+	}
+
+	if got := method.Type.NumIn(); got != 3 {
+		t.Fatalf("IsMemoryEnabled params = %d, want 3 (receiver + ctx + userID)", got)
+	}
+
+	if got := method.Type.NumOut(); got != 2 {
+		t.Fatalf("IsMemoryEnabled returns = %d, want 2 (bool, error)", got)
+	}
+}
+
+func TestStoreHasSetMemoryEnabledMethod(t *testing.T) { //nolint:dupl // symmetric test for IsMemoryEnabled
+	t.Parallel()
+
+	storeType := reflect.TypeFor[*Store]()
+
+	method, ok := storeType.MethodByName("SetMemoryEnabled")
+	if !ok {
+		t.Fatal("Store must have SetMemoryEnabled method")
+	}
+
+	if got := method.Type.NumIn(); got != 4 {
+		t.Fatalf("SetMemoryEnabled params = %d, want 4 (receiver + ctx + userID + enabled)", got)
+	}
+
+	if got := method.Type.NumOut(); got != 1 {
+		t.Fatalf("SetMemoryEnabled returns = %d, want 1 (error)", got)
+	}
+}
+
+func TestIsUndefinedTableError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "matches postgres undefined table",
+			err: &pgconn.PgError{
+				Code:    "42P01",
+				Message: `relation "user_preferences" does not exist`,
+			},
+			want: true,
+		},
+		{
+			name: "matches wrapped postgres undefined table",
+			err: fmt.Errorf("query memory preference: %w", &pgconn.PgError{
+				Code:    "42P01",
+				Message: `relation "user_preferences" does not exist`,
+			}),
+			want: true,
+		},
+		{
+			name: "rejects different postgres code",
+			err: &pgconn.PgError{
+				Code:    "42501",
+				Message: "permission denied",
+			},
+			want: false,
+		},
+		{
+			name: "rejects nil",
+			err:  nil,
+			want: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, isUndefinedTableError(tt.err))
+		})
+	}
 }
 
 func TestSemanticDedupThreshold(t *testing.T) {
