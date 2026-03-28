@@ -51,11 +51,6 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 ./scripts/chatbotgo-redeploy.sh --follow-logs
 ```
 
-`github.com/park285/iris-client-go` 는 private module 이므로 빌드 시
-`MODULES_TOKEN` 또는 `MODULES_TOKEN_FILE` 이 필요하다.
-로컬에서는 `gh auth login` 이 되어 있으면 `chatbotgo-redeploy.sh`,
-`build-go-binaries.sh` 가 `gh auth token` 을 자동 fallback 으로 사용한다.
-
 ## 설정
 
 모든 설정은 환경 변수 기반. `.env.example` 참조.
