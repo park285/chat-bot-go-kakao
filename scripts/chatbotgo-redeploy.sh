@@ -22,8 +22,6 @@ Options:
 EOF
 }
 
-private_module_host="github.com/park285/iris-client-go"
-
 require_command() {
   local cmd="$1"
   if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -38,39 +36,6 @@ ensure_runtime_user_env() {
 
   mkdir -p "$ROOT_DIR/logs"
   touch "$ROOT_DIR/logs/bot-chatbotgo.log" "$ROOT_DIR/logs/memory-service-chatbotgo.log"
-}
-
-load_modules_token() {
-  if [[ -n "${MODULES_TOKEN:-}" ]]; then
-    return 0
-  fi
-
-  if [[ -n "${MODULES_TOKEN_FILE:-}" ]]; then
-    if [[ ! -f "$MODULES_TOKEN_FILE" ]]; then
-      echo "[chatbotgo-redeploy] MODULES_TOKEN_FILE not found: $MODULES_TOKEN_FILE" >&2
-      exit 1
-    fi
-
-    MODULES_TOKEN="$(tr -d '\r\n' < "$MODULES_TOKEN_FILE")"
-    export MODULES_TOKEN
-
-    return 0
-  fi
-
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    MODULES_TOKEN="$(gh auth token 2>/dev/null || true)"
-    export MODULES_TOKEN
-  fi
-}
-
-require_modules_token() {
-  if [[ -n "${MODULES_TOKEN:-}" ]]; then
-    return 0
-  fi
-
-  echo "[chatbotgo-redeploy] MODULES_TOKEN or MODULES_TOKEN_FILE is required to fetch ${private_module_host}" >&2
-  echo "[chatbotgo-redeploy] local fallback also checks 'gh auth token' when GitHub CLI is logged in" >&2
-  exit 1
 }
 
 compose() {
@@ -166,8 +131,6 @@ ensure_runtime_user_env
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
-  load_modules_token
-  require_modules_token
   log_step "building chatbotgo images"
   compose build bot-chatbotgo memory-service
 fi
