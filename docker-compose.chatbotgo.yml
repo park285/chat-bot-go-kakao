@@ -5,8 +5,6 @@ services:
     build:
       context: .
       target: bot
-      secrets:
-        - modules_token
     image: chat-bot-go-kakao-chatbotgo-bot:local
     user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
     restart: unless-stopped
@@ -47,8 +45,6 @@ services:
     build:
       context: .
       target: memory-service
-      secrets:
-        - modules_token
     image: chat-bot-go-kakao-chatbotgo-memory:local
     user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
     restart: unless-stopped
@@ -87,6 +83,3 @@ services:
         max-size: "10m"
         max-file: "5"
 
-secrets:
-  modules_token:
-    environment: MODULES_TOKEN
