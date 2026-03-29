@@ -19,19 +19,16 @@ const (
 	wikiBatchLimit    = 50
 )
 
-// WikiPage는 MediaWiki 카테고리 조회 결과의 페이지 정보를 담는다.
 type WikiPage struct {
 	PageID int    `json:"pageid"`
 	Title  string `json:"title"`
 }
 
-// WikiClient는 Factorio Wiki의 MediaWiki API를 호출한다.
 type WikiClient struct {
 	baseURL    string
 	httpClient *http.Client
 }
 
-// NewWikiClient는 MediaWiki API 클라이언트를 생성한다.
 func NewWikiClient(baseURL string, httpClient *http.Client) *WikiClient {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: wikiClientTimeout}

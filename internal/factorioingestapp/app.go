@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
-// App은 Factorio ingest 런타임 의존성을 묶는다.
 type App struct {
 	ingester *factorio.Ingester
 	store    *factorio.Store
@@ -21,7 +20,6 @@ type App struct {
 	cleanup  []func()
 }
 
-// New는 Factorio ingest 애플리케이션을 조립한다.
 func New(ctx context.Context, cfg *config.Config, migrate bool) (*App, error) {
 	logger, logCloser, err := sharedapp.NewLoggerForReuse(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile)
 	if err != nil {
@@ -105,7 +103,6 @@ func (a *App) Run(ctx context.Context) error {
 	return nil
 }
 
-// Shutdown은 등록된 정리 함수를 역순으로 실행한다.
 func (a *App) Shutdown() {
 	for i := len(a.cleanup) - 1; i >= 0; i-- {
 		if a.cleanup[i] != nil {

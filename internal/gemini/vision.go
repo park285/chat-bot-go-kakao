@@ -11,7 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-// CompleteWithImage sends multimodal messages with image data to Gemini vision.
+// CompleteWithImage는 이미지 데이터를 포함한 멀티모달 메시지를 Gemini vision으로 전송한다.
 func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error) {
 	if c.visionModel == "" {
 		return "", errors.New("vision model not configured")

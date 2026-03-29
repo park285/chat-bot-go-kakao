@@ -9,17 +9,14 @@ import (
 
 const factorioCommandPrefix = "!팩토리오 "
 
-// botEmbedder는 질의 임베딩을 생성한다.
 type botEmbedder interface {
 	EmbedQuery(ctx context.Context, query string) ([]float32, error)
 }
 
-// botStore는 임베딩 기반 문서 검색을 수행한다.
 type botStore interface {
 	Search(ctx context.Context, embedding []float32, opts SearchOptions) ([]SearchResult, error)
 }
 
-// botLLM은 최종 답변 생성을 담당한다.
 type botLLM interface {
 	Complete(ctx context.Context, systemPrompt, userMessage string) (string, error)
 }
@@ -36,7 +33,6 @@ type Bot struct {
 	logger       *slog.Logger
 }
 
-// NewBot은 Factorio 봇 핸들러를 생성한다.
 func NewBot(
 	store botStore,
 	embedder botEmbedder,
