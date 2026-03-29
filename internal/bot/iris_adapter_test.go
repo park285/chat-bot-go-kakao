@@ -245,6 +245,54 @@ func TestConfirmedImageReplySender_PollsUntilDelivered(t *testing.T) {
 	assert.GreaterOrEqual(t, state.statusCount, 2)
 }
 
+func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *testing.T) {
+	t.Parallel()
+
+	state := &confirmedImageReplyServerState{}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case iris.PathReplyImage:
+			state.postCount++
+
+			if !assertConfirmedImageReplyRequest(t, w, r) {
+				return
+			}
+
+			writeConfirmedImageReplyJSON(t, w, map[string]any{
+				"requestId": "req-omitted",
+				"room":      "room-1",
+				"type":      "image",
+			})
+		case iris.PathReplyStatus + "/req-omitted":
+			state.statusCount++
+
+			writeConfirmedImageReplyJSON(t, w, iris.ReplyStatusSnapshot{
+				RequestID:        "req-omitted",
+				State:            "delivered",
+				UpdatedAtEpochMs: time.Now().UnixMilli(),
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	sender := NewConfirmedIrisImageReplySender(server.URL, "bot-token", "", server.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	sender.pollInterval = time.Millisecond
+	sender.pollTimeout = 50 * time.Millisecond
+
+	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+		RoomID:      "room-1",
+		ImageBase64: "base64data",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, state.postCount)
+	assert.Equal(t, 1, state.statusCount)
+}
+
 func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	t.Parallel()
 
