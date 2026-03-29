@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib" // Register pgx as the database/sql driver for the memory store.
+	_ "github.com/jackc/pgx/v5/stdlib" // pgx를 memory store의 database/sql 드라이버로 등록한다.
 	"github.com/pgvector/pgvector-go"
 )
 
@@ -27,7 +27,7 @@ const (
 	undefinedTableSQLState        = "42P01"
 )
 
-// ErrNoSimilarRecord is returned by FindSimilar when no record meets the similarity threshold.
+// ErrNoSimilarRecord는 FindSimilar에서 유사도 임계값을 충족하는 레코드가 없을 때 반환된다.
 var ErrNoSimilarRecord = errors.New("no similar memory record found")
 
 var validHNSWIterativeScanModes = map[string]bool{

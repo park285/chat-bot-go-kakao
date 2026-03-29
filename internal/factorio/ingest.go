@@ -56,7 +56,6 @@ type wikiIngestPage struct {
 	revisionID string
 }
 
-// NewIngester는 Factorio 문서 수집 오케스트레이터를 생성한다.
 func NewIngester(store ingesterStore, embedder ingesterEmbedder, wiki ingesterWiki, categories []string, mdDir string, logger *slog.Logger) *Ingester {
 	if logger == nil {
 		logger = slog.Default()

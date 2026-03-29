@@ -10,13 +10,11 @@ type fetcher interface {
 	Fetch(ctx context.Context) (Report, error)
 }
 
-// Reporter는 한강 수온 보고 문자열을 생성한다.
 type Reporter struct {
 	fetcher  fetcher
 	comments *CommentPicker
 }
 
-// NewReporter는 Reporter를 생성한다.
 func NewReporter(f fetcher, comments *CommentPicker) *Reporter {
 	return &Reporter{
 		fetcher:  f,

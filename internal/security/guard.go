@@ -73,7 +73,7 @@ func (g *Guard) Evaluate(input string) Evaluation {
 	return g.evaluate(input, "")
 }
 
-// EnsureSafe checks the input and returns an error if it is malicious.
+// EnsureSafe는 입력이 악의적이면 에러를 반환한다.
 func (g *Guard) EnsureSafe(input string) error {
 	evaluation := g.evaluate(input, "")
 	if evaluation.Malicious() {
@@ -83,7 +83,7 @@ func (g *Guard) EnsureSafe(input string) error {
 	return nil
 }
 
-// EnsureSafeFrom checks the input and tags the evaluation source for review logging.
+// EnsureSafeFrom은 입력을 검사하고 리뷰 로깅용 source 태그를 부여한다.
 func (g *Guard) EnsureSafeFrom(input, source string) error {
 	evaluation := g.evaluate(input, source)
 	if evaluation.Malicious() {
