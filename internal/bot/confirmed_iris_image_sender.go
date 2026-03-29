@@ -91,11 +91,13 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return nil
 	}
 
+	normalizeReplyAcceptedResponse(&accepted)
+
 	if !accepted.Success {
 		return fmt.Errorf("send iris image reply not accepted: delivery=%s request_id=%s", accepted.Delivery, accepted.RequestID)
 	}
 
-	if !strings.EqualFold(strings.TrimSpace(accepted.Delivery), "async") {
+	if !shouldPollReplyStatus(accepted.Delivery) {
 		return nil
 	}
 
@@ -343,6 +345,34 @@ func readResponseBody(body io.Reader) string {
 	}
 
 	return strings.TrimSpace(string(payload))
+}
+
+func shouldPollReplyStatus(delivery string) bool {
+	switch strings.ToLower(strings.TrimSpace(delivery)) {
+	case "async", "queued", "pending", "accepted":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
+	if accepted == nil {
+		return
+	}
+
+	requestID := strings.TrimSpace(accepted.RequestID)
+	if requestID == "" {
+		return
+	}
+
+	if strings.TrimSpace(accepted.Delivery) == "" {
+		accepted.Delivery = "queued"
+	}
+
+	if !accepted.Success {
+		accepted.Success = true
+	}
 }
 
 func signIrisRequest(secret, method, path, timestamp, nonce, body string) string {
