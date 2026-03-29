@@ -64,6 +64,7 @@ func loadAdminEnvValues() map[string]string {
 func loadRuntimeEnvValues() map[string]string {
 	return map[string]string{
 		"IRIS_REQUIRE_HTTP2":                      "yes",
+		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
 		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
@@ -301,6 +302,10 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
+	if cfg.IrisWebhookToken != "test-webhook-token" {
+		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, "test-webhook-token")
+	}
+
 	if !cfg.IrisRequireHTTP2 {
 		t.Fatal("IrisRequireHTTP2 = false, want true")
 	}
@@ -520,6 +525,7 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
+	cfg.IrisWebhookToken = "test-webhook-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
@@ -1301,6 +1307,34 @@ func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 
 	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
 		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiAPIKey = %q, want %q", got, want)
+	}
+}
+
+func TestApplyMemoryGeminiEnvConfigUsesSharedGeminiAPIKeyForImages(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_APIKEY", "")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
+	}
+}
+
+func TestApplyMemoryGeminiEnvConfigIgnoresImageSpecificAPIKeyEnv(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_API_KEY", "image-only-key")
+	t.Setenv("GEMINI_IMAGE_APIKEY", "legacy-image-key")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
 	}
 }
 

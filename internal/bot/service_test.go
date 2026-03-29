@@ -377,6 +377,18 @@ bot:
     done: "reset_done"
     memory_done: "reset_memory_done"
   sim:
+    help:
+      idle: "sim_help_idle"
+      active: "sim_help_active"
+    start:
+      exists: "sim_start_exists"
+      guide_no_active: "sim_no_active_start_guide"
+    resume:
+      done: "sim_resume_done {summary}"
+      empty: "sim_resume_empty"
+    compacting:
+      wait: "sim_compacting_wait"
+      failed: "sim_compaction_failed"
     reset:
       done: "sim_reset_done"
     terminal:
@@ -390,6 +402,7 @@ bot:
       empty: "sim_load_empty"
       invalid: "sim_load_invalid"
     errors:
+      compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
   memory:
     disabled: "memory_disabled"

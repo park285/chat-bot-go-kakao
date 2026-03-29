@@ -171,12 +171,28 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 		"Stay within the user's requested scope. End once the direct answer is complete.",
 		"direct answer first, then brief supporting detail only when it materially helps",
 		"End once the direct answer is complete.",
-		"KakaoTalk renders raw text only",
+		"ALWAYS write math in plain ASCII notation.",
+		"For section labels in KakaoTalk, use short label lines or bold text.",
+		"If you use bold, keep the bold span short and self-contained.",
+		"If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.",
 		"Search first, answer second.",
 		"Only state facts, URLs, numbers, or dates that appear in search results or are verifiably established knowledge.",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Fatalf("bot.system missing %q", want)
+		}
+	}
+
+	for _, banned := range []string{
+		"KakaoTalk renders raw text only",
+		"ALWAYS write every response in plain text.",
+		"Markdown and LaTeX break visually.",
+		"Avoid Markdown heading syntax",
+		"prefer ## headings",
+		"### headings",
+	} {
+		if strings.Contains(systemPrompt, banned) {
+			t.Fatalf("bot.system should not contain %q", banned)
 		}
 	}
 
@@ -189,7 +205,7 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 	}
 }
 
-func TestRepositoryBotFinalOutputRulesRequirePlainText(t *testing.T) {
+func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join("..", "..", "configs", "prompts.ko.yml")
@@ -206,11 +222,59 @@ func TestRepositoryBotFinalOutputRulesRequirePlainText(t *testing.T) {
 
 	for _, want := range []string{
 		"- Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.",
-		"- MUST output plain text only.",
+		"- MUST write all math in plain ASCII (e.g. x^2, sqrt(2), (a+b)/c). Do not use LaTeX (\\frac, \\sqrt, $$...$$).",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
 	} {
 		if !strings.Contains(finalOutputRules, want) {
 			t.Fatalf("bot.final_output_rules missing %q", want)
+		}
+	}
+
+	for _, banned := range []string{
+		"plain text only",
+		"Markdown (**, ##, ```) are strictly forbidden",
+	} {
+		if strings.Contains(finalOutputRules, banned) {
+			t.Fatalf("bot.final_output_rules should not contain %q", banned)
+		}
+	}
+}
+
+func TestRepositorySimSystemPromptRequiresKakaoHeadingSyntax(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join("..", "..", "configs", "prompts.ko.yml")
+
+	store, err := NewStoreFromPath(path)
+	if err != nil {
+		t.Fatalf("NewStoreFromPath() error = %v", err)
+	}
+
+	systemPrompt, err := store.Static("sim.system")
+	if err != nil {
+		t.Fatalf("Static() error = %v", err)
+	}
+
+	for _, want := range []string{
+		"You are running a Korean-language world simulation.",
+		"For section labels in KakaoTalk, use short label lines or bold text.",
+		"If you use bold, keep the bold span short and self-contained.",
+		"If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.",
+		"Stay within the simulated world.",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Fatalf("sim.system missing %q", want)
+		}
+	}
+
+	for _, banned := range []string{
+		"Avoid Markdown heading syntax",
+		"prefer ## headings",
+		"### headings",
+		"##현재 상태",
+	} {
+		if strings.Contains(systemPrompt, banned) {
+			t.Fatalf("sim.system should not contain %q", banned)
 		}
 	}
 }

@@ -53,16 +53,26 @@ type simStateStore interface {
 	Import(raw string) (simstate.SimState, error)
 }
 
+type simCheckpointStore interface {
+	LoadCheckpoint(ctx context.Context, roomID, threadID, userID string) (simstate.Checkpoint, bool, error)
+	SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint simstate.Checkpoint) error
+	ResetCheckpoint(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type simHistoryStore interface {
+	Append(ctx context.Context, roomID, threadID, userID string, record simstate.TurnRecord) error
+	LoadAll(ctx context.Context, roomID, threadID, userID string) ([]simstate.TurnRecord, error)
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
 type generator interface {
 	Complete(ctx context.Context, req cliproxy.CompletionRequest) (string, error)
 }
 
-// ImageGenerator는 이미지 포함 멀티모달 완성을 제공한다.
 type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
 
-// DrawImageResult는 이미지 생성 결과 DTO이다.
 type DrawImageResult struct {
 	Text      string
 	ImageData []byte
@@ -195,6 +205,8 @@ type Service struct {
 	indexLimiter          *rate.Limiter
 	simSessions           sessionStore
 	simStates             simStateStore
+	simCheckpoints        simCheckpointStore
+	simHistory            simHistoryStore
 	logger                *slog.Logger
 	bannedUserIDs         map[string]struct{}
 	imageThreadGraftReady bool
@@ -219,6 +231,8 @@ type Options struct {
 	ImageThreadGraftReady bool
 	SimSessionStore       sessionStore
 	SimStateStore         simStateStore
+	SimCheckpointStore    simCheckpointStore
+	SimHistoryStore       simHistoryStore
 	Hangang               hangangReporter
 	ImageGen              ImageGenerator
 	ImageCreator          imageCreator
@@ -254,9 +268,11 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskImageTip:  (*Service).handleAskImageTipCommand,
 	CommandDrawImage:    (*Service).handleDrawImageCommand,
 	CommandDrawImageTip: (*Service).handleDrawImageTipCommand,
-	CommandSim:          (*Service).handleSimCommand,
+	CommandSim:          (*Service).handleSimHelpCommand,
+	CommandSimStart:     (*Service).handleSimStartCommand,
+	CommandSimAction:    (*Service).handleSimActionCommand,
 	CommandSimSave:      (*Service).handleSimSaveCommand,
-	CommandSimLoad:      (*Service).handleSimLoadCommand,
+	CommandSimResume:    (*Service).handleSimResumeCommand,
 	CommandSimReset:     (*Service).handleSimResetCommand,
 	CommandReset:        (*Service).handleResetCommand,
 	CommandResetMemory:  (*Service).handleResetMemoryCommand,
@@ -266,6 +282,7 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
+//nolint:funlen // Constructor wires a wide dependency set explicitly for testability.
 func NewService(
 	sessions sessionStore,
 	memoryService memoryContextClient,
@@ -311,6 +328,8 @@ func NewService(
 		indexLimiter:          limiter,
 		simSessions:           opts.SimSessionStore,
 		simStates:             opts.SimStateStore,
+		simCheckpoints:        opts.SimCheckpointStore,
+		simHistory:            opts.SimHistoryStore,
 		logger:                logger,
 		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
 		imageThreadGraftReady: opts.ImageThreadGraftReady,
