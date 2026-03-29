@@ -320,6 +320,7 @@ var (
 			iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
 			iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
 			iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
+			iris.WithHMACSecret(cfg.IrisWebhookToken),
 			iris.WithReplyRetry(3),
 		)
 		if irisClientErr != nil {
@@ -438,7 +439,7 @@ var (
 			imageReplier = bot.NewConfirmedIrisImageReplySender(
 				irisBaseURL,
 				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
-				"",
+				cfg.IrisWebhookToken,
 				newIrisReplyHTTPClient(irisBaseURL, cfg, logger),
 				logger,
 			)
