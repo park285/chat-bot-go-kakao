@@ -48,6 +48,7 @@ func newTestResult() *DrawImageResult {
 func TestChainedImageCreator(t *testing.T) {
 	t.Run("primary success fallback not called", testChainedPrimarySuccess)
 	t.Run("primary fails fallback success", testChainedFallbackSuccess)
+	t.Run("primary invalid api key disables future primary attempts", testChainedInvalidAPIKeyDisablesPrimary)
 	t.Run("both fail returns error", testChainedBothFail)
 	t.Run("no fallback on context.Canceled", testChainedNoCanceledFallback)
 	t.Run("no fallback on gemini.ErrNoImagePart", testChainedNoErrNoImagePartFallback)
@@ -102,6 +103,33 @@ func testChainedFallbackSuccess(t *testing.T) {
 
 	if fallback.calls != 1 {
 		t.Errorf("fallback.calls = %d, want 1", fallback.calls)
+	}
+}
+
+func testChainedInvalidAPIKeyDisablesPrimary(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{err: errors.New("generate image: API_KEY_INVALID")}
+	fallback := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
+
+	for range 2 {
+		got, err := chain.GenerateImage(t.Context(), "p", "s")
+		if err != nil {
+			t.Fatalf("GenerateImage() error = %v", err)
+		}
+
+		if got == nil {
+			t.Fatal("expected result, got nil")
+		}
+	}
+
+	if primary.calls != 1 {
+		t.Errorf("primary.calls = %d, want 1 after invalid-key disable", primary.calls)
+	}
+
+	if fallback.calls != 2 {
+		t.Errorf("fallback.calls = %d, want 2", fallback.calls)
 	}
 }
 

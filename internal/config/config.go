@@ -38,6 +38,7 @@ type Config struct {
 	IrisRequireHTTP2        bool
 	IrisMaxIdleConns        int
 	IrisMaxIdleConnsPerHost int
+	IrisWebhookToken        string
 
 	CLIProxyBaseURL             string
 	CLIProxyAPIKey              string

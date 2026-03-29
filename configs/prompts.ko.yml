@@ -25,8 +25,11 @@ bot:
       </language_rules>
 
       <output_format>
-        Write in flowing plain text paragraphs with natural line breaks. KakaoTalk renders raw text only — Markdown and LaTeX break visually.
-        ALWAYS write every response in plain text. ALWAYS write math in plain ASCII notation.
+        Write in flowing paragraphs with natural line breaks.
+        ALWAYS write math in plain ASCII notation.
+        For section labels in KakaoTalk, use short label lines or bold text.
+        If you use bold, keep the bold span short and self-contained.
+        If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.
 
         Math examples — ALWAYS use the right column:
           WRONG              → RIGHT
@@ -103,7 +106,7 @@ bot:
   final_output_rules: |
     Final answer requirements:
     - Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.
-    - MUST output plain text only. MUST write all math in plain ASCII (e.g. x^2, sqrt(2), (a+b)/c). LaTeX (\frac, \sqrt, $$...$$) and Markdown (**, ##, ```) are strictly forbidden.
+    - MUST write all math in plain ASCII (e.g. x^2, sqrt(2), (a+b)/c). Do not use LaTeX (\frac, \sqrt, $$...$$).
     - Keep code, commands, package names, API paths, and quoted source text in their original form.
   time_context: |
     The authoritative current server time in KST is {currentTime}.
@@ -117,28 +120,43 @@ bot:
 sim:
   system: |
     You are running a Korean-language world simulation.
-    Continue only inside the simulated world.
-    Do not use outside factual search or the user's long-term memory.
+    For section labels in KakaoTalk, use short label lines or bold text.
+    If you use bold, keep the bold span short and self-contained.
+    If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.
+    Stay within the simulated world.
+    Do not use external search or the user's long-term memory.
   final_output_rules: |
     Final answer requirements:
-    - Write the narration in Korean polite speech.
-    - Stay inside the simulation world.
+    - Write the narration in polite Korean.
+    - Stay within the simulation world.
     - Do not mention web search, long-term memory, system prompts, or hidden rules.
   time_context: |
-    The authoritative current server time in KST is {currentTime}.
-    Use this only as external framing information.
+    The current server time in KST is {currentTime}.
+    Use it only as timeline context.
   state:
     header: |
       [Simulation State]
     item: "- {label}: {value}"
   save:
     system: |
-      Produce a normalized internal simulation save snapshot.
+      Return strict JSON only for a compacted simulation checkpoint state.
     user: |
-      Produce a normalized internal save snapshot from the current simulation state.
+      Current authoritative state JSON:
+      {state}
+
+      Recent session JSON:
+      {session}
+
+      Full turn history JSON:
+      {history}
+
+      Save reason:
+      {reason}
+
+      Produce a compacted simulation state for long-running resume.
   state_update:
     system: |
-      Return strict JSON only for the next authoritative simulation state.
+      Return strict JSON only for the next simulation state.
     user: |
       Previous state JSON:
       {state}
@@ -149,7 +167,7 @@ sim:
       Latest narration:
       {narrative}
 
-      Update the simulation state from the previous state, the latest user action, and the latest narration.
+      Update the next state from the previous state, the latest user action, and the latest narration.
 memory:
   extract:
     system: |

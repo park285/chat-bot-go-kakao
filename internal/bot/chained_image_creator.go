@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
@@ -15,6 +17,7 @@ type chainedImageCreator struct {
 	primaryTimeout time.Duration
 	minFallback    time.Duration
 	logger         *slog.Logger
+	primaryOff     atomic.Bool
 }
 
 //nolint:revive // Caller uses the imageCreator interface; concrete type is intentional for internal wiring.
@@ -27,6 +30,10 @@ func NewChainedImageCreator(primary, fallback imageCreator, primaryTimeout, minF
 
 //nolint:wrapcheck // Pass-through errors preserve sentinel identity across the chain boundary.
 func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error) {
+	if c.primaryOff.Load() && c.fallback != nil {
+		return c.fallback.GenerateImage(ctx, prompt, systemInstruction)
+	}
+
 	primaryCtx, cancel := context.WithTimeout(ctx, c.primaryTimeout)
 
 	result, err := c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
@@ -43,6 +50,11 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 
 	if c.fallback == nil {
 		return nil, err
+	}
+
+	if shouldDisablePrimaryAfterError(err) && c.primaryOff.CompareAndSwap(false, true) {
+		c.logger.LogAttrs(ctx, slog.LevelWarn, "draw_primary_disabled",
+			slog.String("reason", "invalid_api_key"))
 	}
 
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < c.minFallback {
@@ -87,4 +99,14 @@ func (c *chainedImageCreator) shouldFallback(ctx context.Context, err error) boo
 	}
 
 	return true
+}
+
+func shouldDisablePrimaryAfterError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	msg := err.Error()
+
+	return strings.Contains(msg, "API_KEY_INVALID") || strings.Contains(msg, "API key not valid")
 }
