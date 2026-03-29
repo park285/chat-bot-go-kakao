@@ -320,6 +320,7 @@ var (
 			iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
 			iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
 			iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
+			iris.WithReplyRetry(3),
 		)
 		if irisClientErr != nil {
 			return nil, nil, nil, fmt.Errorf("create iris client: %w", irisClientErr)
@@ -428,8 +429,26 @@ var (
 		}
 
 		irisSender := bot.NewIrisReplySender(irisClient)
+
+		var imageReplier interface {
+			SendImageReply(context.Context, bot.ImageReplyCommand) error
+		} = irisSender
+
+		if irisBaseURL := strings.TrimSpace(os.Getenv("IRIS_BASE_URL")); irisBaseURL != "" {
+			imageReplier = bot.NewConfirmedIrisImageReplySender(
+				irisBaseURL,
+				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
+				"",
+				newIrisReplyHTTPClient(irisBaseURL, cfg, logger),
+				logger,
+			)
+		} else {
+			logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
+		}
+
 		simStateStore := simstate.NewStore(valkeyClient, cfg.SessionTTL, 0)
 		simSessionStore := simstate.NewSessionStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
+		simHistoryStore := simstate.NewHistoryStore(valkeyClient, cfg.SessionTTL)
 
 		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisSender, guard, msgProvider, promptStore, metrics, &bot.Options{
 			GenerationTimeout:     cfg.CLIProxyTimeout,
@@ -442,9 +461,11 @@ var (
 			ImageThreadGraftReady: cfg.ImageThreadGraftReady,
 			SimSessionStore:       simSessionStore,
 			SimStateStore:         simStateStore,
+			SimCheckpointStore:    simStateStore,
+			SimHistoryStore:       simHistoryStore,
 			ImageGen:              imageGen,
 			ImageCreator:          imgCreator,
-			ImageReplier:          irisSender,
+			ImageReplier:          imageReplier,
 			QuotaEnforcer:         quotaEnforcer,
 			Hangang:               hangangReporter,
 			Admin: &bot.AdminOptions{

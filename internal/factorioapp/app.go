@@ -30,7 +30,6 @@ const (
 	factorioShutdownGrace = 10 * time.Second
 )
 
-// App은 Factorio bot 런타임 의존성을 묶는다.
 type App struct {
 	bot        *factorio.Bot
 	store      *factorio.Store
@@ -57,7 +56,6 @@ type irisReplyClient interface {
 	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
 }
 
-// New는 Factorio bot 애플리케이션을 조립한다.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger, logCloser, err := sharedapp.NewLoggerForReuse(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile)
 	if err != nil {
@@ -192,6 +190,7 @@ func newFactorioIrisClient(cfg *config.Config, logger *slog.Logger) (*iris.H2CCl
 		iris.WithLogger(logger),
 		iris.WithBaseURL(cfg.FactorioIrisReplyURL),
 		iris.WithBotToken(cfg.FactorioIrisToken),
+		iris.WithHMACSecret(cfg.FactorioIrisToken),
 		iris.WithTransport(cfg.IrisTransport),
 		iris.WithTimeout(cfg.IrisClientTimeout),
 		iris.WithDialTimeout(cfg.IrisDialTimeout),
@@ -353,7 +352,6 @@ func (a *App) Run(ctx context.Context) error {
 	}
 }
 
-// Shutdown은 등록된 정리 함수를 역순으로 실행한다.
 func (a *App) Shutdown() {
 	for i := len(a.cleanup) - 1; i >= 0; i-- {
 		if a.cleanup[i] != nil {

@@ -102,6 +102,7 @@ func applyBotIrisEnvConfig(cfg *Config) {
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
+	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {
@@ -172,7 +173,7 @@ func applyBotWebhookEnvConfig(cfg *Config) {
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisClientTimeout = envDuration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
 	cfg.IrisDialTimeout = envDuration("IRIS_DIAL_TIMEOUT", 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
 	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", 45*time.Second)
 	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
@@ -204,10 +205,8 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
 
-	// Image fallback chain
-	if v := envOrFile("GEMINI_IMAGE_API_KEY", "GEMINI_IMAGE_APIKEY"); v != "" {
-		cfg.GeminiImageAPIKey = v
-	}
+	// 이미지 생성은 일반 Gemini API 키를 그대로 재사용한다.
+	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
 
 	cfg.GeminiImageFallbackModel = env("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")
 }

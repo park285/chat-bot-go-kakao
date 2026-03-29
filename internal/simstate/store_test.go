@@ -1,6 +1,7 @@
 package simstate
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -13,12 +14,12 @@ import (
 func TestStateKey(t *testing.T) {
 	t.Parallel()
 
-	if got := stateKey(" room ", " thread ", " user "); got != "chatbot:sim:state:{room:thread:user}" {
-		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:thread:user}")
+	if got := stateKey(" room ", " thread ", " user "); got != "chatbot:sim:state:{room:user}" {
+		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:user}")
 	}
 
-	if got := stateKey(" room ", "", ""); got != "chatbot:sim:state:{room}" {
-		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room}")
+	if got := stateKey(" room ", "", " user "); got != "chatbot:sim:state:{room:user}" {
+		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:user}")
 	}
 }
 
@@ -87,44 +88,19 @@ func TestStateStoreSaveLoadReset(t *testing.T) {
 		t.Fatalf("Save(thread-a) error = %v", err)
 	}
 
-	loaded, ok, err := store.Load(ctx, "room", "thread-a", "user-1")
-	if err != nil {
-		t.Fatalf("Load(thread-a) error = %v", err)
-	}
-
-	if !ok {
-		t.Fatal("Load(thread-a) ok = false, want true")
-	}
-
-	assertStateEqual(t, loaded, state)
+	assertStateStoredForThread(ctx, t, store, "thread-a", &state)
+	assertStateStoredForThread(ctx, t, store, "thread-b", &state)
 
 	if saveErr := store.Save(ctx, "room", "thread-b", "user-1", state); saveErr != nil {
-		t.Fatalf("Save(thread-b) error = %v", saveErr)
+		t.Fatalf("Save(thread-b same scope) error = %v", saveErr)
 	}
 
 	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
 		t.Fatalf("Reset() error = %v", resetErr)
 	}
 
-	cleared, ok, err := store.Load(ctx, "room", "thread-a", "user-1")
-	if err != nil {
-		t.Fatalf("Load(cleared) error = %v", err)
-	}
-
-	if ok || cleared.Version != 0 {
-		t.Fatalf("Load(cleared) = (%#v, %v), want zero state and false", cleared, ok)
-	}
-
-	kept, ok, err := store.Load(ctx, "room", "thread-b", "user-1")
-	if err != nil {
-		t.Fatalf("Load(kept) error = %v", err)
-	}
-
-	if !ok {
-		t.Fatal("Load(kept) ok = false, want true")
-	}
-
-	assertStateEqual(t, kept, state)
+	assertStateClearedForThread(ctx, t, store, "thread-a")
+	assertStateClearedForThread(ctx, t, store, "thread-b")
 }
 
 func TestSnapshotStoreSaveAndLoad(t *testing.T) {
@@ -139,6 +115,55 @@ func TestSnapshotStoreSaveAndLoad(t *testing.T) {
 	}
 
 	loaded, ok, err := store.LoadSnapshot(ctx, "room", "thread-a", "user-1")
+	if err != nil {
+		t.Fatalf("LoadSnapshot() error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("LoadSnapshot() ok = false, want true")
+	}
+
+	assertStateEqual(t, loaded, state)
+
+	shared, ok, err := store.LoadSnapshot(ctx, "room", "thread-b", "user-1")
+	if err != nil {
+		t.Fatalf("LoadSnapshot(shared scope) error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("LoadSnapshot(shared scope) ok = false, want true")
+	}
+
+	assertStateEqual(t, shared, state)
+}
+
+func TestSnapshotStoreSaveAndLoadAllowsPayloadsLargerThanImportLimit(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+
+	store.maxPayloadBytes = 512
+
+	state := testState()
+	largeSummary := strings.Repeat("긴 서사 요약 문장. ", 80)
+
+	state.Narrative.Summary = []string{largeSummary, largeSummary}
+	state.Narrative.Inventory = []string{strings.Repeat("긴 인벤토리 항목, ", 40)}
+
+	exported, err := store.Export(state)
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+
+	if len(exported) <= store.maxPayloadBytes {
+		t.Fatalf("len(exported) = %d, want > %d", len(exported), store.maxPayloadBytes)
+	}
+
+	if saveErr := store.SaveSnapshot(t.Context(), "room", "thread-a", "user-1", state); saveErr != nil {
+		t.Fatalf("SaveSnapshot() error = %v", saveErr)
+	}
+
+	loaded, ok, err := store.LoadSnapshot(t.Context(), "room", "thread-a", "user-1")
 	if err != nil {
 		t.Fatalf("LoadSnapshot() error = %v", err)
 	}
@@ -174,6 +199,38 @@ func TestSnapshotStoreLoadMissing(t *testing.T) {
 	if ok || loaded.Version != 0 {
 		t.Fatalf("LoadSnapshot() = (%#v, %v), want zero state and false", loaded, ok)
 	}
+}
+
+func TestCheckpointStoreSaveLoadLatest(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	checkpoint := Checkpoint{
+		Version:    SaveVersion,
+		SavedAt:    time.Now().UTC(),
+		SourceTurn: 20,
+		Reason:     "manual_save",
+		State:      testState(),
+	}
+
+	if err := store.SaveCheckpoint(t.Context(), "room", "thread-a", "user-1", checkpoint); err != nil {
+		t.Fatalf("SaveCheckpoint() error = %v", err)
+	}
+
+	loaded, ok, err := store.LoadCheckpoint(t.Context(), "room", "thread-a", "user-1")
+	if err != nil {
+		t.Fatalf("LoadCheckpoint() error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("LoadCheckpoint() ok = false, want true")
+	}
+
+	if loaded.SourceTurn != checkpoint.SourceTurn || loaded.Reason != checkpoint.Reason {
+		t.Fatalf("LoadCheckpoint() = %#v, want sourceTurn=%d reason=%q", loaded, checkpoint.SourceTurn, checkpoint.Reason)
+	}
+
+	assertStateEqual(t, loaded.State, checkpoint.State)
 }
 
 func TestExportImportRoundTrip(t *testing.T) {
@@ -265,6 +322,34 @@ func newTestStore(t *testing.T) *Store {
 	t.Cleanup(client.Close)
 
 	return NewStore(client, time.Minute, 1024)
+}
+
+func assertStateStoredForThread(ctx context.Context, t *testing.T, store *Store, threadID string, want *SimState) {
+	t.Helper()
+
+	loaded, ok, err := store.Load(ctx, "room", threadID, "user-1")
+	if err != nil {
+		t.Fatalf("Load(%s) error = %v", threadID, err)
+	}
+
+	if !ok {
+		t.Fatalf("Load(%s) ok = false, want true", threadID)
+	}
+
+	assertStateEqual(t, loaded, *want)
+}
+
+func assertStateClearedForThread(ctx context.Context, t *testing.T, store *Store, threadID string) {
+	t.Helper()
+
+	loaded, ok, err := store.Load(ctx, "room", threadID, "user-1")
+	if err != nil {
+		t.Fatalf("Load(%s after reset) error = %v", threadID, err)
+	}
+
+	if ok || loaded.Version != 0 {
+		t.Fatalf("Load(%s after reset) = (%#v, %v), want zero state and false", threadID, loaded, ok)
+	}
 }
 
 func testState() SimState {

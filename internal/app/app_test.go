@@ -556,6 +556,18 @@ bot:
     done: "reset_done"
     memory_done: "reset_memory_done"
   sim:
+    help:
+      idle: "sim_help_idle"
+      active: "sim_help_active"
+    start:
+      exists: "sim_start_exists"
+      guide_no_active: "sim_no_active_start_guide"
+    resume:
+      done: "sim_resume_done {summary}"
+      empty: "sim_resume_empty"
+    compacting:
+      wait: "sim_compacting_wait"
+      failed: "sim_compaction_failed"
     reset:
       done: "sim_reset_done"
     terminal:
@@ -569,6 +581,7 @@ bot:
       empty: "sim_load_empty"
       invalid: "sim_load_invalid"
     errors:
+      compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
   errors:
     generation_failed: "generation_failed"
@@ -710,6 +723,7 @@ memory:
 func TestIrisNewClientPreservesConfig(t *testing.T) {
 	t.Setenv("IRIS_BASE_URL", "http://iris.example")
 	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-token")
 
 	cfg := &config.Config{
 		IrisTransport:             "http1",
@@ -774,6 +788,7 @@ func newConfiguredIrisClientForTest(t *testing.T, cfg *config.Config, logger *sl
 func assertIrisClientOptions(t *testing.T, client *iris.H2CClient, cfg *config.Config) {
 	t.Helper()
 
+	value := reflect.ValueOf(client).Elem()
 	opts := reflect.ValueOf(client).Elem().FieldByName("opts")
 
 	assertReflectFieldString(t, opts, "Transport", cfg.IrisTransport)
@@ -783,6 +798,8 @@ func assertIrisClientOptions(t *testing.T, client *iris.H2CClient, cfg *config.C
 	assertReflectFieldDuration(t, opts, "IdleConnTimeout", cfg.IrisIdleConnTimeout)
 	assertReflectFieldInt(t, opts, "MaxIdleConns", cfg.IrisMaxIdleConns)
 	assertReflectFieldInt(t, opts, "MaxIdleConnsPerHost", cfg.IrisMaxIdleConnsPerHost)
+	assertReflectFieldString(t, value, "botToken", "bot-token")
+	assertReflectFieldString(t, value, "hmacSecret", "bot-token")
 }
 
 func newConfiguredWebhookHandlerForTest(t *testing.T, cfg *config.Config, valkeyClient valkey.Client) *iris.WebhookHandler {
@@ -971,7 +988,7 @@ func assertBotServiceHasSimulationStores(t *testing.T, service *bot.Service) {
 
 	value := reflect.ValueOf(service).Elem()
 
-	for _, fieldName := range []string{"simStates", "simSessions"} {
+	for _, fieldName := range []string{"simStates", "simSessions", "simCheckpoints", "simHistory"} {
 		field := value.FieldByName(fieldName)
 		if !field.IsValid() {
 			t.Fatalf("bot.Service.%s field not found", fieldName)

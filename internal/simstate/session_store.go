@@ -95,7 +95,6 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 	return nil
 }
 
-//nolint:dupl // State and session stores intentionally share the same delete pattern.
 func (s *SessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {
 	client, err := s.clientOrError()
 	if err != nil {
@@ -121,6 +120,6 @@ func (s *SessionStore) clientOrError() (valkey.Client, error) {
 	return s.client, nil
 }
 
-func sessionKey(roomID, threadID, userID string) string {
-	return namespacedKey("chatbot:sim:session", roomID, threadID, userID)
+func sessionKey(roomID, _, userID string) string {
+	return simulationScopeKey("chatbot:sim:session", roomID, userID)
 }
