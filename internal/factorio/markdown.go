@@ -12,7 +12,6 @@ import (
 
 const markdownFrontmatterDelimiter = "---"
 
-// MarkdownDoc은 커스텀 마크다운 문서 메타데이터를 표현한다.
 type MarkdownDoc struct {
 	Title    string
 	Tags     []string

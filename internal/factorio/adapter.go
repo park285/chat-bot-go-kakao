@@ -15,7 +15,6 @@ type CLIProxyAdapter struct {
 	model  string
 }
 
-// NewCLIProxyAdapter는 CLIProxy 어댑터를 생성한다.
 func NewCLIProxyAdapter(client *cliproxy.Client, model string) *CLIProxyAdapter {
 	return &CLIProxyAdapter{client: client, model: model}
 }
@@ -44,12 +43,10 @@ type GeminiAdapter struct {
 	client *gemini.Client
 }
 
-// NewGeminiAdapter는 Gemini 어댑터를 생성한다.
 func NewGeminiAdapter(client *gemini.Client) *GeminiAdapter {
 	return &GeminiAdapter{client: client}
 }
 
-// EmbedQuery는 질의 텍스트를 임베딩한다.
 func (a *GeminiAdapter) EmbedQuery(ctx context.Context, query string) ([]float32, error) {
 	if a == nil || a.client == nil {
 		return nil, errors.New("gemini adapter client is nil")
@@ -63,7 +60,6 @@ func (a *GeminiAdapter) EmbedQuery(ctx context.Context, query string) ([]float32
 	return embedding, nil
 }
 
-// EmbedDocument는 문서 제목과 본문을 임베딩한다.
 func (a *GeminiAdapter) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
 	if a == nil || a.client == nil {
 		return nil, errors.New("gemini adapter client is nil")
@@ -77,7 +73,6 @@ func (a *GeminiAdapter) EmbedDocument(ctx context.Context, title, text string) (
 	return embedding, nil
 }
 
-// BatchEmbedDocuments는 여러 문서를 일괄 임베딩한다.
 func (a *GeminiAdapter) BatchEmbedDocuments(ctx context.Context, docs []EmbedInput) ([][]float32, error) {
 	if a == nil || a.client == nil {
 		return nil, errors.New("gemini adapter client is nil")
@@ -91,7 +86,6 @@ func (a *GeminiAdapter) BatchEmbedDocuments(ctx context.Context, docs []EmbedInp
 	return embeddings, nil
 }
 
-// EmbeddingModel은 현재 임베딩 모델 이름을 반환한다.
 func (a *GeminiAdapter) EmbeddingModel() string {
 	if a == nil || a.client == nil {
 		return ""

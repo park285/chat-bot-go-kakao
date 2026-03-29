@@ -47,8 +47,8 @@ func NewQuotaEnforcer(repo QuotaRepo, limit int, logger *slog.Logger) *QuotaEnfo
 
 func (e *QuotaEnforcer) Limit() int { return e.limit }
 
-// Execute checks quota, runs fn, deducts on success, returns remaining count.
-// Remaining is -1 if quota state is unknown (DB error).
+// Execute는 쿼터를 확인하고, fn을 실행한 뒤, 성공 시 차감하여 잔여 횟수를 반환한다.
+// DB 에러로 쿼터 상태를 알 수 없으면 remaining은 -1이다.
 func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*DrawImageResult, error)) (*DrawImageResult, int, error) {
 	today := kstToday(e.now())
 

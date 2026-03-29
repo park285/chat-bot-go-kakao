@@ -9,7 +9,6 @@ import (
 	"google.golang.org/genai"
 )
 
-// ImageGenerationResult는 nanobana 이미지 생성 응답이다.
 type ImageGenerationResult struct {
 	Text      string
 	ImageData []byte

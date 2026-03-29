@@ -26,7 +26,6 @@ type imageAttachment struct {
 	URL string `json:"url"`
 }
 
-// ImageDownloadResult는 이미지 다운로드 결과를 담는다.
 type ImageDownloadResult struct {
 	Data     []byte
 	MIMEType string

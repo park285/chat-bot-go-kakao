@@ -19,7 +19,6 @@ const (
 	chunkTableName    = "factorio_documents"
 )
 
-// Chunk는 Factorio 문서 청크와 임베딩 메타데이터를 표현한다.
 type Chunk struct {
 	ID          string
 	SourceType  string
@@ -38,27 +37,23 @@ type Chunk struct {
 	UpdatedAt   time.Time
 }
 
-// SearchResult는 검색 점수와 함께 청크를 반환한다.
 type SearchResult struct {
 	Chunk
 
 	Score float64
 }
 
-// SearchOptions는 검색 기본 옵션을 정의한다.
 type SearchOptions struct {
 	TopK     int
 	MinScore float64
 }
 
-// StoreOptions는 SQL 연결 풀 설정을 정의한다.
 type StoreOptions struct {
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
 }
 
-// Store는 Factorio 문서 저장소 접근을 담당한다.
 type Store struct {
 	db     *sql.DB
 	logger *slog.Logger
@@ -494,7 +489,6 @@ func (o SearchOptions) minScore() float64 {
 	return o.MinScore
 }
 
-// Close는 저장소 연결을 종료한다.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
