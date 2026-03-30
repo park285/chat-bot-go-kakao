@@ -55,6 +55,14 @@ func (s *sequentialModelAPI) EmbedContent(context.Context, string, []*genai.Cont
 	return nil, errors.New("not implemented")
 }
 
+func (s *sequentialModelAPI) UploadFile(context.Context, io.Reader, *genai.UploadFileConfig) (*genai.File, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (s *sequentialModelAPI) Backend() genai.Backend {
+	return genai.BackendVertexAI
+}
+
 type sequentialEmbedModelAPI struct {
 	attempts  []fakeEmbedAttempt
 	callCount int
@@ -79,6 +87,14 @@ func (s *sequentialEmbedModelAPI) EmbedContent(_ context.Context, _ string, _ []
 	}
 
 	return a.resp, nil
+}
+
+func (s *sequentialEmbedModelAPI) UploadFile(context.Context, io.Reader, *genai.UploadFileConfig) (*genai.File, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (s *sequentialEmbedModelAPI) Backend() genai.Backend {
+	return genai.BackendVertexAI
 }
 
 func instantDelay(_ time.Duration) <-chan time.Time {

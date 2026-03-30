@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"time"
@@ -63,7 +62,7 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 	genCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drawImageTimeout)
 	defer cancel()
 
-	if s.quotaEnforcer == nil {
+	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) {
 		result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
 		if err != nil {
 			s.handleDrawGenerationError(ctx, meta, err)
@@ -136,10 +135,9 @@ func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, resu
 }
 
 func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) bool {
-	encoded := base64.StdEncoding.EncodeToString(imageData)
 	replyCtx := replyContext(ctx)
 
-	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, encoded)); err != nil {
+	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.logger != nil {
 			s.logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.roomID))
 		}
@@ -182,14 +180,15 @@ func (s *Service) sendDrawFailureReply(ctx context.Context, meta *messageContext
 	})
 }
 
-func imageReplyCommand(meta *messageContext, imageBase64 string) ImageReplyCommand {
+// imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
+func imageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
 	if meta == nil {
-		return ImageReplyCommand{ImageBase64: imageBase64}
+		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
 
 	return ImageReplyCommand{
 		RoomID:      meta.roomID,
-		ImageBase64: imageBase64,
+		ImageData:   append([]byte(nil), imageData...),
 		ThreadID:    meta.threadID,
 		ThreadScope: meta.threadScope,
 	}
