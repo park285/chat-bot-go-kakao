@@ -74,19 +74,31 @@ func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wan
 		t.Fatalf("last text part = %#v", last.Parts[0])
 	}
 
-	if last.Parts[1] == nil || last.Parts[1].InlineData == nil {
+	if last.Parts[1] == nil {
 		t.Fatalf("last image part = %#v", last.Parts[1])
 	}
 
-	if last.Parts[1].InlineData.MIMEType != wantMIMEType {
-		t.Fatalf("inline data mime type = %q, want %q", last.Parts[1].InlineData.MIMEType, wantMIMEType)
+	if last.Parts[1].InlineData != nil {
+		if last.Parts[1].InlineData.MIMEType != wantMIMEType {
+			t.Fatalf("inline data mime type = %q, want %q", last.Parts[1].InlineData.MIMEType, wantMIMEType)
+		}
+
+		return
+	}
+
+	if last.Parts[1].FileData == nil {
+		t.Fatalf("last image part = %#v", last.Parts[1])
+	}
+
+	if last.Parts[1].FileData.MIMEType != wantMIMEType {
+		t.Fatalf("file data mime type = %q, want %q", last.Parts[1].FileData.MIMEType, wantMIMEType)
 	}
 }
 
 func TestCompleteWithImageSuccess(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+	fake := &fakeModelAPI{backend: genai.BackendGeminiAPI, uploadResp: &genai.File{URI: "files/vision-image", MIMEType: "image/png"}, generateResp: &genai.GenerateContentResponse{
 		Candidates: []*genai.Candidate{{
 			Content: &genai.Content{Parts: []*genai.Part{{Text: "vision answer"}}},
 		}},
@@ -122,12 +134,20 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
 	assertVisionGoogleSearchEnabled(t, fake)
 	assertVisionThinkingLevel(t, fake, genai.ThinkingLevelLow)
+
+	if got := string(fake.uploadData); got != string(imageData) {
+		t.Fatalf("uploaded image data = %q, want %q", got, string(imageData))
+	}
+
+	if fake.uploadConfig == nil || fake.uploadConfig.MIMEType != "image/png" {
+		t.Fatalf("upload config = %#v", fake.uploadConfig)
+	}
 }
 
 func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
+	fake := &fakeModelAPI{backend: genai.BackendVertexAI, generateResp: &genai.GenerateContentResponse{
 		Candidates: []*genai.Candidate{{
 			Content: &genai.Content{Parts: []*genai.Part{{Text: "vision answer"}}},
 		}},
@@ -156,7 +176,7 @@ func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
 func TestCompleteWithImageGenerateError(t *testing.T) {
 	t.Parallel()
 
-	client := testClient(t, &fakeModelAPI{generateErr: errors.New("generate failed")})
+	client := testClient(t, &fakeModelAPI{backend: genai.BackendVertexAI, generateErr: errors.New("generate failed")})
 
 	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
 		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
@@ -171,7 +191,7 @@ func TestCompleteWithImageGenerateError(t *testing.T) {
 func TestCompleteWithImageEmptyResponse(t *testing.T) {
 	t.Parallel()
 
-	client := testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{}})
+	client := testClient(t, &fakeModelAPI{backend: genai.BackendVertexAI, generateResp: &genai.GenerateContentResponse{}})
 
 	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
 		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
@@ -186,7 +206,7 @@ func TestCompleteWithImageEmptyResponse(t *testing.T) {
 func TestCompleteWithImageVisionModelEmpty(t *testing.T) {
 	t.Parallel()
 
-	client := testClient(t, &fakeModelAPI{})
+	client := testClient(t, &fakeModelAPI{backend: genai.BackendVertexAI})
 
 	client.visionModel = ""
 

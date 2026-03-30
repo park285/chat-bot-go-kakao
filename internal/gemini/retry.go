@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"time"
@@ -61,82 +62,52 @@ func (r *retryingModelAPI) delay() func(time.Duration) <-chan time.Time {
 	return time.After
 }
 
-//nolint:wrapcheck,dupl // 투명 데코레이터이며 EmbedContent 재시도와 동일한 흐름을 GenerateContent에 유지한다.
+//nolint:wrapcheck // 투명 데코레이터이며 EmbedContent 재시도와 동일한 흐름을 GenerateContent에 유지한다.
 func (r *retryingModelAPI) GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	resp, err := r.inner.GenerateContent(ctx, model, contents, config)
-	if err == nil {
-		return resp, nil
-	}
-
-	if !isRetryable(err) {
-		return nil, err
-	}
-
-	return r.retryGenerate(ctx, model, contents, config, err)
+	return callGeminiWithRetry(ctx, r, model, "gemini_retry", func() (*genai.GenerateContentResponse, error) {
+		return r.inner.GenerateContent(ctx, model, contents, config)
+	})
 }
 
-func (r *retryingModelAPI) retryGenerate(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig, lastErr error) (*genai.GenerateContentResponse, error) {
-	afterFn := r.delay()
-
-	for attempt := range maxRetries {
-		wait := retryDelay(attempt)
-
-		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
-			return nil, fmt.Errorf("gemini retry deadline insufficient: %w", lastErr)
-		}
-
-		r.logger.Warn("gemini_retry",
-			slog.Int("attempt", attempt+1),
-			slog.Any("error", lastErr),
-			slog.String("model", model),
-		)
-
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("gemini retry: %w", ctx.Err())
-		case <-afterFn(wait):
-		}
-
-		resp, err := r.inner.GenerateContent(ctx, model, contents, config)
-		if err == nil {
-			return resp, nil
-		}
-
-		if !isRetryable(err) {
-			return nil, fmt.Errorf("gemini retry non-retryable: %w", err)
-		}
-
-		lastErr = err
-	}
-
-	return nil, fmt.Errorf("gemini retry exhausted: %w", lastErr)
-}
-
-//nolint:wrapcheck,dupl // 투명 데코레이터이며 GenerateContent 재시도 흐름을 EmbedContent에 동일 적용한다.
+//nolint:wrapcheck // 투명 데코레이터이며 GenerateContent 재시도 흐름을 EmbedContent에 동일 적용한다.
 func (r *retryingModelAPI) EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	resp, err := r.inner.EmbedContent(ctx, model, contents, config)
+	return callGeminiWithRetry(ctx, r, model, "gemini_embed_retry", func() (*genai.EmbedContentResponse, error) {
+		return r.inner.EmbedContent(ctx, model, contents, config)
+	})
+}
+
+// callGeminiWithRetry는 첫 호출과 재시도 판단을 공통화한다.
+//
+//nolint:wrapcheck // 투명 데코레이터에서 최초 호출 오류를 그대로 전달하고 공통 재시도 루프로 위임한다.
+func callGeminiWithRetry[T any](ctx context.Context, api *retryingModelAPI, model, logMessage string, call func() (T, error)) (T, error) {
+	resp, err := call()
 	if err == nil {
 		return resp, nil
 	}
 
 	if !isRetryable(err) {
-		return nil, err
+		var zero T
+
+		return zero, err
 	}
 
-	return r.retryEmbed(ctx, model, contents, config, err)
+	return retryGeminiCall(ctx, api, model, logMessage, err, call)
 }
 
-func (r *retryingModelAPI) retryEmbed(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig, lastErr error) (*genai.EmbedContentResponse, error) {
-	afterFn := r.delay()
+// retryGeminiCall은 Gemini API 호출에 공통 재시도 루프를 적용한다.
+func retryGeminiCall[T any](ctx context.Context, api *retryingModelAPI, model, logMessage string, lastErr error, call func() (T, error)) (T, error) {
+	afterFn := api.delay()
+
+	var zero T
 
 	for attempt := range maxRetries {
 		wait := retryDelay(attempt)
 
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
-			return nil, fmt.Errorf("gemini retry deadline insufficient: %w", lastErr)
+			return zero, fmt.Errorf("gemini retry deadline insufficient: %w", lastErr)
 		}
 
-		r.logger.Warn("gemini_embed_retry",
+		api.logger.Warn(logMessage,
 			slog.Int("attempt", attempt+1),
 			slog.Any("error", lastErr),
 			slog.String("model", model),
@@ -144,21 +115,34 @@ func (r *retryingModelAPI) retryEmbed(ctx context.Context, model string, content
 
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("gemini retry: %w", ctx.Err())
+			return zero, fmt.Errorf("gemini retry: %w", ctx.Err())
 		case <-afterFn(wait):
 		}
 
-		resp, err := r.inner.EmbedContent(ctx, model, contents, config)
+		resp, err := call()
 		if err == nil {
 			return resp, nil
 		}
 
 		if !isRetryable(err) {
-			return nil, fmt.Errorf("gemini retry non-retryable: %w", err)
+			return zero, fmt.Errorf("gemini retry non-retryable: %w", err)
 		}
 
 		lastErr = err
 	}
 
-	return nil, fmt.Errorf("gemini retry exhausted: %w", lastErr)
+	return zero, fmt.Errorf("gemini retry exhausted: %w", lastErr)
+}
+
+func (r *retryingModelAPI) UploadFile(ctx context.Context, file io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {
+	uploadedFile, err := r.inner.UploadFile(ctx, file, config)
+	if err != nil {
+		return nil, fmt.Errorf("gemini upload file: %w", err)
+	}
+
+	return uploadedFile, nil
+}
+
+func (r *retryingModelAPI) Backend() genai.Backend {
+	return r.inner.Backend()
 }

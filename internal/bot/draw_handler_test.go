@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -68,7 +67,7 @@ func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
 	assert.Equal(t, 1, imgCreator.calls)
 	assert.Empty(t, replier.messages)
 	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
+	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
 }
 
@@ -333,6 +332,34 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
 	assertSingleReply(t, replier.messages, "quota_exceeded")
 	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_QuotaExemptRoom_BypassesQuota(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 5}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout:          50 * time.Millisecond,
+		ImageCreator:            imgCreator,
+		ImageReplier:            imgReplier,
+		QuotaEnforcer:           enforcer,
+		ImageQuotaExemptRoomIDs: []string{"room-exempt"},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-exempt", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt rooms")
+	require.Len(t, imgReplier.commands, 1, "image must be sent")
+	assert.Empty(t, replier.messages, "quota messages must be skipped for exempt rooms")
 }
 
 func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {

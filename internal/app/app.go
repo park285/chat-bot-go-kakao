@@ -243,6 +243,10 @@ type capturePublisherAdapter struct {
 	publisher *memoryqueue.Publisher
 }
 
+var imageQuotaExemptRoomIDs = []string{
+	"18478615493603057",
+}
+
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
 	if err := p.publisher.Publish(ctx, memoryqueue.CaptureTask{
 		RoomID:   input.RoomID,
@@ -429,20 +433,34 @@ var (
 			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
 		}
 
-		irisSender := bot.NewIrisReplySender(irisClient)
+		var replySender interface {
+			SendReply(context.Context, bot.ReplyCommand) error
+		} = bot.NewIrisReplySender(irisClient)
+
+		defaultImageReplier := bot.NewIrisReplySender(irisClient)
 
 		var imageReplier interface {
 			SendImageReply(context.Context, bot.ImageReplyCommand) error
-		} = irisSender
+		} = defaultImageReplier
 
 		if irisBaseURL := strings.TrimSpace(os.Getenv("IRIS_BASE_URL")); irisBaseURL != "" {
-			imageReplier = bot.NewConfirmedIrisImageReplySender(
+			replySender = bot.NewSignedIrisReplySender(
 				irisBaseURL,
 				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
-				cfg.IrisWebhookToken,
+				"",
 				newIrisReplyHTTPClient(irisBaseURL, cfg, logger),
-				logger,
 			)
+
+			confirmedIrisClient := iris.NewH2CClient(
+				irisBaseURL,
+				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
+				iris.WithLogger(logger),
+				iris.WithHTTPClient(newIrisReplyHTTPClient(irisBaseURL, cfg, logger)),
+				iris.WithHMACSecret(strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN"))),
+				iris.WithReplyRetry(3),
+			)
+
+			imageReplier = bot.NewConfirmedIrisImageReplySender(confirmedIrisClient, logger)
 		} else {
 			logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
 		}
@@ -451,24 +469,25 @@ var (
 		simSessionStore := simstate.NewSessionStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
 		simHistoryStore := simstate.NewHistoryStore(valkeyClient, cfg.SessionTTL)
 
-		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, irisSender, guard, msgProvider, promptStore, metrics, &bot.Options{
-			GenerationTimeout:     cfg.CLIProxyTimeout,
-			CaptureTimeout:        cfg.IndexingTimeout,
-			CaptureWorkers:        cfg.MemoryIndexWorkers,
-			CaptureQueueSize:      cfg.MemoryIndexQueueSize,
-			CaptureRateLimit:      cfg.MemoryIndexRateLimit,
-			CaptureRateBurst:      cfg.MemoryIndexRateBurst,
-			BannedUserIDs:         append([]string(nil), cfg.BannedUserIDs...),
-			ImageThreadGraftReady: cfg.ImageThreadGraftReady,
-			SimSessionStore:       simSessionStore,
-			SimStateStore:         simStateStore,
-			SimCheckpointStore:    simStateStore,
-			SimHistoryStore:       simHistoryStore,
-			ImageGen:              imageGen,
-			ImageCreator:          imgCreator,
-			ImageReplier:          imageReplier,
-			QuotaEnforcer:         quotaEnforcer,
-			Hangang:               hangangReporter,
+		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, replySender, guard, msgProvider, promptStore, metrics, &bot.Options{
+			GenerationTimeout:       cfg.CLIProxyTimeout,
+			CaptureTimeout:          cfg.IndexingTimeout,
+			CaptureWorkers:          cfg.MemoryIndexWorkers,
+			CaptureQueueSize:        cfg.MemoryIndexQueueSize,
+			CaptureRateLimit:        cfg.MemoryIndexRateLimit,
+			CaptureRateBurst:        cfg.MemoryIndexRateBurst,
+			BannedUserIDs:           append([]string(nil), cfg.BannedUserIDs...),
+			ImageQuotaExemptRoomIDs: append([]string(nil), imageQuotaExemptRoomIDs...),
+			ImageThreadGraftReady:   cfg.ImageThreadGraftReady,
+			SimSessionStore:         simSessionStore,
+			SimStateStore:           simStateStore,
+			SimCheckpointStore:      simStateStore,
+			SimHistoryStore:         simHistoryStore,
+			ImageGen:                imageGen,
+			ImageCreator:            imgCreator,
+			ImageReplier:            imageReplier,
+			QuotaEnforcer:           quotaEnforcer,
+			Hangang:                 hangangReporter,
 			Admin: &bot.AdminOptions{
 				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
 				Authorizer: adminAuthorizer,
