@@ -209,6 +209,7 @@ type Service struct {
 	simHistory            simHistoryStore
 	logger                *slog.Logger
 	bannedUserIDs         map[string]struct{}
+	imageQuotaExemptRooms map[string]struct{}
 	imageThreadGraftReady bool
 
 	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
@@ -220,25 +221,26 @@ type Service struct {
 }
 
 type Options struct {
-	GenerationTimeout     time.Duration
-	SessionAppendTimeout  time.Duration
-	CaptureTimeout        time.Duration
-	CaptureWorkers        int
-	CaptureQueueSize      int
-	CaptureRateLimit      float64
-	CaptureRateBurst      int
-	BannedUserIDs         []string
-	ImageThreadGraftReady bool
-	SimSessionStore       sessionStore
-	SimStateStore         simStateStore
-	SimCheckpointStore    simCheckpointStore
-	SimHistoryStore       simHistoryStore
-	Hangang               hangangReporter
-	ImageGen              ImageGenerator
-	ImageCreator          imageCreator
-	ImageReplier          imageReplier
-	Admin                 *AdminOptions
-	QuotaEnforcer         *QuotaEnforcer
+	GenerationTimeout       time.Duration
+	SessionAppendTimeout    time.Duration
+	CaptureTimeout          time.Duration
+	CaptureWorkers          int
+	CaptureQueueSize        int
+	CaptureRateLimit        float64
+	CaptureRateBurst        int
+	BannedUserIDs           []string
+	ImageQuotaExemptRoomIDs []string
+	ImageThreadGraftReady   bool
+	SimSessionStore         sessionStore
+	SimStateStore           simStateStore
+	SimCheckpointStore      simCheckpointStore
+	SimHistoryStore         simHistoryStore
+	Hangang                 hangangReporter
+	ImageGen                ImageGenerator
+	ImageCreator            imageCreator
+	ImageReplier            imageReplier
+	Admin                   *AdminOptions
+	QuotaEnforcer           *QuotaEnforcer
 }
 
 type messageContext struct {
@@ -332,6 +334,7 @@ func NewService(
 		simHistory:            opts.SimHistoryStore,
 		logger:                logger,
 		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
+		imageQuotaExemptRooms: normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
 		imageThreadGraftReady: opts.ImageThreadGraftReady,
 		pendingImages:         newPendingImageStore(),
 		imageCreator:          opts.ImageCreator,
@@ -937,13 +940,17 @@ func isOpenChat(meta *messageContext) bool {
 }
 
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
-	if len(userIDs) == 0 {
+	return normalizeStringSet(userIDs)
+}
+
+func normalizeStringSet(values []string) map[string]struct{} {
+	if len(values) == 0 {
 		return nil
 	}
 
-	out := make(map[string]struct{}, len(userIDs))
-	for _, userID := range userIDs {
-		normalized := strings.TrimSpace(userID)
+	out := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		normalized := strings.TrimSpace(value)
 		if normalized == "" {
 			continue
 		}
@@ -958,12 +965,26 @@ func normalizeUserIDSet(userIDs []string) map[string]struct{} {
 	return out
 }
 
+func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
+	return normalizeStringSet(roomIDs)
+}
+
 func (s *Service) isBannedUser(meta *messageContext) bool {
 	if s == nil || len(s.bannedUserIDs) == 0 {
 		return false
 	}
 
 	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.userID)]
+
+	return ok
+}
+
+func (s *Service) isImageQuotaExemptRoom(meta *messageContext) bool {
+	if s == nil || len(s.imageQuotaExemptRooms) == 0 || meta == nil {
+		return false
+	}
+
+	_, ok := s.imageQuotaExemptRooms[strings.TrimSpace(meta.roomID)]
 
 	return ok
 }

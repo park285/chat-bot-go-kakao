@@ -778,7 +778,6 @@ func newConfiguredIrisClientForTest(t *testing.T, cfg *config.Config, logger *sl
 		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
 		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
 		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-		iris.WithHMACSecret(cfg.IrisWebhookToken),
 	)
 	if err != nil {
 		t.Fatalf("iris.NewClient() error = %v", err)
@@ -801,7 +800,7 @@ func assertIrisClientOptions(t *testing.T, client *iris.H2CClient, cfg *config.C
 	assertReflectFieldInt(t, opts, "MaxIdleConns", cfg.IrisMaxIdleConns)
 	assertReflectFieldInt(t, opts, "MaxIdleConnsPerHost", cfg.IrisMaxIdleConnsPerHost)
 	assertReflectFieldString(t, value, "botToken", "bot-token")
-	assertReflectFieldString(t, value, "hmacSecret", "webhook-token")
+	assertReflectFieldString(t, value, "hmacSecret", "bot-token")
 }
 
 func newConfiguredWebhookHandlerForTest(t *testing.T, cfg *config.Config, valkeyClient valkey.Client) *iris.WebhookHandler {

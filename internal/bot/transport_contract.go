@@ -22,7 +22,7 @@ type ReplyCommand struct {
 
 type ImageReplyCommand struct {
 	RoomID      string
-	ImageBase64 string
+	ImageData   []byte
 	ThreadID    string
 	ThreadScope int
 }

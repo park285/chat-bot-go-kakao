@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"strings"
@@ -17,6 +18,8 @@ import (
 type modelAPI interface {
 	GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
 	EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error)
+	UploadFile(ctx context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error)
+	Backend() genai.Backend
 }
 
 type genaiModelAdapter struct {
@@ -39,6 +42,23 @@ func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, conte
 	}
 
 	return resp, nil
+}
+
+func (a genaiModelAdapter) UploadFile(ctx context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {
+	resp, err := a.client.Files.Upload(ctx, r, config)
+	if err != nil {
+		return nil, fmt.Errorf("upload gemini file: %w", err)
+	}
+
+	return resp, nil
+}
+
+func (a genaiModelAdapter) Backend() genai.Backend {
+	if a.client == nil {
+		return genai.BackendUnspecified
+	}
+
+	return a.client.ClientConfig().Backend
 }
 
 // httpSafetyTimeout은 HTTP 클라이언트의 안전 상한이다.
