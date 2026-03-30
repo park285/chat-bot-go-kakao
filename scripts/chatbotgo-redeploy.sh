@@ -131,6 +131,8 @@ ensure_runtime_user_env
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
+  log_step "building go binaries on host"
+  scripts/build-go-binaries.sh
   log_step "building chatbotgo images"
   compose build bot-chatbotgo memory-service
 fi
