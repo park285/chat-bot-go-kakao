@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -30,7 +31,7 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 
 	if err := s.pendingImages.Store(ctx, parsed.Prompt, meta); err != nil {
 		if s.logger != nil {
-			s.logger.Warn("pending_image_store_failed", slog.Any("error", err))
+			s.logPendingImageCoordinationFailure("pending_image_store_failed", "pending_image_store_key_unavailable", meta, err)
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
@@ -65,7 +66,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	pending, ok, err := s.pendingImages.Take(ctx, meta)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Warn("pending_image_take_failed", slog.Any("error", err))
+			s.logPendingImageCoordinationFailure("pending_image_take_failed", "pending_image_take_key_unavailable", meta, err)
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
@@ -104,7 +105,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		)
 	}
 
-	result, err := downloadImage(ctx, imageURL)
+	result, err := s.downloadImageFn(ctx, imageURL)
 	if err != nil {
 		s.logImageDownloadFailure(userID, err, imageURL)
 		s.sendReplyWithPolicy(ctx, &pending.meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
@@ -166,4 +167,33 @@ func (s *Service) logImageDownloadFailure(userID string, err error, imageURL str
 		slog.String("user_id", userID),
 		slog.String("image_url", imageURL),
 	)
+}
+
+func (s *Service) logPendingImageCoordinationFailure(defaultEvent, keyUnavailableEvent string, meta *messageContext, err error) {
+	if s.logger == nil {
+		return
+	}
+
+	event := defaultEvent
+
+	if errors.Is(err, ErrPendingImageCoordinationKey) {
+		event = keyUnavailableEvent
+	}
+
+	fields := []any{
+		slog.String("room", meta.roomID),
+		slog.String("user_id", meta.userID),
+		slog.String("thread_id", meta.threadID),
+		slog.Any("error", err),
+	}
+
+	if meta.chatLogID != "" {
+		fields = append(fields, slog.String("chat_log_id", meta.chatLogID))
+	}
+
+	if meta.observedThreadID != "" {
+		fields = append(fields, slog.String("observed_thread_id", meta.observedThreadID))
+	}
+
+	s.logger.Warn(event, fields...)
 }
