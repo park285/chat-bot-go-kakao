@@ -27,6 +27,7 @@ type DependencyStatus struct {
 	Postgres      bool `json:"postgres"`
 	Iris          bool `json:"iris"`
 	MemoryService bool `json:"memoryService"`
+	QuotaDB       bool `json:"quotaDB,omitempty"`
 }
 
 type RuntimeSummary struct {
