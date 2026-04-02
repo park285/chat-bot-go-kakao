@@ -125,6 +125,8 @@ func TestParseCommand_DrawImage(t *testing.T) {
 }
 
 // TestParseCommand verifies supported user and admin command parsing cases.
+//
+//nolint:funlen,maintidx // 테이블 기반 테스트는 케이스 수에 비례해 길어지고 유지도 점수가 낮아진다.
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 
@@ -165,6 +167,10 @@ func TestParseCommand(t *testing.T) {
 		{name: "hangang command", input: "!한강", accepted: true, kind: CommandHangang},
 		{name: "hangang with trailing space", input: "!한강 ", accepted: true, kind: CommandHangang},
 		{name: "hangang prefix but not command", input: "!한강물온도", accepted: false},
+		{name: "accepts bare law as tip", input: "!법령", accepted: true, kind: CommandLawTip},
+		{name: "accepts bare law with trailing space as tip", input: "!법령   ", accepted: true, kind: CommandLawTip},
+		{name: "accepts law with prompt", input: "!법령 민법 제750조", accepted: true, kind: CommandLaw, prompt: "민법 제750조"},
+		{name: "rejects law prefixed word", input: "!법령검색", accepted: false},
 		{name: "accepts bare admin as usage", input: "!관리자", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionUsage}},
 		{name: "accepts admin status", input: "!관리자 상태", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionStatus}},
 		{name: "accepts admin session reset", input: "!관리자 세션리셋 roomId=room-1 userId=user-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionSessionReset, Options: map[string]string{"roomId": "room-1", "userId": "user-1"}}},

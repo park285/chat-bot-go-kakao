@@ -27,6 +27,8 @@ const (
 	CommandSimReset     CommandKind = "sim_reset"
 	CommandAdmin        CommandKind = "admin"
 	CommandHangang      CommandKind = "hangang"
+	CommandLaw          CommandKind = "law"
+	CommandLawTip       CommandKind = "law_tip"
 )
 
 type AdminAction string
@@ -62,6 +64,7 @@ type parsedAdminArgs struct {
 	positionals []string
 }
 
+//nolint:gocognit,gocyclo,funlen // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
 	if rest, ok := parseCommandRest(raw, "!그림"); ok {
 		prompt := strings.TrimSpace(rest)
@@ -112,6 +115,15 @@ func ParseCommand(raw string) ParsedCommand {
 
 	if _, ok := parseCommandRest(raw, "!한강"); ok {
 		return ParsedCommand{Accepted: true, Kind: CommandHangang}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!법령"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandLawTip}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandLaw, Prompt: prompt}
 	}
 
 	if admin, ok := parseAdminCommand(raw); ok {
