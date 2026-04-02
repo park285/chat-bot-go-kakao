@@ -24,6 +24,19 @@ const (
 
 var errSimCheckpointSessionReset = errors.New("simulation checkpoint session reset failed")
 
+type simulationTurnState struct {
+	state    simstate.SimState
+	hasState bool
+	terminal bool
+}
+
+type simulationTurnResult struct {
+	narrative         string
+	nextState         simstate.SimState
+	stateUpdated      bool
+	stateUpdateFailed bool
+}
+
 func (s *Service) handleSimHelpCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
@@ -49,14 +62,14 @@ func (s *Service) handleSimStartCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
 	defer release()
+
+	s.metrics.ObserveBotAskAccepted()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
@@ -77,14 +90,14 @@ func (s *Service) handleSimActionCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
 	defer release()
+
+	s.metrics.ObserveBotAskAccepted()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
@@ -326,16 +339,11 @@ func (s *Service) buildSimulationReplyText(narrative string, nextState *simstate
 	return replyText
 }
 
-//nolint:funlen,gocognit,gocyclo,maintidx,nlreturn,wsl_v5 // The orchestration is intentionally linear and explicit.
-func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string) {
+func (s *Service) loadSimulationTurnState(ctx context.Context, meta *messageContext) (simulationTurnState, bool) {
 	if s.simStates == nil || s.simSessions == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim unavailable message failed"})
-		return
-	}
 
-	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
-		s.handleGuardFailure(ctx, meta, err)
-		return
+		return simulationTurnState{}, false
 	}
 
 	state, hasState, err := s.simStates.Load(ctx, meta.roomID, meta.threadID, meta.userID)
@@ -345,26 +353,89 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim state load failure message failed"})
-		return
+
+		return simulationTurnState{}, false
 	}
 
 	if hasState && !s.guardSimState(ctx, meta, state) {
-		return
+		return simulationTurnState{state: state, hasState: true}, false
 	}
 
 	if hasState && state.Session.Terminal {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.terminal.done"), replyPolicy{failureLog: "send sim terminal message failed"})
-		return
+		return simulationTurnState{state: state, hasState: true, terminal: true}, false
 	}
 
 	compactedState, compacted, err := s.maybeAutoCheckpointBeforeTurn(ctx, meta, state, hasState)
 	if err != nil {
-		return
+		return simulationTurnState{}, false
 	}
 
 	if compacted {
 		state = compactedState
 		hasState = true
+	}
+
+	return simulationTurnState{
+		state:    state,
+		hasState: hasState,
+	}, true
+}
+
+func (s *Service) commitSimulationTurn(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	turnState *simulationTurnState,
+	turnResult *simulationTurnResult,
+) {
+	replyText := s.buildSimulationReplyText(
+		turnResult.narrative,
+		&turnResult.nextState,
+		turnResult.stateUpdated,
+		turnResult.stateUpdateFailed,
+	)
+	if !s.sendAnswer(ctx, meta, replyText) {
+		if turnResult.stateUpdated {
+			rollbackCtx, rollbackCancel := s.newSessionAppendContext(ctx)
+			s.rollbackLoadedSimState(rollbackCtx, meta, turnState.state, turnState.hasState)
+			rollbackCancel()
+		}
+
+		return
+	}
+
+	appendCtx, appendCancel := s.newSessionAppendContext(ctx)
+	defer appendCancel()
+
+	if err := s.simSessions.AppendTurnPair(appendCtx, meta.roomID, meta.threadID, meta.userID, promptText, turnResult.narrative); err != nil && s.logger != nil {
+		s.logger.Warn("sim_session_append_failed", slog.Any("error", err))
+	}
+
+	if turnResult.stateUpdated {
+		record := simstate.TurnRecord{
+			Turn:    turnResult.nextState.Session.Turn,
+			SavedAt: turnResult.nextState.Session.UpdatedAt,
+			Reason:  "normal_turn",
+			State:   turnResult.nextState,
+		}
+
+		if err := s.appendSimulationHistory(appendCtx, meta, record); err != nil && s.logger != nil {
+			s.logger.Warn("sim_history_append_failed", slog.Any("error", err))
+		}
+	}
+}
+
+//nolint:funlen,nlreturn,wsl_v5 // The orchestration is intentionally linear and explicit.
+func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string) {
+	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
+		s.handleGuardFailure(ctx, meta, err)
+		return
+	}
+
+	turnState, ok := s.loadSimulationTurnState(ctx, meta)
+	if !ok {
+		return
 	}
 
 	sess, err := s.loadSimulationSession(ctx, meta)
@@ -377,9 +448,9 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		return
 	}
 
-	normalizedPrompt := normalizeSimPrompt(promptText, hasState)
+	normalizedPrompt := normalizeSimPrompt(promptText, turnState.hasState)
 	composer := newSimPromptComposer(s.prompts, s.guard, s.logger)
-	messages, err := composer.Compose(state, sess, normalizedPrompt)
+	messages, err := composer.Compose(turnState.state, sess, normalizedPrompt)
 	if err != nil {
 		s.handleSimComposeError(ctx, meta, err)
 		return
@@ -398,55 +469,33 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		return
 	}
 
-	if err := validateGeneratedAnswer(narrative); err != nil {
+	renderedNarrative := s.renderAnswerOutput(narrative)
+
+	if err := validateGeneratedAnswer(renderedNarrative); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
 		return
 	}
 
-	nextState, ok := s.generateSimulationStateUpdate(generationCtx, meta, state, normalizedPrompt, narrative)
-	stateUpdated := false
-	stateUpdateFailed := !ok
+	turnResult := simulationTurnResult{
+		narrative:         renderedNarrative,
+		stateUpdateFailed: true,
+	}
+
+	nextState, ok := s.generateSimulationStateUpdate(generationCtx, meta, turnState.state, normalizedPrompt, narrative)
 	if ok {
+		turnResult.nextState = nextState
 		stateCtx, stateCancel := s.newSessionAppendContext(ctx)
 		err := s.persistSimulationState(stateCtx, meta, &nextState)
 		stateCancel()
 		if err != nil {
-			stateUpdateFailed = true
+			turnResult.stateUpdateFailed = true
 		} else {
-			stateUpdated = true
+			turnResult.stateUpdated = true
+			turnResult.stateUpdateFailed = false
 		}
 	}
 
-	replyText := s.buildSimulationReplyText(narrative, &nextState, stateUpdated, stateUpdateFailed)
-	if !s.sendAnswer(ctx, meta, replyText) {
-		if stateUpdated {
-			rollbackCtx, rollbackCancel := s.newSessionAppendContext(ctx)
-			s.rollbackLoadedSimState(rollbackCtx, meta, state, hasState)
-			rollbackCancel()
-		}
-
-		return
-	}
-
-	appendCtx, appendCancel := s.newSessionAppendContext(ctx)
-	defer appendCancel()
-
-	if err := s.simSessions.AppendTurnPair(appendCtx, meta.roomID, meta.threadID, meta.userID, normalizedPrompt, narrative); err != nil && s.logger != nil {
-		s.logger.Warn("sim_session_append_failed", slog.Any("error", err))
-	}
-
-	if stateUpdated {
-		record := simstate.TurnRecord{
-			Turn:    nextState.Session.Turn,
-			SavedAt: nextState.Session.UpdatedAt,
-			Reason:  "normal_turn",
-			State:   nextState,
-		}
-
-		if err := s.appendSimulationHistory(appendCtx, meta, record); err != nil && s.logger != nil {
-			s.logger.Warn("sim_history_append_failed", slog.Any("error", err))
-		}
-	}
+	s.commitSimulationTurn(ctx, meta, normalizedPrompt, &turnState, &turnResult)
 }
 
 //nolint:gocritic // Copying the DTO keeps compaction call sites straightforward.
