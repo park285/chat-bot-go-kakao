@@ -42,10 +42,11 @@ func TestPostgresQuotaRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
-	repo, err := NewPostgresQuotaRepo(ctx, db)
-	if err != nil {
-		t.Fatalf("new repo: %v", err)
+	if err := MigrateQuotaSchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
 	}
+
+	repo := NewPostgresQuotaRepo(db)
 
 	today := kstToday(time.Now())
 
@@ -99,10 +100,11 @@ func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
-	repo, err := NewPostgresQuotaRepo(ctx, db)
-	if err != nil {
-		t.Fatalf("new repo: %v", err)
+	if err := MigrateQuotaSchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
 	}
+
+	repo := NewPostgresQuotaRepo(db)
 
 	const (
 		limit      = 5
