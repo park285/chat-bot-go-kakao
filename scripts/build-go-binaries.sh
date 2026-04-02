@@ -34,6 +34,12 @@ main() {
   log_step "running go vet ./..."
   go vet ./...
 
+  log_step "running go test -race ./internal/bot/..."
+  go test -race ./internal/bot/...
+
+  log_step "running go test -race ./internal/session/... ./internal/simstate/..."
+  go test -race ./internal/session/... ./internal/simstate/...
+
   log_step "running golangci-lint run"
   golangci-lint run
 
