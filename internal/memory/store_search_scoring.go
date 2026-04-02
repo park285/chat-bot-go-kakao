@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-func scoreSearchRow(row *searchRow, resolvedOpts *SearchOptions) (float64, bool) {
+//nolint:gocritic // 점수 계산도 value-based 옵션 계약을 유지한다.
+func scoreSearchRow(row *searchRow, resolvedOpts SearchOptions) (float64, bool) {
 	if row == nil {
 		return 0, false
 	}
