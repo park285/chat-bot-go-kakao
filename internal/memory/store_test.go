@@ -187,7 +187,7 @@ func TestSearchOptionsNormalized(t *testing.T) {
 
 	opts := SearchOptions{}
 
-	normalized := (&opts).normalized()
+	normalized := opts.normalized()
 	if normalized.Limit != 1 {
 		t.Fatalf("normalized limit = %d, want 1", normalized.Limit)
 	}
@@ -217,7 +217,7 @@ func TestSearchOptionsNormalized(t *testing.T) {
 func TestNewSearchPlan(t *testing.T) {
 	t.Parallel()
 
-	plan := newSearchPlan("scope-a", unitVector(1, 0), &SearchOptions{
+	plan := newSearchPlan("scope-a", unitVector(1, 0), SearchOptions{
 		Limit:               3,
 		CandidateMultiplier: 4,
 	})
@@ -277,7 +277,7 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 func TestApplySearchSessionSettingsRejectsInvalidMode(t *testing.T) {
 	t.Parallel()
 
-	err := applySearchSessionSettings(t.Context(), nil, &SearchOptions{HNSWIterativeScan: "invalid_mode"})
+	err := applySearchSessionSettings(t.Context(), nil, SearchOptions{HNSWIterativeScan: "invalid_mode"})
 	if err == nil {
 		t.Fatal("applySearchSessionSettings() error = nil, want invalid mode error")
 	}
@@ -364,7 +364,7 @@ func TestBuildSearchResults(t *testing.T) {
 		Now:               now,
 	}
 
-	results := buildSearchResults(rows, &opts)
+	results := buildSearchResults(rows, opts)
 	if len(results) != 1 {
 		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
 	}
@@ -394,7 +394,7 @@ func TestBuildSearchResultsKeepsPreRankedFinalScoreOrder(t *testing.T) {
 		Now:               now,
 	}
 
-	results := buildSearchResults(rows, &opts)
+	results := buildSearchResults(rows, opts)
 	if len(results) != 1 {
 		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
 	}
@@ -412,7 +412,7 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
-	projection := searchFinalScoreProjection(4, &SearchOptions{
+	projection := searchFinalScoreProjection(4, SearchOptions{
 		SemanticWeight:    0.6,
 		ImportanceWeight:  0.2,
 		FreshnessWeight:   0.2,
@@ -482,7 +482,7 @@ func TestScoreSearchRow(t *testing.T) {
 		SemanticScore: 0.8,
 		Importance:    0.8,
 		UpdatedAt:     now,
-	}, &opts)
+	}, opts)
 	if !ok {
 		t.Fatal("scoreSearchRow() ok = false, want true")
 	}
@@ -492,7 +492,7 @@ func TestScoreSearchRow(t *testing.T) {
 		t.Fatalf("scoreSearchRow() = %v, want %v", score, want)
 	}
 
-	if _, ok := scoreSearchRow(&searchRow{SemanticScore: 0.4}, &opts); ok {
+	if _, ok := scoreSearchRow(&searchRow{SemanticScore: 0.4}, opts); ok {
 		t.Fatal("scoreSearchRow() accepted row below min score")
 	}
 }
