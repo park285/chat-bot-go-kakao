@@ -243,10 +243,21 @@ func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
 	problems = append(problems, c.validateBotIris()...)
+	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndMemoryService()...)
 	problems = append(problems, c.validateBotCaptureProducer()...)
+
+	return problems
+}
+
+func (c *Config) validateBotImageQuota() []string {
+	var problems []string
+
+	if c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {
+		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
+	}
 
 	return problems
 }
@@ -450,7 +461,7 @@ func (c *Config) validateMemorySearch() []string {
 
 	problems = appendMinInt(problems, c.MemoryHNSWEFSearch, 1, "MEMORY_HNSW_EF_SEARCH must be >= 1")
 	if !validHNSWIterativeScanMode(c.MemoryHNSWIterativeScan) {
-		problems = append(problems, "MEMORY_HNSW_ITERATIVE_SCAN must be empty, strict_order, or relaxed_order")
+		problems = append(problems, "MEMORY_HNSW_ITERATIVE_SCAN must be empty, off, strict_order, or relaxed_order")
 	}
 
 	return problems
