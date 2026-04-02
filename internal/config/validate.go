@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -32,6 +33,19 @@ func appendPositiveDuration(problems []string, value int64, message string) []st
 
 func appendFloatRange(problems []string, value, minValue, maxValue float64, message string) []string {
 	if value < minValue || value > maxValue {
+		return append(problems, message)
+	}
+
+	return problems
+}
+
+func appendOptionalURL(problems []string, raw, message string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return problems
+	}
+
+	if _, err := url.ParseRequestURI(trimmed); err != nil {
 		return append(problems, message)
 	}
 
@@ -241,6 +255,8 @@ func (c *Config) validateBotIris() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.IrisWebhookToken, "IRIS_WEBHOOK_TOKEN is required")
+	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
+	problems = appendOptionalURL(problems, c.IrisBaseURL, "IRIS_BASE_URL must be a valid URL when set")
 
 	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")
 
