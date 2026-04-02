@@ -4,6 +4,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,8 +34,12 @@ func NewValkeyUserLocker(client valkey.Client) *ValkeyUserLocker {
 
 //nolint:nilnil // bool=false로 이미 점유됨을 표현하는 락 계약이다.
 func (l *ValkeyUserLocker) Acquire(ctx context.Context, key string, ttl time.Duration) (userLockHandle, bool, error) {
-	if l == nil || l.client == nil || key == "" {
-		return noopUserLockHandle{}, true, nil
+	if strings.TrimSpace(key) == "" {
+		return nil, false, ErrUserLockKeyUnavailable
+	}
+
+	if l == nil || l.client == nil {
+		return nil, false, ErrUserLockBackendUnavailable
 	}
 
 	token := uuid.NewString()

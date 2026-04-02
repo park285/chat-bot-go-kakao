@@ -2,6 +2,7 @@
 package bot
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +128,44 @@ func TestValkeyUserLocker_SecondAcquireFailsUntilRelease(t *testing.T) {
 
 	if releaseErr := handle.Release(t.Context()); releaseErr != nil {
 		t.Fatalf("Release() error = %v", releaseErr)
+	}
+}
+
+func TestValkeyUserLocker_AcquireRejectsEmptyKey(t *testing.T) {
+	t.Parallel()
+
+	h := newValkeyUserLockerHarness(t)
+
+	handle, ok, err := h.locker.Acquire(t.Context(), "", time.Minute)
+	if !errors.Is(err, ErrUserLockKeyUnavailable) {
+		t.Fatalf("Acquire() error = %v, want %v", err, ErrUserLockKeyUnavailable)
+	}
+
+	if ok {
+		t.Fatal("Acquire() ok = true, want false")
+	}
+
+	if handle != nil {
+		t.Fatalf("Acquire() handle = %#v, want nil", handle)
+	}
+}
+
+func TestValkeyUserLocker_AcquireRejectsNilBackend(t *testing.T) {
+	t.Parallel()
+
+	locker := NewValkeyUserLocker(nil)
+
+	handle, ok, err := locker.Acquire(t.Context(), "bot:lock:ask:room-1:thread-1:user-1", time.Minute)
+	if !errors.Is(err, ErrUserLockBackendUnavailable) {
+		t.Fatalf("Acquire() error = %v, want %v", err, ErrUserLockBackendUnavailable)
+	}
+
+	if ok {
+		t.Fatal("Acquire() ok = true, want false")
+	}
+
+	if handle != nil {
+		t.Fatalf("Acquire() handle = %#v, want nil", handle)
 	}
 }
 
