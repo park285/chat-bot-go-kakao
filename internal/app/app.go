@@ -28,10 +28,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
-	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
@@ -39,9 +37,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type App struct {
@@ -243,10 +239,6 @@ type capturePublisherAdapter struct {
 	publisher *memoryqueue.Publisher
 }
 
-var imageQuotaExemptRoomIDs = []string{
-	"18478615493603057",
-}
-
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
 	if err := p.publisher.Publish(ctx, memoryqueue.CaptureTask{
 		RoomID:   input.RoomID,
@@ -263,249 +255,9 @@ func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.Memory
 }
 
 var (
-	newMetrics         = observability.NewMetrics
-	createValkeyClient = newValkeyClient
-	//nolint:gocyclo // Service wiring is inherently conditional; each branch is a discrete optional feature.
-	buildBotService = func(
-		ctx context.Context,
-		cfg *config.Config,
-		logger *slog.Logger,
-		metrics *observability.Metrics,
-		valkeyClient valkey.Client,
-		sessionStore *session.Store,
-		msgProvider *messageprovider.Provider,
-		promptStore *prompt.Store,
-		quotaDB *sql.DB,
-	) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
-		guard, err := security.NewGuard(security.Config{
-			Enabled:      cfg.GuardEnabled,
-			Threshold:    cfg.GuardThreshold,
-			RulepacksDir: cfg.GuardRulepacksDir,
-			CacheMaxSize: cfg.GuardCacheSize,
-			CacheTTL:     cfg.GuardCacheTTL,
-			OnReview: func(security.Evaluation) {
-				if metrics != nil {
-					metrics.ObserveGuardReview()
-				}
-			},
-		}, logger)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("create guard: %w", err)
-		}
-
-		cliproxyClient := cliproxy.NewClient(
-			cfg.CLIProxyBaseURL,
-			cfg.CLIProxyAPIKey,
-			cfg.CLIProxyModel,
-			cfg.CLIProxyReasoningEffort,
-			cfg.CLIProxyTemperature,
-			&cliproxy.ClientOptions{
-				Logger:                logger,
-				Timeout:               cfg.CLIProxyTimeout,
-				DialTimeout:           cfg.CLIProxyDialTimeout,
-				ResponseHeaderTimeout: cfg.CLIProxyResponseHeaderTimeout,
-				IdleConnTimeout:       cfg.CLIProxyIdleConnTimeout,
-				MaxIdleConns:          cfg.CLIProxyMaxIdleConns,
-				MaxIdleConnsPerHost:   cfg.CLIProxyMaxIdleConnsPerHost,
-				BreakerEnabled:        cfg.CLIProxyBreakerEnabled,
-				BreakerInterval:       cfg.CLIProxyBreakerInterval,
-				BreakerOpenTimeout:    cfg.CLIProxyBreakerOpenTimeout,
-				BreakerFailureCount:   cfg.CLIProxyBreakerFailureCount,
-				BreakerHalfOpenMax:    cfg.CLIProxyBreakerHalfOpenMax,
-			},
-		)
-
-		irisClient, irisClientErr := iris.NewClient(
-			iris.WithLogger(logger),
-			iris.WithTransport(cfg.IrisTransport),
-			iris.WithTimeout(cfg.IrisClientTimeout),
-			iris.WithDialTimeout(cfg.IrisDialTimeout),
-			iris.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
-			iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
-			iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
-			iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-			iris.WithHMACSecret(cfg.IrisWebhookToken),
-			iris.WithReplyRetry(3),
-		)
-		if irisClientErr != nil {
-			return nil, nil, nil, fmt.Errorf("create iris client: %w", irisClientErr)
-		}
-
-		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{
-			Timeout:               cfg.MemoryServiceTimeout,
-			DialTimeout:           cfg.MemoryServiceDialTimeout,
-			ResponseHeaderTimeout: cfg.MemoryServiceResponseHeaderTimeout,
-			IdleConnTimeout:       cfg.MemoryServiceIdleConnTimeout,
-			MaxIdleConns:          cfg.MemoryServiceMaxIdleConns,
-			MaxIdleConnsPerHost:   cfg.MemoryServiceMaxIdleConnsPerHost,
-			Logger:                logger,
-		})
-		publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(valkeyClient, cfg.MemoryCaptureStreamKey)}
-		contextClient := &botMemoryContextClient{client: memoryClient}
-		adminAuditLog := admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
-		adminMemoryClient := &botAdminMemoryClient{client: memoryClient, adminToken: cfg.AdminToken}
-
-		var hangangReporter *hangang.Reporter
-
-		commentPicker, commentErr := hangang.NewCommentPickerFromPath(cfg.HangangCommentsPath)
-		if commentErr != nil {
-			logger.Warn("hangang_comments_load_failed_feature_disabled", slog.Any("error", commentErr))
-		} else {
-			hangangClient := hangang.NewClient(
-				"https://api.hangang.life/",
-				"https://api.ivl.is/hangangtemp",
-				&hangang.ClientOptions{Timeout: cfg.HangangAPITimeout},
-			)
-
-			hangangReporter = hangang.NewReporter(hangangClient, commentPicker)
-		}
-
-		var imageGen bot.ImageGenerator
-
-		// Build Vertex AI gemini client for vision and image generation (existing path).
-		if cfg.GCPProject != "" && (cfg.GeminiVisionModel != "" || cfg.GeminiImageGenModel != "") {
-			geminiClient, geminiErr := buildGeminiClient(ctx, cfg, promptStore, logger)
-			if geminiErr != nil {
-				logger.Warn("gemini_vision_client_init_failed", slog.Any("error", geminiErr))
-			} else {
-				imageGen = geminiClient
-			}
-		}
-
-		// Build image creator fallback chain.
-		// Primary: API key based; Fallback: Vertex AI based.
-		var primaryImageCreator, fallbackImageCreator imageCreatorIface
-
-		if cfg.GeminiImageAPIKey != "" && cfg.GeminiImageGenModel != "" {
-			apiKeyModels, apiKeyErr := gemini.NewAPIKeyModelAPI(ctx, cfg.GeminiImageAPIKey, cfg.GeminiTimeout, logger)
-			if apiKeyErr != nil {
-				logger.Warn("image_api_key_client_init_failed_skipping_primary", slog.Any("error", apiKeyErr))
-			} else {
-				apiKeyClient := gemini.NewImageOnlyClient(apiKeyModels, cfg.GeminiImageGenModel, logger)
-
-				primaryImageCreator = &geminiImageCreatorAdapter{client: apiKeyClient}
-			}
-		}
-
-		if cfg.GCPProject != "" && cfg.GeminiImageFallbackModel != "" {
-			fallbackImageModels, fallbackErr := gemini.NewImageModelAPI(ctx, cfg.GCPProject, cfg.GCPImageLocation, cfg.GeminiTimeout, logger)
-			if fallbackErr != nil {
-				logger.Warn("fallback_image_client_init_failed", slog.Any("error", fallbackErr))
-			} else {
-				fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, cfg.GeminiImageFallbackModel, logger)
-
-				fallbackImageCreator = &geminiImageCreatorAdapter{client: fallbackClient}
-			}
-		}
-
-		var imgCreator imageCreatorIface
-
-		switch {
-		case primaryImageCreator != nil && fallbackImageCreator != nil:
-			imgCreator = bot.NewChainedImageCreator(primaryImageCreator, fallbackImageCreator,
-				90*time.Second, 90*time.Second, logger)
-		case primaryImageCreator != nil:
-			imgCreator = primaryImageCreator
-		case fallbackImageCreator != nil:
-			imgCreator = fallbackImageCreator
-		}
-
-		// Build quota enforcer if quotaDB is available.
-		var quotaEnforcer *bot.QuotaEnforcer
-
-		if quotaDB != nil {
-			quotaRepo, quotaRepoErr := bot.NewPostgresQuotaRepo(ctx, quotaDB)
-			if quotaRepoErr != nil {
-				logger.Warn("quota_repo_bootstrap_failed_quota_disabled", slog.Any("error", quotaRepoErr))
-			} else {
-				limit := cfg.ImageQuotaDaily
-				if limit <= 0 {
-					limit = 5
-				}
-
-				quotaEnforcer = bot.NewQuotaEnforcer(quotaRepo, limit, logger)
-			}
-		}
-
-		var adminAuthorizer *admin.Authorizer
-
-		if cfg.AdminEnabled {
-			adminAuthorizer = admin.NewAuthorizer(cfg.AdminToken, cfg.AdminUserIDs, cfg.AdminUserRoles, admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow))
-		}
-
-		var replySender interface {
-			SendReply(context.Context, bot.ReplyCommand) error
-		} = bot.NewIrisReplySender(irisClient)
-
-		defaultImageReplier := bot.NewIrisReplySender(irisClient)
-
-		var imageReplier interface {
-			SendImageReply(context.Context, bot.ImageReplyCommand) error
-		} = defaultImageReplier
-
-		if irisBaseURL := strings.TrimSpace(os.Getenv("IRIS_BASE_URL")); irisBaseURL != "" {
-			replySender = bot.NewSignedIrisReplySender(
-				irisBaseURL,
-				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
-				"",
-				newIrisReplyHTTPClient(irisBaseURL, cfg, logger),
-			)
-
-			confirmedIrisClient := iris.NewH2CClient(
-				irisBaseURL,
-				strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN")),
-				iris.WithLogger(logger),
-				iris.WithHTTPClient(newIrisReplyHTTPClient(irisBaseURL, cfg, logger)),
-				iris.WithHMACSecret(strings.TrimSpace(os.Getenv("IRIS_BOT_TOKEN"))),
-				iris.WithReplyRetry(3),
-			)
-
-			imageReplier = bot.NewConfirmedIrisImageReplySender(confirmedIrisClient, logger)
-		} else {
-			logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
-		}
-
-		simStateStore := simstate.NewStore(valkeyClient, cfg.SessionTTL, 0)
-		simSessionStore := simstate.NewSessionStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
-		simHistoryStore := simstate.NewHistoryStore(valkeyClient, cfg.SessionTTL)
-
-		botService, err := bot.NewService(sessionStore, contextClient, publisher, cliproxyClient, replySender, guard, msgProvider, promptStore, metrics, &bot.Options{
-			GenerationTimeout:       cfg.CLIProxyTimeout,
-			CaptureTimeout:          cfg.IndexingTimeout,
-			CaptureWorkers:          cfg.MemoryIndexWorkers,
-			CaptureQueueSize:        cfg.MemoryIndexQueueSize,
-			CaptureRateLimit:        cfg.MemoryIndexRateLimit,
-			CaptureRateBurst:        cfg.MemoryIndexRateBurst,
-			BannedUserIDs:           append([]string(nil), cfg.BannedUserIDs...),
-			ImageQuotaExemptRoomIDs: append([]string(nil), imageQuotaExemptRoomIDs...),
-			ImageThreadGraftReady:   cfg.ImageThreadGraftReady,
-			SimSessionStore:         simSessionStore,
-			SimStateStore:           simStateStore,
-			SimCheckpointStore:      simStateStore,
-			SimHistoryStore:         simHistoryStore,
-			ImageGen:                imageGen,
-			ImageCreator:            imgCreator,
-			ImageReplier:            imageReplier,
-			QuotaEnforcer:           quotaEnforcer,
-			Hangang:                 hangangReporter,
-			Admin: &bot.AdminOptions{
-				RoomIDs:    append([]string(nil), cfg.AdminRoomIDs...),
-				Authorizer: adminAuthorizer,
-				Runtime:    admin.BuildRuntimeSummary(cfg, metrics),
-				DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
-					status := evaluateBotDependencyStatus(checkCtx, valkeyClient, memoryClient, irisClient)
-					return status.Deps, status.Problems
-				},
-				Audit:  adminAuditLog,
-				Memory: adminMemoryClient,
-			},
-		}, logger)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("create bot service: %w", err)
-		}
-
-		return bot.NewIrisMessageHandler(botService), irisClient, memoryClient, nil
-	}
+	newMetrics            = observability.NewMetrics
+	createValkeyClient    = newValkeyClient
+	buildBotRuntimeForApp = buildBotRuntime
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
@@ -535,7 +287,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		}
 	}
 
-	handler, irisClient, memoryClient, err := buildBotService(ctx, cfg, logger, metrics, valkeyClient, sessionStore, msgProvider, promptStore, quotaDB)
+	botRuntime, err := buildBotRuntimeForApp(&botBuildInput{
+		Ctx:          ctx,
+		Cfg:          cfg,
+		Logger:       logger,
+		Metrics:      metrics,
+		ValkeyClient: valkeyClient,
+		SessionStore: sessionStore,
+		MsgProvider:  msgProvider,
+		PromptStore:  promptStore,
+		QuotaDB:      quotaDB,
+	})
 	if err != nil {
 		closeQuotaDB()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
@@ -543,7 +305,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
-	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, handler)
+	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, botRuntime.Handler)
 	if err != nil {
 		closeQuotaDB()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
@@ -551,11 +313,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	return newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, handler, irisClient, memoryClient, metrics, quotaDB), nil
+	return newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, quotaDB), nil
 }
 
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler) (*iris.WebhookHandler, error) {
 	webhookOptions := []iris.HandlerOption{
+		iris.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
 		iris.WithWebhookLogger(logger),
 		iris.WithContext(ctx),
 		iris.WithMetrics(metrics),
@@ -589,17 +352,12 @@ func newApp(
 	sessionStore appSessionManager,
 	valkeyClient valkey.Client,
 	wh *iris.WebhookHandler,
-	handler iris.MessageHandler,
+	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,
 	memoryClient *memoryhttp.Client,
 	metrics *observability.Metrics,
 	quotaDB *sql.DB,
 ) *App {
-	var botCloser interface{ Close() error }
-	if closer, ok := handler.(interface{ Close() error }); ok {
-		botCloser = closer
-	}
-
 	app := &App{
 		cfg:           cfg,
 		logger:        logger,
@@ -638,9 +396,6 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.sim.save.empty",
 		"bot.sim.save.done",
 		"bot.sim.save.recommended",
-		"bot.sim.load.done",
-		"bot.sim.load.empty",
-		"bot.sim.load.invalid",
 		"bot.sim.errors.state_update_failed",
 		"bot.hangang.error",
 		"bot.errors.generation_failed",
@@ -658,6 +413,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		"bot.draw.failed",
 		"bot.draw.no_image",
 		"bot.draw.image_send_failed",
+		"bot.draw.quota_unavailable",
 		"bot.draw.quota_exceeded",
 		"bot.draw.quota_remaining",
 		"bot.admin.errors.disabled",
@@ -840,13 +596,13 @@ func openQuotaDB(ctx context.Context, databaseURL string, logger *slog.Logger) *
 
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
-		logger.Warn("quota_db_open_failed_quota_disabled", slog.Any("error", err))
+		logger.Warn("quota_db_open_failed", slog.Any("error", err))
 
 		return nil
 	}
 
 	if pingErr := db.PingContext(ctx); pingErr != nil {
-		logger.Warn("quota_db_ping_failed_quota_disabled", slog.Any("error", pingErr))
+		logger.Warn("quota_db_ping_failed", slog.Any("error", pingErr))
 
 		if closeErr := db.Close(); closeErr != nil {
 			logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
