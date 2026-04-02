@@ -2,9 +2,11 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -131,6 +133,34 @@ func TestHandleAskImageCommand_RecordsAskAccepted(t *testing.T) {
 
 	if metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
+}
+
+func TestHandleAskImageCommand_CoordinationKeyUnavailableLogsFailure(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	replier := &stubReplier{}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: "answer"}, nil)
+	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	svc.handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, ParsedCommand{Prompt: "이 사진 뭐야?"})
+
+	assertSingleReply(t, replier.messages, "generation_failed")
+
+	entries := logEntries(t, &buf)
+	if len(entries) != 1 {
+		t.Fatalf("len(entries) = %d, want 1", len(entries))
+	}
+
+	entry := entries[0]
+	if entry["msg"] != "pending_image_store_key_unavailable" {
+		t.Fatalf("msg = %#v", entry["msg"])
+	}
+
+	if entry["user_id"] != captureTestUserID || entry["room"] != "" || entry["thread_id"] != "" {
+		t.Fatalf("entry = %#v", entry)
 	}
 }
 
@@ -320,6 +350,34 @@ func TestHandleIncomingImage_CrossServicePendingWorks(t *testing.T) {
 		t.Fatalf("pending store Take() error = %v", err)
 	} else if ok || pending != nil {
 		t.Fatalf("pending store Take() = (%#v, %v), want (nil, false)", pending, ok)
+	}
+}
+
+func TestHandleIncomingImage_CoordinationKeyUnavailableLogsFailure(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	replier := &stubReplier{}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: "vision answer"}, nil)
+	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	svc.handleIncomingImage(t.Context(), &IncomingMessage{UserID: "user-1"}, "http://example.com/image.jpg")
+
+	assertSingleReply(t, replier.messages, "generation_failed")
+
+	entries := logEntries(t, &buf)
+	if len(entries) != 1 {
+		t.Fatalf("len(entries) = %d, want 1", len(entries))
+	}
+
+	entry := entries[0]
+	if entry["msg"] != "pending_image_take_key_unavailable" {
+		t.Fatalf("msg = %#v", entry["msg"])
+	}
+
+	if entry["user_id"] != "user-1" || entry["room"] != "" || entry["thread_id"] != "" {
+		t.Fatalf("entry = %#v", entry)
 	}
 }
 
