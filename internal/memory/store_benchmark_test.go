@@ -32,7 +32,7 @@ func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts *Search
 		b.ReportAllocs()
 
 		for range b.N {
-			got := buildSearchResults(rows, *opts)
+			got := buildSearchResults(rows, opts)
 			if len(got) == 0 {
 				b.Fatal("buildSearchResults() returned no results")
 			}
@@ -57,7 +57,7 @@ func benchmarkSearchRows(count int, now time.Time, opts *SearchOptions, includeF
 		}
 
 		if includeFinalScore {
-			score, ok := scoreSearchRow(&row, *opts)
+			score, ok := scoreSearchRow(&row, opts)
 			if ok {
 				row.FinalScore = &score
 			}
