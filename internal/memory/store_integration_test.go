@@ -25,7 +25,7 @@ func TestStoreSearchIntegration(t *testing.T) {
 
 	seedSearchRecords(ctx, t, env.store, env.scopeKey, older, newer)
 
-	results, err := env.store.Search(ctx, env.scopeKey, unitVector(1, 0), &SearchOptions{
+	results, err := env.store.Search(ctx, env.scopeKey, unitVector(1, 0), SearchOptions{
 		Limit:               2,
 		MinScore:            0.2,
 		SemanticWeight:      0.6,
