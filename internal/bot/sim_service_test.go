@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -831,6 +832,59 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 	}
 }
 
+func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	locker := newInMemoryUserLocker()
+	handle := locker.mustAcquireForTest(
+		t.Context(),
+		userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim),
+		time.Second,
+	)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "unused"},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   &stubSimStateStore{},
+			SimSessionStore: &stubSessionStore{},
+			UserLocker:      locker,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!시뮬 시작",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{UserID: "user-1"},
+	})
+
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
+	}
+
+	if metrics.askAccepted != 0 {
+		t.Fatalf("askAccepted = %d, want 0", metrics.askAccepted)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
+	}
+}
+
 func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 	t.Parallel()
 
@@ -887,6 +941,53 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 
 	if len(replier.messages) != 1 || replier.messages[0] != "서사 본문" {
 		t.Fatalf("messages = %#v, want narrative reply", replier.messages)
+	}
+}
+
+func TestServiceSimCommandAppliesKakaoRenderer(t *testing.T) {
+	t.Parallel()
+
+	simSessions := &stubSessionStore{}
+	simStates := &stubSimStateStore{state: testSimState(), hasState: true}
+	generator := &stubGenerator{
+		replies: []string{
+			"# 요약\n- **핵심**\n> 인용",
+			mustMarshalSimState(t, testSimState()),
+		},
+	}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   simStates,
+			SimSessionStore: simSessions,
+			AnswerRenderer:  plaintext.Render,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want single rendered reply", replier.messages)
+	}
+
+	if replier.messages[0] != simSessions.appendedAnswer {
+		t.Fatalf("reply/persist mismatch: reply=%q persisted=%q", replier.messages[0], simSessions.appendedAnswer)
+	}
+
+	for _, want := range []string{"**【요약】**", "⦁ **핵심**", "`‖ 인용`"} {
+		if !strings.Contains(replier.messages[0], want) {
+			t.Fatalf("messages = %#v, want substring %q", replier.messages, want)
+		}
 	}
 }
 
