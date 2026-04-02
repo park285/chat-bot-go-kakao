@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -29,15 +30,19 @@ type builtBotRuntime struct {
 }
 
 type botBuildInput struct {
-	Ctx          context.Context //nolint:containedctx // 초기화 단계에서만 단명하게 사용한다.
-	Cfg          *config.Config
-	Logger       *slog.Logger
-	Metrics      *observability.Metrics
-	ValkeyClient valkey.Client
-	SessionStore *session.Store
-	MsgProvider  *messageprovider.Provider
-	PromptStore  *prompt.Store
-	QuotaDB      *sql.DB
+	Ctx                        context.Context //nolint:containedctx // 초기화 단계에서만 단명하게 사용한다.
+	Cfg                        *config.Config
+	Logger                     *slog.Logger
+	Metrics                    *observability.Metrics
+	ValkeyClient               valkey.Client
+	SessionStore               *session.Store
+	MsgProvider                *messageprovider.Provider
+	PromptStore                *prompt.Store
+	QuotaDB                    *sql.DB
+	LawProvider                *lawbot.Provider
+	LawSystemPrompt            string
+	LawKeywordExtractionPrompt string
+	LawNoResultsMsg            string
 }
 
 type boundaryClients struct {

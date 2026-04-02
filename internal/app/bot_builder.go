@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -18,7 +20,11 @@ func buildBotRuntime(in *botBuildInput) (builtBotRuntime, error) {
 		return builtBotRuntime{}, fmt.Errorf("build reply runtime: %w", err)
 	}
 
-	images := buildImageRuntime(in)
+	images, err := buildImageRuntime(in)
+	if err != nil {
+		return builtBotRuntime{}, fmt.Errorf("build image runtime: %w", err)
+	}
+
 	sim := buildSimStores(in)
 	adminRuntime := buildAdminRuntime(in, clients.MemoryClient, clients.IrisClient)
 
@@ -52,6 +58,7 @@ func buildSimStores(in *botBuildInput) simStores {
 
 func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	hangangReporter := deps.Boundary.HangangReporter
+	answerRenderer := buildAnswerRenderer(in.Cfg)
 
 	service, err := bot.NewService(
 		in.SessionStore,
@@ -64,28 +71,33 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 		in.PromptStore,
 		in.Metrics,
 		&bot.Options{
-			GenerationTimeout:       in.Cfg.CLIProxyTimeout,
-			ImageGenerationTimeout:  in.Cfg.GeminiTimeout,
-			CaptureTimeout:          in.Cfg.IndexingTimeout,
-			CaptureWorkers:          in.Cfg.MemoryIndexWorkers,
-			CaptureQueueSize:        in.Cfg.MemoryIndexQueueSize,
-			CaptureRateLimit:        in.Cfg.MemoryIndexRateLimit,
-			CaptureRateBurst:        in.Cfg.MemoryIndexRateBurst,
-			BannedUserIDs:           append([]string(nil), in.Cfg.BannedUserIDs...),
-			ImageQuotaExemptRoomIDs: append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
-			ImageThreadGraftReady:   in.Cfg.ImageThreadGraftReady,
-			SimSessionStore:         deps.Sim.SessionStore,
-			SimStateStore:           deps.Sim.StateStore,
-			SimCheckpointStore:      deps.Sim.CheckpointStore,
-			SimHistoryStore:         deps.Sim.HistoryStore,
-			ImageGen:                deps.Image.ImageGen,
-			ImageCreator:            deps.Image.ImageCreator,
-			ImageReplier:            deps.Reply.ImageReplier,
-			PendingImageStore:       deps.Image.PendingStore,
-			UserLocker:              deps.Image.UserLocker,
-			QuotaEnforcer:           deps.Image.QuotaEnforcer,
-			Hangang:                 hangangReporter,
-			Admin:                   deps.Admin,
+			GenerationTimeout:          in.Cfg.CLIProxyTimeout,
+			ImageGenerationTimeout:     in.Cfg.GeminiTimeout,
+			CaptureTimeout:             in.Cfg.IndexingTimeout,
+			CaptureWorkers:             in.Cfg.MemoryIndexWorkers,
+			CaptureQueueSize:           in.Cfg.MemoryIndexQueueSize,
+			CaptureRateLimit:           in.Cfg.MemoryIndexRateLimit,
+			CaptureRateBurst:           in.Cfg.MemoryIndexRateBurst,
+			BannedUserIDs:              append([]string(nil), in.Cfg.BannedUserIDs...),
+			ImageQuotaExemptRoomIDs:    append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
+			ImageThreadGraftReady:      in.Cfg.ImageThreadGraftReady,
+			SimSessionStore:            deps.Sim.SessionStore,
+			SimStateStore:              deps.Sim.StateStore,
+			SimCheckpointStore:         deps.Sim.CheckpointStore,
+			SimHistoryStore:            deps.Sim.HistoryStore,
+			ImageGen:                   deps.Image.ImageGen,
+			ImageCreator:               deps.Image.ImageCreator,
+			ImageReplier:               deps.Reply.ImageReplier,
+			PendingImageStore:          deps.Image.PendingStore,
+			UserLocker:                 deps.Image.UserLocker,
+			QuotaEnforcer:              deps.Image.QuotaEnforcer,
+			LawProvider:                in.LawProvider,
+			LawSystemPrompt:            in.LawSystemPrompt,
+			LawKeywordExtractionPrompt: in.LawKeywordExtractionPrompt,
+			LawNoResultsMsg:            in.LawNoResultsMsg,
+			AnswerRenderer:             answerRenderer,
+			Hangang:                    hangangReporter,
+			Admin:                      deps.Admin,
 		},
 		in.Logger,
 	)
@@ -94,4 +106,12 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	}
 
 	return service, nil
+}
+
+func buildAnswerRenderer(cfg *config.Config) func(string) string {
+	if cfg != nil && cfg.PlaintextRenderEnabled {
+		return plaintext.Render
+	}
+
+	return func(input string) string { return input }
 }
