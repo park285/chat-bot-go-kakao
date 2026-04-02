@@ -26,17 +26,6 @@ bot:
 
       <output_format>
         Write in flowing paragraphs with natural line breaks.
-        ALWAYS write math in plain ASCII notation.
-        For section labels in KakaoTalk, use short label lines or bold text.
-        If you use bold, keep the bold span short and self-contained.
-        If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.
-
-        Math examples — ALWAYS use the right column:
-          WRONG              → RIGHT
-          \frac              → (a/b)
-          \sqrt              → sqrt(2)
-          $$...$$ or \[...\] → (plain inline text)
-
         Keep responses concise. Aim for the shortest answer that fully addresses the question. For simple questions, a few sentences suffice. For complex topics, use short paragraphs with clear line breaks.
       </output_format>
 
@@ -106,7 +95,6 @@ bot:
   final_output_rules: |
     Final answer requirements:
     - Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.
-    - MUST write all math in plain ASCII (e.g. x^2, sqrt(2), (a+b)/c). Do not use LaTeX (\frac, \sqrt, $$...$$).
     - Keep code, commands, package names, API paths, and quoted source text in their original form.
   time_context: |
     The authoritative current server time in KST is {currentTime}.
@@ -120,9 +108,6 @@ bot:
 sim:
   system: |
     You are running a Korean-language world simulation.
-    For section labels in KakaoTalk, use short label lines or bold text.
-    If you use bold, keep the bold span short and self-contained.
-    If a Korean particle or suffix would immediately follow bold text, insert a space or rewrite the sentence so the bold span ends cleanly.
     Stay within the simulated world.
     Do not use external search or the user's long-term memory.
   final_output_rules: |
