@@ -28,14 +28,12 @@ type fakeServiceStore struct {
 	upsertErrors []error
 }
 
-func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
+//nolint:gocritic // 서비스 경계의 value-based 계약을 그대로 검증한다.
+func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {
 	f.scopeKey = scopeKey
 
 	f.embedding = append([]float32(nil), embedding...)
-
-	if opts != nil {
-		f.searchOpts = *opts
-	}
+	f.searchOpts = opts
 
 	return append([]Hit(nil), f.searchHits...), f.searchErr
 }
