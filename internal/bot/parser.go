@@ -24,7 +24,6 @@ const (
 	CommandSimAction    CommandKind = "sim_action"
 	CommandSimSave      CommandKind = "sim_save"
 	CommandSimResume    CommandKind = "sim_resume"
-	CommandSimLoad      CommandKind = "sim_load"
 	CommandSimReset     CommandKind = "sim_reset"
 	CommandAdmin        CommandKind = "admin"
 	CommandHangang      CommandKind = "hangang"
@@ -170,11 +169,7 @@ func parseSimSubcommand(rest string) ParsedCommand {
 		return ParsedCommand{}
 	}
 
-	if loadRest, ok := parseCommandRest(trimmed, "불러오기"); ok {
-		if strings.TrimSpace(loadRest) != "" {
-			return ParsedCommand{}
-		}
-
+	if _, ok := parseCommandRest(trimmed, "불러오기"); ok {
 		return ParsedCommand{}
 	}
 
