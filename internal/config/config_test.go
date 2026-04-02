@@ -558,7 +558,7 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
-	cfg.ImageQuotaDaily = 5
+	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 }
 
@@ -889,7 +889,7 @@ func TestValidate(t *testing.T) {
 		"MEMORY_FRESHNESS_HALF_LIFE must be > 0",
 		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER must be >= 1",
 		"MEMORY_HNSW_EF_SEARCH must be >= 1",
-		"MEMORY_HNSW_ITERATIVE_SCAN must be empty, strict_order, or relaxed_order",
+		"MEMORY_HNSW_ITERATIVE_SCAN must be empty, off, strict_order, or relaxed_order",
 		"MEMORY_INDEX_WORKERS must be >= 1",
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
@@ -901,6 +901,17 @@ func TestValidate(t *testing.T) {
 		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
 		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
 	)
+}
+
+func TestValidateAcceptsHNSWIterativeScanOff(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.MemoryHNSWIterativeScan = "off"
+
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v; want nil for HNSW iterative_scan=off", err)
+	}
 }
 
 func invalidConfigForValidation(valid *Config) *Config {
@@ -1087,13 +1098,24 @@ func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	}
 }
 
-func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGemini(t *testing.T) {
+func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGeminiWhenImageQuotaDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
+}
+
+func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.ImageQuotaDaily = 5
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0",
+	)
 }
 
 func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
@@ -1127,6 +1149,19 @@ func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
+	var cfg Config
+	t.Setenv("IMAGE_QUOTA_DAILY", "")
+	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "")
+	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
+
+	applyBotImageEnvConfig(&cfg)
+
+	if cfg.ImageQuotaDaily != 0 {
+		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 0)
 	}
 }
 

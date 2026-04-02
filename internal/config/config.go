@@ -22,17 +22,18 @@ type Config struct {
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
 
-	AdminEnabled          bool
-	AdminToken            string
-	AdminUserIDs          []string
-	AdminUserRoles        map[string]string
-	AdminRoomIDs          []string
-	BannedUserIDs         []string
-	ImageThreadGraftReady bool
-	AdminRateLimit        int
-	AdminRateWindow       time.Duration
-	AdminAuditMaxEntries  int
-	AdminAuditRetention   time.Duration
+	AdminEnabled           bool
+	AdminToken             string
+	AdminUserIDs           []string
+	AdminUserRoles         map[string]string
+	AdminRoomIDs           []string
+	BannedUserIDs          []string
+	ImageThreadGraftReady  bool
+	PlaintextRenderEnabled bool
+	AdminRateLimit         int
+	AdminRateWindow        time.Duration
+	AdminAuditMaxEntries   int
+	AdminAuditRetention    time.Duration
 
 	IrisBaseURL             string
 	IrisTransport           string
@@ -167,6 +168,11 @@ type Config struct {
 	FactorioWikiCategories []string
 	FactorioMarkdownDir    string
 	FactorioModWikis       []ModWikiSource
+
+	// Law Bot
+	LawBotBeopmangURL string
+	LawBotMaxArticles int
+	LawBotMaxCases    int
 }
 
 // ModWikiSource는 모드 위키 소스 설정을 정의한다.

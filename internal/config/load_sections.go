@@ -13,6 +13,7 @@ func loadConfigFromEnv(level slog.Level) *Config {
 	}
 	applySharedRuntimeEnvConfig(cfg)
 	applyBotRuntimeEnvConfig(cfg)
+	applyLawBotEnvConfig(cfg)
 	applyMemoryRuntimeEnvConfig(cfg)
 
 	return cfg
@@ -51,6 +52,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminRoomIDs = envList("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
 	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
+	cfg.PlaintextRenderEnabled = envBool("PLAINTEXT_RENDER_ENABLED", false)
 	cfg.AdminRateLimit = envInt("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envDuration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envInt("ADMIN_AUDIT_MAX_ENTRIES", 500)
@@ -109,7 +111,7 @@ func applyBotIrisEnvConfig(cfg *Config) {
 }
 
 func applyBotImageEnvConfig(cfg *Config) {
-	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 5)
+	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 }
