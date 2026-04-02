@@ -13,9 +13,18 @@ import (
 )
 
 const (
-	wikiSourceType   = "wiki"
-	customSourceType = "custom"
+	wikiSourceType      = "wiki"
+	customSourceType    = "custom"
+	defaultWikiPageBase = "https://wiki.factorio.com/"
 )
+
+// WikiSource는 추가 위키 소스(모드 위키 등)를 정의한다.
+type WikiSource struct {
+	Wiki         ingesterWiki
+	Categories   []string
+	SourcePrefix string
+	PageBaseURL  string
+}
 
 type ingesterStore interface {
 	UpsertChunks(ctx context.Context, chunks []Chunk) error
@@ -71,21 +80,43 @@ func NewIngester(store ingesterStore, embedder ingesterEmbedder, wiki ingesterWi
 	}
 }
 
-// IngestWiki는 변경된 위키 페이지를 재수집하고 삭제된 페이지를 정리한다.
+// IngestWiki는 기본 팩토리오 위키의 변경된 페이지를 재수집하고 삭제된 페이지를 정리한다.
 func (i *Ingester) IngestWiki(ctx context.Context) error {
-	pages, err := i.collectWikiPages(ctx)
+	if err := i.ingestWikiFrom(ctx, i.wiki, i.categories, wikiSourceType, defaultWikiPageBase); err != nil {
+		return fmt.Errorf("ingest default wiki: %w", err)
+	}
+
+	return nil
+}
+
+// IngestWikiSource는 추가 위키 소스(모드 위키 등)의 데이터를 수집한다.
+func (i *Ingester) IngestWikiSource(ctx context.Context, src WikiSource) error {
+	if err := i.ingestWikiFrom(ctx, src.Wiki, src.Categories, src.SourcePrefix, src.PageBaseURL); err != nil {
+		return fmt.Errorf("ingest wiki source %q: %w", src.SourcePrefix, err)
+	}
+
+	return nil
+}
+
+func (i *Ingester) ingestWikiFrom(
+	ctx context.Context,
+	wiki ingesterWiki,
+	categories []string,
+	sourcePrefix, pageBaseURL string,
+) error {
+	pages, err := collectWikiPagesFrom(ctx, wiki, categories)
 	if err != nil {
 		return fmt.Errorf("collect wiki pages: %w", err)
 	}
 
-	currentKeys, pageIDs, pageByKey := buildWikiPageIndex(pages)
+	currentKeys, pageIDs, pageByKey := buildWikiPageIndexWith(pages, sourcePrefix)
 
-	storedKeys, err := i.store.ListSourceKeys(ctx, wikiSourceType)
+	storedKeys, err := i.store.ListSourceKeys(ctx, sourcePrefix)
 	if err != nil {
 		return fmt.Errorf("list stored wiki source keys: %w", err)
 	}
 
-	if ingestErr := i.ingestChangedWikiPages(ctx, currentKeys, pageIDs, pageByKey); ingestErr != nil {
+	if ingestErr := i.ingestChangedFrom(ctx, wiki, sourcePrefix, pageBaseURL, currentKeys, pageIDs, pageByKey); ingestErr != nil {
 		return fmt.Errorf("ingest changed wiki pages: %w", ingestErr)
 	}
 
@@ -136,11 +167,11 @@ func (i *Ingester) ingestMarkdownDocs(ctx context.Context, docs []MarkdownDoc) (
 	return currentKeys, nil
 }
 
-func (i *Ingester) collectWikiPages(ctx context.Context) ([]WikiPage, error) {
+func collectWikiPagesFrom(ctx context.Context, wiki ingesterWiki, categories []string) ([]WikiPage, error) {
 	pages := make([]WikiPage, 0)
 
-	for _, category := range i.categories {
-		listed, err := i.wiki.ListPages(ctx, category)
+	for _, category := range categories {
+		listed, err := wiki.ListPages(ctx, category)
 		if err != nil {
 			return nil, fmt.Errorf("list wiki pages for category %q: %w", category, err)
 		}
@@ -151,13 +182,13 @@ func (i *Ingester) collectWikiPages(ctx context.Context) ([]WikiPage, error) {
 	return dedupeWikiPages(pages), nil
 }
 
-func buildWikiPageIndex(pages []WikiPage) (map[string]struct{}, []int, map[string]WikiPage) { //nolint:gocritic // 세 반환값 조합은 이름 없이 두는 편이 규칙 충돌을 줄인다.
+func buildWikiPageIndexWith(pages []WikiPage, sourcePrefix string) (map[string]struct{}, []int, map[string]WikiPage) { //nolint:gocritic // 세 반환값 조합은 이름 없이 두는 편이 규칙 충돌을 줄인다.
 	currentKeys := make(map[string]struct{}, len(pages))
 	pageIDs := make([]int, 0, len(pages))
 	pageByKey := make(map[string]WikiPage, len(pages))
 
 	for _, page := range pages {
-		sourceKey := wikiSourceKey(page.PageID)
+		sourceKey := prefixedSourceKey(sourcePrefix, page.PageID)
 
 		currentKeys[sourceKey] = struct{}{}
 
@@ -168,8 +199,10 @@ func buildWikiPageIndex(pages []WikiPage) (map[string]struct{}, []int, map[strin
 	return currentKeys, pageIDs, pageByKey
 }
 
-func (i *Ingester) ingestChangedWikiPages(
+func (i *Ingester) ingestChangedFrom( //nolint:cyclop // 오케스트레이션 함수로 분기보다 순차 호출 중심이다.
 	ctx context.Context,
+	wiki ingesterWiki,
+	sourcePrefix, pageBaseURL string,
 	currentKeys map[string]struct{},
 	pageIDs []int,
 	pageByKey map[string]WikiPage,
@@ -179,13 +212,13 @@ func (i *Ingester) ingestChangedWikiPages(
 		return fmt.Errorf("get stored wiki revisions: %w", err)
 	}
 
-	currentRevisions, err := i.wiki.GetRevisions(ctx, pageIDs)
+	currentRevisions, err := wiki.GetRevisions(ctx, pageIDs)
 	if err != nil {
 		return fmt.Errorf("get current wiki revisions: %w", err)
 	}
 
 	for _, page := range changedWikiPages(pageByKey, storedRevisions, currentRevisions) {
-		if err := i.replaceWikiPage(ctx, page); err != nil {
+		if err := i.replaceWikiPageFrom(ctx, page, wiki, sourcePrefix, pageBaseURL); err != nil {
 			return fmt.Errorf("replace wiki page %s: %w", page.sourceKey, err)
 		}
 	}
@@ -214,18 +247,18 @@ func changedWikiPages(
 	return changed
 }
 
-func (i *Ingester) replaceWikiPage(ctx context.Context, page wikiIngestPage) error {
+func (i *Ingester) replaceWikiPageFrom(ctx context.Context, page wikiIngestPage, wiki ingesterWiki, sourceType, pageBaseURL string) error {
 	if _, err := i.store.DeleteBySourceKey(ctx, page.sourceKey); err != nil {
 		return fmt.Errorf("delete wiki chunks for %s: %w", page.sourceKey, err)
 	}
 
-	rawHTML, err := i.wiki.FetchParsedHTML(ctx, page.page.PageID)
+	rawHTML, err := wiki.FetchParsedHTML(ctx, page.page.PageID)
 	if err != nil {
 		return fmt.Errorf("fetch parsed html for wiki page %d: %w", page.page.PageID, err)
 	}
 
-	chunks := ChunkDocument(page.page.Title, rawHTML, page.sourceKey, wikiSourceURL(page.page.Title), page.revisionID, nil)
-	setChunkSourceType(chunks, wikiSourceType)
+	chunks := ChunkDocument(page.page.Title, rawHTML, page.sourceKey, wikiPageURL(pageBaseURL, page.page.Title), page.revisionID, nil)
+	setChunkSourceType(chunks, sourceType)
 
 	if err := i.embedAndUpsert(ctx, chunks); err != nil {
 		return fmt.Errorf("store wiki page %d: %w", page.page.PageID, err)
@@ -393,20 +426,20 @@ func mapKeysSorted[V any](items map[string]V) []string {
 	return keys
 }
 
-func wikiSourceKey(pageID int) string {
-	return wikiSourceType + ":" + strconv.Itoa(pageID)
+func prefixedSourceKey(prefix string, pageID int) string {
+	return prefix + ":" + strconv.Itoa(pageID)
 }
 
 func customSourceKey(path string) string {
 	return customSourceType + ":" + filepathSlash(path)
 }
 
-func wikiSourceURL(title string) string {
-	if strings.TrimSpace(title) == "" {
+func wikiPageURL(pageBaseURL, title string) string {
+	if strings.TrimSpace(title) == "" || strings.TrimSpace(pageBaseURL) == "" {
 		return ""
 	}
 
-	return "https://wiki.factorio.com/" + url.PathEscape(strings.ReplaceAll(title, " ", "_"))
+	return pageBaseURL + url.PathEscape(strings.ReplaceAll(title, " ", "_"))
 }
 
 func filepathSlash(path string) string {
