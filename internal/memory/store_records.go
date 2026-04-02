@@ -209,7 +209,7 @@ func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []fl
 	}
 	defer rollbackTx(tx)
 
-	if settingsErr := applySearchSessionSettings(ctx, tx, nil); settingsErr != nil {
+	if settingsErr := applySearchSessionSettings(ctx, tx, SearchOptions{}); settingsErr != nil {
 		return nil, fmt.Errorf("apply search session settings: %w", settingsErr)
 	}
 
