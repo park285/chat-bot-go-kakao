@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 서비스 오케스트레이션은 단계별 흐름을 인접하게 둔다.
 package bot
 
 import (
@@ -13,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/sync/errgroup"
 	"golang.org/x/time/rate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -187,34 +187,34 @@ func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
-	sessions              sessionStore
-	memory                memoryContextClient
-	memoryCapture         *MemoryCaptureCoordinator
-	generator             generator
-	imageGen              ImageGenerator
-	irisClient            replier
-	admin                 *adminChatController
-	guard                 promptGuard
-	messages              *messageprovider.Provider
-	prompts               *prompt.Store
-	hangang               hangangReporter
-	metrics               botMetrics
-	generationTimeout     time.Duration
-	sessionAppendTimeout  time.Duration
-	indexPool             captureTaskQueue
-	indexLimiter          *rate.Limiter
-	simSessions           sessionStore
-	simStates             simStateStore
-	simCheckpoints        simCheckpointStore
-	simHistory            simHistoryStore
-	logger                *slog.Logger
-	bannedUserIDs         map[string]struct{}
-	imageQuotaExemptRooms map[string]struct{}
-	imageThreadGraftReady bool
+	sessions               sessionStore
+	memory                 memoryContextClient
+	memoryCapture          *MemoryCaptureCoordinator
+	generator              generator
+	imageGen               ImageGenerator
+	irisClient             replier
+	admin                  *adminChatController
+	guard                  promptGuard
+	messages               *messageprovider.Provider
+	prompts                *prompt.Store
+	hangang                hangangReporter
+	metrics                botMetrics
+	generationTimeout      time.Duration
+	imageGenerationTimeout time.Duration
+	sessionAppendTimeout   time.Duration
+	indexPool              captureTaskQueue
+	indexLimiter           *rate.Limiter
+	simSessions            sessionStore
+	simStates              simStateStore
+	simCheckpoints         simCheckpointStore
+	simHistory             simHistoryStore
+	logger                 *slog.Logger
+	bannedUserIDs          map[string]struct{}
+	imageQuotaExemptRooms  map[string]struct{}
+	imageThreadGraftReady  bool
 
-	// activeLocks는 현재 !질문을 처리 중인 사용자를 추적
-	activeLocks   sync.Map
-	pendingImages *pendingImageStore
+	pendingImages pendingImageRepository
+	userLocker    userLocker
 	imageCreator  imageCreator
 	imageReplier  imageReplier
 	quotaEnforcer *QuotaEnforcer
@@ -222,6 +222,7 @@ type Service struct {
 
 type Options struct {
 	GenerationTimeout       time.Duration
+	ImageGenerationTimeout  time.Duration
 	SessionAppendTimeout    time.Duration
 	CaptureTimeout          time.Duration
 	CaptureWorkers          int
@@ -239,6 +240,8 @@ type Options struct {
 	ImageGen                ImageGenerator
 	ImageCreator            imageCreator
 	ImageReplier            imageReplier
+	PendingImageStore       pendingImageRepository
+	UserLocker              userLocker
 	Admin                   *AdminOptions
 	QuotaEnforcer           *QuotaEnforcer
 }
@@ -313,33 +316,35 @@ func NewService(
 	pool := newCapturePool(opts)
 
 	return &Service{
-		sessions:              sessions,
-		memory:                memoryService,
-		generator:             generator,
-		imageGen:              opts.ImageGen,
-		irisClient:            irisClient,
-		admin:                 newAdminChatController(opts.Admin),
-		guard:                 guard,
-		messages:              messages,
-		prompts:               prompts,
-		hangang:               opts.Hangang,
-		metrics:               metricSet,
-		generationTimeout:     opts.GenerationTimeout,
-		sessionAppendTimeout:  opts.SessionAppendTimeout,
-		indexPool:             pool,
-		indexLimiter:          limiter,
-		simSessions:           opts.SimSessionStore,
-		simStates:             opts.SimStateStore,
-		simCheckpoints:        opts.SimCheckpointStore,
-		simHistory:            opts.SimHistoryStore,
-		logger:                logger,
-		bannedUserIDs:         normalizeUserIDSet(opts.BannedUserIDs),
-		imageQuotaExemptRooms: normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageThreadGraftReady: opts.ImageThreadGraftReady,
-		pendingImages:         newPendingImageStore(),
-		imageCreator:          opts.ImageCreator,
-		imageReplier:          opts.ImageReplier,
-		quotaEnforcer:         opts.QuotaEnforcer,
+		sessions:               sessions,
+		memory:                 memoryService,
+		generator:              generator,
+		imageGen:               opts.ImageGen,
+		irisClient:             irisClient,
+		admin:                  newAdminChatController(opts.Admin),
+		guard:                  guard,
+		messages:               messages,
+		prompts:                prompts,
+		hangang:                opts.Hangang,
+		metrics:                metricSet,
+		generationTimeout:      opts.GenerationTimeout,
+		imageGenerationTimeout: opts.ImageGenerationTimeout,
+		sessionAppendTimeout:   opts.SessionAppendTimeout,
+		indexPool:              pool,
+		indexLimiter:           limiter,
+		simSessions:            opts.SimSessionStore,
+		simStates:              opts.SimStateStore,
+		simCheckpoints:         opts.SimCheckpointStore,
+		simHistory:             opts.SimHistoryStore,
+		logger:                 logger,
+		bannedUserIDs:          normalizeUserIDSet(opts.BannedUserIDs),
+		imageQuotaExemptRooms:  normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageThreadGraftReady:  opts.ImageThreadGraftReady,
+		pendingImages:          opts.PendingImageStore,
+		userLocker:             opts.UserLocker,
+		imageCreator:           opts.ImageCreator,
+		imageReplier:           opts.ImageReplier,
+		quotaEnforcer:          opts.QuotaEnforcer,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -358,11 +363,18 @@ func withDefaultOptions(opts *Options) *Options {
 
 	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
 	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.ImageGenerationTimeout = defaults.PositiveDuration(opts.ImageGenerationTimeout, opts.GenerationTimeout)
 	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
-
 	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
+	if opts.PendingImageStore == nil {
+		opts.PendingImageStore = newInMemoryPendingImageStore()
+	}
+
+	if opts.UserLocker == nil {
+		opts.UserLocker = newInMemoryUserLocker()
+	}
 
 	return opts
 }
@@ -466,11 +478,12 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	s.handleAsk(ctx, meta, parsed.Prompt)
 }
@@ -540,22 +553,41 @@ func (s *Service) observeIgnoredCommand() {
 	s.metrics.ObserveBotIgnored()
 }
 
-// tryAcquireUserLock는 유저 단위 처리 락을 획득 시도.
-// 이미 해당 사용자의 질문이 처리 중이면 "처리 중" 메시지를 전송하고 false 반환.
-func (s *Service) tryAcquireUserLock(ctx context.Context, meta *messageContext) bool {
-	userID := meta.userID
-	if userID == "" {
-		// userID 미식별 시 락 없이 통과
-		return true
+const userLockSlack = 15 * time.Second
+
+func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
+	key := userLockKey(meta, scope)
+	if key == "" {
+		return func() {}, true
 	}
 
-	if _, loaded := s.activeLocks.LoadOrStore(userID, struct{}{}); loaded {
+	handle, ok, err := s.userLocker.Acquire(ctx, key, defaults.PositiveDuration(ttl, time.Minute))
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("bot_user_lock_acquire_failed",
+				slog.String("key", key),
+				slog.String("scope", string(scope)),
+				slog.Any("error", err),
+			)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta,
+			s.messages.Get("bot.errors.generation_failed"),
+			replyPolicy{failureLog: "send user-lock failure message failed"},
+		)
+
+		return nil, false
+	}
+
+	if !ok {
 		s.metrics.ObserveBotAlreadyProcessing()
 
 		if s.logger != nil {
 			s.logger.Info("bot_ask_rejected_already_processing",
 				slog.String("room", meta.roomID),
-				slog.String("user_id", userID),
+				slog.String("user_id", meta.userID),
+				slog.String("thread_id", meta.threadID),
+				slog.String("scope", string(scope)),
 			)
 		}
 
@@ -564,60 +596,55 @@ func (s *Service) tryAcquireUserLock(ctx context.Context, meta *messageContext) 
 			replyPolicy{failureLog: "send already-processing message failed"},
 		)
 
-		return false
+		return nil, false
 	}
 
-	return true
-}
+	return func() {
+		releaseCtx, cancel := withDetachedTimeout(ctx, time.Second)
+		defer cancel()
 
-func (s *Service) releaseUserLock(meta *messageContext) {
-	if meta.userID != "" {
-		s.activeLocks.Delete(meta.userID)
-	}
+		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && s.logger != nil {
+			s.logger.Warn("bot_user_lock_release_failed",
+				slog.String("key", key),
+				slog.String("scope", string(scope)),
+				slog.Any("error", releaseErr),
+			)
+		}
+	}, true
 }
 
 // generateFunc는 조립된 메시지로 답변을 생성한다.
 type generateFunc func(ctx context.Context, messages []cliproxy.Message) (string, error)
 
-func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, promptText string, generate generateFunc) {
+func (s *Service) runAnswerPipeline(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	commandKind CommandKind,
+	generationTimeout time.Duration,
+	generate generateFunc,
+) {
 	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
 
 		return
 	}
 
-	meta.memoryEnabled = true
+	s.logAnswerPipelineStage(meta, commandKind, "start", nil)
 
-	if enabled, prefErr := s.memory.IsMemoryEnabled(ctx, meta.userID); prefErr != nil {
-		if s.logger != nil {
-			s.logger.Warn("memory_preference_check_failed", slog.Any("error", prefErr), slog.String("user_id", meta.userID))
-		}
-	} else {
-		meta.memoryEnabled = enabled
-	}
+	s.resolveMemoryPreference(ctx, meta, commandKind)
 
-	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
 	composer := newPromptComposer(s.prompts, s.guard, s.logger)
 
-	messages, err := composer.Compose(
-		sessionState,
-		contextBlock.PersonalHits,
-		contextBlock.PersonalRecords,
-		promptText,
-	)
+	messages, err := s.composeAnswerMessages(ctx, meta, promptText, commandKind, composer)
 	if err != nil {
 		s.handleComposeError(ctx, meta, composer, err)
 
 		return
 	}
 
-	generationCtx, cancel := s.newGenerationContext(ctx)
-	defer cancel()
-
-	answer, err := generate(generationCtx, messages)
+	answer, err := s.generateAnswer(ctx, meta, promptText, commandKind, generationTimeout, messages, generate)
 	if err != nil {
-		s.handleGenerationError(ctx, meta, promptText, err)
-
 		return
 	}
 
@@ -627,7 +654,7 @@ func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, p
 		return
 	}
 
-	if !s.sendAnswer(ctx, meta, answer) {
+	if !s.sendAnswerAndLog(ctx, meta, commandKind, answer) {
 		return
 	}
 
@@ -635,7 +662,7 @@ func (s *Service) runAnswerPipeline(ctx context.Context, meta *messageContext, p
 }
 
 func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptText string) {
-	s.runAnswerPipeline(ctx, meta, promptText, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
+	s.runAnswerPipeline(ctx, meta, promptText, CommandAsk, s.generationTimeout, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
 		return s.generator.Complete(ctx, cliproxy.CompletionRequest{
 			Messages:       messages,
 			CacheKey:       promptCacheKey(meta),
@@ -645,29 +672,28 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 }
 
 func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, MemoryContext) {
+	loadCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
 	var (
+		wg           sync.WaitGroup
 		sessionState session.Session
 		contextBlock MemoryContext
 		loadErr      error
 		memoryErr    error
-		group        errgroup.Group
 	)
 
-	group.Go(func() error {
-		sessionState, loadErr = s.sessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
-		return nil
+	wg.Go(func() {
+		sessionState, loadErr = s.sessions.Load(loadCtx, meta.roomID, meta.threadID, meta.userID)
 	})
 
 	if meta.memoryEnabled {
-		group.Go(func() error {
-			contextBlock, memoryErr = s.memory.LoadContext(ctx, meta.roomID, meta.threadID, meta.userID, promptText)
-			return nil
+		wg.Go(func() {
+			contextBlock, memoryErr = s.memory.LoadContext(loadCtx, meta.roomID, meta.threadID, meta.userID, promptText)
 		})
 	}
 
-	if err := group.Wait(); err != nil && s.logger != nil {
-		s.logger.Warn("load bot context wait failed", slog.Any("error", err))
-	}
+	wg.Wait()
 
 	if loadErr != nil && s.logger != nil {
 		s.logger.Warn("session_load_failed", slog.Any("error", loadErr))
@@ -678,6 +704,162 @@ func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, pr
 	}
 
 	return sessionState, contextBlock
+}
+
+func (s *Service) resolveMemoryPreference(ctx context.Context, meta *messageContext, commandKind CommandKind) {
+	meta.memoryEnabled = true
+
+	prefCtx, prefCancel := s.newDependencyContext(ctx)
+	defer prefCancel()
+
+	prefStartedAt := time.Now()
+
+	enabled, prefErr := s.memory.IsMemoryEnabled(prefCtx, meta.userID)
+	if prefErr != nil {
+		s.logAnswerPipelineStage(meta, commandKind, "memory_preference_failed", []any{
+			slog.Duration("elapsed", time.Since(prefStartedAt)),
+			slog.Any("error", prefErr),
+		})
+
+		if s.logger != nil {
+			s.logger.Warn("memory_preference_check_failed", slog.Any("error", prefErr), slog.String("user_id", meta.userID))
+		}
+
+		return
+	}
+
+	meta.memoryEnabled = enabled
+	s.logAnswerPipelineStage(meta, commandKind, "memory_preference_loaded", []any{
+		slog.Duration("elapsed", time.Since(prefStartedAt)),
+		slog.Bool("memory_enabled", enabled),
+	})
+}
+
+func (s *Service) composeAnswerMessages(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	commandKind CommandKind,
+	composer *promptComposer,
+) ([]cliproxy.Message, error) {
+	loadStartedAt := time.Now()
+	sessionState, contextBlock := s.loadPromptInputs(ctx, meta, promptText)
+	s.logAnswerPipelineStage(meta, commandKind, "prompt_inputs_loaded", []any{
+		slog.Duration("elapsed", time.Since(loadStartedAt)),
+		slog.Int("session_turns", len(sessionState.Turns)),
+		slog.Int("memory_hits", len(contextBlock.PersonalHits)),
+		slog.Int("memory_records", len(contextBlock.PersonalRecords)),
+	})
+
+	composeStartedAt := time.Now()
+
+	messages, err := composer.Compose(
+		sessionState,
+		contextBlock.PersonalHits,
+		contextBlock.PersonalRecords,
+		promptText,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("compose answer messages: %w", err)
+	}
+
+	s.logAnswerPipelineStage(meta, commandKind, "prompt_composed", []any{
+		slog.Duration("elapsed", time.Since(composeStartedAt)),
+		slog.Int("message_count", len(messages)),
+	})
+
+	return messages, nil
+}
+
+func (s *Service) executeGenerate(
+	ctx context.Context,
+	messages []cliproxy.Message,
+	generate generateFunc,
+) (string, error) {
+	type generationResult struct {
+		answer string
+		err    error
+	}
+
+	resultCh := make(chan generationResult, 1)
+
+	go func() {
+		answer, err := generate(ctx, messages)
+		resultCh <- generationResult{answer: answer, err: err}
+	}()
+
+	select {
+	case <-ctx.Done():
+		return "", fmt.Errorf("generation context done: %w", ctx.Err())
+	case result := <-resultCh:
+		return result.answer, result.err
+	}
+}
+
+func (s *Service) generateAnswer(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	commandKind CommandKind,
+	generationTimeout time.Duration,
+	messages []cliproxy.Message,
+	generate generateFunc,
+) (string, error) {
+	generationCtx, cancel := s.newGenerationContext(ctx, generationTimeout)
+	defer cancel()
+
+	generateStartedAt := time.Now()
+
+	s.logAnswerPipelineStage(meta, commandKind, "generation_started", []any{
+		slog.Duration("generation_timeout", generationTimeout),
+	})
+
+	answer, err := s.executeGenerate(generationCtx, messages, generate)
+	if err != nil {
+		s.logAnswerPipelineStage(meta, commandKind, "generation_failed", []any{
+			slog.Duration("elapsed", time.Since(generateStartedAt)),
+			slog.Any("error", err),
+		})
+
+		s.handleGenerationError(ctx, meta, promptText, generationTimeout, err)
+
+		return "", fmt.Errorf("generate answer: %w", err)
+	}
+
+	s.logAnswerPipelineStage(meta, commandKind, "generation_succeeded", []any{
+		slog.Duration("elapsed", time.Since(generateStartedAt)),
+		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer))),
+	})
+
+	return answer, nil
+}
+
+func (s *Service) sendAnswerAndLog(ctx context.Context, meta *messageContext, commandKind CommandKind, answer string) bool {
+	sendStartedAt := time.Now()
+
+	if !s.sendAnswer(ctx, meta, answer) {
+		s.logAnswerPipelineStage(meta, commandKind, "reply_failed", []any{
+			slog.Duration("elapsed", time.Since(sendStartedAt)),
+		})
+
+		return false
+	}
+
+	s.logAnswerPipelineStage(meta, commandKind, "reply_sent", []any{
+		slog.Duration("elapsed", time.Since(sendStartedAt)),
+	})
+
+	return true
+}
+
+func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	timeout := 10 * time.Second
+
+	if s.generationTimeout > 0 && s.generationTimeout < timeout {
+		timeout = s.generationTimeout
+	}
+
+	return withDetachedTimeout(ctx, timeout)
 }
 
 func (s *Service) handleComposeError(ctx context.Context, meta *messageContext, composer *promptComposer, err error) {
@@ -720,27 +902,15 @@ func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, prom
 	}
 }
 
-func (s *Service) newGenerationContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	generationCtx := context.WithoutCancel(ctx)
-
-	if s.generationTimeout <= 0 {
-		return generationCtx, func() {}
-	}
-
-	return context.WithTimeout(generationCtx, s.generationTimeout)
+func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return withDetachedTimeout(ctx, timeout)
 }
 
 func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	appendCtx := context.WithoutCancel(ctx)
-
-	if s.sessionAppendTimeout <= 0 {
-		return appendCtx, func() {}
-	}
-
-	return context.WithTimeout(appendCtx, s.sessionAppendTimeout)
+	return withDetachedTimeout(ctx, s.sessionAppendTimeout)
 }
 
-func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, err error) {
+func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error) {
 	s.metrics.ObserveBotGenerationFailure()
 
 	if s.logger != nil {
@@ -750,7 +920,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 			slog.String("thread_id", meta.threadID),
 			slog.String("user_id", meta.userID),
 			slog.String("failure_class", classifyGenerationError(err)),
-			slog.Duration("generation_timeout", s.generationTimeout),
+			slog.Duration("generation_timeout", generationTimeout),
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),
 			slog.String("question_hash", hashForLog(promptText)),
 		}
@@ -760,6 +930,26 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send failure message failed"})
+}
+
+func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind CommandKind, stage string, extra []any) {
+	if s == nil || s.logger == nil {
+		return
+	}
+
+	attrs := []any{
+		slog.String("room", meta.roomID),
+		slog.String("thread_id", meta.threadID),
+		slog.String("user_id", meta.userID),
+		slog.String("command_kind", string(commandKind)),
+		slog.String("stage", stage),
+	}
+
+	if len(extra) > 0 {
+		attrs = append(attrs, extra...)
+	}
+
+	s.logger.Info("answer_pipeline_stage", attrs...)
 }
 
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext, err error) {

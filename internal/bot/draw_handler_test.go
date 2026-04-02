@@ -191,9 +191,21 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
+	locker := newInMemoryUserLocker()
+	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
 
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
-	svc.activeLocks.Store("user-1", struct{}{})
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		UserLocker:     locker,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
@@ -370,8 +382,7 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	// usage=2, limit=5, after increment newCount=3 → remaining = 5-3 = 2
-	repo := &stubQuotaRepo{usage: 2, incrCount: 3}
+	repo := &stubQuotaRepo{usage: 2}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
 	opts := Options{
@@ -407,4 +418,27 @@ func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
 	assert.Equal(t, 1, imgCreator.calls)
 	assert.Empty(t, replier.messages, "no quota messages when enforcer is nil")
 	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  NewUnavailableQuotaEnforcer(5, false, nullLogger()),
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls)
+	assertSingleReply(t, replier.messages, "quota_unavailable")
+	assert.Empty(t, imgReplier.commands)
 }

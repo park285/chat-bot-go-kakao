@@ -105,13 +105,32 @@ func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, 
 }
 
 type stubPublisher struct {
+	mu       sync.Mutex
 	requests []MemoryCaptureRequest
 	err      error
 }
 
 func (s *stubPublisher) Publish(_ context.Context, input *MemoryCaptureRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.requests = append(s.requests, *input)
+
 	return s.err
+}
+
+func (s *stubPublisher) requestCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return len(s.requests)
+}
+
+func (s *stubPublisher) snapshotRequests() []MemoryCaptureRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return append([]MemoryCaptureRequest(nil), s.requests...)
 }
 
 type stubGenerator struct {
@@ -371,6 +390,7 @@ bot:
     failed: "draw_failed"
     no_image: "draw_no_image"
     image_send_failed: "image_send_failed"
+    quota_unavailable: "quota_unavailable"
     quota_exceeded: "quota_exceeded"
     quota_remaining: "quota_remaining"
   reset:
@@ -397,10 +417,6 @@ bot:
       empty: "sim_save_empty"
       done: "sim_save_done"
       recommended: "sim_save_recommended"
-    load:
-      done: "sim_load_done {summary}"
-      empty: "sim_load_empty"
-      invalid: "sim_load_invalid"
     errors:
       compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
@@ -1001,8 +1017,9 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	assertSingleReply(t, replier.messages, "answer")
 	waitForPublisherRequests(t, publisher, 1)
 
-	if publisher.requests[0].Prompt != "current prompt" || publisher.requests[0].Answer != "answer" {
-		t.Fatalf("publisher.requests = %#v", publisher.requests)
+	requests := publisher.snapshotRequests()
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" {
+		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
 
@@ -1212,6 +1229,10 @@ func TestWithDefaultOptions(t *testing.T) {
 
 	if got.GenerationTimeout != 45*time.Second {
 		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
+	}
+
+	if got.ImageGenerationTimeout != 45*time.Second {
+		t.Fatalf("ImageGenerationTimeout = %v, want %v", got.ImageGenerationTimeout, 45*time.Second)
 	}
 
 	if got.SessionAppendTimeout != 3*time.Second {
@@ -1437,8 +1458,8 @@ func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
 		t.Fatalf("loadCalls = %d, want 0 (memory disabled)", memClient.loadCalls)
 	}
 
-	if len(publisher.requests) != 0 {
-		t.Fatalf("capture requests = %d, want 0 (memory disabled)", len(publisher.requests))
+	if got := publisher.requestCount(); got != 0 {
+		t.Fatalf("capture requests = %d, want 0 (memory disabled)", got)
 	}
 
 	if generator.calls != 1 {

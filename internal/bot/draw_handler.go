@@ -31,11 +31,12 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	s.handleDraw(ctx, meta, parsed.Prompt)
 }
@@ -50,6 +51,7 @@ func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageCo
 	})
 }
 
+//nolint:funlen // 이미지 생성 흐름은 실패 지점별 응답을 인접하게 두는 편이 유지보수에 유리하다.
 func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string) {
 	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
@@ -59,7 +61,7 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 
 	systemInstruction := s.loadDrawSystemInstruction()
 
-	genCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drawImageTimeout)
+	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
 	defer cancel()
 
 	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) {
@@ -87,6 +89,14 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 				messageprovider.P("Limit", qe.Limit),
 			), replyPolicy{
 				failureLog: "send draw quota exceeded message failed",
+			})
+
+			return
+		}
+
+		if errors.Is(err, ErrQuotaUnavailable) {
+			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), replyPolicy{
+				failureLog: "send draw quota unavailable message failed",
 			})
 
 			return

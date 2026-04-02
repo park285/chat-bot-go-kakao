@@ -1,8 +1,10 @@
+//nolint:wsl_v5 // 동시성 테스트는 채널·검증 단계를 인접하게 둔다.
 package bot
 
 import (
 	"database/sql"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,7 +37,8 @@ func testDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestPostgresQuotaRepo_IncrementAndGet(t *testing.T) {
+//nolint:gocyclo // 순차 reserve 계약을 한 테스트에서 확인한다.
+func TestPostgresQuotaRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
@@ -55,22 +58,22 @@ func TestPostgresQuotaRepo_IncrementAndGet(t *testing.T) {
 		t.Errorf("usage = %d, want 0", usage)
 	}
 
-	count, err := repo.Increment(ctx, "user1", today)
+	first, err := repo.Reserve(ctx, "user1", today, 5)
 	if err != nil {
-		t.Fatalf("increment: %v", err)
+		t.Fatalf("Reserve() error = %v", err)
 	}
 
-	if count != 1 {
-		t.Errorf("count = %d, want 1", count)
+	if !first.Allowed || first.Used != 1 {
+		t.Fatalf("first reserve = %#v, want allowed used=1", first)
 	}
 
-	count, err = repo.Increment(ctx, "user1", today)
+	second, err := repo.Reserve(ctx, "user1", today, 5)
 	if err != nil {
-		t.Fatalf("increment: %v", err)
+		t.Fatalf("Reserve() error = %v", err)
 	}
 
-	if count != 2 {
-		t.Errorf("count = %d, want 2", count)
+	if !second.Allowed || second.Used != 2 {
+		t.Fatalf("second reserve = %#v, want allowed used=2", second)
 	}
 
 	usage, err = repo.GetUsage(ctx, "user1", today)
@@ -80,5 +83,74 @@ func TestPostgresQuotaRepo_IncrementAndGet(t *testing.T) {
 
 	if usage != 2 {
 		t.Errorf("usage = %d, want 2", usage)
+	}
+
+	third, err := repo.Reserve(ctx, "user1", today, 2)
+	if err != nil {
+		t.Fatalf("Reserve() error = %v", err)
+	}
+
+	if third.Allowed || third.Used != 2 {
+		t.Fatalf("third reserve = %#v, want denied used=2", third)
+	}
+}
+
+func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
+	db := testDB(t)
+	ctx := t.Context()
+
+	repo, err := NewPostgresQuotaRepo(ctx, db)
+	if err != nil {
+		t.Fatalf("new repo: %v", err)
+	}
+
+	const (
+		limit      = 5
+		totalCalls = 8
+	)
+
+	today := kstToday(time.Now())
+	results := make(chan QuotaReserveResult, totalCalls)
+	errs := make(chan error, totalCalls)
+	var wg sync.WaitGroup
+
+	for range totalCalls {
+		wg.Go(func() {
+			reserve, reserveErr := repo.Reserve(ctx, "user-atomic", today, limit)
+			if reserveErr != nil {
+				errs <- reserveErr
+				return
+			}
+
+			results <- reserve
+		})
+	}
+
+	wg.Wait()
+	close(results)
+	close(errs)
+
+	for reserveErr := range errs {
+		t.Fatalf("Reserve() error = %v", reserveErr)
+	}
+
+	allowed := 0
+	for result := range results {
+		if result.Allowed {
+			allowed++
+		}
+	}
+
+	if allowed != limit {
+		t.Fatalf("allowed = %d, want %d", allowed, limit)
+	}
+
+	usage, err := repo.GetUsage(ctx, "user-atomic", today)
+	if err != nil {
+		t.Fatalf("GetUsage() error = %v", err)
+	}
+
+	if usage != limit {
+		t.Fatalf("usage = %d, want %d", usage, limit)
 	}
 }
