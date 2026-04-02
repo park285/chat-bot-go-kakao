@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx를 database/sql 드라이버로 등록한다.
 	"github.com/pgvector/pgvector-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 )
 
 const (
@@ -70,7 +72,11 @@ func NewStore(ctx context.Context, databaseURL string, opts StoreOptions, logger
 		return nil, fmt.Errorf("open factorio sql db: %w", err)
 	}
 
-	configureSQLDB(db, opts)
+	dbpool.Configure(db, dbpool.PoolConfig{
+		MaxOpenConns:    opts.MaxOpenConns,
+		MaxIdleConns:    opts.MaxIdleConns,
+		ConnMaxLifetime: opts.ConnMaxLifetime,
+	})
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close() //nolint:errcheck // 생성 실패 시 정리 단계에서는 추가 처리할 작업이 없다.
@@ -79,24 +85,6 @@ func NewStore(ctx context.Context, databaseURL string, opts StoreOptions, logger
 	}
 
 	return &Store{db: db, logger: logger}, nil
-}
-
-func configureSQLDB(db *sql.DB, opts StoreOptions) {
-	if db == nil {
-		return
-	}
-
-	if opts.MaxOpenConns > 0 {
-		db.SetMaxOpenConns(opts.MaxOpenConns)
-	}
-
-	if opts.MaxIdleConns >= 0 {
-		db.SetMaxIdleConns(opts.MaxIdleConns)
-	}
-
-	if opts.ConnMaxLifetime > 0 {
-		db.SetConnMaxLifetime(opts.ConnMaxLifetime)
-	}
 }
 
 // Migrate는 Factorio 문서 테이블과 인덱스를 생성한다.
