@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -16,6 +17,11 @@ const (
 	userLockScopeDraw  userLockScope = "draw"
 )
 
+var (
+	ErrUserLockKeyUnavailable     = errors.New("user lock key unavailable")
+	ErrUserLockBackendUnavailable = errors.New("user lock backend unavailable")
+)
+
 type userLockHandle interface {
 	Release(ctx context.Context) error
 }
@@ -24,9 +30,14 @@ type userLocker interface {
 	Acquire(ctx context.Context, key string, ttl time.Duration) (userLockHandle, bool, error)
 }
 
-type noopUserLockHandle struct{}
+func resolveUserLockKey(meta *messageContext, scope userLockScope) (string, error) {
+	key := userLockKey(meta, scope)
+	if key == "" {
+		return "", ErrUserLockKeyUnavailable
+	}
 
-func (noopUserLockHandle) Release(context.Context) error { return nil }
+	return key, nil
+}
 
 func userLockKey(meta *messageContext, scope userLockScope) string {
 	if meta == nil {
