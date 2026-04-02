@@ -1,8 +1,8 @@
-//nolint:wsl_v5 // 메모리 저장소는 잠금과 갱신을 인접하게 둔다.
 package bot
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -21,9 +21,9 @@ func newInMemoryPendingImageStore() *inMemoryPendingImageStore {
 }
 
 func (s *inMemoryPendingImageStore) Store(_ context.Context, prompt string, meta *messageContext) error {
-	key := pendingImageKey(meta)
-	if key == "" {
-		return nil
+	keys, err := pendingImageStoreKeys(meta)
+	if err != nil {
+		return fmt.Errorf("resolve pending image keys: %w", err)
 	}
 
 	s.mu.Lock()
@@ -37,34 +37,45 @@ func (s *inMemoryPendingImageStore) Store(_ context.Context, prompt string, meta
 	}
 
 	record := newPendingImageRecord(prompt, meta, now)
-	s.items[key] = &record
+	// 모든 scope 키에 동일 record 저장
+	for _, key := range keys {
+		s.items[key] = &record
+	}
 
 	return nil
 }
 
 //nolint:nilnil // bool=false로 미존재를 표현하는 저장소 계약이다.
 func (s *inMemoryPendingImageStore) Take(_ context.Context, meta *messageContext) (*pendingImageQuestion, bool, error) {
-	keys := pendingImageLookupScopes(meta)
-	if len(keys) == 0 {
-		return nil, false, nil
+	keys, err := pendingImageTakeScopes(meta)
+	if err != nil {
+		return nil, false, fmt.Errorf("resolve pending image scopes: %w", err)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	var found *pendingImageRecord
+
 	for _, key := range keys {
 		item, ok := s.items[key]
-		if !ok {
-			continue
+		if ok && found == nil {
+			found = item
 		}
-
-		delete(s.items, key)
-		if s.now().Sub(item.StoredAt) > pendingImageTTL {
-			return nil, false, nil
-		}
-
-		return item.toQuestion(), true, nil
 	}
 
-	return nil, false, nil
+	if found == nil {
+		return nil, false, nil
+	}
+
+	// 찾은 즉시 모든 scope 키 삭제 — 다른 scope에 남은 사본 방지
+	for _, key := range keys {
+		delete(s.items, key)
+	}
+
+	if s.now().Sub(found.StoredAt) > pendingImageTTL {
+		return nil, false, nil
+	}
+
+	return found.toQuestion(), true, nil
 }
