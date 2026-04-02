@@ -34,11 +34,13 @@ type Config struct {
 	AdminAuditMaxEntries  int
 	AdminAuditRetention   time.Duration
 
+	IrisBaseURL             string
 	IrisTransport           string
 	IrisRequireHTTP2        bool
 	IrisMaxIdleConns        int
 	IrisMaxIdleConnsPerHost int
 	IrisWebhookToken        string
+	IrisBotToken            string
 
 	CLIProxyBaseURL             string
 	CLIProxyAPIKey              string
@@ -66,6 +68,8 @@ type Config struct {
 	GeminiImageAPIKey        string
 	GeminiImageFallbackModel string
 	ImageQuotaDaily          int
+	ImageQuotaFailOpen       bool
+	ImageQuotaExemptRoomIDs  []string
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
@@ -162,4 +166,13 @@ type Config struct {
 	FactorioWikiBaseURL    string
 	FactorioWikiCategories []string
 	FactorioMarkdownDir    string
+	FactorioModWikis       []ModWikiSource
+}
+
+// ModWikiSource는 모드 위키 소스 설정을 정의한다.
+type ModWikiSource struct {
+	SourcePrefix string
+	APIURL       string
+	PageBaseURL  string
+	Categories   []string
 }
