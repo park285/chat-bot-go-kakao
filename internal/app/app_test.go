@@ -2,14 +2,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -495,8 +496,9 @@ type testValkeyClientEnv struct {
 }
 
 type repoFilePaths struct {
-	messagesPath string
-	promptsPath  string
+	messagesPath   string
+	promptsPath    string
+	lawPromptsPath string
 }
 
 func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
@@ -632,6 +634,12 @@ memory:
     user: "roomId: {roomId}"
 `
 
+const testLawPromptsYAML = `
+law:
+  system: "law system {law_text}"
+  no_results: "law no results"
+`
+
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
 
@@ -719,11 +727,13 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 
 	messagesPath := filepath.Join(dir, "messages.yml")
 	promptsPath := filepath.Join(dir, "prompts.yml")
+	lawPromptsPath := filepath.Join(dir, "prompts.law.yml")
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, testPromptsYAML)
+	writeTestFile(t, lawPromptsPath, testLawPromptsYAML)
 
-	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath}
+	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath}
 }
 
 func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
@@ -733,6 +743,91 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 
 	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil || runtime.MemoryClient == nil {
 		t.Fatalf("runtime = %#v", runtime)
+	}
+}
+
+func TestBuildLawProviderReturnsNilWithoutURL(t *testing.T) {
+	t.Parallel()
+
+	provider := buildLawProvider(&config.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if provider != nil {
+		t.Fatalf("provider = %#v, want nil", provider)
+	}
+}
+
+func TestBuildLawProviderReturnsNilWithEmptyURL(t *testing.T) {
+	t.Parallel()
+
+	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: "   "}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if provider != nil {
+		t.Fatalf("provider = %#v, want nil", provider)
+	}
+}
+
+func TestBuildLawProviderReturnsProviderWithURL(t *testing.T) {
+	t.Parallel()
+
+	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: "https://api.beopmang.example", LawBotMaxArticles: 5, LawBotMaxCases: 2}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if provider == nil {
+		t.Fatal("provider = nil, want non-nil")
+	}
+}
+
+func TestBuildLawProviderPropagatesMaxArticlesAndMaxCases(t *testing.T) {
+	t.Parallel()
+
+	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: "https://api.beopmang.example", LawBotMaxArticles: 7, LawBotMaxCases: 4}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if provider == nil {
+		t.Fatal("provider = nil, want non-nil")
+	}
+
+	value := reflect.ValueOf(provider).Elem()
+	if got := int(value.FieldByName("maxArticles").Int()); got != 7 {
+		t.Fatalf("maxArticles = %d, want 7", got)
+	}
+
+	if got := int(value.FieldByName("maxCases").Int()); got != 4 {
+		t.Fatalf("maxCases = %d, want 4", got)
+	}
+}
+
+func TestLoadLawPromptsFromRepoConfig(t *testing.T) {
+	t.Parallel()
+
+	systemPrompt, _, noResults := loadLawPrompts()
+	if systemPrompt == "" || noResults == "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want non-empty prompts", systemPrompt, noResults)
+	}
+}
+
+func TestLoadLawPromptsReturnsEmptyWhenFileMissing(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	systemPrompt, _, noResults := loadLawPrompts()
+	if systemPrompt != "" || noResults != "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", systemPrompt, noResults)
+	}
+}
+
+func TestLoadLawPromptsReturnsEmptyWhenYAMLInvalid(t *testing.T) {
+	assertLoadLawPromptsEmpty(t, "law: [")
+}
+
+func TestLoadLawPromptsReturnsEmptyWhenValuesEmpty(t *testing.T) {
+	assertLoadLawPromptsEmpty(t, "law:\n  system: \"\"\n  no_results: \"\"\n")
+}
+
+func assertLoadLawPromptsEmpty(t *testing.T, body string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "prompts.law.yml"), body)
+	t.Chdir(dir)
+
+	systemPrompt, _, noResults := loadLawPrompts()
+	if systemPrompt != "" || noResults != "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", systemPrompt, noResults)
 	}
 }
 
@@ -836,28 +931,68 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissing(t *testing.T) {
+func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	t.Parallel()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
 	cfg.ImageQuotaDaily = 5
 	cfg.ImageQuotaFailOpen = false
 
-	runtime := buildImageRuntime(&botBuildInput{
+	var logs bytes.Buffer
+
+	_, err := buildImageRuntime(&botBuildInput{
 		Ctx:    t.Context(),
 		Cfg:    cfg,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	})
+	if err == nil {
+		t.Fatal("buildImageRuntime() error = nil, want error for missing DB with failOpen=false")
+	}
+
+	logOutput := logs.String()
+	for _, want := range []string{
+		"image_quota_database_missing",
+		"image_quota_daily=5",
+		"image_quota_fail_open=false",
+	} {
+		if !strings.Contains(logOutput, want) {
+			t.Fatalf("buildImageRuntime() logs = %q, want substring %q", logOutput, want)
+		}
+	}
+}
+
+func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFailOpen(t *testing.T) {
+	t.Parallel()
+
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg.ImageQuotaDaily = 5
+	cfg.ImageQuotaFailOpen = true
+
+	var logs bytes.Buffer
+
+	runtime, err := buildImageRuntime(&botBuildInput{
+		Ctx:    t.Context(),
+		Cfg:    cfg,
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v, want nil for failOpen=true", err)
+	}
 
 	if runtime.QuotaEnforcer == nil {
 		t.Fatal("QuotaEnforcer = nil, want unavailable enforcer")
 	}
 
-	_, _, err := runtime.QuotaEnforcer.Execute(t.Context(), "user-1", func() (*bot.DrawImageResult, error) {
+	// failOpen=true이므로 unavailable enforcer가 생성 함수를 통과시킨다.
+	result, _, execErr := runtime.QuotaEnforcer.Execute(t.Context(), "user-1", func() (*bot.DrawImageResult, error) {
 		return &bot.DrawImageResult{Text: "ok"}, nil
 	})
-	if !errors.Is(err, bot.ErrQuotaUnavailable) {
-		t.Fatalf("Execute() error = %v, want %v", err, bot.ErrQuotaUnavailable)
+	if execErr != nil {
+		t.Fatalf("Execute() error = %v, want nil for failOpen", execErr)
+	}
+
+	if result == nil || result.Text != "ok" {
+		t.Fatalf("Execute() result = %v, want text=ok", result)
 	}
 }
 

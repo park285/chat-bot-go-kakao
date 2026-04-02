@@ -25,12 +25,16 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"gopkg.in/natefinch/lumberjack.v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
@@ -275,9 +279,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("load bot stores: %w", err)
 	}
 
+	lawProvider := buildLawProvider(cfg, logger)
+	lawSystemPrompt, lawKeywordExtractionPrompt, lawNoResultsMsg := loadLawPrompts()
+
 	sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
 
-	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, logger)
+	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger)
 
 	closeQuotaDB := func() {
 		if quotaDB != nil {
@@ -288,15 +295,19 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	botRuntime, err := buildBotRuntimeForApp(&botBuildInput{
-		Ctx:          ctx,
-		Cfg:          cfg,
-		Logger:       logger,
-		Metrics:      metrics,
-		ValkeyClient: valkeyClient,
-		SessionStore: sessionStore,
-		MsgProvider:  msgProvider,
-		PromptStore:  promptStore,
-		QuotaDB:      quotaDB,
+		Ctx:                        ctx,
+		Cfg:                        cfg,
+		Logger:                     logger,
+		Metrics:                    metrics,
+		ValkeyClient:               valkeyClient,
+		SessionStore:               sessionStore,
+		MsgProvider:                msgProvider,
+		PromptStore:                promptStore,
+		QuotaDB:                    quotaDB,
+		LawProvider:                lawProvider,
+		LawSystemPrompt:            lawSystemPrompt,
+		LawKeywordExtractionPrompt: lawKeywordExtractionPrompt,
+		LawNoResultsMsg:            lawNoResultsMsg,
 	})
 	if err != nil {
 		closeQuotaDB()
@@ -380,49 +391,109 @@ func newApp(
 	return app
 }
 
-//nolint:funlen // Startup validation is intentionally explicit so config failures are obvious.
+func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider {
+	if cfg == nil || strings.TrimSpace(cfg.LawBotBeopmangURL) == "" {
+		return nil
+	}
+
+	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, &http.Client{Timeout: 30 * time.Second})
+
+	return lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
+}
+
+//nolint:gocritic // nonamedreturns 린터와의 충돌을 회피한다.
+func loadLawPrompts() (string, string, string) {
+	promptPaths := []string{"configs/prompts.law.yml", filepath.Join("..", "..", "configs", "prompts.law.yml")}
+
+	var body []byte
+
+	var err error
+
+	for _, promptPath := range promptPaths {
+		//nolint:gosec // 프롬프트 경로는 코드에서 하드코딩된 상수 후보 목록이다.
+		body, err = os.ReadFile(promptPath)
+		if err == nil {
+			break
+		}
+	}
+
+	if err != nil {
+		return "", "", ""
+	}
+
+	var cfg struct {
+		Law struct {
+			System            string `yaml:"system"`
+			KeywordExtraction string `yaml:"keyword_extraction"`
+			NoResults         string `yaml:"no_results"`
+		} `yaml:"law"`
+	}
+
+	if err := yaml.Unmarshal(body, &cfg); err != nil {
+		return "", "", ""
+	}
+
+	return cfg.Law.System, cfg.Law.KeywordExtraction, cfg.Law.NoResults
+}
+
+var requiredBotMessageKeys = []string{
+	"bot.usage",
+	"bot.admin.usage",
+	"bot.reset.done",
+	"bot.sim.reset.done",
+	"bot.sim.terminal.done",
+	"bot.sim.save.empty",
+	"bot.sim.save.done",
+	"bot.sim.save.recommended",
+	"bot.sim.errors.state_update_failed",
+	"bot.hangang.error",
+	"bot.errors.generation_failed",
+	"bot.errors.safety_blocked",
+	"bot.errors.template_failed",
+	"bot.errors.session_reset_failed",
+	"bot.errors.answer_blocked",
+	"bot.errors.already_processing",
+	"bot.image.usage",
+	"bot.image.waiting",
+	"bot.image.download_failed",
+	"bot.image.vision_unavailable",
+	"bot.draw.usage",
+	"bot.draw.unavailable",
+	"bot.draw.failed",
+	"bot.draw.no_image",
+	"bot.draw.image_send_failed",
+	"bot.draw.quota_unavailable",
+	"bot.draw.quota_exceeded",
+	"bot.draw.quota_remaining",
+	"bot.admin.errors.disabled",
+	"bot.admin.errors.room_only",
+	"bot.admin.errors.forbidden",
+	"bot.admin.errors.invalid",
+	"bot.admin.errors.rate_limited",
+	"bot.admin.errors.unavailable",
+}
+
+var requiredDynamicBotPromptKeys = []string{
+	"bot.time_context",
+	"bot.memory.header",
+	"bot.memory.item",
+	"bot.memory.item_with_body",
+	"sim.time_context",
+	"sim.state.header",
+	"sim.state.item",
+	"sim.save.system",
+	"sim.save.user",
+	"sim.state_update.system",
+	"sim.state_update.user",
+}
+
 func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, error) {
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load messages: %w", err)
 	}
 
-	if requireErr := msgProvider.Require(
-		"bot.usage",
-		"bot.admin.usage",
-		"bot.reset.done",
-		"bot.sim.reset.done",
-		"bot.sim.terminal.done",
-		"bot.sim.save.empty",
-		"bot.sim.save.done",
-		"bot.sim.save.recommended",
-		"bot.sim.errors.state_update_failed",
-		"bot.hangang.error",
-		"bot.errors.generation_failed",
-		"bot.errors.safety_blocked",
-		"bot.errors.template_failed",
-		"bot.errors.session_reset_failed",
-		"bot.errors.answer_blocked",
-		"bot.errors.already_processing",
-		"bot.image.usage",
-		"bot.image.waiting",
-		"bot.image.download_failed",
-		"bot.image.vision_unavailable",
-		"bot.draw.usage",
-		"bot.draw.unavailable",
-		"bot.draw.failed",
-		"bot.draw.no_image",
-		"bot.draw.image_send_failed",
-		"bot.draw.quota_unavailable",
-		"bot.draw.quota_exceeded",
-		"bot.draw.quota_remaining",
-		"bot.admin.errors.disabled",
-		"bot.admin.errors.room_only",
-		"bot.admin.errors.forbidden",
-		"bot.admin.errors.invalid",
-		"bot.admin.errors.rate_limited",
-		"bot.admin.errors.unavailable",
-	); requireErr != nil {
+	if requireErr := msgProvider.Require(requiredBotMessageKeys...); requireErr != nil {
 		return nil, nil, fmt.Errorf("require bot messages: %w", requireErr)
 	}
 
@@ -435,19 +506,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
-	if requireErr := promptStore.Require(
-		"bot.time_context",
-		"bot.memory.header",
-		"bot.memory.item",
-		"bot.memory.item_with_body",
-		"sim.time_context",
-		"sim.state.header",
-		"sim.state.item",
-		"sim.save.system",
-		"sim.save.user",
-		"sim.state_update.system",
-		"sim.state_update.user",
-	); requireErr != nil {
+	if requireErr := promptStore.Require(requiredDynamicBotPromptKeys...); requireErr != nil {
 		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
 
@@ -578,18 +637,29 @@ func (a *App) routes() http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
-	return EvaluateDependencyStatus(ctx,
+	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(a.valkeyClient),
 		NewBoolPingDependencyCheck("memory-service", a.memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", a.irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
-	)
+	}
+
+	// quota DB가 설정되어 있으면 ping 체크를 추가한다.
+	if a.quotaDB != nil {
+		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
+			return a.quotaDB.PingContext(checkCtx) == nil
+		}, func(report *admin.DependencyStatus) {
+			report.QuotaDB = true
+		}))
+	}
+
+	return EvaluateDependencyStatus(ctx, checks...)
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
-func openQuotaDB(ctx context.Context, databaseURL string, logger *slog.Logger) *sql.DB {
+func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) *sql.DB {
 	if databaseURL == "" {
 		return nil
 	}
@@ -600,6 +670,14 @@ func openQuotaDB(ctx context.Context, databaseURL string, logger *slog.Logger) *
 
 		return nil
 	}
+
+	// config에 정의된 DB pool 설정을 적용한다.
+	dbpool.Configure(db, dbpool.PoolConfig{
+		MaxOpenConns:    cfg.DatabaseMaxOpenConns,
+		MaxIdleConns:    cfg.DatabaseMaxIdleConns,
+		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
+		ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
+	})
 
 	if pingErr := db.PingContext(ctx); pingErr != nil {
 		logger.Warn("quota_db_ping_failed", slog.Any("error", pingErr))
@@ -614,12 +692,22 @@ func openQuotaDB(ctx context.Context, databaseURL string, logger *slog.Logger) *
 	return db
 }
 
-func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient) DependencyStatusSnapshot {
-	return EvaluateDependencyStatus(ctx,
+func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient, quotaDB *sql.DB) DependencyStatusSnapshot {
+	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(valkeyClient),
 		NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
-	)
+	}
+
+	if quotaDB != nil {
+		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
+			return quotaDB.PingContext(checkCtx) == nil
+		}, func(report *admin.DependencyStatus) {
+			report.QuotaDB = true
+		}))
+	}
+
+	return EvaluateDependencyStatus(ctx, checks...)
 }
 
 func buildGeminiClient(ctx context.Context, cfg *config.Config, promptStore *prompt.Store, logger *slog.Logger) (*gemini.Client, error) {
