@@ -16,8 +16,8 @@ func TestIngesterIngestWiki_ChangedPage(t *testing.T) {
 	t.Parallel()
 
 	store := &ingesterStoreMock{
-		listSourceKeysByType: map[string][]string{wikiSourceType: {wikiSourceKey(1)}},
-		revisionIDs:          map[string]string{wikiSourceKey(1): "rev-old"},
+		listSourceKeysByType: map[string][]string{wikiSourceType: {prefixedSourceKey(wikiSourceType, 1)}},
+		revisionIDs:          map[string]string{prefixedSourceKey(wikiSourceType, 1): "rev-old"},
 	}
 	wiki := &ingesterWikiMock{
 		pagesByCategory: map[string][]WikiPage{"Production": {{PageID: 1, Title: "Iron plate"}}},
@@ -32,11 +32,11 @@ func TestIngesterIngestWiki_ChangedPage(t *testing.T) {
 	assert.Equal(t, []string{"Production"}, wiki.listPagesCalls)
 	assert.Equal(t, [][]int{{1}}, wiki.getRevisionsCalls)
 	assert.Equal(t, []int{1}, wiki.fetchHTMLCalls)
-	assert.Equal(t, []string{wikiSourceKey(1)}, store.deletedKeys)
+	assert.Equal(t, []string{prefixedSourceKey(wikiSourceType, 1)}, store.deletedKeys)
 	require.Len(t, store.upsertCalls, 1)
 	require.Len(t, store.upsertCalls[0], 1)
 	assert.Equal(t, wikiSourceType, store.upsertCalls[0][0].SourceType)
-	assert.Equal(t, wikiSourceKey(1), store.upsertCalls[0][0].SourceKey)
+	assert.Equal(t, prefixedSourceKey(wikiSourceType, 1), store.upsertCalls[0][0].SourceKey)
 	assert.Equal(t, "rev-new", store.upsertCalls[0][0].RevisionID)
 	assert.Equal(t, "embed-model", store.upsertCalls[0][0].EmbedModel)
 	assert.Equal(t, []float32{0.1, 0.2}, store.upsertCalls[0][0].Embedding)
@@ -48,8 +48,8 @@ func TestIngesterIngestWiki_UnchangedPage(t *testing.T) {
 	t.Parallel()
 
 	store := &ingesterStoreMock{
-		listSourceKeysByType: map[string][]string{wikiSourceType: {wikiSourceKey(1)}},
-		revisionIDs:          map[string]string{wikiSourceKey(1): "rev-1"},
+		listSourceKeysByType: map[string][]string{wikiSourceType: {prefixedSourceKey(wikiSourceType, 1)}},
+		revisionIDs:          map[string]string{prefixedSourceKey(wikiSourceType, 1): "rev-1"},
 	}
 	wiki := &ingesterWikiMock{
 		pagesByCategory: map[string][]WikiPage{"Production": {{PageID: 1, Title: "Iron plate"}}},
@@ -70,8 +70,8 @@ func TestIngesterIngestWiki_DeletedPage(t *testing.T) {
 	t.Parallel()
 
 	store := &ingesterStoreMock{
-		listSourceKeysByType: map[string][]string{wikiSourceType: {wikiSourceKey(1), wikiSourceKey(2)}},
-		revisionIDs:          map[string]string{wikiSourceKey(1): "rev-1"},
+		listSourceKeysByType: map[string][]string{wikiSourceType: {prefixedSourceKey(wikiSourceType, 1), prefixedSourceKey(wikiSourceType, 2)}},
+		revisionIDs:          map[string]string{prefixedSourceKey(wikiSourceType, 1): "rev-1"},
 	}
 	wiki := &ingesterWikiMock{
 		pagesByCategory: map[string][]WikiPage{"Production": {{PageID: 1, Title: "Iron plate"}}},
@@ -82,7 +82,7 @@ func TestIngesterIngestWiki_DeletedPage(t *testing.T) {
 	ingester := NewIngester(store, embedder, wiki, []string{"Production"}, "", nil)
 	require.NoError(t, ingester.IngestWiki(t.Context()))
 
-	assert.Equal(t, []string{wikiSourceKey(2)}, store.deletedKeys)
+	assert.Equal(t, []string{prefixedSourceKey(wikiSourceType, 2)}, store.deletedKeys)
 	assert.Empty(t, wiki.fetchHTMLCalls)
 	assert.Empty(t, store.upsertCalls)
 }
@@ -264,11 +264,12 @@ func TestCustomSourceKeyNormalizesPath(t *testing.T) {
 	assert.Equal(t, "custom:a/b.md", customSourceKey("a\\b.md"))
 }
 
-func TestWikiSourceURL(t *testing.T) {
+func TestWikiPageURL(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "https://wiki.factorio.com/Iron_plate", wikiSourceURL("Iron plate"))
-	assert.Empty(t, wikiSourceURL("   "))
+	assert.Equal(t, "https://wiki.factorio.com/Iron_plate", wikiPageURL(defaultWikiPageBase, "Iron plate"))
+	assert.Empty(t, wikiPageURL(defaultWikiPageBase, "   "))
+	assert.Empty(t, wikiPageURL("", "Iron plate"))
 }
 
 func TestIngesterEmbedAndUpsertFallbackToIndividual(t *testing.T) {

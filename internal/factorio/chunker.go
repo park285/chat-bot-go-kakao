@@ -71,6 +71,8 @@ type htmlFrame struct {
 	cellType  string
 	listItem  bool
 	lineBreak bool
+	icon      bool
+	iconText  bool
 }
 
 type infoboxRow struct {
@@ -91,6 +93,10 @@ type htmlTextState struct {
 	currentRowOn  bool
 	currentCell   strings.Builder
 	currentCellOn string
+	iconDepth     int
+	iconName      string
+	iconQty       strings.Builder
+	iconQtyOn     bool
 }
 
 func newHTMLTextState() *htmlTextState {
@@ -101,7 +107,7 @@ func newHTMLTextState() *htmlTextState {
 }
 
 func (s *htmlTextState) handleStartTag(token html.Token) {
-	frame := buildHTMLFrame(token, s.removeDepth > 0, s.insideInfobox())
+	frame := buildHTMLFrame(token, s.removeDepth > 0, s.insideInfobox(), s.iconDepth > 0)
 
 	s.frames = append(s.frames, frame)
 
@@ -110,6 +116,8 @@ func (s *htmlTextState) handleStartTag(token html.Token) {
 
 		return
 	}
+
+	s.handleIconStart(frame, token)
 
 	if frame.lineBreak {
 		s.appendPart("\n")
@@ -131,6 +139,24 @@ func (s *htmlTextState) handleStartTag(token html.Token) {
 	}
 }
 
+func (s *htmlTextState) handleIconStart(frame htmlFrame, token html.Token) {
+	if frame.icon {
+		s.iconDepth++
+
+		s.iconName = ""
+		s.iconQty.Reset()
+	}
+
+	if frame.iconText && s.iconDepth > 0 {
+		s.iconQtyOn = true
+		s.iconQty.Reset()
+	}
+
+	if s.iconDepth > 0 && !s.iconQtyOn && strings.EqualFold(token.Data, "a") {
+		s.iconName = titleAttr(token.Attr)
+	}
+}
+
 func (s *htmlTextState) handleEndTag(tag string) {
 	frame, ok := s.popFrame(tag)
 	if !ok {
@@ -142,6 +168,8 @@ func (s *htmlTextState) handleEndTag(tag string) {
 
 		return
 	}
+
+	s.handleIconEnd(frame)
 
 	if frame.cellType != "" {
 		s.finishCell(frame.cellType)
@@ -156,6 +184,35 @@ func (s *htmlTextState) handleEndTag(tag string) {
 	}
 }
 
+func (s *htmlTextState) handleIconEnd(frame htmlFrame) {
+	if frame.iconText {
+		s.iconQtyOn = false
+	}
+
+	if !frame.icon {
+		return
+	}
+
+	s.emitIconText()
+
+	s.iconDepth--
+}
+
+func (s *htmlTextState) emitIconText() {
+	text := formatIconText(s.iconName, strings.TrimSpace(s.iconQty.String()))
+	if text == "" {
+		return
+	}
+
+	if s.currentCellOn != "" {
+		appendBuilderText(&s.currentCell, text)
+
+		return
+	}
+
+	s.appendText(text)
+}
+
 func (s *htmlTextState) handleText(text string) {
 	if s.removeDepth > 0 {
 		return
@@ -163,6 +220,17 @@ func (s *htmlTextState) handleText(text string) {
 
 	normalized := normalizeInlineWhitespace(text)
 	if normalized == "" {
+		return
+	}
+
+	if s.iconQtyOn {
+		s.iconQty.WriteString(normalized)
+
+		return
+	}
+
+	// 팩토리오 아이콘 내부의 일반 텍스트(alt 등)는 무시한다.
+	if s.iconDepth > 0 {
 		return
 	}
 
@@ -262,10 +330,11 @@ func (s *htmlTextState) render() string {
 	return normalizeBlockWhitespace(compactPunctuationSpacing(joined))
 }
 
-func buildHTMLFrame(token html.Token, parentRemoved, insideInfobox bool) htmlFrame {
+func buildHTMLFrame(token html.Token, parentRemoved, insideInfobox, insideIcon bool) htmlFrame {
 	tag := strings.ToLower(token.Data)
 	classes := classSet(token.Attr)
 	remove := parentRemoved || shouldRemoveElement(tag, classes)
+	icon, iconText := factorioIconFlags(tag, remove, classes)
 
 	return htmlFrame{
 		tag:       tag,
@@ -274,8 +343,26 @@ func buildHTMLFrame(token html.Token, parentRemoved, insideInfobox bool) htmlFra
 		row:       !remove && insideInfobox && tag == "tr",
 		cellType:  infoboxCellType(tag, remove, insideInfobox),
 		listItem:  !remove && tag == "li",
-		lineBreak: !remove && isBlockBoundaryTag(tag),
+		lineBreak: isLineBreak(tag, remove, insideIcon, icon, iconText),
+		icon:      icon,
+		iconText:  iconText,
 	}
+}
+
+func factorioIconFlags(tag string, remove bool, classes map[string]bool) (icon, iconText bool) { //nolint:nonamedreturns // gocritic가 다중 반환값에 이름을 요구한다.
+	if remove || tag != "div" {
+		return false, false
+	}
+
+	return classes["factorio-icon"], classes["factorio-icon-text"]
+}
+
+func isLineBreak(tag string, remove, insideIcon, icon, iconText bool) bool {
+	if remove || insideIcon || icon || iconText {
+		return false
+	}
+
+	return isBlockBoundaryTag(tag)
 }
 
 func classSet(attrs []html.Attribute) map[string]bool {
@@ -360,6 +447,39 @@ func resetCurrentCell(state *htmlTextState) {
 	state.currentCell.Reset()
 
 	state.currentCellOn = ""
+}
+
+func formatIconText(name, qty string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+
+	qty = strings.TrimSpace(qty)
+
+	if name == "Time" {
+		if qty == "" {
+			return ""
+		}
+
+		return qty + "s"
+	}
+
+	if qty == "" {
+		return name
+	}
+
+	return qty + "× " + name
+}
+
+func titleAttr(attrs []html.Attribute) string {
+	for _, attr := range attrs {
+		if strings.EqualFold(attr.Key, "title") {
+			return attr.Val
+		}
+	}
+
+	return ""
 }
 
 func needsSpaceBetweenParts(parts []string) bool {

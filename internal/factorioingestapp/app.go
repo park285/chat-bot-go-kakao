@@ -16,6 +16,7 @@ import (
 type App struct {
 	ingester *factorio.Ingester
 	store    *factorio.Store
+	modWikis []factorio.WikiSource
 	logger   *slog.Logger
 	cleanup  []func()
 }
@@ -85,10 +86,33 @@ func (a *App) build(ctx context.Context, cfg *config.Config, migrate bool) error
 		a.logger,
 	)
 
+	a.modWikis = buildModWikiSources(cfg, a.logger)
+
 	return nil
 }
 
-// Run은 wiki와 markdown 수집을 순차 실행한다.
+func buildModWikiSources(cfg *config.Config, logger *slog.Logger) []factorio.WikiSource {
+	sources := make([]factorio.WikiSource, 0, len(cfg.FactorioModWikis))
+
+	for _, mod := range cfg.FactorioModWikis {
+		client := factorio.NewWikiClient(mod.APIURL, &http.Client{Timeout: cfg.GeminiTimeout})
+
+		sources = append(sources, factorio.WikiSource{
+			Wiki:         client,
+			Categories:   mod.Categories,
+			SourcePrefix: mod.SourcePrefix,
+			PageBaseURL:  mod.PageBaseURL,
+		})
+
+		if logger != nil {
+			logger.Info("mod_wiki_configured", slog.String("prefix", mod.SourcePrefix), slog.Int("categories", len(mod.Categories)))
+		}
+	}
+
+	return sources
+}
+
+// Run은 wiki, 모드 wiki, markdown 수집을 순차 실행한다.
 func (a *App) Run(ctx context.Context) error {
 	defer a.Shutdown()
 
@@ -96,11 +120,21 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("ingest factorio wiki: %w", err)
 	}
 
+	a.ingestModWikis(ctx)
+
 	if err := a.ingester.IngestMarkdown(ctx); err != nil {
 		return fmt.Errorf("ingest factorio markdown: %w", err)
 	}
 
 	return nil
+}
+
+func (a *App) ingestModWikis(ctx context.Context) {
+	for _, src := range a.modWikis {
+		if err := a.ingester.IngestWikiSource(ctx, src); err != nil {
+			a.logger.Warn("mod_wiki_ingest_failed", slog.String("source", src.SourcePrefix), slog.Any("error", err))
+		}
+	}
 }
 
 func (a *App) Shutdown() {
