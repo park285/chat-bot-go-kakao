@@ -1,0 +1,83 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/security"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+)
+
+type builtBotRuntime struct {
+	Handler      iris.MessageHandler
+	Service      *bot.Service
+	IrisClient   *iris.H2CClient
+	MemoryClient *memoryhttp.Client
+}
+
+type botBuildInput struct {
+	Ctx          context.Context //nolint:containedctx // 초기화 단계에서만 단명하게 사용한다.
+	Cfg          *config.Config
+	Logger       *slog.Logger
+	Metrics      *observability.Metrics
+	ValkeyClient valkey.Client
+	SessionStore *session.Store
+	MsgProvider  *messageprovider.Provider
+	PromptStore  *prompt.Store
+	QuotaDB      *sql.DB
+}
+
+type boundaryClients struct {
+	Guard           *security.Guard
+	CLIProxyClient  *cliproxy.Client
+	IrisClient      *iris.H2CClient
+	MemoryClient    *memoryhttp.Client
+	Publisher       *capturePublisherAdapter
+	ContextClient   *botMemoryContextClient
+	HangangReporter *hangang.Reporter
+}
+
+type replyRuntime struct {
+	ReplySender interface {
+		SendReply(context.Context, bot.ReplyCommand) error
+	}
+	ImageReplier interface {
+		SendImageReply(context.Context, bot.ImageReplyCommand) error
+	}
+}
+
+type imageRuntime struct {
+	ImageGen      bot.ImageGenerator
+	ImageCreator  imageCreatorIface
+	QuotaEnforcer *bot.QuotaEnforcer
+	PendingStore  *bot.ValkeyPendingImageStore
+	UserLocker    *bot.ValkeyUserLocker
+}
+
+type simStores struct {
+	StateStore      *simstate.Store
+	SessionStore    *simstate.SessionStore
+	CheckpointStore *simstate.Store
+	HistoryStore    *simstate.HistoryStore
+}
+
+type botCoreDeps struct {
+	Boundary boundaryClients
+	Reply    replyRuntime
+	Image    imageRuntime
+	Admin    *bot.AdminOptions
+	Sim      simStores
+}

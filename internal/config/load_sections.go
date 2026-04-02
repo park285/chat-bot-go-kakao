@@ -90,6 +90,7 @@ func applySharedServerTimeoutEnvConfig(cfg *Config) {
 
 func applyBotRuntimeEnvConfig(cfg *Config) {
 	applyBotIrisEnvConfig(cfg)
+	applyBotImageEnvConfig(cfg)
 	applyBotCLIProxyEnvConfig(cfg)
 	applyBotSessionAndMessageEnvConfig(cfg)
 	applyBotMemoryServiceEnvConfig(cfg)
@@ -98,11 +99,19 @@ func applyBotRuntimeEnvConfig(cfg *Config) {
 }
 
 func applyBotIrisEnvConfig(cfg *Config) {
+	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
 	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
 	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
+	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
+}
+
+func applyBotImageEnvConfig(cfg *Config) {
+	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 5)
+	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
+	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {
@@ -123,8 +132,6 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.SessionTTL = envDuration("SESSION_TTL", 24*time.Hour)
 	cfg.SessionMaxTurns = envInt("SESSION_MAX_TURNS", 12)
-
-	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 5)
 
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")

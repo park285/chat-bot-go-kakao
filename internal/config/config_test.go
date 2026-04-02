@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 설정 테스트는 준비·검증 단계를 인접하게 둔다.
 package config
 
 import (
@@ -62,12 +63,18 @@ func loadAdminEnvValues() map[string]string {
 }
 
 func loadRuntimeEnvValues() map[string]string {
+	//nolint:gosec // 테스트용 고정 값
 	return map[string]string{
+		"IRIS_BASE_URL":                           "http://iris.example",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
 		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
+		"IRIS_BOT_TOKEN":                          "test-bot-token",
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
 		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
+		"IMAGE_QUOTA_DAILY":                       "9",
+		"IMAGE_QUOTA_FAIL_OPEN":                   "true",
+		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
 		"CHAT_MODEL":                              "gpt-test",
@@ -306,12 +313,32 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, "test-webhook-token")
 	}
 
+	if cfg.IrisBotToken != "test-bot-token" {
+		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
+	}
+
+	if cfg.IrisBaseURL != "http://iris.example" {
+		t.Fatalf("IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "http://iris.example")
+	}
+
 	if !cfg.IrisRequireHTTP2 {
 		t.Fatal("IrisRequireHTTP2 = false, want true")
 	}
 
 	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
 		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
+	}
+
+	if cfg.ImageQuotaDaily != 9 {
+		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 9)
+	}
+
+	if !cfg.ImageQuotaFailOpen {
+		t.Fatal("ImageQuotaFailOpen = false, want true")
+	}
+
+	if got := strings.Join(cfg.ImageQuotaExemptRoomIDs, ","); got != "room-1,room-2" {
+		t.Fatalf("ImageQuotaExemptRoomIDs = %q, want %q", got, "room-1,room-2")
 	}
 }
 
@@ -525,10 +552,14 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
+	cfg.IrisBaseURL = "http://iris.example"
 	cfg.IrisWebhookToken = "test-webhook-token"
+	cfg.IrisBotToken = "test-bot-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
+	cfg.ImageQuotaDaily = 5
+	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 }
 
 func applyValidCLIProxyRuntimeConfig(cfg *Config) {
@@ -1063,6 +1094,28 @@ func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGemini(t *testing.T) {
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
+}
+
+func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisBaseURL = ""
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisBaseURL = "://bad"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IRIS_BASE_URL must be a valid URL when set",
+	)
 }
 
 func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T) {
