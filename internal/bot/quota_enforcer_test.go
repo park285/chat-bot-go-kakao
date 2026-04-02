@@ -13,21 +13,32 @@ import (
 
 // stubQuotaRepo은 QuotaRepo 인터페이스의 테스트용 스텁이다.
 type stubQuotaRepo struct {
-	usage     int
-	usageErr  error
-	incrCount int
-	incrErr   error
-	incrCalls int
+	usage        int
+	usageErr     error
+	reserve      QuotaReserveResult
+	reserveErr   error
+	reserveCalls int
 }
 
 func (s *stubQuotaRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int, error) {
 	return s.usage, s.usageErr
 }
 
-func (s *stubQuotaRepo) Increment(_ context.Context, _ string, _ time.Time) (int, error) {
-	s.incrCalls++
+func (s *stubQuotaRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (QuotaReserveResult, error) {
+	s.reserveCalls++
+	if s.reserveErr != nil {
+		return QuotaReserveResult{}, s.reserveErr
+	}
 
-	return s.incrCount, s.incrErr
+	if s.reserve != (QuotaReserveResult{}) {
+		return s.reserve, nil
+	}
+
+	if s.usage >= limit {
+		return QuotaReserveResult{Allowed: false, Used: s.usage}, nil
+	}
+
+	return QuotaReserveResult{Allowed: true, Used: s.usage + 1}, nil
 }
 
 // nullLogger는 테스트용 무음 로거이다.
@@ -140,7 +151,7 @@ func TestQuotaEnforcerSuccess(t *testing.T) {
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 
-	repo := &stubQuotaRepo{usage: 2, incrCount: 3}
+	repo := &stubQuotaRepo{usage: 2}
 	e := NewQuotaEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
@@ -155,8 +166,8 @@ func TestQuotaEnforcerSuccess(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, fnCalled)
 	assert.Equal(t, okResult, result)
-	assert.Equal(t, 2, remaining) // 5 - 3 = 2
-	assert.Equal(t, 1, repo.incrCalls)
+	assert.Equal(t, 2, remaining)
+	assert.Equal(t, 1, repo.reserveCalls)
 }
 
 func TestQuotaEnforcerExceeded(t *testing.T) {
@@ -187,7 +198,7 @@ func TestQuotaEnforcerExceeded(t *testing.T) {
 	require.ErrorAs(t, err, &qe)
 	assert.Equal(t, 5, qe.Used)
 	assert.Equal(t, 5, qe.Limit)
-	assert.Equal(t, 0, repo.incrCalls)
+	assert.Equal(t, 1, repo.reserveCalls)
 }
 
 func TestQuotaEnforcerExceededAboveLimit(t *testing.T) {
@@ -228,20 +239,43 @@ func TestQuotaEnforcerGenerationFails(t *testing.T) {
 	})
 
 	assert.Nil(t, result)
-	assert.Equal(t, 0, remaining)
+	assert.Equal(t, 3, remaining)
 	require.ErrorIs(t, err, genErr)
-	assert.Equal(t, 0, repo.incrCalls, "increment must not be called on fn error")
+	assert.Equal(t, 1, repo.reserveCalls, "reserve must still be called before generation")
 }
 
-func TestQuotaEnforcerDBCheckError(t *testing.T) {
+func TestQuotaEnforcerReserveError_FailClosed(t *testing.T) {
+	t.Parallel()
+
+	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
+	dbErr := errors.New("db connection error")
+
+	repo := &stubQuotaRepo{reserveErr: dbErr}
+	e := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	e.now = func() time.Time { return fixedTime }
+
+	fnCalled := false
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+		fnCalled = true
+		return &DrawImageResult{Text: "img"}, nil
+	})
+
+	assert.Nil(t, result)
+	assert.False(t, fnCalled)
+	assert.Equal(t, -1, remaining)
+	require.ErrorContains(t, err, "reserve image quota")
+}
+
+func TestQuotaEnforcerReserveError_FailOpen(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 	dbErr := errors.New("db connection error")
 
-	repo := &stubQuotaRepo{usageErr: dbErr}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubQuotaRepo{reserveErr: dbErr}
+	e := NewQuotaEnforcerWithPolicy(repo, 5, true, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
@@ -256,17 +290,51 @@ func TestQuotaEnforcerDBCheckError(t *testing.T) {
 	assert.True(t, fnCalled)
 	assert.Equal(t, okResult, result)
 	assert.Equal(t, -1, remaining)
-	assert.Equal(t, 0, repo.incrCalls)
 }
 
-func TestQuotaEnforcerDBCheckErrorFnFails(t *testing.T) {
+func TestQuotaEnforcerUnavailable_FailClosed(t *testing.T) {
+	t.Parallel()
+
+	e := NewUnavailableQuotaEnforcer(5, false, nullLogger())
+	fnCalled := false
+
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+		fnCalled = true
+		return &DrawImageResult{Text: "img"}, nil
+	})
+
+	assert.Nil(t, result)
+	assert.False(t, fnCalled)
+	assert.Equal(t, -1, remaining)
+	require.ErrorIs(t, err, ErrQuotaUnavailable)
+}
+
+func TestQuotaEnforcerUnavailable_FailOpen(t *testing.T) {
+	t.Parallel()
+
+	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	e := NewUnavailableQuotaEnforcer(5, true, nullLogger())
+	fnCalled := false
+
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+		fnCalled = true
+		return okResult, nil
+	})
+
+	require.NoError(t, err)
+	assert.True(t, fnCalled)
+	assert.Equal(t, okResult, result)
+	assert.Equal(t, -1, remaining)
+}
+
+func TestQuotaEnforcerReserveError_FailOpen_GenerationFails(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	genErr := errors.New("generation failed")
 
-	repo := &stubQuotaRepo{usageErr: errors.New("db error")}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubQuotaRepo{reserveErr: errors.New("db error")}
+	e := NewQuotaEnforcerWithPolicy(repo, 5, true, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
@@ -277,28 +345,6 @@ func TestQuotaEnforcerDBCheckErrorFnFails(t *testing.T) {
 	assert.Nil(t, result)
 	assert.Equal(t, -1, remaining)
 	require.ErrorIs(t, err, genErr)
-}
-
-func TestQuotaEnforcerDBDeductError(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
-	incrErr := errors.New("increment failed")
-
-	repo := &stubQuotaRepo{usage: 2, incrErr: incrErr}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
-		return okResult, nil
-	})
-
-	require.NoError(t, err, "no error returned even when deduct fails")
-	assert.Equal(t, okResult, result)
-	assert.Equal(t, -1, remaining)
-	assert.Equal(t, 1, repo.incrCalls)
 }
 
 func TestQuotaEnforcerLimit(t *testing.T) {
@@ -317,8 +363,10 @@ func TestQuotaEnforcer(t *testing.T) {
 	t.Run("exceeded at limit", TestQuotaEnforcerExceeded)
 	t.Run("exceeded above limit", TestQuotaEnforcerExceededAboveLimit)
 	t.Run("generation fails", TestQuotaEnforcerGenerationFails)
-	t.Run("db check error fn runs", TestQuotaEnforcerDBCheckError)
-	t.Run("db check error fn fails", TestQuotaEnforcerDBCheckErrorFnFails)
-	t.Run("db deduct error", TestQuotaEnforcerDBDeductError)
+	t.Run("reserve error fail closed", TestQuotaEnforcerReserveError_FailClosed)
+	t.Run("reserve error fail open", TestQuotaEnforcerReserveError_FailOpen)
+	t.Run("reserve error fail open generation fails", TestQuotaEnforcerReserveError_FailOpen_GenerationFails)
+	t.Run("unavailable fail closed", TestQuotaEnforcerUnavailable_FailClosed)
+	t.Run("unavailable fail open", TestQuotaEnforcerUnavailable_FailOpen)
 	t.Run("limit accessor", TestQuotaEnforcerLimit)
 }

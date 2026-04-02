@@ -44,20 +44,31 @@ func (r *PostgresQuotaRepo) GetUsage(ctx context.Context, userID string, date ti
 	return count, nil
 }
 
-func (r *PostgresQuotaRepo) Increment(ctx context.Context, userID string, date time.Time) (int, error) {
-	var count int
+func (r *PostgresQuotaRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (QuotaReserveResult, error) {
+	var used int
 
 	err := r.db.QueryRowContext(ctx,
 		`INSERT INTO image_quota_usage (user_id, used_date, usage_count)
          VALUES ($1, $2, 1)
          ON CONFLICT (user_id, used_date)
-         DO UPDATE SET usage_count = image_quota_usage.usage_count + 1
+         DO UPDATE
+            SET usage_count = image_quota_usage.usage_count + 1
+          WHERE image_quota_usage.usage_count < $3
          RETURNING usage_count`,
-		userID, date,
-	).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("upsert image_quota_usage: %w", err)
+		userID, date, limit,
+	).Scan(&used)
+	if err == sql.ErrNoRows {
+		current, getErr := r.GetUsage(ctx, userID, date)
+		if getErr != nil {
+			return QuotaReserveResult{}, fmt.Errorf("load current quota usage after reserve miss: %w", getErr)
+		}
+
+		return QuotaReserveResult{Allowed: false, Used: current}, nil
 	}
 
-	return count, nil
+	if err != nil {
+		return QuotaReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
+	}
+
+	return QuotaReserveResult{Allowed: true, Used: used}, nil
 }

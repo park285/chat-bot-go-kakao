@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 프롬프트 테스트는 준비 절차를 인접하게 둔다.
 package bot
 
 import (
@@ -19,13 +20,15 @@ var fixedPromptClockMu sync.Mutex
 func withFixedPromptClock(t *testing.T, when time.Time) {
 	t.Helper()
 	fixedPromptClockMu.Lock()
-
+	currentTimeInKSTMu.Lock()
 	prev := currentTimeInKST
-
 	currentTimeInKST = func() time.Time { return when }
+	currentTimeInKSTMu.Unlock()
 
 	t.Cleanup(func() {
+		currentTimeInKSTMu.Lock()
 		currentTimeInKST = prev
+		currentTimeInKSTMu.Unlock()
 		fixedPromptClockMu.Unlock()
 	})
 }

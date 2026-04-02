@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 프롬프트 조립은 단계별 메시지 추가를 인접하게 둔다.
 package bot
 
 import (
@@ -5,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -19,8 +21,9 @@ type promptComposer struct {
 }
 
 var (
-	koreaStandardTime = time.FixedZone("KST", 9*60*60)
-	currentTimeInKST  = func() time.Time { return time.Now().In(koreaStandardTime) }
+	koreaStandardTime  = time.FixedZone("KST", 9*60*60)
+	currentTimeInKSTMu sync.RWMutex
+	currentTimeInKST   = func() time.Time { return time.Now().In(koreaStandardTime) }
 )
 
 const (
@@ -37,6 +40,14 @@ func (e *promptValidationError) Unwrap() error { return e.cause }
 
 func newPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *promptComposer {
 	return &promptComposer{prompts: prompts, guard: guard, logger: logger}
+}
+
+func currentTimeInKSTNow() time.Time {
+	currentTimeInKSTMu.RLock()
+	fn := currentTimeInKST
+	currentTimeInKSTMu.RUnlock()
+
+	return fn()
 }
 
 func (c *promptComposer) Compose(
@@ -80,7 +91,7 @@ func (c *promptComposer) buildMessages(
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)})
 
 	timeContext, err := c.prompts.Render("bot.time_context", map[string]string{
-		"currentTime": currentTimeInKST().Format(time.TimeOnly),
+		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render bot time context: %w", err)

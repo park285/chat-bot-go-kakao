@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 시뮬레이션 테스트는 시나리오 준비 코드를 인접하게 둔다.
 package bot
 
 import (
@@ -696,7 +697,7 @@ func TestServiceSimResumeSaveFailureDoesNotResetSession(t *testing.T) {
 	}
 }
 
-//nolint:funlen,maintidx // The table keeps all lock-sensitive mutation cases in one place.
+//nolint:funlen,maintidx,gocognit,gocyclo // 상태 변경 명령별 호출 여부를 한 표에서 확인한다.
 func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 	t.Parallel()
 
@@ -752,6 +753,13 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 				hasCheckpoint: true,
 			}
 			simSessions := &stubSessionStore{}
+			locker := newInMemoryUserLocker()
+			handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim), time.Second)
+			t.Cleanup(func() {
+				if err := handle.Release(t.Context()); err != nil {
+					t.Fatalf("Release() error = %v", err)
+				}
+			})
 			svc := newTestService(
 				t,
 				&stubSessionStore{},
@@ -766,11 +774,9 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 					SimStateStore:      simStates,
 					SimCheckpointStore: simStates,
 					SimSessionStore:    simSessions,
+					UserLocker:         locker,
 				},
 			)
-
-			svc.activeLocks.Store("user-1", struct{}{})
-			t.Cleanup(func() { svc.activeLocks.Delete("user-1") })
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{
 				Msg:  tc.message,
@@ -867,8 +873,8 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 		t.Fatalf("AllowWebSearch flags = %#v, want both false", []bool{generator.inputs[0].AllowWebSearch, generator.inputs[1].AllowWebSearch})
 	}
 
-	if memoryClient.loadCalls != 0 || len(publisher.requests) != 0 {
-		t.Fatalf("memoryLoadCalls = %d publisherRequests = %#v, want zero", memoryClient.loadCalls, publisher.requests)
+	if memoryClient.loadCalls != 0 || publisher.requestCount() != 0 {
+		t.Fatalf("memoryLoadCalls = %d publisherRequests = %#v, want zero", memoryClient.loadCalls, publisher.snapshotRequests())
 	}
 
 	if normalSessions.appendCalls != 0 || simSessions.appendCalls != 1 {
