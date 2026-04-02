@@ -2,6 +2,8 @@
 package bot
 
 import (
+	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -14,6 +16,8 @@ const (
 	pendingScopeAnchor    = "anchor:"
 	pendingScopeRoomRoot  = "room-root"
 )
+
+var ErrPendingImageCoordinationKey = errors.New("pending image coordination key unavailable")
 
 type pendingImageQuestion struct {
 	prompt   string
@@ -92,24 +96,37 @@ func (r *pendingImageRecord) toQuestion() *pendingImageQuestion {
 	}
 }
 
-func pendingImageKey(meta *messageContext) string {
-	scopes := pendingImageLookupScopes(meta)
-	if len(scopes) == 0 {
-		return ""
+// pendingImageStoreKeys는 Store 시 저장할 키 목록을 반환한다.
+func pendingImageStoreKeys(meta *messageContext) ([]string, error) {
+	keys, err := pendingImageScopes(meta)
+	if err != nil {
+		return nil, fmt.Errorf("resolve pending image store keys: %w", err)
 	}
 
-	return scopes[0]
+	return keys, nil
 }
 
-func pendingImageLookupScopes(meta *messageContext) []string {
+// pendingImageTakeScopes는 Take 시 탐색할 키 목록을 반환한다.
+func pendingImageTakeScopes(meta *messageContext) ([]string, error) {
+	keys, err := pendingImageScopes(meta)
+	if err != nil {
+		return nil, fmt.Errorf("resolve pending image take scopes: %w", err)
+	}
+
+	return keys, nil
+}
+
+// pendingImageScopes는 pending image 키 목록을 생성한다.
+// 키 형식: bot:pending:image:encodedRoom:scope:encodedUser.
+func pendingImageScopes(meta *messageContext) ([]string, error) {
 	if meta == nil {
-		return nil
+		return nil, ErrPendingImageCoordinationKey
 	}
 
 	room := strings.TrimSpace(meta.roomID)
 	user := strings.TrimSpace(meta.userID)
 	if room == "" || user == "" {
-		return nil
+		return nil, ErrPendingImageCoordinationKey
 	}
 
 	encodedRoom := escapePendingImageKeyPart(room)
@@ -125,16 +142,25 @@ func pendingImageLookupScopes(meta *messageContext) []string {
 			keys = append(keys, build(pendingScopeAnchor+escapePendingImageKeyPart(tid)))
 		}
 
-		return keys
+		return keys, nil
 	}
 
 	if isOpenChat(meta) {
 		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
-			return []string{build(pendingScopeAnchor + escapePendingImageKeyPart(anchor))}
+			return []string{build(pendingScopeAnchor + escapePendingImageKeyPart(anchor))}, nil
 		}
 	}
 
-	return []string{build(pendingScopeRoomRoot)}
+	return []string{build(pendingScopeRoomRoot)}, nil
+}
+
+func pendingImageLookupScopes(meta *messageContext) []string {
+	scopes, err := pendingImageScopes(meta)
+	if err != nil {
+		return nil
+	}
+
+	return scopes
 }
 
 func escapePendingImageKeyPart(raw string) string {
