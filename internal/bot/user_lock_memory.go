@@ -4,6 +4,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,8 +28,12 @@ func newInMemoryUserLocker() *inMemoryUserLocker {
 
 //nolint:nilnil // bool=false로 이미 점유됨을 표현하는 락 계약이다.
 func (l *inMemoryUserLocker) Acquire(_ context.Context, key string, _ time.Duration) (userLockHandle, bool, error) {
-	if l == nil || key == "" {
-		return noopUserLockHandle{}, true, nil
+	if l == nil {
+		return nil, false, ErrUserLockBackendUnavailable
+	}
+
+	if strings.TrimSpace(key) == "" {
+		return nil, false, ErrUserLockKeyUnavailable
 	}
 
 	l.mu.Lock()
