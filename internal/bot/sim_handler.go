@@ -51,11 +51,12 @@ func (s *Service) handleSimStartCommand(ctx context.Context, meta *messageContex
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
@@ -78,11 +79,12 @@ func (s *Service) handleSimActionCommand(ctx context.Context, meta *messageConte
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
@@ -104,11 +106,12 @@ func (s *Service) handleSimResumeCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	if s.simCheckpoints == nil || s.simStates == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.resume.empty"), replyPolicy{failureLog: "send sim resume unavailable message failed"})
@@ -186,11 +189,12 @@ func (s *Service) handleSimSaveCommand(ctx context.Context, meta *messageContext
 		return
 	}
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	if s.simStates == nil || s.simCheckpoints == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim save unavailable message failed"})
@@ -212,7 +216,7 @@ func (s *Service) handleSimSaveCommand(ctx context.Context, meta *messageContext
 		return
 	}
 
-	compactCtx, cancel := s.newGenerationContext(ctx)
+	compactCtx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	defer cancel()
 
 	compacted, checkpoint, err := s.compactSimulation(compactCtx, meta, state, "manual_save")
@@ -239,11 +243,12 @@ func (s *Service) handleSimSaveCommand(ctx context.Context, meta *messageContext
 }
 
 func (s *Service) handleSimResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
 	if s.simSessions != nil {
 		if err := s.simSessions.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
@@ -298,6 +303,29 @@ func summarizeSimState(state simstate.SimState) string {
 	return strings.Join(parts, " / ")
 }
 
+func (s *Service) loadSimulationSession(ctx context.Context, meta *messageContext) (session.Session, error) {
+	sess, err := s.simSessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	if err != nil {
+		return session.Session{}, fmt.Errorf("load sim session: %w", err)
+	}
+
+	return sess, nil
+}
+
+func (s *Service) buildSimulationReplyText(narrative string, nextState *simstate.SimState, stateUpdated, stateUpdateFailed bool) string {
+	replyText := narrative
+
+	if stateUpdated && nextState != nil && shouldRecommendSimSave(*nextState) {
+		replyText += "\n\n" + s.messages.Get("bot.sim.save.recommended")
+	}
+
+	if stateUpdateFailed {
+		replyText += "\n\n" + s.messages.Get("bot.sim.errors.state_update_failed")
+	}
+
+	return replyText
+}
+
 //nolint:funlen,gocognit,gocyclo,maintidx,nlreturn,wsl_v5 // The orchestration is intentionally linear and explicit.
 func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string) {
 	if s.simStates == nil || s.simSessions == nil {
@@ -339,7 +367,7 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		hasState = true
 	}
 
-	sess, err := s.simSessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	sess, err := s.loadSimulationSession(ctx, meta)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_session_load_failed", slog.Any("error", err))
@@ -357,7 +385,7 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		return
 	}
 
-	generationCtx, cancel := s.newGenerationContext(ctx)
+	generationCtx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	defer cancel()
 
 	narrative, err := s.generator.Complete(generationCtx, cliproxy.CompletionRequest{
@@ -366,7 +394,7 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		AllowWebSearch: false,
 	})
 	if err != nil {
-		s.handleGenerationError(ctx, meta, normalizedPrompt, err)
+		s.handleGenerationError(ctx, meta, normalizedPrompt, s.generationTimeout, err)
 		return
 	}
 
@@ -389,15 +417,7 @@ func (s *Service) runSimulationPipeline(ctx context.Context, meta *messageContex
 		}
 	}
 
-	replyText := narrative
-	if stateUpdated && shouldRecommendSimSave(nextState) {
-		replyText = narrative + "\n\n" + s.messages.Get("bot.sim.save.recommended")
-	}
-
-	if stateUpdateFailed {
-		replyText = replyText + "\n\n" + s.messages.Get("bot.sim.errors.state_update_failed")
-	}
-
+	replyText := s.buildSimulationReplyText(narrative, &nextState, stateUpdated, stateUpdateFailed)
 	if !s.sendAnswer(ctx, meta, replyText) {
 		if stateUpdated {
 			rollbackCtx, rollbackCancel := s.newSessionAppendContext(ctx)
@@ -611,7 +631,7 @@ func (s *Service) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *messa
 		return state, false, errors.New("send sim compacting wait")
 	}
 
-	compactCtx, cancel := s.newGenerationContext(ctx)
+	compactCtx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	compactedState, checkpoint, compactionErr := s.compactSimulation(compactCtx, meta, state, "auto_checkpoint")
 	cancel()
 	if compactionErr != nil {
