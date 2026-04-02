@@ -49,3 +49,9 @@ jobs:
 
       - name: Run go test
         run: go test ./...
+
+      - name: Run bot race tests
+        run: go test -race ./internal/bot/...
+
+      - name: Run session and simstate race tests
+        run: go test -race ./internal/session/... ./internal/simstate/...

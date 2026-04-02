@@ -59,6 +59,12 @@ main() {
   log_step "running go test ./..."
   go test ./...
 
+  log_step "running go test -race ./internal/bot/..."
+  go test -race ./internal/bot/...
+
+  log_step "running go test -race ./internal/session/... ./internal/simstate/..."
+  go test -race ./internal/session/... ./internal/simstate/...
+
   case "$LINT_MODE" in
     patch)
       run_patch_lint
