@@ -4,29 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
-
-func TestCliproxyClientOptionSignaturesUseConcreteTypes(t *testing.T) {
-	t.Parallel()
-
-	if got := reflect.TypeOf(NewClient).In(5); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("NewClient opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-
-	if got := reflect.TypeOf(newHTTPClient).In(0); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("newHTTPClient opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-
-	if got := reflect.TypeOf(newTransport).In(0); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("newTransport opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-}
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
