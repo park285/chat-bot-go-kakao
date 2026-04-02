@@ -2,9 +2,11 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,8 +20,26 @@ const (
 
 const imageDownloadTimeout = 15 * time.Second
 
+// 이미지 다운로드 신뢰 경계 — SSRF 방어용 센티넬 에러.
+var (
+	errImageDownloadNotHTTPS    = errors.New("image download requires https")
+	errImageDownloadHostDenied  = errors.New("image download host not allowed")
+	errImageDownloadRedirect    = errors.New("image download redirect not allowed")
+	errImageDownloadContentType = errors.New("image download unexpected content type")
+)
+
+// imageDownloadAllowedHosts는 이미지 다운로드를 허용하는 카카오 CDN 호스트 목록.
+var imageDownloadAllowedHosts = map[string]struct{}{
+	"dn-m.talk.kakao.com": {},
+	"dn.talk.kakao.com":   {},
+	"mud-kage.kakao.com":  {},
+}
+
 var imageHTTPClient = &http.Client{
 	Timeout: imageDownloadTimeout,
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return errImageDownloadRedirect
+	},
 }
 
 type imageAttachment struct {
@@ -50,14 +70,49 @@ func extractImageURL(msg *IncomingMessage) string {
 	return strings.TrimSpace(att.URL)
 }
 
-// downloadImage는 주어진 URL에서 이미지를 다운로드한다.
+// validateImageDownloadURL은 URL을 파싱하고 scheme·host 허용 여부를 검증한다.
+func validateImageDownloadURL(rawURL string) (*url.URL, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse image url: %w", err)
+	}
+
+	if u.Scheme != "https" {
+		return nil, errImageDownloadNotHTTPS
+	}
+
+	if _, ok := imageDownloadAllowedHosts[u.Hostname()]; !ok {
+		return nil, fmt.Errorf("%w: %s", errImageDownloadHostDenied, u.Hostname())
+	}
+
+	return u, nil
+}
+
+// downloadImage는 URL을 검증한 뒤 이미지를 다운로드한다.
 func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+	if _, err := validateImageDownloadURL(imageURL); err != nil {
+		return nil, fmt.Errorf("validate image url: %w", err)
+	}
+
+	result, err := downloadImageWithClient(ctx, imageURL, imageHTTPClient)
+	if err != nil {
+		return nil, fmt.Errorf("download image with default client: %w", err)
+	}
+
+	return result, nil
+}
+
+func downloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("create image download request: %w", err)
 	}
 
-	resp, err := imageHTTPClient.Do(req)
+	if client == nil {
+		client = imageHTTPClient
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("download image: %w", err)
 	}
@@ -80,8 +135,8 @@ func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, 
 	}
 
 	mimeType := resp.Header.Get("Content-Type")
-	if mimeType == "" {
-		mimeType = "image/jpeg"
+	if !strings.HasPrefix(mimeType, "image/") {
+		return nil, fmt.Errorf("%w: %s", errImageDownloadContentType, mimeType)
 	}
 
 	return &ImageDownloadResult{Data: data, MIMEType: mimeType}, nil
