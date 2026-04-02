@@ -12,7 +12,7 @@ import (
 )
 
 type serviceStore interface {
-	SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error)
+	SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error)
 	LoadRecords(ctx context.Context, ids []string) ([]Record, error)
 	Upsert(ctx context.Context, input *UpsertInput) error
 }
@@ -184,7 +184,7 @@ func (s *Service) Retrieve(ctx context.Context, roomID, userID, query string) ([
 
 	search.Now = time.Now().UTC()
 
-	hits, err := s.store.SearchCandidates(ctx, scopeKey, queryEmbedding, &search)
+	hits, err := s.store.SearchCandidates(ctx, scopeKey, queryEmbedding, search)
 	if err != nil {
 		return nil, nil, fmt.Errorf("search memory store: %w", err)
 	}
