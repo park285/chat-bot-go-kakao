@@ -29,3 +29,10 @@ docs/IMPLEMENTATION.md
 docs/CODEBASE_CLEANUP_AUDIT_*.md
 docs/BOUNDARY_IO_LIBRARY_REFACTOR_PLAN_*.md
 docs/SECURITY_BOUNDARY_PERFORMANCE_AUDIT_*.md
+
+# Closeout 산출물
+docs/closeout-*/
+docs/closeout-*.tar.gz
+docs/closeout-process.md
+*-review-request-*.tar.gz
+scripts/export-closeout-packet.sh
