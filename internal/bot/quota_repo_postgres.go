@@ -18,12 +18,20 @@ type PostgresQuotaRepo struct {
 	db *sql.DB
 }
 
-func NewPostgresQuotaRepo(ctx context.Context, db *sql.DB) (*PostgresQuotaRepo, error) {
+// NewPostgresQuotaRepo는 DDL 실행 없이 PostgresQuotaRepo를 생성한다.
+// 스키마 마이그레이션이 필요하면 MigrateQuotaSchema를 별도로 호출한다.
+func NewPostgresQuotaRepo(db *sql.DB) *PostgresQuotaRepo {
+	return &PostgresQuotaRepo{db: db}
+}
+
+// MigrateQuotaSchema는 image_quota_usage 테이블 DDL을 실행한다.
+// 생성자와 분리하여 마이그레이션 시점을 호출부가 결정할 수 있도록 한다.
+func MigrateQuotaSchema(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, quotaDDL); err != nil {
-		return nil, fmt.Errorf("bootstrap image_quota_usage: %w", err)
+		return fmt.Errorf("migrate image_quota_usage: %w", err)
 	}
 
-	return &PostgresQuotaRepo{db: db}, nil
+	return nil
 }
 
 func (r *PostgresQuotaRepo) GetUsage(ctx context.Context, userID string, date time.Time) (int, error) {
