@@ -11,7 +11,8 @@ import (
 	"github.com/pgvector/pgvector-go"
 )
 
-func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
+//nolint:gocritic // 검색 옵션은 boundary에서 value-based로 고정한다.
+func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
 	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
 	if err != nil {
 		return nil, fmt.Errorf("search semantic memories: %w", err)
@@ -29,7 +30,8 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 	return hydrateSearchResults(results, records), nil
 }
 
-func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
+//nolint:gocritic // 검색 옵션은 boundary에서 value-based로 고정한다.
+func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {
 	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
 	if err != nil {
 		return nil, fmt.Errorf("search candidate semantic memories: %w", err)
@@ -47,24 +49,20 @@ func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding
 	return hits, nil
 }
 
-func (s *Store) searchInternal(ctx context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]SearchResult, error) {
-	searchOpts := SearchOptions{}
+//nolint:gocritic // 내부 검색 파이프라인도 nil semantics 없이 value-based로 유지한다.
+func (s *Store) searchInternal(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
+	plan := newSearchPlan(scopeKey, embedding, opts)
 
-	if opts != nil {
-		searchOpts = *opts
-	}
-
-	plan := newSearchPlan(scopeKey, embedding, &searchOpts)
-
-	rows, err := runSearchPlan(ctx, s.db, &plan)
+	rows, err := runSearchPlan(ctx, s.db, plan)
 	if err != nil {
 		return nil, fmt.Errorf("native vector search semantic memories: %w", err)
 	}
 
-	return buildSearchResults(rows, &plan.opts), nil
+	return buildSearchResults(rows, plan.opts), nil
 }
 
-func newSearchPlan(scopeKey string, embedding []float32, opts *SearchOptions) searchPlan {
+//nolint:gocritic // search plan은 normalized value 옵션만 받는다.
+func newSearchPlan(scopeKey string, embedding []float32, opts SearchOptions) searchPlan {
 	normalizedOpts := opts.normalized()
 
 	return searchPlan{
@@ -75,18 +73,19 @@ func newSearchPlan(scopeKey string, embedding []float32, opts *SearchOptions) se
 	}
 }
 
-func runSearchPlan(ctx context.Context, db *sql.DB, resolvedPlan *searchPlan) ([]searchRow, error) {
+//nolint:gocritic // value-based plan을 그대로 실행해 포인터 nil contract를 피한다.
+func runSearchPlan(ctx context.Context, db *sql.DB, resolvedPlan searchPlan) ([]searchRow, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin search transaction: %w", err)
 	}
 	defer rollbackTx(tx)
 
-	if settingsErr := applySearchSessionSettings(ctx, tx, &resolvedPlan.opts); settingsErr != nil {
+	if settingsErr := applySearchSessionSettings(ctx, tx, resolvedPlan.opts); settingsErr != nil {
 		return nil, fmt.Errorf("apply search session settings: %w", settingsErr)
 	}
 
-	rows, err := scanSearchRows(ctx, tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, &resolvedPlan.opts)
+	rows, err := scanSearchRows(ctx, tx, resolvedPlan.scopeKey, resolvedPlan.queryVector, resolvedPlan.candidateLimit, resolvedPlan.opts)
 	if err != nil {
 		return nil, fmt.Errorf("scan search rows: %w", err)
 	}
@@ -98,11 +97,8 @@ func runSearchPlan(ctx context.Context, db *sql.DB, resolvedPlan *searchPlan) ([
 	return rows, nil
 }
 
-func applySearchSessionSettings(ctx context.Context, tx sqlExecutor, resolvedOpts *SearchOptions) error {
-	if resolvedOpts == nil {
-		return nil
-	}
-
+//nolint:gocritic // 세션 설정도 value-based 검색 옵션만 사용한다.
+func applySearchSessionSettings(ctx context.Context, tx sqlExecutor, resolvedOpts SearchOptions) error {
 	mode := strings.TrimSpace(resolvedOpts.HNSWIterativeScan)
 	if mode == "" && resolvedOpts.HNSWEFSearch <= 0 {
 		return nil
@@ -148,14 +144,10 @@ func execSearchSetting(ctx context.Context, tx sqlExecutor, query string) error 
 	return nil
 }
 
-func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVector pgvector.Vector, candidateLimit int, opts *SearchOptions) ([]searchRow, error) {
-	resolvedOpts := SearchOptions{}
-
-	if opts != nil {
-		resolvedOpts = opts.normalized()
-	}
-
-	finalScoreProjection := searchFinalScoreProjection(4, &resolvedOpts)
+//nolint:gocritic // 쿼리 단계에서도 value-based 옵션 계약을 유지한다.
+func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVector pgvector.Vector, candidateLimit int, opts SearchOptions) ([]searchRow, error) {
+	resolvedOpts := opts.normalized()
+	finalScoreProjection := searchFinalScoreProjection(4, resolvedOpts)
 	args := []any{queryVector, scopeKey, candidateLimit}
 
 	args = append(args, finalScoreProjection.vars...)
@@ -196,12 +188,9 @@ func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVecto
 	return searchRows, nil
 }
 
-func searchFinalScoreProjection(startAt int, opts *SearchOptions) searchScoreProjection {
-	resolvedOpts := SearchOptions{}
-
-	if opts != nil {
-		resolvedOpts = opts.normalized()
-	}
+//nolint:gocritic // score projection은 normalized value 옵션만 참조한다.
+func searchFinalScoreProjection(startAt int, opts SearchOptions) searchScoreProjection {
+	resolvedOpts := opts.normalized()
 
 	totalWeight := resolvedOpts.SemanticWeight + resolvedOpts.ImportanceWeight + resolvedOpts.FreshnessWeight
 	if totalWeight <= 0 {
@@ -269,13 +258,14 @@ func collectSearchRows(rows *sql.Rows, limit int) ([]searchRow, error) {
 	return out, nil
 }
 
-func buildSearchResults(rows []searchRow, resolvedOpts *SearchOptions) []SearchResult {
+//nolint:gocritic // search result 조립도 value-based 옵션 계약을 유지한다.
+func buildSearchResults(rows []searchRow, resolvedOpts SearchOptions) []SearchResult {
 	normalizedOpts := resolvedOpts.normalized()
 	useProjectedFinalScore := searchRowsUseProjectedFinalScore(rows)
 
 	results := make([]SearchResult, 0, len(rows))
 	for i := range rows {
-		result, ok := buildSearchResult(&rows[i], &normalizedOpts)
+		result, ok := buildSearchResult(&rows[i], normalizedOpts)
 		if !ok {
 			continue
 		}
@@ -353,7 +343,8 @@ func hydrateSearchResults(results []SearchResult, records []Record) []SearchResu
 	return hydrated
 }
 
-func buildSearchResult(row *searchRow, resolvedOpts *SearchOptions) (SearchResult, bool) {
+//nolint:gocritic // 단일 결과 조립도 value-based 옵션 계약을 유지한다.
+func buildSearchResult(row *searchRow, resolvedOpts SearchOptions) (SearchResult, bool) {
 	if row == nil {
 		return SearchResult{}, false
 	}
@@ -376,13 +367,9 @@ func buildSearchResult(row *searchRow, resolvedOpts *SearchOptions) (SearchResul
 	}, true
 }
 
-func (o *SearchOptions) normalized() SearchOptions {
-	if o == nil {
-		defaultOptions := SearchOptions{}
-		return defaultOptions.normalized()
-	}
-
-	normalized := *o
+//nolint:gocritic // normalized는 nil-free value contract의 핵심이다.
+func (o SearchOptions) normalized() SearchOptions {
+	normalized := o
 
 	if normalized.Limit < 1 {
 		normalized.Limit = 1
