@@ -18,6 +18,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -213,37 +214,48 @@ type Service struct {
 	imageQuotaExemptRooms  map[string]struct{}
 	imageThreadGraftReady  bool
 
-	pendingImages pendingImageRepository
-	userLocker    userLocker
-	imageCreator  imageCreator
-	imageReplier  imageReplier
-	quotaEnforcer *QuotaEnforcer
+	pendingImages              pendingImageRepository
+	userLocker                 userLocker
+	imageCreator               imageCreator
+	imageReplier               imageReplier
+	quotaEnforcer              *QuotaEnforcer
+	downloadImageFn            func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	lawProvider                *lawbot.Provider
+	lawSystemPrompt            string
+	lawKeywordExtractionPrompt string
+	lawNoResultsMsg            string
+	answerRenderer             func(string) string
 }
 
 type Options struct {
-	GenerationTimeout       time.Duration
-	ImageGenerationTimeout  time.Duration
-	SessionAppendTimeout    time.Duration
-	CaptureTimeout          time.Duration
-	CaptureWorkers          int
-	CaptureQueueSize        int
-	CaptureRateLimit        float64
-	CaptureRateBurst        int
-	BannedUserIDs           []string
-	ImageQuotaExemptRoomIDs []string
-	ImageThreadGraftReady   bool
-	SimSessionStore         sessionStore
-	SimStateStore           simStateStore
-	SimCheckpointStore      simCheckpointStore
-	SimHistoryStore         simHistoryStore
-	Hangang                 hangangReporter
-	ImageGen                ImageGenerator
-	ImageCreator            imageCreator
-	ImageReplier            imageReplier
-	PendingImageStore       pendingImageRepository
-	UserLocker              userLocker
-	Admin                   *AdminOptions
-	QuotaEnforcer           *QuotaEnforcer
+	GenerationTimeout          time.Duration
+	ImageGenerationTimeout     time.Duration
+	SessionAppendTimeout       time.Duration
+	CaptureTimeout             time.Duration
+	CaptureWorkers             int
+	CaptureQueueSize           int
+	CaptureRateLimit           float64
+	CaptureRateBurst           int
+	BannedUserIDs              []string
+	ImageQuotaExemptRoomIDs    []string
+	ImageThreadGraftReady      bool
+	SimSessionStore            sessionStore
+	SimStateStore              simStateStore
+	SimCheckpointStore         simCheckpointStore
+	SimHistoryStore            simHistoryStore
+	Hangang                    hangangReporter
+	ImageGen                   ImageGenerator
+	ImageCreator               imageCreator
+	ImageReplier               imageReplier
+	PendingImageStore          pendingImageRepository
+	UserLocker                 userLocker
+	Admin                      *AdminOptions
+	QuotaEnforcer              *QuotaEnforcer
+	LawProvider                *lawbot.Provider
+	LawSystemPrompt            string
+	LawKeywordExtractionPrompt string
+	LawNoResultsMsg            string
+	AnswerRenderer             func(string) string
 }
 
 type messageContext struct {
@@ -284,6 +296,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandMemoryOff:    (*Service).handleMemoryOffCommand,
 	CommandMemoryOn:     (*Service).handleMemoryOnCommand,
 	CommandHangang:      (*Service).handleHangangCommand,
+	CommandLaw:          (*Service).handleLawCommand,
+	CommandLawTip:       (*Service).handleLawTipCommand,
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
@@ -316,35 +330,41 @@ func NewService(
 	pool := newCapturePool(opts)
 
 	return &Service{
-		sessions:               sessions,
-		memory:                 memoryService,
-		generator:              generator,
-		imageGen:               opts.ImageGen,
-		irisClient:             irisClient,
-		admin:                  newAdminChatController(opts.Admin),
-		guard:                  guard,
-		messages:               messages,
-		prompts:                prompts,
-		hangang:                opts.Hangang,
-		metrics:                metricSet,
-		generationTimeout:      opts.GenerationTimeout,
-		imageGenerationTimeout: opts.ImageGenerationTimeout,
-		sessionAppendTimeout:   opts.SessionAppendTimeout,
-		indexPool:              pool,
-		indexLimiter:           limiter,
-		simSessions:            opts.SimSessionStore,
-		simStates:              opts.SimStateStore,
-		simCheckpoints:         opts.SimCheckpointStore,
-		simHistory:             opts.SimHistoryStore,
-		logger:                 logger,
-		bannedUserIDs:          normalizeUserIDSet(opts.BannedUserIDs),
-		imageQuotaExemptRooms:  normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageThreadGraftReady:  opts.ImageThreadGraftReady,
-		pendingImages:          opts.PendingImageStore,
-		userLocker:             opts.UserLocker,
-		imageCreator:           opts.ImageCreator,
-		imageReplier:           opts.ImageReplier,
-		quotaEnforcer:          opts.QuotaEnforcer,
+		sessions:                   sessions,
+		memory:                     memoryService,
+		generator:                  generator,
+		imageGen:                   opts.ImageGen,
+		irisClient:                 irisClient,
+		admin:                      newAdminChatController(opts.Admin),
+		guard:                      guard,
+		messages:                   messages,
+		prompts:                    prompts,
+		hangang:                    opts.Hangang,
+		metrics:                    metricSet,
+		generationTimeout:          opts.GenerationTimeout,
+		imageGenerationTimeout:     opts.ImageGenerationTimeout,
+		sessionAppendTimeout:       opts.SessionAppendTimeout,
+		indexPool:                  pool,
+		indexLimiter:               limiter,
+		simSessions:                opts.SimSessionStore,
+		simStates:                  opts.SimStateStore,
+		simCheckpoints:             opts.SimCheckpointStore,
+		simHistory:                 opts.SimHistoryStore,
+		logger:                     logger,
+		bannedUserIDs:              normalizeUserIDSet(opts.BannedUserIDs),
+		imageQuotaExemptRooms:      normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageThreadGraftReady:      opts.ImageThreadGraftReady,
+		pendingImages:              opts.PendingImageStore,
+		userLocker:                 opts.UserLocker,
+		imageCreator:               opts.ImageCreator,
+		imageReplier:               opts.ImageReplier,
+		quotaEnforcer:              opts.QuotaEnforcer,
+		downloadImageFn:            downloadImage,
+		lawProvider:                opts.LawProvider,
+		lawSystemPrompt:            opts.LawSystemPrompt,
+		lawKeywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+		lawNoResultsMsg:            opts.LawNoResultsMsg,
+		answerRenderer:             opts.AnswerRenderer,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -374,6 +394,10 @@ func withDefaultOptions(opts *Options) *Options {
 
 	if opts.UserLocker == nil {
 		opts.UserLocker = newInMemoryUserLocker()
+	}
+
+	if opts.AnswerRenderer == nil {
+		opts.AnswerRenderer = func(input string) string { return input }
 	}
 
 	return opts
@@ -476,14 +500,13 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.generationTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
 	defer release()
+	s.metrics.ObserveBotAskAccepted()
 
 	s.handleAsk(ctx, meta, parsed.Prompt)
 }
@@ -555,16 +578,35 @@ func (s *Service) observeIgnoredCommand() {
 
 const userLockSlack = 15 * time.Second
 
+//nolint:funlen,maintidx // 락 획득/경합/실패/해제 정책을 한 함수에 묶어 계약을 분명히 유지한다.
 func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
-	key := userLockKey(meta, scope)
-	if key == "" {
-		return func() {}, true
+	key, err := resolveUserLockKey(meta, scope)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("bot_user_lock_key_unavailable",
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+				slog.String("thread_id", meta.threadID),
+				slog.String("scope", string(scope)),
+				slog.Any("error", err),
+			)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta,
+			s.messages.Get("bot.errors.generation_failed"),
+			replyPolicy{failureLog: "send user-lock failure message failed"},
+		)
+
+		return nil, false
 	}
 
 	handle, ok, err := s.userLocker.Acquire(ctx, key, defaults.PositiveDuration(ttl, time.Minute))
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("bot_user_lock_acquire_failed",
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+				slog.String("thread_id", meta.threadID),
 				slog.String("key", key),
 				slog.String("scope", string(scope)),
 				slog.Any("error", err),
@@ -605,6 +647,9 @@ func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, sco
 
 		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && s.logger != nil {
 			s.logger.Warn("bot_user_lock_release_failed",
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+				slog.String("thread_id", meta.threadID),
 				slog.String("key", key),
 				slog.String("scope", string(scope)),
 				slog.Any("error", releaseErr),
@@ -647,6 +692,8 @@ func (s *Service) runAnswerPipeline(
 	if err != nil {
 		return
 	}
+
+	answer = s.renderAnswerOutput(answer)
 
 	if err := validateGeneratedAnswer(answer); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
@@ -887,6 +934,14 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 			metrics.ObserveBotReplyFailure()
 		},
 	})
+}
+
+func (s *Service) renderAnswerOutput(answer string) string {
+	if s == nil || s.answerRenderer == nil {
+		return answer
+	}
+
+	return s.answerRenderer(answer)
 }
 
 func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string) {
