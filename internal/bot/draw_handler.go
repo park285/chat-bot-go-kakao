@@ -29,14 +29,14 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
 	defer release()
+
+	s.metrics.ObserveBotAskAccepted()
 
 	s.handleDraw(ctx, meta, parsed.Prompt)
 }
@@ -51,7 +51,6 @@ func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageCo
 	})
 }
 
-//nolint:funlen // 이미지 생성 흐름은 실패 지점별 응답을 인접하게 두는 편이 유지보수에 유리하다.
 func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string) {
 	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
@@ -103,20 +102,13 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 		}
 
 		s.handleDrawGenerationError(ctx, meta, err)
+		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 
 		return
 	}
 
-	sent := s.sendDrawResult(ctx, meta, result)
-
-	if sent && remaining >= 0 {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
-			messageprovider.P("Remaining", remaining),
-			messageprovider.P("Limit", s.quotaEnforcer.Limit()),
-		), replyPolicy{
-			failureLog: "send draw quota remaining message failed",
-		})
-	}
+	s.sendDrawResult(ctx, meta, result)
+	s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 }
 
 func (s *Service) loadDrawSystemInstruction() string {
@@ -187,6 +179,19 @@ func (s *Service) logDrawGenerationError(meta *messageContext, err error) {
 func (s *Service) sendDrawFailureReply(ctx context.Context, meta *messageContext) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.failed"), replyPolicy{
 		failureLog: "send draw failure message failed",
+	})
+}
+
+func (s *Service) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *messageContext, remaining int) {
+	if remaining < 0 || s.quotaEnforcer == nil {
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
+		messageprovider.P("Remaining", remaining),
+		messageprovider.P("Limit", s.quotaEnforcer.Limit()),
+	), replyPolicy{
+		failureLog: "send draw quota remaining message failed",
 	})
 }
 
