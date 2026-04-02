@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx를 memory store의 database/sql 드라이버로 등록한다.
 	"github.com/pgvector/pgvector-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 )
 
 const (
@@ -223,10 +225,12 @@ func NewStore(ctx context.Context, databaseURL string, embeddingDim int, opts St
 		return nil, fmt.Errorf("connect postgres with native sql: %w", err)
 	}
 
-	if err := configureSQLDB(db, opts); err != nil {
-		_ = db.Close() //nolint:errcheck // Constructor cleanup best effort.
-		return nil, fmt.Errorf("configure memory store sql db: %w", err)
-	}
+	dbpool.Configure(db, dbpool.PoolConfig{
+		MaxOpenConns:    opts.MaxOpenConns,
+		MaxIdleConns:    opts.MaxIdleConns,
+		ConnMaxLifetime: opts.ConnMaxLifetime,
+		ConnMaxIdleTime: opts.ConnMaxIdleTime,
+	})
 
 	store := &Store{db: db, logger: logger}
 
@@ -238,30 +242,6 @@ func NewStore(ctx context.Context, databaseURL string, embeddingDim int, opts St
 	}
 
 	return store, nil
-}
-
-func configureSQLDB(db *sql.DB, opts StoreOptions) error {
-	if db == nil {
-		return nil
-	}
-
-	if opts.MaxOpenConns > 0 {
-		db.SetMaxOpenConns(opts.MaxOpenConns)
-	}
-
-	if opts.MaxIdleConns >= 0 {
-		db.SetMaxIdleConns(opts.MaxIdleConns)
-	}
-
-	if opts.ConnMaxLifetime > 0 {
-		db.SetConnMaxLifetime(opts.ConnMaxLifetime)
-	}
-
-	if opts.ConnMaxIdleTime > 0 {
-		db.SetConnMaxIdleTime(opts.ConnMaxIdleTime)
-	}
-
-	return nil
 }
 
 func (s *Store) Close() {
