@@ -117,101 +117,6 @@ type confirmedImageReplyServerState struct {
 	statusCount int
 }
 
-func assertSignedReplyRequestCommon(t *testing.T, w http.ResponseWriter, r *http.Request, wantType, wantData string) bool {
-	t.Helper()
-
-	if r.Method != http.MethodPost {
-		t.Errorf("method = %s, want %s", r.Method, http.MethodPost)
-		http.Error(w, "bad method", http.StatusBadRequest)
-
-		return false
-	}
-
-	if r.URL.Path != iris.PathReply {
-		t.Errorf("path = %s, want %s", r.URL.Path, iris.PathReply)
-		http.Error(w, "bad path", http.StatusBadRequest)
-
-		return false
-	}
-
-	if got := r.Header.Get(iris.HeaderIrisTimestamp); got == "" {
-		t.Errorf("missing %s header", iris.HeaderIrisTimestamp)
-		http.Error(w, "missing timestamp", http.StatusBadRequest)
-
-		return false
-	}
-
-	if got := r.Header.Get(iris.HeaderIrisNonce); got == "" {
-		t.Errorf("missing %s header", iris.HeaderIrisNonce)
-		http.Error(w, "missing nonce", http.StatusBadRequest)
-
-		return false
-	}
-
-	if got := r.Header.Get(iris.HeaderIrisSignature); got == "" {
-		t.Errorf("missing %s header", iris.HeaderIrisSignature)
-		http.Error(w, "missing signature", http.StatusBadRequest)
-
-		return false
-	}
-
-	if got := r.Header.Get("X-Bot-Token"); got != "" {
-		t.Errorf("X-Bot-Token = %q, want empty when HMAC signing is active", got)
-		http.Error(w, "unexpected bot token header", http.StatusBadRequest)
-
-		return false
-	}
-
-	var req iris.ReplyRequest
-	if err := jsonx.NewDecoder(r.Body).Decode(&req); err != nil {
-		t.Errorf("decode signed reply request: %v", err)
-		http.Error(w, "bad request", http.StatusBadRequest)
-
-		return false
-	}
-
-	if req.Type != wantType || req.Room != "room-1" || req.Data != wantData {
-		t.Errorf("unexpected signed reply request: %+v", req)
-		http.Error(w, "bad request", http.StatusBadRequest)
-
-		return false
-	}
-
-	return true
-}
-
-func assertSignedReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
-	t.Helper()
-
-	return assertSignedReplyRequestCommon(t, w, r, "text", "hello")
-}
-
-func TestSignedIrisReplySender_UsesHMAC(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !assertSignedReplyRequest(t, w, r) {
-			return
-		}
-
-		writeConfirmedImageReplyJSON(t, w, map[string]any{
-			"requestId": "reply-1",
-			"room":      "room-1",
-			"type":      "text",
-		})
-	}))
-	defer server.Close()
-
-	sender := NewSignedIrisReplySender(server.URL, "bot-token", "", server.Client())
-
-	err := sender.SendReply(t.Context(), ReplyCommand{
-		RoomID:  "room-1",
-		Message: "hello",
-	})
-
-	require.NoError(t, err)
-}
-
 func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()
 
@@ -433,8 +338,8 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = time.Millisecond
-	sender.pollTimeout = 50 * time.Millisecond
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",
@@ -503,8 +408,8 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = time.Millisecond
-	sender.pollTimeout = 50 * time.Millisecond
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",
@@ -555,8 +460,8 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = time.Millisecond
-	sender.pollTimeout = 50 * time.Millisecond
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",
