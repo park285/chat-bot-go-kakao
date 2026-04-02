@@ -9,35 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
-// CLIProxyAdapter는 CLIProxy 클라이언트를 botLLM 인터페이스에 맞춘다.
-type CLIProxyAdapter struct {
-	client *cliproxy.Client
-	model  string
-}
-
-func NewCLIProxyAdapter(client *cliproxy.Client, model string) *CLIProxyAdapter {
-	return &CLIProxyAdapter{client: client, model: model}
-}
-
-// Complete는 시스템 프롬프트와 사용자 메시지로 답변을 생성한다.
-func (a *CLIProxyAdapter) Complete(ctx context.Context, systemPrompt, userMessage string) (string, error) {
-	if a == nil || a.client == nil {
-		return "", errors.New("cliproxy adapter client is nil")
-	}
-
-	response, err := a.client.Complete(ctx, cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{
-			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: userMessage},
-		},
-	})
-	if err != nil {
-		return "", fmt.Errorf("complete with cliproxy client: %w", err)
-	}
-
-	return response, nil
-}
-
 // GeminiAdapter는 Gemini 클라이언트를 Factorio 임베딩 인터페이스에 맞춘다.
 type GeminiAdapter struct {
 	client *gemini.Client
@@ -92,6 +63,34 @@ func (a *GeminiAdapter) EmbeddingModel() string {
 	}
 
 	return a.client.EmbeddingModel()
+}
+
+// CLIProxyAdapter는 CLIProxy 클라이언트를 Factorio 완성 인터페이스에 맞춘다.
+type CLIProxyAdapter struct {
+	client *cliproxy.Client
+	model  string
+}
+
+func NewCLIProxyAdapter(client *cliproxy.Client, model string) *CLIProxyAdapter {
+	return &CLIProxyAdapter{client: client, model: model}
+}
+
+func (a *CLIProxyAdapter) Complete(ctx context.Context, systemPrompt, userMessage string) (string, error) {
+	if a == nil || a.client == nil {
+		return "", errors.New("cliproxy adapter client is nil")
+	}
+
+	response, err := a.client.Complete(ctx, cliproxy.CompletionRequest{
+		Messages: []cliproxy.Message{
+			{Role: "system", Content: systemPrompt},
+			{Role: "user", Content: userMessage},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("complete with cliproxy client: %w", err)
+	}
+
+	return response, nil
 }
 
 func toGeminiBatchEmbedInputs(docs []EmbedInput) []gemini.BatchEmbedInput {
