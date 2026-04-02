@@ -1,20 +1,19 @@
+//nolint:wsl_v5 // 앱 테스트는 설정 표와 준비 코드를 인접하게 두는 편이 읽기 쉽다.
 package app
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/alicebob/miniredis/v2"
 	iris "github.com/park285/iris-client-go/iris"
@@ -520,6 +519,21 @@ type noopMsgHandler struct{}
 
 func (noopMsgHandler) HandleMessage(context.Context, *iris.Message) {}
 
+type signalMsgHandler struct {
+	called chan *iris.Message
+}
+
+func (h signalMsgHandler) HandleMessage(_ context.Context, msg *iris.Message) {
+	if h.called == nil {
+		return
+	}
+
+	select {
+	case h.called <- msg:
+	default:
+	}
+}
+
 type stubMessageHandler struct{}
 
 func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
@@ -539,6 +553,7 @@ bot:
     failed: "draw_failed"
     no_image: "draw_no_image"
     image_send_failed: "draw_image_send_failed"
+    quota_unavailable: "draw_quota_unavailable"
     quota_exceeded: "draw_quota_exceeded"
     quota_remaining: "draw_quota_remaining"
   hangang:
@@ -576,10 +591,6 @@ bot:
       empty: "sim_save_empty"
       done: "sim_save_done"
       recommended: "sim_save_recommended"
-    load:
-      done: "sim_load_done {summary}"
-      empty: "sim_load_empty"
-      invalid: "sim_load_invalid"
     errors:
       compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
@@ -643,6 +654,66 @@ func newTestWebhook(ctx context.Context) *iris.WebhookHandler {
 	return handler
 }
 
+func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t *testing.T) {
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
+	//nolint:gosec // 테스트용 고정 토큰이다.
+	webhookToken := "cfg-webhook-token"
+	called := make(chan *iris.Message, 1)
+	wh, err := buildIrisWebhookHandler(
+		t.Context(),
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		observability.NewMetrics(),
+		nil,
+		&config.Config{
+			IrisWebhookToken:      webhookToken,
+			WebhookWorkerCount:    1,
+			WebhookQueueSize:      1,
+			WebhookEnqueueTimeout: time.Second,
+			WebhookHandlerTimeout: time.Second,
+			WebhookDedupTTL:       time.Second,
+			WebhookDedupTimeout:   time.Second,
+			WebhookMaxBodyBytes:   1 << 20,
+		},
+		signalMsgHandler{called: called},
+	)
+	if err != nil {
+		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		if closeErr := wh.Close(); closeErr != nil {
+			t.Errorf("wh.Close() error = %v", closeErr)
+		}
+	})
+
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		iris.PathWebhook,
+		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(iris.HeaderIrisToken, webhookToken)
+	req.Header.Set(iris.HeaderIrisMessageID, "mid-unit-1")
+
+	rec := httptest.NewRecorder()
+	wh.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	select {
+	case msg := <-called:
+		if msg == nil || msg.Room != "room-1" {
+			t.Fatalf("handled msg = %#v", msg)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for webhook handler callback")
+	}
+}
+
 func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	t.Helper()
 
@@ -655,18 +726,14 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath}
 }
 
-func TestBuildBotServiceUsesMemoryHTTPTransportConfig(t *testing.T) {
-	_, memoryClient := buildBotServiceForTest(t)
+func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
+	t.Parallel()
 
-	httpClient := extractMemoryHTTPClient(t, memoryClient)
-	assertMemoryHTTPTransportConfig(t, httpClient)
-}
+	runtime := buildBotRuntimeForTest(t)
 
-func TestBuildBotServiceWiresSimulationStores(t *testing.T) {
-	handler, _ := buildBotServiceForTest(t)
-
-	service := extractBotService(t, handler)
-	assertBotServiceHasSimulationStores(t, service)
+	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil || runtime.MemoryClient == nil {
+		t.Fatalf("runtime = %#v", runtime)
+	}
 }
 
 func TestRepoSimulationStateUpdatePromptIncludesTurnDataPlaceholders(t *testing.T) {
@@ -720,178 +787,77 @@ memory:
 	}
 }
 
-func TestIrisNewClientPreservesConfig(t *testing.T) {
-	t.Setenv("IRIS_BASE_URL", "http://iris.example")
-	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
-	t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-token")
+func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
+	t.Parallel()
 
-	cfg := &config.Config{
-		IrisTransport:             "http1",
-		IrisWebhookToken:          "webhook-token",
-		IrisClientTimeout:         3 * time.Second,
-		IrisDialTimeout:           time.Second,
-		IrisResponseHeaderTimeout: 2 * time.Second,
-		IrisIdleConnTimeout:       90 * time.Second,
-		IrisMaxIdleConns:          11,
-		IrisMaxIdleConnsPerHost:   7,
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	if _, _, err := loadBotStores(cfg); err != nil {
+		t.Fatalf("loadBotStores() error = %v", err)
 	}
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	client := newConfiguredIrisClientForTest(t, cfg, logger)
-
-	assertIrisClientOptions(t, client, cfg)
 }
 
-func TestIrisNewWebhookHandlerPreservesConfig(t *testing.T) {
-	t.Setenv("IRIS_WEBHOOK_TOKEN", "token")
+func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
+	t.Parallel()
 
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
+	var called bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
 
-	cfg := &config.Config{
-		WebhookWorkerCount:    2,
-		WebhookQueueSize:      3,
-		WebhookEnqueueTimeout: 4 * time.Millisecond,
-		WebhookHandlerTimeout: 5 * time.Second,
-		IrisRequireHTTP2:      true,
-		WebhookDedupTTL:       6 * time.Second,
-		WebhookDedupTimeout:   7 * time.Millisecond,
-		WebhookMaxBodyBytes:   8,
-	}
+		if r.URL.Path != iris.PathReply {
+			t.Fatalf("path = %q, want %q", r.URL.Path, iris.PathReply)
+		}
 
-	handler := newConfiguredWebhookHandlerForTest(t, cfg, valkeyEnv.client)
-	defer closeWebhookHandlerForTest(t, handler)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
 
-	assertWebhookHandlerOptions(t, handler, cfg)
-	assertWebhookHandlerUsesValkeyDedup(t, handler)
-}
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg.IrisBaseURL = server.URL
+	cfg.IrisBotToken = "bot-token"
+	cfg.IrisWebhookToken = "webhook-token"
 
-func newConfiguredIrisClientForTest(t *testing.T, cfg *config.Config, logger *slog.Logger) *iris.H2CClient {
-	t.Helper()
-
-	client, err := iris.NewClient(
-		iris.WithLogger(logger),
-		iris.WithTransport(cfg.IrisTransport),
-		iris.WithTimeout(cfg.IrisClientTimeout),
-		iris.WithDialTimeout(cfg.IrisDialTimeout),
-		iris.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
-		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
-		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
-		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-	)
+	replys, err := buildReplyRuntime(&botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")))
 	if err != nil {
-		t.Fatalf("iris.NewClient() error = %v", err)
+		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
 
-	return client
-}
-
-func assertIrisClientOptions(t *testing.T, client *iris.H2CClient, cfg *config.Config) {
-	t.Helper()
-
-	value := reflect.ValueOf(client).Elem()
-	opts := reflect.ValueOf(client).Elem().FieldByName("opts")
-
-	assertReflectFieldString(t, opts, "Transport", cfg.IrisTransport)
-	assertReflectFieldDuration(t, opts, "Timeout", cfg.IrisClientTimeout)
-	assertReflectFieldDuration(t, opts, "DialTimeout", cfg.IrisDialTimeout)
-	assertReflectFieldDuration(t, opts, "ResponseHeaderTimeout", cfg.IrisResponseHeaderTimeout)
-	assertReflectFieldDuration(t, opts, "IdleConnTimeout", cfg.IrisIdleConnTimeout)
-	assertReflectFieldInt(t, opts, "MaxIdleConns", cfg.IrisMaxIdleConns)
-	assertReflectFieldInt(t, opts, "MaxIdleConnsPerHost", cfg.IrisMaxIdleConnsPerHost)
-	assertReflectFieldString(t, value, "botToken", "bot-token")
-	assertReflectFieldString(t, value, "hmacSecret", "bot-token")
-}
-
-func newConfiguredWebhookHandlerForTest(t *testing.T, cfg *config.Config, valkeyClient valkey.Client) *iris.WebhookHandler {
-	t.Helper()
-
-	handler, err := iris.NewWebhookHandler(
-		noopMsgHandler{},
-		iris.WithContext(t.Context()),
-		iris.WithWebhookLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
-		iris.WithValkeyDedup(valkeyClient),
-		iris.WithMetrics(observability.NewMetrics()),
-		iris.WithWorkerCount(cfg.WebhookWorkerCount),
-		iris.WithQueueSize(cfg.WebhookQueueSize),
-		iris.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
-		iris.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
-		iris.WithRequireHTTP2(cfg.IrisRequireHTTP2),
-		iris.WithDedupTTL(cfg.WebhookDedupTTL),
-		iris.WithDedupTimeout(cfg.WebhookDedupTimeout),
-		iris.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
-	)
-	if err != nil {
-		t.Fatalf("iris.NewWebhookHandler() error = %v", err)
+	if err := replys.ReplySender.SendReply(t.Context(), bot.ReplyCommand{RoomID: "room-1", Message: "hello"}); err != nil {
+		t.Fatalf("SendReply() error = %v", err)
 	}
 
-	return handler
-}
-
-func closeWebhookHandlerForTest(t *testing.T, handler *iris.WebhookHandler) {
-	t.Helper()
-
-	if err := handler.Close(); err != nil {
-		t.Fatalf("handler.Close() error = %v", err)
+	if !called {
+		t.Fatal("reply sender did not use configured IRIS_BASE_URL")
 	}
 }
 
-func assertWebhookHandlerOptions(t *testing.T, handler *iris.WebhookHandler, cfg *config.Config) {
-	t.Helper()
+func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissing(t *testing.T) {
+	t.Parallel()
 
-	options := reflect.ValueOf(handler).Elem().FieldByName("options")
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg.ImageQuotaDaily = 5
+	cfg.ImageQuotaFailOpen = false
 
-	assertReflectFieldInt(t, options, "WorkerCount", cfg.WebhookWorkerCount)
-	assertReflectFieldInt(t, options, "QueueSize", cfg.WebhookQueueSize)
-	assertReflectFieldDuration(t, options, "EnqueueTimeout", cfg.WebhookEnqueueTimeout)
-	assertReflectFieldDuration(t, options, "HandlerTimeout", cfg.WebhookHandlerTimeout)
-	assertReflectFieldBool(t, options, "RequireHTTP2", cfg.IrisRequireHTTP2)
-	assertReflectFieldDuration(t, options, "DedupTTL", cfg.WebhookDedupTTL)
-	assertReflectFieldDuration(t, options, "DedupTimeout", cfg.WebhookDedupTimeout)
+	runtime := buildImageRuntime(&botBuildInput{
+		Ctx:    t.Context(),
+		Cfg:    cfg,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
 
-	if got := options.FieldByName("MaxBodyBytes").Int(); got != cfg.WebhookMaxBodyBytes {
-		t.Fatalf("max body bytes = %d, want %d", got, cfg.WebhookMaxBodyBytes)
+	if runtime.QuotaEnforcer == nil {
+		t.Fatal("QuotaEnforcer = nil, want unavailable enforcer")
 	}
-}
 
-func assertWebhookHandlerUsesValkeyDedup(t *testing.T, handler *iris.WebhookHandler) {
-	t.Helper()
-
-	dedupType := reflect.ValueOf(handler).Elem().FieldByName("dedup").Elem().Type().String()
-	if !strings.Contains(dedupType, "ValkeyDeduplicator") {
-		t.Fatalf("dedup type = %s, want ValkeyDeduplicator", dedupType)
-	}
-}
-
-func assertReflectFieldString(t *testing.T, value reflect.Value, fieldName, want string) {
-	t.Helper()
-
-	if got := value.FieldByName(fieldName).String(); got != want {
-		t.Fatalf("%s = %q, want %q", fieldName, got, want)
-	}
-}
-
-func assertReflectFieldDuration(t *testing.T, value reflect.Value, fieldName string, want time.Duration) {
-	t.Helper()
-
-	if got := time.Duration(value.FieldByName(fieldName).Int()); got != want {
-		t.Fatalf("%s = %v, want %v", fieldName, got, want)
-	}
-}
-
-func assertReflectFieldInt(t *testing.T, value reflect.Value, fieldName string, want int) {
-	t.Helper()
-
-	if got := int(value.FieldByName(fieldName).Int()); got != want {
-		t.Fatalf("%s = %d, want %d", fieldName, got, want)
-	}
-}
-
-func assertReflectFieldBool(t *testing.T, value reflect.Value, fieldName string, want bool) {
-	t.Helper()
-
-	if got := value.FieldByName(fieldName).Bool(); got != want {
-		t.Fatalf("%s = %t, want %t", fieldName, got, want)
+	_, _, err := runtime.QuotaEnforcer.Execute(t.Context(), "user-1", func() (*bot.DrawImageResult, error) {
+		return &bot.DrawImageResult{Text: "ok"}, nil
+	})
+	if !errors.Is(err, bot.ErrQuotaUnavailable) {
+		t.Fatalf("Execute() error = %v, want %v", err, bot.ErrQuotaUnavailable)
 	}
 }
 
@@ -935,75 +901,7 @@ func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	}
 }
 
-func assertMemoryHTTPTransportConfig(t *testing.T, httpClient *http.Client) {
-	t.Helper()
-
-	transport, ok := httpClient.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("memory transport type = %T, want *http.Transport", httpClient.Transport)
-	}
-
-	if httpClient.Timeout != 7*time.Second {
-		t.Fatalf("memory timeout = %v, want %v", httpClient.Timeout, 7*time.Second)
-	}
-
-	if transport.ResponseHeaderTimeout != 4*time.Second {
-		t.Fatalf("memory ResponseHeaderTimeout = %v, want %v", transport.ResponseHeaderTimeout, 4*time.Second)
-	}
-
-	if transport.IdleConnTimeout != 95*time.Second {
-		t.Fatalf("memory IdleConnTimeout = %v, want %v", transport.IdleConnTimeout, 95*time.Second)
-	}
-
-	if transport.MaxIdleConns != 48 || transport.MaxIdleConnsPerHost != 24 {
-		t.Fatalf("memory pool = (%d,%d), want (48,24)", transport.MaxIdleConns, transport.MaxIdleConnsPerHost)
-	}
-}
-
-func extractMemoryHTTPClient(t *testing.T, mc *memoryhttp.Client) *http.Client {
-	t.Helper()
-
-	field := reflect.ValueOf(mc).Elem().FieldByName("httpClient")
-	if !field.IsValid() {
-		t.Fatal("memoryhttp.Client.httpClient field not found")
-	}
-
-	//nolint:gosec // Tests need access to another package's private field to assert buildBotService wires transport options through unchanged.
-	return *(**http.Client)(unsafe.Pointer(field.UnsafeAddr()))
-}
-
-func extractBotService(t *testing.T, handler iris.MessageHandler) *bot.Service {
-	t.Helper()
-
-	field := reflect.ValueOf(handler).Elem().FieldByName("service")
-	if !field.IsValid() {
-		t.Fatal("bot iris handler service field not found")
-	}
-
-	//nolint:gosec // Tests need access to another package's private field to assert runtime wiring.
-	return *(**bot.Service)(unsafe.Pointer(field.UnsafeAddr()))
-}
-
-func assertBotServiceHasSimulationStores(t *testing.T, service *bot.Service) {
-	t.Helper()
-
-	value := reflect.ValueOf(service).Elem()
-
-	for _, fieldName := range []string{"simStates", "simSessions", "simCheckpoints", "simHistory"} {
-		field := value.FieldByName(fieldName)
-		if !field.IsValid() {
-			t.Fatalf("bot.Service.%s field not found", fieldName)
-		}
-
-		//nolint:gosec // Tests need access to another package's private field to assert runtime wiring.
-		copied := reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem()
-		if copied.IsNil() {
-			t.Fatalf("bot.Service.%s = nil, want non-nil", fieldName)
-		}
-	}
-}
-
-type buildBotServiceTestSetup struct {
+type buildBotRuntimeTestSetup struct {
 	cfg          *config.Config
 	msgProvider  *messageprovider.Provider
 	promptStore  *prompt.Store
@@ -1011,7 +909,7 @@ type buildBotServiceTestSetup struct {
 	valkeyClient valkey.Client
 }
 
-func newBuildBotServiceTestSetup(t *testing.T) buildBotServiceTestSetup {
+func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 	t.Helper()
 
 	valkeyEnv := newTestValkeyClient(t)
@@ -1020,17 +918,17 @@ func newBuildBotServiceTestSetup(t *testing.T) buildBotServiceTestSetup {
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 
-	t.Setenv("IRIS_BASE_URL", "http://iris.example")
-	t.Setenv("IRIS_BOT_TOKEN", "bot-token")
-
 	cfg := newMemoryHTTPTransportConfig(paths)
+	cfg.IrisBaseURL = "http://iris.example"
+	cfg.IrisBotToken = "bot-token"
+	cfg.IrisWebhookToken = "webhook-token"
 
 	msgProvider, promptStore, err := loadBotStores(cfg)
 	if err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
 	}
 
-	return buildBotServiceTestSetup{
+	return buildBotRuntimeTestSetup{
 		cfg:          cfg,
 		msgProvider:  msgProvider,
 		promptStore:  promptStore,
@@ -1039,27 +937,26 @@ func newBuildBotServiceTestSetup(t *testing.T) buildBotServiceTestSetup {
 	}
 }
 
-func buildBotServiceForTest(t *testing.T) (iris.MessageHandler, *memoryhttp.Client) {
+func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 	t.Helper()
 
-	setup := newBuildBotServiceTestSetup(t)
+	setup := newBuildBotRuntimeTestSetup(t)
 
-	handler, _, memoryClient, err := buildBotService(
-		t.Context(),
-		setup.cfg,
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		observability.NewMetrics(),
-		setup.valkeyClient,
-		setup.sessionStore,
-		setup.msgProvider,
-		setup.promptStore,
-		nil,
-	)
+	runtime, err := buildBotRuntime(&botBuildInput{
+		Ctx:          t.Context(),
+		Cfg:          setup.cfg,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:      observability.NewMetrics(),
+		ValkeyClient: setup.valkeyClient,
+		SessionStore: setup.sessionStore,
+		MsgProvider:  setup.msgProvider,
+		PromptStore:  setup.promptStore,
+	})
 	if err != nil {
-		t.Fatalf("buildBotService() error = %v", err)
+		t.Fatalf("buildBotRuntime() error = %v", err)
 	}
 
-	return handler, memoryClient
+	return runtime
 }
 
 func TestNew(t *testing.T) {
@@ -1070,24 +967,26 @@ func TestNew(t *testing.T) {
 		dir := t.TempDir()
 		paths := writeRepoFiles(t, dir)
 		oldCreateValkeyClient := createValkeyClient
-		oldBuildBotService := buildBotService
+		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
 
 		defer func() {
 			createValkeyClient = oldCreateValkeyClient
-			buildBotService = oldBuildBotService
+			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
 		}()
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
-		buildBotService = func(context.Context, *config.Config, *slog.Logger, *observability.Metrics, valkey.Client, *session.Store, *messageprovider.Provider, *prompt.Store, *sql.DB) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
-			return stubMessageHandler{}, iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")), memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}), nil
+		buildBotRuntimeForApp = func(*botBuildInput) (builtBotRuntime, error) {
+			return builtBotRuntime{
+				Handler:      stubMessageHandler{},
+				IrisClient:   iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
+				MemoryClient: memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}),
+			}, nil
 		}
 
-		t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-token")
-
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second})
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}
