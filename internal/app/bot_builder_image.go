@@ -2,6 +2,7 @@
 package app
 
 import (
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 )
 
 //nolint:gocognit,gocyclo // 이미지 기능 초기화는 환경별 조합이 많아 분기 수가 자연스럽게 늘어난다.
-func buildImageRuntime(in *botBuildInput) imageRuntime {
+func buildImageRuntime(in *botBuildInput) (imageRuntime, error) {
 	var runtime imageRuntime
 
 	if in.Cfg.GCPProject != "" && (in.Cfg.GeminiVisionModel != "" || in.Cfg.GeminiImageGenModel != "") {
@@ -52,30 +53,59 @@ func buildImageRuntime(in *botBuildInput) imageRuntime {
 		runtime.ImageCreator = fallbackImageCreator
 	}
 
-	runtime.QuotaEnforcer = buildQuotaEnforcer(in)
+	enforcer, err := buildQuotaEnforcer(in)
+	if err != nil {
+		return imageRuntime{}, fmt.Errorf("build quota enforcer: %w", err)
+	}
+
+	runtime.QuotaEnforcer = enforcer
+
 	if in.ValkeyClient != nil {
 		runtime.PendingStore = bot.NewValkeyPendingImageStore(in.ValkeyClient, 0, in.Logger)
 		runtime.UserLocker = bot.NewValkeyUserLocker(in.ValkeyClient)
 	}
 
-	return runtime
+	return runtime, nil
 }
 
-func buildQuotaEnforcer(in *botBuildInput) *bot.QuotaEnforcer {
+func buildQuotaEnforcer(in *botBuildInput) (*bot.QuotaEnforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
 	if limit <= 0 {
-		return nil
+		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
 	}
+
+	failOpen := in.Cfg.ImageQuotaFailOpen
 
 	if in.QuotaDB == nil {
-		return bot.NewUnavailableQuotaEnforcer(limit, in.Cfg.ImageQuotaFailOpen, in.Logger)
+		in.Logger.Warn(
+			"image_quota_database_missing",
+			slog.Int("image_quota_daily", limit),
+			slog.Bool("image_quota_fail_open", failOpen),
+		)
+
+		if !failOpen {
+			return nil, fmt.Errorf("image quota requires database but DATABASE_URL is empty (image_quota_daily=%d)", limit)
+		}
+
+		return bot.NewUnavailableQuotaEnforcer(limit, true, in.Logger), nil
 	}
 
-	quotaRepo, err := bot.NewPostgresQuotaRepo(in.Ctx, in.QuotaDB)
-	if err != nil {
-		in.Logger.Warn("quota_repo_bootstrap_failed", slog.Any("error", err))
-		return bot.NewUnavailableQuotaEnforcer(limit, in.Cfg.ImageQuotaFailOpen, in.Logger)
+	if err := bot.MigrateQuotaSchema(in.Ctx, in.QuotaDB); err != nil {
+		in.Logger.Warn(
+			"quota_schema_migration_failed",
+			slog.Int("image_quota_daily", limit),
+			slog.Bool("image_quota_fail_open", failOpen),
+			slog.Any("error", err),
+		)
+
+		if !failOpen {
+			return nil, fmt.Errorf("quota schema migration: %w", err)
+		}
+
+		return bot.NewUnavailableQuotaEnforcer(limit, true, in.Logger), nil
 	}
 
-	return bot.NewQuotaEnforcerWithPolicy(quotaRepo, limit, in.Cfg.ImageQuotaFailOpen, in.Logger)
+	quotaRepo := bot.NewPostgresQuotaRepo(in.QuotaDB)
+
+	return bot.NewQuotaEnforcerWithPolicy(quotaRepo, limit, failOpen, in.Logger), nil
 }
