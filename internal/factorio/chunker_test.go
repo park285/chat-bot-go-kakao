@@ -101,6 +101,74 @@ func TestHTMLToText(t *testing.T) {
 	}
 }
 
+func testIconHTML(title, qty string) string {
+	return `<div class="factorio-icon"><span typeof="mw:File">` +
+		`<a title="` + title + `"><img/></a></span>` +
+		`<div class="factorio-icon-text">` + qty + `</div></div>`
+}
+
+func TestHTMLToTextFactorioIcon(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		rawHTML  string
+		expected string
+	}{
+		{name: "time icon", rawHTML: testIconHTML("Time", "0.5"), expected: "0.5s"},
+		{name: "item with qty", rawHTML: testIconHTML("Iron plate", "2"), expected: "2× Iron plate"},
+		{name: "item no qty", rawHTML: testIconHTML("Iron plate", ""), expected: "Iron plate"},
+		{name: "no link", rawHTML: `<div class="factorio-icon"><span><img/></span><div class="factorio-icon-text"></div></div>`, expected: ""},
+		{name: "in navbox", rawHTML: `<div class="navbox">` + testIconHTML("Iron plate", "5") + `</div>`, expected: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.expected, HTMLToText(tt.rawHTML))
+		})
+	}
+}
+
+func TestHTMLToTextFactorioRecipe(t *testing.T) {
+	t.Parallel()
+
+	rawHTML := testIconHTML("Time", "0.5") + "+" +
+		testIconHTML("Electronic circuit", "1") + "+" +
+		testIconHTML("Iron plate", "1") +
+		` &#8594; ` + testIconHTML("Inserter", "1")
+
+	expected := "0.5s + 1× Electronic circuit + 1× Iron plate → 1× Inserter"
+	assert.Equal(t, expected, HTMLToText(rawHTML))
+}
+
+func TestFormatIconText(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		iconName string
+		qty      string
+		expected string
+	}{
+		{name: "empty name", iconName: "", qty: "5", expected: ""},
+		{name: "time with quantity", iconName: "Time", qty: "0.5", expected: "0.5s"},
+		{name: "time without quantity", iconName: "Time", qty: "", expected: ""},
+		{name: "item with quantity", iconName: "Iron plate", qty: "2", expected: "2× Iron plate"},
+		{name: "item without quantity", iconName: "Iron plate", qty: "", expected: "Iron plate"},
+		{name: "fractional quantity", iconName: "Copper plate", qty: "1.5", expected: "1.5× Copper plate"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.expected, formatIconText(tt.iconName, tt.qty))
+		})
+	}
+}
+
 func TestSplitSections(t *testing.T) {
 	t.Parallel()
 

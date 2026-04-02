@@ -175,6 +175,8 @@ func (c *WikiClient) fetchJSON(ctx context.Context, params url.Values, dest any)
 		return fmt.Errorf("build wiki request: %w", err)
 	}
 
+	req.Header.Set("User-Agent", "FactorioRAGBot/1.0 (chat-bot-go-kakao; kapu@github)")
+
 	//nolint:bodyclose // 응답 본문은 decodeWikiResponse에서 항상 닫는다.
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
