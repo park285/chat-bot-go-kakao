@@ -201,7 +201,7 @@ func parseLogLevel(raw string) (slog.Level, error) {
 
 func validHNSWIterativeScanMode(value string) bool {
 	switch strings.TrimSpace(value) {
-	case "", "strict_order", "relaxed_order":
+	case "", "off", "strict_order", "relaxed_order":
 		return true
 	default:
 		return false
