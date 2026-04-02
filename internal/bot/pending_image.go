@@ -1,31 +1,95 @@
+//nolint:wsl_v5 // pending key 계산은 분기 묶음을 유지하는 편이 읽기 쉽다.
 package bot
 
 import (
-	"sync"
+	"net/url"
+	"strings"
 	"time"
 )
 
-const pendingImageTTL = 30 * time.Second
-
 const (
-	pendingScopeThread   = "thread:"
-	pendingScopeAnchor   = "anchor:"
-	pendingScopeRoomRoot = "room-root"
+	pendingImageTTL       = 30 * time.Second
+	pendingImageKeyPrefix = "bot:pending:image:"
+	pendingScopeThread    = "thread:"
+	pendingScopeAnchor    = "anchor:"
+	pendingScopeRoomRoot  = "room-root"
 )
 
 type pendingImageQuestion struct {
 	prompt   string
-	meta     *messageContext
+	meta     messageContext
 	storedAt time.Time
 }
 
-type pendingImageStore struct {
-	mu    sync.Mutex
-	items map[string]*pendingImageQuestion // key: roomID/conversationScope/userID
+type pendingImageMeta struct {
+	RoomID           string `json:"roomId"`
+	ThreadID         string `json:"threadId"`
+	ThreadScope      int    `json:"threadScope"`
+	ObservedThreadID string `json:"observedThreadId"`
+	ChatLogID        string `json:"chatLogId"`
+	RoomType         string `json:"roomType"`
+	RoomLinkID       string `json:"roomLinkId"`
+	UserID           string `json:"userId"`
 }
 
-func newPendingImageStore() *pendingImageStore {
-	return &pendingImageStore{items: make(map[string]*pendingImageQuestion)}
+type pendingImageRecord struct {
+	Prompt   string           `json:"prompt"`
+	Meta     pendingImageMeta `json:"meta"`
+	StoredAt time.Time        `json:"storedAt"`
+}
+
+func snapshotPendingImageMeta(meta *messageContext) pendingImageMeta {
+	if meta == nil {
+		return pendingImageMeta{}
+	}
+
+	return pendingImageMeta{
+		RoomID:           meta.roomID,
+		ThreadID:         meta.threadID,
+		ThreadScope:      meta.threadScope,
+		ObservedThreadID: meta.observedThreadID,
+		ChatLogID:        meta.chatLogID,
+		RoomType:         meta.roomType,
+		RoomLinkID:       meta.roomLinkID,
+		UserID:           meta.userID,
+	}
+}
+
+func (m *pendingImageMeta) toMessageContext() messageContext {
+	if m == nil {
+		return messageContext{}
+	}
+
+	return messageContext{
+		roomID:           m.RoomID,
+		threadID:         m.ThreadID,
+		threadScope:      m.ThreadScope,
+		observedThreadID: m.ObservedThreadID,
+		chatLogID:        m.ChatLogID,
+		roomType:         m.RoomType,
+		roomLinkID:       m.RoomLinkID,
+		userID:           m.UserID,
+	}
+}
+
+func newPendingImageRecord(prompt string, meta *messageContext, now time.Time) pendingImageRecord {
+	return pendingImageRecord{
+		Prompt:   prompt,
+		Meta:     snapshotPendingImageMeta(meta),
+		StoredAt: now,
+	}
+}
+
+func (r *pendingImageRecord) toQuestion() *pendingImageQuestion {
+	if r == nil {
+		return nil
+	}
+
+	return &pendingImageQuestion{
+		prompt:   r.Prompt,
+		meta:     r.Meta.toMessageContext(),
+		storedAt: r.StoredAt,
+	}
 }
 
 func pendingImageKey(meta *messageContext) string {
@@ -42,94 +106,42 @@ func pendingImageLookupScopes(meta *messageContext) []string {
 		return nil
 	}
 
-	room := meta.roomID
-	user := meta.userID
-
+	room := strings.TrimSpace(meta.roomID)
+	user := strings.TrimSpace(meta.userID)
 	if room == "" || user == "" {
 		return nil
 	}
 
+	encodedRoom := escapePendingImageKeyPart(room)
+	encodedUser := escapePendingImageKeyPart(user)
+
 	build := func(scope string) string {
-		return room + ":" + scope + ":" + user
+		return pendingImageKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
 	}
 
-	if tid := meta.observedThreadID; tid != "" {
-		keys := []string{build(pendingScopeThread + tid)}
-
+	if tid := strings.TrimSpace(meta.observedThreadID); tid != "" {
+		keys := []string{build(pendingScopeThread + escapePendingImageKeyPart(tid))}
 		if isOpenChat(meta) {
-			keys = append(keys, build(pendingScopeAnchor+tid))
+			keys = append(keys, build(pendingScopeAnchor+escapePendingImageKeyPart(tid)))
 		}
 
 		return keys
 	}
 
 	if isOpenChat(meta) {
-		if anchor := meta.chatLogID; anchor != "" {
-			return []string{build(pendingScopeAnchor + anchor)}
+		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
+			return []string{build(pendingScopeAnchor + escapePendingImageKeyPart(anchor))}
 		}
 	}
 
 	return []string{build(pendingScopeRoomRoot)}
 }
 
-// Store는 사용자의 이미지 질문을 pending 상태로 저장한다.
-func (s *pendingImageStore) Store(prompt string, meta *messageContext) {
-	key := pendingImageKey(meta)
-	if key == "" {
-		return
+func escapePendingImageKeyPart(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := time.Now()
-
-	for id, item := range s.items {
-		if now.Sub(item.storedAt) > pendingImageTTL {
-			delete(s.items, id)
-		}
-	}
-
-	s.items[key] = &pendingImageQuestion{
-		prompt:   prompt,
-		meta:     meta,
-		storedAt: now,
-	}
-}
-
-// Take는 TTL 이내의 pending 질문을 반환하고 삭제한다.
-func (s *pendingImageStore) Take(meta *messageContext) (*pendingImageQuestion, bool) {
-	keys := pendingImageLookupScopes(meta)
-	if len(keys) == 0 {
-		return nil, false
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	var (
-		item *pendingImageQuestion
-		ok   bool
-		key  string
-	)
-
-	for _, candidate := range keys {
-		item, ok = s.items[candidate]
-		if ok {
-			key = candidate
-			break
-		}
-	}
-
-	if !ok {
-		return nil, false
-	}
-
-	delete(s.items, key)
-
-	if time.Since(item.storedAt) > pendingImageTTL {
-		return nil, false
-	}
-
-	return item, true
+	return url.QueryEscape(trimmed)
 }
