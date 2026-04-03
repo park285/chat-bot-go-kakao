@@ -23,14 +23,31 @@ var xmlAttrEscaper = strings.NewReplacer(
 
 var legalContextArticleIDPattern = regexp.MustCompile(`제(\d+)조`)
 
+type statuteContext struct {
+	lawName  string
+	articles []beopmang.Article
+}
+
 // BuildLegalContext는 법령 조문과 판례를 XML 형식의 프롬프트 컨텍스트로 조립한다.
 func BuildLegalContext(lawName string, articles []beopmang.Article, cases []beopmang.CaseDetail) string {
+	return BuildLegalContexts(cases, statuteContext{
+		lawName:  lawName,
+		articles: articles,
+	})
+}
+
+// BuildLegalContexts는 여러 법령의 조문과 판례를 XML 형식의 프롬프트 컨텍스트로 조립한다.
+func BuildLegalContexts(cases []beopmang.CaseDetail, statutes ...statuteContext) string {
 	var b strings.Builder
 
 	b.WriteString("<legal_materials>\n")
 
-	if len(articles) > 0 {
-		writeStatutesSection(&b, lawName, articles)
+	for _, statute := range statutes {
+		if len(statute.articles) == 0 {
+			continue
+		}
+
+		writeStatutesSection(&b, statute.lawName, statute.articles)
 	}
 
 	if len(cases) > 0 {
