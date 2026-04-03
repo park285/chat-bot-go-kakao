@@ -17,7 +17,8 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // pgx를 database/sql 드라이버로 등록한다.
+	//revive:disable-next-line:blank-imports pgx stdlib 드라이버 등록이 필요하다.
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/lmittmann/tint"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
@@ -35,6 +36,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawindex"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
 	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
@@ -397,8 +399,30 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 	}
 
 	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, &http.Client{Timeout: 30 * time.Second})
+	provider := lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
 
-	return lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
+	if resolver := loadLawIndexResolver(logger); resolver != nil {
+		provider.SetResolver(resolver)
+	}
+
+	return provider
+}
+
+func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {
+	for _, path := range []string{"configs/law-index", filepath.Join("..", "..", "configs", "law-index")} {
+		index, err := lawindex.LoadIndex(path)
+		if err != nil {
+			continue
+		}
+
+		return lawindex.NewResolver(index)
+	}
+
+	if logger != nil {
+		logger.Warn("law_index_unavailable")
+	}
+
+	return nil
 }
 
 //nolint:gocritic // nonamedreturns 린터와의 충돌을 회피한다.
