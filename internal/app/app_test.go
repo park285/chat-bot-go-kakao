@@ -29,6 +29,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 func TestWriteJSON(t *testing.T) {
@@ -791,6 +792,29 @@ func TestBuildLawProviderPropagatesMaxArticlesAndMaxCases(t *testing.T) {
 	}
 }
 
+func TestBuildLawProviderLoadsLawIndexResolverWhenConfigExists(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	lawIndexDir := filepath.Join(dir, "configs", "law-index")
+	if err := os.MkdirAll(lawIndexDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", lawIndexDir, err)
+	}
+	writeTestFile(t, filepath.Join(lawIndexDir, "01_MASTER_TEST.md"), "x:master|header\n# 국가공무원법\nm:인사혁신처\nd:L|국가공무원법|S|2026-03-12|2026-03-12\n")
+	writeTestFile(t, filepath.Join(lawIndexDir, "02_ALIAS_TEST.md"), "x:alias|header\n# 국가공무원법\nq:공무원\n")
+	writeTestFile(t, filepath.Join(lawIndexDir, "03_ROUTE_TEST.md"), "x:route|header\n# 공무원\ns:군무원\nq:국가공무원법\n")
+
+	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: "https://api.beopmang.example"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if provider == nil {
+		t.Fatal("provider = nil, want non-nil")
+	}
+
+	value := reflect.ValueOf(provider).Elem()
+	if value.FieldByName("resolver").IsNil() {
+		t.Fatal("resolver = nil, want loaded law index resolver")
+	}
+}
+
 func TestLoadLawPromptsFromRepoConfig(t *testing.T) {
 	t.Parallel()
 
@@ -1092,6 +1116,29 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 	}
 
 	return runtime
+}
+
+func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
+	t.Helper()
+
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	stores := buildSimStores(&botBuildInput{
+		Cfg:          setup.cfg,
+		ValkeyClient: setup.valkeyClient,
+	})
+
+	if stores.StateStore == nil {
+		t.Fatal("StateStore is nil")
+	}
+
+	type simStateSerializerContract interface {
+		Export(simstate.SimState) (string, error)
+		Import(string) (simstate.SimState, error)
+	}
+
+	var serializer simStateSerializerContract = stores.StateStore
+	_ = serializer
 }
 
 func TestNew(t *testing.T) {
