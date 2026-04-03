@@ -11,7 +11,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 )
 
-const commandPrefix = "!법령 "
+const (
+	commandPrefix  = "!법령 "
+	maxContextLaws = 3
+)
 
 // articleNumberPattern은 "제750조" 같은 조문 번호 패턴을 매칭한다.
 var articleNumberPattern = regexp.MustCompile(`제(\d+)조`)
@@ -27,9 +30,15 @@ type lawSearchClient interface {
 	GetCase(ctx context.Context, caseID string) (*beopmang.CaseDetail, error)
 }
 
+// LawNameResolver는 질의를 관련 법령명 후보 목록으로 확장한다.
+type LawNameResolver interface {
+	Resolve(query string) []string
+}
+
 // Provider는 법망 API를 통해 법령 컨텍스트를 조회하고 조립한다.
 type Provider struct {
 	law         lawSearchClient
+	resolver    LawNameResolver
 	maxArticles int
 	maxCases    int
 	logger      *slog.Logger
@@ -53,6 +62,15 @@ func NewProvider(law lawSearchClient, maxArticles, maxCases int, logger *slog.Lo
 	}
 }
 
+// SetResolver는 질의 확장에 사용할 법령명 resolver를 설정한다.
+func (p *Provider) SetResolver(resolver LawNameResolver) {
+	if p == nil {
+		return
+	}
+
+	p.resolver = resolver
+}
+
 // ParseCommand는 법령 명령 접두사를 검사해 질의를 추출한다.
 func ParseCommand(raw string) (string, bool) {
 	if !strings.HasPrefix(raw, commandPrefix) {
@@ -70,7 +88,7 @@ func ParseCommand(raw string) (string, bool) {
 // BuildContext는 질의에 해당하는 법령 조문과 판례를 조회하여 XML 컨텍스트를 반환한다.
 // 검색 결과가 없으면 빈 문자열과 nil을 반환한다.
 func (p *Provider) BuildContext(ctx context.Context, query string) (string, error) {
-	topResult, err := p.searchTopLaw(ctx, query)
+	results, err := p.searchTopLaws(ctx, query)
 	if err != nil {
 		if errors.Is(err, errNoLawResults) {
 			return "", nil
@@ -79,27 +97,142 @@ func (p *Provider) BuildContext(ctx context.Context, query string) (string, erro
 		return "", fmt.Errorf("build law context: %w", err)
 	}
 
-	articles, err := p.fetchArticles(ctx, query, topResult)
+	statutes, caseDetails, err := p.collectStatutesAndCases(ctx, query, results)
 	if err != nil {
-		return "", fmt.Errorf("build law context: %w", err)
+		return "", fmt.Errorf("collect law context: %w", err)
 	}
 
-	caseDetails := p.fetchCases(ctx, query, topResult)
+	if len(statutes) == 0 && len(caseDetails) == 0 {
+		return "", nil
+	}
 
-	return BuildLegalContext(topResult.LawName, articles, caseDetails), nil
+	return BuildLegalContexts(caseDetails, statutes...), nil
 }
 
-func (p *Provider) searchTopLaw(ctx context.Context, query string) (*beopmang.SearchResult, error) {
+//nolint:gocognit,wsl_v5 // 다법령 컨텍스트 수집 흐름을 한곳에 유지해 조회 순서를 보존한다.
+func (p *Provider) collectStatutesAndCases(
+	ctx context.Context,
+	query string,
+	results []beopmang.SearchResult,
+) ([]statuteContext, []beopmang.CaseDetail, error) {
+	statutes := make([]statuteContext, 0, len(results))
+
+	var firstFetchErr error
+	var caseTarget *beopmang.SearchResult
+
+	for idx := range results {
+		result := &results[idx]
+
+		articles, fetchErr := p.fetchArticles(ctx, query, result)
+		if fetchErr != nil {
+			if firstFetchErr == nil {
+				firstFetchErr = fetchErr
+			}
+
+			if p.logger != nil {
+				p.logger.Warn("law_article_fetch_failed",
+					slog.String("law_id", result.LawID),
+					slog.String("law_name", result.LawName),
+					slog.Any("error", fetchErr))
+			}
+
+			continue
+		}
+
+		if len(articles) == 0 {
+			continue
+		}
+
+		statutes = append(statutes, statuteContext{
+			lawName:  result.LawName,
+			articles: articles,
+		})
+
+		if caseTarget == nil {
+			caseTarget = result
+		}
+	}
+
+	if len(statutes) == 0 {
+		if firstFetchErr != nil {
+			return nil, nil, fmt.Errorf("build law context: %w", firstFetchErr)
+		}
+
+		return nil, nil, nil
+	}
+
+	var caseDetails []beopmang.CaseDetail
+	if caseTarget != nil {
+		caseDetails = p.fetchCases(ctx, query, caseTarget)
+	}
+
+	return statutes, caseDetails, nil
+}
+
+func (p *Provider) searchTopLaws(ctx context.Context, query string) ([]beopmang.SearchResult, error) {
 	results, err := p.law.Search(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("search law: %w", err)
 	}
 
+	results = p.expandLawResults(ctx, query, results)
 	if len(results) == 0 {
 		return nil, errNoLawResults
 	}
 
-	return &results[0], nil
+	filtered := make([]beopmang.SearchResult, 0, min(len(results), maxContextLaws))
+	seen := make(map[string]struct{}, len(results))
+
+	for _, result := range results {
+		if strings.TrimSpace(result.LawID) == "" {
+			continue
+		}
+
+		if _, exists := seen[result.LawID]; exists {
+			continue
+		}
+
+		seen[result.LawID] = struct{}{}
+		filtered = append(filtered, result)
+
+		if len(filtered) == maxContextLaws {
+			break
+		}
+	}
+
+	if len(filtered) == 0 {
+		return nil, errNoLawResults
+	}
+
+	return filtered, nil
+}
+
+func (p *Provider) expandLawResults(ctx context.Context, query string, results []beopmang.SearchResult) []beopmang.SearchResult {
+	if p.resolver == nil || len(results) >= maxContextLaws {
+		return results
+	}
+
+	expanded := append([]beopmang.SearchResult(nil), results...)
+
+	for _, lawName := range p.resolver.Resolve(query) {
+		matches, err := p.law.Search(ctx, lawName)
+		if err != nil {
+			if p.logger != nil {
+				p.logger.Warn("law_index_expansion_failed",
+					slog.String("law_name", lawName),
+					slog.Any("error", err))
+			}
+
+			continue
+		}
+
+		expanded = append(expanded, matches...)
+		if len(expanded) >= maxContextLaws {
+			break
+		}
+	}
+
+	return expanded
 }
 
 func (p *Provider) fetchArticles(ctx context.Context, query string, topResult *beopmang.SearchResult) ([]beopmang.Article, error) {
@@ -189,6 +322,10 @@ func (p *Provider) buildGetLawOptions(query string, topResult *beopmang.SearchRe
 
 	if articleNum != "" {
 		opts.Article = articleNum
+		return opts, false
+	}
+
+	if !strings.Contains(query, topResult.LawName) {
 		return opts, false
 	}
 
