@@ -590,11 +590,11 @@ func (s *Service) parseCompactedSimulationState(output string, previous simstate
 		return hydrateCheckpointState(previous, next), nil
 	}
 
-	if s.simStates == nil {
+	if s.simSerializer == nil {
 		return simstate.SimState{}, fmt.Errorf("parse compacted sim state: %w", err)
 	}
 
-	imported, importErr := s.simStates.Import(output)
+	imported, importErr := s.simSerializer.Import(output)
 	if importErr != nil {
 		return simstate.SimState{}, fmt.Errorf("parse compacted sim state: %w; import compacted sim state: %w", err, importErr)
 	}
