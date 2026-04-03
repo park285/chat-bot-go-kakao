@@ -83,6 +83,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			ImageThreadGraftReady:      in.Cfg.ImageThreadGraftReady,
 			SimSessionStore:            deps.Sim.SessionStore,
 			SimStateStore:              deps.Sim.StateStore,
+			SimStateSerializer:         deps.Sim.StateStore,
 			SimCheckpointStore:         deps.Sim.CheckpointStore,
 			SimHistoryStore:            deps.Sim.HistoryStore,
 			ImageGen:                   deps.Image.ImageGen,

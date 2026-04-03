@@ -43,13 +43,16 @@ type capturePublisher interface {
 	Publish(ctx context.Context, input *MemoryCaptureRequest) error
 }
 
-//nolint:interfacebloat // Simulation persistence is kept as one explicit contract between service and store.
 type simStateStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
 	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 	LoadSnapshot(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
 	SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+}
+
+// simStateSerializer는 시뮬레이션 상태의 직렬화/역직렬화를 담당한다.
+type simStateSerializer interface {
 	Export(state simstate.SimState) (string, error)
 	Import(raw string) (simstate.SimState, error)
 }
@@ -207,6 +210,7 @@ type Service struct {
 	indexLimiter           *rate.Limiter
 	simSessions            sessionStore
 	simStates              simStateStore
+	simSerializer          simStateSerializer
 	simCheckpoints         simCheckpointStore
 	simHistory             simHistoryStore
 	logger                 *slog.Logger
@@ -214,48 +218,53 @@ type Service struct {
 	imageQuotaExemptRooms  map[string]struct{}
 	imageThreadGraftReady  bool
 
-	pendingImages              pendingImageRepository
-	userLocker                 userLocker
-	imageCreator               imageCreator
-	imageReplier               imageReplier
-	quotaEnforcer              *QuotaEnforcer
-	downloadImageFn            func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	lawProvider                *lawbot.Provider
-	lawSystemPrompt            string
-	lawKeywordExtractionPrompt string
-	lawNoResultsMsg            string
-	answerRenderer             func(string) string
+	pendingImages               pendingImageRepository
+	userLocker                  userLocker
+	imageCreator                imageCreator
+	imageReplier                imageReplier
+	quotaEnforcer               *QuotaEnforcer
+	downloadImageFn             func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	lawProvider                 *lawbot.Provider
+	lawSystemPrompt             string
+	lawKeywordExtractionPrompt  string
+	lawKeywordExtractionTimeout time.Duration
+	lawLookupTimeout            time.Duration
+	lawNoResultsMsg             string
+	answerRenderer              func(string) string
 }
 
 type Options struct {
-	GenerationTimeout          time.Duration
-	ImageGenerationTimeout     time.Duration
-	SessionAppendTimeout       time.Duration
-	CaptureTimeout             time.Duration
-	CaptureWorkers             int
-	CaptureQueueSize           int
-	CaptureRateLimit           float64
-	CaptureRateBurst           int
-	BannedUserIDs              []string
-	ImageQuotaExemptRoomIDs    []string
-	ImageThreadGraftReady      bool
-	SimSessionStore            sessionStore
-	SimStateStore              simStateStore
-	SimCheckpointStore         simCheckpointStore
-	SimHistoryStore            simHistoryStore
-	Hangang                    hangangReporter
-	ImageGen                   ImageGenerator
-	ImageCreator               imageCreator
-	ImageReplier               imageReplier
-	PendingImageStore          pendingImageRepository
-	UserLocker                 userLocker
-	Admin                      *AdminOptions
-	QuotaEnforcer              *QuotaEnforcer
-	LawProvider                *lawbot.Provider
-	LawSystemPrompt            string
-	LawKeywordExtractionPrompt string
-	LawNoResultsMsg            string
-	AnswerRenderer             func(string) string
+	GenerationTimeout           time.Duration
+	ImageGenerationTimeout      time.Duration
+	SessionAppendTimeout        time.Duration
+	CaptureTimeout              time.Duration
+	CaptureWorkers              int
+	CaptureQueueSize            int
+	CaptureRateLimit            float64
+	CaptureRateBurst            int
+	BannedUserIDs               []string
+	ImageQuotaExemptRoomIDs     []string
+	ImageThreadGraftReady       bool
+	SimSessionStore             sessionStore
+	SimStateStore               simStateStore
+	SimStateSerializer          simStateSerializer
+	SimCheckpointStore          simCheckpointStore
+	SimHistoryStore             simHistoryStore
+	Hangang                     hangangReporter
+	ImageGen                    ImageGenerator
+	ImageCreator                imageCreator
+	ImageReplier                imageReplier
+	PendingImageStore           pendingImageRepository
+	UserLocker                  userLocker
+	Admin                       *AdminOptions
+	QuotaEnforcer               *QuotaEnforcer
+	LawProvider                 *lawbot.Provider
+	LawSystemPrompt             string
+	LawKeywordExtractionPrompt  string
+	LawKeywordExtractionTimeout time.Duration
+	LawLookupTimeout            time.Duration
+	LawNoResultsMsg             string
+	AnswerRenderer              func(string) string
 }
 
 type messageContext struct {
@@ -301,7 +310,7 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
-//nolint:funlen // Constructor wires a wide dependency set explicitly for testability.
+//nolint:funlen,maintidx // 생성자는 의존성 와이어링이 길고 복잡해질 수밖에 없다.
 func NewService(
 	sessions sessionStore,
 	memoryService memoryContextClient,
@@ -330,41 +339,44 @@ func NewService(
 	pool := newCapturePool(opts)
 
 	return &Service{
-		sessions:                   sessions,
-		memory:                     memoryService,
-		generator:                  generator,
-		imageGen:                   opts.ImageGen,
-		irisClient:                 irisClient,
-		admin:                      newAdminChatController(opts.Admin),
-		guard:                      guard,
-		messages:                   messages,
-		prompts:                    prompts,
-		hangang:                    opts.Hangang,
-		metrics:                    metricSet,
-		generationTimeout:          opts.GenerationTimeout,
-		imageGenerationTimeout:     opts.ImageGenerationTimeout,
-		sessionAppendTimeout:       opts.SessionAppendTimeout,
-		indexPool:                  pool,
-		indexLimiter:               limiter,
-		simSessions:                opts.SimSessionStore,
-		simStates:                  opts.SimStateStore,
-		simCheckpoints:             opts.SimCheckpointStore,
-		simHistory:                 opts.SimHistoryStore,
-		logger:                     logger,
-		bannedUserIDs:              normalizeUserIDSet(opts.BannedUserIDs),
-		imageQuotaExemptRooms:      normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageThreadGraftReady:      opts.ImageThreadGraftReady,
-		pendingImages:              opts.PendingImageStore,
-		userLocker:                 opts.UserLocker,
-		imageCreator:               opts.ImageCreator,
-		imageReplier:               opts.ImageReplier,
-		quotaEnforcer:              opts.QuotaEnforcer,
-		downloadImageFn:            downloadImage,
-		lawProvider:                opts.LawProvider,
-		lawSystemPrompt:            opts.LawSystemPrompt,
-		lawKeywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
-		lawNoResultsMsg:            opts.LawNoResultsMsg,
-		answerRenderer:             opts.AnswerRenderer,
+		sessions:                    sessions,
+		memory:                      memoryService,
+		generator:                   generator,
+		imageGen:                    opts.ImageGen,
+		irisClient:                  irisClient,
+		admin:                       newAdminChatController(opts.Admin),
+		guard:                       guard,
+		messages:                    messages,
+		prompts:                     prompts,
+		hangang:                     opts.Hangang,
+		metrics:                     metricSet,
+		generationTimeout:           opts.GenerationTimeout,
+		imageGenerationTimeout:      opts.ImageGenerationTimeout,
+		sessionAppendTimeout:        opts.SessionAppendTimeout,
+		indexPool:                   pool,
+		indexLimiter:                limiter,
+		simSessions:                 opts.SimSessionStore,
+		simStates:                   opts.SimStateStore,
+		simSerializer:               opts.SimStateSerializer,
+		simCheckpoints:              opts.SimCheckpointStore,
+		simHistory:                  opts.SimHistoryStore,
+		logger:                      logger,
+		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
+		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageThreadGraftReady:       opts.ImageThreadGraftReady,
+		pendingImages:               opts.PendingImageStore,
+		userLocker:                  opts.UserLocker,
+		imageCreator:                opts.ImageCreator,
+		imageReplier:                opts.ImageReplier,
+		quotaEnforcer:               opts.QuotaEnforcer,
+		downloadImageFn:             downloadImage,
+		lawProvider:                 opts.LawProvider,
+		lawSystemPrompt:             opts.LawSystemPrompt,
+		lawKeywordExtractionPrompt:  opts.LawKeywordExtractionPrompt,
+		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
+		lawLookupTimeout:            opts.LawLookupTimeout,
+		lawNoResultsMsg:             opts.LawNoResultsMsg,
+		answerRenderer:              opts.AnswerRenderer,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -385,6 +397,8 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
 	opts.ImageGenerationTimeout = defaults.PositiveDuration(opts.ImageGenerationTimeout, opts.GenerationTimeout)
 	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
+	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, 5*time.Second)
+	opts.LawLookupTimeout = defaults.PositiveDuration(opts.LawLookupTimeout, 10*time.Second)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
 	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
@@ -1004,7 +1018,7 @@ func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind Comma
 		attrs = append(attrs, extra...)
 	}
 
-	s.logger.Info("answer_pipeline_stage", attrs...)
+	s.logger.Debug("answer_pipeline_stage", attrs...)
 }
 
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext, err error) {
