@@ -13,8 +13,40 @@ type Resolver struct {
 }
 
 // NewResolver는 로드된 인덱스로 Resolver를 생성한다.
+// 로드 시 spaced alias의 정규화된 형태를 추가 등록하여
+// trimPostposition 후에도 sliding window 매칭이 가능하게 한다.
 func NewResolver(index *Index) *Resolver {
+	if index == nil {
+		return &Resolver{}
+	}
+
+	expandNormalizedAliases(index)
+
 	return &Resolver{index: index}
+}
+
+// expandNormalizedAliases는 공백 포함 alias를 normalizeLookupWords로 정규화한
+// 형태도 인덱스에 등록한다. 쿼리 정규화와 alias 키가 동일한 변환을 거쳐
+// sliding window에서 매칭되도록 보장한다.
+func expandNormalizedAliases(index *Index) {
+	extras := make(map[string][]string)
+
+	for alias, slugs := range index.Aliases {
+		if !strings.Contains(alias, " ") {
+			continue
+		}
+
+		normalized := strings.Join(normalizeLookupWords(strings.Fields(alias)), " ")
+		if normalized == "" || normalized == alias {
+			continue
+		}
+
+		extras[normalized] = append(extras[normalized], slugs...)
+	}
+
+	for key, slugs := range extras {
+		index.Aliases[key] = append(index.Aliases[key], slugs...)
+	}
 }
 
 // Resolve는 쿼리를 분석하여 매칭되는 법령 문서명 목록을 반환한다.

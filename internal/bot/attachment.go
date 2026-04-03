@@ -28,11 +28,10 @@ var (
 	errImageDownloadContentType = errors.New("image download unexpected content type")
 )
 
-// imageDownloadAllowedHosts는 이미지 다운로드를 허용하는 카카오 CDN 호스트 목록.
-var imageDownloadAllowedHosts = map[string]struct{}{
-	"dn-m.talk.kakao.com": {},
-	"dn.talk.kakao.com":   {},
-	"mud-kage.kakao.com":  {},
+// imageDownloadAllowedSuffixes는 이미지 다운로드를 허용하는 호스트 접미사 목록이다.
+var imageDownloadAllowedSuffixes = []string{
+	".kakao.com",
+	".kakaocdn.net",
 }
 
 var imageHTTPClient = &http.Client{
@@ -81,11 +80,22 @@ func validateImageDownloadURL(rawURL string) (*url.URL, error) {
 		return nil, errImageDownloadNotHTTPS
 	}
 
-	if _, ok := imageDownloadAllowedHosts[u.Hostname()]; !ok {
+	if !isAllowedImageHost(u.Hostname()) {
 		return nil, fmt.Errorf("%w: %s", errImageDownloadHostDenied, u.Hostname())
 	}
 
 	return u, nil
+}
+
+// isAllowedImageHost는 호스트가 허용된 접미사와 일치하는지 확인한다.
+func isAllowedImageHost(host string) bool {
+	for _, suffix := range imageDownloadAllowedSuffixes {
+		if host == strings.TrimPrefix(suffix, ".") || strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // downloadImage는 URL을 검증한 뒤 이미지를 다운로드한다.

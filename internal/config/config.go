@@ -134,6 +134,7 @@ type Config struct {
 	IrisIdleConnTimeout       time.Duration
 
 	CLIProxyTimeout               time.Duration
+	LawKeywordExtractionTimeout   time.Duration
 	CLIProxyDialTimeout           time.Duration
 	CLIProxyResponseHeaderTimeout time.Duration
 	CLIProxyIdleConnTimeout       time.Duration

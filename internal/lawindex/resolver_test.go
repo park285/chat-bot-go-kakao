@@ -138,6 +138,11 @@ func TestResolve(t *testing.T) {
 	index.Aliases["군무원인사법"] = []string{"군무원인사법"}
 	index.Aliases["군무원의 구분 변경에 따른 전직임용 등에 관한 특례규정"] = []string{"군무원의구분변경에따른전직임용등에관한특례규정"}
 
+	// 특금법: 실제 인덱스와 동일한 alias/master 구조
+	index.Aliases["특정금융거래정보의보고및이용등에관한법률"] = []string{"특정금융거래정보의보고및이용등에관한법률"}
+	index.Aliases["특정 금융거래정보의 보고 및 이용 등에 관한 법률"] = []string{"특정금융거래정보의보고및이용등에관한법률"}
+	index.Master["특정금융거래정보의보고및이용등에관한법률"] = DocInfo{Name: "특정 금융거래정보의 보고 및 이용 등에 관한 법률", Ministry: "금융위원회"}
+
 	resolver := NewResolver(index)
 	tests := []struct {
 		name  string
@@ -228,6 +233,16 @@ func TestResolve(t *testing.T) {
 			name:  "punctuated query still resolves normalized tokens",
 			query: `"군무원과도" 공무원에게는?`,
 			want:  []string{"군무원인사법", "국가공무원법", "지방공무원법"},
+		},
+		{
+			name:  "long law name with trimmed postposition resolves via prefix fallback",
+			query: "특정금융거래정보의 보고 및 이용 등에 관한 법률 의심거래보고 자금세탁행위",
+			want:  []string{"특정 금융거래정보의 보고 및 이용 등에 관한 법률"},
+		},
+		{
+			name:  "normalized alias enables sliding window match despite postposition trimming",
+			query: "가정폭력범죄의 처벌 등에 관한 특례법 위반 사건",
+			want:  []string{"가정폭력범죄의 처벌 등에 관한 특례법"},
 		},
 	}
 
