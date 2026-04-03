@@ -28,35 +28,58 @@ type statuteContext struct {
 	articles []beopmang.Article
 }
 
-// BuildLegalContext는 법령 조문과 판례를 XML 형식의 프롬프트 컨텍스트로 조립한다.
-func BuildLegalContext(lawName string, articles []beopmang.Article, cases []beopmang.CaseDetail) string {
-	return BuildLegalContexts(cases, statuteContext{
-		lawName:  lawName,
-		articles: articles,
-	})
+// BuildLegalContext는 단일 주법령과 판례 상세를 XML 형식의 프롬프트 컨텍스트로 조립한다.
+func BuildLegalContext(lawName string, articles []beopmang.Article, caseDetails []beopmang.CaseDetail) string {
+	primary := make([]statuteContext, 0, 1)
+
+	if len(articles) > 0 {
+		primary = append(primary, statuteContext{lawName: lawName, articles: articles})
+	}
+
+	return BuildLegalContexts(primary, nil, caseSummariesFromDetails(caseDetails), caseDetails)
 }
 
-// BuildLegalContexts는 여러 법령의 조문과 판례를 XML 형식의 프롬프트 컨텍스트로 조립한다.
-func BuildLegalContexts(cases []beopmang.CaseDetail, statutes ...statuteContext) string {
+// BuildLegalContexts는 법령과 판례 자료를 XML 형식의 프롬프트 컨텍스트로 조립한다.
+func BuildLegalContexts(
+	primary []statuteContext,
+	related []statuteContext,
+	caseSummaries []beopmang.CaseSearchResult,
+	caseDetails []beopmang.CaseDetail,
+) string {
 	var b strings.Builder
 
 	b.WriteString("<legal_materials>\n")
+
+	writeStatuteGroup(&b, "primary_statutes", primary)
+	writeStatuteGroup(&b, "related_statutes", related)
+	writeCaseSummariesSection(&b, caseSummaries)
+	writeCaseDetailsSection(&b, caseDetails)
+
+	b.WriteString("</legal_materials>")
+
+	return b.String()
+}
+
+func writeStatuteGroup(b *strings.Builder, tag string, statutes []statuteContext) {
+	if len(statutes) == 0 {
+		return
+	}
+
+	b.WriteString("<")
+	b.WriteString(tag)
+	b.WriteString(">\n")
 
 	for _, statute := range statutes {
 		if len(statute.articles) == 0 {
 			continue
 		}
 
-		writeStatutesSection(&b, statute.lawName, statute.articles)
+		writeStatutesSection(b, statute.lawName, statute.articles)
 	}
 
-	if len(cases) > 0 {
-		writeCasesSection(&b, cases)
-	}
-
-	b.WriteString("</legal_materials>")
-
-	return b.String()
+	b.WriteString("</")
+	b.WriteString(tag)
+	b.WriteString(">\n")
 }
 
 func writeStatutesSection(b *strings.Builder, lawName string, articles []beopmang.Article) {
@@ -77,11 +100,42 @@ func writeStatutesSection(b *strings.Builder, lawName string, articles []beopman
 	b.WriteString("</statutes>\n")
 }
 
-func writeCasesSection(b *strings.Builder, cases []beopmang.CaseDetail) {
-	b.WriteString("<cases>\n")
+func writeCaseSummariesSection(b *strings.Builder, caseSummaries []beopmang.CaseSearchResult) {
+	if len(caseSummaries) == 0 {
+		return
+	}
 
-	for idx := range cases {
-		caseDetail := cases[idx]
+	b.WriteString("<case_summaries>\n")
+
+	for idx := range caseSummaries {
+		caseSummary := &caseSummaries[idx]
+
+		b.WriteString("<case id=\"")
+		b.WriteString(escapeXMLAttr(caseSummaryID(caseSummary)))
+		b.WriteString("\" date=\"")
+		b.WriteString(escapeXMLAttr(caseSummary.DecisionDate))
+		b.WriteString("\">\n")
+		b.WriteString("<name>")
+		b.WriteString(escapeXMLText(caseSummary.CaseName))
+		b.WriteString("</name>\n")
+		b.WriteString("<summary>")
+		b.WriteString(escapeXMLText(caseSummary.Summary))
+		b.WriteString("</summary>\n")
+		b.WriteString("</case>\n")
+	}
+
+	b.WriteString("</case_summaries>\n")
+}
+
+func writeCaseDetailsSection(b *strings.Builder, caseDetails []beopmang.CaseDetail) {
+	if len(caseDetails) == 0 {
+		return
+	}
+
+	b.WriteString("<case_details>\n")
+
+	for idx := range caseDetails {
+		caseDetail := caseDetails[idx]
 
 		b.WriteString("<case id=\"")
 		b.WriteString(escapeXMLAttr(caseDetail.CaseNo))
@@ -102,7 +156,7 @@ func writeCasesSection(b *strings.Builder, cases []beopmang.CaseDetail) {
 		b.WriteString("</case>\n")
 	}
 
-	b.WriteString("</cases>\n")
+	b.WriteString("</case_details>\n")
 }
 
 func extractArticleID(label string) string {
@@ -130,4 +184,33 @@ func buildArticleText(article *beopmang.Article) string {
 	}
 
 	return article.Label + " " + article.Content
+}
+
+func caseSummariesFromDetails(caseDetails []beopmang.CaseDetail) []beopmang.CaseSearchResult {
+	if len(caseDetails) == 0 {
+		return nil
+	}
+
+	results := make([]beopmang.CaseSearchResult, 0, len(caseDetails))
+	for idx := range caseDetails {
+		caseDetail := &caseDetails[idx]
+
+		results = append(results, beopmang.CaseSearchResult{
+			PrecID:       caseDetail.PrecID,
+			CaseNo:       caseDetail.CaseNo,
+			CaseName:     caseDetail.CaseName,
+			Summary:      caseDetail.Summary,
+			DecisionDate: caseDetail.DecisionDate,
+		})
+	}
+
+	return results
+}
+
+func caseSummaryID(caseSummary *beopmang.CaseSearchResult) string {
+	if strings.TrimSpace(caseSummary.CaseNo) != "" {
+		return caseSummary.CaseNo
+	}
+
+	return caseSummary.PrecID
 }
