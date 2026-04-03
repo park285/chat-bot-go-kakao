@@ -47,6 +47,16 @@ func imageURLValidationCases() []imageURLValidationCase {
 			wantErr: errImageDownloadNotHTTPS,
 		},
 		{
+			name:    "https + kakaocdn host",
+			rawURL:  "https://talk.kakaocdn.net/dna/path/img.jpg?credential=abc",
+			wantErr: nil,
+		},
+		{
+			name:    "subdomain of allowed suffix accepted",
+			rawURL:  "https://sub.dn-m.talk.kakao.com/img.jpg",
+			wantErr: nil,
+		},
+		{
 			name:    "unknown host rejected",
 			rawURL:  "https://evil.example.com/img.jpg",
 			wantErr: errImageDownloadHostDenied,
@@ -57,8 +67,8 @@ func imageURLValidationCases() []imageURLValidationCase {
 			wantErr: errImageDownloadHostDenied,
 		},
 		{
-			name:    "subdomain of allowed host rejected",
-			rawURL:  "https://sub.dn-m.talk.kakao.com/img.jpg",
+			name:    "suffix spoof rejected",
+			rawURL:  "https://evil-kakao.com/img.jpg",
 			wantErr: errImageDownloadHostDenied,
 		},
 	}

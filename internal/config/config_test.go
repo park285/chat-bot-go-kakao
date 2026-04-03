@@ -81,6 +81,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
+		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
@@ -345,6 +346,8 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
+	assertLoadedCLIProxyTimeoutConfig(t, cfg)
+
 	if cfg.CLIProxyTemperature != 0.75 {
 		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 0.75)
 	}
@@ -353,12 +356,20 @@ func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
 	}
 
-	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
-		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
-	}
-
 	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
 		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+	}
+}
+
+func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.LawKeywordExtractionTimeout != 12*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 12*time.Second)
+	}
+
+	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
+		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
 	}
 }
 
@@ -524,13 +535,13 @@ func newValidSharedConfig() *Config {
 		WebhookWorkerCount:       16,
 		WebhookQueueSize:         1000,
 		WebhookEnqueueTimeout:    50 * time.Millisecond,
-		WebhookHandlerTimeout:    30 * time.Second,
+		WebhookHandlerTimeout:    120 * time.Second,
 		WebhookDedupTTL:          60 * time.Second,
 		WebhookDedupTimeout:      200 * time.Millisecond,
 		WebhookMaxBodyBytes:      64 << 10,
 		HTTPReadHeaderTimeout:    5 * time.Second,
 		HTTPReadTimeout:          30 * time.Second,
-		HTTPWriteTimeout:         30 * time.Second,
+		HTTPWriteTimeout:         130 * time.Second,
 		HTTPIdleTimeout:          120 * time.Second,
 		HTTPShutdownTimeout:      10 * time.Second,
 	}
@@ -568,6 +579,7 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyModel = "gpt-test"
 	cfg.CLIProxyMaxIdleConns = 20
 	cfg.CLIProxyMaxIdleConnsPerHost = 20
+	cfg.LawKeywordExtractionTimeout = 45 * time.Second
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
 	cfg.CLIProxyIdleConnTimeout = 90 * time.Second
@@ -894,6 +906,7 @@ func TestValidate(t *testing.T) {
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
+		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
 		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
 		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
@@ -950,6 +963,7 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.MemoryIndexQueueSize = -1
 	cfg.MemoryIndexRateBurst = 0
 	cfg.WebhookMaxBodyBytes = 0
+	cfg.LawKeywordExtractionTimeout = 0
 	cfg.CLIProxyIdleConnTimeout = 0
 	cfg.MemoryServiceDialTimeout = 0
 	cfg.MemoryServiceResponseHeaderTimeout = 0
@@ -1005,6 +1019,22 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 
 	if cfg.HTTPShutdownTimeout != 11*time.Second {
 		t.Fatalf("HTTPShutdownTimeout = %v, want %v", cfg.HTTPShutdownTimeout, 11*time.Second)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeout(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("CLIPROXY_TIMEOUT", "17s")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyTimeout != 17*time.Second {
+		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != 17*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 17*time.Second)
 	}
 }
 

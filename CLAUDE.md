@@ -5,6 +5,13 @@ Keep this file limited to Claude-specific tool routing and policy deltas.
 
 @AGENTS.md
 
+## Language Steering
+
+- Use English as the default working language for hidden reasoning, private scratch work, planning, and intermediate drafting when those channels are available.
+- Produce the final user-facing answer in Korean.
+- Preserve code, commands, identifiers, API fields, file paths, and short quoted literals in English when that improves precision.
+- Write code comments in Korean.
+
 ## Tool Routing
 
 - Search local files first.
