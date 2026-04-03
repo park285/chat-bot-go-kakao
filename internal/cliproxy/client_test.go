@@ -303,6 +303,63 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// reasoningEffortHandler는 reasoning.effort 값을 검증하는 테스트 HTTP 핸들러를 생성한다.
+func reasoningEffortHandler(t *testing.T, wantEffort string) http.Handler {
+	t.Helper()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+
+		reasoning, ok := body["reasoning"].(map[string]any)
+		if !ok {
+			t.Fatalf("reasoning = %#v, want map with effort", body["reasoning"])
+		}
+
+		if got := reasoning["effort"]; got != wantEffort {
+			t.Fatalf("reasoning.effort = %#v, want %q", got, wantEffort)
+		}
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+	})
+}
+
+// TestCompletePerRequestReasoningEffort는 요청별 ReasoningEffort 오버라이드와 클라이언트 기본값 폴백을 검증한다.
+func TestCompletePerRequestReasoningEffort(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		requestEffort string
+		wantEffort    string
+	}{
+		{name: "override", requestEffort: " high ", wantEffort: "high"},
+		{name: "fallback to client default", requestEffort: "", wantEffort: "low"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(reasoningEffortHandler(t, tc.wantEffort))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages:        []Message{{Role: "user", Content: "hi"}},
+				ReasoningEffort: tc.requestEffort,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
 func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 	t.Parallel()
 

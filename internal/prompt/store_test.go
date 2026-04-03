@@ -221,7 +221,7 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 	}
 
 	for _, want := range []string{
-		"- Write the final answer in Korean using consistent polite honorific speech (-습니다 / -세요 style) only.",
+		"- Write the final answer in the same language as the user's latest message. For Korean, use consistent polite honorific speech (-습니다 / -세요 style).",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
 	} {
 		if !strings.Contains(finalOutputRules, want) {
@@ -257,7 +257,7 @@ func TestRepositorySimSystemPromptDropsKakaoHeadingSyntax(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"You are running a Korean-language world simulation.",
+		"You are running a world simulation.",
 		"Stay within the simulated world.",
 	} {
 		if !strings.Contains(systemPrompt, want) {

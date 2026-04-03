@@ -2,10 +2,12 @@ package beopmang
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -124,6 +126,10 @@ func TestNon200Status(t *testing.T) {
 			_, err := c.GetCase(t.Context(), "x")
 			return fmt.Errorf("get case: %w", err)
 		}, "get case"},
+		{"overview", func(c *Client) error {
+			_, err := c.Overview(t.Context(), OverviewOptions{LawID: "x"})
+			return fmt.Errorf("overview: %w", err)
+		}, "overview"},
 	}
 
 	for _, tt := range tests {
@@ -183,6 +189,68 @@ func TestNon200Status_APIErrorFields(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
 	assert.JSONEq(t, `{"error":"rate limited"}`, apiErr.Body)
 	assert.ErrorContains(t, err, "beopmang api: status 429")
+}
+
+func TestSolvePoW(t *testing.T) {
+	t.Parallel()
+
+	challenge := "test-challenge-abc"
+
+	nonce, err := solvePoW(t.Context(), challenge, 4)
+	require.NoError(t, err)
+
+	// 검증: SHA256(challenge + nonce)의 앞 4자리가 0000
+	hash := sha256.Sum256([]byte(challenge + nonce))
+	hexHash := hex.EncodeToString(hash[:])
+	assert.True(t, strings.HasPrefix(hexHash, "0000"), "hash %s should start with 0000", hexHash)
+}
+
+func TestSolvePoW_ContextCancel(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // 즉시 취소
+
+	_, err := solvePoW(ctx, "cancel-test", 4)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestSolvePoW_RejectsDifficultyOverLimit(t *testing.T) {
+	t.Parallel()
+
+	_, err := solvePoW(t.Context(), "too-hard", maxPoWDifficulty+1)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, errPoWDifficultyTooHigh)
+}
+
+func TestSearch_ChallengeRetry(t *testing.T) {
+	t.Parallel()
+
+	callCount := 0
+
+	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		callCount++
+		if callCount == 1 {
+			// 첫 요청: 챌린지 반환
+			w.WriteHeader(http.StatusTooManyRequests)
+			writeJSON(t, w, `{"error":"challenge_required","challenge":"test-challenge-123","difficulty":2}`)
+
+			return
+		}
+
+		// 재시도: 챌린지 헤더 검증
+		assert.Equal(t, "test-challenge-123", r.Header.Get("X-Challenge-Id"))
+		assert.NotEmpty(t, r.Header.Get("X-Challenge-Response"))
+
+		writeJSON(t, w, `{"data":{"results":[{"law_id":"001","law_name":"민법"}]}}`)
+	})
+
+	results, err := client.Search(t.Context(), "민법")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	assert.Equal(t, "민법", results[0].LawName)
+	assert.Equal(t, 2, callCount)
 }
 
 func TestSearch_InvalidJSON(t *testing.T) {
@@ -520,6 +588,71 @@ func TestGetCase_Success(t *testing.T) {
 	assert.Equal(t, "2018다12345, 2020다67890", result.RefCases)
 }
 
+// ---------------------------------------------------------------------------
+// Overview 테스트
+// ---------------------------------------------------------------------------
+
+func TestOverview_Success(t *testing.T) {
+	t.Parallel()
+
+	_, client := newTestServer(t, jsonHandler(t,
+		map[string]string{"action": "overview", "law_id": "001706", "name": "민법", "q": "불법행위"},
+		`{
+			"data": {
+				"law_id": "001706",
+				"law_name": "민법",
+				"law_type": "법률",
+				"article_count": 1193,
+				"top_articles": [
+					{"label": "제750조", "snippet": "제750조(불법행위의 내용) 고의 또는 과실로 인한 위법행위로 타인에게 손해를 가한 자는 그 손해를 배상할 책임이 있다."}
+				],
+				"top_cases": [
+					{"prec_id": "616575", "case_no": "2022다255454", "case_name": "손해배상(기)"}
+				],
+				"case_total": 21116
+			},
+			"meta": {"count": 1}
+		}`))
+
+	result, err := client.Overview(t.Context(), OverviewOptions{
+		LawID: "001706",
+		Name:  "민법",
+		Query: "불법행위",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, result)
+
+	assert.Equal(t, "001706", result.LawID)
+	assert.Equal(t, "민법", result.LawName)
+	assert.Equal(t, "법률", result.LawType)
+	assert.Equal(t, 1193, result.ArticleCount)
+	require.Len(t, result.TopArticles, 1)
+	assert.Equal(t, "제750조", result.TopArticles[0].Label)
+	assert.Contains(t, result.TopArticles[0].Snippet, "불법행위")
+	require.Len(t, result.TopCases, 1)
+	assert.Equal(t, "616575", result.TopCases[0].PrecID)
+	assert.Equal(t, 21116, result.CaseTotal)
+}
+
+func TestOverview_MinimalParams(t *testing.T) {
+	t.Parallel()
+
+	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "overview", r.URL.Query().Get("action"))
+		assert.Equal(t, "001706", r.URL.Query().Get("law_id"))
+		// name, q가 비어있으면 전송하지 않음
+		assert.Empty(t, r.URL.Query().Get("name"))
+		assert.Empty(t, r.URL.Query().Get("q"))
+
+		w.Header().Set("Content-Type", "application/json")
+		writeJSON(t, w, `{"data": {"law_id": "001706", "law_name": "민법"}, "meta": {"count": 1}}`)
+	})
+
+	result, err := client.Overview(t.Context(), OverviewOptions{LawID: "001706"})
+	require.NoError(t, err)
+	assert.Equal(t, "민법", result.LawName)
+}
+
 func TestGetLaw_InvalidJSON(t *testing.T) {
 	t.Parallel()
 
@@ -581,41 +714,74 @@ func TestGetLaw_AllParamsCombined(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestGetLaw_RequestURLPath(t *testing.T) {
+func TestGetLaw_PromotesTopArticlesWithMetadata(t *testing.T) {
 	t.Parallel()
 
-	// baseURL에 경로가 포함된 경우에도 /law 엔드포인트에 접근하는지 확인
-	var capturedURL *url.URL
+	_, client := newTestServer(t, jsonHandler(t,
+		map[string]string{"action": "get", "law_id": "001706", "name": "민법"},
+		`{"data": {"articles": [], "top_articles": [{"label": "제750조", "snippet": "불법행위"}]}, "meta": {"count": 1}}`))
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		capturedURL = r.URL
-
-		w.Header().Set("Content-Type", "application/json")
-		writeJSON(t, w, `{"data": {"articles": []}, "meta": {"count": 0}}`)
-	})
-
-	_, err := client.GetLaw(t.Context(), GetLawOptions{LawID: "001706"})
+	articles, err := client.GetLaw(t.Context(), GetLawOptions{LawID: "001706", Name: "민법"})
 	require.NoError(t, err)
-
-	assert.Equal(t, "/law", capturedURL.Path)
+	require.Len(t, articles, 1)
+	assert.Equal(t, "001706", articles[0].LawID)
+	assert.Equal(t, "민법", articles[0].LawName)
+	assert.Equal(t, "제750조", articles[0].Label)
+	assert.Equal(t, "불법행위", articles[0].FullText)
 }
 
-func TestSearch_RequestURLPath(t *testing.T) {
+func TestRequestURLPath(t *testing.T) {
 	t.Parallel()
 
-	var capturedURL *url.URL
+	tests := []struct {
+		name     string
+		body     string
+		call     func(*Client) error
+		wantPath string
+	}{
+		{"GetLaw", `{"data": {"articles": []}, "meta": {"count": 0}}`, func(c *Client) error {
+			_, err := c.GetLaw(t.Context(), GetLawOptions{LawID: "001706"})
+			if err != nil {
+				return fmt.Errorf("get law: %w", err)
+			}
 
-	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		capturedURL = r.URL
+			return nil
+		}, "/law"},
+		{"Search", `{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`, func(c *Client) error {
+			_, err := c.Search(t.Context(), "민법")
+			if err != nil {
+				return fmt.Errorf("search: %w", err)
+			}
 
-		w.Header().Set("Content-Type", "application/json")
-		writeJSON(t, w, `{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`)
-	})
+			return nil
+		}, "/law"},
+		{"Overview", `{"data": {"law_id": "001706"}, "meta": {"count": 1}}`, func(c *Client) error {
+			_, err := c.Overview(t.Context(), OverviewOptions{LawID: "001706"})
+			if err != nil {
+				return fmt.Errorf("overview: %w", err)
+			}
 
-	_, err := client.Search(t.Context(), "민법")
-	require.NoError(t, err)
+			return nil
+		}, "/tools"},
+	}
 
-	assert.Equal(t, "/law", capturedURL.Path)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var capturedPath string
+
+			_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				capturedPath = r.URL.Path
+
+				w.Header().Set("Content-Type", "application/json")
+				writeJSON(t, w, tt.body)
+			})
+
+			require.NoError(t, tt.call(client))
+			assert.Equal(t, tt.wantPath, capturedPath)
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------

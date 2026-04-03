@@ -79,3 +79,27 @@ type SearchCasesOptions struct {
 	Article string
 	Mode    string
 }
+
+// OverviewOptions는 법령 종합 조회(overview) 옵션을 나타낸다.
+type OverviewOptions struct {
+	LawID string
+	Name  string
+	Query string
+}
+
+// OverviewResult는 법령 종합 조회 결과를 나타낸다.
+type OverviewResult struct {
+	LawID        string             `json:"law_id"`
+	LawName      string             `json:"law_name"`
+	LawType      string             `json:"law_type"`
+	ArticleCount int                `json:"article_count"`
+	TopArticles  []OverviewArticle  `json:"top_articles"`
+	TopCases     []CaseSearchResult `json:"top_cases"`
+	CaseTotal    int                `json:"case_total"`
+}
+
+// OverviewArticle은 overview에서 반환되는 주요 조문 요약이다.
+type OverviewArticle struct {
+	Label   string `json:"label"`
+	Snippet string `json:"snippet"`
+}

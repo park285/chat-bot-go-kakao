@@ -403,6 +403,9 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 
 	if resolver := loadLawIndexResolver(logger); resolver != nil {
 		provider.SetResolver(resolver)
+		logger.Info("law_index_resolver_enabled")
+	} else {
+		logger.Warn("law_index_resolver_disabled")
 	}
 
 	return provider

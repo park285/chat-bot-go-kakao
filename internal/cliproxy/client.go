@@ -25,9 +25,10 @@ type Message struct {
 }
 
 type CompletionRequest struct {
-	Messages       []Message
-	CacheKey       string
-	AllowWebSearch bool
+	Messages        []Message
+	CacheKey        string
+	AllowWebSearch  bool
+	ReasoningEffort string // 요청별 reasoning effort 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
 }
 
 type ImageCompletionRequest struct {
@@ -194,8 +195,15 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 		}}
 	}
 
-	if c.reasoningEffort != "" {
-		params.Reasoning = shared.ReasoningParam{Effort: c.reasoningEffort}
+	// 요청별 오버라이드가 있으면 클라이언트 기본값 대신 사용한다.
+	effort := c.reasoningEffort
+
+	if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
+		effort = override
+	}
+
+	if effort != "" {
+		params.Reasoning = shared.ReasoningParam{Effort: effort}
 	}
 
 	if cacheKey := strings.TrimSpace(req.CacheKey); cacheKey != "" {
