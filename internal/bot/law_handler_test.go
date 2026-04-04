@@ -2,6 +2,7 @@ package bot
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -125,6 +127,74 @@ func withLawAnswerRenderer(renderer func(string) string) func(*lawTestService) {
 	return func(h *lawTestService) {
 		h.options.AnswerRenderer = renderer
 	}
+}
+
+func withLawProvider(provider *lawbot.Provider) func(*lawTestService) {
+	return func(h *lawTestService) {
+		h.options.LawProvider = provider
+		h.lawClient = nil
+	}
+}
+
+type deadlineAwareLawClient struct {
+	hasDeadline bool
+	deadline    time.Time
+}
+
+func (c *deadlineAwareLawClient) Search(ctx context.Context, _ string) ([]beopmang.SearchResult, error) {
+	c.deadline, c.hasDeadline = ctx.Deadline()
+
+	return []beopmang.SearchResult{{LawID: "law-1", LawName: "민법"}}, nil
+}
+
+func (c *deadlineAwareLawClient) GetLaw(ctx context.Context, _ beopmang.GetLawOptions) ([]beopmang.Article, error) {
+	if !c.hasDeadline {
+		c.deadline, c.hasDeadline = ctx.Deadline()
+	}
+
+	return []beopmang.Article{{LawID: "law-1", LawName: "민법", Label: "제750조", FullText: "제750조 불법행위"}}, nil
+}
+
+func (c *deadlineAwareLawClient) SearchCases(context.Context, beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
+	return nil, nil
+}
+
+func (c *deadlineAwareLawClient) GetCase(context.Context, string) (*beopmang.CaseDetail, error) {
+	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
+	return nil, nil
+}
+
+func (c *deadlineAwareLawClient) Overview(context.Context, beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
+	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
+	return nil, nil
+}
+
+type delayedLookupLawClient struct {
+	delay time.Duration
+}
+
+func (c *delayedLookupLawClient) Search(context.Context, string) ([]beopmang.SearchResult, error) {
+	return []beopmang.SearchResult{{LawID: "law-1", LawName: "민법"}}, nil
+}
+
+func (c *delayedLookupLawClient) GetLaw(context.Context, beopmang.GetLawOptions) ([]beopmang.Article, error) {
+	time.Sleep(c.delay)
+
+	return []beopmang.Article{{LawID: "law-1", LawName: "민법", Label: "제750조", FullText: "제750조 불법행위"}}, nil
+}
+
+func (c *delayedLookupLawClient) SearchCases(context.Context, beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
+	return nil, nil
+}
+
+func (c *delayedLookupLawClient) GetCase(context.Context, string) (*beopmang.CaseDetail, error) {
+	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
+	return nil, nil
+}
+
+func (c *delayedLookupLawClient) Overview(context.Context, beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
+	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
+	return nil, nil
 }
 
 type guardCall struct {
@@ -549,6 +619,45 @@ func TestRouteLawQuery_DefaultTimeoutUsesGenerationTimeout(t *testing.T) {
 	if remaining <= 0 || remaining > 2200*time.Millisecond {
 		t.Fatalf("route deadline remaining = %v, want 0 < remaining <= 2.2s", remaining)
 	}
+}
+
+func TestBuildLawContext_IgnoresParentDeadline(t *testing.T) {
+	t.Parallel()
+
+	client := &deadlineAwareLawClient{}
+	h := newLawTestService(t, withLawProvider(lawbot.NewProvider(client, 10, 0, nil)))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer cancel()
+
+	_, err := h.service.buildLawContext(ctx, lawbot.DefaultRetrievalPlan("민법 제750조"))
+	require.NoError(t, err)
+	assert.False(t, client.hasDeadline)
+}
+
+func TestBuildLawContext_WithoutParentDeadlineDoesNotAddDeadline(t *testing.T) {
+	t.Parallel()
+
+	client := &deadlineAwareLawClient{}
+	h := newLawTestService(t, withLawProvider(lawbot.NewProvider(client, 10, 0, nil)))
+
+	_, err := h.service.buildLawContext(context.WithoutCancel(t.Context()), lawbot.DefaultRetrievalPlan("민법 제750조"))
+	require.NoError(t, err)
+	assert.False(t, client.hasDeadline)
+}
+
+func TestHandleLaw_ParentTimeoutDoesNotStopLookup(t *testing.T) {
+	t.Parallel()
+
+	h := newLawTestService(t, withLawProvider(lawbot.NewProvider(&delayedLookupLawClient{delay: 40 * time.Millisecond}, 10, 0, nil)))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+
+	h.service.handleLaw(ctx, testLawMeta(), "민법 제750조")
+
+	assertSingleReply(t, h.replier.messages, "법령 답변")
+	assert.Equal(t, 1, h.generator.calls)
 }
 
 func TestHandleLaw_FollowUpRoute_WithSession(t *testing.T) {

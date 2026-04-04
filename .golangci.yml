@@ -49,7 +49,6 @@ linters:
     - wrapcheck
 
     # style / docs / readability
-    - godot
     - dupl
     - misspell
     - nolintlint
@@ -137,11 +136,6 @@ linters:
       allow-whole-block: false
       branch-max-lines: 2
       case-max-lines: 0
-
-    godot:
-      scope: declarations
-      capital: true
-      period: true
 
     copyloopvar:
       check-alias: true

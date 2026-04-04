@@ -184,11 +184,14 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisDialTimeout = envDuration("IRIS_DIAL_TIMEOUT", 3*time.Second)
 	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
 	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", 45*time.Second)
+	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
 	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
 	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
 	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
 	cfg.CLIProxyIdleConnTimeout = envDuration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyStreamTimeout = envDuration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
+	cfg.StreamNotifyFirstDelay = envDuration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
+	cfg.StreamNotifySecondDelay = envDuration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 }
 
 func applyMemoryRuntimeEnvConfig(cfg *Config) {

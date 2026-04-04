@@ -398,7 +398,7 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 		return nil
 	}
 
-	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, &http.Client{Timeout: 30 * time.Second})
+	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, &http.Client{Timeout: 3 * time.Minute})
 	provider := lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
 
 	if resolver := loadLawIndexResolver(logger); resolver != nil {
@@ -498,6 +498,9 @@ var requiredBotMessageKeys = []string{
 	"bot.admin.errors.invalid",
 	"bot.admin.errors.rate_limited",
 	"bot.admin.errors.unavailable",
+	"bot.notify.progress",
+	"bot.notify.progress_extended",
+	"bot.convert.usage",
 }
 
 var requiredDynamicBotPromptKeys = []string{

@@ -157,7 +157,7 @@ func (s *Service) routeLawQuery(ctx context.Context, meta *messageContext, query
 
 	startedAt := time.Now()
 
-	routeCtx, cancel := context.WithTimeout(ctx, timeout)
+	routeCtx, cancel := withDetachedTimeout(ctx, timeout)
 	defer cancel()
 
 	raw, err := s.generator.Complete(routeCtx, cliproxy.CompletionRequest{
@@ -293,7 +293,10 @@ func (s *Service) handleLawSearchWithFallback(ctx context.Context, meta *message
 
 //nolint:gocritic // 계획 객체 전달을 단순화하고 호출 경로에서 한 번만 래핑한다.
 func (s *Service) buildLawContext(ctx context.Context, plan lawbot.RetrievalPlan) (string, error) {
-	lawContext, err := s.lawProvider.BuildContext(ctx, plan)
+	lookupCtx, cancel := withDetachedTimeout(ctx, 0)
+	defer cancel()
+
+	lawContext, err := s.lawProvider.BuildContext(lookupCtx, plan)
 	if err != nil {
 		return "", fmt.Errorf("build law context: %w", err)
 	}
@@ -409,7 +412,7 @@ func (s *Service) generateLawAnswer(ctx context.Context, meta *messageContext, q
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: "user", Content: query})
 
-	ctx, cancel := context.WithTimeout(ctx, s.generationTimeout)
+	ctx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	defer cancel()
 
 	answer, err := s.generator.Complete(ctx, cliproxy.CompletionRequest{
@@ -439,7 +442,7 @@ func (s *Service) generateLawFollowUpAnswer(ctx context.Context, meta *messageCo
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: "user", Content: query})
 
-	ctx, cancel := context.WithTimeout(ctx, s.generationTimeout)
+	ctx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	defer cancel()
 
 	answer, err := s.generator.Complete(ctx, cliproxy.CompletionRequest{

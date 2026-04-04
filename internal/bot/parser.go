@@ -29,6 +29,8 @@ const (
 	CommandHangang      CommandKind = "hangang"
 	CommandLaw          CommandKind = "law"
 	CommandLawTip       CommandKind = "law_tip"
+	CommandConvert      CommandKind = "convert"
+	CommandConvertTip   CommandKind = "convert_tip"
 )
 
 type AdminAction string
@@ -64,7 +66,7 @@ type parsedAdminArgs struct {
 	positionals []string
 }
 
-//nolint:gocognit,gocyclo,funlen // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
+//nolint:gocognit,gocyclo,funlen,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
 	if rest, ok := parseCommandRest(raw, "!그림"); ok {
 		prompt := strings.TrimSpace(rest)
@@ -111,6 +113,15 @@ func ParseCommand(raw string) ParsedCommand {
 
 	if rest, ok := parseCommandRest(raw, "!시뮬"); ok {
 		return parseSimSubcommand(rest)
+	}
+
+	if rest, ok := parseCommandRest(raw, "!변환"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandConvertTip}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandConvert, Prompt: prompt}
 	}
 
 	if _, ok := parseCommandRest(raw, "!한강"); ok {

@@ -12,6 +12,7 @@ import (
 type irisReplyClient interface {
 	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
 	SendImage(ctx context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
+	SendMarkdown(ctx context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 }
 
 type irisReplySender struct {
@@ -57,6 +58,19 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
 	if _, err := client.SendImage(ctx, command.RoomID, command.ImageData, opts...); err != nil {
 		return fmt.Errorf("send iris image reply: %w", err)
+	}
+
+	return nil
+}
+
+func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error {
+	if a == nil || a.client == nil {
+		return nil
+	}
+
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	if _, err := a.client.SendMarkdown(ctx, command.RoomID, command.Markdown, opts...); err != nil {
+		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
 
 	return nil

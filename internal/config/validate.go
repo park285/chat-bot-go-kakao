@@ -86,22 +86,6 @@ func (c *Config) ValidateMemory() error {
 	return nil
 }
 
-func (c *Config) ValidateFactorioBot() error {
-	if err := joinValidationProblems(c.validateFactorioBotSpecific()); err != nil {
-		return fmt.Errorf("validate factorio bot config: %w", err)
-	}
-
-	return nil
-}
-
-func (c *Config) ValidateFactorioIngest() error {
-	if err := joinValidationProblems(c.validateFactorioIngestSpecific()); err != nil {
-		return fmt.Errorf("validate factorio ingest config: %w", err)
-	}
-
-	return nil
-}
-
 func joinValidationProblems(groups ...[]string) error {
 	total := 0
 
@@ -311,6 +295,13 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyDialTimeout), "CLIPROXY_DIAL_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyResponseHeaderTimeout), "CLIPROXY_RESPONSE_HEADER_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyIdleConnTimeout), "CLIPROXY_IDLE_CONN_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.CLIProxyStreamTimeout), "CLIPROXY_STREAM_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.StreamNotifyFirstDelay), "STREAM_NOTIFY_FIRST_DELAY must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.StreamNotifySecondDelay), "STREAM_NOTIFY_SECOND_DELAY must be > 0")
+
+	if c.StreamNotifySecondDelay > 0 && c.StreamNotifyFirstDelay > 0 && c.StreamNotifySecondDelay <= c.StreamNotifyFirstDelay {
+		problems = append(problems, "STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY")
+	}
 
 	return problems
 }
@@ -476,28 +467,6 @@ func (c *Config) validateMemoryCaptureConsumer() []string {
 	problems = appendMinInt(problems, c.MemoryCaptureConsumerCount, 1, "MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.MemoryCaptureMaxRetries, 1, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
 	problems = appendPositiveDuration(problems, int64(c.MemoryCaptureClaimIdle), "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
-
-	return problems
-}
-
-func (c *Config) validateFactorioBotSpecific() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
-	problems = appendRequiredString(problems, c.FactorioIrisToken, "FACTORIO_BOT_IRIS_TOKEN is required")
-	problems = appendRequiredString(problems, c.FactorioIrisReplyURL, "FACTORIO_BOT_IRIS_REPLY_URL is required")
-	problems = appendRequiredString(problems, c.FactorioCLIProxyURL, "FACTORIO_BOT_CLIPROXY_URL is required")
-
-	return problems
-}
-
-func (c *Config) validateFactorioIngestSpecific() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
-	problems = appendRequiredString(problems, c.FactorioWikiBaseURL, "FACTORIO_WIKI_BASE_URL is required")
 
 	return problems
 }

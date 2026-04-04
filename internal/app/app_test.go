@@ -544,6 +544,8 @@ func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
 const testMessagesYAML = `
 bot:
   usage: "usage"
+  convert:
+    usage: "convert_usage"
   image:
     usage: "image_usage"
     waiting: "image_waiting"
@@ -597,6 +599,9 @@ bot:
     errors:
       compacting: "sim_compacting_error"
       state_update_failed: "sim_state_update_failed"
+  notify:
+    progress: "notify_progress"
+    progress_extended: "notify_progress_extended"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
