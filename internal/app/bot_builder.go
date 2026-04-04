@@ -98,8 +98,12 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
 			LawNoResultsMsg:             in.LawNoResultsMsg,
 			AnswerRenderer:              answerRenderer,
+			MarkdownReplier:             deps.Reply.MarkdownReplier,
 			Hangang:                     hangangReporter,
 			Admin:                       deps.Admin,
+			StreamGenerationTimeout:     in.Cfg.CLIProxyStreamTimeout,
+			StreamNotifyFirstDelay:      in.Cfg.StreamNotifyFirstDelay,
+			StreamNotifySecondDelay:     in.Cfg.StreamNotifySecondDelay,
 		},
 		in.Logger,
 	)

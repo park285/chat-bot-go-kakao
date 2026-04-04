@@ -73,6 +73,10 @@ type generator interface {
 	Complete(ctx context.Context, req cliproxy.CompletionRequest) (string, error)
 }
 
+type streamGenerator interface {
+	CompleteStream(ctx context.Context, req cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (string, error)
+}
+
 type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
@@ -89,6 +93,10 @@ type imageCreator interface {
 
 type imageReplier interface {
 	SendImageReply(ctx context.Context, command ImageReplyCommand) error
+}
+
+type markdownReplier interface {
+	SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error
 }
 
 type replier interface {
@@ -191,32 +199,36 @@ func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
-	sessions               sessionStore
-	memory                 memoryContextClient
-	memoryCapture          *MemoryCaptureCoordinator
-	generator              generator
-	imageGen               ImageGenerator
-	irisClient             replier
-	admin                  *adminChatController
-	guard                  promptGuard
-	messages               *messageprovider.Provider
-	prompts                *prompt.Store
-	hangang                hangangReporter
-	metrics                botMetrics
-	generationTimeout      time.Duration
-	imageGenerationTimeout time.Duration
-	sessionAppendTimeout   time.Duration
-	indexPool              captureTaskQueue
-	indexLimiter           *rate.Limiter
-	simSessions            sessionStore
-	simStates              simStateStore
-	simSerializer          simStateSerializer
-	simCheckpoints         simCheckpointStore
-	simHistory             simHistoryStore
-	logger                 *slog.Logger
-	bannedUserIDs          map[string]struct{}
-	imageQuotaExemptRooms  map[string]struct{}
-	imageThreadGraftReady  bool
+	sessions                sessionStore
+	memory                  memoryContextClient
+	memoryCapture           *MemoryCaptureCoordinator
+	generator               generator
+	imageGen                ImageGenerator
+	irisClient              replier
+	admin                   *adminChatController
+	guard                   promptGuard
+	messages                *messageprovider.Provider
+	prompts                 *prompt.Store
+	hangang                 hangangReporter
+	metrics                 botMetrics
+	generationTimeout       time.Duration
+	imageGenerationTimeout  time.Duration
+	streamGen               streamGenerator // nil이면 non-streaming fallback
+	streamGenerationTimeout time.Duration   // CLIPROXY_STREAM_TIMEOUT (기본 3분)
+	streamNotifyFirstDelay  time.Duration   // 1차 알림 (기본 10초)
+	streamNotifySecondDelay time.Duration   // 2차 알림 (기본 40초)
+	sessionAppendTimeout    time.Duration
+	indexPool               captureTaskQueue
+	indexLimiter            *rate.Limiter
+	simSessions             sessionStore
+	simStates               simStateStore
+	simSerializer           simStateSerializer
+	simCheckpoints          simCheckpointStore
+	simHistory              simHistoryStore
+	logger                  *slog.Logger
+	bannedUserIDs           map[string]struct{}
+	imageQuotaExemptRooms   map[string]struct{}
+	imageThreadGraftReady   bool
 
 	pendingImages               pendingImageRepository
 	userLocker                  userLocker
@@ -228,9 +240,9 @@ type Service struct {
 	lawSystemPrompt             string
 	lawKeywordExtractionPrompt  string
 	lawKeywordExtractionTimeout time.Duration
-	lawLookupTimeout            time.Duration
 	lawNoResultsMsg             string
 	answerRenderer              func(string) string
+	markdownReplier             markdownReplier
 }
 
 type Options struct {
@@ -262,9 +274,12 @@ type Options struct {
 	LawSystemPrompt             string
 	LawKeywordExtractionPrompt  string
 	LawKeywordExtractionTimeout time.Duration
-	LawLookupTimeout            time.Duration
 	LawNoResultsMsg             string
 	AnswerRenderer              func(string) string
+	MarkdownReplier             markdownReplier
+	StreamGenerationTimeout     time.Duration
+	StreamNotifyFirstDelay      time.Duration
+	StreamNotifySecondDelay     time.Duration
 }
 
 type messageContext struct {
@@ -307,6 +322,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandHangang:      (*Service).handleHangangCommand,
 	CommandLaw:          (*Service).handleLawCommand,
 	CommandLawTip:       (*Service).handleLawTipCommand,
+	CommandConvert:      (*Service).handleConvertCommand,
+	CommandConvertTip:   (*Service).handleConvertTipCommand,
 	CommandAdmin:        (*Service).handleAdminCommand,
 }
 
@@ -334,6 +351,11 @@ func NewService(
 
 	opts = withDefaultOptions(opts)
 
+	var sg streamGenerator
+	if impl, ok := generator.(streamGenerator); ok {
+		sg = impl
+	}
+
 	metricSet := newBotMetrics(metrics)
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)
@@ -352,6 +374,10 @@ func NewService(
 		metrics:                     metricSet,
 		generationTimeout:           opts.GenerationTimeout,
 		imageGenerationTimeout:      opts.ImageGenerationTimeout,
+		streamGen:                   sg,
+		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
+		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
+		streamNotifySecondDelay:     defaults.PositiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
 		sessionAppendTimeout:        opts.SessionAppendTimeout,
 		indexPool:                   pool,
 		indexLimiter:                limiter,
@@ -374,9 +400,9 @@ func NewService(
 		lawSystemPrompt:             opts.LawSystemPrompt,
 		lawKeywordExtractionPrompt:  opts.LawKeywordExtractionPrompt,
 		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
-		lawLookupTimeout:            opts.LawLookupTimeout,
 		lawNoResultsMsg:             opts.LawNoResultsMsg,
 		answerRenderer:              opts.AnswerRenderer,
+		markdownReplier:             opts.MarkdownReplier,
 		memoryCapture: NewMemoryCaptureCoordinator(
 			publisher,
 			opts.CaptureTimeout,
@@ -398,7 +424,6 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.ImageGenerationTimeout = defaults.PositiveDuration(opts.ImageGenerationTimeout, opts.GenerationTimeout)
 	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
 	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
-	opts.LawLookupTimeout = defaults.PositiveDuration(opts.LawLookupTimeout, 10*time.Second)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
 	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
@@ -514,7 +539,13 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.generationTimeout+userLockSlack)
+	// 스트리밍 가능 시 streamGenerationTimeout(3분), 아니면 기존 generationTimeout
+	lockTimeout := s.generationTimeout
+	if s.streamGen != nil {
+		lockTimeout = s.streamGenerationTimeout
+	}
+
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, lockTimeout+userLockSlack)
 	if !ok {
 		return
 	}
@@ -723,13 +754,102 @@ func (s *Service) runAnswerPipeline(
 }
 
 func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptText string) {
-	s.runAnswerPipeline(ctx, meta, promptText, CommandAsk, s.generationTimeout, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
-		return s.generator.Complete(ctx, cliproxy.CompletionRequest{
-			Messages:       messages,
-			CacheKey:       promptCacheKey(meta),
-			AllowWebSearch: true,
+	timeout := s.generationTimeout
+	if s.streamGen != nil {
+		timeout = s.streamGenerationTimeout
+	}
+
+	s.runAnswerPipeline(ctx, meta, promptText, CommandAsk, timeout,
+		func(ctx context.Context, messages []cliproxy.Message) (string, error) {
+			req := cliproxy.CompletionRequest{
+				Messages:       messages,
+				CacheKey:       promptCacheKey(meta),
+				AllowWebSearch: true,
+			}
+
+			// 스트리밍 미지원 → 기존 경로
+			if s.streamGen == nil {
+				return s.generator.Complete(ctx, req)
+			}
+
+			// 스트리밍 + 알림 goroutine
+			doneCh := make(chan struct{})
+			go s.runStreamNotifiers(ctx, meta, doneCh)
+
+			answer, err := s.streamGen.CompleteStream(ctx, req, nil)
+			close(doneCh)
+
+			if err != nil {
+				return "", fmt.Errorf("streaming generation: %w", err)
+			}
+
+			return answer, nil
 		})
-	})
+}
+
+func (s *Service) runStreamNotifiers(ctx context.Context, meta *messageContext, doneCh <-chan struct{}) {
+	// 1차 알림
+	firstTimer := time.NewTimer(s.streamNotifyFirstDelay)
+	defer firstTimer.Stop()
+
+	select {
+	case <-firstTimer.C:
+		select {
+		case <-doneCh:
+			return // 타이머와 doneCh 동시 발생 시 doneCh 우선
+		default:
+		}
+
+		s.maybeSendNotify(ctx, meta, "bot.notify.progress")
+	case <-doneCh:
+		return
+	case <-ctx.Done():
+		return
+	}
+
+	remaining := s.streamNotifySecondDelay - s.streamNotifyFirstDelay
+	secondTimer := time.NewTimer(remaining)
+	defer secondTimer.Stop()
+
+	select {
+	case <-secondTimer.C:
+		select {
+		case <-doneCh:
+			return
+		default:
+		}
+
+		s.maybeSendNotify(ctx, meta, "bot.notify.progress_extended")
+	case <-doneCh:
+		return
+	case <-ctx.Done():
+		return
+	}
+}
+
+func (s *Service) maybeSendNotify(ctx context.Context, meta *messageContext, msgKey string) {
+	if ctx.Err() != nil {
+		s.logNotifyEvent(meta, msgKey, "skipped_ctx_done")
+		return
+	}
+
+	if s.sendReplyWithPolicy(ctx, meta, s.messages.Get(msgKey),
+		replyPolicy{failureLog: "send stream notify failed"}) {
+		s.logNotifyEvent(meta, msgKey, "sent")
+	} else {
+		s.logNotifyEvent(meta, msgKey, "send_failed")
+	}
+}
+
+func (s *Service) logNotifyEvent(meta *messageContext, msgKey, event string) {
+	if s.logger == nil {
+		return
+	}
+	s.logger.Debug("stream_notify",
+		slog.String("room", meta.roomID),
+		slog.String("user_id", meta.userID),
+		slog.String("msg_key", msgKey),
+		slog.String("event", event))
 }
 
 func (s *Service) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, MemoryContext) {
@@ -1091,7 +1211,14 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 }
 
 func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, policy replyPolicy) bool {
-	err := s.sendReply(ctx, meta, message)
+	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
+}
+
+func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *messageContext, markdown string, policy replyPolicy) bool {
+	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
+}
+
+func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {
 	if err == nil {
 		if policy.observeSuccess != nil {
 			policy.observeSuccess(s.metrics)
@@ -1135,6 +1262,31 @@ func (s *Service) sendReply(ctx context.Context, meta *messageContext, message s
 	replyCtx := replyContext(ctx)
 	if err := s.irisClient.SendReply(replyCtx, replyCommand(meta, message)); err != nil {
 		return fmt.Errorf("send iris reply: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, markdown string) error {
+	if s.markdownReplier == nil {
+		if err := s.sendReply(ctx, meta, markdown); err != nil {
+			return fmt.Errorf("send markdown reply fallback: %w", err)
+		}
+
+		return nil
+	}
+
+	replyCtx := replyContext(ctx)
+
+	cmd := MarkdownReplyCommand{Markdown: markdown}
+	if meta != nil {
+		cmd.RoomID = meta.roomID
+		cmd.ThreadID = meta.threadID
+		cmd.ThreadScope = meta.threadScope
+	}
+
+	if err := s.markdownReplier.SendMarkdownReply(replyCtx, cmd); err != nil {
+		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
 
 	return nil

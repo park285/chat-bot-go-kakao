@@ -437,6 +437,8 @@ func testMessages(t *testing.T) *messageprovider.Provider {
 	p, err := messageprovider.NewFromYAML(`
 bot:
   usage: "usage"
+  convert:
+    usage: "convert_usage"
   hangang:
     error: "hangang_error"
   admin:
@@ -495,6 +497,9 @@ bot:
     already_disabled: "memory_already_disabled"
     already_enabled: "memory_already_enabled"
     toggle_failed: "memory_toggle_failed"
+  notify:
+    progress: "notify_progress"
+    progress_extended: "notify_progress_extended"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"
