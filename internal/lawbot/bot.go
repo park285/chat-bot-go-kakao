@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 )
@@ -261,7 +262,7 @@ func (p *Provider) BuildContext(ctx context.Context, plan RetrievalPlan) (string
 		return "", fmt.Errorf("resolve law targets: %w", err)
 	}
 
-	materials, err := p.collectMaterials(ctx, plan, targets)
+	materials, err := p.collectMaterials(ctx, &plan, targets)
 	if err != nil {
 		return "", fmt.Errorf("collect law context: %w", err)
 	}
@@ -399,58 +400,110 @@ func (p *Provider) searchNamedLaw(ctx context.Context, lawName string) (beopmang
 	return filtered[0], true, nil
 }
 
-//nolint:gocognit,gocyclo,gocritic,wsl_v5 // 주법령/관련법령/판례 수집 순서를 한 함수에서 보존한다.
-func (p *Provider) collectMaterials(ctx context.Context, plan RetrievalPlan, targets resolvedTargets) (collectedMaterials, error) {
+type materialFetchResults struct {
+	primary       []beopmang.Article
+	primaryErr    error
+	related       [][]beopmang.Article
+	relatedErrs   []error
+	caseSummaries []beopmang.CaseSearchResult
+	caseDetails   []beopmang.CaseDetail
+	caseErr       error
+}
+
+func (p *Provider) collectMaterials(ctx context.Context, plan *RetrievalPlan, targets resolvedTargets) (collectedMaterials, error) {
 	materials := collectedMaterials{
 		primary: make([]statuteContext, 0, 1),
 		related: make([]statuteContext, 0, len(targets.related)),
 	}
 
-	var firstFetchErr error
+	results := p.collectConcurrentMaterials(ctx, plan, targets)
 
-	if targets.primary != nil && ctx.Err() == nil {
-		articles, err := p.fetchPrimaryArticles(ctx, plan, targets.primary)
-		if err != nil {
-			firstFetchErr = err
-			p.logStatuteFetchFailure("law_primary_fetch_failed", *targets.primary, err)
-		} else if len(articles) > 0 {
-			materials.primary = append(materials.primary, statuteContext{lawName: targets.primary.LawName, articles: articles})
+	if targets.primary != nil {
+		if results.primaryErr != nil {
+			p.logStatuteFetchFailure("law_primary_fetch_failed", *targets.primary, results.primaryErr)
+		} else if len(results.primary) > 0 {
+			materials.primary = append(materials.primary, statuteContext{lawName: targets.primary.LawName, articles: results.primary})
 		}
 	}
 
-	for idx := range targets.related {
-		if ctx.Err() != nil {
-			break
-		}
+	materials.related = append(materials.related, p.collectRelatedMaterials(targets, results.related, results.relatedErrs)...)
+	materials.caseSummaries = results.caseSummaries
+	materials.caseDetails = results.caseDetails
 
-		target := &targets.related[idx]
-		articles, err := p.fetchRelatedArticles(ctx, plan, target)
-		if err != nil {
-			if firstFetchErr == nil {
-				firstFetchErr = err
-			}
-
-			p.logStatuteFetchFailure("law_related_fetch_failed", *target, err)
-
-			continue
-		}
-
-		if len(articles) == 0 {
-			continue
-		}
-
-		materials.related = append(materials.related, statuteContext{lawName: target.LawName, articles: articles})
-	}
-
-	if targets.primary != nil && ctx.Err() == nil && plan.CaseMode != CaseModeNone {
-		materials.caseSummaries, materials.caseDetails = p.fetchCases(ctx, plan, targets.primary)
-	}
+	firstFetchErr := firstNonNilError(results.primaryErr, firstNonNilError(results.relatedErrs...), results.caseErr)
 
 	if len(materials.primary) == 0 && len(materials.related) == 0 && len(materials.caseSummaries) == 0 && len(materials.caseDetails) == 0 && firstFetchErr != nil {
-		return collectedMaterials{}, firstFetchErr
+		return collectedMaterials{}, fmt.Errorf("no law materials collected: %w", firstFetchErr)
 	}
 
 	return materials, nil
+}
+
+func (p *Provider) collectConcurrentMaterials(
+	ctx context.Context,
+	plan *RetrievalPlan,
+	targets resolvedTargets,
+) materialFetchResults {
+	// 각 goroutine은 materialFetchResults의 별개 필드만 쓴다.
+	// primary → primary/primaryErr, case → caseSummaries/caseDetails/caseErr,
+	// related[i] → related[i]/relatedErrs[i]. wg.Wait() 이후에만 읽는다.
+	results := materialFetchResults{
+		related:     make([][]beopmang.Article, len(targets.related)),
+		relatedErrs: make([]error, len(targets.related)),
+	}
+
+	if plan == nil || ctx.Err() != nil {
+		return results
+	}
+
+	var wg sync.WaitGroup
+
+	if targets.primary != nil {
+		wg.Go(func() {
+			results.primary, results.primaryErr = p.fetchPrimaryArticles(ctx, *plan, targets.primary)
+		})
+	}
+
+	for idx := range targets.related {
+		wg.Go(func() {
+			results.related[idx], results.relatedErrs[idx] = p.fetchRelatedArticles(ctx, *plan, &targets.related[idx])
+		})
+	}
+
+	if targets.primary != nil && plan.CaseMode != CaseModeNone {
+		wg.Go(func() {
+			results.caseSummaries, results.caseDetails, results.caseErr = p.fetchCases(ctx, *plan, targets.primary)
+		})
+	}
+
+	wg.Wait()
+
+	return results
+}
+
+func (p *Provider) collectRelatedMaterials(
+	targets resolvedTargets,
+	results [][]beopmang.Article,
+	errList []error,
+) []statuteContext {
+	related := make([]statuteContext, 0, len(targets.related))
+
+	for idx := range targets.related {
+		target := &targets.related[idx]
+		if errList[idx] != nil {
+			p.logStatuteFetchFailure("law_related_fetch_failed", *target, errList[idx])
+
+			continue
+		}
+
+		if len(results[idx]) == 0 {
+			continue
+		}
+
+		related = append(related, statuteContext{lawName: target.LawName, articles: results[idx]})
+	}
+
+	return related
 }
 
 //nolint:gocritic,wrapcheck // 하위 수집기에서 이미 오류 의미를 정리한다.
@@ -523,6 +576,30 @@ func (p *Provider) fetchGrepArticles(
 		grep = strings.TrimSpace(searchQuery)
 	}
 
+	articles, err := p.fetchArticlesByGrepPhrase(ctx, target, grep)
+	if err != nil {
+		return nil, fmt.Errorf("fetch grep articles: %w", err)
+	}
+
+	if len(articles) == 0 {
+		articles, err = p.retryGrepArticlesByWord(ctx, target, grep)
+		if err != nil {
+			return nil, fmt.Errorf("retry grep articles by word: %w", err)
+		}
+	}
+
+	if len(articles) > p.maxArticles {
+		articles = articles[:p.maxArticles]
+	}
+
+	return articles, nil
+}
+
+func (p *Provider) fetchArticlesByGrepPhrase(
+	ctx context.Context,
+	target *beopmang.SearchResult,
+	grep string,
+) ([]beopmang.Article, error) {
 	articles, err := p.law.GetLaw(ctx, beopmang.GetLawOptions{
 		LawID: target.LawID,
 		Name:  target.LawName,
@@ -533,11 +610,113 @@ func (p *Provider) fetchGrepArticles(
 		return nil, fmt.Errorf("get law articles: %w", err)
 	}
 
-	if len(articles) > p.maxArticles {
-		articles = articles[:p.maxArticles]
+	if len(articles) == 0 {
+		return nil, nil
 	}
 
-	return articles, nil
+	return p.resolveGrepArticles(ctx, target, articles), nil
+}
+
+//nolint:gocognit // grep 결과 재조회와 폴백 정책을 한곳에 유지한다.
+func (p *Provider) resolveGrepArticles(
+	ctx context.Context,
+	target *beopmang.SearchResult,
+	grepResults []beopmang.Article,
+) []beopmang.Article {
+	resolved := make([]beopmang.Article, 0, min(len(grepResults), p.maxArticles))
+	seen := make(map[string]struct{}, len(grepResults))
+
+	for idx := range grepResults {
+		if len(resolved) >= p.maxArticles {
+			break
+		}
+
+		if ctx.Err() != nil {
+			resolved = append(resolved, grepResults[idx:]...)
+
+			break
+		}
+
+		grepResult := grepResults[idx]
+
+		articleNumber := p.extractArticleNumber(grepResult.Label)
+		if articleNumber == "" {
+			resolved = append(resolved, grepResult)
+
+			continue
+		}
+
+		if _, exists := seen[articleNumber]; exists {
+			continue
+		}
+
+		seen[articleNumber] = struct{}{}
+
+		fullArticles, err := p.fetchArticleByNumber(ctx, target, articleNumber)
+		if err != nil {
+			if p.logger != nil {
+				p.logger.Warn("law_article_resolve_failed",
+					slog.String("law_id", target.LawID),
+					slog.String("law_name", target.LawName),
+					slog.String("label", grepResult.Label),
+					slog.Any("error", err))
+			}
+
+			resolved = append(resolved, grepResult)
+
+			continue
+		}
+
+		if len(fullArticles) == 0 {
+			resolved = append(resolved, grepResult)
+
+			continue
+		}
+
+		resolved = append(resolved, fullArticles[0])
+	}
+
+	return resolved
+}
+
+func (p *Provider) retryGrepArticlesByWord(
+	ctx context.Context,
+	target *beopmang.SearchResult,
+	grepPhrase string,
+) ([]beopmang.Article, error) {
+	words := strings.Fields(grepPhrase)
+	if len(words) <= 1 {
+		return nil, nil
+	}
+
+	for _, word := range words {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("grep retry canceled: %w", ctx.Err())
+		}
+
+		articles, err := p.fetchArticlesByGrepPhrase(ctx, target, word)
+		if err != nil {
+			if isContextError(err) {
+				return nil, fmt.Errorf("fetch grep articles by word %q: %w", word, err)
+			}
+
+			if p.logger != nil {
+				p.logger.Warn("law_grep_retry_failed",
+					slog.String("law_id", target.LawID),
+					slog.String("law_name", target.LawName),
+					slog.String("word", word),
+					slog.Any("error", err))
+			}
+
+			continue
+		}
+
+		if len(articles) > 0 {
+			return articles, nil
+		}
+	}
+
+	return nil, nil
 }
 
 //nolint:gocognit,nilerr,funlen // overview selective get 흐름을 한곳에 유지한다.
@@ -617,12 +796,12 @@ func (p *Provider) fetchOverviewArticles(
 	return articles, nil
 }
 
-//nolint:gocognit,gocritic,intrange // 판례 summary/detail 정책을 한곳에 유지한다.
+//nolint:gocritic // 판례 summary/detail 정책을 한곳에 유지한다.
 func (p *Provider) fetchCases(
 	ctx context.Context,
 	plan RetrievalPlan,
 	primary *beopmang.SearchResult,
-) ([]beopmang.CaseSearchResult, []beopmang.CaseDetail) {
+) ([]beopmang.CaseSearchResult, []beopmang.CaseDetail, error) {
 	articleNumber := p.extractArticleNumber(plan.Search)
 	if articleNumber == "" {
 		articleNumber = p.extractArticleNumber(plan.OriginalQuery)
@@ -639,7 +818,7 @@ func (p *Provider) fetchCases(
 			p.logger.Warn("law_case_search_failed", slog.Any("error", err))
 		}
 
-		return nil, nil
+		return nil, nil, fmt.Errorf("search cases: %w", err)
 	}
 
 	if len(caseResults) > p.maxCases {
@@ -647,10 +826,25 @@ func (p *Provider) fetchCases(
 	}
 
 	if plan.CaseMode != CaseModeDetail || len(caseResults) == 0 {
-		return caseResults, nil
+		return caseResults, nil, nil
 	}
 
+	details, detailErr := p.fetchCaseDetails(ctx, caseResults)
+	if detailErr != nil {
+		return caseResults, details, fmt.Errorf("fetch case details: %w", detailErr)
+	}
+
+	return caseResults, details, nil
+}
+
+// fetchCaseDetails는 검색된 판례 목록에서 상세 정보를 가져온다.
+//
+//nolint:intrange // min() 반환값 기반 루프라 integer range 변환이 부적합하다.
+func (p *Provider) fetchCaseDetails(ctx context.Context, caseResults []beopmang.CaseSearchResult) ([]beopmang.CaseDetail, error) {
 	details := make([]beopmang.CaseDetail, 0, maxCaseDetailResults)
+
+	var firstErr error
+
 	for idx := 0; idx < min(len(caseResults), maxCaseDetailResults); idx++ {
 		if ctx.Err() != nil {
 			break
@@ -658,6 +852,10 @@ func (p *Provider) fetchCases(
 
 		detail, getErr := p.law.GetCase(ctx, caseResults[idx].PrecID)
 		if getErr != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("get case %q: %w", caseResults[idx].PrecID, getErr)
+			}
+
 			if p.logger != nil {
 				p.logger.Warn("law_case_detail_failed", slog.String("case_id", caseResults[idx].PrecID), slog.Any("error", getErr))
 			}
@@ -672,23 +870,23 @@ func (p *Provider) fetchCases(
 		details = append(details, *detail)
 	}
 
-	return caseResults, details
+	return details, firstErr
 }
 
 func (p *Provider) searchTopLaws(ctx context.Context, query string) ([]beopmang.SearchResult, error) {
-	results := p.resolveByName(ctx, query)
-
-	if p.logger != nil {
-		p.logger.Info("law_search_phase1_done", slog.Int("resolver_results", len(results)))
+	results, err := p.law.Search(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("search law: %w", err)
 	}
 
-	if len(results) == 0 && ctx.Err() == nil {
-		supplement, err := p.law.Search(ctx, query)
-		if err != nil {
-			return nil, fmt.Errorf("search law: %w", err)
-		}
+	resolverResults := p.resolveByName(ctx, query)
 
-		results = supplement
+	results = append(results, resolverResults...)
+
+	if p.logger != nil {
+		p.logger.Info("law_search_phase1_done",
+			slog.Int("raw_results", len(results)-len(resolverResults)),
+			slog.Int("resolver_results", len(resolverResults)))
 	}
 
 	results = deduplicateByLawFamily(results)
@@ -882,4 +1080,18 @@ func firstNonEmpty(values ...string) string {
 	}
 
 	return ""
+}
+
+func firstNonNilError(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }

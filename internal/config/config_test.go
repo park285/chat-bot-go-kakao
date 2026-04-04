@@ -81,10 +81,13 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
+		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
+		"STREAM_NOTIFY_FIRST_DELAY":               "12s",
+		"STREAM_NOTIFY_SECOND_DELAY":              "45s",
 		"CLIPROXY_BREAKER_ENABLED":                "true",
 		"CLIPROXY_BREAKER_INTERVAL":               "45s",
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
@@ -364,6 +367,18 @@ func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
+	if cfg.CLIProxyStreamTimeout != 4*time.Minute {
+		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
+	}
+
+	if cfg.StreamNotifyFirstDelay != 12*time.Second {
+		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 12*time.Second)
+	}
+
+	if cfg.StreamNotifySecondDelay != 45*time.Second {
+		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 45*time.Second)
+	}
+
 	if cfg.LawKeywordExtractionTimeout != 12*time.Second {
 		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 12*time.Second)
 	}
@@ -579,6 +594,9 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyModel = "gpt-test"
 	cfg.CLIProxyMaxIdleConns = 20
 	cfg.CLIProxyMaxIdleConnsPerHost = 20
+	cfg.CLIProxyStreamTimeout = 3 * time.Minute
+	cfg.StreamNotifyFirstDelay = 10 * time.Second
+	cfg.StreamNotifySecondDelay = 40 * time.Second
 	cfg.LawKeywordExtractionTimeout = 45 * time.Second
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
@@ -1038,6 +1056,48 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 	}
 }
 
+func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyTimeout != time.Minute {
+		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, time.Minute)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != time.Minute {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyStreamTimeout != 3*time.Minute {
+		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 3*time.Minute)
+	}
+
+	if cfg.StreamNotifyFirstDelay != 10*time.Second {
+		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 10*time.Second)
+	}
+
+	if cfg.StreamNotifySecondDelay != 40*time.Second {
+		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 40*time.Second)
+	}
+}
+
+func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotCLIProxyEnvConfig(cfg)
+
+	if cfg.CLIProxyTemperature != 1.0 {
+		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
+	}
+}
+
 func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
 	cfg := &Config{}
 
@@ -1167,6 +1227,18 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"IRIS_BASE_URL must be a valid URL when set",
+	)
+}
+
+func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.StreamNotifySecondDelay = 5 * time.Second
+	cfg.StreamNotifyFirstDelay = 10 * time.Second
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY",
 	)
 }
 

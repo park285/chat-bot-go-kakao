@@ -210,8 +210,8 @@ func TestWithDefaultClientOptions(t *testing.T) {
 
 	got := withDefaultClientOptions(&ClientOptions{})
 
-	if got.Timeout != 45*time.Second {
-		t.Fatalf("Timeout = %v, want %v", got.Timeout, 45*time.Second)
+	if got.Timeout != time.Minute {
+		t.Fatalf("Timeout = %v, want %v", got.Timeout, time.Minute)
 	}
 
 	if got.DialTimeout != 3*time.Second {

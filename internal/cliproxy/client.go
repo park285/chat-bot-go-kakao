@@ -19,6 +19,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
+// TODO: TTFB 메트릭 수집 연동 시 onFirstToken 콜백 전달
+type FirstTokenFunc func()
+
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -39,6 +42,7 @@ type ImageCompletionRequest struct {
 
 type Client struct {
 	openai          *openai.Client
+	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트 (http.Client.Timeout 비활성)
 	defaultModel    string
 	reasoningEffort shared.ReasoningEffort
 	temperature     float64
@@ -64,15 +68,28 @@ type ClientOptions struct {
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt *ClientOptions) *Client {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt
+	transport := newTransport(normalizedOptPtr)
 
-	client := openai.NewClient(
+	commonOpts := []option.RequestOption{
 		option.WithBaseURL(normalizeBaseURL(baseURL)),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
-		option.WithHTTPClient(newHTTPClient(normalizedOptPtr)),
-	)
+	}
+
+	// non-streaming 클라이언트: http.Client.Timeout 적용
+	client := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
+		Timeout:   normalizedOpt.Timeout,
+		Transport: transport,
+	}))...)
+
+	// 스트리밍 전용 클라이언트: http.Client.Timeout 비활성 (context deadline만 사용)
+	streamClient := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
+		Timeout:   0,
+		Transport: transport,
+	}))...)
 
 	return &Client{
 		openai:          &client,
+		streamOpenai:    &streamClient,
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
 		temperature:     temperature,
@@ -88,7 +105,7 @@ func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
 		normalizedOpt = *opt
 	}
 
-	normalizedOpt.Timeout = defaults.PositiveDuration(normalizedOpt.Timeout, 45*time.Second)
+	normalizedOpt.Timeout = defaults.PositiveDuration(normalizedOpt.Timeout, time.Minute)
 	normalizedOpt.DialTimeout = defaults.PositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
 	normalizedOpt.ResponseHeaderTimeout = defaults.PositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
 	normalizedOpt.IdleConnTimeout = defaults.PositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
@@ -108,16 +125,6 @@ func defaultPositiveUint32(value, fallback uint32) uint32 {
 	}
 
 	return fallback
-}
-
-func newHTTPClient(opt *ClientOptions) *http.Client {
-	normalizedOpt := withDefaultClientOptions(opt)
-	normalizedOptPtr := &normalizedOpt
-
-	return &http.Client{
-		Timeout:   normalizedOpt.Timeout,
-		Transport: newTransport(normalizedOptPtr),
-	}
 }
 
 var errResponseBreakerOpen = errors.New("cliproxy response breaker open")
@@ -181,11 +188,39 @@ func newTransport(opt *ClientOptions) *http.Transport {
 }
 
 func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, error) {
+	params := c.buildResponseParams(req)
+
+	if c.breaker == nil {
+		response, err := c.openai.Responses.New(ctx, params)
+		if err != nil {
+			return "", fmt.Errorf("create completion response: %w", err)
+		}
+
+		return strings.TrimSpace(response.OutputText()), nil
+	}
+
+	output, err := c.breaker.Execute(func() (string, error) {
+		response, err := c.openai.Responses.New(ctx, params)
+		if err != nil {
+			return "", fmt.Errorf("create completion response: %w", err)
+		}
+
+		return strings.TrimSpace(response.OutputText()), nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("execute completion breaker: %w", err)
+	}
+
+	return output, nil
+}
+
+func (c *Client) buildResponseParams(req CompletionRequest) responses.ResponseNewParams {
 	params := responses.ResponseNewParams{
 		Model:       c.defaultModel,
 		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages)},
 		Temperature: openai.Float(c.temperature),
 	}
+
 	if req.AllowWebSearch {
 		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsAuto)}
 		params.Tools = []responses.ToolUnionParam{{
@@ -210,28 +245,60 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 		params.PromptCacheKey = openai.String(cacheKey)
 	}
 
+	return params
+}
+
+func (c *Client) CompleteStream(ctx context.Context, req CompletionRequest, onFirstToken FirstTokenFunc) (string, error) {
+	params := c.buildResponseParams(req)
+
 	if c.breaker == nil {
-		response, err := c.openai.Responses.New(ctx, params)
+		output, err := c.runStream(ctx, &params, onFirstToken)
 		if err != nil {
-			return "", fmt.Errorf("create completion response: %w", err)
+			return "", fmt.Errorf("streaming completion: %w", err)
 		}
 
-		return strings.TrimSpace(response.OutputText()), nil
+		return output, nil
 	}
 
 	output, err := c.breaker.Execute(func() (string, error) {
-		response, err := c.openai.Responses.New(ctx, params)
-		if err != nil {
-			return "", fmt.Errorf("create completion response: %w", err)
-		}
-
-		return strings.TrimSpace(response.OutputText()), nil
+		return c.runStream(ctx, &params, onFirstToken)
 	})
 	if err != nil {
-		return "", fmt.Errorf("execute completion breaker: %w", err)
+		return "", fmt.Errorf("execute streaming breaker: %w", err)
 	}
 
 	return output, nil
+}
+
+func (c *Client) runStream(ctx context.Context, params *responses.ResponseNewParams, onFirstToken FirstTokenFunc) (string, error) {
+	stream := c.streamOpenai.Responses.NewStreaming(ctx, *params)
+
+	defer func() { _ = stream.Close() }() //nolint:errcheck // 스트림 종료 에러는 무시해도 안전하다.
+
+	var buf strings.Builder
+
+	notified := false
+
+	for stream.Next() {
+		event := stream.Current()
+		if event.Type != "response.output_text.delta" {
+			continue
+		}
+
+		if !notified && onFirstToken != nil {
+			onFirstToken()
+
+			notified = true
+		}
+
+		buf.WriteString(event.Delta)
+	}
+
+	if err := stream.Err(); err != nil {
+		return "", fmt.Errorf("streaming completion: %w", err)
+	}
+
+	return strings.TrimSpace(buf.String()), nil
 }
 
 func (b *responseBreaker) Execute(fn func() (string, error)) (string, error) {

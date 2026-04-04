@@ -26,3 +26,10 @@ type ImageReplyCommand struct {
 	ThreadID    string
 	ThreadScope int
 }
+
+type MarkdownReplyCommand struct {
+	RoomID      string
+	Markdown    string
+	ThreadID    string
+	ThreadScope int
+}

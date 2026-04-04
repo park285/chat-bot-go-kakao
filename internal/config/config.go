@@ -134,6 +134,9 @@ type Config struct {
 	IrisIdleConnTimeout       time.Duration
 
 	CLIProxyTimeout               time.Duration
+	CLIProxyStreamTimeout         time.Duration // 스트리밍 generation context timeout (기본 3분)
+	StreamNotifyFirstDelay        time.Duration // 1차 알림 지연 (기본 10초)
+	StreamNotifySecondDelay       time.Duration // 2차 알림 지연 (기본 40초)
 	LawKeywordExtractionTimeout   time.Duration
 	CLIProxyDialTimeout           time.Duration
 	CLIProxyResponseHeaderTimeout time.Duration
@@ -151,35 +154,8 @@ type Config struct {
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
 
-	// Factorio Bot
-	FactorioIrisToken      string
-	FactorioIrisReplyURL   string
-	FactorioCLIProxyURL    string
-	FactorioCLIProxyModel  string
-	FactorioDBDSN          string
-	FactorioValkeyAddr     string
-	FactorioGeminiAPIKey   string
-	FactorioGCPProject     string
-	FactorioGCPLocation    string
-	FactorioSearchTopK     int
-	FactorioSearchMinScore float64
-	FactorioListenAddr     string
-	// Factorio Ingest
-	FactorioWikiBaseURL    string
-	FactorioWikiCategories []string
-	FactorioMarkdownDir    string
-	FactorioModWikis       []ModWikiSource
-
 	// Law Bot
 	LawBotBeopmangURL string
 	LawBotMaxArticles int
 	LawBotMaxCases    int
-}
-
-// ModWikiSource는 모드 위키 소스 설정을 정의한다.
-type ModWikiSource struct {
-	SourcePrefix string
-	APIURL       string
-	PageBaseURL  string
-	Categories   []string
 }

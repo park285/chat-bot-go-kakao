@@ -62,6 +62,9 @@ type replyRuntime struct {
 	ImageReplier interface {
 		SendImageReply(context.Context, bot.ImageReplyCommand) error
 	}
+	MarkdownReplier interface {
+		SendMarkdownReply(context.Context, bot.MarkdownReplyCommand) error
+	}
 }
 
 type imageRuntime struct {

@@ -11,8 +11,9 @@ import (
 
 func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRuntime, error) {
 	runtime := replyRuntime{
-		ReplySender:  bot.NewIrisReplySender(irisClient),
-		ImageReplier: bot.NewIrisReplySender(irisClient),
+		ReplySender:     bot.NewIrisReplySender(irisClient),
+		ImageReplier:    bot.NewIrisReplySender(irisClient),
+		MarkdownReplier: bot.NewIrisReplySender(irisClient),
 	}
 
 	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {
@@ -34,6 +35,7 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 
 		runtime.ReplySender = bot.NewIrisReplySender(replyClient)
 		runtime.ImageReplier = bot.NewConfirmedIrisImageReplySender(replyClient, in.Logger)
+		runtime.MarkdownReplier = bot.NewIrisReplySender(replyClient)
 	} else {
 		in.Logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
 	}

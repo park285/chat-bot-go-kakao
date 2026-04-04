@@ -54,6 +54,16 @@ func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []b
 	return f.sendAccepted, nil
 }
 
+func (f *fakeIrisClient) SendMarkdown(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: markdown, opts: opts})
+
+	if f.sendErr != nil {
+		return nil, f.sendErr
+	}
+
+	return f.sendAccepted, nil
+}
+
 func (f *fakeIrisClient) GetReplyStatus(_ context.Context, _ string) (*iris.ReplyStatusSnapshot, error) {
 	if f.statusErr != nil {
 		return nil, f.statusErr
