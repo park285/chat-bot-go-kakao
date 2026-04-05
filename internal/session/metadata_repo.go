@@ -1,0 +1,312 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// DDL은 session_metadata 테이블과 인덱스를 생성하는 SQL이다.
+const DDL = `
+CREATE TABLE IF NOT EXISTS session_metadata (
+    session_id  TEXT        PRIMARY KEY,
+    room_id     TEXT        NOT NULL,
+    user_id     TEXT        NOT NULL,
+    thread_id   TEXT        NOT NULL DEFAULT '',
+    seq         INT         NOT NULL,
+    preview     TEXT,
+    summary     TEXT,
+    turn_count  INT         NOT NULL DEFAULT 0,
+    pinned      BOOLEAN     NOT NULL DEFAULT false,
+    model       TEXT        NOT NULL DEFAULT '',
+    temperature DOUBLE PRECISION,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (room_id, user_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_meta_user
+    ON session_metadata (room_id, user_id, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_session_meta_pinned
+    ON session_metadata (room_id, user_id) WHERE pinned = true;
+`
+
+// ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
+var ErrMetadataNotFound = errors.New("session metadata not found")
+
+// PGMetadataRepo는 PostgreSQL 기반 MetadataRepo 구현이다.
+type PGMetadataRepo struct {
+	pool *pgxpool.Pool
+}
+
+// NewPGMetadataRepo는 PostgreSQL metadata repo를 생성한다.
+func NewPGMetadataRepo(pool *pgxpool.Pool) *PGMetadataRepo {
+	return &PGMetadataRepo{pool: pool}
+}
+
+// Bootstrap는 DDL을 실행하여 테이블과 인덱스를 생성한다.
+func (r *PGMetadataRepo) Bootstrap(ctx context.Context) error {
+	if _, err := r.pool.Exec(ctx, DDL); err != nil {
+		return fmt.Errorf("bootstrap session_metadata: %w", err)
+	}
+
+	return nil
+}
+
+// Upsert는 세션 메타데이터를 삽입하거나 갱신한다.
+func (r *PGMetadataRepo) Upsert(ctx context.Context, meta SessionMetadata) error {
+	const query = `
+		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq, preview, summary, turn_count, pinned, model, temperature, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		ON CONFLICT (session_id) DO UPDATE SET
+			preview     = COALESCE(NULLIF(EXCLUDED.preview, ''), session_metadata.preview),
+			summary     = COALESCE(NULLIF(EXCLUDED.summary, ''), session_metadata.summary),
+			turn_count  = EXCLUDED.turn_count,
+			model       = EXCLUDED.model,
+			temperature = EXCLUDED.temperature,
+			updated_at  = EXCLUDED.updated_at
+	`
+
+	now := time.Now().UTC()
+	if meta.CreatedAt.IsZero() {
+		meta.CreatedAt = now
+	}
+
+	if meta.UpdatedAt.IsZero() {
+		meta.UpdatedAt = now
+	}
+
+	if _, err := r.pool.Exec(ctx, query,
+		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
+		meta.Seq, meta.Preview, meta.Summary, meta.TurnCount,
+		meta.Pinned, meta.Model, meta.Temperature,
+		meta.CreatedAt, meta.UpdatedAt,
+	); err != nil {
+		return fmt.Errorf("upsert session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// GetBySessionIDs는 주어진 세션 ID 목록에 해당하는 메타데이터를 조회한다.
+func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error) {
+	if len(sessionIDs) == 0 {
+		return nil, nil
+	}
+
+	const query = `
+		SELECT session_id, room_id, user_id, thread_id, seq, preview, summary,
+			   turn_count, pinned, model, temperature, created_at, updated_at
+		FROM session_metadata
+		WHERE session_id = ANY($1)
+		ORDER BY updated_at DESC
+	`
+
+	rows, err := r.pool.Query(ctx, query, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get session metadata by IDs: %w", err)
+	}
+	defer rows.Close()
+
+	return collectMetadataRows(rows)
+}
+
+// GetBySeq는 특정 (room, user, seq) 조합의 메타데이터를 조회한다.
+func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error) {
+	const query = `
+		SELECT session_id, room_id, user_id, thread_id, seq, preview, summary,
+			   turn_count, pinned, model, temperature, created_at, updated_at
+		FROM session_metadata
+		WHERE room_id = $1 AND user_id = $2 AND seq = $3
+	`
+
+	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, query, roomID, userID, seq))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrMetadataNotFound
+		}
+
+		return nil, fmt.Errorf("get session metadata by seq: %w", err)
+	}
+
+	return meta, nil
+}
+
+// Delete는 세션 메타데이터를 삭제한다.
+func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM session_metadata WHERE session_id = $1`, sessionID); err != nil {
+		return fmt.Errorf("delete session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// SetPinned는 세션의 핀 상태를 변경한다.
+func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned bool) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE session_metadata SET pinned = $2, updated_at = now() WHERE session_id = $1`,
+		sessionID, pinned,
+	); err != nil {
+		return fmt.Errorf("set pinned session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// NextSeq는 특정 (room, user) 조합의 다음 seq 값을 반환한다.
+func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (int, error) {
+	var maxSeq *int
+
+	if err := r.pool.QueryRow(ctx,
+		`SELECT MAX(seq) FROM session_metadata WHERE room_id = $1 AND user_id = $2`,
+		roomID, userID,
+	).Scan(&maxSeq); err != nil {
+		return 0, fmt.Errorf("next seq session metadata: %w", err)
+	}
+
+	if maxSeq == nil {
+		return 1, nil
+	}
+
+	return *maxSeq + 1, nil
+}
+
+// UpdateModel은 세션의 모델을 변경한다.
+func (r *PGMetadataRepo) UpdateModel(ctx context.Context, sessionID, model string) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE session_metadata SET model = $2, updated_at = now() WHERE session_id = $1`,
+		sessionID, model,
+	); err != nil {
+		return fmt.Errorf("update model session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateTemperature는 세션의 temperature를 변경한다.
+func (r *PGMetadataRepo) UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE session_metadata SET temperature = $2, updated_at = now() WHERE session_id = $1`,
+		sessionID, temperature,
+	); err != nil {
+		return fmt.Errorf("update temperature session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// IncrementTurnCount는 세션의 turn_count를 1 증가시키고, preview가 비어 있으면 설정한다.
+// preview는 첫 사용자 메시지 40자 미리보기로, 이미 설정되어 있으면 덮어쓰지 않는다.
+func (r *PGMetadataRepo) IncrementTurnCount(ctx context.Context, sessionID, preview string) error {
+	const query = `
+		UPDATE session_metadata
+		SET turn_count = turn_count + 1,
+			preview    = COALESCE(NULLIF(preview, ''), $2),
+			updated_at = now()
+		WHERE session_id = $1
+	`
+
+	if _, err := r.pool.Exec(ctx, query, sessionID, truncatePreview(preview, 40)); err != nil {
+		return fmt.Errorf("increment turn count session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateSummary는 세션의 압축 요약을 갱신한다.
+func (r *PGMetadataRepo) UpdateSummary(ctx context.Context, sessionID, summary string) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE session_metadata SET summary = $2, updated_at = now() WHERE session_id = $1`,
+		sessionID, summary,
+	); err != nil {
+		return fmt.Errorf("update summary session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// ResetTurnCount는 세션의 turn_count를 0으로 초기화하고 summary를 비운다.
+func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE session_metadata SET turn_count = 0, summary = '', updated_at = now() WHERE session_id = $1`,
+		sessionID,
+	); err != nil {
+		return fmt.Errorf("reset turn count session metadata: %w", err)
+	}
+
+	return nil
+}
+
+// CountPinned는 특정 (room, user)의 핀된 세션 수를 반환한다.
+func (r *PGMetadataRepo) CountPinned(ctx context.Context, roomID, userID string) (int, error) {
+	var count int
+
+	if err := r.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM session_metadata WHERE room_id = $1 AND user_id = $2 AND pinned = true`,
+		roomID, userID,
+	).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count pinned session metadata: %w", err)
+	}
+
+	return count, nil
+}
+
+// scanSingleMetadata는 단일 행을 SessionMetadata로 스캔한다.
+func scanSingleMetadata(row pgx.Row) (*SessionMetadata, error) {
+	var meta SessionMetadata
+
+	if err := row.Scan(
+		&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
+		&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
+		&meta.Pinned, &meta.Model, &meta.Temperature,
+		&meta.CreatedAt, &meta.UpdatedAt,
+	); err != nil {
+		return nil, err
+	}
+
+	return &meta, nil
+}
+
+// collectMetadataRows는 여러 행을 SessionMetadata 슬라이스로 수집한다.
+func collectMetadataRows(rows pgx.Rows) ([]SessionMetadata, error) {
+	var result []SessionMetadata
+
+	for rows.Next() {
+		var meta SessionMetadata
+
+		if err := rows.Scan(
+			&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
+			&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
+			&meta.Pinned, &meta.Model, &meta.Temperature,
+			&meta.CreatedAt, &meta.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan session metadata row: %w", err)
+		}
+
+		result = append(result, meta)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate session metadata rows: %w", err)
+	}
+
+	return result, nil
+}
+
+// truncatePreview는 문자열을 maxRunes 이하로 자른다.
+func truncatePreview(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	runes := []rune(s)
+
+	if len(runes) <= maxRunes {
+		return s
+	}
+
+	return string(runes[:maxRunes])
+}

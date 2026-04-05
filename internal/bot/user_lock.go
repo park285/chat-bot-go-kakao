@@ -11,10 +11,11 @@ import (
 type userLockScope string
 
 const (
-	userLockScopeAsk   userLockScope = "ask"
-	userLockScopeImage userLockScope = "image"
-	userLockScopeSim   userLockScope = "sim"
-	userLockScopeDraw  userLockScope = "draw"
+	userLockScopeAsk     userLockScope = "ask"
+	userLockScopeImage   userLockScope = "image"
+	userLockScopeSim     userLockScope = "sim"
+	userLockScopeDraw    userLockScope = "draw"
+	userLockScopeSession userLockScope = "session" // 세션 변경 직렬화 (room:user 단위)
 )
 
 var (
@@ -56,6 +57,18 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 	}
 
 	roomID := normalizeUserLockKeyPart(meta.roomID, "room-root")
+
+	// 세션 변경 락: room + user 단위 (threadID 불필요)
+	if scope == userLockScopeSession {
+		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
+	}
+
+	// ask 락: activeSessionID가 있으면 session 기반, 없으면 thread 기반 (레거시 호환)
+	if scope == userLockScopeAsk && meta.activeSessionID != "" {
+		sessionPart := escapeUserLockKeyPart(meta.activeSessionID)
+		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
+	}
+
 	threadID := normalizeUserLockKeyPart(meta.threadID, "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID

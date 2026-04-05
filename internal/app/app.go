@@ -18,6 +18,7 @@ import (
 	"time"
 
 	//revive:disable-next-line:blank-imports pgx stdlib 드라이버 등록이 필요하다.
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/lmittmann/tint"
 	iris "github.com/park285/iris-client-go/iris"
@@ -47,21 +48,24 @@ import (
 )
 
 type App struct {
-	cfg           *config.Config
-	logger        *slog.Logger
-	logCloser     io.Closer
-	server        *http.Server
-	webhook       *iris.WebhookHandler
-	botCloser     interface{ Close() error }
-	metrics       *observability.Metrics
-	traceShutdown func(context.Context) error
-	startedAt     time.Time
-	sessionStore  appSessionManager
-	readyCache    *ReadyStatusCache
-	irisClient    *iris.H2CClient
-	memoryClient  *memoryhttp.Client
-	valkeyClient  valkey.Client
-	quotaDB       *sql.DB
+	cfg            *config.Config
+	logger         *slog.Logger
+	logCloser      io.Closer
+	server         *http.Server
+	webhook        *iris.WebhookHandler
+	botCloser      interface{ Close() error }
+	metrics        *observability.Metrics
+	traceShutdown  func(context.Context) error
+	startedAt      time.Time
+	sessionStore   appSessionManager
+	readyCache     *ReadyStatusCache
+	irisClient     *iris.H2CClient
+	memoryClient   *memoryhttp.Client
+	valkeyClient   valkey.Client
+	quotaDB        *sql.DB
+	metadataPool   *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
+	stopGhostPrune context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
+	ghostPruneDone chan struct{}      // ghost prune goroutine 종료 신호
 }
 
 var logKoreaStandardTime = time.FixedZone("KST", 9*60*60)
@@ -260,12 +264,37 @@ func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.Memory
 	return nil
 }
 
+type disabledBotMemoryContextClient struct{}
+
+func (disabledBotMemoryContextClient) LoadContext(context.Context, string, string, string, string) (bot.MemoryContext, error) {
+	return bot.MemoryContext{}, nil
+}
+
+func (disabledBotMemoryContextClient) ResetMemory(context.Context, string, string) error {
+	return nil
+}
+
+func (disabledBotMemoryContextClient) IsMemoryEnabled(context.Context, string) (bool, error) {
+	return false, nil
+}
+
+func (disabledBotMemoryContextClient) SetMemoryEnabled(context.Context, string, bool) error {
+	return nil
+}
+
+type disabledCapturePublisher struct{}
+
+func (disabledCapturePublisher) Publish(context.Context, *bot.MemoryCaptureRequest) error {
+	return nil
+}
+
 var (
 	newMetrics            = observability.NewMetrics
 	createValkeyClient    = newValkeyClient
 	buildBotRuntimeForApp = buildBotRuntime
 )
 
+//nolint:funlen // 의존성 와이어링 함수라 길어질 수밖에 없다.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	runtime, err := BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
@@ -284,11 +313,22 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	lawProvider := buildLawProvider(cfg, logger)
 	lawSystemPrompt, lawKeywordExtractionPrompt, lawNoResultsMsg := loadLawPrompts()
 
-	sessionStore := session.NewStore(valkeyClient, cfg.SessionTTL, cfg.SessionMaxTurns)
+	sessionStore := session.NewStore(valkeyClient, cfg.Session.TTL, cfg.Session.MaxTurns)
+	sessionCatalog := session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL)
+
+	metadataPool, metadataRepo := openMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
+	if metadataRepo == nil {
+		logger.Warn("session_metadata_unavailable", slog.String("reason", "database_url empty or connection failed — session management features will be disabled"))
+	}
 
 	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger)
 
-	closeQuotaDB := func() {
+	// 초기화 실패 시 metadata pool + quotaDB를 정리하는 헬퍼
+	closeInitResources := func() {
+		if metadataPool != nil {
+			metadataPool.Close()
+		}
+
 		if quotaDB != nil {
 			if closeErr := quotaDB.Close(); closeErr != nil {
 				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
@@ -303,6 +343,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		Metrics:                    metrics,
 		ValkeyClient:               valkeyClient,
 		SessionStore:               sessionStore,
+		Catalog:                    sessionCatalog,
+		MetadataRepo:               metadataRepo,
 		MsgProvider:                msgProvider,
 		PromptStore:                promptStore,
 		QuotaDB:                    quotaDB,
@@ -312,7 +354,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		LawNoResultsMsg:            lawNoResultsMsg,
 	})
 	if err != nil {
-		closeQuotaDB()
+		closeInitResources()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("build bot service: %w", err)
@@ -320,13 +362,156 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, botRuntime.Handler)
 	if err != nil {
-		closeQuotaDB()
+		closeInitResources()
 		CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	return newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, quotaDB), nil
+	app := newApp(cfg, logger, logCloser, traceShutdown, sessionStore, valkeyClient, wh, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, quotaDB, metadataPool)
+
+	// Ghost prune goroutine은 App 생성 완료 후 시작 — App.Close()에서 중지 + 종료 대기한다.
+	if metadataRepo != nil && sessionCatalog != nil && cfg.Session.IndexPruneInterval > 0 {
+		pruneCtx, pruneCancel := context.WithCancel(ctx) //nolint:gosec // pruneCancel은 App.Close()에서 호출된다.
+
+		app.stopGhostPrune = pruneCancel
+		app.ghostPruneDone = make(chan struct{})
+
+		go func() {
+			defer close(app.ghostPruneDone)
+
+			runGhostPruneLoop(pruneCtx, sessionCatalog, metadataRepo, valkeyClient, cfg.Session.IndexPruneInterval, logger)
+		}()
+	}
+
+	return app, nil
+}
+
+func runGhostPruneLoop(ctx context.Context, catalog *session.ValkeySessionCatalog, repo *session.PGMetadataRepo, valkeyClient valkey.Client, interval time.Duration, logger *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pruneGhostEntries(ctx, catalog, repo, valkeyClient, logger)
+		}
+	}
+}
+
+//nolint:gocognit,gocyclo,funlen // SCAN 기반 순회 + per-key prune 로직이 복합되어 인지 복잡도가 높다.
+func pruneGhostEntries(ctx context.Context, catalog *session.ValkeySessionCatalog, repo *session.PGMetadataRepo, valkeyClient valkey.Client, logger *slog.Logger) {
+	if ctx.Err() != nil || catalog == nil || repo == nil || valkeyClient == nil {
+		return
+	}
+
+	const scanPattern = "chatbot:session-index:*"
+	const scanCount = int64(100)
+	const sessionIndexPrefix = "chatbot:session-index:{"
+
+	var (
+		cursor      uint64
+		totalPruned int
+	)
+
+	for {
+		scan, err := valkeyClient.Do(ctx, valkeyClient.B().Scan().Cursor(cursor).Match(scanPattern).Count(scanCount).Build()).AsScanEntry()
+		if err != nil {
+			logger.Debug("session_index_ghost_prune_scan_failed", slog.Any("error", err))
+			break
+		}
+
+		for _, key := range scan.Elements {
+			trimmed := strings.TrimPrefix(key, sessionIndexPrefix)
+			parts := strings.SplitN(trimmed, "}:", 2)
+			if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+				logger.Debug("session_index_ghost_prune_key_parse_failed", slog.String("key", key))
+				continue
+			}
+
+			roomID, userID := parts[0], parts[1]
+			resp := valkeyClient.Do(ctx, valkeyClient.B().Zrange().Key(key).Min("0").Max("-1").Build())
+			if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
+				logger.Debug(
+					"session_index_ghost_prune_list_failed",
+					slog.String("key", key),
+					slog.String("room_id", roomID),
+					slog.String("user_id", userID),
+					slog.Any("error", respErr),
+				)
+
+				continue
+			}
+
+			sessionIDs, err := resp.AsStrSlice()
+			if err != nil {
+				if !valkey.IsValkeyNil(err) {
+					logger.Debug(
+						"session_index_ghost_prune_decode_failed",
+						slog.String("key", key),
+						slog.String("room_id", roomID),
+						slog.String("user_id", userID),
+						slog.Any("error", err),
+					)
+				}
+
+				continue
+			}
+
+			metas, err := repo.GetBySessionIDs(ctx, sessionIDs)
+			if err != nil {
+				logger.Debug(
+					"session_index_ghost_prune_metadata_lookup_failed",
+					slog.String("key", key),
+					slog.String("room_id", roomID),
+					slog.String("user_id", userID),
+					slog.Int("session_count", len(sessionIDs)),
+					slog.Any("error", err),
+				)
+
+				continue
+			}
+
+			validSessionIDs := make(map[string]struct{}, len(metas))
+			for i := range metas {
+				validSessionIDs[metas[i].SessionID] = struct{}{}
+			}
+
+			pruned, err := catalog.GhostPrune(ctx, roomID, userID, validSessionIDs)
+			if err != nil {
+				logger.Debug(
+					"session_index_ghost_prune_failed",
+					slog.String("key", key),
+					slog.String("room_id", roomID),
+					slog.String("user_id", userID),
+					slog.Int("session_count", len(sessionIDs)),
+					slog.Any("error", err),
+				)
+
+				continue
+			}
+
+			totalPruned += pruned
+			logger.Debug(
+				"session_index_ghost_prune_completed",
+				slog.String("key", key),
+				slog.String("room_id", roomID),
+				slog.String("user_id", userID),
+				slog.Int("session_count", len(sessionIDs)),
+				slog.Int("valid_count", len(validSessionIDs)),
+				slog.Int("pruned", pruned),
+			)
+		}
+
+		cursor = scan.Cursor
+		if cursor == 0 {
+			break
+		}
+	}
+
+	logger.Info("session_index_ghost_prune_finished", slog.Int("total_pruned", totalPruned))
 }
 
 func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler) (*iris.WebhookHandler, error) {
@@ -370,6 +555,7 @@ func newApp(
 	memoryClient *memoryhttp.Client,
 	metrics *observability.Metrics,
 	quotaDB *sql.DB,
+	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
 		cfg:           cfg,
@@ -386,6 +572,7 @@ func newApp(
 		memoryClient:  memoryClient,
 		valkeyClient:  valkeyClient,
 		quotaDB:       quotaDB,
+		metadataPool:  metadataPool,
 	}
 
 	app.server = newBotHTTPServer(cfg, app.routes())
@@ -501,6 +688,42 @@ var requiredBotMessageKeys = []string{
 	"bot.notify.progress",
 	"bot.notify.progress_extended",
 	"bot.convert.usage",
+	// 메모리 토글
+	"bot.memory.disabled",
+	"bot.memory.enabled",
+	"bot.memory.already_disabled",
+	"bot.memory.already_enabled",
+	"bot.memory.toggle_failed",
+	// 리셋
+	"bot.reset.memory_done",
+	"bot.errors.memory_reset_failed",
+	// 세션 관리
+	"bot.session.list_empty",
+	"bot.session.list_header",
+	"bot.session.list_footer",
+	"bot.session.load_done",
+	"bot.session.new_done",
+	"bot.session.delete_done",
+	"bot.session.pin_done",
+	"bot.session.unpin_done",
+	"bot.session.model_current",
+	"bot.session.model_set",
+	"bot.session.model_reset",
+	"bot.session.model_available",
+	"bot.session.model_disabled",
+	"bot.session.model_default_label",
+	"bot.session.model_system_default",
+	"bot.session.temp_set",
+	"bot.session.compressing",
+	"bot.session.errors.unavailable",
+	"bot.session.errors.not_found",
+	"bot.session.errors.invalid_number",
+	"bot.session.errors.already_current",
+	"bot.session.errors.list_failed",
+	"bot.session.errors.load_failed",
+	"bot.session.errors.model_not_allowed",
+	"bot.session.errors.temp_out_of_range",
+	"bot.session.errors.pinned_limit",
 }
 
 var requiredDynamicBotPromptKeys = []string{
@@ -585,6 +808,15 @@ func (a *App) Run(ctx context.Context) error {
 
 //nolint:gocognit // Shutdown sequence checks each resource individually so all errors are surfaced.
 func (a *App) Close(ctx context.Context) error {
+	// ghost prune goroutine을 먼저 중지하고 종료를 대기하여 닫힌 리소스 접근을 방지한다.
+	if a.stopGhostPrune != nil {
+		a.stopGhostPrune()
+	}
+
+	if a.ghostPruneDone != nil {
+		<-a.ghostPruneDone
+	}
+
 	var errs []string
 
 	if a.webhook != nil {
@@ -609,6 +841,10 @@ func (a *App) Close(ctx context.Context) error {
 		if err := a.quotaDB.Close(); err != nil {
 			errs = append(errs, err.Error())
 		}
+	}
+
+	if a.metadataPool != nil {
+		a.metadataPool.Close()
 	}
 
 	errs = append(errs, CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
@@ -669,8 +905,11 @@ func (a *App) routes() http.Handler {
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(a.valkeyClient),
-		NewBoolPingDependencyCheck("memory-service", a.memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", a.irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+	}
+
+	if a.cfg != nil && a.cfg.LongTermMemoryEnabled {
+		checks = append(checks, NewBoolPingDependencyCheck("memory-service", a.memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
 	}
 
 	// quota DB가 설정되어 있으면 ping 체크를 추가한다.
@@ -722,11 +961,59 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 	return db
 }
 
-func evaluateBotDependencyStatus(ctx context.Context, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient, quotaDB *sql.DB) DependencyStatusSnapshot {
+// openMetadataRepo는 세션 메타데이터용 pgxpool과 repo를 생성한다.
+// DATABASE_URL이 비어 있거나 연결/Bootstrap에 실패하면 (nil, nil)을 반환한다 (fail-open).
+func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo) {
+	if databaseURL == "" {
+		return nil, nil
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		logger.Warn("metadata_pool_parse_failed", slog.Any("error", err))
+		return nil, nil
+	}
+
+	// config에 정의된 DB pool 설정을 적용한다.
+	if cfg.DatabaseMaxOpenConns > 0 {
+		poolCfg.MaxConns = int32(min(cfg.DatabaseMaxOpenConns, 1<<31-1)) //nolint:gosec // config 값은 합리 범위내.
+	}
+
+	if cfg.DatabaseConnMaxLifetime > 0 {
+		poolCfg.MaxConnLifetime = cfg.DatabaseConnMaxLifetime
+	}
+
+	if cfg.DatabaseConnMaxIdleTime > 0 {
+		poolCfg.MaxConnIdleTime = cfg.DatabaseConnMaxIdleTime
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+	if err != nil {
+		logger.Warn("metadata_pool_open_failed", slog.Any("error", err))
+		return nil, nil
+	}
+
+	repo := session.NewPGMetadataRepo(pool)
+	if bootstrapErr := repo.Bootstrap(ctx); bootstrapErr != nil {
+		logger.Warn("metadata_bootstrap_failed", slog.Any("error", bootstrapErr))
+		pool.Close()
+
+		return nil, nil
+	}
+
+	logger.Info("session_metadata_repo_ready")
+
+	return pool, repo
+}
+
+func evaluateBotDependencyStatus(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient, quotaDB *sql.DB) DependencyStatusSnapshot {
 	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(valkeyClient),
-		NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }),
 		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+	}
+
+	if memoryEnabled {
+		checks = append(checks, NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
 	}
 
 	if quotaDB != nil {

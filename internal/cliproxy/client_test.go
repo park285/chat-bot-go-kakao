@@ -388,6 +388,96 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 	}
 }
 
+// TestCompletePerRequestModelOverride는 요청별 Model 오버라이드를 검증한다.
+func TestCompletePerRequestModelOverride(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		reqModel  string
+		wantModel string
+	}{
+		{name: "override", reqModel: " custom-model ", wantModel: "custom-model"},
+		{name: "fallback to client default", reqModel: "", wantModel: "gpt-test"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["model"]; got != tc.wantModel {
+					t.Fatalf("model = %#v, want %q", got, tc.wantModel)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+tc.wantModel+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages: []Message{{Role: "user", Content: "hi"}},
+				Model:    tc.reqModel,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
+// TestCompletePerRequestTemperatureOverride는 요청별 Temperature 오버라이드를 검증한다.
+func TestCompletePerRequestTemperatureOverride(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		reqTemp *float64
+		want    float64
+	}{
+		{name: "override", reqTemp: floatPtr(0.9), want: 0.9},
+		{name: "fallback to client default", reqTemp: nil, want: 0.4},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["temperature"]; got != tc.want {
+					t.Fatalf("temperature = %#v, want %v", got, tc.want)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages:    []Message{{Role: "user", Content: "hi"}},
+				Temperature: tc.reqTemp,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }
+
 // TestCompleteEmptyChoices verifies empty outputs return an empty string.
 func TestCompleteEmptyChoices(t *testing.T) {
 	t.Parallel()

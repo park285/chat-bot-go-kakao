@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,7 +13,10 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-var errStoreUnavailable = errors.New("session store unavailable")
+var (
+	errStoreUnavailable   = errors.New("session store unavailable")
+	luaAppendTurnPairExec = valkey.NewLuaScript(luaAppendTurnPair) // 관리형 세션 append용 캐시된 Lua script
+)
 
 type Turn struct {
 	Role      string    `json:"role"`
@@ -21,7 +25,8 @@ type Turn struct {
 }
 
 type Session struct {
-	Turns []Turn `json:"turns"`
+	Summary string `json:"summary,omitempty"` // 압축 요약 (빈 문자열이면 요약 없음)
+	Turns   []Turn `json:"turns"`
 }
 
 type Store struct {
@@ -99,10 +104,16 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 
 	builder := client.B()
 
+	scope := compressScope(roomID, threadID, userID)
+	ttlSec := int64(s.ttl.Seconds())
+
 	results := client.DoMulti(ctx,
 		builder.Lpush().Key(key).Element(payloads...).Build(),
 		builder.Ltrim().Key(key).Start(0).Stop(int64((s.maxRecent*2)-1)).Build(),
-		builder.Expire().Key(key).Seconds(int64(s.ttl.Seconds())).Build(),
+		builder.Expire().Key(key).Seconds(ttlSec).Build(),
+		builder.Incr().Key(revisionKey(scope)).Build(),                   // 압축 CAS용 revision 증가
+		builder.Expire().Key(revisionKey(scope)).Seconds(ttlSec).Build(), // revision TTL 정렬
+		builder.Del().Key(summaryCacheKey(scope)).Build(),                // stale summary 무효화
 	)
 	for _, result := range results {
 		if err := result.Error(); err != nil {
@@ -113,6 +124,64 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 	return nil
 }
 
+// AppendTurnPairManaged는 관리형 세션에 턴을 추가한다.
+// Lua script로 인덱스 갱신 + pinned 조건부 EXPIRE + active pointer TTL 갱신을 원자적으로 처리한다.
+func (s *Store) AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string) error {
+	client, err := s.clientOrError()
+	if err != nil {
+		return fmt.Errorf("append managed turn pair client: %w", err)
+	}
+
+	if client == nil {
+		return nil
+	}
+
+	now := time.Now().UTC()
+	payloads := make([]string, 0, 2)
+
+	for _, turn := range []Turn{
+		{Role: "user", Content: prompt, CreatedAt: now},
+		{Role: "assistant", Content: answer, CreatedAt: now},
+	} {
+		raw, err := jsonx.Marshal(turn)
+		if err != nil {
+			return fmt.Errorf("encode turn: %w", err)
+		}
+
+		payloads = append(payloads, string(raw))
+	}
+
+	scope := compressScope(sessionID, "", "")
+	// ARGV[1]=user, ARGV[2]=assistant 순서로 전달한다.
+	// Lua LPUSH는 왼쪽부터 push하므로 user가 먼저, assistant가 head에 온다.
+	// 레거시 AppendTurnPair의 LPUSH(user, assistant) 동작과 동일하다.
+	resp := luaAppendTurnPairExec.Exec(ctx, client,
+		[]string{
+			sessionKey(sessionID, "", ""),
+			sessionIndexKey(roomID, userID),
+			pinnedSessionKey(sessionID),
+			activeSessionKey(roomID, userID),
+			summaryCacheKey(scope),
+			revisionKey(scope),
+		},
+		[]string{
+			payloads[0],
+			payloads[1],
+			sessionID,
+			strconv.FormatInt(now.Unix(), 10),
+			strconv.Itoa((s.maxRecent * 2) - 1),
+			strconv.FormatInt(int64(s.ttl.Seconds()), 10),
+		},
+	)
+	if err := resp.Error(); err != nil {
+		return fmt.Errorf("append managed turn pair: %w", err)
+	}
+
+	return nil
+}
+
+// Reset은 세션 데이터를 삭제하고, 압축 관련 캐시(summary cache + revision)도 함께 무효화한다.
+// 리셋 후 background compression이 stale summary를 복원하는 race를 방지한다.
 func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
 	client, err := s.clientOrError()
 	if err != nil {
@@ -123,8 +192,18 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 		return nil
 	}
 
-	if err := client.Do(ctx, client.B().Del().Key(sessionKey(roomID, threadID, userID)).Build()).Error(); err != nil {
-		return fmt.Errorf("reset session: %w", err)
+	scope := compressScope(roomID, threadID, userID)
+	builder := client.B()
+
+	results := client.DoMulti(ctx,
+		builder.Del().Key(sessionKey(roomID, threadID, userID)).Build(),
+		builder.Del().Key(summaryCacheKey(scope)).Build(),
+		builder.Del().Key(revisionKey(scope)).Build(),
+	)
+	for _, result := range results {
+		if err := result.Error(); err != nil {
+			return fmt.Errorf("reset session: %w", err)
+		}
 	}
 
 	return nil

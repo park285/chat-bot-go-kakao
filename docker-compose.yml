@@ -10,13 +10,12 @@ services:
       - "127.0.0.1:${BOT_HOST_PORT:-33001}:30001"
     environment:
       SERVER_PORT: 30001
+      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
       MEMORY_SERVICE_BASE_URL: http://memory-service:30002
     volumes:
       - ./secrets:/run/secrets:ro
     depends_on:
       valkey:
-        condition: service_healthy
-      memory-service:
         condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -40,6 +39,7 @@ services:
       start_period: 15s
 
   memory-service:
+    profiles: ["memory"]
     build:
       context: .
       target: memory-service
@@ -48,6 +48,7 @@ services:
       - .env
     environment:
       SERVER_PORT: 30002
+      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     volumes:
       - ./secrets:/run/secrets:ro
     depends_on:

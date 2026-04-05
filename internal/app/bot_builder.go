@@ -6,6 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -49,13 +50,14 @@ func buildBotRuntime(in *botBuildInput) (builtBotRuntime, error) {
 
 func buildSimStores(in *botBuildInput) simStores {
 	return simStores{
-		StateStore:      simstate.NewStore(in.ValkeyClient, in.Cfg.SessionTTL, 0),
-		SessionStore:    simstate.NewSessionStore(in.ValkeyClient, in.Cfg.SessionTTL, in.Cfg.SessionMaxTurns),
-		CheckpointStore: simstate.NewStore(in.ValkeyClient, in.Cfg.SessionTTL, 0),
-		HistoryStore:    simstate.NewHistoryStore(in.ValkeyClient, in.Cfg.SessionTTL),
+		StateStore:      simstate.NewStore(in.ValkeyClient, in.Cfg.Session.TTL, 0),
+		SessionStore:    simstate.NewSessionStore(in.ValkeyClient, in.Cfg.Session.TTL, in.Cfg.Session.MaxTurns),
+		CheckpointStore: simstate.NewStore(in.ValkeyClient, in.Cfg.Session.TTL, 0),
+		HistoryStore:    simstate.NewHistoryStore(in.ValkeyClient, in.Cfg.Session.TTL),
 	}
 }
 
+//nolint:funlen // 의존성 와이어링 함수라 길어질 수밖에 없다.
 func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	hangangReporter := deps.Boundary.HangangReporter
 	answerRenderer := buildAnswerRenderer(in.Cfg)
@@ -79,6 +81,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			CaptureQueueSize:            in.Cfg.MemoryIndexQueueSize,
 			CaptureRateLimit:            in.Cfg.MemoryIndexRateLimit,
 			CaptureRateBurst:            in.Cfg.MemoryIndexRateBurst,
+			LongTermMemoryEnabled:       in.Cfg.LongTermMemoryEnabled,
 			BannedUserIDs:               append([]string(nil), in.Cfg.BannedUserIDs...),
 			ImageQuotaExemptRoomIDs:     append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
 			ImageThreadGraftReady:       in.Cfg.ImageThreadGraftReady,
@@ -104,6 +107,16 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			StreamGenerationTimeout:     in.Cfg.CLIProxyStreamTimeout,
 			StreamNotifyFirstDelay:      in.Cfg.StreamNotifyFirstDelay,
 			StreamNotifySecondDelay:     in.Cfg.StreamNotifySecondDelay,
+			Compressor:                  buildCompressor(in, deps),
+			SummaryWorkers:              2,
+			SummaryQueueSize:            64,
+			Catalog:                     in.Catalog,
+			MetadataRepo:                in.MetadataRepo,
+			SessionMaxListSize:          in.Cfg.Session.MaxListSize,
+			SessionMaxPinned:            in.Cfg.Session.MaxPinned,
+			SessionAllowedModels:        append([]string(nil), in.Cfg.Session.AllowedModels...),
+			SessionTemperatureMin:       in.Cfg.Session.TemperatureMin,
+			SessionTemperatureMax:       in.Cfg.Session.TemperatureMax,
 		},
 		in.Logger,
 	)
@@ -112,6 +125,15 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	}
 
 	return service, nil
+}
+
+func buildCompressor(in *botBuildInput, deps *botCoreDeps) *session.Compressor {
+	sc := in.Cfg.Session
+	if sc.CompressThreshold <= 0 || sc.CompressRecentTurns <= 0 {
+		return nil
+	}
+
+	return session.NewCompressor(in.ValkeyClient, deps.Boundary.CLIProxyClient, sc.CompressThreshold, sc.CompressRecentTurns, sc.CompressTimeout)
 }
 
 func buildAnswerRenderer(cfg *config.Config) func(string) string {

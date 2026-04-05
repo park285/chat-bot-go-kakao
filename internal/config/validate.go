@@ -310,7 +310,24 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.MessagesPath, "MESSAGES_PATH is required")
-	problems = appendMinInt(problems, c.SessionMaxTurns, 2, "SESSION_MAX_TURNS must be >= 2")
+	problems = appendMinInt(problems, c.Session.MaxTurns, 2, "SESSION_MAX_TURNS must be >= 2")
+	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
+	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
+	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
+	problems = appendMinInt(problems, c.Session.CompressThreshold, 1, "SESSION_COMPRESS_THRESHOLD must be >= 1")
+	problems = appendMinInt(problems, c.Session.CompressRecentTurns, 1, "SESSION_COMPRESS_RECENT_TURNS must be >= 1")
+
+	if c.Session.CompressThreshold >= c.Session.MaxTurns {
+		problems = append(problems, "SESSION_COMPRESS_THRESHOLD must be < SESSION_MAX_TURNS")
+	}
+
+	if c.Session.CompressRecentTurns >= c.Session.CompressThreshold {
+		problems = append(problems, "SESSION_COMPRESS_RECENT_TURNS must be < SESSION_COMPRESS_THRESHOLD")
+	}
+
+	if c.Session.TemperatureMin > c.Session.TemperatureMax {
+		problems = append(problems, "SESSION_TEMPERATURE_MIN must be <= SESSION_TEMPERATURE_MAX")
+	}
 
 	return problems
 }
@@ -327,6 +344,10 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTimeout), "WEBHOOK_DEDUP_TIMEOUT must be > 0")
 	if c.WebhookMaxBodyBytes < 1 {
 		problems = append(problems, "WEBHOOK_MAX_BODY_BYTES must be >= 1")
+	}
+
+	if !c.LongTermMemoryEnabled {
+		return problems
 	}
 
 	problems = appendRequiredString(problems, c.MemoryServiceBaseURL, "MEMORY_SERVICE_BASE_URL is required")
@@ -348,6 +369,10 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 func (c *Config) validateBotCaptureProducer() []string {
 	var problems []string
 
+	if !c.LongTermMemoryEnabled {
+		return problems
+	}
+
 	problems = appendPositiveDuration(problems, int64(c.IndexingTimeout), "MEMORY_INDEX_TIMEOUT must be > 0")
 
 	problems = appendMinInt(problems, c.MemoryIndexWorkers, 1, "MEMORY_INDEX_WORKERS must be >= 1")
@@ -365,6 +390,10 @@ func (c *Config) validateBotCaptureProducer() []string {
 }
 
 func (c *Config) validateMemorySpecific() []string {
+	if !c.LongTermMemoryEnabled {
+		return nil
+	}
+
 	problems := make([]string, 0, 24)
 
 	problems = append(problems, c.validateMemoryServiceBoundary()...)
