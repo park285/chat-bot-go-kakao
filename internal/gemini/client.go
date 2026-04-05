@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"strings"
@@ -17,6 +18,8 @@ import (
 type modelAPI interface {
 	GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
 	EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error)
+	UploadFile(ctx context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error)
+	Backend() genai.Backend
 }
 
 type genaiModelAdapter struct {
@@ -41,13 +44,30 @@ func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, conte
 	return resp, nil
 }
 
+func (a genaiModelAdapter) UploadFile(ctx context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {
+	resp, err := a.client.Files.Upload(ctx, r, config)
+	if err != nil {
+		return nil, fmt.Errorf("upload gemini file: %w", err)
+	}
+
+	return resp, nil
+}
+
+func (a genaiModelAdapter) Backend() genai.Backend {
+	if a.client == nil {
+		return genai.BackendUnspecified
+	}
+
+	return a.client.ClientConfig().Backend
+}
+
 // httpSafetyTimeout은 HTTP 클라이언트의 안전 상한이다.
 // 개별 연산(embed, extract, vision)은 context timeout으로 제어하며,
 // HTTP timeout은 가장 긴 연산(vision)보다 여유 있게 설정하여 간섭을 방지한다.
 const httpSafetyTimeout = 5 * time.Minute
 
 // NewImageModelAPI는 vision/imageGen 전용 modelAPI를 생성한다.
-// 이미지 모델이 다른 리전에서만 사용 가능할 때 WithImageModels 옵션과 함께 사용한다.
+// 이미지 모델이 다른 리전에서만 사용 가능할 때 WithImageModels와 함께 사용한다.
 func NewImageModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newModelAPI(ctx, project, location, timeout, logger)
 	if err != nil {
@@ -58,7 +78,7 @@ func NewImageModelAPI(ctx context.Context, project, location string, timeout tim
 }
 
 // NewIndexModelAPI는 memory extract 전용 modelAPI를 생성한다.
-// 추출 모델이 embedding 모델과 다른 리전에서만 사용 가능할 때 WithIndexModels 옵션과 함께 사용한다.
+// 추출 모델이 embedding과 다른 리전에서만 사용 가능할 때 WithIndexModels와 함께 사용한다.
 func NewIndexModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newModelAPI(ctx, project, location, timeout, logger)
 	if err != nil {
@@ -114,7 +134,7 @@ var newAPIKeyModelAPI = func(ctx context.Context, apiKey string, timeout time.Du
 }
 
 // NewAPIKeyModelAPI는 Gemini API Key 기반 modelAPI를 생성한다.
-// Vertex AI global endpoint에서 지원하지 않는 모델(embedding, flash-lite 등)에 사용한다.
+// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용한다.
 func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newAPIKeyModelAPI(ctx, apiKey, timeout, logger)
 	if err != nil {
@@ -129,11 +149,10 @@ type BatchEmbedInput struct {
 	Text  string
 }
 
-// ClientOption은 Client 생성 시 선택적 설정을 적용한다.
 type ClientOption func(*Client)
 
 // WithImageModels는 vision/imageGen 전용 modelAPI를 설정한다.
-// 설정하지 않으면 기본 models를 사용한다.
+// 미설정 시 기본 models를 사용한다.
 func WithImageModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.imageModels = m
@@ -141,7 +160,7 @@ func WithImageModels(m modelAPI) ClientOption {
 }
 
 // WithIndexModels는 memory extract 전용 modelAPI를 설정한다.
-// 설정하지 않으면 기본 models를 사용한다.
+// 미설정 시 기본 models를 사용한다.
 func WithIndexModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.indexModels = m
@@ -149,7 +168,7 @@ func WithIndexModels(m modelAPI) ClientOption {
 }
 
 // WithEmbedModels는 embedding 전용 modelAPI를 설정한다.
-// 설정하지 않으면 기본 models를 사용한다.
+// 미설정 시 기본 models를 사용한다.
 func WithEmbedModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.embedModels = m
@@ -204,7 +223,16 @@ func NewClient(ctx context.Context, project, location, indexModel, embeddingMode
 	return c, nil
 }
 
-// indexAPI는 memory extract에 사용할 modelAPI를 반환한다.
+// NewImageOnlyClient는 제공된 modelAPI를 통해 이미지 생성만 지원하는 Client를 생성한다.
+// 전체 Vertex AI 프로젝트 없이 API Key 기반 이미지 생성에 사용한다.
+func NewImageOnlyClient(imageModels modelAPI, imageGenModel string, logger *slog.Logger) *Client {
+	return &Client{
+		imageModels:   imageModels,
+		imageGenModel: imageGenModel,
+		logger:        logger,
+	}
+}
+
 func (c *Client) indexAPI() modelAPI {
 	if c.indexModels != nil {
 		return c.indexModels
@@ -213,7 +241,6 @@ func (c *Client) indexAPI() modelAPI {
 	return c.models
 }
 
-// embedAPI는 embedding에 사용할 modelAPI를 반환한다.
 func (c *Client) embedAPI() modelAPI {
 	if c.embedModels != nil {
 		return c.embedModels
@@ -222,7 +249,6 @@ func (c *Client) embedAPI() modelAPI {
 	return c.models
 }
 
-// imageAPI는 vision/imageGen에 사용할 modelAPI를 반환한다.
 func (c *Client) imageAPI() modelAPI {
 	if c.imageModels != nil {
 		return c.imageModels
@@ -255,7 +281,6 @@ func (c *Client) VisionModel() string {
 	return c.visionModel
 }
 
-// ImageGenModel은 이미지 생성 모델명을 반환한다.
 func (c *Client) ImageGenModel() string {
 	return c.imageGenModel
 }

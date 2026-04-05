@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -20,9 +21,27 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
+	if s.imageGen == nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
+			failureLog: "send vision unavailable message failed",
+		})
 
-	s.pendingImages.Store(parsed.Prompt, meta)
+		return
+	}
+
+	if err := s.pendingImages.Store(ctx, parsed.Prompt, meta); err != nil {
+		if s.logger != nil {
+			s.logPendingImageCoordinationFailure("pending_image_store_failed", "pending_image_store_key_unavailable", meta, err)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send pending image store failure message failed",
+		})
+
+		return
+	}
+
+	s.metrics.ObserveBotAskAccepted()
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.waiting"), replyPolicy{
 		failureLog: "send image waiting message failed",
@@ -35,6 +54,7 @@ func (s *Service) handleAskImageTipCommand(ctx context.Context, meta *messageCon
 	})
 }
 
+//nolint:funlen // 이미지 수신 흐름은 다운로드·검증·응답 경로를 한 눈에 보여주는 편이 안전하다.
 func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
 	meta := messageContextFromIncoming(msg)
 
@@ -43,7 +63,19 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
-	pending, ok := s.pendingImages.Take(meta)
+	pending, ok, err := s.pendingImages.Take(ctx, meta)
+	if err != nil {
+		if s.logger != nil {
+			s.logPendingImageCoordinationFailure("pending_image_take_failed", "pending_image_take_key_unavailable", meta, err)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send pending image take failure message failed",
+		})
+
+		return
+	}
+
 	if !ok {
 		s.logImageNoPending(meta.roomID, userID)
 
@@ -51,7 +83,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	}
 
 	if s.imageGen == nil {
-		s.sendReplyWithPolicy(ctx, pending.meta,
+		s.sendReplyWithPolicy(ctx, &pending.meta,
 			s.messages.Get("bot.image.vision_unavailable"),
 			replyPolicy{failureLog: "send vision unavailable message failed"},
 		)
@@ -59,8 +91,8 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
-	if err := s.guard.EnsureSafeFrom(pending.prompt, "user_prompt"); err != nil {
-		s.handleGuardFailure(ctx, pending.meta, err)
+	if guardErr := s.guard.EnsureSafeFrom(pending.prompt, "user_prompt"); guardErr != nil {
+		s.handleGuardFailure(ctx, &pending.meta, guardErr)
 
 		return
 	}
@@ -73,10 +105,10 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		)
 	}
 
-	result, err := downloadImage(ctx, imageURL)
+	result, err := s.downloadImageFn(ctx, imageURL)
 	if err != nil {
 		s.logImageDownloadFailure(userID, err, imageURL)
-		s.sendReplyWithPolicy(ctx, pending.meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
+		s.sendReplyWithPolicy(ctx, &pending.meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
 			failureLog: "send image download failure message failed",
 		})
 
@@ -96,15 +128,16 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 }
 
 func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
-	meta := pending.meta
+	meta := &pending.meta
 
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageGenerationTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
 
-	s.runAnswerPipeline(ctx, meta, pending.prompt, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
+	s.runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
 		return s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
 			Messages:  messages,
 			ImageData: result.Data,
@@ -134,4 +167,33 @@ func (s *Service) logImageDownloadFailure(userID string, err error, imageURL str
 		slog.String("user_id", userID),
 		slog.String("image_url", imageURL),
 	)
+}
+
+func (s *Service) logPendingImageCoordinationFailure(defaultEvent, keyUnavailableEvent string, meta *messageContext, err error) {
+	if s.logger == nil {
+		return
+	}
+
+	event := defaultEvent
+
+	if errors.Is(err, ErrPendingImageCoordinationKey) {
+		event = keyUnavailableEvent
+	}
+
+	fields := []any{
+		slog.String("room", meta.roomID),
+		slog.String("user_id", meta.userID),
+		slog.String("thread_id", meta.threadID),
+		slog.Any("error", err),
+	}
+
+	if meta.chatLogID != "" {
+		fields = append(fields, slog.String("chat_log_id", meta.chatLogID))
+	}
+
+	if meta.observedThreadID != "" {
+		fields = append(fields, slog.String("observed_thread_id", meta.observedThreadID))
+	}
+
+	s.logger.Warn(event, fields...)
 }

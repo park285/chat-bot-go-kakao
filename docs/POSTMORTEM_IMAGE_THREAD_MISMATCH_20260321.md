@@ -1,5 +1,9 @@
 # Postmortem: 스레드 방 이미지 응답 실패
 
+Status: archived
+Source of truth: historical
+Last verified against code: 2026-04-02
+
 - **발생일**: 2026-03-21
 - **해결 커밋**: `105e9b9` fix(bot): match pending images by room+user, ignoring threadID
 - **원인 커밋**: `1b70c89` fix(bot): scope pending images by thread

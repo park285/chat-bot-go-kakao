@@ -51,19 +51,18 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 ./scripts/chatbotgo-redeploy.sh --follow-logs
 ```
 
-`github.com/park285/iris-client-go` 는 private module 이므로 빌드 시
-`MODULES_TOKEN` 또는 `MODULES_TOKEN_FILE` 이 필요하다.
-로컬에서는 `gh auth login` 이 되어 있으면 `chatbotgo-redeploy.sh`,
-`build-go-binaries.sh` 가 `gh auth token` 을 자동 fallback 으로 사용한다.
-
 ## 설정
 
 모든 설정은 환경 변수 기반. `.env.example` 참조.
 
 - 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
 - lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override) + `.env.chatbotgo.memory`(memory-service override)
-- Iris SDK 생성자는 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 환경 변수에서 직접 읽습니다.
-- `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용, `IRIS_BOT_TOKEN`은 chatbotgo -> Iris reply/send 인증용입니다.
+- 운영 정본은 위 3개 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
+- 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
+- `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용입니다.
+- `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.
+- `IRIS_WEBHOOK_TOKEN`과 `IRIS_BOT_TOKEN`은 역할상 다르며, 같은 값을 쓰더라도 둘 다 명시적으로 설정하는 것을 기준으로 합니다.
+- 이미지 생성 한도 정책은 `IMAGE_QUOTA_DAILY`, `IMAGE_QUOTA_FAIL_OPEN`, `IMAGE_QUOTA_EXEMPT_ROOM_IDS`로 제어하며, quota를 켤 때는 `DATABASE_URL`을 함께 설정해야 합니다.
 
 ## 명령어
 

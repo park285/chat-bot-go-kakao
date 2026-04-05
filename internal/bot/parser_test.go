@@ -125,6 +125,8 @@ func TestParseCommand_DrawImage(t *testing.T) {
 }
 
 // TestParseCommand verifies supported user and admin command parsing cases.
+//
+//nolint:funlen,maintidx // 테이블 기반 테스트는 케이스 수에 비례해 길어지고 유지도 점수가 낮아진다.
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 
@@ -150,20 +152,29 @@ func TestParseCommand(t *testing.T) {
 		{name: "accepts reset memory on with extra spaces", input: "!리셋   메모리켜기  ", accepted: true, kind: CommandMemoryOn},
 		{name: "rejects reset memory with extra suffix", input: "!리셋 메모리 전체", accepted: false},
 		{name: "rejects reset prefixed word", input: "!리셋now", accepted: false},
-		{name: "accepts bare sim command", input: "!시뮬", accepted: true, kind: CommandKind("sim")},
-		{name: "accepts bare sim command with trailing whitespace", input: "!시뮬   ", accepted: true, kind: CommandKind("sim")},
-		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandKind("sim"), prompt: "북쪽 마을로 간다"},
-		{name: "accepts exact sim save", input: "!시뮬 저장", accepted: true, kind: CommandKind("sim_save")},
-		{name: "accepts exact sim reset", input: "!시뮬 리셋", accepted: true, kind: CommandKind("sim_reset")},
-		{name: "accepts bare sim load", input: "!시뮬 불러오기", accepted: true, kind: CommandKind("sim_load")},
-		{name: "accepts bare sim load with whitespace", input: "!시뮬 불러오기   ", accepted: true, kind: CommandKind("sim_load")},
+		{name: "accepts bare sim command", input: "!시뮬", accepted: true, kind: CommandSim},
+		{name: "accepts bare sim command with trailing whitespace", input: "!시뮬   ", accepted: true, kind: CommandSim},
+		{name: "accepts sim start", input: "!시뮬 시작", accepted: true, kind: CommandSimStart},
+		{name: "accepts sim resume", input: "!시뮬 재개", accepted: true, kind: CommandSimResume},
+		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
+		{name: "accepts exact sim save", input: "!시뮬 저장", accepted: true, kind: CommandSimSave},
+		{name: "accepts exact sim reset", input: "!시뮬 리셋", accepted: true, kind: CommandSimReset},
 		{name: "rejects save with extra words", input: "!시뮬 저장 지점으로 이동", accepted: false},
 		{name: "rejects reset with extra words", input: "!시뮬 리셋 마법진 조사", accepted: false},
-		{name: "rejects sim load with extra payload", input: "!시뮬 불러오기 {}", accepted: false},
+		{name: "rejects sim resume with extra payload", input: "!시뮬 재개 {}", accepted: false},
+		{name: "rejects legacy sim load", input: "!시뮬 불러오기", accepted: false},
 		{name: "rejects prefixed sim command", input: "!시뮬레이션 시작", accepted: false},
 		{name: "hangang command", input: "!한강", accepted: true, kind: CommandHangang},
 		{name: "hangang with trailing space", input: "!한강 ", accepted: true, kind: CommandHangang},
 		{name: "hangang prefix but not command", input: "!한강물온도", accepted: false},
+		{name: "accepts bare law as tip", input: "!법령", accepted: true, kind: CommandLawTip},
+		{name: "accepts bare law with trailing space as tip", input: "!법령   ", accepted: true, kind: CommandLawTip},
+		{name: "accepts law with prompt", input: "!법령 민법 제750조", accepted: true, kind: CommandLaw, prompt: "민법 제750조"},
+		{name: "rejects law prefixed word", input: "!법령검색", accepted: false},
+		{name: "accepts bare convert as tip", input: "!변환", accepted: true, kind: CommandConvertTip},
+		{name: "accepts convert with trailing space as tip", input: "!변환   ", accepted: true, kind: CommandConvertTip},
+		{name: "accepts convert with prompt", input: "!변환 # 제목\n**굵게**", accepted: true, kind: CommandConvert, prompt: "# 제목\n**굵게**"},
+		{name: "rejects convert prefixed word", input: "!변환하기", accepted: false},
 		{name: "accepts bare admin as usage", input: "!관리자", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionUsage}},
 		{name: "accepts admin status", input: "!관리자 상태", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionStatus}},
 		{name: "accepts admin session reset", input: "!관리자 세션리셋 roomId=room-1 userId=user-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionSessionReset, Options: map[string]string{"roomId": "room-1", "userId": "user-1"}}},
@@ -197,15 +208,50 @@ func TestParseCommand_Simulation(t *testing.T) {
 	}{
 		{name: "accepts bare sim", input: "!시뮬", accepted: true, kind: CommandSim},
 		{name: "accepts bare sim with whitespace", input: "!시뮬   ", accepted: true, kind: CommandSim},
-		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandSim, prompt: "북쪽 마을로 간다"},
-		{name: "accepts sim action with newline boundary", input: "!시뮬 \n북쪽 마을로 간다", accepted: true, kind: CommandSim, prompt: "북쪽 마을로 간다"},
+		{name: "accepts sim start", input: "!시뮬 시작", accepted: true, kind: CommandSimStart},
+		{name: "accepts sim resume", input: "!시뮬 재개", accepted: true, kind: CommandSimResume},
+		{name: "accepts sim action", input: "!시뮬 북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
+		{name: "accepts sim action with newline boundary", input: "!시뮬 \n북쪽 마을로 간다", accepted: true, kind: CommandSimAction, prompt: "북쪽 마을로 간다"},
 		{name: "accepts sim save", input: "!시뮬 저장", accepted: true, kind: CommandSimSave},
 		{name: "accepts sim reset", input: "!시뮬 리셋", accepted: true, kind: CommandSimReset},
-		{name: "accepts sim load without payload", input: "!시뮬 불러오기", accepted: true, kind: CommandSimLoad},
+		{name: "rejects legacy sim load without payload", input: "!시뮬 불러오기", accepted: false},
 		{name: "rejects sim prefixed word", input: "!시뮬레이션", accepted: false},
 		{name: "rejects sim save with extra args", input: "!시뮬 저장 지금", accepted: false},
 		{name: "rejects sim reset with extra args", input: "!시뮬 리셋 전체", accepted: false},
-		{name: "rejects sim load with payload", input: "!시뮬 불러오기 {}", accepted: false},
+		{name: "rejects sim resume with payload", input: "!시뮬 재개 {}", accepted: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, nil)
+		})
+	}
+}
+
+func TestParseSessionCommands(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		accepted bool
+		kind     CommandKind
+		prompt   string
+	}{
+		{name: "accepts bare session as list", input: "!세션", accepted: true, kind: CommandSessionList},
+		{name: "accepts session load", input: "!세션 1", accepted: true, kind: CommandSessionLoad, prompt: "1"},
+		{name: "accepts session delete", input: "!세션 삭제 1 2 3", accepted: true, kind: CommandSessionDelete, prompt: "1 2 3"},
+		{name: "accepts session pin", input: "!세션 핀 3", accepted: true, kind: CommandSessionPin, prompt: "3"},
+		{name: "accepts session unpin", input: "!세션 핀해제 3", accepted: true, kind: CommandSessionUnpin, prompt: "3"},
+		{name: "accepts session new", input: "!세션 새로", accepted: true, kind: CommandSessionNew},
+		{name: "accepts session model display", input: "!세션 모델", accepted: true, kind: CommandSessionModel},
+		{name: "accepts session model set", input: "!세션 모델 gpt-5.3", accepted: true, kind: CommandSessionModelSet, prompt: "gpt-5.3"},
+		{name: "accepts session model reset", input: "!세션 모델 리셋", accepted: true, kind: CommandSessionModelReset},
+		{name: "accepts session temp set", input: "!세션 온도 0.7", accepted: true, kind: CommandSessionTempSet, prompt: "0.7"},
+		{name: "accepts session temp text as temp set", input: "!세션 온도 리셋", accepted: true, kind: CommandSessionTempSet, prompt: "리셋"},
+		{name: "rejects prefixed session word", input: "!세션목록", accepted: false},
 	}
 
 	for _, tc := range tests {

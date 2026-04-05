@@ -22,22 +22,27 @@ type Config struct {
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
 
-	AdminEnabled          bool
-	AdminToken            string
-	AdminUserIDs          []string
-	AdminUserRoles        map[string]string
-	AdminRoomIDs          []string
-	BannedUserIDs         []string
-	ImageThreadGraftReady bool
-	AdminRateLimit        int
-	AdminRateWindow       time.Duration
-	AdminAuditMaxEntries  int
-	AdminAuditRetention   time.Duration
+	AdminEnabled           bool
+	AdminToken             string
+	AdminUserIDs           []string
+	AdminUserRoles         map[string]string
+	AdminRoomIDs           []string
+	BannedUserIDs          []string
+	ImageThreadGraftReady  bool
+	PlaintextRenderEnabled bool
+	LongTermMemoryEnabled  bool
+	AdminRateLimit         int
+	AdminRateWindow        time.Duration
+	AdminAuditMaxEntries   int
+	AdminAuditRetention    time.Duration
 
+	IrisBaseURL             string
 	IrisTransport           string
 	IrisRequireHTTP2        bool
 	IrisMaxIdleConns        int
 	IrisMaxIdleConnsPerHost int
+	IrisWebhookToken        string
+	IrisBotToken            string
 
 	CLIProxyBaseURL             string
 	CLIProxyAPIKey              string
@@ -52,21 +57,25 @@ type Config struct {
 	CLIProxyBreakerFailureCount uint32
 	CLIProxyBreakerHalfOpenMax  uint32
 
-	GeminiAPIKey         string
-	GCPProject           string
-	GCPLocation          string
-	GCPIndexLocation     string
-	GCPImageLocation     string
-	GeminiIndexModel     string
-	GeminiEmbeddingModel string
-	GeminiEmbeddingDim   int
-	GeminiVisionModel    string
-	GeminiImageGenModel  string
+	GeminiAPIKey             string
+	GCPProject               string
+	GCPLocation              string
+	GCPIndexLocation         string
+	GCPImageLocation         string
+	GeminiIndexModel         string
+	GeminiEmbeddingModel     string
+	GeminiEmbeddingDim       int
+	GeminiVisionModel        string
+	GeminiImageGenModel      string
+	GeminiImageAPIKey        string
+	GeminiImageFallbackModel string
+	ImageQuotaDaily          int
+	ImageQuotaFailOpen       bool
+	ImageQuotaExemptRoomIDs  []string
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
-	SessionTTL         time.Duration
-	SessionMaxTurns    int
+	Session            SessionConfig
 
 	MemoryServiceBaseURL               string
 	MemoryServiceToken                 string
@@ -125,6 +134,10 @@ type Config struct {
 	IrisIdleConnTimeout       time.Duration
 
 	CLIProxyTimeout               time.Duration
+	CLIProxyStreamTimeout         time.Duration // 스트리밍 generation context timeout (기본 3분)
+	StreamNotifyFirstDelay        time.Duration // 1차 알림 지연 (기본 10초)
+	StreamNotifySecondDelay       time.Duration // 2차 알림 지연 (기본 40초)
+	LawKeywordExtractionTimeout   time.Duration
 	CLIProxyDialTimeout           time.Duration
 	CLIProxyResponseHeaderTimeout time.Duration
 	CLIProxyIdleConnTimeout       time.Duration
@@ -141,21 +154,24 @@ type Config struct {
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
 
-	// Factorio Bot
-	FactorioIrisToken      string
-	FactorioIrisReplyURL   string
-	FactorioCLIProxyURL    string
-	FactorioCLIProxyModel  string
-	FactorioDBDSN          string
-	FactorioValkeyAddr     string
-	FactorioGeminiAPIKey   string
-	FactorioGCPProject     string
-	FactorioGCPLocation    string
-	FactorioSearchTopK     int
-	FactorioSearchMinScore float64
-	FactorioListenAddr     string
-	// Factorio Ingest
-	FactorioWikiBaseURL    string
-	FactorioWikiCategories []string
-	FactorioMarkdownDir    string
+	// Law Bot
+	LawBotBeopmangURL string
+	LawBotMaxArticles int
+	LawBotMaxCases    int
+}
+
+// SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
+type SessionConfig struct {
+	TTL                 time.Duration // SESSION_TTL (기본 24h)
+	MaxTurns            int           // SESSION_MAX_TURNS (기본 30)
+	MaxCount            int           // SESSION_MAX_COUNT (기본 50)
+	MaxPinned           int           // SESSION_MAX_PINNED (기본 10)
+	MaxListSize         int           // SESSION_MAX_LIST_SIZE (기본 20)
+	CompressThreshold   int           // SESSION_COMPRESS_THRESHOLD (기본 8)
+	CompressRecentTurns int           // SESSION_COMPRESS_RECENT_TURNS (기본 5)
+	CompressTimeout     time.Duration // SESSION_COMPRESS_TIMEOUT (기본 15s)
+	IndexPruneInterval  time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
+	AllowedModels       []string      // SESSION_ALLOWED_MODELS (빈 = 모델 선택 비활성화)
+	TemperatureMin      float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
+	TemperatureMax      float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
 }

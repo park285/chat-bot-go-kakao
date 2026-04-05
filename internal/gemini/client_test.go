@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"reflect"
@@ -23,6 +24,9 @@ type fakeModelAPI struct {
 	generateErr  error
 	embedResp    *genai.EmbedContentResponse
 	embedErr     error
+	uploadResp   *genai.File
+	uploadErr    error
+	backend      genai.Backend
 
 	generateModel   string
 	generateContent []*genai.Content
@@ -31,6 +35,9 @@ type fakeModelAPI struct {
 	embedModel   string
 	embedContent []*genai.Content
 	embedConfig  *genai.EmbedContentConfig
+
+	uploadConfig *genai.UploadFileConfig
+	uploadData   []byte
 }
 
 func fakeResponse[T any](resp *T, err error) (*T, error) {
@@ -83,6 +90,30 @@ func (f *fakeModelAPI) EmbedContent(_ context.Context, model string, contents []
 	default:
 		return result, nil
 	}
+}
+
+func (f *fakeModelAPI) UploadFile(_ context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {
+	f.uploadConfig = config
+
+	if r != nil {
+		data, err := io.ReadAll(r)
+		if err != nil {
+			return nil, fmt.Errorf("read fake upload data: %w", err)
+		}
+
+		f.uploadData = append([]byte(nil), data...)
+	}
+
+	result, err := fakeModelResult("upload file", f.uploadResp, f.uploadErr)
+	if err != nil {
+		return nil, fmt.Errorf("upload fake model file: %w", err)
+	}
+
+	return result, nil
+}
+
+func (f *fakeModelAPI) Backend() genai.Backend {
+	return f.backend
 }
 
 func testPromptStore(t *testing.T) *prompt.Store {

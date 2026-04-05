@@ -20,19 +20,20 @@ func BenchmarkBuildSearchResults(b *testing.B) {
 	}
 
 	for _, size := range []int{64, 256} {
-		runBuildSearchResultsBenchmark(b, benchmarkSearchRows(size, now, &opts, false), &opts, "go_rerank", size)
-		runBuildSearchResultsBenchmark(b, benchmarkSearchRows(size, now, &opts, true), &opts, "sql_preranked", size)
+		runBuildSearchResultsBenchmark(b, benchmarkSearchRows(size, now, opts, false), opts, "go_rerank", size)
+		runBuildSearchResultsBenchmark(b, benchmarkSearchRows(size, now, opts, true), opts, "sql_preranked", size)
 	}
 }
 
-func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts *SearchOptions, mode string, size int) {
+//nolint:gocritic // 벤치마크는 value-based 검색 옵션 계약을 그대로 사용한다.
+func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts SearchOptions, mode string, size int) {
 	b.Helper()
 
 	b.Run(mode+"/"+itoa(size), func(b *testing.B) {
 		b.ReportAllocs()
 
 		for range b.N {
-			got := buildSearchResults(rows, *opts)
+			got := buildSearchResults(rows, opts)
 			if len(got) == 0 {
 				b.Fatal("buildSearchResults() returned no results")
 			}
@@ -40,7 +41,8 @@ func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts *Search
 	})
 }
 
-func benchmarkSearchRows(count int, now time.Time, opts *SearchOptions, includeFinalScore bool) []searchRow {
+//nolint:gocritic // 벤치마크는 value-based 검색 옵션 계약을 그대로 사용한다.
+func benchmarkSearchRows(count int, now time.Time, opts SearchOptions, includeFinalScore bool) []searchRow {
 	rows := make([]searchRow, 0, count)
 
 	for i := range count {
@@ -57,7 +59,7 @@ func benchmarkSearchRows(count int, now time.Time, opts *SearchOptions, includeF
 		}
 
 		if includeFinalScore {
-			score, ok := scoreSearchRow(&row, *opts)
+			score, ok := scoreSearchRow(&row, opts)
 			if ok {
 				row.FinalScore = &score
 			}

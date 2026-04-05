@@ -67,12 +67,12 @@ func waitForPublisherRequests(t *testing.T, publisher *stubPublisher, want int) 
 	t.Helper()
 
 	deadline := time.Now().Add(500 * time.Millisecond)
-	for len(publisher.requests) < want && time.Now().Before(deadline) {
+	for publisher.requestCount() < want && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	if len(publisher.requests) != want {
-		t.Fatalf("publisher.requests = %#v, want %d requests", publisher.requests, want)
+	if got := publisher.snapshotRequests(); len(got) != want {
+		t.Fatalf("publisher.requests = %#v, want %d requests", got, want)
 	}
 }
 

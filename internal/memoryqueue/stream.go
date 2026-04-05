@@ -1,4 +1,4 @@
-// Package memoryqueue provides Valkey stream-backed capture task queue helpers.
+// Package memoryqueue는 Valkey 스트림 기반 캡처 태스크 큐 헬퍼를 제공한다.
 package memoryqueue
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
-// CaptureTask is the payload stored in the memory capture stream.
+// CaptureTask는 메모리 캡처 스트림에 저장되는 페이로드이다.
 type CaptureTask struct {
 	RoomID    string    `json:"roomId"`
 	UserID    string    `json:"userId"`
@@ -31,7 +31,7 @@ type CaptureTask struct {
 	FailedAt  time.Time `json:"failedAt,omitzero"`
 }
 
-// DLQItem represents a dead-letter queue entry and its decoded task.
+// DLQItem은 dead-letter queue 항목과 디코딩된 태스크를 나타낸다.
 type DLQItem struct {
 	ID   string      `json:"id"`
 	Task CaptureTask `json:"task"`

@@ -8,7 +8,19 @@ bot:
     - !리셋 메모리
     - !리셋 메모리끄기
     - !리셋 메모리켜기
+    - !변환 마크다운텍스트
     예시: !질문 오늘 일정 정리해줘
+  convert:
+    usage: |-
+      !변환 <마크다운 텍스트>
+
+      입력한 마크다운을 카카오톡 마크다운으로 변환합니다.
+
+      예시:
+        !변환 ## 제목
+        **굵게** *기울임*
+        - 항목 1
+        - 항목 2
   hangang:
     error: "한강 수온을 조회하지 못했습니다. 잠시 후 다시 시도해주세요."
   admin:
@@ -51,30 +63,74 @@ bot:
     failed: "이미지 생성에 실패했습니다. 다시 시도해주세요."
     no_image: "이미지를 생성하지 못했습니다. 다른 프롬프트로 다시 시도해주세요."
     image_send_failed: "이미지 전송에 실패했습니다. 다시 시도해주세요."
+    quota_unavailable: "현재 이미지 생성 한도를 확인할 수 없어 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요."
+    quota_exceeded: "일일 이미지 생성 한도에 도달했습니다. ({Used}/{Limit})"
+    quota_remaining: "(남은 횟수: {Remaining}/{Limit})"
   reset:
     done: "현재 대화 세션을 초기화했습니다."
     memory_done: "현재 대화 세션과 저장된 메모리를 초기화했습니다."
   sim:
+    help:
+      idle: "시뮬레이션을 시작하려면 !시뮬 시작을 사용해 주세요. 저장한 진행이 있으면 !시뮬 재개로 돌아갈 수 있습니다."
+      active: "진행 중인 시뮬레이션입니다. 계속하려면 !시뮬 <행동>, 정리 저장은 !시뮬 저장, 최근 저장 지점으로 돌아가려면 !시뮬 재개를 사용해 주세요."
+    start:
+      exists: "이미 진행 중인 시뮬레이션이 있습니다. 계속하려면 !시뮬 <행동>, 처음부터 다시 하려면 !시뮬 리셋 또는 !시뮬 재개를 사용해 주세요."
+      guide_no_active: "진행 중인 시뮬레이션이 없습니다. 먼저 !시뮬 시작으로 시작해 주세요."
+    resume:
+      done: "저장한 진행 상태를 불러왔습니다. {summary}"
+      empty: "불러올 진행 상태가 없습니다. 먼저 !시뮬 시작 또는 !시뮬 저장을 사용해 주세요."
+    compacting:
+      wait: "진행 내용을 정리하고 있습니다. 잠시만 기다려 주세요."
+      failed: "진행 내용을 정리하지 못해 다음 장면으로 넘어가지 못했습니다. 잠시 후 다시 시도해 주세요."
     reset:
-      done: "시뮬레이션 상태와 시뮬레이션 세션을 초기화했습니다."
+      done: "시뮬레이션 상태와 기록을 초기화했습니다."
     terminal:
-      done: "이 시뮬레이션은 이미 종료 상태입니다. 새로 시작하거나 저장 데이터를 불러오세요."
+      done: "이 시뮬레이션은 이미 끝났습니다. 새로 시작하거나 저장 상태를 불러와 주세요."
     save:
-      empty: "저장할 시뮬레이션 상태가 없습니다."
-      done: "현재 시뮬레이션 상태를 내부 저장소에 저장했습니다."
-      recommended: "저장 권장: !시뮬 저장"
-    load:
-      done: "시뮬레이션 상태를 복원했습니다. {summary}"
-      empty: "불러올 내부 저장본이 없습니다. 먼저 !시뮬 저장으로 저장해주세요."
-      invalid: "세이브 데이터 형식이 올바르지 않습니다. JSON 또는 코드블록 JSON을 다시 확인해주세요."
+      empty: "저장할 시뮬레이션 상태가 아직 없습니다."
+      done: "현재 시뮬레이션 상태를 저장했습니다."
+      recommended: "지금 상태를 저장하려면: !시뮬 저장"
     errors:
-      state_update_failed: "시뮬레이션 본문은 보냈지만 상태 갱신 JSON을 해석하지 못했습니다. 이전 상태를 유지합니다."
+      compacting: "진행 내용을 정리해 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      state_update_failed: "시뮬레이션 본문은 보냈지만 상태 갱신을 읽지 못했습니다. 이전 상태를 유지합니다."
   memory:
     disabled: "장기 기억 기능이 비활성화되었습니다."
     enabled: "장기 기억 기능이 다시 활성화되었습니다."
     already_disabled: "장기 기억 기능이 이미 비활성화되어 있습니다."
     already_enabled: "장기 기억 기능이 이미 활성화되어 있습니다."
+    feature_disabled: "현재 장기 기억 기능이 프로젝트 전체에서 비활성화되어 있습니다."
     toggle_failed: "기억 기능 설정을 변경하지 못했습니다. 잠시 후 다시 시도해주세요."
+  session:
+    list_empty: "세션이 없습니다. !질문으로 첫 대화를 시작해보세요."
+    list_header: "📂 【세션 목록】\n"
+    list_footer: "\n사용법: !세션 [번호] / !세션 새로 / !세션 삭제 [번호]"
+    load_done: "세션 [{Seq}]을 불러왔습니다."
+    new_done: "새 세션 [{Seq}]을 시작했습니다."
+    delete_done: "세션 [{Seq}]을 삭제했습니다."
+    pin_done: "세션 [{Seq}]을 고정했습니다. (자동 만료 없음)"
+    unpin_done: "세션 [{Seq}] 고정을 해제했습니다."
+    model_current: "현재 모델: {Model} (기본: {Default})"
+    model_set: "세션 모델을 {Model}로 변경했습니다."
+    model_reset: "세션 모델을 기본값으로 되돌렸습니다."
+    model_available: "사용 가능 모델: {Models}"
+    model_disabled: "모델 선택 기능이 비활성화되어 있습니다."
+    model_default_label: "기본값"
+    model_system_default: "시스템 기본"
+    temp_set: "세션 temperature를 {Temp}로 변경했습니다."
+    compressing: "대화 맥락을 요약하고 있습니다..."
+    errors:
+      unavailable: "세션 관리 기능을 사용할 수 없습니다."
+      not_found: "해당 번호의 세션을 찾을 수 없습니다."
+      invalid_number: "세션 번호는 양의 정수여야 합니다."
+      already_current: "이미 해당 세션을 사용 중입니다."
+      list_failed: "세션 목록을 불러오지 못했습니다."
+      load_failed: "세션을 불러오지 못했습니다."
+      model_not_allowed: "허용되지 않는 모델입니다. 사용 가능: {Models}"
+      temp_out_of_range: "temperature는 {Min}에서 {Max} 사이여야 합니다."
+      pinned_limit: "고정 세션 수가 한도({Max})에 도달했습니다."
+  notify:
+    progress: "답변을 생성하고 있습니다. 잠시만 기다려주세요."
+    progress_extended: "복잡한 질문이라 시간이 좀 더 걸리고 있습니다."
   errors:
     generation_failed: "죄송합니다. 지금 답변을 생성하지 못했습니다. 잠시 후 다시 시도해주세요."
     safety_blocked: "안전 정책에 따라 해당 요청은 처리할 수 없습니다. 질문을 바꿔서 다시 시도해주세요."

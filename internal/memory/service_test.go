@@ -28,48 +28,12 @@ type fakeServiceStore struct {
 	upsertErrors []error
 }
 
-func TestMemoryServiceBoundarySignaturesUseConcreteTypes(t *testing.T) {
-	t.Parallel()
-
-	newServiceType := reflect.TypeOf(NewService)
-	if got := newServiceType.In(2); got != reflect.TypeFor[*Options]() {
-		t.Fatalf("NewService opts type = %v, want %v", got, reflect.TypeFor[*Options]())
-	}
-
-	internalNewServiceType := reflect.TypeOf(newService)
-	if got := internalNewServiceType.In(2); got != reflect.TypeFor[*Options]() {
-		t.Fatalf("newService opts type = %v, want %v", got, reflect.TypeFor[*Options]())
-	}
-
-	storeType := reflect.TypeFor[serviceStore]()
-
-	searchMethod, ok := storeType.MethodByName("SearchCandidates")
-	if !ok {
-		t.Fatal("serviceStore.SearchCandidates method missing")
-	}
-
-	if got := searchMethod.Type.In(3); got != reflect.TypeFor[*SearchOptions]() {
-		t.Fatalf("serviceStore.SearchCandidates opts type = %v, want %v", got, reflect.TypeFor[*SearchOptions]())
-	}
-
-	upsertMethod, ok := storeType.MethodByName("Upsert")
-	if !ok {
-		t.Fatal("serviceStore.Upsert method missing")
-	}
-
-	if got := upsertMethod.Type.In(1); got != reflect.TypeFor[*UpsertInput]() {
-		t.Fatalf("serviceStore.Upsert input type = %v, want %v", got, reflect.TypeFor[*UpsertInput]())
-	}
-}
-
-func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts *SearchOptions) ([]Hit, error) {
+//nolint:gocritic // 서비스 경계의 value-based 계약을 그대로 검증한다.
+func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {
 	f.scopeKey = scopeKey
 
 	f.embedding = append([]float32(nil), embedding...)
-
-	if opts != nil {
-		f.searchOpts = *opts
-	}
+	f.searchOpts = opts
 
 	return append([]Hit(nil), f.searchHits...), f.searchErr
 }

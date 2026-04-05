@@ -23,25 +23,21 @@ var stationOrder = map[string]int{
 	"탄천":  4,
 }
 
-// StationTemp는 측정소별 수온 데이터.
 type StationTemp struct {
 	Name       string
 	Temp       float64
 	LastUpdate string
 }
 
-// Report는 한강 수온 조회 결과.
 type Report struct {
 	Stations []StationTemp
 }
 
-// ClientOptions는 한강 API 클라이언트 옵션.
 type ClientOptions struct {
 	Timeout    time.Duration
 	HTTPClient *http.Client
 }
 
-// Client는 1차/대체 한강 수온 API 클라이언트.
 type Client struct {
 	primaryURL  string
 	fallbackURL string
@@ -68,7 +64,6 @@ type fallbackResponse struct {
 	Temperature float64 `json:"temperature"`
 }
 
-// NewClient는 한강 수온 API 클라이언트를 생성한다.
 func NewClient(primaryURL, fallbackURL string, opts *ClientOptions) *Client {
 	return &Client{
 		primaryURL:  strings.TrimSpace(primaryURL),
