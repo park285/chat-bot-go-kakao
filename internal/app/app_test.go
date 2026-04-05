@@ -269,7 +269,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	defer memoryReady.Close()
 
 	app := &App{
-		cfg:          &config.Config{MetricsEnabled: true, ReadyCacheTTL: time.Second},
+		cfg:          &config.Config{MetricsEnabled: true, ReadyCacheTTL: time.Second, LongTermMemoryEnabled: true},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(time.Second),
@@ -401,15 +401,26 @@ func newReadyServer(path string) *httptest.Server {
 
 func adminRoutesTestConfig() *config.Config {
 	return &config.Config{
-		AdminEnabled:          true,
-		AdminToken:            "secret",
-		AdminUserIDs:          []string{"admin-1"},
-		OTelExporterEndpoint:  "otel-collector:4317",
-		GuardEnabled:          true,
-		MetricsEnabled:        true,
-		WebhookWorkerCount:    16,
-		WebhookQueueSize:      1000,
-		SessionMaxTurns:       12,
+		AdminEnabled:         true,
+		AdminToken:           "secret",
+		AdminUserIDs:         []string{"admin-1"},
+		OTelExporterEndpoint: "otel-collector:4317",
+		GuardEnabled:         true,
+		MetricsEnabled:       true,
+		WebhookWorkerCount:   16,
+		WebhookQueueSize:     1000,
+		Session: config.SessionConfig{
+			TTL:                 24 * time.Hour,
+			MaxTurns:            12,
+			MaxCount:            50,
+			MaxPinned:           10,
+			MaxListSize:         20,
+			CompressThreshold:   8,
+			CompressRecentTurns: 5,
+			CompressTimeout:     15 * time.Second,
+			IndexPruneInterval:  time.Hour,
+			TemperatureMax:      1.5,
+		},
 		MemoryTopK:            5,
 		MemoryContextLimit:    3,
 		WebhookHandlerTimeout: 30 * time.Second,
@@ -602,6 +613,40 @@ bot:
   notify:
     progress: "notify_progress"
     progress_extended: "notify_progress_extended"
+  memory:
+    disabled: "memory_disabled"
+    enabled: "memory_enabled"
+    already_disabled: "memory_already_disabled"
+    already_enabled: "memory_already_enabled"
+    toggle_failed: "memory_toggle_failed"
+  session:
+    list_empty: "session_list_empty"
+    list_header: "session_list_header"
+    list_footer: "session_list_footer"
+    load_done: "session_load_done"
+    new_done: "session_new_done"
+    delete_done: "session_delete_done"
+    pin_done: "session_pin_done"
+    unpin_done: "session_unpin_done"
+    model_current: "session_model_current"
+    model_set: "session_model_set"
+    model_reset: "session_model_reset"
+    model_available: "session_model_available"
+    model_disabled: "session_model_disabled"
+    model_default_label: "session_model_default_label"
+    model_system_default: "session_model_system_default"
+    temp_set: "session_temp_set"
+    compressing: "session_compressing"
+    errors:
+      unavailable: "session_unavailable"
+      not_found: "session_not_found"
+      invalid_number: "session_invalid_number"
+      already_current: "session_already_current"
+      list_failed: "session_list_failed"
+      load_failed: "session_load_failed"
+      model_not_allowed: "session_model_not_allowed"
+      temp_out_of_range: "session_temp_out_of_range"
+      pinned_limit: "session_pinned_limit"
   errors:
     generation_failed: "generation_failed"
     safety_blocked: "safety_blocked"

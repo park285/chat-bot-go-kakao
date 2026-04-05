@@ -35,7 +35,7 @@ func BuildRuntimeSummary(cfg *config.Config, metrics *observability.Metrics) Run
 		GuardEnabled:       cfg.GuardEnabled,
 		WebhookWorkerCount: cfg.WebhookWorkerCount,
 		WebhookQueueSize:   cfg.WebhookQueueSize,
-		SessionMaxTurns:    cfg.SessionMaxTurns,
+		SessionMaxTurns:    cfg.Session.MaxTurns,
 		MemoryTopK:         cfg.MemoryTopK,
 		MemoryContextLimit: cfg.MemoryContextLimit,
 		HandlerTimeout:     cfg.WebhookHandlerTimeout.String(),

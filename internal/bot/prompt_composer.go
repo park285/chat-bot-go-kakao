@@ -153,7 +153,19 @@ func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
 }
 
 func sessionTurnMessages(sess session.Session) []cliproxy.Message {
-	return normalizeSessionTurns(sess.Turns)
+	var messages []cliproxy.Message
+
+	// 압축 요약이 있으면 세션 턴 앞에 시스템 메시지로 삽입한다.
+	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
+		messages = append(messages, cliproxy.Message{
+			Role:    messageRoleSystem,
+			Content: "[이전 대화 요약]\n" + trimmed,
+		})
+	}
+
+	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
+
+	return messages
 }
 
 type safeMemoryPromptRecordsResult struct {

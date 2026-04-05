@@ -30,6 +30,7 @@ type Config struct {
 	BannedUserIDs          []string
 	ImageThreadGraftReady  bool
 	PlaintextRenderEnabled bool
+	LongTermMemoryEnabled  bool
 	AdminRateLimit         int
 	AdminRateWindow        time.Duration
 	AdminAuditMaxEntries   int
@@ -74,8 +75,7 @@ type Config struct {
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
-	SessionTTL         time.Duration
-	SessionMaxTurns    int
+	Session            SessionConfig
 
 	MemoryServiceBaseURL               string
 	MemoryServiceToken                 string
@@ -158,4 +158,20 @@ type Config struct {
 	LawBotBeopmangURL string
 	LawBotMaxArticles int
 	LawBotMaxCases    int
+}
+
+// SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
+type SessionConfig struct {
+	TTL                 time.Duration // SESSION_TTL (기본 24h)
+	MaxTurns            int           // SESSION_MAX_TURNS (기본 30)
+	MaxCount            int           // SESSION_MAX_COUNT (기본 50)
+	MaxPinned           int           // SESSION_MAX_PINNED (기본 10)
+	MaxListSize         int           // SESSION_MAX_LIST_SIZE (기본 20)
+	CompressThreshold   int           // SESSION_COMPRESS_THRESHOLD (기본 8)
+	CompressRecentTurns int           // SESSION_COMPRESS_RECENT_TURNS (기본 5)
+	CompressTimeout     time.Duration // SESSION_COMPRESS_TIMEOUT (기본 15s)
+	IndexPruneInterval  time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
+	AllowedModels       []string      // SESSION_ALLOWED_MODELS (빈 = 모델 선택 비활성화)
+	TemperatureMin      float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
+	TemperatureMax      float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
 }

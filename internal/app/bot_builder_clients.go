@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
@@ -85,7 +87,21 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		Logger:                in.Logger,
 	})
 
-	publisher := &capturePublisherAdapter{publisher: memoryqueue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)}
+	contextClient := interface {
+		LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
+		ResetMemory(ctx context.Context, roomID, userID string) error
+		IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+		SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	}(&botMemoryContextClient{client: memoryClient})
+	publisher := interface {
+		Publish(context.Context, *bot.MemoryCaptureRequest) error
+	}(&capturePublisherAdapter{publisher: memoryqueue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)})
+
+	if !in.Cfg.LongTermMemoryEnabled {
+		memoryClient = memoryhttp.NewClient("", "", memoryhttp.ClientOptions{Logger: in.Logger})
+		contextClient = disabledBotMemoryContextClient{}
+		publisher = disabledCapturePublisher{}
+	}
 
 	return boundaryClients{
 		Guard:           guard,
@@ -93,7 +109,7 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		IrisClient:      irisClient,
 		MemoryClient:    memoryClient,
 		Publisher:       publisher,
-		ContextClient:   &botMemoryContextClient{client: memoryClient},
+		ContextClient:   contextClient,
 		HangangReporter: buildHangangReporter(in),
 	}, nil
 }

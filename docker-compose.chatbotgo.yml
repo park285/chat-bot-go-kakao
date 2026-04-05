@@ -15,13 +15,11 @@ services:
       TZ: Asia/Seoul
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
+      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
       GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
       GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
     ports:
       - "31001:31001"
-    depends_on:
-      memory-service:
-        condition: service_healthy
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
@@ -42,6 +40,7 @@ services:
         max-file: "5"
 
   memory-service:
+    profiles: ["memory"]
     build:
       context: .
       target: memory-service
@@ -54,6 +53,7 @@ services:
     environment:
       TZ: Asia/Seoul
       SERVER_PORT: 30002
+      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
       LOG_DIR: /app/logs
       LOG_FILE: memory-service-chatbotgo.log
       GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
@@ -82,4 +82,3 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
-

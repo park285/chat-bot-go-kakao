@@ -31,7 +31,9 @@ type CompletionRequest struct {
 	Messages        []Message
 	CacheKey        string
 	AllowWebSearch  bool
-	ReasoningEffort string // 요청별 reasoning effort 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
+	ReasoningEffort string   // 요청별 reasoning effort 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
+	Model           string   // 요청별 모델 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
+	Temperature     *float64 // 요청별 temperature 오버라이드 (nil이면 클라이언트 기본값 사용)
 }
 
 type ImageCompletionRequest struct {
@@ -215,10 +217,22 @@ func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, e
 }
 
 func (c *Client) buildResponseParams(req CompletionRequest) responses.ResponseNewParams {
+	// 요청별 모델 오버라이드: 비어 있으면 클라이언트 기본 모델 사용
+	model := c.defaultModel
+	if override := strings.TrimSpace(req.Model); override != "" {
+		model = override
+	}
+
+	// 요청별 temperature 오버라이드: nil이면 클라이언트 기본 temperature 사용
+	temperature := c.temperature
+	if req.Temperature != nil {
+		temperature = *req.Temperature
+	}
+
 	params := responses.ResponseNewParams{
-		Model:       c.defaultModel,
+		Model:       model,
 		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages)},
-		Temperature: openai.Float(c.temperature),
+		Temperature: openai.Float(temperature),
 	}
 
 	if req.AllowWebSearch {

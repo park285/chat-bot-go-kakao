@@ -53,6 +53,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
 	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.PlaintextRenderEnabled = envBool("PLAINTEXT_RENDER_ENABLED", false)
+	cfg.LongTermMemoryEnabled = envBool("LONG_TERM_MEMORY_ENABLED", false)
 	cfg.AdminRateLimit = envInt("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envDuration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envInt("ADMIN_AUDIT_MAX_ENTRIES", 500)
@@ -132,8 +133,18 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
-	cfg.SessionTTL = envDuration("SESSION_TTL", 24*time.Hour)
-	cfg.SessionMaxTurns = envInt("SESSION_MAX_TURNS", 12)
+	cfg.Session.TTL = envDuration("SESSION_TTL", 24*time.Hour)
+	cfg.Session.MaxTurns = envInt("SESSION_MAX_TURNS", 30)
+	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
+	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
+	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
+	cfg.Session.CompressThreshold = envInt("SESSION_COMPRESS_THRESHOLD", 8)
+	cfg.Session.CompressRecentTurns = envInt("SESSION_COMPRESS_RECENT_TURNS", 5)
+	cfg.Session.CompressTimeout = envDuration("SESSION_COMPRESS_TIMEOUT", 15*time.Second)
+	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
+	cfg.Session.AllowedModels = envList("SESSION_ALLOWED_MODELS")
+	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
+	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
 
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
