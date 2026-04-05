@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 동시성 테스트는 채널·검증 단계를 인접하게 둔다.
 package bot
 
 import (
@@ -114,6 +113,7 @@ func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
 	today := kstToday(time.Now())
 	results := make(chan QuotaReserveResult, totalCalls)
 	errs := make(chan error, totalCalls)
+
 	var wg sync.WaitGroup
 
 	for range totalCalls {
@@ -137,6 +137,7 @@ func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
 	}
 
 	allowed := 0
+
 	for result := range results {
 		if result.Allowed {
 			allowed++

@@ -25,6 +25,7 @@ func main() {
 	if !cfg.LongTermMemoryEnabled {
 		log.Print("long-term memory disabled; skipping memory-service startup")
 		stop()
+
 		return
 	}
 

@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 이미지 테스트는 시나리오 준비 절차를 인접하게 유지한다.
 package bot
 
 import (
@@ -15,7 +14,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 type stubImageGenerator struct {
@@ -143,6 +142,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableLogsFailure(t *testing.
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: "answer"}, nil)
+
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	svc.handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, ParsedCommand{Prompt: "이 사진 뭐야?"})
@@ -272,6 +272,7 @@ func TestHandleIncomingImage_CrossServicePendingWorks(t *testing.T) {
 	defer server.Close()
 
 	redis := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{redis.Addr()},
 		DisableCache: true,
@@ -303,6 +304,7 @@ func TestHandleIncomingImage_CrossServicePendingWorks(t *testing.T) {
 			PendingImageStore: askStore,
 		},
 	)
+
 	askSvc.imageGen = &stubImageGenerator{reply: "unused"}
 
 	sessions := &stubSessionStore{session: testPromptSession()}
@@ -324,6 +326,7 @@ func TestHandleIncomingImage_CrossServicePendingWorks(t *testing.T) {
 			PendingImageStore: answerStore,
 		},
 	)
+
 	answerSvc.imageGen = answerImageGen
 
 	withFixedPromptClock(t, fixedTestPromptTime())
@@ -360,6 +363,7 @@ func TestHandleIncomingImage_CoordinationKeyUnavailableLogsFailure(t *testing.T)
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: "vision answer"}, nil)
+
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	svc.handleIncomingImage(t.Context(), &IncomingMessage{UserID: "user-1"}, "http://example.com/image.jpg")
@@ -631,6 +635,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 		UserLocker:     locker,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+
 	svc.imageGen = imageGen
 	mustStorePendingImage(t, svc, "이 사진 뭐야?", &messageContext{roomID: "room-1", userID: "user-1"})
 

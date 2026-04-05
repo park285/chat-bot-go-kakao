@@ -1,0 +1,81 @@
+existing_memory_state:
+{existing_memory_state_json}
+
+existing_index:
+{existing_index_json}
+
+turns_to_compact:
+{turns_to_compact_json}
+
+Turn shape:
+{"turn_id": 123, "exchange_id": 45, "role": "user|assistant|tool", "content": "original text", "replay_tokens_est": 231}
+
+Return JSON schema:
+{
+  "patch_schema_version": 1,
+  "merge_version": 1,
+  "set_session_goal": {
+    "text": "string|null",
+    "priority": "high|normal",
+    "evidence_turn_ids": [123]
+  },
+  "upsert_facts": [
+    {
+      "target_id": "fact_001|null",
+      "text": "string",
+      "status": "active|superseded",
+      "priority": "high|normal",
+      "evidence_turn_ids": [123]
+    }
+  ],
+  "upsert_constraints": [
+    {
+      "target_id": "constraint_001|null",
+      "text": "string",
+      "status": "active|superseded",
+      "priority": "high|normal",
+      "evidence_turn_ids": [123]
+    }
+  ],
+  "upsert_decisions": [
+    {
+      "target_id": "decision_001|null",
+      "topic": "string",
+      "decision": "string",
+      "status": "active|superseded",
+      "priority": "high|normal",
+      "evidence_turn_ids": [123]
+    }
+  ],
+  "upsert_open_items": [
+    {
+      "target_id": "open_001|null",
+      "text": "string",
+      "owner": "user|assistant|shared|unknown",
+      "status": "active|resolved",
+      "priority": "high|normal",
+      "evidence_turn_ids": [123]
+    }
+  ],
+  "upsert_artifacts": [
+    {
+      "target_id": "artifact_001|null",
+      "name": "string",
+      "kind": "config|api|class|file|key|metric|other",
+      "value": "string",
+      "status": "active|superseded",
+      "priority": "high|normal",
+      "evidence_turn_ids": [123]
+    }
+  ],
+  "segment_summary": "string"
+}
+
+Authoring rules:
+- Use `target_id` first when an item in `existing_memory_state` already matches the new information.
+- Set `target_id` to `null` and add a new upsert item when the information creates a new durable record.
+- Use `active` to represent currently valid state.
+- Use `superseded` to represent state replaced by newer information.
+- Use `resolved` to represent an open item that is now complete.
+- Write `segment_summary` in 5 sentences or fewer to explain the meaning of this batch change.
+- Keep the JSON key order as: `patch_schema_version`, `merge_version`, `set_session_goal`, `upsert_facts`, `upsert_constraints`, `upsert_decisions`, `upsert_open_items`, `upsert_artifacts`, `segment_summary`.

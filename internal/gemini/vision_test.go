@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 func assertVisionSystemInstruction(t *testing.T, fake *fakeModelAPI, wantParts []string) {

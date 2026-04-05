@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 프롬프트 조립은 단계별 메시지 추가를 인접하게 둔다.
 package bot
 
 import (
@@ -9,15 +8,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type promptComposer struct {
-	prompts *prompt.Store
-	guard   promptGuard
-	logger  *slog.Logger
+	prompts                  *prompt.Store
+	guard                    promptGuard
+	logger                   *slog.Logger
+	structuredOutputsEnabled bool
 }
 
 var (
@@ -42,12 +42,20 @@ func newPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Lo
 	return &promptComposer{prompts: prompts, guard: guard, logger: logger}
 }
 
+func newStructuredPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *promptComposer {
+	return &promptComposer{
+		prompts:                  prompts,
+		guard:                    guard,
+		logger:                   logger,
+		structuredOutputsEnabled: true,
+	}
+}
+
 func currentTimeInKSTNow() time.Time {
 	currentTimeInKSTMu.RLock()
-	fn := currentTimeInKST
-	currentTimeInKSTMu.RUnlock()
+	defer currentTimeInKSTMu.RUnlock()
 
-	return fn()
+	return currentTimeInKST()
 }
 
 func (c *promptComposer) Compose(
@@ -76,6 +84,15 @@ func (c *promptComposer) buildMessages(
 	memories []MemoryRecord,
 	promptText string,
 ) ([]cliproxy.Message, error) {
+	if c.structuredOutputsEnabled {
+		messages, err := c.buildStructuredMessages(sess, memoryHits, memories, promptText)
+		if err != nil {
+			return nil, fmt.Errorf("build structured prompt messages: %w", err)
+		}
+
+		return messages, nil
+	}
+
 	systemPrompt, err := c.prompts.Static("bot.system")
 	if err != nil {
 		return nil, fmt.Errorf("load bot system prompt: %w", err)
@@ -106,6 +123,48 @@ func (c *promptComposer) buildMessages(
 		message, ok, err := c.renderMemoryBlock(&block)
 		if err != nil {
 			return nil, fmt.Errorf("render prompt memory block: %w", err)
+		}
+
+		if ok {
+			messages = append(messages, message)
+		}
+	}
+
+	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
+
+	return messages, nil
+}
+
+func (c *promptComposer) buildStructuredMessages(
+	sess session.Session,
+	memoryHits []MemoryHit,
+	memories []MemoryRecord,
+	promptText string,
+) ([]cliproxy.Message, error) {
+	systemPrompt, err := c.prompts.Static("bot.structured.system")
+	if err != nil {
+		return nil, fmt.Errorf("load bot structured system prompt: %w", err)
+	}
+
+	messages := []cliproxy.Message{{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)}}
+
+	timeContext, err := c.prompts.Render("bot.structured.time_context", map[string]string{
+		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("render bot structured time context: %w", err)
+	}
+
+	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
+
+	blocks := promptContextBlocks(memoryHits, memories)
+	for i := range blocks {
+		block := blocks[i]
+
+		message, ok, renderErr := c.renderMemoryBlock(&block)
+		if renderErr != nil {
+			return nil, fmt.Errorf("render prompt memory block: %w", renderErr)
 		}
 
 		if ok {
@@ -159,7 +218,7 @@ func sessionTurnMessages(sess session.Session) []cliproxy.Message {
 	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
 		messages = append(messages, cliproxy.Message{
 			Role:    messageRoleSystem,
-			Content: "[이전 대화 요약]\n" + trimmed,
+			Content: "[세션 기억]\n" + trimmed,
 		})
 	}
 

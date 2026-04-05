@@ -45,7 +45,11 @@ func envOrFile(key, fallback string) string {
 }
 
 func envList(key string) []string {
-	raw := envOrFile(key, "")
+	return envListWithFallback(key, "")
+}
+
+func envListWithFallback(key, fallback string) []string {
+	raw := envOrFile(key, fallback)
 	if raw == "" {
 		return nil
 	}

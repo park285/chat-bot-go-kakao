@@ -1,3 +1,4 @@
+//nolint:dupl,gocritic,gocyclo // store tests intentionally reuse bootstrap patterns and spell out field-level state contracts.
 package simstate
 
 import (
@@ -305,7 +306,6 @@ func TestImportRejectsInvalidPayload(t *testing.T) {
 	}
 }
 
-//nolint:dupl // Session/state tests intentionally use the same miniredis bootstrap pattern.
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
@@ -397,7 +397,6 @@ func testState() SimState {
 	}
 }
 
-//nolint:gocyclo,gocritic // The assertions intentionally spell out the state contract field by field.
 func assertStateEqual(t *testing.T, got, want SimState) {
 	t.Helper()
 

@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 메모리 락은 잠금과 해제를 인접하게 둔다.
 package bot
 
 import (
@@ -44,6 +43,7 @@ func (l *inMemoryUserLocker) Acquire(_ context.Context, key string, _ time.Durat
 	}
 
 	token := uuid.NewString()
+
 	l.locks[key] = token
 
 	return &inMemoryUserLockHandle{locker: l, key: key, token: token}, true, nil

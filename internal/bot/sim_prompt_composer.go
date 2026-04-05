@@ -6,24 +6,42 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type simPromptComposer struct {
-	prompts *prompt.Store
-	guard   promptGuard
-	logger  *slog.Logger
+	prompts                  *prompt.Store
+	guard                    promptGuard
+	logger                   *slog.Logger
+	structuredOutputsEnabled bool
 }
 
 func newSimPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *simPromptComposer {
 	return &simPromptComposer{prompts: prompts, guard: guard, logger: logger}
 }
 
-//nolint:gocritic,wsl_v5 // Copying the DTO keeps the composer API straightforward.
-func (c *simPromptComposer) Compose(state simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
+func newStructuredSimPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *simPromptComposer {
+	return &simPromptComposer{
+		prompts:                  prompts,
+		guard:                    guard,
+		logger:                   logger,
+		structuredOutputsEnabled: true,
+	}
+}
+
+func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
+	if c.structuredOutputsEnabled {
+		messages, err := c.composeStructured(state, sess, promptText)
+		if err != nil {
+			return nil, fmt.Errorf("build structured sim prompt messages: %w", err)
+		}
+
+		return messages, nil
+	}
+
 	systemPrompt, err := c.prompts.Static("sim.system")
 	if err != nil {
 		return nil, fmt.Errorf("load sim system prompt: %w", err)
@@ -52,6 +70,7 @@ func (c *simPromptComposer) Compose(state simstate.SimState, sess session.Sessio
 		{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
 		{Role: messageRoleSystem, Content: stateBlock},
 	}
+
 	messages = append(messages, sessionTurnMessages(sess)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
 
@@ -62,14 +81,48 @@ func (c *simPromptComposer) Compose(state simstate.SimState, sess session.Sessio
 	return messages, nil
 }
 
-//nolint:gocritic,wsl_v5 // Copying the DTO keeps rendering side-effect free.
-func (c *simPromptComposer) renderStateBlock(state simstate.SimState) (string, error) {
+func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
+	systemPrompt, err := c.prompts.Static("sim.structured.system")
+	if err != nil {
+		return nil, fmt.Errorf("load sim structured system prompt: %w", err)
+	}
+
+	timeContext, err := c.prompts.Render("sim.structured.time_context", map[string]string{
+		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("render sim structured time context: %w", err)
+	}
+
+	stateBlock, err := c.renderStateBlock(state)
+	if err != nil {
+		return nil, fmt.Errorf("render sim state block: %w", err)
+	}
+
+	messages := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+		{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
+		{Role: messageRoleSystem, Content: stateBlock},
+	}
+
+	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
+
+	if err := c.validatePromptBundle(messages); err != nil {
+		return nil, &promptValidationError{cause: err}
+	}
+
+	return messages, nil
+}
+
+func (c *simPromptComposer) renderStateBlock(state *simstate.SimState) (string, error) {
 	header, err := c.prompts.Static("sim.state.header")
 	if err != nil {
 		return "", fmt.Errorf("load sim state header: %w", err)
 	}
 
 	lines := []string{strings.TrimSpace(header)}
+
 	for _, item := range []struct {
 		label string
 		value string

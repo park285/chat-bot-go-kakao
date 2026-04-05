@@ -1,0 +1,234 @@
+package bot
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"strconv"
+	"strings"
+)
+
+func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
+	if msg == nil {
+		return &messageContext{}
+	}
+
+	meta := &messageContext{
+		roomID:           strings.TrimSpace(msg.RoomID),
+		userID:           strings.TrimSpace(msg.UserID),
+		chatLogID:        strings.TrimSpace(msg.ChatLogID),
+		roomType:         strings.TrimSpace(msg.RoomType),
+		roomLinkID:       strings.TrimSpace(msg.RoomLinkID),
+		threadID:         strings.TrimSpace(msg.ThreadID),
+		observedThreadID: strings.TrimSpace(msg.ThreadID),
+	}
+
+	if msg.ThreadScope > 0 {
+		meta.threadScope = msg.ThreadScope
+	}
+
+	if meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == "" {
+		return meta
+	}
+
+	if meta.threadID == "" && meta.chatLogID != "" && isOpenChat(meta) {
+		meta.threadID = meta.chatLogID
+		if meta.threadScope == 0 {
+			meta.threadScope = 2
+		}
+	}
+
+	return meta
+}
+
+func replyCommand(meta *messageContext, message string) ReplyCommand {
+	if meta == nil {
+		return ReplyCommand{Message: message}
+	}
+
+	return ReplyCommand{
+		RoomID:      meta.roomID,
+		Message:     message,
+		ThreadID:    meta.threadID,
+		ThreadScope: meta.threadScope,
+	}
+}
+
+func isOpenChat(meta *messageContext) bool {
+	if strings.EqualFold(strings.TrimSpace(meta.roomType), "OD") {
+		return true
+	}
+
+	return strings.TrimSpace(meta.roomLinkID) != ""
+}
+
+func normalizeUserIDSet(userIDs []string) map[string]struct{} {
+	return normalizeStringSet(userIDs)
+}
+
+func normalizeStringSet(values []string) map[string]struct{} {
+	if len(values) == 0 {
+		return nil
+	}
+
+	out := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		normalized := strings.TrimSpace(value)
+		if normalized == "" {
+			continue
+		}
+
+		out[normalized] = struct{}{}
+	}
+
+	if len(out) == 0 {
+		return nil
+	}
+
+	return out
+}
+
+func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
+	return normalizeStringSet(roomIDs)
+}
+
+func (s *Service) isBannedUser(meta *messageContext) bool {
+	if s == nil || len(s.bannedUserIDs) == 0 {
+		return false
+	}
+
+	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.userID)]
+
+	return ok
+}
+
+func (s *Service) isImageQuotaExemptRoom(meta *messageContext) bool {
+	if s == nil || len(s.imageQuotaExemptRooms) == 0 || meta == nil {
+		return false
+	}
+
+	_, ok := s.imageQuotaExemptRooms[strings.TrimSpace(meta.roomID)]
+
+	return ok
+}
+
+func (s *Service) rejectIfBanned(meta *messageContext) bool {
+	if !s.isBannedUser(meta) {
+		return false
+	}
+
+	s.observeIgnoredCommand()
+	s.logBannedUser(meta)
+
+	return true
+}
+
+func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
+	if s.imageThreadGraftReady {
+		return false
+	}
+
+	if meta.threadID == "" {
+		return false
+	}
+
+	if s.logger != nil {
+		s.logger.Info(
+			"draw_skipped_graft_not_ready",
+			slog.String("room", meta.roomID),
+			slog.String("thread_id", meta.threadID),
+		)
+	}
+
+	return true
+}
+
+func (s *Service) logBannedUser(meta *messageContext) {
+	if s == nil || s.logger == nil {
+		return
+	}
+
+	s.logger.Info(
+		"bot_ask_rejected_banned_user",
+		slog.String("room", meta.roomID),
+		slog.String("user_id", meta.userID),
+		slog.String("room_type", meta.roomType),
+		slog.String("room_link_id", meta.roomLinkID),
+	)
+}
+
+func normalizeForLog(value string) string {
+	value = strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
+	return value
+}
+
+func hashForLog(value string) string {
+	normalized := normalizeForLog(value)
+	if normalized == "" {
+		return ""
+	}
+
+	sum := sha256.Sum256([]byte(normalized))
+
+	return hex.EncodeToString(sum[:])
+}
+
+func classifyGenerationError(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	default:
+		return "generator_error"
+	}
+}
+
+func promptCacheKey(meta *messageContext) string {
+	if meta.activeSessionID != "" {
+		parts := []string{meta.activeSessionID}
+		if meta.sessionModel != "" {
+			parts = append(parts, meta.sessionModel)
+		}
+
+		if meta.sessionTemperature != nil {
+			parts = append(parts, strconv.FormatFloat(*meta.sessionTemperature, 'g', -1, 64))
+		}
+
+		return "kakao:" + truncatedHash(strings.Join(parts, ":"))
+	}
+
+	parts := []string{
+		strings.TrimSpace(meta.roomID),
+		strings.TrimSpace(meta.threadID),
+		strings.TrimSpace(meta.userID),
+	}
+
+	filtered := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+
+		filtered = append(filtered, part)
+	}
+
+	if len(filtered) == 0 {
+		return ""
+	}
+
+	return "kakao:" + truncatedHash(strings.Join(filtered, ":"))
+}
+
+func truncatedHash(input string) string {
+	const maxHexChars = 32
+
+	sum := hashForLog(input)
+	if len(sum) <= maxHexChars {
+		return sum
+	}
+
+	return sum[:maxHexChars]
+}

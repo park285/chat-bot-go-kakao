@@ -11,7 +11,6 @@ import (
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 
-	// sql.Open은 실제 연결 없이 핸들만 반환하므로 DSN이 유효하지 않아도 된다.
 	db, err := sql.Open("pgx", "host=localhost dbname=nonexistent")
 	if err != nil {
 		t.Fatalf("sql.Open() error = %v", err)
@@ -68,8 +67,6 @@ func TestConfigure_ZeroConfigPreservesAllDefaults(t *testing.T) {
 		t.Fatalf("MaxOpenConnections = %d, want 99 (zero config should preserve)", stats.MaxOpenConnections)
 	}
 
-	// MaxIdleConns는 Stats()로 직접 조회 불가하므로, MaxOpenConnections 변경 없음으로 간접 검증.
-	// 추가 검증: MaxIdleConns=7이 유지되었다면 idle close가 발생하지 않아야 한다.
 	if stats.MaxIdleClosed != 0 {
 		t.Fatalf("MaxIdleClosed = %d, want 0 (zero config should not reduce idle conns)", stats.MaxIdleClosed)
 	}

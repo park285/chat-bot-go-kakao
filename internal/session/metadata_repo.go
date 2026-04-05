@@ -59,8 +59,7 @@ func (r *PGMetadataRepo) Bootstrap(ctx context.Context) error {
 	return nil
 }
 
-// Upsert는 세션 메타데이터를 삽입하거나 갱신한다.
-func (r *PGMetadataRepo) Upsert(ctx context.Context, meta SessionMetadata) error {
+func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) error {
 	const query = `
 		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq, preview, summary, turn_count, pinned, model, temperature, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -74,6 +73,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta SessionMetadata) error
 	`
 
 	now := time.Now().UTC()
+
 	if meta.CreatedAt.IsZero() {
 		meta.CreatedAt = now
 	}
@@ -114,7 +114,12 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 	}
 	defer rows.Close()
 
-	return collectMetadataRows(rows)
+	metas, err := collectMetadataRows(rows)
+	if err != nil {
+		return nil, fmt.Errorf("collect session metadata rows: %w", err)
+	}
+
+	return metas, nil
 }
 
 // GetBySeq는 특정 (room, user, seq) 조합의 메타데이터를 조회한다.
@@ -257,17 +262,29 @@ func (r *PGMetadataRepo) CountPinned(ctx context.Context, roomID, userID string)
 	return count, nil
 }
 
-// scanSingleMetadata는 단일 행을 SessionMetadata로 스캔한다.
-func scanSingleMetadata(row pgx.Row) (*SessionMetadata, error) {
-	var meta SessionMetadata
+type metadataScanner interface {
+	Scan(dest ...any) error
+}
 
-	if err := row.Scan(
+func scanMetadataInto(scanner metadataScanner, meta *SessionMetadata) error {
+	if err := scanner.Scan(
 		&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
 		&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
 		&meta.Pinned, &meta.Model, &meta.Temperature,
 		&meta.CreatedAt, &meta.UpdatedAt,
 	); err != nil {
-		return nil, err
+		return fmt.Errorf("scan metadata row: %w", err)
+	}
+
+	return nil
+}
+
+// scanSingleMetadata는 단일 행을 SessionMetadata로 스캔한다.
+func scanSingleMetadata(row pgx.Row) (*SessionMetadata, error) {
+	var meta SessionMetadata
+
+	if err := scanMetadataInto(row, &meta); err != nil {
+		return nil, fmt.Errorf("scan session metadata: %w", err)
 	}
 
 	return &meta, nil
@@ -280,12 +297,7 @@ func collectMetadataRows(rows pgx.Rows) ([]SessionMetadata, error) {
 	for rows.Next() {
 		var meta SessionMetadata
 
-		if err := rows.Scan(
-			&meta.SessionID, &meta.RoomID, &meta.UserID, &meta.ThreadID,
-			&meta.Seq, &meta.Preview, &meta.Summary, &meta.TurnCount,
-			&meta.Pinned, &meta.Model, &meta.Temperature,
-			&meta.CreatedAt, &meta.UpdatedAt,
-		); err != nil {
+		if err := scanMetadataInto(rows, &meta); err != nil {
 			return nil, fmt.Errorf("scan session metadata row: %w", err)
 		}
 
@@ -302,8 +314,8 @@ func collectMetadataRows(rows pgx.Rows) ([]SessionMetadata, error) {
 // truncatePreview는 문자열을 maxRunes 이하로 자른다.
 func truncatePreview(s string, maxRunes int) string {
 	s = strings.TrimSpace(s)
-	runes := []rune(s)
 
+	runes := []rune(s)
 	if len(runes) <= maxRunes {
 		return s
 	}

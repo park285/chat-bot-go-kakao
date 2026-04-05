@@ -68,7 +68,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 	}()
 
-	buildBotRuntimeForApp = func(in *botBuildInput) (builtBotRuntime, error) {
+	buildBotRuntimeForApp = func(_ context.Context, in *botBuildInput) (builtBotRuntime, error) {
 		logger := in.Logger
 		cfg := in.Cfg
 		irisClient, irisClientErr := iris.NewClient(
@@ -124,16 +124,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		ValkeyDisableCache:   true,
 		ReadyCacheTTL:        time.Second,
 		Session: config.SessionConfig{
-			TTL:                 24 * time.Hour,
-			MaxTurns:            12,
-			MaxCount:            50,
-			MaxPinned:           10,
-			MaxListSize:         20,
-			CompressThreshold:   8,
-			CompressRecentTurns: 5,
-			CompressTimeout:     15 * time.Second,
-			IndexPruneInterval:  time.Hour,
-			TemperatureMax:      1.5,
+			TTL:                24 * time.Hour,
+			MaxTurns:           12,
+			MaxCount:           50,
+			MaxPinned:          10,
+			MaxListSize:        20,
+			IndexPruneInterval: time.Hour,
+			TemperatureMax:     1.5,
 		},
 		MemoryServiceBaseURL:          irisStub.URL,
 		MemoryServiceToken:            "memory-token",
@@ -219,7 +216,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if !ok {
 		t.Fatalf("sessionStore type = %T", app.sessionStore)
 	}
-	if err := store.AppendTurnPair(context.Background(), "room-other", "thread-other", "user-other", "p", "a"); err != nil {
+	if err := store.AppendTurnPair(context.Background(), "room-other", "thread-other", "user-other", "p", "a", cliproxy.TokenUsage{}, ""); err != nil {
 		t.Fatalf("AppendTurnPair() error = %v", err)
 	}
 
