@@ -9,6 +9,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -38,7 +39,7 @@ func TestSessionStoreNilReceiverBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	if err := store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello"); !errors.Is(err, errSessionStoreUnavailable) {
+	if err := store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, ""); !errors.Is(err, errSessionStoreUnavailable) {
 		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errSessionStoreUnavailable)
 	}
 
@@ -59,18 +60,18 @@ func TestSessionStoreAppendLoadReset(t *testing.T) {
 		{role: "assistant", content: "a2"},
 	}
 
-	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1"); err != nil {
+	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, ""); err != nil {
 		t.Fatalf("AppendTurnPair(first) error = %v", err)
 	}
 
-	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2"); err != nil {
+	if err := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2", cliproxy.TokenUsage{}, ""); err != nil {
 		t.Fatalf("AppendTurnPair(second) error = %v", err)
 	}
 
 	assertSessionTurns(ctx, t, store, "thread", wantTurns)
 	assertSessionTurns(ctx, t, store, "other-thread", wantTurns)
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(third) error = %v", appendErr)
 	}
 

@@ -117,6 +117,7 @@ bot:
     model_default_label: "기본값"
     model_system_default: "시스템 기본"
     temp_set: "세션 temperature를 {Temp}로 변경했습니다."
+    temp_reset: "세션 temperature를 기본값으로 되돌렸습니다."
     compressing: "대화 맥락을 요약하고 있습니다..."
     errors:
       unavailable: "세션 관리 기능을 사용할 수 없습니다."

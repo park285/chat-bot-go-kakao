@@ -9,7 +9,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
@@ -87,12 +87,7 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		Logger:                in.Logger,
 	})
 
-	contextClient := interface {
-		LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
-		ResetMemory(ctx context.Context, roomID, userID string) error
-		IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
-		SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
-	}(&botMemoryContextClient{client: memoryClient})
+	contextClient := botMemoryContextContract(&botMemoryContextClient{client: memoryClient})
 	publisher := interface {
 		Publish(context.Context, *bot.MemoryCaptureRequest) error
 	}(&capturePublisherAdapter{publisher: memoryqueue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)})

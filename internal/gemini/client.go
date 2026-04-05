@@ -61,13 +61,8 @@ func (a genaiModelAdapter) Backend() genai.Backend {
 	return a.client.ClientConfig().Backend
 }
 
-// httpSafetyTimeout은 HTTP 클라이언트의 안전 상한이다.
-// 개별 연산(embed, extract, vision)은 context timeout으로 제어하며,
-// HTTP timeout은 가장 긴 연산(vision)보다 여유 있게 설정하여 간섭을 방지한다.
 const httpSafetyTimeout = 5 * time.Minute
 
-// NewImageModelAPI는 vision/imageGen 전용 modelAPI를 생성한다.
-// 이미지 모델이 다른 리전에서만 사용 가능할 때 WithImageModels와 함께 사용한다.
 func NewImageModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newModelAPI(ctx, project, location, timeout, logger)
 	if err != nil {
@@ -77,8 +72,6 @@ func NewImageModelAPI(ctx context.Context, project, location string, timeout tim
 	return m, nil
 }
 
-// NewIndexModelAPI는 memory extract 전용 modelAPI를 생성한다.
-// 추출 모델이 embedding과 다른 리전에서만 사용 가능할 때 WithIndexModels와 함께 사용한다.
 func NewIndexModelAPI(ctx context.Context, project, location string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newModelAPI(ctx, project, location, timeout, logger)
 	if err != nil {
@@ -133,8 +126,7 @@ var newAPIKeyModelAPI = func(ctx context.Context, apiKey string, timeout time.Du
 	}, nil
 }
 
-// NewAPIKeyModelAPI는 Gemini API Key 기반 modelAPI를 생성한다.
-// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용한다.
+// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용
 func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newAPIKeyModelAPI(ctx, apiKey, timeout, logger)
 	if err != nil {
@@ -151,24 +143,18 @@ type BatchEmbedInput struct {
 
 type ClientOption func(*Client)
 
-// WithImageModels는 vision/imageGen 전용 modelAPI를 설정한다.
-// 미설정 시 기본 models를 사용한다.
 func WithImageModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.imageModels = m
 	}
 }
 
-// WithIndexModels는 memory extract 전용 modelAPI를 설정한다.
-// 미설정 시 기본 models를 사용한다.
 func WithIndexModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.indexModels = m
 	}
 }
 
-// WithEmbedModels는 embedding 전용 modelAPI를 설정한다.
-// 미설정 시 기본 models를 사용한다.
 func WithEmbedModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.embedModels = m
@@ -341,10 +327,6 @@ func (c *Client) batchEmbedSingle(ctx context.Context, doc BatchEmbedInput) ([][
 	return [][]float32{vector}, nil
 }
 
-// Gemini batch embed API는 개별 문서별 Title 힌트를 지원하지 않으므로,
-// Title을 본문에 포함시켜 전달한다. 단일 경로(EmbedDocument)의 Title config 힌트와
-// 미세한 벡터 차이가 발생할 수 있으나, batch fallback 시 개별 호출로 재시도되므로
-// 실질적 영향은 제한적이다.
 func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
 	contents := make([]*genai.Content, 0, len(docs))
 	for _, doc := range docs {

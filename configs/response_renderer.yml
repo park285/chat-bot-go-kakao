@@ -1,0 +1,11 @@
+fallback_locale: en
+timestamp_format: "[KST {currentTime}]"
+section_order:
+  - timestamp
+  - search_status
+  - answer_body
+  - related_concepts
+  - sources
+search_status:
+  omit_when:
+    - not_applicable

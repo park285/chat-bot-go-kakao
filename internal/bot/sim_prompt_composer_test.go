@@ -16,8 +16,10 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 	composer := newSimPromptComposer(testPrompts(t), allowGuard{}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
+	state := testSimState()
+
 	messages, err := composer.Compose(
-		testSimState(),
+		&state,
 		session.Session{
 			Turns: []session.Turn{
 				{Role: "user", Content: "이전 행동"},
@@ -50,14 +52,7 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 		t.Fatalf("messages[3] = %#v", messages[3])
 	}
 
-	for _, token := range []string{
-		"inventory",
-		"open_threads",
-		"flags",
-		"critical_state",
-		"skills",
-		"limits",
-	} {
+	for _, token := range []string{"inventory", "open_threads", "flags", "critical_state", "skills", "limits"} {
 		if !strings.Contains(messages[3].Content, token) {
 			t.Fatalf("messages[3] = %q, want token %q", messages[3].Content, token)
 		}
@@ -69,6 +64,47 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 
 	if messages[6].Role != messageRoleUser || messages[6].Content != "북쪽 마을로 간다" {
 		t.Fatalf("messages[6] = %#v", messages[6])
+	}
+}
+
+func TestStructuredSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
+	t.Parallel()
+
+	composer := newStructuredSimPromptComposer(testPrompts(t), allowGuard{}, nil)
+	withFixedPromptClock(t, fixedTestPromptTime())
+
+	state := testSimState()
+
+	messages, err := composer.Compose(
+		&state,
+		session.Session{
+			Turns: []session.Turn{
+				{Role: "user", Content: "이전 행동"},
+				{Role: "assistant", Content: "이전 서사"},
+			},
+		},
+		"북쪽 마을로 간다",
+	)
+	if err != nil {
+		t.Fatalf("Compose() error = %v", err)
+	}
+
+	if len(messages) != 6 {
+		t.Fatalf("len(messages) = %d, want 6", len(messages))
+	}
+
+	if messages[0].Role != messageRoleSystem || messages[0].Content != "sim structured system" {
+		t.Fatalf("messages[0] = %#v", messages[0])
+	}
+
+	if messages[1].Role != messageRoleSystem || messages[1].Content != "sim structured time context 18:11:18" {
+		t.Fatalf("messages[1] = %#v", messages[1])
+	}
+
+	for _, message := range messages {
+		if strings.Contains(message.Content, "sim final output rules") {
+			t.Fatalf("structured sim messages should omit legacy formatting prompts: %#v", messages)
+		}
 	}
 }
 

@@ -19,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
-// TODO: TTFB 메트릭 수집 연동 시 onFirstToken 콜백 전달
 type FirstTokenFunc func()
 
 type Message struct {
@@ -27,13 +26,34 @@ type Message struct {
 	Content string `json:"content"`
 }
 
+type ResponseFormat struct {
+	Name   string
+	Schema map[string]any
+	Strict bool
+}
+
 type CompletionRequest struct {
 	Messages        []Message
 	CacheKey        string
 	AllowWebSearch  bool
-	ReasoningEffort string   // 요청별 reasoning effort 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
-	Model           string   // 요청별 모델 오버라이드 (빈 문자열이면 클라이언트 기본값 사용)
-	Temperature     *float64 // 요청별 temperature 오버라이드 (nil이면 클라이언트 기본값 사용)
+	ReasoningEffort string
+	Model           string
+	Temperature     *float64
+	ResponseFormat  *ResponseFormat
+}
+
+type TokenUsage struct {
+	InputTokens     int
+	OutputTokens    int
+	TotalTokens     int
+	CachedInput     int
+	ReasoningOutput int
+}
+
+type CompletionResult struct {
+	Text  string
+	Usage TokenUsage
+	Model string
 }
 
 type ImageCompletionRequest struct {
@@ -44,7 +64,7 @@ type ImageCompletionRequest struct {
 
 type Client struct {
 	openai          *openai.Client
-	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트 (http.Client.Timeout 비활성)
+	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트
 	defaultModel    string
 	reasoningEffort shared.ReasoningEffort
 	temperature     float64
@@ -189,42 +209,55 @@ func newTransport(opt *ClientOptions) *http.Transport {
 	}
 }
 
-func (c *Client) Complete(ctx context.Context, req CompletionRequest) (string, error) {
+func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+	resolvedModel := c.resolvedModel(req)
 	params := c.buildResponseParams(req)
 
 	if c.breaker == nil {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
-			return "", fmt.Errorf("create completion response: %w", err)
+			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 
-		return strings.TrimSpace(response.OutputText()), nil
+		return completionResultFromResponse(response, resolvedModel), nil
 	}
 
-	output, err := c.breaker.Execute(func() (string, error) {
+	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
-			return "", fmt.Errorf("create completion response: %w", err)
+			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 
-		return strings.TrimSpace(response.OutputText()), nil
+		return completionResultFromResponse(response, resolvedModel), nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("execute completion breaker: %w", err)
+		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
 	}
 
 	return output, nil
 }
 
-func (c *Client) buildResponseParams(req CompletionRequest) responses.ResponseNewParams {
-	// 요청별 모델 오버라이드: 비어 있으면 클라이언트 기본 모델 사용
+func (c *Client) resolvedModel(req *CompletionRequest) string {
+	if req == nil {
+		return strings.TrimSpace(c.defaultModel)
+	}
+
+	if override := strings.TrimSpace(req.Model); override != "" {
+		return override
+	}
+
+	return strings.TrimSpace(c.defaultModel)
+}
+
+func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseNewParams {
 	model := c.defaultModel
+
 	if override := strings.TrimSpace(req.Model); override != "" {
 		model = override
 	}
 
-	// 요청별 temperature 오버라이드: nil이면 클라이언트 기본 temperature 사용
 	temperature := c.temperature
+
 	if req.Temperature != nil {
 		temperature = *req.Temperature
 	}
@@ -242,6 +275,18 @@ func (c *Client) buildResponseParams(req CompletionRequest) responses.ResponseNe
 				Type: responses.WebSearchToolTypeWebSearch,
 			},
 		}}
+	}
+
+	if req.ResponseFormat != nil {
+		params.Text = responses.ResponseTextConfigParam{
+			Format: responses.ResponseFormatTextConfigUnionParam{
+				OfJSONSchema: &responses.ResponseFormatTextJSONSchemaConfigParam{
+					Name:   strings.TrimSpace(req.ResponseFormat.Name),
+					Schema: req.ResponseFormat.Schema,
+					Strict: openai.Bool(req.ResponseFormat.Strict),
+				},
+			},
+		}
 	}
 
 	// 요청별 오버라이드가 있으면 클라이언트 기본값 대신 사용한다.
@@ -262,81 +307,132 @@ func (c *Client) buildResponseParams(req CompletionRequest) responses.ResponseNe
 	return params
 }
 
-func (c *Client) CompleteStream(ctx context.Context, req CompletionRequest, onFirstToken FirstTokenFunc) (string, error) {
+func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	resolvedModel := c.resolvedModel(req)
 	params := c.buildResponseParams(req)
 
 	if c.breaker == nil {
-		output, err := c.runStream(ctx, &params, onFirstToken)
+		output, err := c.runStream(ctx, &params, resolvedModel, onFirstToken)
 		if err != nil {
-			return "", fmt.Errorf("streaming completion: %w", err)
+			return CompletionResult{}, fmt.Errorf("streaming completion: %w", err)
 		}
 
 		return output, nil
 	}
 
-	output, err := c.breaker.Execute(func() (string, error) {
-		return c.runStream(ctx, &params, onFirstToken)
+	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
+		return c.runStream(ctx, &params, resolvedModel, onFirstToken)
 	})
 	if err != nil {
-		return "", fmt.Errorf("execute streaming breaker: %w", err)
+		return CompletionResult{}, fmt.Errorf("execute streaming breaker: %w", err)
 	}
 
 	return output, nil
 }
 
-func (c *Client) runStream(ctx context.Context, params *responses.ResponseNewParams, onFirstToken FirstTokenFunc) (string, error) {
+func (c *Client) runStream(ctx context.Context, params *responses.ResponseNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
 	stream := c.streamOpenai.Responses.NewStreaming(ctx, *params)
 
 	defer func() { _ = stream.Close() }() //nolint:errcheck // 스트림 종료 에러는 무시해도 안전하다.
 
 	var buf strings.Builder
 
+	var usage TokenUsage
+
+	model := strings.TrimSpace(requestedModel)
+
 	notified := false
 
 	for stream.Next() {
 		event := stream.Current()
-		if event.Type != "response.output_text.delta" {
+
+		switch event.Type {
+		case "response.completed":
+			completed := event.AsResponseCompleted()
+
+			usage = tokenUsageFromResponse(&completed.Response.Usage)
+			if completedModel := strings.TrimSpace(completed.Response.Model); completedModel != "" {
+				model = completedModel
+			}
+		case "response.output_text.delta":
+			if !notified && onFirstToken != nil {
+				onFirstToken()
+
+				notified = true
+			}
+
+			buf.WriteString(event.Delta)
+		default:
 			continue
 		}
-
-		if !notified && onFirstToken != nil {
-			onFirstToken()
-
-			notified = true
-		}
-
-		buf.WriteString(event.Delta)
 	}
 
 	if err := stream.Err(); err != nil {
-		return "", fmt.Errorf("streaming completion: %w", err)
+		return CompletionResult{}, fmt.Errorf("streaming completion: %w", err)
 	}
 
-	return strings.TrimSpace(buf.String()), nil
+	return CompletionResult{
+		Text:  strings.TrimSpace(buf.String()),
+		Usage: usage,
+		Model: model,
+	}, nil
 }
 
-func (b *responseBreaker) Execute(fn func() (string, error)) (string, error) {
+func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, error) {
+	var zero T
+
 	if b == nil {
 		output, err := fn()
 		if err != nil {
-			return "", fmt.Errorf("response breaker execute: %w", err)
+			return zero, fmt.Errorf("response breaker execute: %w", err)
 		}
 
 		return output, nil
 	}
 
 	if err := b.beforeExecute(); err != nil {
-		return "", fmt.Errorf("response breaker before execute: %w", err)
+		return zero, fmt.Errorf("response breaker before execute: %w", err)
 	}
 
 	output, err := fn()
 	b.afterExecute(err)
 
 	if err != nil {
-		return "", fmt.Errorf("response breaker execute: %w", err)
+		return zero, fmt.Errorf("response breaker execute: %w", err)
 	}
 
 	return output, nil
+}
+
+func completionResultFromResponse(response *responses.Response, requestedModel string) CompletionResult {
+	if response == nil {
+		return CompletionResult{Model: strings.TrimSpace(requestedModel)}
+	}
+
+	model := strings.TrimSpace(response.Model)
+	if model == "" {
+		model = strings.TrimSpace(requestedModel)
+	}
+
+	return CompletionResult{
+		Text:  strings.TrimSpace(response.OutputText()),
+		Usage: tokenUsageFromResponse(&response.Usage),
+		Model: model,
+	}
+}
+
+func tokenUsageFromResponse(usage *responses.ResponseUsage) TokenUsage {
+	if usage == nil {
+		return TokenUsage{}
+	}
+
+	return TokenUsage{
+		InputTokens:     int(usage.InputTokens),
+		OutputTokens:    int(usage.OutputTokens),
+		TotalTokens:     int(usage.TotalTokens),
+		CachedInput:     int(usage.InputTokensDetails.CachedTokens),
+		ReasoningOutput: int(usage.OutputTokensDetails.ReasoningTokens),
+	}
 }
 
 func (b *responseBreaker) beforeExecute() error {

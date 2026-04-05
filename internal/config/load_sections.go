@@ -67,6 +67,11 @@ func applySharedStorageEnvConfig(cfg *Config) {
 
 func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.PromptsPath = env("PROMPTS_PATH", "configs/prompts.ko.yml")
+	cfg.PromptsStructuredOutputs = envBool("PROMPTS_STRUCTURED_OUTPUTS", true)
+	cfg.ResponseSchemaDir = env("RESPONSE_SCHEMA_DIR", "configs/schemas")
+	cfg.UILabelsPath = env("UI_LABELS_PATH", "configs/ui_labels.yml")
+	cfg.ResponseRendererPath = env("RESPONSE_RENDERER_PATH", "configs/response_renderer.yml")
+	cfg.UserTemplatesDir = env("USER_TEMPLATES_DIR", "configs/user_templates")
 	cfg.GuardEnabled = envBool("GUARD_ENABLED", true)
 	cfg.GuardThreshold = envFloat("GUARD_THRESHOLD", 1.0)
 	cfg.GuardRulepacksDir = env("GUARD_RULEPACKS_DIR", "configs/rulepacks")
@@ -138,11 +143,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
 	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
-	cfg.Session.CompressThreshold = envInt("SESSION_COMPRESS_THRESHOLD", 8)
-	cfg.Session.CompressRecentTurns = envInt("SESSION_COMPRESS_RECENT_TURNS", 5)
-	cfg.Session.CompressTimeout = envDuration("SESSION_COMPRESS_TIMEOUT", 15*time.Second)
 	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envList("SESSION_ALLOWED_MODELS")
+	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", "gpt-5.3-codex-spark,gemini-claude-sonnet-4-6,gemini-claude-opus-4-6-thinking")
 	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
 	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
 
@@ -228,8 +230,6 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
-
-	// 이미지 생성은 일반 Gemini API 키를 그대로 재사용한다.
 	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
 
 	cfg.GeminiImageFallbackModel = env("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")

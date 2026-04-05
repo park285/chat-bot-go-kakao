@@ -4,7 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
+
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func appendRequiredString(problems []string, value, message string) []string {
@@ -50,6 +54,87 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 	}
 
 	return problems
+}
+
+func appendExistingFileIfSet(problems []string, raw, message string) []string {
+	if !hasExistingRegularFile(raw) {
+		if strings.TrimSpace(raw) == "" {
+			return problems
+		}
+
+		return append(problems, message)
+	}
+
+	return problems
+}
+
+func appendExistingDirIfSet(problems []string, raw, message string) []string {
+	if !hasExistingDir(raw) {
+		if strings.TrimSpace(raw) == "" {
+			return problems
+		}
+
+		return append(problems, message)
+	}
+
+	return problems
+}
+
+func hasExistingRegularFile(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+
+	info, err := os.Stat(trimmed)
+
+	return err == nil && info.Mode().IsRegular()
+}
+
+func hasExistingDir(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+
+	info, err := os.Stat(trimmed)
+
+	return err == nil && info.IsDir()
+}
+
+func appendSessionModelAliasProblems(problems, models []string) []string {
+	seen := make(map[string]string, len(models))
+
+	for _, model := range models {
+		canonical := strings.TrimSpace(model)
+		if canonical == "" {
+			continue
+		}
+
+		display := normalizeSessionUserFacingModelAlias(canonical)
+		if display == "" {
+			continue
+		}
+
+		if prev, ok := seen[display]; ok && !strings.EqualFold(prev, canonical) {
+			return append(problems, fmt.Sprintf("SESSION_ALLOWED_MODELS has ambiguous user-facing model alias %q: %q vs %q", display, prev, canonical))
+		}
+
+		seen[display] = canonical
+	}
+
+	return problems
+}
+
+func normalizeSessionUserFacingModelAlias(model string) string {
+	trimmed := strings.TrimSpace(model)
+
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "gemini-claude-") || strings.HasPrefix(lower, "gemini-gpt-") {
+		return strings.ToLower(trimmed[len("gemini-"):])
+	}
+
+	return lower
 }
 
 func (c *Config) Validate() error {
@@ -145,6 +230,7 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendRequiredString(problems, c.ValkeyURL, "VALKEY_URL is required")
 
 	problems = appendRequiredString(problems, c.PromptsPath, "PROMPTS_PATH is required")
+
 	if c.GuardEnabled && c.GuardRulepacksDir == "" {
 		problems = append(problems, "GUARD_RULEPACKS_DIR is required when guard is enabled")
 	}
@@ -229,9 +315,73 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotIris()...)
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
+	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndMemoryService()...)
 	problems = append(problems, c.validateBotCaptureProducer()...)
+
+	return problems
+}
+
+func (c *Config) validateBotStructuredOutputs() []string {
+	var problems []string
+
+	if !c.PromptsStructuredOutputs {
+		return problems
+	}
+
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ResponseSchemaDir), "RESPONSE_SCHEMA_DIR is required")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.UILabelsPath), "UI_LABELS_PATH is required")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ResponseRendererPath), "RESPONSE_RENDERER_PATH is required")
+	problems = appendExistingDirIfSet(problems, c.ResponseSchemaDir, "RESPONSE_SCHEMA_DIR must point to an existing directory")
+	problems = appendExistingFileIfSet(problems, c.UILabelsPath, "UI_LABELS_PATH must point to an existing file")
+	problems = appendExistingFileIfSet(problems, c.ResponseRendererPath, "RESPONSE_RENDERER_PATH must point to an existing file")
+	problems = appendStructuredOutputSchemaProblems(problems, c.ResponseSchemaDir)
+	problems = appendStructuredOutputLabelCatalogProblems(problems, c.UILabelsPath)
+	problems = appendStructuredOutputRendererProblems(problems, c.ResponseRendererPath)
+
+	return problems
+}
+
+func appendStructuredOutputSchemaProblems(problems []string, rawDir string) []string {
+	if !hasExistingDir(rawDir) {
+		return problems
+	}
+
+	schemaStore, err := prompt.NewSchemaStoreFromDir(rawDir)
+	if err != nil {
+		return append(problems, fmt.Sprintf("RESPONSE_SCHEMA_DIR must load schema store: %v", err))
+	}
+
+	for _, name := range []string{"bot", "law", "sim"} {
+		if _, err := schemaStore.Load(name); err != nil {
+			problems = append(problems, fmt.Sprintf("RESPONSE_SCHEMA_DIR must load %s schema: %v", name, err))
+		}
+	}
+
+	return problems
+}
+
+func appendStructuredOutputLabelCatalogProblems(problems []string, rawPath string) []string {
+	if !hasExistingRegularFile(rawPath) {
+		return problems
+	}
+
+	if _, err := botresponse.LoadLabelCatalogFromPath(rawPath); err != nil {
+		return append(problems, fmt.Sprintf("UI_LABELS_PATH must load label catalog: %v", err))
+	}
+
+	return problems
+}
+
+func appendStructuredOutputRendererProblems(problems []string, rawPath string) []string {
+	if !hasExistingRegularFile(rawPath) {
+		return problems
+	}
+
+	if _, err := botresponse.NewRendererFromPath(rawPath, &botresponse.LabelCatalog{}); err != nil {
+		return append(problems, fmt.Sprintf("RESPONSE_RENDERER_PATH must load renderer config: %v", err))
+	}
 
 	return problems
 }
@@ -314,20 +464,12 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
-	problems = appendMinInt(problems, c.Session.CompressThreshold, 1, "SESSION_COMPRESS_THRESHOLD must be >= 1")
-	problems = appendMinInt(problems, c.Session.CompressRecentTurns, 1, "SESSION_COMPRESS_RECENT_TURNS must be >= 1")
-
-	if c.Session.CompressThreshold >= c.Session.MaxTurns {
-		problems = append(problems, "SESSION_COMPRESS_THRESHOLD must be < SESSION_MAX_TURNS")
-	}
-
-	if c.Session.CompressRecentTurns >= c.Session.CompressThreshold {
-		problems = append(problems, "SESSION_COMPRESS_RECENT_TURNS must be < SESSION_COMPRESS_THRESHOLD")
-	}
 
 	if c.Session.TemperatureMin > c.Session.TemperatureMax {
 		problems = append(problems, "SESSION_TEMPERATURE_MIN must be <= SESSION_TEMPERATURE_MAX")
 	}
+
+	problems = appendSessionModelAliasProblems(problems, c.Session.AllowedModels)
 
 	return problems
 }

@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 키/TTL 테스트는 준비와 검증 단계를 인접하게 둔다.
 package bot
 
 import (
@@ -25,6 +24,7 @@ func assertValkeyKeyExists(t *testing.T, client valkey.Client, key string, want 
 	t.Helper()
 
 	resp := client.Do(t.Context(), client.B().Exists().Key(key).Build())
+
 	n, err := resp.AsInt64()
 	if err != nil {
 		t.Fatalf("Exists(%q) error = %v", key, err)
@@ -70,6 +70,7 @@ func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T)
 	t.Parallel()
 
 	server := miniredis.RunT(t)
+
 	client, clientErr := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -85,6 +86,7 @@ func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T)
 
 	store := NewValkeyPendingImageStore(client, 5*time.Second, nil)
 	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
+
 	store.now = func() time.Time { return base }
 
 	meta := &messageContext{roomID: "room-1", userID: "user-1"}
@@ -108,6 +110,7 @@ func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
 	// Lua EVAL이 cross-slot 키에 대해 원자적으로 동작하는지 검증한다.
 	// (standalone Valkey에서는 cross-slot 제약이 없다.)
 	server := miniredis.RunT(t)
+
 	client, clientErr := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -123,6 +126,7 @@ func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
 
 	store := NewValkeyPendingImageStore(client, pendingImageTTL, nil)
 	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
+
 	store.now = func() time.Time { return base }
 
 	meta := &messageContext{

@@ -1,0 +1,49 @@
+package memoryv2
+
+import "testing"
+
+func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-delete"
+
+	if err := client.Do(t.Context(), client.B().Set().Key(StateKey(sid)).Value("{}").Build()).Error(); err != nil {
+		t.Fatalf("Set(state) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Set().Key(PinnedKey(sid)).Value("1").Build()).Error(); err != nil {
+		t.Fatalf("Set(pinned) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Rpush().Key(RecentKey(sid)).Element("a").Build()).Error(); err != nil {
+		t.Fatalf("Rpush(recent) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Hset().Key(RecentMetaKey(sid)).FieldValue().FieldValue("turn_seq", "1").Build()).Error(); err != nil {
+		t.Fatalf("Hset(recent_meta) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Hset().Key(MetaKey(sid)).FieldValue().FieldValue("summary_version", "1").Build()).Error(); err != nil {
+		t.Fatalf("Hset(meta) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Xadd().Key(SegmentsKey(sid)).Id("*").FieldValue().FieldValue("k", "v").Build()).Error(); err != nil {
+		t.Fatalf("Xadd(segments) error = %v", err)
+	}
+
+	if err := repo.DeleteSession(t.Context(), sid); err != nil {
+		t.Fatalf("DeleteSession() error = %v", err)
+	}
+
+	for _, key := range []string{RecentKey(sid), RecentMetaKey(sid), StateKey(sid), MetaKey(sid), SegmentsKey(sid), PinnedKey(sid)} {
+		exists, err := client.Do(t.Context(), client.B().Exists().Key(key).Build()).AsInt64()
+		if err != nil {
+			t.Fatalf("Exists(%q) error = %v", key, err)
+		}
+
+		if exists != 0 {
+			t.Fatalf("Exists(%q) = %d, want 0", key, exists)
+		}
+	}
+}

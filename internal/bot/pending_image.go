@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // pending key 계산은 분기 묶음을 유지하는 편이 읽기 쉽다.
 package bot
 
 import (
@@ -125,6 +124,7 @@ func pendingImageScopes(meta *messageContext) ([]string, error) {
 
 	room := strings.TrimSpace(meta.roomID)
 	user := strings.TrimSpace(meta.userID)
+
 	if room == "" || user == "" {
 		return nil, ErrPendingImageCoordinationKey
 	}
@@ -138,6 +138,7 @@ func pendingImageScopes(meta *messageContext) ([]string, error) {
 
 	if tid := strings.TrimSpace(meta.observedThreadID); tid != "" {
 		keys := []string{build(pendingScopeThread + escapePendingImageKeyPart(tid))}
+
 		if isOpenChat(meta) {
 			keys = append(keys, build(pendingScopeAnchor+escapePendingImageKeyPart(tid)))
 		}

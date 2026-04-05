@@ -13,7 +13,6 @@ func TestNewSessionIDFormat(t *testing.T) {
 		t.Fatalf("NewSessionID() error = %v", err)
 	}
 
-	// ULID는 26자 base32 문자열이다.
 	if len(id) != 26 {
 		t.Fatalf("NewSessionID() len = %d, want 26", len(id))
 	}
@@ -26,7 +25,6 @@ func TestNewSessionIDFormat(t *testing.T) {
 func TestNewSessionIDUniqueness(t *testing.T) {
 	t.Parallel()
 
-	// 100개 ULID를 생성하여 중복이 없는지 확인한다.
 	const count = 100
 
 	seen := make(map[string]struct{}, count)
@@ -48,7 +46,6 @@ func TestNewSessionIDUniqueness(t *testing.T) {
 func TestNewSessionIDConcurrentSafety(t *testing.T) {
 	t.Parallel()
 
-	// 동시 생성에서 panic이나 에러가 없는지 확인한다.
 	const goroutines = 10
 
 	var wg sync.WaitGroup
@@ -56,15 +53,11 @@ func TestNewSessionIDConcurrentSafety(t *testing.T) {
 	errs := make(chan error, goroutines)
 
 	for range goroutines {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
+		wg.Go(func() {
 			if _, err := NewSessionID(); err != nil {
 				errs <- err
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -81,7 +74,7 @@ func TestValidateSessionIDRejectsInvalid(t *testing.T) {
 	invalid := []string{
 		"",
 		"short",
-		"00000000000000000000000000000", // 29자 — 너무 길다
+		"00000000000000000000000000000", // 29자
 		"not-a-valid-ulid-string!!!!!",
 	}
 

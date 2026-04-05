@@ -9,7 +9,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 // CompleteWithImage는 이미지 데이터를 포함한 멀티모달 메시지를 Gemini vision으로 전송한다.

@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 프롬프트 테스트는 준비 절차를 인접하게 둔다.
 package bot
 
 import (
@@ -10,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -22,6 +21,7 @@ func withFixedPromptClock(t *testing.T, when time.Time) {
 	fixedPromptClockMu.Lock()
 	currentTimeInKSTMu.Lock()
 	prev := currentTimeInKST
+
 	currentTimeInKST = func() time.Time { return when }
 	currentTimeInKSTMu.Unlock()
 
@@ -71,6 +71,55 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	}
 	if !slices.Equal(messages, want) {
 		t.Fatalf("Compose() messages = %#v, want %#v", messages, want)
+	}
+}
+
+func TestStructuredPromptComposerComposeBuildsStructuredPromptBundle(t *testing.T) {
+	t.Parallel()
+
+	composer := newStructuredPromptComposer(testPrompts(t), allowGuard{}, nil)
+	withFixedPromptClock(t, fixedTestPromptTime())
+
+	messages, err := composer.Compose(
+		testPromptSession(),
+		testPersonalHits(),
+		testPersonalRecords(),
+		"current prompt",
+	)
+	if err != nil {
+		t.Fatalf("Compose() error = %v", err)
+	}
+
+	assertStructuredPromptBundle(t, messages)
+}
+
+func assertStructuredPromptBundle(t *testing.T, messages []cliproxy.Message) {
+	t.Helper()
+
+	if len(messages) != 7 {
+		t.Fatalf("len(messages) = %d, want %d", len(messages), 7)
+	}
+
+	if messages[0].Role != messageRoleSystem || messages[0].Content != "structured system" {
+		t.Fatalf("messages[0] = %#v", messages[0])
+	}
+
+	for _, message := range messages {
+		if strings.Contains(message.Content, "final output rules") {
+			t.Fatalf("structured messages should omit legacy formatting prompts: %#v", messages)
+		}
+	}
+
+	if messages[1].Role != messageRoleSystem || messages[1].Content != "structured current time 18:11:18" {
+		t.Fatalf("messages[1] = %#v", messages[1])
+	}
+
+	if messages[2].Role != messageRoleSystem || !strings.Contains(messages[2].Content, "memory header") {
+		t.Fatalf("messages[2] = %#v", messages[2])
+	}
+
+	if messages[len(messages)-1].Role != messageRoleUser || messages[len(messages)-1].Content != "current prompt" {
+		t.Fatalf("messages[last] = %#v", messages[len(messages)-1])
 	}
 }
 
@@ -203,6 +252,25 @@ func TestSessionTurnMessages(t *testing.T) {
 		{Role: "user", Content: "previous user"},
 		{Role: "assistant", Content: "previous assistant"},
 		{Role: "user", Content: "ignored becomes user"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sessionTurnMessages() = %#v, want %#v", got, want)
+	}
+}
+
+func TestSessionTurnMessagesIncludesSessionMemoryPrefix(t *testing.T) {
+	t.Parallel()
+
+	got := sessionTurnMessages(session.Session{
+		Summary: "간단한 세션 기억",
+		Turns: []session.Turn{
+			{Role: "user", Content: "이전 질문"},
+		},
+	})
+
+	want := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: "[세션 기억]\n간단한 세션 기억"},
+		{Role: "user", Content: "이전 질문"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sessionTurnMessages() = %#v, want %#v", got, want)

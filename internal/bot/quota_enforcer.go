@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 쿼터 정책 분기는 경로별 반환을 인접하게 둔다.
 package bot
 
 import (
@@ -106,6 +105,7 @@ func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*
 	}
 
 	today := kstToday(e.now())
+
 	reserved, err := e.repo.Reserve(ctx, userID, today, e.limit)
 	if err != nil {
 		if e.logger != nil {
@@ -132,6 +132,7 @@ func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*
 
 	result, fnErr := fn()
 	remaining := e.limit - reserved.Used
+
 	if fnErr != nil {
 		return nil, remaining, fmt.Errorf("image generation: %w", fnErr)
 	}
