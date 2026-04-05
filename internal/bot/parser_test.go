@@ -229,3 +229,36 @@ func TestParseCommand_Simulation(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSessionCommands(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		accepted bool
+		kind     CommandKind
+		prompt   string
+	}{
+		{name: "accepts bare session as list", input: "!세션", accepted: true, kind: CommandSessionList},
+		{name: "accepts session load", input: "!세션 1", accepted: true, kind: CommandSessionLoad, prompt: "1"},
+		{name: "accepts session delete", input: "!세션 삭제 1 2 3", accepted: true, kind: CommandSessionDelete, prompt: "1 2 3"},
+		{name: "accepts session pin", input: "!세션 핀 3", accepted: true, kind: CommandSessionPin, prompt: "3"},
+		{name: "accepts session unpin", input: "!세션 핀해제 3", accepted: true, kind: CommandSessionUnpin, prompt: "3"},
+		{name: "accepts session new", input: "!세션 새로", accepted: true, kind: CommandSessionNew},
+		{name: "accepts session model display", input: "!세션 모델", accepted: true, kind: CommandSessionModel},
+		{name: "accepts session model set", input: "!세션 모델 gpt-5.3", accepted: true, kind: CommandSessionModelSet, prompt: "gpt-5.3"},
+		{name: "accepts session model reset", input: "!세션 모델 리셋", accepted: true, kind: CommandSessionModelReset},
+		{name: "accepts session temp set", input: "!세션 온도 0.7", accepted: true, kind: CommandSessionTempSet, prompt: "0.7"},
+		{name: "accepts session temp text as temp set", input: "!세션 온도 리셋", accepted: true, kind: CommandSessionTempSet, prompt: "리셋"},
+		{name: "rejects prefixed session word", input: "!세션목록", accepted: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, nil)
+		})
+	}
+}

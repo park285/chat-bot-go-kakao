@@ -56,6 +56,15 @@ func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID
 	return s.appendErr
 }
 
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, _, _, _, promptText, answer string) error {
+	s.appendCalls++
+
+	s.appendedPrompt = promptText
+	s.appendedAnswer = answer
+
+	return s.appendErr
+}
+
 func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID string) error {
 	s.resetCalls++
 
@@ -284,6 +293,17 @@ func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, 
 
 	s.appendedThread = threadID
 	s.appendedUser = userID
+	s.appendedPrompt = promptText
+	s.appendedAnswer = answer
+
+	return s.appendErr
+}
+
+func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string) error {
+	s.appendCtxErr = ctx.Err()
+
+	s.appendCalls++
+
 	s.appendedPrompt = promptText
 	s.appendedAnswer = answer
 
@@ -582,6 +602,8 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
+	opts.LongTermMemoryEnabled = true
+
 	svc, err := NewService(sessions, memoryClient, publisher, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -709,6 +731,39 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 
 	if got := replier.messages[0]; got != "# 제목\n- **강조**\n$\\frac{x+1}{2}$" {
 		t.Fatalf("reply = %q", got)
+	}
+}
+
+func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "# 제목\n- **강조** 항목\n> 인용"}
+	plainReplier := &stubReplier{}
+	markdownReplier := &stubMarkdownReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, plainReplier, allowGuard{}, nil, Options{
+		CaptureTimeout: time.Second,
+		AnswerRenderer: plaintext.Render,
+	})
+	svc.markdownReplier = markdownReplier
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if len(markdownReplier.messages) != 1 {
+		t.Fatalf("markdown reply count = %d, want 1", len(markdownReplier.messages))
+	}
+
+	assertNoReplies(t, plainReplier.messages)
+
+	reply := markdownReplier.messages[0]
+	for _, want := range []string{"**【제목】**", "⦁ **강조** 항목", "`‖ 인용`"} {
+		if !strings.Contains(reply, want) {
+			t.Fatalf("reply = %q, want substring %q", reply, want)
+		}
+	}
+
+	if got := sessions.appendedAnswer; got != reply {
+		t.Fatalf("persisted answer = %q, want %q", got, reply)
 	}
 }
 

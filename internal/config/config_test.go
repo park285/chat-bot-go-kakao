@@ -59,6 +59,7 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_RATE_WINDOW":        "2m",
 		"ADMIN_AUDIT_MAX_ENTRIES":  "250",
 		"ADMIN_AUDIT_RETENTION":    "168h",
+		"LONG_TERM_MEMORY_ENABLED": "true",
 	}
 }
 
@@ -104,6 +105,16 @@ func loadRuntimeEnvValues() map[string]string {
 		"VALKEY_DISABLE_CACHE":                    "false",
 		"SESSION_TTL":                             "2h",
 		"SESSION_MAX_TURNS":                       "20",
+		"SESSION_MAX_COUNT":                       "40",
+		"SESSION_MAX_PINNED":                      "8",
+		"SESSION_MAX_LIST_SIZE":                   "15",
+		"SESSION_COMPRESS_THRESHOLD":              "6",
+		"SESSION_COMPRESS_RECENT_TURNS":           "4",
+		"SESSION_COMPRESS_TIMEOUT":                "20s",
+		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
+		"SESSION_ALLOWED_MODELS":                  "gpt-5.3,claude-opus",
+		"SESSION_TEMPERATURE_MIN":                 "0.1",
+		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            "postgres://localhost/chatbot",
 	}
 }
@@ -268,6 +279,10 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 	if !cfg.ImageThreadGraftReady {
 		t.Fatal("ImageThreadGraftReady = false, want true")
 	}
+
+	if !cfg.LongTermMemoryEnabled {
+		t.Fatal("LongTermMemoryEnabled = false, want true")
+	}
 }
 
 func assertLoadedAdminRateConfig(t *testing.T, cfg *Config) {
@@ -388,12 +403,38 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 	}
 }
 
+func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.Session.TTL != 2*time.Hour || cfg.Session.MaxTurns != 20 {
+		t.Fatalf("session base = (%v,%d), want (%v,%d)", cfg.Session.TTL, cfg.Session.MaxTurns, 2*time.Hour, 20)
+	}
+
+	if cfg.Session.MaxCount != 40 || cfg.Session.MaxPinned != 8 || cfg.Session.MaxListSize != 15 {
+		t.Fatalf("session limits = (%d,%d,%d), want (40,8,15)", cfg.Session.MaxCount, cfg.Session.MaxPinned, cfg.Session.MaxListSize)
+	}
+
+	if cfg.Session.CompressThreshold != 6 || cfg.Session.CompressRecentTurns != 4 || cfg.Session.CompressTimeout != 20*time.Second {
+		t.Fatalf("session compress = (%d,%d,%v), want (6,4,20s)", cfg.Session.CompressThreshold, cfg.Session.CompressRecentTurns, cfg.Session.CompressTimeout)
+	}
+
+	if cfg.Session.IndexPruneInterval != 30*time.Minute {
+		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
+	}
+
+	if len(cfg.Session.AllowedModels) != 2 || cfg.Session.AllowedModels[0] != "gpt-5.3" || cfg.Session.AllowedModels[1] != "claude-opus" {
+		t.Fatalf("Session.AllowedModels = %v, want [gpt-5.3 claude-opus]", cfg.Session.AllowedModels)
+	}
+
+	if cfg.Session.TemperatureMin != 0.1 || cfg.Session.TemperatureMax != 1.2 {
+		t.Fatalf("session temp = (%v,%v), want (0.1,1.2)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
+	}
+}
+
 func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.SessionTTL != 2*time.Hour || cfg.SessionMaxTurns != 20 {
-		t.Fatalf("session config = (%v,%d), want (%v,%d)", cfg.SessionTTL, cfg.SessionMaxTurns, 2*time.Hour, 20)
-	}
+	assertLoadedSessionConfig(t, cfg)
 
 	if cfg.DatabaseBootstrapEnabled {
 		t.Fatal("DatabaseBootstrapEnabled = true, want false")
@@ -522,30 +563,42 @@ func newValidConfig() *Config {
 
 func newValidSharedConfig() *Config {
 	return &Config{
-		ServerPort:               30001,
-		LogLevel:                 slog.LevelInfo,
-		LogFormat:                "json",
-		LogDir:                   "logs",
-		LogFile:                  "bot.log",
-		OTelServiceName:          "chat-bot-go-kakao",
-		OTelTraceSampleRatio:     0.1,
-		MetricsEnabled:           true,
-		ReadyCacheTTL:            time.Second,
-		AdminEnabled:             true,
-		AdminToken:               "secret",
-		AdminUserIDs:             []string{"admin-1"},
-		AdminUserRoles:           map[string]string{"admin-1": "viewer"},
-		AdminRoomIDs:             []string{"room-admin-1"},
-		AdminRateLimit:           10,
-		AdminRateWindow:          time.Minute,
-		AdminAuditMaxEntries:     100,
-		AdminAuditRetention:      24 * time.Hour,
-		ValkeyURL:                "redis://127.0.0.1:6379/0",
-		MessagesPath:             "messages.yml",
-		PromptsPath:              "prompts.yml",
-		GuardEnabled:             true,
-		GuardRulepacksDir:        "rulepacks",
-		SessionMaxTurns:          12,
+		ServerPort:            30001,
+		LogLevel:              slog.LevelInfo,
+		LogFormat:             "json",
+		LogDir:                "logs",
+		LogFile:               "bot.log",
+		OTelServiceName:       "chat-bot-go-kakao",
+		OTelTraceSampleRatio:  0.1,
+		MetricsEnabled:        true,
+		ReadyCacheTTL:         time.Second,
+		AdminEnabled:          true,
+		AdminToken:            "secret",
+		AdminUserIDs:          []string{"admin-1"},
+		AdminUserRoles:        map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:          []string{"room-admin-1"},
+		AdminRateLimit:        10,
+		AdminRateWindow:       time.Minute,
+		AdminAuditMaxEntries:  100,
+		AdminAuditRetention:   24 * time.Hour,
+		ValkeyURL:             "redis://127.0.0.1:6379/0",
+		MessagesPath:          "messages.yml",
+		PromptsPath:           "prompts.yml",
+		GuardEnabled:          true,
+		GuardRulepacksDir:     "rulepacks",
+		LongTermMemoryEnabled: true,
+		Session: SessionConfig{
+			TTL:                 24 * time.Hour,
+			MaxTurns:            12,
+			MaxCount:            50,
+			MaxPinned:           10,
+			MaxListSize:         20,
+			CompressThreshold:   8,
+			CompressRecentTurns: 5,
+			CompressTimeout:     15 * time.Second,
+			IndexPruneInterval:  time.Hour,
+			TemperatureMax:      1.5,
+		},
 		DatabaseBootstrapEnabled: true,
 		WebhookWorkerCount:       16,
 		WebhookQueueSize:         1000,
@@ -1165,6 +1218,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
+			t.Setenv("LONG_TERM_MEMORY_ENABLED", "true")
 
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)

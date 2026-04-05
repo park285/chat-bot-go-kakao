@@ -8,29 +8,39 @@ import (
 type CommandKind string
 
 const (
-	CommandUnknown      CommandKind = ""
-	CommandAskUsage     CommandKind = "ask_usage"
-	CommandAsk          CommandKind = "ask"
-	CommandAskImage     CommandKind = "ask_image"
-	CommandAskImageTip  CommandKind = "ask_image_tip"
-	CommandDrawImage    CommandKind = "draw_image"
-	CommandDrawImageTip CommandKind = "draw_image_tip"
-	CommandReset        CommandKind = "reset"
-	CommandResetMemory  CommandKind = "reset_memory"
-	CommandMemoryOff    CommandKind = "memory_off"
-	CommandMemoryOn     CommandKind = "memory_on"
-	CommandSim          CommandKind = "sim_help"
-	CommandSimStart     CommandKind = "sim_start"
-	CommandSimAction    CommandKind = "sim_action"
-	CommandSimSave      CommandKind = "sim_save"
-	CommandSimResume    CommandKind = "sim_resume"
-	CommandSimReset     CommandKind = "sim_reset"
-	CommandAdmin        CommandKind = "admin"
-	CommandHangang      CommandKind = "hangang"
-	CommandLaw          CommandKind = "law"
-	CommandLawTip       CommandKind = "law_tip"
-	CommandConvert      CommandKind = "convert"
-	CommandConvertTip   CommandKind = "convert_tip"
+	CommandUnknown           CommandKind = ""
+	CommandAskUsage          CommandKind = "ask_usage"
+	CommandAsk               CommandKind = "ask"
+	CommandAskImage          CommandKind = "ask_image"
+	CommandAskImageTip       CommandKind = "ask_image_tip"
+	CommandDrawImage         CommandKind = "draw_image"
+	CommandDrawImageTip      CommandKind = "draw_image_tip"
+	CommandReset             CommandKind = "reset"
+	CommandResetMemory       CommandKind = "reset_memory"
+	CommandMemoryOff         CommandKind = "memory_off"
+	CommandMemoryOn          CommandKind = "memory_on"
+	CommandSim               CommandKind = "sim_help"
+	CommandSimStart          CommandKind = "sim_start"
+	CommandSimAction         CommandKind = "sim_action"
+	CommandSimSave           CommandKind = "sim_save"
+	CommandSimResume         CommandKind = "sim_resume"
+	CommandSimReset          CommandKind = "sim_reset"
+	CommandAdmin             CommandKind = "admin"
+	CommandHangang           CommandKind = "hangang"
+	CommandLaw               CommandKind = "law"
+	CommandLawTip            CommandKind = "law_tip"
+	CommandConvert           CommandKind = "convert"
+	CommandConvertTip        CommandKind = "convert_tip"
+	CommandSessionList       CommandKind = "session_list"
+	CommandSessionLoad       CommandKind = "session_load"
+	CommandSessionNew        CommandKind = "session_new"
+	CommandSessionDelete     CommandKind = "session_delete"
+	CommandSessionPin        CommandKind = "session_pin"
+	CommandSessionUnpin      CommandKind = "session_unpin"
+	CommandSessionModel      CommandKind = "session_model"
+	CommandSessionModelSet   CommandKind = "session_model_set"
+	CommandSessionModelReset CommandKind = "session_model_reset"
+	CommandSessionTempSet    CommandKind = "session_temp_set"
 )
 
 type AdminAction string
@@ -92,6 +102,10 @@ func ParseCommand(raw string) ParsedCommand {
 			Kind:     CommandAskImage,
 			Prompt:   prompt,
 		}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!세션"); ok {
+		return parseSessionSubcommand(rest)
 	}
 
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
@@ -201,6 +215,50 @@ func parseSimSubcommand(rest string) ParsedCommand {
 		Kind:     CommandSimAction,
 		Prompt:   strings.TrimSpace(trimmed),
 	}
+}
+
+func parseSessionSubcommand(rest string) ParsedCommand {
+	trimmed := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	if trimmed == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionList}
+	}
+
+	if deleteRest, ok := parseCommandRest(trimmed, "삭제"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionDelete, Prompt: strings.TrimSpace(deleteRest)}
+	}
+
+	if unpinRest, ok := parseCommandRest(trimmed, "핀해제"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionUnpin, Prompt: strings.TrimSpace(unpinRest)}
+	}
+
+	if pinRest, ok := parseCommandRest(trimmed, "핀"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionPin, Prompt: strings.TrimSpace(pinRest)}
+	}
+
+	if newRest, ok := parseCommandRest(trimmed, "새로"); ok {
+		if strings.TrimSpace(newRest) != "" {
+			return ParsedCommand{}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandSessionNew}
+	}
+
+	if modelRest, ok := parseCommandRest(trimmed, "모델"); ok {
+		switch strings.TrimSpace(modelRest) {
+		case "":
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
+		case "리셋":
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModelReset}
+		default:
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(modelRest)}
+		}
+	}
+
+	if tempRest, ok := parseCommandRest(trimmed, "온도"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionTempSet, Prompt: strings.TrimSpace(tempRest)}
+	}
+
+	return ParsedCommand{Accepted: true, Kind: CommandSessionLoad, Prompt: strings.TrimSpace(trimmed)}
 }
 
 func parseCommandRest(raw, command string) (string, bool) {

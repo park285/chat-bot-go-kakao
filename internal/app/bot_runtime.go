@@ -36,6 +36,8 @@ type botBuildInput struct {
 	Metrics                    *observability.Metrics
 	ValkeyClient               valkey.Client
 	SessionStore               *session.Store
+	Catalog                    *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
+	MetadataRepo               *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
 	MsgProvider                *messageprovider.Provider
 	PromptStore                *prompt.Store
 	QuotaDB                    *sql.DB
@@ -46,12 +48,19 @@ type botBuildInput struct {
 }
 
 type boundaryClients struct {
-	Guard           *security.Guard
-	CLIProxyClient  *cliproxy.Client
-	IrisClient      *iris.H2CClient
-	MemoryClient    *memoryhttp.Client
-	Publisher       *capturePublisherAdapter
-	ContextClient   *botMemoryContextClient
+	Guard          *security.Guard
+	CLIProxyClient *cliproxy.Client
+	IrisClient     *iris.H2CClient
+	MemoryClient   *memoryhttp.Client
+	Publisher      interface {
+		Publish(context.Context, *bot.MemoryCaptureRequest) error
+	}
+	ContextClient interface {
+		LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
+		ResetMemory(ctx context.Context, roomID, userID string) error
+		IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+		SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	}
 	HangangReporter *hangang.Reporter
 }
 
