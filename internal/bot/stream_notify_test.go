@@ -1,4 +1,4 @@
-//nolint:wsl_v5 // 스트리밍 알림 테스트는 서비스 필드 설정과 검증을 인접하게 둔다.
+//nolint:dupl // stream notify timing tests intentionally mirror each other across the file.
 package bot
 
 import (
@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/park285/iris-client-go/iris/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 type stubStreamGenerator struct {
@@ -17,27 +19,32 @@ type stubStreamGenerator struct {
 	err    error
 	delay  time.Duration
 	calls  int
+	input  cliproxy.CompletionRequest
 }
 
-func (s *stubStreamGenerator) Complete(ctx context.Context, _ cliproxy.CompletionRequest) (string, error) {
+func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	s.mu.Lock()
 	s.calls++
+
+	s.input = cloneStreamRequest(req)
 	s.mu.Unlock()
 
 	if s.delay > 0 {
 		select {
 		case <-time.After(s.delay):
 		case <-ctx.Done():
-			return "", fmt.Errorf("stub stream generator complete: %w", ctx.Err())
+			return cliproxy.CompletionResult{}, fmt.Errorf("stub stream generator complete: %w", ctx.Err())
 		}
 	}
 
-	return s.answer, s.err
+	return cliproxy.CompletionResult{Text: s.answer}, s.err
 }
 
-func (s *stubStreamGenerator) CompleteStream(ctx context.Context, _ cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (string, error) {
+func (s *stubStreamGenerator) CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
 	s.mu.Lock()
 	s.calls++
+
+	s.input = cloneStreamRequest(req)
 	s.mu.Unlock()
 
 	if onFirstToken != nil {
@@ -48,11 +55,11 @@ func (s *stubStreamGenerator) CompleteStream(ctx context.Context, _ cliproxy.Com
 		select {
 		case <-time.After(s.delay):
 		case <-ctx.Done():
-			return "", fmt.Errorf("stub stream generator stream: %w", ctx.Err())
+			return cliproxy.CompletionResult{}, fmt.Errorf("stub stream generator stream: %w", ctx.Err())
 		}
 	}
 
-	return s.answer, s.err
+	return cliproxy.CompletionResult{Text: s.answer}, s.err
 }
 
 func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
@@ -60,6 +67,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "fast", delay: 0})
+
 	svc.streamNotifyFirstDelay = 50 * time.Millisecond
 	svc.streamNotifySecondDelay = 100 * time.Millisecond
 
@@ -70,12 +78,12 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	assertNoReplies(t, replier.messages)
 }
 
-//nolint:dupl // 타이밍 조건별 분기를 명시적으로 검증하기 위해 테스트 구조를 반복한다.
 func TestRunStreamNotifiers_FirstNotifyOnly(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
+
 	svc.streamNotifyFirstDelay = 10 * time.Millisecond
 	svc.streamNotifySecondDelay = 200 * time.Millisecond
 
@@ -93,12 +101,12 @@ func TestRunStreamNotifiers_FirstNotifyOnly(t *testing.T) {
 	}
 }
 
-//nolint:dupl // 타이밍 조건별 분기를 명시적으로 검증하기 위해 테스트 구조를 반복한다.
 func TestRunStreamNotifiers_BothNotifies(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
+
 	svc.streamNotifyFirstDelay = 10 * time.Millisecond
 	svc.streamNotifySecondDelay = 30 * time.Millisecond
 
@@ -121,6 +129,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
+
 	svc.streamNotifyFirstDelay = 200 * time.Millisecond
 	svc.streamNotifySecondDelay = 400 * time.Millisecond
 
@@ -132,8 +141,13 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	assertNoReplies(t, replier.messages)
 }
 
-// newMinimalServiceWithStreamGen은 스트리밍 관련 테스트를 위한 최소 서비스를 생성한다
 func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stubStreamGenerator) *Service {
+	t.Helper()
+
+	return newMinimalServiceWithStreamGenOptions(t, replier, gen, &Options{})
+}
+
+func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, gen *stubStreamGenerator, opts *Options) *Service {
 	t.Helper()
 
 	msgs := testMessages(t)
@@ -148,7 +162,7 @@ func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stu
 		msgs,
 		testPrompts(t),
 		nil,
-		&Options{},
+		opts,
 		nil,
 	)
 	if err != nil {
@@ -156,4 +170,44 @@ func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stu
 	}
 
 	return svc
+}
+
+func cloneStreamRequest(req *cliproxy.CompletionRequest) cliproxy.CompletionRequest {
+	if req == nil {
+		return cliproxy.CompletionRequest{}
+	}
+
+	cloned := cliproxy.CompletionRequest{
+		Messages:        append([]cliproxy.Message(nil), req.Messages...),
+		CacheKey:        req.CacheKey,
+		AllowWebSearch:  req.AllowWebSearch,
+		ReasoningEffort: req.ReasoningEffort,
+		Model:           req.Model,
+		Temperature:     req.Temperature,
+	}
+
+	cloned.ResponseFormat = cloneResponseFormat(req.ResponseFormat)
+
+	return cloned
+}
+
+func TestHandleAskUsesStructuredOutputsWithStreamGenerator(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	gen := &stubStreamGenerator{answer: `{"response_mode":"answer","answer_body":"stream answer","search_status":"not_applicable","related_concepts":[],"sources":[]}`}
+	opts := &Options{}
+	applyStructuredOutputTestOptions(t, opts)
+
+	svc := newMinimalServiceWithStreamGenOptions(t, replier, gen, opts)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if gen.input.ResponseFormat == nil {
+		t.Fatal("gen.input.ResponseFormat = nil, want structured output request on stream path")
+	}
+
+	if got := gen.input.ResponseFormat.Name; got != structuredResponseFormatName {
+		t.Fatalf("ResponseFormat.Name = %q, want %q", got, structuredResponseFormatName)
+	}
 }

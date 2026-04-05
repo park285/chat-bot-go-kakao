@@ -21,10 +21,10 @@ func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 		activeSessionID: "01JAXYZ123456789ABCDEFGHIJ",
 	}
 
-	r, th, u := meta.sessionKeyArgs()
-	if r != "01JAXYZ123456789ABCDEFGHIJ" || th != "" || u != "" {
+	keys := meta.sessionKeyArgs()
+	if keys.roomID != "01JAXYZ123456789ABCDEFGHIJ" || keys.threadID != "" || keys.userID != "" {
 		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			r, th, u, "01JAXYZ123456789ABCDEFGHIJ", "", "")
+			keys.roomID, keys.threadID, keys.userID, "01JAXYZ123456789ABCDEFGHIJ", "", "")
 	}
 }
 
@@ -35,10 +35,10 @@ func TestSessionKeyArgs_Legacy(t *testing.T) {
 		userID:   "user1",
 	}
 
-	r, th, u := meta.sessionKeyArgs()
-	if r != "room1" || th != "thread1" || u != "user1" {
+	keys := meta.sessionKeyArgs()
+	if keys.roomID != "room1" || keys.threadID != "thread1" || keys.userID != "user1" {
 		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			r, th, u, "room1", "thread1", "user1")
+			keys.roomID, keys.threadID, keys.userID, "room1", "thread1", "user1")
 	}
 }
 
@@ -184,7 +184,7 @@ func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ 
 	return r.bySeq, nil
 }
 
-func (r *stubMetadataRepoForResolve) Upsert(context.Context, session.SessionMetadata) error {
+func (r *stubMetadataRepoForResolve) Upsert(context.Context, *session.SessionMetadata) error {
 	return nil
 }
 
@@ -531,7 +531,7 @@ func (r *stubMetadataRepoForNew) NextSeq(context.Context, string, string) (int, 
 	return r.nextSeqVal, r.nextSeqErr
 }
 
-func (r *stubMetadataRepoForNew) Upsert(_ context.Context, _ session.SessionMetadata) error { //nolint:gocritic // 테스트용 스텁
+func (r *stubMetadataRepoForNew) Upsert(_ context.Context, _ *session.SessionMetadata) error {
 	r.upsertCalled = true
 
 	return nil
@@ -1097,7 +1097,7 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 	temp := 0.7
 	repo := &stubMetadataRepoForModelTemp{
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: "gemini-3.1-pro-preview", Temperature: &temp}},
+			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}},
 		},
 	}
 	replier := &collectingReplier{}
@@ -1107,7 +1107,7 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 		metadataRepo:         repo,
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview", "claude-opus-4.6"},
+		sessionAllowedModels: []string{"gemini-claude-opus-4-6-thinking", "gpt-5.3-codex-spark"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
@@ -1119,20 +1119,78 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 	}
 
 	got := replier.messages[0]
-	if !strings.Contains(got, "gemini-3.1-pro-preview") {
-		t.Fatalf("reply %q should contain model name", got)
+	if !strings.Contains(got, "claude-opus-4-6-thinking") {
+		t.Fatalf("reply %q should contain user-facing model name", got)
 	}
 
-	if !strings.Contains(got, "available") {
-		t.Fatalf("reply %q should contain available models", got)
+	if strings.Contains(got, "gemini-claude-opus-4-6-thinking") {
+		t.Fatalf("reply %q should not expose gemini prefix", got)
+	}
+
+	if !strings.Contains(got, "claude-opus-4-6-thinking, gpt-5.3-codex-spark") {
+		t.Fatalf("reply %q should contain user-facing available models", got)
+	}
+}
+
+func TestHandleSessionModelCommand_DedupesUserFacingAvailableModels(t *testing.T) {
+	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
+	repo := &stubMetadataRepoForModelTemp{
+		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
+			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: "gemini-claude-opus-4-6-thinking"}},
+		},
+	}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		catalog:      catalog,
+		metadataRepo: repo,
+		irisClient:   replier,
+		messages:     phase6TestMessages(t),
+		sessionAllowedModels: []string{
+			"gemini-claude-opus-4-6-thinking",
+			"claude-opus-4-6-thinking",
+			"gpt-5.3-codex-spark",
+		},
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+	svc.handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replies = %d, want 1", len(replier.messages))
+	}
+
+	got := replier.messages[0]
+	if strings.Count(got, "claude-opus-4-6-thinking") != 2 {
+		t.Fatalf("reply %q should contain one current-model mention and one deduped available-model mention", got)
+	}
+
+	if strings.Contains(got, "claude-opus-4-6-thinking, claude-opus-4-6-thinking") {
+		t.Fatalf("reply %q should not contain duplicated user-facing available models", got)
 	}
 }
 
 func TestHandleSessionModelCommand_DefaultModel(t *testing.T) {
+	reply := runSessionModelCommand(t, "")
+	if !strings.Contains(reply, "기본값") {
+		t.Fatalf("reply %q should contain default indicator", reply)
+	}
+}
+
+func TestHandleSessionModelCommand_PreservesNativeGeminiModelName(t *testing.T) {
+	reply := runSessionModelCommand(t, "gemini-3.1-pro-preview")
+	if !strings.Contains(reply, "gemini-3.1-pro-preview") {
+		t.Fatalf("reply %q should preserve native Gemini model name", reply)
+	}
+}
+
+func runSessionModelCommand(t *testing.T, model string) string {
+	t.Helper()
+
 	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
 	repo := &stubMetadataRepoForModelTemp{
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: ""}},
+			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: model}},
 		},
 	}
 	replier := &collectingReplier{}
@@ -1145,16 +1203,13 @@ func TestHandleSessionModelCommand_DefaultModel(t *testing.T) {
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-
 	svc.handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
 	}
 
-	if !strings.Contains(replier.messages[0], "기본값") {
-		t.Fatalf("reply %q should contain default indicator", replier.messages[0])
-	}
+	return replier.messages[0]
 }
 
 func TestHandleSessionModelSetCommand_Success(t *testing.T) {
@@ -1168,22 +1223,22 @@ func TestHandleSessionModelSetCommand_Success(t *testing.T) {
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview", "claude-opus-4.6"},
+		sessionAllowedModels: []string{"gemini-claude-opus-4-6-thinking", "gpt-5.3-codex-spark"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "gemini-3.1-pro-preview"})
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "claude-opus-4-6-thinking"})
 
 	if !repo.updateModelCalled {
 		t.Fatal("UpdateModel was not called")
 	}
 
-	if repo.updatedModel != "gemini-3.1-pro-preview" {
-		t.Fatalf("updatedModel = %q, want %q", repo.updatedModel, "gemini-3.1-pro-preview")
+	if repo.updatedModel != "gemini-claude-opus-4-6-thinking" {
+		t.Fatalf("updatedModel = %q, want %q", repo.updatedModel, "gemini-claude-opus-4-6-thinking")
 	}
 
-	assertSingleReply(t, replier.messages, "model_set gemini-3.1-pro-preview")
+	assertSingleReply(t, replier.messages, "model_set claude-opus-4-6-thinking")
 }
 
 // P6-2: 대소문자 무관 입력이 allowlist canonical 값으로 정규화되는지 검증
@@ -1197,15 +1252,15 @@ func TestHandleSessionModelSetCommand_CaseInsensitive(t *testing.T) {
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview"},
+		sessionAllowedModels: []string{"gemini-claude-opus-4-6-thinking"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "GEMINI-3.1-PRO-PREVIEW"})
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "CLAUDE-OPUS-4-6-THINKING"})
 
-	if repo.updatedModel != "gemini-3.1-pro-preview" {
-		t.Fatalf("updatedModel = %q, want canonical %q", repo.updatedModel, "gemini-3.1-pro-preview")
+	if repo.updatedModel != "gemini-claude-opus-4-6-thinking" {
+		t.Fatalf("updatedModel = %q, want canonical %q", repo.updatedModel, "gemini-claude-opus-4-6-thinking")
 	}
 }
 
@@ -1219,7 +1274,7 @@ func TestHandleSessionModelSetCommand_NotAllowed(t *testing.T) {
 		metadataRepo:         repo,
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview"},
+		sessionAllowedModels: []string{"gemini-claude-opus-4-6-thinking"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
@@ -1230,7 +1285,31 @@ func TestHandleSessionModelSetCommand_NotAllowed(t *testing.T) {
 		t.Fatal("UpdateModel should not be called for disallowed model")
 	}
 
-	assertSingleReply(t, replier.messages, "model_not_allowed gemini-3.1-pro-preview")
+	assertSingleReply(t, replier.messages, "model_not_allowed claude-opus-4-6-thinking")
+}
+
+func TestHandleSessionModelSetCommand_StripsGeminiPrefixFromReplyAndAcceptsRawAlias(t *testing.T) {
+	repo := &stubMetadataRepoForModelTemp{}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		catalog:              &stubCatalogForModelTemp{activeSessionID: "SID-M"},
+		metadataRepo:         repo,
+		userLocker:           &fakeLocker{},
+		irisClient:           replier,
+		messages:             phase6TestMessages(t),
+		sessionAllowedModels: []string{"gemini-claude-sonnet-4-6"},
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "claude-sonnet-4-6"})
+
+	if repo.updatedModel != "gemini-claude-sonnet-4-6" {
+		t.Fatalf("updatedModel = %q, want %q", repo.updatedModel, "gemini-claude-sonnet-4-6")
+	}
+
+	assertSingleReply(t, replier.messages, "model_set claude-sonnet-4-6")
 }
 
 func TestHandleSessionModelSetCommand_Disabled(t *testing.T) {
@@ -1340,6 +1419,34 @@ func TestHandleSessionTempSetCommand_InvalidInputs(t *testing.T) {
 			assertSingleReply(t, replier.messages, "temp_range 0.0 1.5")
 		})
 	}
+}
+
+func TestHandleSessionTempSetCommand_Reset(t *testing.T) {
+	repo := &stubMetadataRepoForModelTemp{}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		catalog:               &stubCatalogForModelTemp{activeSessionID: "SID-T"},
+		metadataRepo:          repo,
+		userLocker:            &fakeLocker{},
+		irisClient:            replier,
+		messages:              phase6TestMessages(t),
+		sessionTemperatureMin: 0.0,
+		sessionTemperatureMax: 1.5,
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+	svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: "리셋"})
+
+	if !repo.updateTempCalled {
+		t.Fatal("UpdateTemperature was not called")
+	}
+
+	if repo.updatedTemp != nil {
+		t.Fatalf("updatedTemp = %v, want nil on reset", repo.updatedTemp)
+	}
+
+	assertSingleReply(t, replier.messages, "temp_reset")
 }
 
 // --- Phase 6: promptCacheKey + model/temperature 테스트 ---

@@ -1,3 +1,4 @@
+//nolint:gocritic // benchmarks preserve the production value-based SearchOptions contract across this file.
 package memory
 
 import (
@@ -25,7 +26,6 @@ func BenchmarkBuildSearchResults(b *testing.B) {
 	}
 }
 
-//nolint:gocritic // 벤치마크는 value-based 검색 옵션 계약을 그대로 사용한다.
 func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts SearchOptions, mode string, size int) {
 	b.Helper()
 
@@ -41,7 +41,6 @@ func runBuildSearchResultsBenchmark(b *testing.B, rows []searchRow, opts SearchO
 	})
 }
 
-//nolint:gocritic // 벤치마크는 value-based 검색 옵션 계약을 그대로 사용한다.
 func benchmarkSearchRows(count int, now time.Time, opts SearchOptions, includeFinalScore bool) []searchRow {
 	rows := make([]searchRow, 0, count)
 

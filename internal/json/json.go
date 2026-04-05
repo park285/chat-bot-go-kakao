@@ -1,6 +1,7 @@
 package json
 
 import (
+	stdjson "encoding/json"
 	"fmt"
 	"io"
 
@@ -9,6 +10,7 @@ import (
 )
 
 type (
+	RawMessage         = stdjson.RawMessage
 	SyntaxError        = decoder.SyntaxError
 	UnmarshalTypeError = decoder.MismatchTypeError
 	Encoder            = sonic.Encoder

@@ -28,7 +28,6 @@ type statuteContext struct {
 	articles []beopmang.Article
 }
 
-// BuildLegalContext는 단일 주법령과 판례 상세를 XML 형식의 프롬프트 컨텍스트로 조립한다.
 func BuildLegalContext(lawName string, articles []beopmang.Article, caseDetails []beopmang.CaseDetail) string {
 	primary := make([]statuteContext, 0, 1)
 
@@ -39,7 +38,6 @@ func BuildLegalContext(lawName string, articles []beopmang.Article, caseDetails 
 	return BuildLegalContexts(primary, nil, caseSummariesFromDetails(caseDetails), caseDetails)
 }
 
-// BuildLegalContexts는 법령과 판례 자료를 XML 형식의 프롬프트 컨텍스트로 조립한다.
 func BuildLegalContexts(
 	primary []statuteContext,
 	related []statuteContext,
@@ -168,12 +166,10 @@ func extractArticleID(label string) string {
 	return matches[1]
 }
 
-// escapeXMLText는 XML 텍스트 노드의 특수 문자를 이스케이프한다.
 func escapeXMLText(s string) string {
 	return xmlTextEscaper.Replace(s)
 }
 
-// escapeXMLAttr는 XML 속성값의 특수 문자를 이스케이프한다.
 func escapeXMLAttr(s string) string {
 	return xmlAttrEscaper.Replace(s)
 }

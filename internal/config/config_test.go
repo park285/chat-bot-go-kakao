@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 설정 테스트는 준비·검증 단계를 인접하게 둔다.
 package config
 
 import (
@@ -6,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +18,7 @@ func loadTestEnvValues() map[string]string {
 		loadCoreEnvValues(),
 		loadAdminEnvValues(),
 		loadRuntimeEnvValues(),
+		loadPromptAssetEnvValues(),
 		loadMemoryEnvValues(),
 		loadGuardEnvValues(),
 	} {
@@ -64,7 +65,7 @@ func loadAdminEnvValues() map[string]string {
 }
 
 func loadRuntimeEnvValues() map[string]string {
-	//nolint:gosec // 테스트용 고정 값
+	//nolint:gosec // 테스트용 webhook/API 토큰 fixture다.
 	return map[string]string{
 		"IRIS_BASE_URL":                           "http://iris.example",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
@@ -108,15 +109,38 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_COUNT":                       "40",
 		"SESSION_MAX_PINNED":                      "8",
 		"SESSION_MAX_LIST_SIZE":                   "15",
-		"SESSION_COMPRESS_THRESHOLD":              "6",
-		"SESSION_COMPRESS_RECENT_TURNS":           "4",
-		"SESSION_COMPRESS_TIMEOUT":                "20s",
 		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
-		"SESSION_ALLOWED_MODELS":                  "gpt-5.3,claude-opus",
+		"SESSION_ALLOWED_MODELS":                  "gpt-5.3-codex-spark,gemini-claude-sonnet-4-6,gemini-claude-opus-4-6-thinking",
 		"SESSION_TEMPERATURE_MIN":                 "0.1",
 		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            "postgres://localhost/chatbot",
 	}
+}
+
+func loadPromptAssetEnvValues() map[string]string {
+	return map[string]string{
+		"PROMPTS_STRUCTURED_OUTPUTS": "true",
+		"RESPONSE_SCHEMA_DIR":        testResponseSchemaDir(),
+		"UI_LABELS_PATH":             testUILabelsPath(),
+		"RESPONSE_RENDERER_PATH":     testResponseRendererPath(),
+		"USER_TEMPLATES_DIR":         testUserTemplatesDir(),
+	}
+}
+
+func testResponseSchemaDir() string {
+	return filepath.Join("..", "..", "configs", "schemas")
+}
+
+func testUILabelsPath() string {
+	return filepath.Join("..", "..", "configs", "ui_labels.yml")
+}
+
+func testResponseRendererPath() string {
+	return filepath.Join("..", "..", "configs", "response_renderer.yml")
+}
+
+func testUserTemplatesDir() string {
+	return filepath.Join("..", "..", "configs", "user_templates")
 }
 
 func loadMemoryEnvValues() map[string]string {
@@ -189,6 +213,7 @@ func assertConfigLoad(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	assertLoadedCoreConfig(t, cfg)
+	assertLoadedPromptAssetConfig(t, cfg)
 	assertLoadedAdminConfig(t, cfg)
 	assertLoadedRuntimeConfig(t, cfg)
 	assertLoadedMemoryConfig(t, cfg)
@@ -244,6 +269,30 @@ func assertLoadedCoreMetricsConfig(t *testing.T, cfg *Config) {
 
 	if cfg.ReadyCacheTTL != 1500*time.Millisecond {
 		t.Fatalf("ReadyCacheTTL = %v, want %v", cfg.ReadyCacheTTL, 1500*time.Millisecond)
+	}
+}
+
+func assertLoadedPromptAssetConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if !cfg.PromptsStructuredOutputs {
+		t.Fatal("PromptsStructuredOutputs = false, want true")
+	}
+
+	if cfg.ResponseSchemaDir != testResponseSchemaDir() {
+		t.Fatalf("ResponseSchemaDir = %q, want %q", cfg.ResponseSchemaDir, testResponseSchemaDir())
+	}
+
+	if cfg.UILabelsPath != testUILabelsPath() {
+		t.Fatalf("UILabelsPath = %q, want %q", cfg.UILabelsPath, testUILabelsPath())
+	}
+
+	if cfg.ResponseRendererPath != testResponseRendererPath() {
+		t.Fatalf("ResponseRendererPath = %q, want %q", cfg.ResponseRendererPath, testResponseRendererPath())
+	}
+
+	if cfg.UserTemplatesDir != testUserTemplatesDir() {
+		t.Fatalf("UserTemplatesDir = %q, want %q", cfg.UserTemplatesDir, testUserTemplatesDir())
 	}
 }
 
@@ -414,17 +463,30 @@ func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("session limits = (%d,%d,%d), want (40,8,15)", cfg.Session.MaxCount, cfg.Session.MaxPinned, cfg.Session.MaxListSize)
 	}
 
-	if cfg.Session.CompressThreshold != 6 || cfg.Session.CompressRecentTurns != 4 || cfg.Session.CompressTimeout != 20*time.Second {
-		t.Fatalf("session compress = (%d,%d,%v), want (6,4,20s)", cfg.Session.CompressThreshold, cfg.Session.CompressRecentTurns, cfg.Session.CompressTimeout)
-	}
-
 	if cfg.Session.IndexPruneInterval != 30*time.Minute {
 		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
 	}
 
-	if len(cfg.Session.AllowedModels) != 2 || cfg.Session.AllowedModels[0] != "gpt-5.3" || cfg.Session.AllowedModels[1] != "claude-opus" {
-		t.Fatalf("Session.AllowedModels = %v, want [gpt-5.3 claude-opus]", cfg.Session.AllowedModels)
+	assertLoadedSessionModelConfig(t, cfg)
+	assertLoadedSessionTemperatureConfig(t, cfg)
+}
+
+func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	want := []string{
+		"gpt-5.3-codex-spark",
+		"gemini-claude-sonnet-4-6",
+		"gemini-claude-opus-4-6-thinking",
 	}
+
+	if !slices.Equal(cfg.Session.AllowedModels, want) {
+		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
+	}
+}
+
+func assertLoadedSessionTemperatureConfig(t *testing.T, cfg *Config) {
+	t.Helper()
 
 	if cfg.Session.TemperatureMin != 0.1 || cfg.Session.TemperatureMax != 1.2 {
 		t.Fatalf("session temp = (%v,%v), want (0.1,1.2)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
@@ -563,41 +625,43 @@ func newValidConfig() *Config {
 
 func newValidSharedConfig() *Config {
 	return &Config{
-		ServerPort:            30001,
-		LogLevel:              slog.LevelInfo,
-		LogFormat:             "json",
-		LogDir:                "logs",
-		LogFile:               "bot.log",
-		OTelServiceName:       "chat-bot-go-kakao",
-		OTelTraceSampleRatio:  0.1,
-		MetricsEnabled:        true,
-		ReadyCacheTTL:         time.Second,
-		AdminEnabled:          true,
-		AdminToken:            "secret",
-		AdminUserIDs:          []string{"admin-1"},
-		AdminUserRoles:        map[string]string{"admin-1": "viewer"},
-		AdminRoomIDs:          []string{"room-admin-1"},
-		AdminRateLimit:        10,
-		AdminRateWindow:       time.Minute,
-		AdminAuditMaxEntries:  100,
-		AdminAuditRetention:   24 * time.Hour,
-		ValkeyURL:             "redis://127.0.0.1:6379/0",
-		MessagesPath:          "messages.yml",
-		PromptsPath:           "prompts.yml",
-		GuardEnabled:          true,
-		GuardRulepacksDir:     "rulepacks",
-		LongTermMemoryEnabled: true,
+		ServerPort:               30001,
+		LogLevel:                 slog.LevelInfo,
+		LogFormat:                "json",
+		LogDir:                   "logs",
+		LogFile:                  "bot.log",
+		OTelServiceName:          "chat-bot-go-kakao",
+		OTelTraceSampleRatio:     0.1,
+		MetricsEnabled:           true,
+		ReadyCacheTTL:            time.Second,
+		AdminEnabled:             true,
+		AdminToken:               "secret",
+		AdminUserIDs:             []string{"admin-1"},
+		AdminUserRoles:           map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:             []string{"room-admin-1"},
+		AdminRateLimit:           10,
+		AdminRateWindow:          time.Minute,
+		AdminAuditMaxEntries:     100,
+		AdminAuditRetention:      24 * time.Hour,
+		ValkeyURL:                "redis://127.0.0.1:6379/0",
+		MessagesPath:             "messages.yml",
+		PromptsPath:              "prompts.yml",
+		PromptsStructuredOutputs: true,
+		ResponseSchemaDir:        testResponseSchemaDir(),
+		UILabelsPath:             testUILabelsPath(),
+		ResponseRendererPath:     testResponseRendererPath(),
+		UserTemplatesDir:         testUserTemplatesDir(),
+		GuardEnabled:             true,
+		GuardRulepacksDir:        "rulepacks",
+		LongTermMemoryEnabled:    true,
 		Session: SessionConfig{
-			TTL:                 24 * time.Hour,
-			MaxTurns:            12,
-			MaxCount:            50,
-			MaxPinned:           10,
-			MaxListSize:         20,
-			CompressThreshold:   8,
-			CompressRecentTurns: 5,
-			CompressTimeout:     15 * time.Second,
-			IndexPruneInterval:  time.Hour,
-			TemperatureMax:      1.5,
+			TTL:                24 * time.Hour,
+			MaxTurns:           12,
+			MaxCount:           50,
+			MaxPinned:          10,
+			MaxListSize:        20,
+			IndexPruneInterval: time.Hour,
+			TemperatureMax:     1.5,
 		},
 		DatabaseBootstrapEnabled: true,
 		WebhookWorkerCount:       16,
@@ -801,6 +865,38 @@ func assertErrorContainsAll(t *testing.T, err error, wants ...string) {
 	}
 }
 
+func loadExampleEnvKeys(t *testing.T) map[string]struct{} {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
+	if err != nil {
+		t.Fatalf("read .env.example: %v", err)
+	}
+
+	keys := make(map[string]struct{})
+
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		key, _, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+
+		keys[key] = struct{}{}
+	}
+
+	return keys
+}
+
 func assertRuntimeFieldsUntouched(
 	t *testing.T,
 	cfg *Config,
@@ -940,6 +1036,90 @@ func TestLoad(t *testing.T) {
 	assertConfigLoad(t, cfg)
 }
 
+func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
+	t.Setenv("SESSION_ALLOWED_MODELS", "")
+	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
+
+	cfg := &Config{}
+	applyBotSessionAndMessageEnvConfig(cfg)
+
+	want := []string{
+		"gpt-5.3-codex-spark",
+		"gemini-claude-sonnet-4-6",
+		"gemini-claude-opus-4-6-thinking",
+	}
+	if !slices.Equal(cfg.Session.AllowedModels, want) {
+		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
+	}
+}
+
+func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.Session.AllowedModels = []string{
+		"gemini-claude-opus-4-6-thinking",
+		"claude-opus-4-6-thinking",
+	}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "claude-opus-4-6-thinking"`,
+	)
+}
+
+func TestEnvExampleOmitsRemovedSessionCompressVars(t *testing.T) {
+	t.Parallel()
+
+	keys := loadExampleEnvKeys(t)
+
+	for _, key := range []string{
+		"SESSION_COMPRESS_THRESHOLD",
+		"SESSION_COMPRESS_RECENT_TURNS",
+		"SESSION_COMPRESS_TIMEOUT",
+	} {
+		if _, ok := keys[key]; ok {
+			t.Fatalf(".env.example contains removed key %q", key)
+		}
+	}
+}
+
+func TestEnvExampleIncludesRequiredMemoryServiceFields(t *testing.T) {
+	t.Parallel()
+
+	keys := loadExampleEnvKeys(t)
+
+	for _, key := range []string{
+		"MEMORY_SERVICE_TOKEN",
+		"GCP_PROJECT",
+		"MEMORY_INDEX_MODEL",
+		"MEMORY_EMBED_MODEL",
+		"DATABASE_URL",
+	} {
+		if _, ok := keys[key]; !ok {
+			t.Fatalf(".env.example missing required memory-service key %q", key)
+		}
+	}
+}
+
+func TestEnvExampleIncludesStructuredOutputFields(t *testing.T) {
+	t.Parallel()
+
+	keys := loadExampleEnvKeys(t)
+
+	for _, key := range []string{
+		"PROMPTS_STRUCTURED_OUTPUTS",
+		"RESPONSE_SCHEMA_DIR",
+		"UI_LABELS_PATH",
+		"RESPONSE_RENDERER_PATH",
+		"USER_TEMPLATES_DIR",
+	} {
+		if _, ok := keys[key]; !ok {
+			t.Fatalf(".env.example missing structured-output key %q", key)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
@@ -954,6 +1134,9 @@ func TestValidate(t *testing.T) {
 		"LOG_FORMAT must be json or text",
 		"LOG_DIR must not be empty",
 		"LOG_FILE must not be empty",
+		"RESPONSE_SCHEMA_DIR is required",
+		"UI_LABELS_PATH is required",
+		"RESPONSE_RENDERER_PATH is required",
 		"MEMORY_EMBED_MODEL must start with gemini-embedding-2",
 		"MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K",
 		"MEMORY_MIN_SCORE must be between -1 and 1",
@@ -991,11 +1174,101 @@ func TestValidateAcceptsHNSWIterativeScanOff(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
+
 	cfg.MemoryHNSWIterativeScan = "off"
 
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v; want nil for HNSW iterative_scan=off", err)
 	}
+}
+
+func TestValidateAllowsMissingStructuredOutputAssetsWhenFeatureFlagDisabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.PromptsStructuredOutputs = false
+	cfg.ResponseSchemaDir = ""
+	cfg.UILabelsPath = ""
+	cfg.ResponseRendererPath = ""
+	cfg.UserTemplatesDir = ""
+
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.ResponseSchemaDir = filepath.Join(t.TempDir(), "missing-schemas")
+	cfg.UILabelsPath = filepath.Join(t.TempDir(), "missing-ui-labels.yml")
+	cfg.ResponseRendererPath = filepath.Join(t.TempDir(), "missing-response-renderer.yml")
+
+	assertErrorContainsAll(t, cfg.Validate(),
+		"RESPONSE_SCHEMA_DIR must point to an existing directory",
+		"UI_LABELS_PATH must point to an existing file",
+		"RESPONSE_RENDERER_PATH must point to an existing file",
+	)
+}
+
+func TestValidateRejectsStructuredOutputSchemaDirWithoutParseableRequiredSchemas(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.ResponseSchemaDir = writeStructuredOutputSchemaFixtureDir(t, map[string]string{
+		"bot": `{"type":`,
+		"sim": `{"type":"object"}`,
+	})
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"RESPONSE_SCHEMA_DIR must load bot schema",
+		"RESPONSE_SCHEMA_DIR must load law schema",
+	)
+}
+
+func TestValidateRejectsStructuredOutputUILabelCatalogThatCannotLoad(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.UILabelsPath = writeStructuredOutputFixtureFile(t, "ui_labels.yml", "ko: [")
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"UI_LABELS_PATH must load label catalog",
+	)
+}
+
+func TestValidateRejectsStructuredOutputRendererConfigThatCannotLoad(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.ResponseRendererPath = writeStructuredOutputFixtureFile(t, "response_renderer.yml", "search_status: [")
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"RESPONSE_RENDERER_PATH must load renderer config",
+	)
+}
+
+func TestValidateRejectsWhitespaceOnlyStructuredOutputAssetPaths(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.PromptsStructuredOutputs = true
+	cfg.ResponseSchemaDir = "   "
+	cfg.UILabelsPath = "   "
+	cfg.ResponseRendererPath = "   "
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"RESPONSE_SCHEMA_DIR is required",
+		"UI_LABELS_PATH is required",
+		"RESPONSE_RENDERER_PATH is required",
+	)
 }
 
 func invalidConfigForValidation(valid *Config) *Config {
@@ -1007,13 +1280,22 @@ func invalidConfigForValidation(valid *Config) *Config {
 }
 
 func applyInvalidValidationFields(cfg *Config) {
+	applyInvalidSharedValidationFields(cfg)
+	applyInvalidBotValidationFields(cfg)
+	applyInvalidMemoryValidationFields(cfg)
+}
+
+func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.MemoryContextLimit = 6
 	cfg.MemoryTopK = 5
 	cfg.MemoryMinScore = 2
 	cfg.LogFormat = "yaml"
 	cfg.LogDir = ""
 	cfg.LogFile = ""
-	cfg.GeminiEmbeddingModel = "text-embedding"
+	cfg.ResponseSchemaDir = ""
+	cfg.UILabelsPath = ""
+	cfg.ResponseRendererPath = ""
+	cfg.UserTemplatesDir = ""
 	cfg.OTelTraceSampleRatio = 2
 	cfg.ReadyCacheTTL = -time.Second
 	cfg.AdminToken = ""
@@ -1023,16 +1305,11 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.AdminRateWindow = 0
 	cfg.AdminAuditMaxEntries = 0
 	cfg.AdminAuditRetention = 0
+}
+
+func applyInvalidBotValidationFields(cfg *Config) {
 	cfg.IrisMaxIdleConnsPerHost = 11
 	cfg.CLIProxyBreakerHalfOpenMax = 0
-	cfg.MemoryScoreFreshnessWeight = -0.1
-	cfg.MemoryFreshnessHalfLife = 0
-	cfg.MemorySearchCandidateMultiplier = 0
-	cfg.MemoryHNSWEFSearch = 0
-	cfg.MemoryHNSWIterativeScan = "random"
-	cfg.MemoryIndexWorkers = 0
-	cfg.MemoryIndexQueueSize = -1
-	cfg.MemoryIndexRateBurst = 0
 	cfg.WebhookMaxBodyBytes = 0
 	cfg.LawKeywordExtractionTimeout = 0
 	cfg.CLIProxyIdleConnTimeout = 0
@@ -1041,6 +1318,18 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.MemoryServiceIdleConnTimeout = 0
 	cfg.MemoryServiceMaxIdleConns = 0
 	cfg.MemoryServiceMaxIdleConnsPerHost = 2
+}
+
+func applyInvalidMemoryValidationFields(cfg *Config) {
+	cfg.GeminiEmbeddingModel = "text-embedding"
+	cfg.MemoryScoreFreshnessWeight = -0.1
+	cfg.MemoryFreshnessHalfLife = 0
+	cfg.MemorySearchCandidateMultiplier = 0
+	cfg.MemoryHNSWEFSearch = 0
+	cfg.MemoryHNSWIterativeScan = "random"
+	cfg.MemoryIndexWorkers = 0
+	cfg.MemoryIndexQueueSize = -1
+	cfg.MemoryIndexRateBurst = 0
 }
 
 func TestValidateMethodsWrapValidationProblems(t *testing.T) {
@@ -1090,6 +1379,63 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 
 	if cfg.HTTPShutdownTimeout != 11*time.Second {
 		t.Fatalf("HTTPShutdownTimeout = %v, want %v", cfg.HTTPShutdownTimeout, 11*time.Second)
+	}
+}
+
+func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
+	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "1")
+	t.Setenv("RESPONSE_SCHEMA_DIR", "configs/structured/schemas")
+	t.Setenv("UI_LABELS_PATH", "configs/ui.labels.yml")
+	t.Setenv("RESPONSE_RENDERER_PATH", "configs/renderer.yml")
+	t.Setenv("USER_TEMPLATES_DIR", "configs/user-templates")
+	t.Setenv("GUARD_RULEPACKS_DIR", "configs/rulepacks")
+
+	applySharedPromptAndGuardEnvConfig(cfg)
+
+	if cfg.PromptsPath != "shared-prompts.yml" {
+		t.Fatalf("PromptsPath = %q, want %q", cfg.PromptsPath, "shared-prompts.yml")
+	}
+
+	if !cfg.PromptsStructuredOutputs {
+		t.Fatal("PromptsStructuredOutputs = false, want true")
+	}
+
+	if cfg.ResponseSchemaDir != "configs/structured/schemas" {
+		t.Fatalf("ResponseSchemaDir = %q, want %q", cfg.ResponseSchemaDir, "configs/structured/schemas")
+	}
+
+	if cfg.UILabelsPath != "configs/ui.labels.yml" {
+		t.Fatalf("UILabelsPath = %q, want %q", cfg.UILabelsPath, "configs/ui.labels.yml")
+	}
+
+	if cfg.ResponseRendererPath != "configs/renderer.yml" {
+		t.Fatalf("ResponseRendererPath = %q, want %q", cfg.ResponseRendererPath, "configs/renderer.yml")
+	}
+
+	if cfg.UserTemplatesDir != "configs/user-templates" {
+		t.Fatalf("UserTemplatesDir = %q, want %q", cfg.UserTemplatesDir, "configs/user-templates")
+	}
+}
+
+func TestApplySharedPromptAndGuardEnvConfigDefaultsStructuredOutputsEnabled(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "")
+
+	applySharedPromptAndGuardEnvConfig(cfg)
+
+	if !cfg.PromptsStructuredOutputs {
+		t.Fatal("PromptsStructuredOutputs = false, want true by default")
+	}
+
+	t.Setenv("PROMPTS_STRUCTURED_OUTPUTS", "0")
+	applySharedPromptAndGuardEnvConfig(cfg)
+
+	if cfg.PromptsStructuredOutputs {
+		t.Fatal("PromptsStructuredOutputs = true, want false when explicitly disabled")
 	}
 }
 
@@ -1255,6 +1601,7 @@ func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.ImageQuotaDaily = 5
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -1266,6 +1613,7 @@ func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.IrisBaseURL = ""
 
 	if err := cfg.ValidateBot(); err != nil {
@@ -1277,6 +1625,7 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.IrisBaseURL = "://bad"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -1288,6 +1637,7 @@ func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.StreamNotifySecondDelay = 5 * time.Second
 	cfg.StreamNotifyFirstDelay = 10 * time.Second
 
@@ -1310,6 +1660,7 @@ func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T
 
 func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
+
 	t.Setenv("IMAGE_QUOTA_DAILY", "")
 	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "")
 	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
@@ -1366,6 +1717,22 @@ func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {
 	}
 }
 
+func TestValidateMemoryIgnoresStructuredOutputAssetsWhenFeatureEnabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitMemoryConfig()
+
+	cfg.PromptsStructuredOutputs = true
+	cfg.ResponseSchemaDir = ""
+	cfg.UILabelsPath = ""
+	cfg.ResponseRendererPath = ""
+	cfg.UserTemplatesDir = ""
+
+	if err := cfg.ValidateMemory(); err != nil {
+		t.Fatalf("ValidateMemory() error = %v", err)
+	}
+}
+
 func TestValidateMemoryRequiresMemoryServiceToken(t *testing.T) {
 	t.Parallel()
 
@@ -1400,6 +1767,35 @@ func clearCaptureConsumerSettings(cfg *Config) {
 	cfg.MemoryCaptureConsumerCount = 0
 	cfg.MemoryCaptureMaxRetries = 0
 	cfg.MemoryCaptureClaimIdle = 0
+}
+
+func writeStructuredOutputSchemaFixtureDir(t *testing.T, files map[string]string) string {
+	t.Helper()
+
+	dir := filepath.Join(t.TempDir(), "schemas")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", dir, err)
+	}
+
+	for name, content := range files {
+		path := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("WriteFile(%q) error = %v", path, err)
+		}
+	}
+
+	return dir
+}
+
+func writeStructuredOutputFixtureFile(t *testing.T, name, content string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q) error = %v", path, err)
+	}
+
+	return path
 }
 
 func invalidateCaptureProducerSettings(cfg *Config) {

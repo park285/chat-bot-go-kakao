@@ -1,3 +1,4 @@
+//nolint:funlen // parse tests keep long subtest sequences to expose parser proof cases directly.
 package lawindex
 
 import (
@@ -9,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//nolint:funlen // 테이블보다 개별 시나리오 서브테스트가 파서 기대값을 드러내기 쉽다.
 func TestParseMasterFile(t *testing.T) {
 	t.Parallel()
 
@@ -185,7 +185,6 @@ func TestParseRouteFile(t *testing.T) {
 	})
 }
 
-//nolint:funlen // 파일 로딩 시나리오를 개별 서브테스트로 유지해 실패 원인을 바로 드러낸다.
 func TestLoadIndex(t *testing.T) {
 	t.Parallel()
 

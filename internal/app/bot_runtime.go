@@ -9,7 +9,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -29,8 +29,14 @@ type builtBotRuntime struct {
 	MemoryClient *memoryhttp.Client
 }
 
+type botMemoryContextContract interface {
+	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
+	ResetMemory(ctx context.Context, roomID, userID string) error
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+}
+
 type botBuildInput struct {
-	Ctx                        context.Context //nolint:containedctx // 초기화 단계에서만 단명하게 사용한다.
 	Cfg                        *config.Config
 	Logger                     *slog.Logger
 	Metrics                    *observability.Metrics
@@ -43,6 +49,7 @@ type botBuildInput struct {
 	QuotaDB                    *sql.DB
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
+	LawStructuredSystemPrompt  string
 	LawKeywordExtractionPrompt string
 	LawNoResultsMsg            string
 }
@@ -55,12 +62,7 @@ type boundaryClients struct {
 	Publisher      interface {
 		Publish(context.Context, *bot.MemoryCaptureRequest) error
 	}
-	ContextClient interface {
-		LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
-		ResetMemory(ctx context.Context, roomID, userID string) error
-		IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
-		SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
-	}
+	ContextClient   botMemoryContextContract
 	HangangReporter *hangang.Reporter
 }
 

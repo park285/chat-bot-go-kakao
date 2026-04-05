@@ -2,6 +2,7 @@ package lawindex
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"log/slog"
 	"os"
@@ -68,51 +69,26 @@ func LoadIndex(dir string) (*Index, error) {
 }
 
 // parseMasterFile은 01_MASTER 파일을 파싱한다.
-//
-//nolint:funlen,gocognit,gocyclo,maintidx // 상태 기반 파싱 로직을 분리하면 오히려 문맥 추적이 어려워진다.
 func parseMasterFile(path string) (map[string]DocInfo, error) {
-	//nolint:gosec // 경로는 호출자가 선택한 로컬 인덱스 디렉터리에서 온다.
-	file, err := os.Open(path)
+	scanner, err := newIndexScanner(path)
 	if err != nil {
-		return nil, fmt.Errorf("open file: %w", err)
+		return nil, fmt.Errorf("load master file %q: %w", path, err)
 	}
 
-	defer func() {
-		//nolint:errcheck,gosec // 읽기 전용 테스트/인덱스 파일이라 close 실패를 별도로 처리할 가치가 없다.
-		file.Close()
-	}()
+	result, err := parseMasterScanner(scanner)
+	if err != nil {
+		return nil, fmt.Errorf("parse master file %q: %w", path, err)
+	}
 
-	result := make(map[string]DocInfo)
-	scanner := bufio.NewScanner(file)
+	return result, nil
+}
 
-	var (
-		currentSlug     string
-		currentMinistry string
-		currentName     string
-		fallbackName    string
-		hasLawDoc       bool
-	)
+func parseMasterScanner(scanner *bufio.Scanner) (map[string]DocInfo, error) {
+	state := masterDocState{
+		result: make(map[string]DocInfo),
+	}
 
 	lineNo := 0
-	flush := func() {
-		if currentSlug == "" {
-			return
-		}
-
-		name := currentName
-		if name == "" {
-			name = fallbackName
-		}
-
-		if name == "" {
-			return
-		}
-
-		result[currentSlug] = DocInfo{
-			Name:     name,
-			Ministry: currentMinistry,
-		}
-	}
 
 	for scanner.Scan() {
 		lineNo++
@@ -124,44 +100,11 @@ func parseMasterFile(path string) (map[string]DocInfo, error) {
 
 		switch {
 		case strings.HasPrefix(line, "# "):
-			flush()
-
-			currentSlug = strings.TrimSpace(strings.TrimPrefix(line, "# "))
-			currentMinistry = ""
-			currentName = ""
-			fallbackName = ""
-			hasLawDoc = false
+			state.start(strings.TrimSpace(strings.TrimPrefix(line, "# ")))
 		case strings.HasPrefix(line, "m:"):
-			if currentSlug == "" {
-				continue
-			}
-
-			currentMinistry = strings.TrimSpace(strings.TrimPrefix(line, "m:"))
+			state.setMinistry(strings.TrimPrefix(line, "m:"))
 		case strings.HasPrefix(line, "d:"):
-			if currentSlug == "" {
-				continue
-			}
-
-			parts := strings.Split(strings.TrimPrefix(line, "d:"), "|")
-			if len(parts) < 2 {
-				continue
-			}
-
-			docType := strings.TrimSpace(parts[0])
-
-			docName := strings.TrimSpace(parts[1])
-			if docName == "" {
-				continue
-			}
-
-			if fallbackName == "" {
-				fallbackName = docName
-			}
-
-			if docType == "L" && !hasLawDoc {
-				currentName = docName
-				hasLawDoc = true
-			}
+			state.addDoc(strings.TrimPrefix(line, "d:"))
 		}
 	}
 
@@ -169,26 +112,28 @@ func parseMasterFile(path string) (map[string]DocInfo, error) {
 		return nil, fmt.Errorf("scan file: %w", err)
 	}
 
-	flush()
+	state.flush()
 
-	return result, nil
+	return state.result, nil
 }
 
 // parseAliasFile은 02_ALIAS 파일을 파싱한다.
 func parseAliasFile(path string) (map[string][]string, error) {
-	//nolint:gosec // 경로는 호출자가 선택한 로컬 인덱스 디렉터리에서 온다.
-	file, err := os.Open(path)
+	scanner, err := newIndexScanner(path)
 	if err != nil {
-		return nil, fmt.Errorf("open file: %w", err)
+		return nil, fmt.Errorf("load alias file %q: %w", path, err)
 	}
 
-	defer func() {
-		//nolint:errcheck,gosec // 읽기 전용 테스트/인덱스 파일이라 close 실패를 별도로 처리할 가치가 없다.
-		file.Close()
-	}()
+	result, err := parseAliasScanner(scanner)
+	if err != nil {
+		return nil, fmt.Errorf("parse alias file %q: %w", path, err)
+	}
 
+	return result, nil
+}
+
+func parseAliasScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 	result := make(map[string][]string)
-	scanner := bufio.NewScanner(file)
 
 	var currentSlug string
 
@@ -227,19 +172,21 @@ func parseAliasFile(path string) (map[string][]string, error) {
 
 // parseRouteFile은 03~05 라우트 파일을 파싱한다.
 func parseRouteFile(path string) (map[string][]string, error) {
-	//nolint:gosec // 경로는 호출자가 선택한 로컬 인덱스 디렉터리에서 온다.
-	file, err := os.Open(path)
+	scanner, err := newIndexScanner(path)
 	if err != nil {
-		return nil, fmt.Errorf("open file: %w", err)
+		return nil, fmt.Errorf("load route file %q: %w", path, err)
 	}
 
-	defer func() {
-		//nolint:errcheck,gosec // 읽기 전용 테스트/인덱스 파일이라 close 실패를 별도로 처리할 가치가 없다.
-		file.Close()
-	}()
+	result, err := parseRouteScanner(scanner)
+	if err != nil {
+		return nil, fmt.Errorf("parse route file %q: %w", path, err)
+	}
 
+	return result, nil
+}
+
+func parseRouteScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 	result := make(map[string][]string)
-	scanner := bufio.NewScanner(file)
 
 	var pendingSignals []string
 
@@ -268,6 +215,89 @@ func parseRouteFile(path string) (map[string][]string, error) {
 	}
 
 	return result, nil
+}
+
+func newIndexScanner(path string) (*bufio.Scanner, error) {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, fmt.Errorf("read file: %w", err)
+	}
+
+	return bufio.NewScanner(bytes.NewReader(data)), nil
+}
+
+type masterDocState struct {
+	result          map[string]DocInfo
+	currentSlug     string
+	currentMinistry string
+	currentName     string
+	fallbackName    string
+	hasLawDoc       bool
+}
+
+func (s *masterDocState) start(slug string) {
+	s.flush()
+
+	s.currentSlug = slug
+	s.currentMinistry = ""
+	s.currentName = ""
+	s.fallbackName = ""
+	s.hasLawDoc = false
+}
+
+func (s *masterDocState) setMinistry(raw string) {
+	if s.currentSlug == "" {
+		return
+	}
+
+	s.currentMinistry = strings.TrimSpace(raw)
+}
+
+func (s *masterDocState) addDoc(raw string) {
+	if s.currentSlug == "" {
+		return
+	}
+
+	parts := strings.Split(raw, "|")
+	if len(parts) < 2 {
+		return
+	}
+
+	docType := strings.TrimSpace(parts[0])
+	docName := strings.TrimSpace(parts[1])
+
+	if docName == "" {
+		return
+	}
+
+	if s.fallbackName == "" {
+		s.fallbackName = docName
+	}
+
+	if docType == "L" && !s.hasLawDoc {
+		s.currentName = docName
+		s.hasLawDoc = true
+	}
+}
+
+func (s *masterDocState) flush() {
+	if s.currentSlug == "" {
+		return
+	}
+
+	name := s.currentName
+	if name == "" {
+		name = s.fallbackName
+	}
+
+	if name == "" {
+		return
+	}
+
+	s.result[s.currentSlug] = DocInfo{
+		Name:     name,
+		Ministry: s.currentMinistry,
+	}
 }
 
 // isRouteMetaLine은 라우트 파일에서 무시할 메타 접두사인지 판별한다.

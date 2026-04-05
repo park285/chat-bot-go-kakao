@@ -73,7 +73,7 @@ func TestProviderBuildContext_PrimaryRelatedPolicy(t *testing.T) {
 		OriginalQuery: "해고를 문자로 통보받았는데 부당해고인가요",
 	}
 
-	got, err := provider.BuildContext(t.Context(), plan)
+	got, err := provider.BuildContext(t.Context(), &plan)
 	require.NoError(t, err)
 
 	assert.Contains(t, got, "<primary_statutes>")
@@ -123,7 +123,7 @@ func TestProviderBuildContext_PrimaryOnlyFetchesCaseDetail(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(t.Context(), lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeArticle,
 		Primary:       "민법",
 		Search:        "민법 제750조",
@@ -165,7 +165,7 @@ func TestProviderBuildContext_OverviewSelectiveGet(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(t.Context(), lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawOverview,
 		Primary:       "행정절차법",
 		Search:        "처분 취소 전에 어떤 절차가 필요한가",
@@ -199,7 +199,7 @@ func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testin
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(t.Context(), lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "근로기준법",
 		Search:        "근로기준법 부당해고 서면통지",
@@ -235,7 +235,7 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	_, err := provider.BuildContext(t.Context(), lawbot.RetrievalPlan{
+	_, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "근로기준법",
 		Search:        "근로기준법 부당해고 서면통지",
@@ -270,7 +270,7 @@ func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T)
 
 	provider := lawbot.NewProvider(law, 2, 3, slog.Default())
 
-	got, err := provider.BuildContext(t.Context(), lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "근로기준법",
 		Search:        "근로기준법 신고 의무",
@@ -306,7 +306,9 @@ func TestProviderBuildContext_MergesRawSearchAndResolverResults(t *testing.T) {
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 	provider.SetResolver(staticResolver{resolved: []string{"국가배상법"}})
 
-	got, err := provider.BuildContext(t.Context(), lawbot.DefaultRetrievalPlan("불법행위"))
+	plan := lawbot.DefaultRetrievalPlan("불법행위")
+
+	got, err := provider.BuildContext(t.Context(), &plan)
 	require.NoError(t, err)
 
 	assert.Contains(t, got, `law="민법"`)
@@ -319,7 +321,9 @@ func TestProviderBuildContext_NoResultsReturnsEmpty(t *testing.T) {
 
 	provider := lawbot.NewProvider(&mockLawClient{}, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(t.Context(), lawbot.DefaultRetrievalPlan("존재하지 않는 법령"))
+	plan := lawbot.DefaultRetrievalPlan("존재하지 않는 법령")
+
+	got, err := provider.BuildContext(t.Context(), &plan)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -482,6 +486,8 @@ func TestProviderBuildContext_SearchError(t *testing.T) {
 
 	provider := lawbot.NewProvider(&mockLawClient{searchErr: errors.New("network")}, 30, 3, slog.Default())
 
-	_, err := provider.BuildContext(t.Context(), lawbot.DefaultRetrievalPlan("민법"))
+	plan := lawbot.DefaultRetrievalPlan("민법")
+
+	_, err := provider.BuildContext(t.Context(), &plan)
 	require.ErrorContains(t, err, "resolve law targets")
 }

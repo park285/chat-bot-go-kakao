@@ -1,0 +1,28 @@
+ko:
+  related_concepts_title: "알아두면 좋은 연관 개념"
+  sources_title: "검증된 출처"
+  search_status:
+    web_search_used: "[웹 검색 적용]"
+    web_search_no_results: "[검색 결과 없음]"
+    web_search_error: "[검색 오류]"
+en:
+  related_concepts_title: "Related concepts"
+  sources_title: "Verified sources"
+  search_status:
+    web_search_used: "[Web search used]"
+    web_search_no_results: "[No search results]"
+    web_search_error: "[Search error]"
+ja:
+  related_concepts_title: "関連して知っておくとよい概念"
+  sources_title: "確認済みの出典"
+  search_status:
+    web_search_used: "[ウェブ検索を使用]"
+    web_search_no_results: "[検索結果なし]"
+    web_search_error: "[検索エラー]"
+zh:
+  related_concepts_title: "相关概念"
+  sources_title: "已验证来源"
+  search_status:
+    web_search_used: "[已使用网页搜索]"
+    web_search_no_results: "[没有搜索结果]"
+    web_search_error: "[搜索错误]"

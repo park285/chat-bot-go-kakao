@@ -1,3 +1,4 @@
+//nolint:nilnil // timeout test double은 결과 부재를 nil 포인터로 표현하는 계약을 파일 전반에서 공유한다.
 package lawbot_test
 
 import (
@@ -17,7 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 )
 
-// CancelAfterGetLaw/CancelAfterGetCase 번째 호출 후 context를 취소한다.
 type contextAwareLawClient struct {
 	mu                   sync.Mutex
 	searchResultsByQuery map[string][]beopmang.SearchResult
@@ -103,7 +103,6 @@ func (m *contextAwareLawClient) GetCase(ctx context.Context, caseID string) (*be
 		return detail, nil
 	}
 
-	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
@@ -112,7 +111,6 @@ func (m *contextAwareLawClient) Overview(ctx context.Context, _ beopmang.Overvie
 		return nil, fmt.Errorf("overview: %w", err)
 	}
 
-	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
@@ -159,12 +157,10 @@ func (m *delayedConcurrentLawClient) SearchCases(ctx context.Context, _ beopmang
 }
 
 func (m *delayedConcurrentLawClient) GetCase(context.Context, string) (*beopmang.CaseDetail, error) {
-	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
 func (m *delayedConcurrentLawClient) Overview(context.Context, beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
-	//nolint:nilnil // 테스트 더블에서 결과 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
@@ -194,7 +190,7 @@ func TestBuildContext_CancelledContextStopsRelatedCollection(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(ctx, lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "근로기준법",
 		Related:       []string{"노동위원회법", "근로자퇴직급여 보장법"},
@@ -233,7 +229,7 @@ func TestBuildContext_CancelledContextStopsCaseDetailFanout(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(ctx, lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "민법",
 		Search:        "불법행위",
@@ -269,7 +265,7 @@ func TestBuildContext_ParallelizesRelatedStatutesAndCases(t *testing.T) {
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	got, err := provider.BuildContext(ctx, lawbot.RetrievalPlan{
+	got, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "근로기준법",
 		Related:       []string{"노동위원회법", "근로자퇴직급여 보장법"},
@@ -302,7 +298,7 @@ func TestBuildContext_CaseSearchTimeoutBecomesVisibleWhenNothingElseSucceeds(t *
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
-	_, err := provider.BuildContext(ctx, lawbot.RetrievalPlan{
+	_, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       "민법",
 		Search:        "불법행위",
