@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,13 +12,16 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
-// CompleteWithImage sends multimodal messages with image data to Gemini vision.
+// CompleteWithImage는 이미지 데이터를 포함한 멀티모달 메시지를 Gemini vision으로 전송한다.
 func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error) {
 	if c.visionModel == "" {
 		return "", errors.New("vision model not configured")
 	}
 
-	config, contents := buildVisionRequest(req.Messages, req.ImageData, req.MIMEType)
+	config, contents, err := c.buildVisionRequest(ctx, req.Messages, req.ImageData, req.MIMEType)
+	if err != nil {
+		return "", fmt.Errorf("build vision request: %w", err)
+	}
 
 	resp, err := c.imageAPI().GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {
@@ -32,7 +36,7 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 	return text, nil
 }
 
-func buildVisionRequest(messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content) {
+func (c *Client) buildVisionRequest(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content, error) {
 	temperature := float32(0.5)
 	config := &genai.GenerateContentConfig{
 		Temperature: &temperature,
@@ -67,9 +71,11 @@ func buildVisionRequest(messages []cliproxy.Message, imageData []byte, mimeType 
 		}
 	}
 
-	appendImageToLastUser(&contents, imageData, mimeType)
+	if err := c.appendImageToLastUser(ctx, &contents, imageData, mimeType); err != nil {
+		return nil, nil, fmt.Errorf("append image to vision request: %w", err)
+	}
 
-	return config, contents
+	return config, contents, nil
 }
 
 func appendSystemInstruction(config *genai.GenerateContentConfig, text string) {
@@ -80,8 +86,11 @@ func appendSystemInstruction(config *genai.GenerateContentConfig, text string) {
 	config.SystemInstruction.Parts = append(config.SystemInstruction.Parts, &genai.Part{Text: text})
 }
 
-func appendImageToLastUser(contents *[]*genai.Content, imageData []byte, mimeType string) {
-	imagePart := &genai.Part{InlineData: &genai.Blob{Data: imageData, MIMEType: mimeType}}
+func (c *Client) appendImageToLastUser(ctx context.Context, contents *[]*genai.Content, imageData []byte, mimeType string) error {
+	imagePart, err := c.buildVisionImagePart(ctx, imageData, mimeType)
+	if err != nil {
+		return fmt.Errorf("build vision image part: %w", err)
+	}
 
 	for i := len(*contents) - 1; i >= 0; i-- {
 		content := (*contents)[i]
@@ -91,11 +100,32 @@ func appendImageToLastUser(contents *[]*genai.Content, imageData []byte, mimeTyp
 
 		content.Parts = append(content.Parts, imagePart)
 
-		return
+		return nil
 	}
 
 	*contents = append(*contents, &genai.Content{
 		Role:  "user",
 		Parts: []*genai.Part{imagePart},
 	})
+
+	return nil
+}
+
+func (c *Client) buildVisionImagePart(ctx context.Context, imageData []byte, mimeType string) (*genai.Part, error) {
+	imageAPI := c.imageAPI()
+	if imageAPI.Backend() == genai.BackendGeminiAPI {
+		file, err := imageAPI.UploadFile(ctx, bytes.NewReader(imageData), &genai.UploadFileConfig{
+			MIMEType: mimeType,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("upload image: %w", err)
+		}
+
+		return &genai.Part{FileData: &genai.FileData{
+			FileURI:  file.URI,
+			MIMEType: file.MIMEType,
+		}}, nil
+	}
+
+	return &genai.Part{InlineData: &genai.Blob{Data: imageData, MIMEType: mimeType}}, nil
 }

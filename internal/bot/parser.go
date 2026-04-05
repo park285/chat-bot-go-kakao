@@ -8,23 +8,39 @@ import (
 type CommandKind string
 
 const (
-	CommandUnknown      CommandKind = ""
-	CommandAskUsage     CommandKind = "ask_usage"
-	CommandAsk          CommandKind = "ask"
-	CommandAskImage     CommandKind = "ask_image"
-	CommandAskImageTip  CommandKind = "ask_image_tip"
-	CommandDrawImage    CommandKind = "draw_image"
-	CommandDrawImageTip CommandKind = "draw_image_tip"
-	CommandReset        CommandKind = "reset"
-	CommandResetMemory  CommandKind = "reset_memory"
-	CommandMemoryOff    CommandKind = "memory_off"
-	CommandMemoryOn     CommandKind = "memory_on"
-	CommandSim          CommandKind = "sim"
-	CommandSimSave      CommandKind = "sim_save"
-	CommandSimLoad      CommandKind = "sim_load"
-	CommandSimReset     CommandKind = "sim_reset"
-	CommandAdmin        CommandKind = "admin"
-	CommandHangang      CommandKind = "hangang"
+	CommandUnknown           CommandKind = ""
+	CommandAskUsage          CommandKind = "ask_usage"
+	CommandAsk               CommandKind = "ask"
+	CommandAskImage          CommandKind = "ask_image"
+	CommandAskImageTip       CommandKind = "ask_image_tip"
+	CommandDrawImage         CommandKind = "draw_image"
+	CommandDrawImageTip      CommandKind = "draw_image_tip"
+	CommandReset             CommandKind = "reset"
+	CommandResetMemory       CommandKind = "reset_memory"
+	CommandMemoryOff         CommandKind = "memory_off"
+	CommandMemoryOn          CommandKind = "memory_on"
+	CommandSim               CommandKind = "sim_help"
+	CommandSimStart          CommandKind = "sim_start"
+	CommandSimAction         CommandKind = "sim_action"
+	CommandSimSave           CommandKind = "sim_save"
+	CommandSimResume         CommandKind = "sim_resume"
+	CommandSimReset          CommandKind = "sim_reset"
+	CommandAdmin             CommandKind = "admin"
+	CommandHangang           CommandKind = "hangang"
+	CommandLaw               CommandKind = "law"
+	CommandLawTip            CommandKind = "law_tip"
+	CommandConvert           CommandKind = "convert"
+	CommandConvertTip        CommandKind = "convert_tip"
+	CommandSessionList       CommandKind = "session_list"
+	CommandSessionLoad       CommandKind = "session_load"
+	CommandSessionNew        CommandKind = "session_new"
+	CommandSessionDelete     CommandKind = "session_delete"
+	CommandSessionPin        CommandKind = "session_pin"
+	CommandSessionUnpin      CommandKind = "session_unpin"
+	CommandSessionModel      CommandKind = "session_model"
+	CommandSessionModelSet   CommandKind = "session_model_set"
+	CommandSessionModelReset CommandKind = "session_model_reset"
+	CommandSessionTempSet    CommandKind = "session_temp_set"
 )
 
 type AdminAction string
@@ -60,6 +76,7 @@ type parsedAdminArgs struct {
 	positionals []string
 }
 
+//nolint:gocognit,gocyclo,funlen,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
 	if rest, ok := parseCommandRest(raw, "!그림"); ok {
 		prompt := strings.TrimSpace(rest)
@@ -87,6 +104,10 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!세션"); ok {
+		return parseSessionSubcommand(rest)
+	}
+
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
@@ -108,8 +129,26 @@ func ParseCommand(raw string) ParsedCommand {
 		return parseSimSubcommand(rest)
 	}
 
+	if rest, ok := parseCommandRest(raw, "!변환"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandConvertTip}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandConvert, Prompt: prompt}
+	}
+
 	if _, ok := parseCommandRest(raw, "!한강"); ok {
 		return ParsedCommand{Accepted: true, Kind: CommandHangang}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!법령"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandLawTip}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandLaw, Prompt: prompt}
 	}
 
 	if admin, ok := parseAdminCommand(raw); ok {
@@ -141,10 +180,22 @@ func parseSimSubcommand(rest string) ParsedCommand {
 	}
 
 	switch trimmed {
+	case "시작":
+		return ParsedCommand{Accepted: true, Kind: CommandSimStart}
+	case "재개":
+		return ParsedCommand{Accepted: true, Kind: CommandSimResume}
 	case "저장":
 		return ParsedCommand{Accepted: true, Kind: CommandSimSave}
 	case "리셋":
 		return ParsedCommand{Accepted: true, Kind: CommandSimReset}
+	}
+
+	if _, ok := parseCommandRest(trimmed, "시작"); ok {
+		return ParsedCommand{}
+	}
+
+	if _, ok := parseCommandRest(trimmed, "재개"); ok {
+		return ParsedCommand{}
 	}
 
 	if _, ok := parseCommandRest(trimmed, "저장"); ok {
@@ -155,22 +206,59 @@ func parseSimSubcommand(rest string) ParsedCommand {
 		return ParsedCommand{}
 	}
 
-	if loadRest, ok := parseCommandRest(trimmed, "불러오기"); ok {
-		if strings.TrimSpace(loadRest) != "" {
-			return ParsedCommand{}
-		}
-
-		return ParsedCommand{
-			Accepted: true,
-			Kind:     CommandSimLoad,
-		}
+	if _, ok := parseCommandRest(trimmed, "불러오기"); ok {
+		return ParsedCommand{}
 	}
 
 	return ParsedCommand{
 		Accepted: true,
-		Kind:     CommandSim,
+		Kind:     CommandSimAction,
 		Prompt:   strings.TrimSpace(trimmed),
 	}
+}
+
+func parseSessionSubcommand(rest string) ParsedCommand {
+	trimmed := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	if trimmed == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionList}
+	}
+
+	if deleteRest, ok := parseCommandRest(trimmed, "삭제"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionDelete, Prompt: strings.TrimSpace(deleteRest)}
+	}
+
+	if unpinRest, ok := parseCommandRest(trimmed, "핀해제"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionUnpin, Prompt: strings.TrimSpace(unpinRest)}
+	}
+
+	if pinRest, ok := parseCommandRest(trimmed, "핀"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionPin, Prompt: strings.TrimSpace(pinRest)}
+	}
+
+	if newRest, ok := parseCommandRest(trimmed, "새로"); ok {
+		if strings.TrimSpace(newRest) != "" {
+			return ParsedCommand{}
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandSessionNew}
+	}
+
+	if modelRest, ok := parseCommandRest(trimmed, "모델"); ok {
+		switch strings.TrimSpace(modelRest) {
+		case "":
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
+		case "리셋":
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModelReset}
+		default:
+			return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(modelRest)}
+		}
+	}
+
+	if tempRest, ok := parseCommandRest(trimmed, "온도"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandSessionTempSet, Prompt: strings.TrimSpace(tempRest)}
+	}
+
+	return ParsedCommand{Accepted: true, Kind: CommandSessionLoad, Prompt: strings.TrimSpace(trimmed)}
 }
 
 func parseCommandRest(raw, command string) (string, bool) {

@@ -2,12 +2,12 @@ package bot
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 const drawImageTimeout = 3 * time.Minute
@@ -29,13 +29,14 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
-	if !s.tryAcquireUserLock(ctx, meta) {
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
+	if !ok {
 		return
 	}
 
-	defer s.releaseUserLock(meta)
+	defer release()
+
+	s.metrics.ObserveBotAskAccepted()
 
 	s.handleDraw(ctx, meta, parsed.Prompt)
 }
@@ -59,17 +60,55 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 
 	systemInstruction := s.loadDrawSystemInstruction()
 
-	genCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drawImageTimeout)
+	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
 	defer cancel()
 
-	result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) {
+		result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+		if err != nil {
+			s.handleDrawGenerationError(ctx, meta, err)
+
+			return
+		}
+
+		s.sendDrawResult(ctx, meta, result)
+
+		return
+	}
+
+	var qe *QuotaExceededError
+
+	result, remaining, err := s.quotaEnforcer.Execute(genCtx, meta.userID, func() (*DrawImageResult, error) {
+		return s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+	})
 	if err != nil {
+		if errors.As(err, &qe) {
+			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_exceeded",
+				messageprovider.P("Used", qe.Used),
+				messageprovider.P("Limit", qe.Limit),
+			), replyPolicy{
+				failureLog: "send draw quota exceeded message failed",
+			})
+
+			return
+		}
+
+		if errors.Is(err, ErrQuotaUnavailable) {
+			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), replyPolicy{
+				failureLog: "send draw quota unavailable message failed",
+			})
+
+			return
+		}
+
 		s.handleDrawGenerationError(ctx, meta, err)
+		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 
 		return
 	}
 
 	s.sendDrawResult(ctx, meta, result)
+	s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 }
 
 func (s *Service) loadDrawSystemInstruction() string {
@@ -85,23 +124,22 @@ func (s *Service) loadDrawSystemInstruction() string {
 	return text
 }
 
-func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, result *DrawImageResult) {
+func (s *Service) sendDrawResult(ctx context.Context, meta *messageContext, result *DrawImageResult) bool {
 	if len(result.ImageData) == 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), replyPolicy{
 			failureLog: "send draw no image message failed",
 		})
 
-		return
+		return false
 	}
 
-	s.sendDrawImage(ctx, meta, result.ImageData)
+	return s.sendDrawImage(ctx, meta, result.ImageData)
 }
 
-func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) {
-	encoded := base64.StdEncoding.EncodeToString(imageData)
+func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) bool {
 	replyCtx := replyContext(ctx)
 
-	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, encoded)); err != nil {
+	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.logger != nil {
 			s.logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.roomID))
 		}
@@ -109,7 +147,11 @@ func (s *Service) sendDrawImage(ctx context.Context, meta *messageContext, image
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.image_send_failed"), replyPolicy{
 			failureLog: "send draw image failure message failed",
 		})
+
+		return false
 	}
+
+	return true
 }
 
 func (s *Service) handleDrawGenerationError(ctx context.Context, meta *messageContext, err error) {
@@ -140,14 +182,28 @@ func (s *Service) sendDrawFailureReply(ctx context.Context, meta *messageContext
 	})
 }
 
-func imageReplyCommand(meta *messageContext, imageBase64 string) ImageReplyCommand {
+func (s *Service) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *messageContext, remaining int) {
+	if remaining < 0 || s.quotaEnforcer == nil {
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
+		messageprovider.P("Remaining", remaining),
+		messageprovider.P("Limit", s.quotaEnforcer.Limit()),
+	), replyPolicy{
+		failureLog: "send draw quota remaining message failed",
+	})
+}
+
+// imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
+func imageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
 	if meta == nil {
-		return ImageReplyCommand{ImageBase64: imageBase64}
+		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
 
 	return ImageReplyCommand{
 		RoomID:      meta.roomID,
-		ImageBase64: imageBase64,
+		ImageData:   append([]byte(nil), imageData...),
 		ThreadID:    meta.threadID,
 		ThreadScope: meta.threadScope,
 	}

@@ -7,9 +7,6 @@ on:
 permissions:
   contents: read
 
-env:
-  GOPRIVATE: github.com/park285/iris-client-go
-
 jobs:
   golangci-lint:
     name: golangci-lint
@@ -22,17 +19,6 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-
-      - name: Configure private module access
-        env:
-          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
-        run: |
-          if [[ -z "${MODULES_TOKEN}" ]]; then
-            echo "::error::MODULES_TOKEN secret is required to fetch github.com/park285/iris-client-go"
-            exit 1
-          fi
-
-          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v8
@@ -52,17 +38,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Configure private module access
-        env:
-          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
-        run: |
-          if [[ -z "${MODULES_TOKEN}" ]]; then
-            echo "::error::MODULES_TOKEN secret is required to fetch github.com/park285/iris-client-go"
-            exit 1
-          fi
-
-          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
-
       - name: Install golangci-lint for build script
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.3
 
@@ -74,3 +49,9 @@ jobs:
 
       - name: Run go test
         run: go test ./...
+
+      - name: Run bot race tests
+        run: go test -race ./internal/bot/...
+
+      - name: Run session and simstate race tests
+        run: go test -race ./internal/session/... ./internal/simstate/...

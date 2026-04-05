@@ -1,0 +1,100 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/security"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+)
+
+type builtBotRuntime struct {
+	Handler      iris.MessageHandler
+	Service      *bot.Service
+	IrisClient   *iris.H2CClient
+	MemoryClient *memoryhttp.Client
+}
+
+type botBuildInput struct {
+	Ctx                        context.Context //nolint:containedctx // 초기화 단계에서만 단명하게 사용한다.
+	Cfg                        *config.Config
+	Logger                     *slog.Logger
+	Metrics                    *observability.Metrics
+	ValkeyClient               valkey.Client
+	SessionStore               *session.Store
+	Catalog                    *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
+	MetadataRepo               *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
+	MsgProvider                *messageprovider.Provider
+	PromptStore                *prompt.Store
+	QuotaDB                    *sql.DB
+	LawProvider                *lawbot.Provider
+	LawSystemPrompt            string
+	LawKeywordExtractionPrompt string
+	LawNoResultsMsg            string
+}
+
+type boundaryClients struct {
+	Guard          *security.Guard
+	CLIProxyClient *cliproxy.Client
+	IrisClient     *iris.H2CClient
+	MemoryClient   *memoryhttp.Client
+	Publisher      interface {
+		Publish(context.Context, *bot.MemoryCaptureRequest) error
+	}
+	ContextClient interface {
+		LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
+		ResetMemory(ctx context.Context, roomID, userID string) error
+		IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+		SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	}
+	HangangReporter *hangang.Reporter
+}
+
+type replyRuntime struct {
+	ReplySender interface {
+		SendReply(context.Context, bot.ReplyCommand) error
+	}
+	ImageReplier interface {
+		SendImageReply(context.Context, bot.ImageReplyCommand) error
+	}
+	MarkdownReplier interface {
+		SendMarkdownReply(context.Context, bot.MarkdownReplyCommand) error
+	}
+}
+
+type imageRuntime struct {
+	ImageGen      bot.ImageGenerator
+	ImageCreator  imageCreatorIface
+	QuotaEnforcer *bot.QuotaEnforcer
+	PendingStore  *bot.ValkeyPendingImageStore
+	UserLocker    *bot.ValkeyUserLocker
+}
+
+type simStores struct {
+	StateStore      *simstate.Store
+	SessionStore    *simstate.SessionStore
+	CheckpointStore *simstate.Store
+	HistoryStore    *simstate.HistoryStore
+}
+
+type botCoreDeps struct {
+	Boundary boundaryClients
+	Reply    replyRuntime
+	Image    imageRuntime
+	Admin    *bot.AdminOptions
+	Sim      simStores
+}

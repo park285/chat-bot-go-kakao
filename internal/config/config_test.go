@@ -1,3 +1,4 @@
+//nolint:wsl_v5 // 설정 테스트는 준비·검증 단계를 인접하게 둔다.
 package config
 
 import (
@@ -58,24 +59,36 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_RATE_WINDOW":        "2m",
 		"ADMIN_AUDIT_MAX_ENTRIES":  "250",
 		"ADMIN_AUDIT_RETENTION":    "168h",
+		"LONG_TERM_MEMORY_ENABLED": "true",
 	}
 }
 
 func loadRuntimeEnvValues() map[string]string {
+	//nolint:gosec // 테스트용 고정 값
 	return map[string]string{
+		"IRIS_BASE_URL":                           "http://iris.example",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
+		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
+		"IRIS_BOT_TOKEN":                          "test-bot-token",
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
 		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
+		"IMAGE_QUOTA_DAILY":                       "9",
+		"IMAGE_QUOTA_FAIL_OPEN":                   "true",
+		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
 		"CHAT_MODEL":                              "gpt-test",
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
+		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
+		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
+		"STREAM_NOTIFY_FIRST_DELAY":               "12s",
+		"STREAM_NOTIFY_SECOND_DELAY":              "45s",
 		"CLIPROXY_BREAKER_ENABLED":                "true",
 		"CLIPROXY_BREAKER_INTERVAL":               "45s",
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
@@ -92,6 +105,16 @@ func loadRuntimeEnvValues() map[string]string {
 		"VALKEY_DISABLE_CACHE":                    "false",
 		"SESSION_TTL":                             "2h",
 		"SESSION_MAX_TURNS":                       "20",
+		"SESSION_MAX_COUNT":                       "40",
+		"SESSION_MAX_PINNED":                      "8",
+		"SESSION_MAX_LIST_SIZE":                   "15",
+		"SESSION_COMPRESS_THRESHOLD":              "6",
+		"SESSION_COMPRESS_RECENT_TURNS":           "4",
+		"SESSION_COMPRESS_TIMEOUT":                "20s",
+		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
+		"SESSION_ALLOWED_MODELS":                  "gpt-5.3,claude-opus",
+		"SESSION_TEMPERATURE_MIN":                 "0.1",
+		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            "postgres://localhost/chatbot",
 	}
 }
@@ -256,6 +279,10 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 	if !cfg.ImageThreadGraftReady {
 		t.Fatal("ImageThreadGraftReady = false, want true")
 	}
+
+	if !cfg.LongTermMemoryEnabled {
+		t.Fatal("LongTermMemoryEnabled = false, want true")
+	}
 }
 
 func assertLoadedAdminRateConfig(t *testing.T, cfg *Config) {
@@ -301,6 +328,18 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
+	if cfg.IrisWebhookToken != "test-webhook-token" {
+		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, "test-webhook-token")
+	}
+
+	if cfg.IrisBotToken != "test-bot-token" {
+		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
+	}
+
+	if cfg.IrisBaseURL != "http://iris.example" {
+		t.Fatalf("IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "http://iris.example")
+	}
+
 	if !cfg.IrisRequireHTTP2 {
 		t.Fatal("IrisRequireHTTP2 = false, want true")
 	}
@@ -308,10 +347,24 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
 		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
 	}
+
+	if cfg.ImageQuotaDaily != 9 {
+		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 9)
+	}
+
+	if !cfg.ImageQuotaFailOpen {
+		t.Fatal("ImageQuotaFailOpen = false, want true")
+	}
+
+	if got := strings.Join(cfg.ImageQuotaExemptRoomIDs, ","); got != "room-1,room-2" {
+		t.Fatalf("ImageQuotaExemptRoomIDs = %q, want %q", got, "room-1,room-2")
+	}
 }
 
 func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 	t.Helper()
+
+	assertLoadedCLIProxyTimeoutConfig(t, cfg)
 
 	if cfg.CLIProxyTemperature != 0.75 {
 		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 0.75)
@@ -321,21 +374,67 @@ func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("cliproxy pool = (%d,%d), want (40,18)", cfg.CLIProxyMaxIdleConns, cfg.CLIProxyMaxIdleConnsPerHost)
 	}
 
+	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
+		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+	}
+}
+
+func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.CLIProxyStreamTimeout != 4*time.Minute {
+		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
+	}
+
+	if cfg.StreamNotifyFirstDelay != 12*time.Second {
+		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 12*time.Second)
+	}
+
+	if cfg.StreamNotifySecondDelay != 45*time.Second {
+		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 45*time.Second)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != 12*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 12*time.Second)
+	}
+
 	if cfg.CLIProxyDialTimeout != 4*time.Second || cfg.CLIProxyResponseHeaderTimeout != 6*time.Second || cfg.CLIProxyIdleConnTimeout != 95*time.Second {
 		t.Fatalf("cliproxy timeout trio = (%v,%v,%v)", cfg.CLIProxyDialTimeout, cfg.CLIProxyResponseHeaderTimeout, cfg.CLIProxyIdleConnTimeout)
 	}
+}
 
-	if !cfg.CLIProxyBreakerEnabled || cfg.CLIProxyBreakerInterval != 45*time.Second || cfg.CLIProxyBreakerOpenTimeout != 25*time.Second || cfg.CLIProxyBreakerFailureCount != 7 || cfg.CLIProxyBreakerHalfOpenMax != 2 {
-		t.Fatalf("cliproxy breaker = enabled:%t interval:%v timeout:%v failures:%d half-open:%d", cfg.CLIProxyBreakerEnabled, cfg.CLIProxyBreakerInterval, cfg.CLIProxyBreakerOpenTimeout, cfg.CLIProxyBreakerFailureCount, cfg.CLIProxyBreakerHalfOpenMax)
+func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.Session.TTL != 2*time.Hour || cfg.Session.MaxTurns != 20 {
+		t.Fatalf("session base = (%v,%d), want (%v,%d)", cfg.Session.TTL, cfg.Session.MaxTurns, 2*time.Hour, 20)
+	}
+
+	if cfg.Session.MaxCount != 40 || cfg.Session.MaxPinned != 8 || cfg.Session.MaxListSize != 15 {
+		t.Fatalf("session limits = (%d,%d,%d), want (40,8,15)", cfg.Session.MaxCount, cfg.Session.MaxPinned, cfg.Session.MaxListSize)
+	}
+
+	if cfg.Session.CompressThreshold != 6 || cfg.Session.CompressRecentTurns != 4 || cfg.Session.CompressTimeout != 20*time.Second {
+		t.Fatalf("session compress = (%d,%d,%v), want (6,4,20s)", cfg.Session.CompressThreshold, cfg.Session.CompressRecentTurns, cfg.Session.CompressTimeout)
+	}
+
+	if cfg.Session.IndexPruneInterval != 30*time.Minute {
+		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
+	}
+
+	if len(cfg.Session.AllowedModels) != 2 || cfg.Session.AllowedModels[0] != "gpt-5.3" || cfg.Session.AllowedModels[1] != "claude-opus" {
+		t.Fatalf("Session.AllowedModels = %v, want [gpt-5.3 claude-opus]", cfg.Session.AllowedModels)
+	}
+
+	if cfg.Session.TemperatureMin != 0.1 || cfg.Session.TemperatureMax != 1.2 {
+		t.Fatalf("session temp = (%v,%v), want (0.1,1.2)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
 	}
 }
 
 func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.SessionTTL != 2*time.Hour || cfg.SessionMaxTurns != 20 {
-		t.Fatalf("session config = (%v,%d), want (%v,%d)", cfg.SessionTTL, cfg.SessionMaxTurns, 2*time.Hour, 20)
-	}
+	assertLoadedSessionConfig(t, cfg)
 
 	if cfg.DatabaseBootstrapEnabled {
 		t.Fatal("DatabaseBootstrapEnabled = true, want false")
@@ -464,41 +563,53 @@ func newValidConfig() *Config {
 
 func newValidSharedConfig() *Config {
 	return &Config{
-		ServerPort:               30001,
-		LogLevel:                 slog.LevelInfo,
-		LogFormat:                "json",
-		LogDir:                   "logs",
-		LogFile:                  "bot.log",
-		OTelServiceName:          "chat-bot-go-kakao",
-		OTelTraceSampleRatio:     0.1,
-		MetricsEnabled:           true,
-		ReadyCacheTTL:            time.Second,
-		AdminEnabled:             true,
-		AdminToken:               "secret",
-		AdminUserIDs:             []string{"admin-1"},
-		AdminUserRoles:           map[string]string{"admin-1": "viewer"},
-		AdminRoomIDs:             []string{"room-admin-1"},
-		AdminRateLimit:           10,
-		AdminRateWindow:          time.Minute,
-		AdminAuditMaxEntries:     100,
-		AdminAuditRetention:      24 * time.Hour,
-		ValkeyURL:                "redis://127.0.0.1:6379/0",
-		MessagesPath:             "messages.yml",
-		PromptsPath:              "prompts.yml",
-		GuardEnabled:             true,
-		GuardRulepacksDir:        "rulepacks",
-		SessionMaxTurns:          12,
+		ServerPort:            30001,
+		LogLevel:              slog.LevelInfo,
+		LogFormat:             "json",
+		LogDir:                "logs",
+		LogFile:               "bot.log",
+		OTelServiceName:       "chat-bot-go-kakao",
+		OTelTraceSampleRatio:  0.1,
+		MetricsEnabled:        true,
+		ReadyCacheTTL:         time.Second,
+		AdminEnabled:          true,
+		AdminToken:            "secret",
+		AdminUserIDs:          []string{"admin-1"},
+		AdminUserRoles:        map[string]string{"admin-1": "viewer"},
+		AdminRoomIDs:          []string{"room-admin-1"},
+		AdminRateLimit:        10,
+		AdminRateWindow:       time.Minute,
+		AdminAuditMaxEntries:  100,
+		AdminAuditRetention:   24 * time.Hour,
+		ValkeyURL:             "redis://127.0.0.1:6379/0",
+		MessagesPath:          "messages.yml",
+		PromptsPath:           "prompts.yml",
+		GuardEnabled:          true,
+		GuardRulepacksDir:     "rulepacks",
+		LongTermMemoryEnabled: true,
+		Session: SessionConfig{
+			TTL:                 24 * time.Hour,
+			MaxTurns:            12,
+			MaxCount:            50,
+			MaxPinned:           10,
+			MaxListSize:         20,
+			CompressThreshold:   8,
+			CompressRecentTurns: 5,
+			CompressTimeout:     15 * time.Second,
+			IndexPruneInterval:  time.Hour,
+			TemperatureMax:      1.5,
+		},
 		DatabaseBootstrapEnabled: true,
 		WebhookWorkerCount:       16,
 		WebhookQueueSize:         1000,
 		WebhookEnqueueTimeout:    50 * time.Millisecond,
-		WebhookHandlerTimeout:    30 * time.Second,
+		WebhookHandlerTimeout:    120 * time.Second,
 		WebhookDedupTTL:          60 * time.Second,
 		WebhookDedupTimeout:      200 * time.Millisecond,
 		WebhookMaxBodyBytes:      64 << 10,
 		HTTPReadHeaderTimeout:    5 * time.Second,
 		HTTPReadTimeout:          30 * time.Second,
-		HTTPWriteTimeout:         30 * time.Second,
+		HTTPWriteTimeout:         130 * time.Second,
 		HTTPIdleTimeout:          120 * time.Second,
 		HTTPShutdownTimeout:      10 * time.Second,
 	}
@@ -520,9 +631,14 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
+	cfg.IrisBaseURL = "http://iris.example"
+	cfg.IrisWebhookToken = "test-webhook-token"
+	cfg.IrisBotToken = "test-bot-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second
+	cfg.ImageQuotaDaily = 0
+	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 }
 
 func applyValidCLIProxyRuntimeConfig(cfg *Config) {
@@ -531,6 +647,10 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyModel = "gpt-test"
 	cfg.CLIProxyMaxIdleConns = 20
 	cfg.CLIProxyMaxIdleConnsPerHost = 20
+	cfg.CLIProxyStreamTimeout = 3 * time.Minute
+	cfg.StreamNotifyFirstDelay = 10 * time.Second
+	cfg.StreamNotifySecondDelay = 40 * time.Second
+	cfg.LawKeywordExtractionTimeout = 45 * time.Second
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
 	cfg.CLIProxyIdleConnTimeout = 90 * time.Second
@@ -852,11 +972,12 @@ func TestValidate(t *testing.T) {
 		"MEMORY_FRESHNESS_HALF_LIFE must be > 0",
 		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER must be >= 1",
 		"MEMORY_HNSW_EF_SEARCH must be >= 1",
-		"MEMORY_HNSW_ITERATIVE_SCAN must be empty, strict_order, or relaxed_order",
+		"MEMORY_HNSW_ITERATIVE_SCAN must be empty, off, strict_order, or relaxed_order",
 		"MEMORY_INDEX_WORKERS must be >= 1",
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
 		"WEBHOOK_MAX_BODY_BYTES must be >= 1",
+		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
 		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
 		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
@@ -864,6 +985,17 @@ func TestValidate(t *testing.T) {
 		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
 		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
 	)
+}
+
+func TestValidateAcceptsHNSWIterativeScanOff(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.MemoryHNSWIterativeScan = "off"
+
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v; want nil for HNSW iterative_scan=off", err)
+	}
 }
 
 func invalidConfigForValidation(valid *Config) *Config {
@@ -902,6 +1034,7 @@ func applyInvalidValidationFields(cfg *Config) {
 	cfg.MemoryIndexQueueSize = -1
 	cfg.MemoryIndexRateBurst = 0
 	cfg.WebhookMaxBodyBytes = 0
+	cfg.LawKeywordExtractionTimeout = 0
 	cfg.CLIProxyIdleConnTimeout = 0
 	cfg.MemoryServiceDialTimeout = 0
 	cfg.MemoryServiceResponseHeaderTimeout = 0
@@ -957,6 +1090,64 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 
 	if cfg.HTTPShutdownTimeout != 11*time.Second {
 		t.Fatalf("HTTPShutdownTimeout = %v, want %v", cfg.HTTPShutdownTimeout, 11*time.Second)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeout(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("CLIPROXY_TIMEOUT", "17s")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyTimeout != 17*time.Second {
+		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != 17*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 17*time.Second)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyTimeout != time.Minute {
+		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, time.Minute)
+	}
+
+	if cfg.LawKeywordExtractionTimeout != time.Minute {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.CLIProxyStreamTimeout != 3*time.Minute {
+		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 3*time.Minute)
+	}
+
+	if cfg.StreamNotifyFirstDelay != 10*time.Second {
+		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 10*time.Second)
+	}
+
+	if cfg.StreamNotifySecondDelay != 40*time.Second {
+		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 40*time.Second)
+	}
+}
+
+func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
+	cfg := &Config{}
+
+	applyBotCLIProxyEnvConfig(cfg)
+
+	if cfg.CLIProxyTemperature != 1.0 {
+		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
 	}
 }
 
@@ -1027,6 +1218,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
+			t.Setenv("LONG_TERM_MEMORY_ENABLED", "true")
 
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)
@@ -1050,13 +1242,58 @@ func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	}
 }
 
-func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGemini(t *testing.T) {
+func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGeminiWhenImageQuotaDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
+}
+
+func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.ImageQuotaDaily = 5
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0",
+	)
+}
+
+func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisBaseURL = ""
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisBaseURL = "://bad"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IRIS_BASE_URL must be a valid URL when set",
+	)
+}
+
+func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.StreamNotifySecondDelay = 5 * time.Second
+	cfg.StreamNotifyFirstDelay = 10 * time.Second
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY",
+	)
 }
 
 func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T) {
@@ -1068,6 +1305,19 @@ func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
+func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
+	var cfg Config
+	t.Setenv("IMAGE_QUOTA_DAILY", "")
+	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "")
+	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
+
+	applyBotImageEnvConfig(&cfg)
+
+	if cfg.ImageQuotaDaily != 0 {
+		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 0)
 	}
 }
 
@@ -1301,6 +1551,34 @@ func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 
 	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
 		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiAPIKey = %q, want %q", got, want)
+	}
+}
+
+func TestApplyMemoryGeminiEnvConfigUsesSharedGeminiAPIKeyForImages(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_APIKEY", "")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
+	}
+}
+
+func TestApplyMemoryGeminiEnvConfigIgnoresImageSpecificAPIKeyEnv(t *testing.T) {
+	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GEMINI_IMAGE_API_KEY", "image-only-key")
+	t.Setenv("GEMINI_IMAGE_APIKEY", "legacy-image-key")
+
+	var cfg Config
+	applyMemoryGeminiEnvConfig(&cfg)
+
+	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
+		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
 	}
 }
 

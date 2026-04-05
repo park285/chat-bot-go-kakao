@@ -95,7 +95,12 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 	return nil
 }
 
-//nolint:dupl // State and session stores intentionally share the same delete pattern.
+// AppendTurnPairManaged는 시뮬레이션 세션에서는 기존 AppendTurnPair와 동일하게 동작한다.
+// 시뮬레이션은 세션 인덱스/핀 관리를 사용하지 않는다.
+func (s *SessionStore) AppendTurnPairManaged(ctx context.Context, sessionID, _, _, promptText, answer string) error {
+	return s.AppendTurnPair(ctx, sessionID, "", "", promptText, answer)
+}
+
 func (s *SessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {
 	client, err := s.clientOrError()
 	if err != nil {
@@ -121,6 +126,6 @@ func (s *SessionStore) clientOrError() (valkey.Client, error) {
 	return s.client, nil
 }
 
-func sessionKey(roomID, threadID, userID string) string {
-	return namespacedKey("chatbot:sim:session", roomID, threadID, userID)
+func sessionKey(roomID, _, userID string) string {
+	return simulationScopeKey("chatbot:sim:session", roomID, userID)
 }

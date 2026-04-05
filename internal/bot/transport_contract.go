@@ -20,10 +20,16 @@ type ReplyCommand struct {
 	ThreadScope int
 }
 
-// ImageReplyCommand는 이미지 발송 명령이다.
 type ImageReplyCommand struct {
 	RoomID      string
-	ImageBase64 string
+	ImageData   []byte
+	ThreadID    string
+	ThreadScope int
+}
+
+type MarkdownReplyCommand struct {
+	RoomID      string
+	Markdown    string
 	ThreadID    string
 	ThreadScope int
 }
