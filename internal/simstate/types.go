@@ -62,3 +62,19 @@ type SavePayload struct {
 	SavedAt time.Time `json:"savedAt"`
 	State   SimState  `json:"state"`
 }
+
+type Checkpoint struct {
+	Version    int       `json:"version"`
+	SavedAt    time.Time `json:"savedAt"`
+	SourceTurn int       `json:"sourceTurn"`
+	Reason     string    `json:"reason"`
+	State      SimState  `json:"state"`
+}
+
+type TurnRecord struct {
+	Sequence int64     `json:"sequence"`
+	Turn     int       `json:"turn"`
+	SavedAt  time.Time `json:"savedAt"`
+	Reason   string    `json:"reason"`
+	State    SimState  `json:"state"`
+}

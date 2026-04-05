@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -38,6 +39,19 @@ func appendFloatRange(problems []string, value, minValue, maxValue float64, mess
 	return problems
 }
 
+func appendOptionalURL(problems []string, raw, message string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return problems
+	}
+
+	if _, err := url.ParseRequestURI(trimmed); err != nil {
+		return append(problems, message)
+	}
+
+	return problems
+}
+
 func (c *Config) Validate() error {
 	if err := joinValidationProblems(
 		c.validateShared(),
@@ -67,22 +81,6 @@ func (c *Config) ValidateMemory() error {
 		c.validateMemorySpecific(),
 	); err != nil {
 		return fmt.Errorf("validate memory config: %w", err)
-	}
-
-	return nil
-}
-
-func (c *Config) ValidateFactorioBot() error {
-	if err := joinValidationProblems(c.validateFactorioBotSpecific()); err != nil {
-		return fmt.Errorf("validate factorio bot config: %w", err)
-	}
-
-	return nil
-}
-
-func (c *Config) ValidateFactorioIngest() error {
-	if err := joinValidationProblems(c.validateFactorioIngestSpecific()); err != nil {
-		return fmt.Errorf("validate factorio ingest config: %w", err)
 	}
 
 	return nil
@@ -229,6 +227,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
 	problems = append(problems, c.validateBotIris()...)
+	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndMemoryService()...)
@@ -237,8 +236,22 @@ func (c *Config) validateBotSpecific() []string {
 	return problems
 }
 
+func (c *Config) validateBotImageQuota() []string {
+	var problems []string
+
+	if c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {
+		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
+	}
+
+	return problems
+}
+
 func (c *Config) validateBotIris() []string {
 	var problems []string
+
+	problems = appendRequiredString(problems, c.IrisWebhookToken, "IRIS_WEBHOOK_TOKEN is required")
+	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
+	problems = appendOptionalURL(problems, c.IrisBaseURL, "IRIS_BASE_URL must be a valid URL when set")
 
 	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")
 
@@ -278,9 +291,17 @@ func (c *Config) validateBotCLIProxy() []string {
 		}
 	}
 
+	problems = appendPositiveDuration(problems, int64(c.LawKeywordExtractionTimeout), "LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyDialTimeout), "CLIPROXY_DIAL_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyResponseHeaderTimeout), "CLIPROXY_RESPONSE_HEADER_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.CLIProxyIdleConnTimeout), "CLIPROXY_IDLE_CONN_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.CLIProxyStreamTimeout), "CLIPROXY_STREAM_TIMEOUT must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.StreamNotifyFirstDelay), "STREAM_NOTIFY_FIRST_DELAY must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.StreamNotifySecondDelay), "STREAM_NOTIFY_SECOND_DELAY must be > 0")
+
+	if c.StreamNotifySecondDelay > 0 && c.StreamNotifyFirstDelay > 0 && c.StreamNotifySecondDelay <= c.StreamNotifyFirstDelay {
+		problems = append(problems, "STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY")
+	}
 
 	return problems
 }
@@ -289,7 +310,24 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.MessagesPath, "MESSAGES_PATH is required")
-	problems = appendMinInt(problems, c.SessionMaxTurns, 2, "SESSION_MAX_TURNS must be >= 2")
+	problems = appendMinInt(problems, c.Session.MaxTurns, 2, "SESSION_MAX_TURNS must be >= 2")
+	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
+	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
+	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
+	problems = appendMinInt(problems, c.Session.CompressThreshold, 1, "SESSION_COMPRESS_THRESHOLD must be >= 1")
+	problems = appendMinInt(problems, c.Session.CompressRecentTurns, 1, "SESSION_COMPRESS_RECENT_TURNS must be >= 1")
+
+	if c.Session.CompressThreshold >= c.Session.MaxTurns {
+		problems = append(problems, "SESSION_COMPRESS_THRESHOLD must be < SESSION_MAX_TURNS")
+	}
+
+	if c.Session.CompressRecentTurns >= c.Session.CompressThreshold {
+		problems = append(problems, "SESSION_COMPRESS_RECENT_TURNS must be < SESSION_COMPRESS_THRESHOLD")
+	}
+
+	if c.Session.TemperatureMin > c.Session.TemperatureMax {
+		problems = append(problems, "SESSION_TEMPERATURE_MIN must be <= SESSION_TEMPERATURE_MAX")
+	}
 
 	return problems
 }
@@ -306,6 +344,10 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTimeout), "WEBHOOK_DEDUP_TIMEOUT must be > 0")
 	if c.WebhookMaxBodyBytes < 1 {
 		problems = append(problems, "WEBHOOK_MAX_BODY_BYTES must be >= 1")
+	}
+
+	if !c.LongTermMemoryEnabled {
+		return problems
 	}
 
 	problems = appendRequiredString(problems, c.MemoryServiceBaseURL, "MEMORY_SERVICE_BASE_URL is required")
@@ -327,6 +369,10 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 func (c *Config) validateBotCaptureProducer() []string {
 	var problems []string
 
+	if !c.LongTermMemoryEnabled {
+		return problems
+	}
+
 	problems = appendPositiveDuration(problems, int64(c.IndexingTimeout), "MEMORY_INDEX_TIMEOUT must be > 0")
 
 	problems = appendMinInt(problems, c.MemoryIndexWorkers, 1, "MEMORY_INDEX_WORKERS must be >= 1")
@@ -344,6 +390,10 @@ func (c *Config) validateBotCaptureProducer() []string {
 }
 
 func (c *Config) validateMemorySpecific() []string {
+	if !c.LongTermMemoryEnabled {
+		return nil
+	}
+
 	problems := make([]string, 0, 24)
 
 	problems = append(problems, c.validateMemoryServiceBoundary()...)
@@ -432,7 +482,7 @@ func (c *Config) validateMemorySearch() []string {
 
 	problems = appendMinInt(problems, c.MemoryHNSWEFSearch, 1, "MEMORY_HNSW_EF_SEARCH must be >= 1")
 	if !validHNSWIterativeScanMode(c.MemoryHNSWIterativeScan) {
-		problems = append(problems, "MEMORY_HNSW_ITERATIVE_SCAN must be empty, strict_order, or relaxed_order")
+		problems = append(problems, "MEMORY_HNSW_ITERATIVE_SCAN must be empty, off, strict_order, or relaxed_order")
 	}
 
 	return problems
@@ -446,28 +496,6 @@ func (c *Config) validateMemoryCaptureConsumer() []string {
 	problems = appendMinInt(problems, c.MemoryCaptureConsumerCount, 1, "MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.MemoryCaptureMaxRetries, 1, "MEMORY_CAPTURE_MAX_RETRIES must be >= 1")
 	problems = appendPositiveDuration(problems, int64(c.MemoryCaptureClaimIdle), "MEMORY_CAPTURE_CLAIM_IDLE must be > 0")
-
-	return problems
-}
-
-func (c *Config) validateFactorioBotSpecific() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
-	problems = appendRequiredString(problems, c.FactorioIrisToken, "FACTORIO_BOT_IRIS_TOKEN is required")
-	problems = appendRequiredString(problems, c.FactorioIrisReplyURL, "FACTORIO_BOT_IRIS_REPLY_URL is required")
-	problems = appendRequiredString(problems, c.FactorioCLIProxyURL, "FACTORIO_BOT_CLIPROXY_URL is required")
-
-	return problems
-}
-
-func (c *Config) validateFactorioIngestSpecific() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.FactorioDBDSN, "FACTORIO_BOT_DB_DSN is required")
-	problems = appendRequiredString(problems, c.FactorioGCPProject, "FACTORIO_BOT_GCP_PROJECT is required")
-	problems = appendRequiredString(problems, c.FactorioWikiBaseURL, "FACTORIO_WIKI_BASE_URL is required")
 
 	return problems
 }

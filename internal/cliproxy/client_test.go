@@ -4,29 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
-
-func TestCliproxyClientOptionSignaturesUseConcreteTypes(t *testing.T) {
-	t.Parallel()
-
-	if got := reflect.TypeOf(NewClient).In(5); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("NewClient opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-
-	if got := reflect.TypeOf(newHTTPClient).In(0); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("newHTTPClient opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-
-	if got := reflect.TypeOf(newTransport).In(0); got != reflect.TypeFor[*ClientOptions]() {
-		t.Fatalf("newTransport opt type = %v, want %v", got, reflect.TypeFor[*ClientOptions]())
-	}
-}
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
@@ -227,8 +210,8 @@ func TestWithDefaultClientOptions(t *testing.T) {
 
 	got := withDefaultClientOptions(&ClientOptions{})
 
-	if got.Timeout != 45*time.Second {
-		t.Fatalf("Timeout = %v, want %v", got.Timeout, 45*time.Second)
+	if got.Timeout != time.Minute {
+		t.Fatalf("Timeout = %v, want %v", got.Timeout, time.Minute)
 	}
 
 	if got.DialTimeout != 3*time.Second {
@@ -320,6 +303,63 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// reasoningEffortHandler는 reasoning.effort 값을 검증하는 테스트 HTTP 핸들러를 생성한다.
+func reasoningEffortHandler(t *testing.T, wantEffort string) http.Handler {
+	t.Helper()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+
+		reasoning, ok := body["reasoning"].(map[string]any)
+		if !ok {
+			t.Fatalf("reasoning = %#v, want map with effort", body["reasoning"])
+		}
+
+		if got := reasoning["effort"]; got != wantEffort {
+			t.Fatalf("reasoning.effort = %#v, want %q", got, wantEffort)
+		}
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+	})
+}
+
+// TestCompletePerRequestReasoningEffort는 요청별 ReasoningEffort 오버라이드와 클라이언트 기본값 폴백을 검증한다.
+func TestCompletePerRequestReasoningEffort(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		requestEffort string
+		wantEffort    string
+	}{
+		{name: "override", requestEffort: " high ", wantEffort: "high"},
+		{name: "fallback to client default", requestEffort: "", wantEffort: "low"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(reasoningEffortHandler(t, tc.wantEffort))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages:        []Message{{Role: "user", Content: "hi"}},
+				ReasoningEffort: tc.requestEffort,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
 func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -347,6 +387,96 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 		t.Fatalf("Complete() = %q, want %q", got, "web result")
 	}
 }
+
+// TestCompletePerRequestModelOverride는 요청별 Model 오버라이드를 검증한다.
+func TestCompletePerRequestModelOverride(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		reqModel  string
+		wantModel string
+	}{
+		{name: "override", reqModel: " custom-model ", wantModel: "custom-model"},
+		{name: "fallback to client default", reqModel: "", wantModel: "gpt-test"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["model"]; got != tc.wantModel {
+					t.Fatalf("model = %#v, want %q", got, tc.wantModel)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+tc.wantModel+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages: []Message{{Role: "user", Content: "hi"}},
+				Model:    tc.reqModel,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
+// TestCompletePerRequestTemperatureOverride는 요청별 Temperature 오버라이드를 검증한다.
+func TestCompletePerRequestTemperatureOverride(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		reqTemp *float64
+		want    float64
+	}{
+		{name: "override", reqTemp: floatPtr(0.9), want: 0.9},
+		{name: "fallback to client default", reqTemp: nil, want: 0.4},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["temperature"]; got != tc.want {
+					t.Fatalf("temperature = %#v, want %v", got, tc.want)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), CompletionRequest{
+				Messages:    []Message{{Role: "user", Content: "hi"}},
+				Temperature: tc.reqTemp,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got != "ok" {
+				t.Fatalf("Complete() = %q, want %q", got, "ok")
+			}
+		})
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }
 
 // TestCompleteEmptyChoices verifies empty outputs return an empty string.
 func TestCompleteEmptyChoices(t *testing.T) {

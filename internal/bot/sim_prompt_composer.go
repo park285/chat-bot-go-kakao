@@ -35,7 +35,7 @@ func (c *simPromptComposer) Compose(state simstate.SimState, sess session.Sessio
 	}
 
 	timeContext, err := c.prompts.Render("sim.time_context", map[string]string{
-		"currentTime": currentTimeInKST().Format(time.TimeOnly),
+		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render sim time context: %w", err)

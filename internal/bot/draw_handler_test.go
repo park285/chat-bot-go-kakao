@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -68,7 +67,7 @@ func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
 	assert.Equal(t, 1, imgCreator.calls)
 	assert.Empty(t, replier.messages)
 	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, base64.StdEncoding.EncodeToString(imageData), imgReplier.commands[0].ImageBase64)
+	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
 }
 
@@ -192,9 +191,21 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
+	locker := newInMemoryUserLocker()
+	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
 
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
-	svc.activeLocks.Store("user-1", struct{}{})
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		UserLocker:     locker,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
@@ -203,6 +214,7 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	assert.Equal(t, 0, imgCreator.calls)
 	assertSingleReply(t, replier.messages, "already_processing")
 	assert.Equal(t, 1, metrics.alreadyProcessing)
+	assert.Equal(t, 0, metrics.askAccepted)
 }
 
 func TestHandleDrawImage_BannedUser(t *testing.T) {
@@ -307,4 +319,203 @@ func TestHandleDrawImageTip_BannedUser(t *testing.T) {
 
 	assert.Empty(t, replier.messages)
 	assert.Equal(t, 1, metrics.ignored)
+}
+
+func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 5}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
+	assertSingleReply(t, replier.messages, "quota_exceeded")
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_QuotaExemptRoom_BypassesQuota(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 5}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout:          50 * time.Millisecond,
+		ImageCreator:            imgCreator,
+		ImageReplier:            imgReplier,
+		QuotaEnforcer:           enforcer,
+		ImageQuotaExemptRoomIDs: []string{"room-exempt"},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-exempt", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt rooms")
+	require.Len(t, imgReplier.commands, 1, "image must be sent")
+	assert.Empty(t, replier.messages, "quota messages must be skipped for exempt rooms")
+}
+
+func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 2}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls)
+	require.Len(t, imgReplier.commands, 1, "image must be sent")
+	require.Len(t, replier.messages, 1, "quota remaining message must be sent")
+	assert.Equal(t, "quota_remaining", replier.messages[0])
+}
+
+func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{err: errors.New("gen failed")}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 2}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, []string{"draw_failed", "quota_remaining"}, replier.messages)
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{err: errors.New("send failed")}
+
+	repo := &stubQuotaRepo{usage: 2}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, []string{"image_send_failed", "quota_remaining"}, replier.messages)
+}
+
+func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{Text: "text only"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 2}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  enforcer,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, []string{"draw_no_image", "quota_remaining"}, replier.messages)
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 1, imgCreator.calls)
+	assert.Empty(t, replier.messages, "no quota messages when enforcer is nil")
+	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  NewUnavailableQuotaEnforcer(5, false, nullLogger()),
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls)
+	assertSingleReply(t, replier.messages, "quota_unavailable")
+	assert.Empty(t, imgReplier.commands)
 }

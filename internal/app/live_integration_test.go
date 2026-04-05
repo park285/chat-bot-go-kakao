@@ -16,12 +16,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
-	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	iris "github.com/park285/iris-client-go/iris"
-	"github.com/valkey-io/valkey-go"
 )
 
 type liveHandler struct {
@@ -67,53 +63,78 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}))
 	defer irisStub.Close()
 
-	oldBuildBotService := buildBotService
+	oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 	defer func() {
-		buildBotService = oldBuildBotService
+		buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 	}()
 
-	buildBotService = func(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, sessionStore *session.Store, msgProvider *messageprovider.Provider, promptStore *prompt.Store) (iris.MessageHandler, *iris.H2CClient, *memoryhttp.Client, error) {
-		irisClient, irisClientErr := iris.NewClient(iris.WithTransport("http1"), iris.WithLogger(logger))
+	buildBotRuntimeForApp = func(in *botBuildInput) (builtBotRuntime, error) {
+		logger := in.Logger
+		cfg := in.Cfg
+		irisClient, irisClientErr := iris.NewClient(
+			iris.WithBaseURL(cfg.IrisBaseURL),
+			iris.WithBotToken(cfg.IrisBotToken),
+			iris.WithTransport(cfg.IrisTransport),
+			iris.WithLogger(logger),
+			iris.WithHMACSecret(cfg.IrisBotToken),
+		)
 		if irisClientErr != nil {
-			return nil, nil, nil, irisClientErr
+			return builtBotRuntime{}, irisClientErr
 		}
 		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
-		return liveHandler{replyClient: irisClient}, irisClient, memoryClient, nil
+		return builtBotRuntime{
+			Handler:      liveHandler{replyClient: irisClient},
+			IrisClient:   irisClient,
+			MemoryClient: memoryClient,
+		}, nil
 	}
 
-	t.Setenv("IRIS_BASE_URL", irisStub.URL)
-	t.Setenv("IRIS_WEBHOOK_TOKEN", "webhook-secret")
-	t.Setenv("IRIS_BOT_TOKEN", "bot-secret")
+	t.Setenv("IRIS_BASE_URL", "")
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+	t.Setenv("IRIS_BOT_TOKEN", "")
 
 	app, err := New(context.Background(), &config.Config{
-		ServerPort:                    30001,
-		LogLevel:                      slog.LevelInfo,
-		LogFormat:                     "json",
-		LogDir:                        t.TempDir(),
-		LogFile:                       "live-e2e.log",
-		OTelServiceName:               "chat-bot-go-kakao",
-		OTelTraceSampleRatio:          0.1,
-		MetricsEnabled:                true,
-		AdminEnabled:                  true,
-		AdminToken:                    "admin-secret",
-		AdminUserIDs:                  []string{"admin-user"},
-		AdminRateLimit:                10,
-		AdminRateWindow:               time.Minute,
-		AdminAuditMaxEntries:          100,
-		AdminAuditRetention:           24 * time.Hour,
-		IrisTransport:                 "http1",
-		CLIProxyBaseURL:               "http://example.com/v1",
-		CLIProxyAPIKey:                "dummy",
-		CLIProxyModel:                 "dummy",
-		GeminiAPIKey:                  "dummy",
-		GeminiIndexModel:              "gemini-3.1-flash-lite-preview",
-		GeminiEmbeddingModel:          "gemini-embedding-2-preview",
-		GeminiEmbeddingDim:            1536,
-		ValkeyURL:                     valkeyURL,
-		ValkeyDisableCache:            true,
-		ReadyCacheTTL:                 time.Second,
-		SessionTTL:                    24 * time.Hour,
-		SessionMaxTurns:               12,
+		ServerPort:           30001,
+		LogLevel:             slog.LevelInfo,
+		LogFormat:            "json",
+		LogDir:               t.TempDir(),
+		LogFile:              "live-e2e.log",
+		OTelServiceName:      "chat-bot-go-kakao",
+		OTelTraceSampleRatio: 0.1,
+		MetricsEnabled:       true,
+		AdminEnabled:         true,
+		AdminToken:           "admin-secret",
+		AdminUserIDs:         []string{"admin-user"},
+		AdminRateLimit:       10,
+		AdminRateWindow:      time.Minute,
+		AdminAuditMaxEntries: 100,
+		AdminAuditRetention:  24 * time.Hour,
+		IrisBaseURL:          irisStub.URL,
+		IrisWebhookToken:     "webhook-secret",
+		IrisBotToken:         "bot-secret",
+		IrisTransport:        "http1",
+		CLIProxyBaseURL:      "http://example.com/v1",
+		CLIProxyAPIKey:       "dummy",
+		CLIProxyModel:        "dummy",
+		GeminiAPIKey:         "dummy",
+		GeminiIndexModel:     "gemini-3.1-flash-lite-preview",
+		GeminiEmbeddingModel: "gemini-embedding-2-preview",
+		GeminiEmbeddingDim:   1536,
+		ValkeyURL:            valkeyURL,
+		ValkeyDisableCache:   true,
+		ReadyCacheTTL:        time.Second,
+		Session: config.SessionConfig{
+			TTL:                 24 * time.Hour,
+			MaxTurns:            12,
+			MaxCount:            50,
+			MaxPinned:           10,
+			MaxListSize:         20,
+			CompressThreshold:   8,
+			CompressRecentTurns: 5,
+			CompressTimeout:     15 * time.Second,
+			IndexPruneInterval:  time.Hour,
+			TemperatureMax:      1.5,
+		},
 		MemoryServiceBaseURL:          irisStub.URL,
 		MemoryServiceToken:            "memory-token",
 		MemoryServiceTimeout:          3 * time.Second,

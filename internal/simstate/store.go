@@ -12,7 +12,10 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-const defaultMaxPayloadBytes = 16 * 1024
+const (
+	defaultMaxPayloadBytes = 16 * 1024
+	defaultProtagonistName = "주인공"
+)
 
 var (
 	errStoreUnavailable = errors.New("simulation store unavailable")
@@ -38,28 +41,15 @@ func NewStore(client valkey.Client, ttl time.Duration, maxPayloadBytes int) *Sto
 	}
 }
 
+//nolint:dupl // Typed loaders stay explicit for state and checkpoint payloads.
 func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (SimState, bool, error) {
-	client, err := s.clientOrError()
+	raw, ok, err := s.loadRawValue(ctx, stateKey(roomID, threadID, userID), "simulation state")
 	if err != nil {
-		return SimState{}, false, fmt.Errorf("load simulation state client: %w", err)
+		return SimState{}, false, fmt.Errorf("load simulation state raw value: %w", err)
 	}
 
-	resp := client.Do(ctx, client.B().Get().Key(stateKey(roomID, threadID, userID)).Build())
-	if respErr := resp.Error(); respErr != nil {
-		if valkey.IsValkeyNil(respErr) {
-			return SimState{}, false, nil
-		}
-
-		return SimState{}, false, fmt.Errorf("load simulation state: %w", respErr)
-	}
-
-	raw, err := resp.ToString()
-	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return SimState{}, false, nil
-		}
-
-		return SimState{}, false, fmt.Errorf("decode simulation state: %w", err)
+	if !ok {
+		return SimState{}, false, nil
 	}
 
 	var state SimState
@@ -72,31 +62,10 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (SimS
 
 //nolint:gocritic // Copying the DTO keeps the persistence API simple for callers.
 func (s *Store) Save(ctx context.Context, roomID, threadID, userID string, state SimState) error {
-	client, err := s.clientOrError()
-	if err != nil {
-		return fmt.Errorf("save simulation state client: %w", err)
-	}
-
 	state = normalizeState(state)
 
-	raw, err := jsonx.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("encode simulation state: %w", err)
-	}
-
-	builder := client.B()
-	results := []valkey.ValkeyResult{
-		client.Do(ctx, builder.Set().Key(stateKey(roomID, threadID, userID)).Value(string(raw)).Build()),
-	}
-
-	if s.ttl > 0 {
-		results = append(results, client.Do(ctx, builder.Expire().Key(stateKey(roomID, threadID, userID)).Seconds(int64(s.ttl.Seconds())).Build()))
-	}
-
-	for _, result := range results {
-		if err := result.Error(); err != nil {
-			return fmt.Errorf("save simulation state: %w", err)
-		}
+	if err := s.marshalAndSaveValue(ctx, stateKey(roomID, threadID, userID), state, "simulation state"); err != nil {
+		return fmt.Errorf("marshal and save simulation state: %w", err)
 	}
 
 	return nil
@@ -126,57 +95,153 @@ func (s *Store) LoadSnapshot(ctx context.Context, roomID, threadID, userID strin
 		return SimState{}, false, fmt.Errorf("decode simulation snapshot: %w", err)
 	}
 
-	state, err := s.Import(raw)
+	payload, err := s.decodePayload(raw, false)
 	if err != nil {
 		return SimState{}, false, fmt.Errorf("decode simulation snapshot payload: %w", err)
 	}
+
+	state := normalizeState(payload.State)
 
 	return state, true, nil
 }
 
 //nolint:gocritic // Copying the DTO keeps snapshot persistence simple for callers.
 func (s *Store) SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state SimState) error {
-	client, err := s.clientOrError()
-	if err != nil {
-		return fmt.Errorf("save simulation snapshot client: %w", err)
-	}
-
 	raw, err := s.Export(state)
 	if err != nil {
 		return fmt.Errorf("encode simulation snapshot: %w", err)
 	}
 
-	if _, err := s.Import(raw); err != nil {
+	if _, err := s.decodePayload(raw, false); err != nil {
 		return fmt.Errorf("validate simulation snapshot: %w", err)
+	}
+
+	if err := s.saveRawValue(ctx, snapshotKey(roomID, threadID, userID), raw, "simulation snapshot"); err != nil {
+		return fmt.Errorf("save simulation snapshot raw value: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
+	if err := s.deleteKey(ctx, stateKey(roomID, threadID, userID), "simulation state"); err != nil {
+		return fmt.Errorf("reset simulation state raw value: %w", err)
+	}
+
+	return nil
+}
+
+//nolint:gocritic // Copying the DTO keeps checkpoint persistence simple for callers.
+func (s *Store) SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint Checkpoint) error {
+	checkpoint = normalizeCheckpoint(checkpoint)
+
+	if err := s.marshalAndSaveValue(ctx, checkpointKey(roomID, threadID, userID), checkpoint, "simulation checkpoint"); err != nil {
+		return fmt.Errorf("marshal and save simulation checkpoint: %w", err)
+	}
+
+	return nil
+}
+
+//nolint:dupl // Typed loaders stay explicit for state and checkpoint payloads.
+func (s *Store) LoadCheckpoint(ctx context.Context, roomID, threadID, userID string) (Checkpoint, bool, error) {
+	raw, ok, err := s.loadRawValue(ctx, checkpointKey(roomID, threadID, userID), "simulation checkpoint")
+	if err != nil {
+		return Checkpoint{}, false, fmt.Errorf("load simulation checkpoint raw value: %w", err)
+	}
+
+	if !ok {
+		return Checkpoint{}, false, nil
+	}
+
+	var checkpoint Checkpoint
+	if err := jsonx.Unmarshal([]byte(raw), &checkpoint); err != nil {
+		return Checkpoint{}, false, fmt.Errorf("decode simulation checkpoint json: %w", err)
+	}
+
+	return normalizeCheckpoint(checkpoint), true, nil
+}
+
+func (s *Store) ResetCheckpoint(ctx context.Context, roomID, threadID, userID string) error {
+	if err := s.deleteKey(ctx, checkpointKey(roomID, threadID, userID), "simulation checkpoint"); err != nil {
+		return fmt.Errorf("reset simulation checkpoint raw value: %w", err)
+	}
+
+	return nil
+}
+
+//nolint:gocritic // Small tuple helper keeps callers simple.
+func (s *Store) loadRawValue(ctx context.Context, key, kind string) (string, bool, error) {
+	client, err := s.clientOrError()
+	if err != nil {
+		return "", false, fmt.Errorf("load %s client: %w", kind, err)
+	}
+
+	resp := client.Do(ctx, client.B().Get().Key(key).Build())
+	if respErr := resp.Error(); respErr != nil {
+		if valkey.IsValkeyNil(respErr) {
+			return "", false, nil
+		}
+
+		return "", false, fmt.Errorf("load %s: %w", kind, respErr)
+	}
+
+	raw, err := resp.ToString()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return "", false, nil
+		}
+
+		return "", false, fmt.Errorf("decode %s: %w", kind, err)
+	}
+
+	return raw, true, nil
+}
+
+func (s *Store) saveRawValue(ctx context.Context, key, value, kind string) error {
+	client, err := s.clientOrError()
+	if err != nil {
+		return fmt.Errorf("save %s client: %w", kind, err)
 	}
 
 	builder := client.B()
 	results := []valkey.ValkeyResult{
-		client.Do(ctx, builder.Set().Key(snapshotKey(roomID, threadID, userID)).Value(raw).Build()),
+		client.Do(ctx, builder.Set().Key(key).Value(value).Build()),
 	}
 
 	if s.ttl > 0 {
-		results = append(results, client.Do(ctx, builder.Expire().Key(snapshotKey(roomID, threadID, userID)).Seconds(int64(s.ttl.Seconds())).Build()))
+		results = append(results, client.Do(ctx, builder.Expire().Key(key).Seconds(int64(s.ttl.Seconds())).Build()))
 	}
 
 	for _, result := range results {
 		if err := result.Error(); err != nil {
-			return fmt.Errorf("save simulation snapshot: %w", err)
+			return fmt.Errorf("save %s: %w", kind, err)
 		}
 	}
 
 	return nil
 }
 
-//nolint:dupl // State and session stores intentionally share the same delete pattern.
-func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
-	client, err := s.clientOrError()
+func (s *Store) marshalAndSaveValue(ctx context.Context, key string, value any, kind string) error {
+	raw, err := jsonx.Marshal(value)
 	if err != nil {
-		return fmt.Errorf("reset simulation state client: %w", err)
+		return fmt.Errorf("encode %s: %w", kind, err)
 	}
 
-	if err := client.Do(ctx, client.B().Del().Key(stateKey(roomID, threadID, userID)).Build()).Error(); err != nil {
-		return fmt.Errorf("reset simulation state: %w", err)
+	if err := s.saveRawValue(ctx, key, string(raw), kind); err != nil {
+		return fmt.Errorf("save %s raw value: %w", kind, err)
+	}
+
+	return nil
+}
+
+func (s *Store) deleteKey(ctx context.Context, key, kind string) error {
+	client, err := s.clientOrError()
+	if err != nil {
+		return fmt.Errorf("reset %s client: %w", kind, err)
+	}
+
+	if err := client.Do(ctx, client.B().Del().Key(key).Build()).Error(); err != nil {
+		return fmt.Errorf("reset %s: %w", kind, err)
 	}
 
 	return nil
@@ -200,18 +265,9 @@ func (s *Store) Export(state SimState) (string, error) {
 }
 
 func (s *Store) Import(raw string) (SimState, error) {
-	payloadText, err := s.extractPayload(raw)
+	payload, err := s.decodePayload(raw, true)
 	if err != nil {
-		return SimState{}, fmt.Errorf("extract simulation payload: %w", err)
-	}
-
-	var payload SavePayload
-	if err := jsonx.Unmarshal([]byte(payloadText), &payload); err != nil {
-		return SimState{}, fmt.Errorf("%w: %w", errInvalidPayload, err)
-	}
-
-	if err := validateImportedPayload(&payload); err != nil {
-		return SimState{}, errInvalidPayload
+		return SimState{}, fmt.Errorf("decode simulation payload: %w", err)
 	}
 
 	state := normalizeState(payload.State)
@@ -220,18 +276,20 @@ func (s *Store) Import(raw string) (SimState, error) {
 }
 
 //nolint:wsl_v5 // The parsing branches stay grouped by validation stage.
-func (s *Store) extractPayload(raw string) (string, error) {
+func (s *Store) extractPayload(raw string, enforceLimit bool) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", errInvalidPayload
 	}
 
-	limit := defaultMaxPayloadBytes
-	if s != nil && s.maxPayloadBytes > 0 {
-		limit = s.maxPayloadBytes
-	}
-	if len(trimmed) > limit {
-		return "", errPayloadTooLarge
+	if enforceLimit {
+		limit := defaultMaxPayloadBytes
+		if s != nil && s.maxPayloadBytes > 0 {
+			limit = s.maxPayloadBytes
+		}
+		if len(trimmed) > limit {
+			return "", errPayloadTooLarge
+		}
 	}
 
 	if !strings.HasPrefix(trimmed, "```") {
@@ -251,6 +309,24 @@ func (s *Store) extractPayload(raw string) (string, error) {
 	return content, nil
 }
 
+func (s *Store) decodePayload(raw string, enforceLimit bool) (SavePayload, error) {
+	payloadText, err := s.extractPayload(raw, enforceLimit)
+	if err != nil {
+		return SavePayload{}, fmt.Errorf("extract simulation payload: %w", err)
+	}
+
+	var payload SavePayload
+	if err := jsonx.Unmarshal([]byte(payloadText), &payload); err != nil {
+		return SavePayload{}, fmt.Errorf("%w: %w", errInvalidPayload, err)
+	}
+
+	if err := validateImportedPayload(&payload); err != nil {
+		return SavePayload{}, errInvalidPayload
+	}
+
+	return payload, nil
+}
+
 func (s *Store) clientOrError() (valkey.Client, error) {
 	if s == nil {
 		return nil, errStoreUnavailable
@@ -267,6 +343,10 @@ func (s *Store) clientOrError() (valkey.Client, error) {
 func normalizeState(state SimState) SimState {
 	if state.Version <= 0 {
 		state.Version = SaveVersion
+	}
+
+	if strings.TrimSpace(state.Protagonist.Name) == "" {
+		state.Protagonist.Name = defaultProtagonistName
 	}
 
 	if state.Narrative.Flags == nil {
@@ -312,19 +392,38 @@ func validateImportedPayload(payload *SavePayload) error {
 	return nil
 }
 
-func stateKey(roomID, threadID, userID string) string {
-	return namespacedKey("chatbot:sim:state", roomID, threadID, userID)
-}
-
-func snapshotKey(roomID, threadID, userID string) string {
-	return namespacedKey("chatbot:sim:save", roomID, threadID, userID)
-}
-
-func namespacedKey(prefix, roomID, threadID, userID string) string {
-	parts := []string{strings.TrimSpace(roomID)}
-	if trimmed := strings.TrimSpace(threadID); trimmed != "" {
-		parts = append(parts, trimmed)
+//nolint:gocritic // Copying the DTO keeps normalization side-effect free.
+func normalizeCheckpoint(checkpoint Checkpoint) Checkpoint {
+	if checkpoint.Version <= 0 {
+		checkpoint.Version = SaveVersion
 	}
+
+	if checkpoint.SavedAt.IsZero() {
+		checkpoint.SavedAt = time.Now().UTC()
+	}
+
+	checkpoint.State = normalizeState(checkpoint.State)
+	if checkpoint.SourceTurn <= 0 {
+		checkpoint.SourceTurn = checkpoint.State.Session.Turn
+	}
+
+	return checkpoint
+}
+
+func stateKey(roomID, _, userID string) string {
+	return simulationScopeKey("chatbot:sim:state", roomID, userID)
+}
+
+func snapshotKey(roomID, _, userID string) string {
+	return simulationScopeKey("chatbot:sim:save", roomID, userID)
+}
+
+func checkpointKey(roomID, _, userID string) string {
+	return simulationScopeKey("chatbot:sim:checkpoint", roomID, userID)
+}
+
+func simulationScopeKey(prefix, roomID, userID string) string {
+	parts := []string{strings.TrimSpace(roomID)}
 
 	if trimmed := strings.TrimSpace(userID); trimmed != "" {
 		parts = append(parts, trimmed)

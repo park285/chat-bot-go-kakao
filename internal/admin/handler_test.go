@@ -497,7 +497,7 @@ func TestBuildStatusResponse(t *testing.T) {
 		GuardEnabled:         true,
 		WebhookWorkerCount:   4,
 		WebhookQueueSize:     32,
-		SessionMaxTurns:      9,
+		Session:              config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, CompressThreshold: 8, CompressRecentTurns: 5, TemperatureMax: 1.5},
 		MemoryTopK:           7,
 		MemoryContextLimit:   5,
 		IrisRequireHTTP2:     true,

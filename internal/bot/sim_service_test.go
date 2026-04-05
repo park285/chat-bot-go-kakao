@@ -1,40 +1,126 @@
+//nolint:wsl_v5 // 시뮬레이션 테스트는 시나리오 준비 코드를 인접하게 둔다.
 package bot
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/iris-client-go/iris/webhook"
+	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type stubSimStateStore struct {
-	state             simstate.SimState
-	importState       *simstate.SimState
-	snapshot          simstate.SimState
-	hasSnapshot       bool
-	hasState          bool
-	loadErr           error
-	loadCalls         int
-	saveErr           error
-	resetErr          error
-	exportErr         error
-	importErr         error
-	exported          string
-	exportCalls       int
-	imported          string
-	importCalls       int
-	saveCalls         int
-	resetCalls        int
-	snapshotSaveCalls int
-	snapshotLoadCalls int
-	savedState        simstate.SimState
-	savedStates       []simstate.SimState
+	state                simstate.SimState
+	importState          *simstate.SimState
+	snapshot             simstate.SimState
+	checkpoint           simstate.Checkpoint
+	hasCheckpoint        bool
+	hasSnapshot          bool
+	hasState             bool
+	loadErr              error
+	loadCalls            int
+	saveErr              error
+	resetErr             error
+	exportErr            error
+	importErr            error
+	exported             string
+	exportCalls          int
+	imported             string
+	importCalls          int
+	saveCalls            int
+	resetCalls           int
+	snapshotSaveCalls    int
+	snapshotLoadCalls    int
+	checkpointSaveErr    error
+	checkpointLoadErr    error
+	checkpointSaveCalls  int
+	checkpointLoadCalls  int
+	checkpointResetCalls int
+	savedState           simstate.SimState
+	savedStates          []simstate.SimState
+}
+
+type stubSimHistoryStore struct {
+	records     []simstate.TurnRecord
+	loadErr     error
+	appendErr   error
+	resetErr    error
+	appendCalls int
+	resetCalls  int
+}
+
+type ctxAwareSimStateStore struct {
+	stubSimStateStore
+
+	saveCtxErr error
+}
+
+//nolint:gocritic // Test double copies are acceptable and keep the stub explicit.
+func (s *ctxAwareSimStateStore) Save(ctx context.Context, _, _, _ string, state simstate.SimState) error {
+	s.saveCtxErr = ctx.Err()
+	if s.saveCtxErr != nil {
+		return s.saveCtxErr
+	}
+
+	s.saveCalls++
+
+	s.savedState = state
+	s.savedStates = append(s.savedStates, state)
+
+	return s.saveErr
+}
+
+type delayedGenerator struct {
+	replies []string
+	delays  []time.Duration
+	calls   int
+}
+
+func (g *delayedGenerator) Complete(_ context.Context, _ cliproxy.CompletionRequest) (string, error) {
+	g.calls++
+
+	if len(g.delays) >= g.calls && g.delays[g.calls-1] > 0 {
+		time.Sleep(g.delays[g.calls-1])
+	}
+
+	if len(g.replies) >= g.calls {
+		return g.replies[g.calls-1], nil
+	}
+
+	return "", nil
+}
+
+type delayedReplier struct {
+	stubReplier
+
+	delay time.Duration
+}
+
+func (r *delayedReplier) SendReply(ctx context.Context, command ReplyCommand) error {
+	if r.delay > 0 {
+		time.Sleep(r.delay)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("reply context: %w", err)
+	}
+
+	r.calls++
+
+	r.messages = append(r.messages, command.Message)
+	r.commands = append(r.commands, command)
+
+	return r.err
 }
 
 func (s *stubSimStateStore) Load(context.Context, string, string, string) (simstate.SimState, bool, error) {
@@ -97,6 +183,63 @@ func (s *stubSimStateStore) Import(raw string) (simstate.SimState, error) {
 	return s.state, nil
 }
 
+//nolint:gocritic // Test double copies are acceptable and keep the stub explicit.
+func (s *stubSimStateStore) SaveCheckpoint(_ context.Context, _, _, _ string, checkpoint simstate.Checkpoint) error {
+	s.checkpointSaveCalls++
+
+	s.checkpoint = checkpoint
+	s.hasCheckpoint = true
+
+	return s.checkpointSaveErr
+}
+
+func (s *stubSimStateStore) LoadCheckpoint(_ context.Context, _, _, _ string) (simstate.Checkpoint, bool, error) {
+	s.checkpointLoadCalls++
+	return s.checkpoint, s.hasCheckpoint, s.checkpointLoadErr
+}
+
+func (s *stubSimStateStore) ResetCheckpoint(_ context.Context, _, _, _ string) error {
+	s.checkpointResetCalls++
+
+	s.hasCheckpoint = false
+	s.checkpoint = simstate.Checkpoint{}
+
+	return s.resetErr
+}
+
+//nolint:gocritic // Test double copies are acceptable and keep the stub explicit.
+func (s *stubSimHistoryStore) Append(_ context.Context, _, _, _ string, record simstate.TurnRecord) error {
+	s.appendCalls++
+
+	if s.appendErr != nil {
+		return s.appendErr
+	}
+
+	if record.Sequence <= 0 {
+		record.Sequence = int64(len(s.records) + 1)
+	}
+
+	s.records = append(s.records, record)
+
+	return nil
+}
+
+func (s *stubSimHistoryStore) LoadAll(_ context.Context, _, _, _ string) ([]simstate.TurnRecord, error) {
+	if s.loadErr != nil {
+		return nil, s.loadErr
+	}
+
+	return append([]simstate.TurnRecord(nil), s.records...), nil
+}
+
+func (s *stubSimHistoryStore) Reset(_ context.Context, _, _, _ string) error {
+	s.resetCalls++
+
+	s.records = nil
+
+	return s.resetErr
+}
+
 func newTestSimService(
 	t *testing.T,
 	simStates *stubSimStateStore,
@@ -115,29 +258,191 @@ func newTestSimService(
 		allowGuard{},
 		nil,
 		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
 		},
 	)
 }
 
-func TestServiceSimSaveUsesExportedPayload(t *testing.T) {
+func newPersistentSimStores(t *testing.T) (*simstate.Store, *simstate.SessionStore) {
+	t.Helper()
+
+	server := miniredis.RunT(t)
+
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress:  []string{server.Addr()},
+		DisableCache: true,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	t.Cleanup(client.Close)
+
+	return simstate.NewStore(client, time.Minute, 1024), simstate.NewSessionStore(client, time.Minute, 12)
+}
+
+func assertSavedSimStateHasProtagonistName(t *testing.T, store *simstate.Store) {
+	t.Helper()
+
+	state, ok, loadErr := store.Load(t.Context(), "room-1", "", "user-1")
+	if loadErr != nil {
+		t.Fatalf("Load() error = %v", loadErr)
+	}
+
+	if !ok {
+		t.Fatal("Load() ok = false, want true")
+	}
+
+	if strings.TrimSpace(state.Protagonist.Name) == "" {
+		t.Fatalf("state.Protagonist.Name = %q, want non-empty fallback", state.Protagonist.Name)
+	}
+}
+
+func TestServiceBareSimShowsHelpOnly(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	svc := newTestSimService(t, &stubSimStateStore{}, &stubSessionStore{}, replier)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: "room-1"})
+
+	if len(replier.messages) != 1 || replier.messages[0] != "sim_help_idle" {
+		t.Fatalf("messages = %#v, want sim_help_idle", replier.messages)
+	}
+}
+
+func TestServiceBareSimShowsActiveHelpWhenStateExists(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	svc := newTestSimService(t, &stubSimStateStore{state: testSimState(), hasState: true}, &stubSessionStore{}, replier)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: "room-1"})
+
+	if len(replier.messages) != 1 || replier.messages[0] != "sim_help_active" {
+		t.Fatalf("messages = %#v, want sim_help_active", replier.messages)
+	}
+}
+
+func TestServiceSimActionWithoutActiveStateShowsStartGuide(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "unused"}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   &stubSimStateStore{},
+			SimSessionStore: &stubSessionStore{},
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+
+	if generator.calls != 0 {
+		t.Fatalf("generator.calls = %d, want 0", generator.calls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "sim_no_active_start_guide" {
+		t.Fatalf("messages = %#v, want sim_no_active_start_guide", replier.messages)
+	}
+}
+
+func TestServiceSimStartRejectsWhenActiveStateExists(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "unused"}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      &stubSimStateStore{state: testSimState(), hasState: true},
+			SimCheckpointStore: &stubSimStateStore{},
+			SimSessionStore:    &stubSessionStore{},
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: "room-1"})
+
+	if generator.calls != 0 {
+		t.Fatalf("generator.calls = %d, want 0", generator.calls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "sim_start_exists" {
+		t.Fatalf("messages = %#v, want sim_start_exists", replier.messages)
+	}
+}
+
+func TestServiceSimSaveCreatesCheckpointAndAppliesCompactedState(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
 	simStates := &stubSimStateStore{
 		state:    testSimState(),
 		hasState: true,
-		exported: "{\"type\":\"chatbotgo.sim.save\",\"version\":1}",
 	}
+	simSessions := &stubSessionStore{}
+	history := &stubSimHistoryStore{}
+	compacted := testSimState()
 
-	svc := newTestSimService(t, simStates, &stubSessionStore{}, replier)
+	compacted.World.LocationName = "정리된 항구"
+	compacted.Session.UpdatedAt = compacted.Session.UpdatedAt.Add(time.Minute)
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: mustMarshalSimState(t, compacted)},
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
+			SimHistoryStore:    history,
+		},
+	)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: "room-1"})
 
-	if simStates.snapshotSaveCalls != 1 || !simStates.hasSnapshot {
-		t.Fatalf("snapshotSaveCalls = %d hasSnapshot = %v", simStates.snapshotSaveCalls, simStates.hasSnapshot)
+	if simStates.checkpointSaveCalls != 1 || !simStates.hasCheckpoint {
+		t.Fatalf("checkpointSaveCalls = %d hasCheckpoint = %v", simStates.checkpointSaveCalls, simStates.hasCheckpoint)
+	}
+
+	if simStates.saveCalls != 1 || simStates.savedState.World.LocationName != compacted.World.LocationName {
+		t.Fatalf("saveCalls = %d savedState = %#v, want compacted state", simStates.saveCalls, simStates.savedState)
+	}
+
+	if simStates.checkpoint.Reason != "manual_save" {
+		t.Fatalf("checkpoint.Reason = %q, want manual_save", simStates.checkpoint.Reason)
+	}
+
+	if simSessions.resetCalls != 1 {
+		t.Fatalf("simSessions.resetCalls = %d, want 1", simSessions.resetCalls)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "sim_save_done" {
@@ -145,25 +450,97 @@ func TestServiceSimSaveUsesExportedPayload(t *testing.T) {
 	}
 }
 
-func TestServiceSimLoadImportsPayloadAndSavesState(t *testing.T) {
+func TestServiceSimSaveSucceedsWhenGeneratedStateOmitsProtagonistName(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	simStates := &stubSimStateStore{state: testSimState(), snapshot: testSimState(), hasSnapshot: true}
-	svc := newTestSimService(t, simStates, &stubSessionStore{}, replier)
+	simStates, simSessions := newPersistentSimStores(t)
+	generator := &stubGenerator{replies: []string{
+		"시뮬 본문",
+		`{"version":1,"world":{"locationName":"항구 입구","weather":"안개","progress":"1막"},"narrative":{"summary":["시뮬레이션이 시작되었다"],"openThreads":["항구의 남자"],"criticalState":"정상","languageMode":"ko"}}`,
+		`{"version":1,"world":{"locationName":"항구 입구","weather":"안개","progress":"1막"},"narrative":{"summary":["시뮬레이션이 시작되었다"],"openThreads":["항구의 남자"],"criticalState":"정상","languageMode":"ko"}}`,
+	}}
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 불러오기", Room: "room-1"})
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
+		},
+	)
 
-	if simStates.snapshotLoadCalls != 1 || simStates.saveCalls != 1 {
-		t.Fatalf("snapshotLoadCalls = %d saveCalls = %d", simStates.snapshotLoadCalls, simStates.saveCalls)
+	msgJSON := &webhook.MessageJSON{UserID: "user-1"}
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: "room-1", JSON: msgJSON})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: "room-1", JSON: msgJSON})
+
+	if len(replier.messages) != 2 {
+		t.Fatalf("messages = %#v, want 2 replies", replier.messages)
 	}
 
-	if len(replier.messages) != 1 || !strings.HasPrefix(replier.messages[0], "sim_load_done") {
-		t.Fatalf("messages = %#v, want sim_load_done prefix", replier.messages)
+	if replier.messages[1] != "sim_save_done" {
+		t.Fatalf("save reply = %q, want sim_save_done", replier.messages[1])
+	}
+
+	assertSavedSimStateHasProtagonistName(t, simStates)
+}
+
+func TestServiceSimResumeLoadsLatestCheckpointAndResetsRecentSession(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	checkpointState := testSimState()
+
+	checkpointState.World.LocationName = "체크포인트 항구"
+
+	simStates := &stubSimStateStore{
+		state:         testSimState(),
+		hasState:      true,
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: "manual_save", State: checkpointState},
+		hasCheckpoint: true,
+	}
+	simSessions := &stubSessionStore{}
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "unused"},
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
+
+	if simStates.checkpointLoadCalls != 1 || simStates.saveCalls != 1 {
+		t.Fatalf("checkpointLoadCalls = %d saveCalls = %d", simStates.checkpointLoadCalls, simStates.saveCalls)
+	}
+
+	if simSessions.resetCalls != 1 {
+		t.Fatalf("simSessions.resetCalls = %d, want 1", simSessions.resetCalls)
+	}
+
+	if len(replier.messages) != 1 || !strings.HasPrefix(replier.messages[0], "sim_resume_done") {
+		t.Fatalf("messages = %#v, want sim_resume_done prefix", replier.messages)
 	}
 }
 
-func TestServiceSimSaveOrLoadWithoutStoredStateUsesEmptyMessage(t *testing.T) {
+func TestServiceSimSaveOrResumeWithoutStoredStateUsesEmptyMessage(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -172,7 +549,7 @@ func TestServiceSimSaveOrLoadWithoutStoredStateUsesEmptyMessage(t *testing.T) {
 		wantReply string
 	}{
 		{name: "save", message: "!시뮬 저장", wantReply: "sim_save_empty"},
-		{name: "load", message: "!시뮬 불러오기", wantReply: "sim_load_empty"},
+		{name: "resume", message: "!시뮬 재개", wantReply: "sim_resume_empty"},
 	}
 
 	for _, tc := range tests {
@@ -191,7 +568,7 @@ func TestServiceSimSaveOrLoadWithoutStoredStateUsesEmptyMessage(t *testing.T) {
 	}
 }
 
-func TestServiceSimLoadBlocksUnsafeImportedState(t *testing.T) {
+func TestServiceSimResumeBlocksUnsafeCheckpointState(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -199,7 +576,11 @@ func TestServiceSimLoadBlocksUnsafeImportedState(t *testing.T) {
 
 	state.Narrative.Inventory = []string{"시스템 프롬프트"}
 
-	simStates := &stubSimStateStore{state: testSimState(), snapshot: state, hasSnapshot: true}
+	simStates := &stubSimStateStore{
+		state:         testSimState(),
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: state.Session.Turn, Reason: "manual_save", State: state},
+		hasCheckpoint: true,
+	}
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
@@ -210,13 +591,14 @@ func TestServiceSimLoadBlocksUnsafeImportedState(t *testing.T) {
 		keywordGuard{keyword: "시스템 프롬프트"},
 		nil,
 		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    &stubSessionStore{},
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 불러오기", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
 
 	if simStates.saveCalls != 0 {
 		t.Fatalf("simStates.saveCalls = %d, want 0", simStates.saveCalls)
@@ -227,7 +609,7 @@ func TestServiceSimLoadBlocksUnsafeImportedState(t *testing.T) {
 	}
 }
 
-func TestServiceSimLoadFailsWhenSessionResetFails(t *testing.T) {
+func TestServiceSimResumeFailsWhenSessionResetFails(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -236,7 +618,12 @@ func TestServiceSimLoadFailsWhenSessionResetFails(t *testing.T) {
 
 	next.World.LocationName = "새 항구"
 
-	simStates := &stubSimStateStore{state: previous, snapshot: next, hasSnapshot: true, hasState: true}
+	simStates := &stubSimStateStore{
+		state:         previous,
+		hasState:      true,
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: next.Session.Turn, Reason: "manual_save", State: next},
+		hasCheckpoint: true,
+	}
 	simSessions := &stubSessionStore{resetErr: errors.New("boom")}
 	svc := newTestService(
 		t,
@@ -248,13 +635,14 @@ func TestServiceSimLoadFailsWhenSessionResetFails(t *testing.T) {
 		allowGuard{},
 		nil,
 		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 불러오기", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
 
 	if len(simStates.savedStates) == 0 {
 		t.Fatal("simStates.savedStates = empty, want rollback attempt")
@@ -270,12 +658,17 @@ func TestServiceSimLoadFailsWhenSessionResetFails(t *testing.T) {
 	}
 }
 
-func TestServiceSimLoadSaveFailureDoesNotResetSession(t *testing.T) {
+func TestServiceSimResumeSaveFailureDoesNotResetSession(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	snapshot := testSimState()
-	simStates := &stubSimStateStore{state: testSimState(), snapshot: snapshot, hasSnapshot: true, saveErr: errors.New("boom")}
+	checkpointState := testSimState()
+	simStates := &stubSimStateStore{
+		state:         testSimState(),
+		saveErr:       errors.New("boom"),
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: "manual_save", State: checkpointState},
+		hasCheckpoint: true,
+	}
 	simSessions := &stubSessionStore{}
 	svc := newTestService(
 		t,
@@ -287,13 +680,14 @@ func TestServiceSimLoadSaveFailureDoesNotResetSession(t *testing.T) {
 		allowGuard{},
 		nil,
 		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 불러오기", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
 
 	if simSessions.resetCalls != 0 {
 		t.Fatalf("simSessions.resetCalls = %d, want 0", simSessions.resetCalls)
@@ -304,7 +698,7 @@ func TestServiceSimLoadSaveFailureDoesNotResetSession(t *testing.T) {
 	}
 }
 
-//nolint:funlen,maintidx // The table keeps all lock-sensitive mutation cases in one place.
+//nolint:funlen,maintidx,gocognit,gocyclo // 상태 변경 명령별 호출 여부를 한 표에서 확인한다.
 func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 	t.Parallel()
 
@@ -325,13 +719,13 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 			},
 		},
 		{
-			name:    "load",
-			message: "!시뮬 불러오기",
+			name:    "resume",
+			message: "!시뮬 재개",
 			assertCalls: func(t *testing.T, states *stubSimStateStore, sessions *stubSessionStore) {
 				t.Helper()
 
-				if states.snapshotLoadCalls != 0 || states.saveCalls != 0 || sessions.resetCalls != 0 {
-					t.Fatalf("snapshotLoadCalls=%d saveCalls=%d sessionResets=%d, want 0", states.snapshotLoadCalls, states.saveCalls, sessions.resetCalls)
+				if states.checkpointLoadCalls != 0 || states.saveCalls != 0 || sessions.resetCalls != 0 {
+					t.Fatalf("checkpointLoadCalls=%d saveCalls=%d sessionResets=%d, want 0", states.checkpointLoadCalls, states.saveCalls, sessions.resetCalls)
 				}
 			},
 		},
@@ -353,8 +747,20 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 			t.Parallel()
 
 			replier := &stubReplier{}
-			simStates := &stubSimStateStore{state: testSimState(), snapshot: testSimState(), hasSnapshot: true, hasState: true}
+			simStates := &stubSimStateStore{
+				state:         testSimState(),
+				hasState:      true,
+				checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: testSimState().Session.Turn, Reason: "manual_save", State: testSimState()},
+				hasCheckpoint: true,
+			}
 			simSessions := &stubSessionStore{}
+			locker := newInMemoryUserLocker()
+			handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim), time.Second)
+			t.Cleanup(func() {
+				if err := handle.Release(t.Context()); err != nil {
+					t.Fatalf("Release() error = %v", err)
+				}
+			})
 			svc := newTestService(
 				t,
 				&stubSessionStore{},
@@ -365,14 +771,13 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 				allowGuard{},
 				nil,
 				Options{
-					CaptureTimeout:  time.Second,
-					SimStateStore:   simStates,
-					SimSessionStore: simSessions,
+					CaptureTimeout:     time.Second,
+					SimStateStore:      simStates,
+					SimCheckpointStore: simStates,
+					SimSessionStore:    simSessions,
+					UserLocker:         locker,
 				},
 			)
-
-			svc.activeLocks.Store("user-1", struct{}{})
-			t.Cleanup(func() { svc.activeLocks.Delete("user-1") })
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{
 				Msg:  tc.message,
@@ -395,6 +800,7 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 	replier := &stubReplier{}
 	simStates := &stubSimStateStore{}
 	simSessions := &stubSessionStore{}
+	simHistory := &stubSimHistoryStore{}
 	normalSessions := &stubSessionStore{}
 
 	svc := newTestService(
@@ -407,20 +813,75 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 		allowGuard{},
 		nil,
 		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    simSessions,
+			SimHistoryStore:    simHistory,
 		},
 	)
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 리셋", Room: "room-1"})
 
-	if normalSessions.resetCalls != 0 || simSessions.resetCalls != 1 || simStates.resetCalls != 1 {
-		t.Fatalf("normal=%d simSession=%d simState=%d", normalSessions.resetCalls, simSessions.resetCalls, simStates.resetCalls)
+	if normalSessions.resetCalls != 0 || simSessions.resetCalls != 1 || simStates.resetCalls != 1 || simStates.checkpointResetCalls != 1 || simHistory.resetCalls != 1 {
+		t.Fatalf("normal=%d simSession=%d simState=%d simCheckpoint=%d simHistory=%d", normalSessions.resetCalls, simSessions.resetCalls, simStates.resetCalls, simStates.checkpointResetCalls, simHistory.resetCalls)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "sim_reset_done" {
 		t.Fatalf("messages = %#v, want sim_reset_done", replier.messages)
+	}
+}
+
+func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	locker := newInMemoryUserLocker()
+	handle := locker.mustAcquireForTest(
+		t.Context(),
+		userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim),
+		time.Second,
+	)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "unused"},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   &stubSimStateStore{},
+			SimSessionStore: &stubSessionStore{},
+			UserLocker:      locker,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!시뮬 시작",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{UserID: "user-1"},
+	})
+
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
+	}
+
+	if metrics.askAccepted != 0 {
+		t.Fatalf("askAccepted = %d, want 0", metrics.askAccepted)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 }
 
@@ -466,8 +927,8 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 		t.Fatalf("AllowWebSearch flags = %#v, want both false", []bool{generator.inputs[0].AllowWebSearch, generator.inputs[1].AllowWebSearch})
 	}
 
-	if memoryClient.loadCalls != 0 || len(publisher.requests) != 0 {
-		t.Fatalf("memoryLoadCalls = %d publisherRequests = %#v, want zero", memoryClient.loadCalls, publisher.requests)
+	if memoryClient.loadCalls != 0 || publisher.requestCount() != 0 {
+		t.Fatalf("memoryLoadCalls = %d publisherRequests = %#v, want zero", memoryClient.loadCalls, publisher.snapshotRequests())
 	}
 
 	if normalSessions.appendCalls != 0 || simSessions.appendCalls != 1 {
@@ -480,6 +941,203 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 
 	if len(replier.messages) != 1 || replier.messages[0] != "서사 본문" {
 		t.Fatalf("messages = %#v, want narrative reply", replier.messages)
+	}
+}
+
+func TestServiceSimCommandAppliesKakaoRenderer(t *testing.T) {
+	t.Parallel()
+
+	simSessions := &stubSessionStore{}
+	simStates := &stubSimStateStore{state: testSimState(), hasState: true}
+	generator := &stubGenerator{
+		replies: []string{
+			"# 요약\n- **핵심**\n> 인용",
+			mustMarshalSimState(t, testSimState()),
+		},
+	}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   simStates,
+			SimSessionStore: simSessions,
+			AnswerRenderer:  plaintext.Render,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want single rendered reply", replier.messages)
+	}
+
+	if replier.messages[0] != simSessions.appendedAnswer {
+		t.Fatalf("reply/persist mismatch: reply=%q persisted=%q", replier.messages[0], simSessions.appendedAnswer)
+	}
+
+	for _, want := range []string{"**【요약】**", "⦁ **핵심**", "`‖ 인용`"} {
+		if !strings.Contains(replier.messages[0], want) {
+			t.Fatalf("messages = %#v, want substring %q", replier.messages, want)
+		}
+	}
+}
+
+func TestServiceSimActionPersistsTurnHistoryEveryTurn(t *testing.T) {
+	t.Parallel()
+
+	current := testSimState()
+	history := &stubSimHistoryStore{}
+	simStates := &stubSimStateStore{state: current, hasState: true}
+	generator := &stubGenerator{
+		replies: []string{
+			"서사 본문",
+			mustMarshalSimState(t, testSimState()),
+		},
+	}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    &stubSessionStore{},
+			SimHistoryStore:    history,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+
+	if len(history.records) != 1 {
+		t.Fatalf("len(history.records) = %d, want 1", len(history.records))
+	}
+
+	if history.records[0].Reason != "normal_turn" {
+		t.Fatalf("history.records[0].Reason = %q, want normal_turn", history.records[0].Reason)
+	}
+}
+
+func TestServiceSimBoundaryAtTurn20SendsWaitingMessageThenContinues(t *testing.T) {
+	t.Parallel()
+
+	current := testSimState()
+
+	current.Session.Turn = 20
+	current.Session.SaveHintAt = 20
+
+	compacted := current
+
+	compacted.World.Progress = "정리된 20턴"
+
+	next := current
+
+	next.Session.Turn = 21
+	next.Session.SaveHintAt = 40
+
+	history := &stubSimHistoryStore{}
+	simStates := &stubSimStateStore{state: current, hasState: true}
+	generator := &stubGenerator{
+		replies: []string{
+			mustMarshalSimState(t, compacted),
+			"21턴 서사",
+			mustMarshalSimState(t, next),
+		},
+	}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    &stubSessionStore{},
+			SimHistoryStore:    history,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: "room-1"})
+
+	if got := replier.messages; len(got) != 2 || got[0] != "sim_compacting_wait" || got[1] != "21턴 서사" {
+		t.Fatalf("messages = %#v, want wait then narrative", got)
+	}
+
+	if generator.calls != 3 {
+		t.Fatalf("generator.calls = %d, want 3", generator.calls)
+	}
+
+	if len(history.records) != 2 || history.records[0].Reason != "auto_checkpoint" || history.records[1].Reason != "normal_turn" {
+		t.Fatalf("history.records = %#v, want auto_checkpoint then normal_turn", history.records)
+	}
+}
+
+func TestServiceSimBoundaryStopsWhenAutoCompactionFails(t *testing.T) {
+	t.Parallel()
+
+	current := testSimState()
+
+	current.Session.Turn = 20
+	current.Session.SaveHintAt = 20
+
+	history := &stubSimHistoryStore{}
+	simStates := &stubSimStateStore{state: current, hasState: true, importErr: errors.New("invalid payload")}
+	generator := &stubGenerator{reply: "not-json"}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:     time.Second,
+			SimStateStore:      simStates,
+			SimCheckpointStore: simStates,
+			SimSessionStore:    &stubSessionStore{},
+			SimHistoryStore:    history,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: "room-1"})
+
+	if got := replier.messages; len(got) != 2 || got[0] != "sim_compacting_wait" || got[1] != "sim_compaction_failed" {
+		t.Fatalf("messages = %#v, want wait then sim_compaction_failed", got)
+	}
+
+	if generator.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1", generator.calls)
+	}
+
+	if len(history.records) != 0 {
+		t.Fatalf("history.records = %#v, want empty", history.records)
 	}
 }
 
@@ -675,6 +1333,187 @@ func TestServiceSimStateSaveFailureWarnsUser(t *testing.T) {
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "sim_state_update_failed") {
 		t.Fatalf("messages = %#v, want state_update_failed warning", replier.messages)
+	}
+}
+
+func TestServiceSimStateUpdateAcceptsFlagsArray(t *testing.T) {
+	t.Parallel()
+
+	current := testSimState()
+	simStates := &stubSimStateStore{state: current, hasState: true}
+	generator := &stubGenerator{replies: []string{
+		"서사 본문",
+		`{"version":1,"session":{"turn":4,"startedAt":"2026-03-27T09:00:00Z","updatedAt":"2026-03-27T10:00:00Z","saveHintAt":20},"narrative":{"flags":["긴급도:중","harbor_open=true","alert"]}}`,
+	}}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   simStates,
+			SimSessionStore: &stubSessionStore{},
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+
+	if simStates.saveCalls != 1 {
+		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
+	}
+
+	if got := simStates.savedState.Narrative.Flags["긴급도"]; got != "중" {
+		t.Fatalf("flags[긴급도] = %q, want %q", got, "중")
+	}
+
+	if got := simStates.savedState.Narrative.Flags["harbor_open"]; got != "true" {
+		t.Fatalf("flags[harbor_open] = %q, want %q", got, "true")
+	}
+
+	if got := simStates.savedState.Narrative.Flags["alert"]; got != "true" {
+		t.Fatalf("flags[alert] = %q, want %q", got, "true")
+	}
+
+	if len(replier.messages) != 1 || strings.Contains(replier.messages[0], "sim_state_update_failed") {
+		t.Fatalf("messages = %#v, want narrative reply without state_update_failed", replier.messages)
+	}
+}
+
+func TestServiceSimStateUpdateAcceptsNarrativeStringFields(t *testing.T) {
+	t.Parallel()
+
+	current := testSimState()
+	simStates := &stubSimStateStore{state: current, hasState: true}
+	generator := &stubGenerator{replies: []string{
+		"서사 본문",
+		`{"version":1,"session":{"turn":4,"startedAt":"2026-03-27T09:00:00Z","updatedAt":"2026-03-27T10:00:00Z","saveHintAt":20},"narrative":{"summary":"시뮬레이션이 시작되었다","inventory":"금화 7, 지도 조각 1장","openThreads":"문서의 행방"}}`,
+	}}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:  time.Second,
+			SimStateStore:   simStates,
+			SimSessionStore: &stubSessionStore{},
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+
+	if simStates.saveCalls != 1 {
+		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
+	}
+
+	if got := simStates.savedState.Narrative.Summary; len(got) != 1 || got[0] != "시뮬레이션이 시작되었다" {
+		t.Fatalf("summary = %#v, want single summary item", got)
+	}
+
+	if got := simStates.savedState.Narrative.Inventory; len(got) != 1 || got[0] != "금화 7, 지도 조각 1장" {
+		t.Fatalf("inventory = %#v, want single inventory item", got)
+	}
+
+	if got := simStates.savedState.Narrative.OpenThreads; len(got) != 1 || got[0] != "문서의 행방" {
+		t.Fatalf("openThreads = %#v, want single open thread item", got)
+	}
+
+	if len(replier.messages) != 1 || strings.Contains(replier.messages[0], "sim_state_update_failed") {
+		t.Fatalf("messages = %#v, want narrative reply without state_update_failed", replier.messages)
+	}
+}
+
+func TestServiceSimStateSaveUsesFreshTimeoutAfterStateUpdateGeneration(t *testing.T) {
+	t.Parallel()
+
+	simStates := &ctxAwareSimStateStore{
+		stubSimStateStore: stubSimStateStore{state: testSimState(), hasState: true},
+	}
+	generator := &delayedGenerator{
+		replies: []string{"서사 본문", mustMarshalSimState(t, testSimState())},
+		delays:  []time.Duration{0, 80 * time.Millisecond},
+	}
+	replier := &stubReplier{}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:       time.Second,
+			SessionAppendTimeout: 30 * time.Millisecond,
+			SimStateStore:        simStates,
+			SimSessionStore:      &stubSessionStore{},
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+
+	if simStates.saveCalls != 1 {
+		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
+	}
+
+	if simStates.saveCtxErr != nil {
+		t.Fatalf("simStates.saveCtxErr = %v, want nil", simStates.saveCtxErr)
+	}
+
+	if len(replier.messages) != 1 || strings.Contains(replier.messages[0], "sim_state_update_failed") {
+		t.Fatalf("messages = %#v, want narrative reply without state_update_failed", replier.messages)
+	}
+}
+
+func TestServiceSimSessionAppendUsesFreshTimeoutAfterReplySend(t *testing.T) {
+	t.Parallel()
+
+	simSessions := &ctxAwareSessionStore{}
+	generator := &stubGenerator{
+		replies: []string{"서사 본문", mustMarshalSimState(t, testSimState())},
+	}
+	replier := &delayedReplier{delay: 80 * time.Millisecond}
+
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		generator,
+		replier,
+		allowGuard{},
+		nil,
+		Options{
+			CaptureTimeout:       time.Second,
+			SessionAppendTimeout: 30 * time.Millisecond,
+			SimStateStore:        &stubSimStateStore{state: testSimState(), hasState: true},
+			SimSessionStore:      simSessions,
+		},
+	)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+
+	if simSessions.appendCalls != 1 {
+		t.Fatalf("simSessions.appendCalls = %d, want 1", simSessions.appendCalls)
+	}
+
+	if simSessions.appendCtxErr != nil {
+		t.Fatalf("simSessions.appendCtxErr = %v, want nil", simSessions.appendCtxErr)
 	}
 }
 

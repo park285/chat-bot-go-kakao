@@ -13,6 +13,7 @@ func loadConfigFromEnv(level slog.Level) *Config {
 	}
 	applySharedRuntimeEnvConfig(cfg)
 	applyBotRuntimeEnvConfig(cfg)
+	applyLawBotEnvConfig(cfg)
 	applyMemoryRuntimeEnvConfig(cfg)
 
 	return cfg
@@ -51,6 +52,8 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminRoomIDs = envList("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
 	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
+	cfg.PlaintextRenderEnabled = envBool("PLAINTEXT_RENDER_ENABLED", false)
+	cfg.LongTermMemoryEnabled = envBool("LONG_TERM_MEMORY_ENABLED", false)
 	cfg.AdminRateLimit = envInt("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envDuration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envInt("ADMIN_AUDIT_MAX_ENTRIES", 500)
@@ -83,13 +86,14 @@ func applySharedCaptureEnvConfig(cfg *Config) {
 func applySharedServerTimeoutEnvConfig(cfg *Config) {
 	cfg.HTTPReadHeaderTimeout = envDuration("HTTP_READ_HEADER_TIMEOUT", 5*time.Second)
 	cfg.HTTPReadTimeout = envDuration("HTTP_READ_TIMEOUT", 30*time.Second)
-	cfg.HTTPWriteTimeout = envDuration("HTTP_WRITE_TIMEOUT", 30*time.Second)
+	cfg.HTTPWriteTimeout = envDuration("HTTP_WRITE_TIMEOUT", 130*time.Second)
 	cfg.HTTPIdleTimeout = envDuration("HTTP_IDLE_TIMEOUT", 120*time.Second)
 	cfg.HTTPShutdownTimeout = envDuration("HTTP_SHUTDOWN_TIMEOUT", 10*time.Second)
 }
 
 func applyBotRuntimeEnvConfig(cfg *Config) {
 	applyBotIrisEnvConfig(cfg)
+	applyBotImageEnvConfig(cfg)
 	applyBotCLIProxyEnvConfig(cfg)
 	applyBotSessionAndMessageEnvConfig(cfg)
 	applyBotMemoryServiceEnvConfig(cfg)
@@ -98,10 +102,19 @@ func applyBotRuntimeEnvConfig(cfg *Config) {
 }
 
 func applyBotIrisEnvConfig(cfg *Config) {
+	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
 	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
+	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
+	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
+}
+
+func applyBotImageEnvConfig(cfg *Config) {
+	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
+	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
+	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {
@@ -109,7 +122,7 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
 	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.3-codex-spark")
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
-	cfg.CLIProxyTemperature = envFloat("CLIPROXY_TEMPERATURE", 0.2)
+	cfg.CLIProxyTemperature = envFloat("CLIPROXY_TEMPERATURE", 1.0)
 	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
 	cfg.CLIProxyMaxIdleConnsPerHost = envInt("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
 	cfg.CLIProxyBreakerEnabled = envBool("CLIPROXY_BREAKER_ENABLED", true)
@@ -120,8 +133,19 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
-	cfg.SessionTTL = envDuration("SESSION_TTL", 24*time.Hour)
-	cfg.SessionMaxTurns = envInt("SESSION_MAX_TURNS", 12)
+	cfg.Session.TTL = envDuration("SESSION_TTL", 24*time.Hour)
+	cfg.Session.MaxTurns = envInt("SESSION_MAX_TURNS", 30)
+	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
+	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
+	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
+	cfg.Session.CompressThreshold = envInt("SESSION_COMPRESS_THRESHOLD", 8)
+	cfg.Session.CompressRecentTurns = envInt("SESSION_COMPRESS_RECENT_TURNS", 5)
+	cfg.Session.CompressTimeout = envDuration("SESSION_COMPRESS_TIMEOUT", 15*time.Second)
+	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
+	cfg.Session.AllowedModels = envList("SESSION_ALLOWED_MODELS")
+	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
+	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
+
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
@@ -142,7 +166,12 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 
 func applyBotMemoryServiceEnvConfig(cfg *Config) {
 	cfg.MemoryServiceBaseURL = strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL"))
+
 	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
+	if strings.TrimSpace(cfg.DatabaseURL) == "" {
+		cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
+	}
+
 	cfg.MemoryServiceTimeout = envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second)
 	cfg.MemoryServiceDialTimeout = envDuration("MEMORY_SERVICE_DIAL_TIMEOUT", 3*time.Second)
 	cfg.MemoryServiceResponseHeaderTimeout = envDuration("MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
@@ -155,7 +184,7 @@ func applyBotWebhookEnvConfig(cfg *Config) {
 	cfg.WebhookWorkerCount = envInt("WEBHOOK_WORKER_COUNT", 16)
 	cfg.WebhookQueueSize = envInt("WEBHOOK_QUEUE_SIZE", 1000)
 	cfg.WebhookEnqueueTimeout = envDuration("WEBHOOK_ENQUEUE_TIMEOUT", 50*time.Millisecond)
-	cfg.WebhookHandlerTimeout = envDuration("WEBHOOK_HANDLER_TIMEOUT", 30*time.Second)
+	cfg.WebhookHandlerTimeout = envDuration("WEBHOOK_HANDLER_TIMEOUT", 120*time.Second)
 	cfg.WebhookDedupTTL = envDuration("WEBHOOK_DEDUP_TTL", 60*time.Second)
 	cfg.WebhookDedupTimeout = envDuration("WEBHOOK_DEDUP_TIMEOUT", 200*time.Millisecond)
 	cfg.WebhookMaxBodyBytes = envInt64("WEBHOOK_MAX_BODY_BYTES", 64<<10)
@@ -164,12 +193,16 @@ func applyBotWebhookEnvConfig(cfg *Config) {
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisClientTimeout = envDuration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
 	cfg.IrisDialTimeout = envDuration("IRIS_DIAL_TIMEOUT", 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
 	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", 45*time.Second)
+	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
 	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
 	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
 	cfg.CLIProxyIdleConnTimeout = envDuration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyStreamTimeout = envDuration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
+	cfg.StreamNotifyFirstDelay = envDuration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
+	cfg.StreamNotifySecondDelay = envDuration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 }
 
 func applyMemoryRuntimeEnvConfig(cfg *Config) {
@@ -195,6 +228,11 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
+
+	// 이미지 생성은 일반 Gemini API 키를 그대로 재사용한다.
+	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
+
+	cfg.GeminiImageFallbackModel = env("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")
 }
 
 func applyMemoryDatabaseEnvConfig(cfg *Config) {
