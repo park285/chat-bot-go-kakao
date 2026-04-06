@@ -21,6 +21,26 @@ func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	}
 }
 
+func writeTestSSE(t *testing.T, w http.ResponseWriter, chunks ...string) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		t.Fatal("response writer does not implement http.Flusher")
+	}
+
+	for _, chunk := range chunks {
+		if _, err := w.Write([]byte(chunk)); err != nil {
+			t.Fatalf("Write(SSE chunk) error = %v", err)
+		}
+
+		flusher.Flush()
+	}
+}
+
 func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 	t.Helper()
 
@@ -86,6 +106,97 @@ func assertCompleteRequestBody(t *testing.T, body map[string]any, wantWebSearch 
 	assertMessageInput(t, body["input"])
 }
 
+func assertGoogleChatRequest(t *testing.T, r *http.Request, _ bool) {
+	t.Helper()
+
+	if r.URL.Path != "/v1beta/openai/chat/completions" {
+		t.Fatalf("path = %q, want %q", r.URL.Path, "/v1beta/openai/chat/completions")
+	}
+
+	if got := r.Header.Get("Authorization"); !strings.HasPrefix(got, "Bearer ") {
+		t.Fatalf("authorization = %q", got)
+	}
+
+	if got := r.Header.Get("X-Goog-Api-Client"); got == "" {
+		t.Fatal("x-goog-api-client header = empty, want provider marker")
+	}
+}
+
+func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream bool) {
+	t.Helper()
+
+	if got := body["model"]; got != "gemini-test" {
+		t.Fatalf("model = %#v, want %#v", got, "gemini-test")
+	}
+
+	if got := body["temperature"]; got != float64(0.4) {
+		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	}
+
+	if got := body["reasoning_effort"]; got != "low" {
+		t.Fatalf("reasoning_effort = %#v, want %#v", got, "low")
+	}
+
+	if _, ok := body["prompt_cache_key"]; ok {
+		t.Fatalf("prompt_cache_key = %#v, want omitted for google backend", body["prompt_cache_key"])
+	}
+
+	if _, ok := body["tool_choice"]; ok {
+		t.Fatalf("tool_choice = %#v, want omitted for google backend", body["tool_choice"])
+	}
+
+	if _, ok := body["tools"]; ok {
+		t.Fatalf("tools = %#v, want omitted for google backend", body["tools"])
+	}
+
+	if got, ok := body["stream"].(bool); ok != wantStream || got != wantStream {
+		t.Fatalf("stream = %#v, want %v", body["stream"], wantStream)
+	}
+
+	messages, ok := body["messages"].([]any)
+	if !ok || len(messages) != 2 {
+		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
+	}
+
+	assertMessage(t, messages[0], "system", "instructions", "messages[0]")
+	assertMessage(t, messages[1], "user", "hi", "messages[1]")
+}
+
+func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
+	t.Helper()
+
+	responseFormat, ok := raw.(map[string]any)
+	if !ok {
+		t.Fatalf("response_format = %#v, want object", raw)
+	}
+
+	if got := responseFormat["type"]; got != "json_schema" {
+		t.Fatalf("response_format.type = %#v, want %#v", got, "json_schema")
+	}
+
+	jsonSchema, ok := responseFormat["json_schema"].(map[string]any)
+	if !ok {
+		t.Fatalf("response_format.json_schema = %#v, want object", responseFormat["json_schema"])
+	}
+
+	if got := jsonSchema["name"]; got != "assistant_response" {
+		t.Fatalf("response_format.json_schema.name = %#v, want %#v", got, "assistant_response")
+	}
+
+	if got := jsonSchema["strict"]; got != true {
+		t.Fatalf("response_format.json_schema.strict = %#v, want %#v", got, true)
+	}
+
+	schema, ok := jsonSchema["schema"].(map[string]any)
+	if !ok {
+		t.Fatalf("response_format.json_schema.schema = %#v, want object", jsonSchema["schema"])
+	}
+
+	if got := schema["type"]; got != "object" {
+		t.Fatalf("response_format.json_schema.schema.type = %#v, want %#v", got, "object")
+	}
+}
+
 func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
@@ -149,6 +260,23 @@ func TestNormalizeBaseURL(t *testing.T) {
 				t.Fatalf("normalizeBaseURL() = %q, want %q", got, tt.wantURL)
 			}
 		})
+	}
+}
+
+func TestNewClientAutoDetectsGoogleChatProviderFromBaseURL(t *testing.T) {
+	t.Parallel()
+
+	client := NewClient(" https://generativelanguage.googleapis.com/v1beta/openai/ ", "api-key", "gemini-test", "", 0.2, &ClientOptions{})
+	if client == nil || client.openai == nil {
+		t.Fatal("NewClient() returned nil client")
+	}
+
+	if client.provider != providerGoogleChatCompletions {
+		t.Fatalf("provider = %q, want %q", client.provider, providerGoogleChatCompletions)
+	}
+
+	if client.baseURL != "https://generativelanguage.googleapis.com/v1beta/openai" {
+		t.Fatalf("baseURL = %q, want trimmed google openai endpoint", client.baseURL)
 	}
 }
 
@@ -435,6 +563,52 @@ func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
 	}
 }
 
+func TestCompletePrefersFinalAnswerMessageText(t *testing.T) {
+	t.Parallel()
+
+	got := completeWithRawResponse(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"닌텐도","queries":["닌텐도"]}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"{\"response_mode\":\"answer\",\"answer_body\":\"정답\",\"search_status\":\"web_search_used\",\"related_concepts\":[],\"sources\":[]}","annotations":[]}]}]}`)
+
+	if got.Text != "{\"response_mode\":\"answer\",\"answer_body\":\"정답\",\"search_status\":\"web_search_used\",\"related_concepts\":[],\"sources\":[]}" {
+		t.Fatalf("Complete().Text = %q", got.Text)
+	}
+}
+
+func TestCompleteSkipsToolCallEnvelopeWithoutFinalAnswer(t *testing.T) {
+	t.Parallel()
+
+	got := completeWithRawResponse(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]}]}`)
+
+	if got.Text != "" {
+		t.Fatalf("Complete().Text = %q, want empty when only tool-call envelope is present", got.Text)
+	}
+}
+
+func completeWithRawResponse(t *testing.T, raw string) CompletionResult {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, true)
+		writeTestJSONResponse(t, w, raw)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		AllowWebSearch: true,
+		CacheKey:       "cache-key-1",
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	return got
+}
+
 func assertStructuredResponseFormat(t *testing.T, rawText any) {
 	t.Helper()
 
@@ -620,5 +794,181 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 
 	if hits != hitsAfterFailures {
 		t.Fatalf("server hits after open-state call = %d, want %d", hits, hitsAfterFailures)
+	}
+}
+
+func TestCompleteStreamParsesSSEResponses(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, true)
+		writeTestSSE(t, w,
+			"event: response.created\n"+
+				"data: {\"type\":\"response.created\"}\n\n",
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n",
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\n",
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":3},\"output_tokens\":5,\"output_tokens_details\":{\"reasoning_tokens\":2},\"total_tokens\":17}}}\n\n",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages:       []Message{{Role: "system", Content: "instructions"}, {Role: "user", Content: "hi"}},
+		CacheKey:       "cache-key-1",
+		AllowWebSearch: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("CompleteStream() error = %v", err)
+	}
+
+	if got.Text != "hello world" {
+		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello world")
+	}
+
+	if got.Model != "gpt-test" {
+		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, "gpt-test")
+	}
+
+	if got.Usage.TotalTokens != 17 || got.Usage.CachedInput != 3 || got.Usage.ReasoningOutput != 2 {
+		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestSSE(t, w,
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial ok\"}\n\n",
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"response\":",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: "user", Content: "hi"}},
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "decode response.completed") {
+		t.Fatalf("CompleteStream() error = %v, want broken completed event failure", err)
+	}
+}
+
+func TestCompleteGoogleChatCompletions(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertGoogleChatRequest(t, r, false)
+
+		body := decodeRequestBody(t, r)
+		assertGoogleChatRequestBody(t, body, false)
+		assertGoogleStructuredResponseFormat(t, body["response_format"])
+
+		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello google  "}}],"usage":{"prompt_tokens":12,"prompt_tokens_details":{"cached_tokens":2},"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: "google_chat_completions",
+	})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		AllowWebSearch: true,
+		CacheKey:       "cache-key-1",
+		ResponseFormat: &ResponseFormat{
+			Name:   "assistant_response",
+			Strict: true,
+			Schema: map[string]any{"type": "object"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "hello google" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello google")
+	}
+
+	if got.Usage != (TokenUsage{
+		InputTokens:     12,
+		OutputTokens:    5,
+		TotalTokens:     17,
+		CachedInput:     2,
+		ReasoningOutput: 1,
+	}) {
+		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertGoogleChatRequest(t, r, true)
+
+		writeTestSSE(t, w,
+			"data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gemini-test\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hello\"},\"finish_reason\":null}],\"usage\":null}\n\n",
+			"data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gemini-test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" google\"},\"finish_reason\":null}],\"usage\":null}\n\n",
+			"data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gemini-test\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"prompt_tokens_details\":{\"cached_tokens\":2},\"completion_tokens\":5,\"completion_tokens_details\":{\"reasoning_tokens\":1},\"total_tokens\":17}}\n\n",
+			"data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gemini-test\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+			"data: [DONE]\n\n",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: "google_chat_completions",
+	})
+
+	firstTokenCalls := 0
+
+	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		AllowWebSearch: true,
+		CacheKey:       "cache-key-1",
+	}, func() {
+		firstTokenCalls++
+	})
+	if err != nil {
+		t.Fatalf("CompleteStream() error = %v", err)
+	}
+
+	if got.Text != "hello google" {
+		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello google")
+	}
+
+	if got.Model != "gemini-test" {
+		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, "gemini-test")
+	}
+
+	if got.Usage != (TokenUsage{
+		InputTokens:     12,
+		OutputTokens:    5,
+		TotalTokens:     17,
+		CachedInput:     2,
+		ReasoningOutput: 1,
+	}) {
+		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
+	}
+
+	if firstTokenCalls != 1 {
+		t.Fatalf("onFirstToken calls = %d, want 1", firstTokenCalls)
 	}
 }

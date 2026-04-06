@@ -1,9 +1,12 @@
 package cliproxy
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,6 +20,7 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type FirstTokenFunc func()
@@ -62,14 +66,25 @@ type ImageCompletionRequest struct {
 	MIMEType  string
 }
 
+type provider string
+
+const (
+	providerOpenAIResponses       provider = "openai_responses"
+	providerGoogleChatCompletions provider = "google_chat_completions"
+)
+
 type Client struct {
 	openai          *openai.Client
 	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트
+	streamHTTP      *http.Client
+	baseURL         string
+	apiKey          string
 	defaultModel    string
 	reasoningEffort shared.ReasoningEffort
 	temperature     float64
 	breaker         *responseBreaker
 	logger          *slog.Logger
+	provider        provider
 }
 
 type ClientOptions struct {
@@ -85,16 +100,23 @@ type ClientOptions struct {
 	BreakerOpenTimeout    time.Duration
 	BreakerFailureCount   uint32
 	BreakerHalfOpenMax    uint32
+	Provider              string
 }
 
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt *ClientOptions) *Client {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt
 	transport := newTransport(normalizedOptPtr)
+	resolvedProvider := resolveProvider(normalizedOpt.Provider, baseURL)
+	normalizedBaseURL := normalizeBaseURLForProvider(resolvedProvider, baseURL)
 
 	commonOpts := []option.RequestOption{
-		option.WithBaseURL(normalizeBaseURL(baseURL)),
+		option.WithBaseURL(normalizedBaseURL),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
+	}
+
+	if resolvedProvider == providerGoogleChatCompletions {
+		commonOpts = append(commonOpts, option.WithHeader("x-goog-api-client", "chat-bot-go-kakao-openai/1.0"))
 	}
 
 	// non-streaming 클라이언트: http.Client.Timeout 적용
@@ -108,15 +130,23 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperatur
 		Timeout:   0,
 		Transport: transport,
 	}))...)
+	streamHTTP := &http.Client{
+		Timeout:   0,
+		Transport: transport,
+	}
 
 	return &Client{
 		openai:          &client,
 		streamOpenai:    &streamClient,
+		streamHTTP:      streamHTTP,
+		baseURL:         normalizedBaseURL,
+		apiKey:          strings.TrimSpace(apiKey),
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
 		temperature:     temperature,
-		breaker:         newResponseBreaker("cliproxy.responses", normalizedOptPtr),
+		breaker:         newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr),
 		logger:          normalizedOpt.Logger,
+		provider:        resolvedProvider,
 	}
 }
 
@@ -210,6 +240,15 @@ func newTransport(opt *ClientOptions) *http.Transport {
 }
 
 func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+	if c != nil && c.provider == providerGoogleChatCompletions {
+		output, err := c.completeGoogleChat(ctx, req)
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("complete google chat: %w", err)
+		}
+
+		return output, nil
+	}
+
 	resolvedModel := c.resolvedModel(req)
 	params := c.buildResponseParams(req)
 
@@ -308,20 +347,33 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 }
 
 func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	if c != nil && c.provider == providerGoogleChatCompletions {
+		output, err := c.completeStreamGoogleChat(ctx, req, onFirstToken)
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("complete google chat stream: %w", err)
+		}
+
+		return output, nil
+	}
+
 	resolvedModel := c.resolvedModel(req)
-	params := c.buildResponseParams(req)
+
+	payload, err := c.buildStreamRequestBody(req)
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
+	}
 
 	if c.breaker == nil {
-		output, err := c.runStream(ctx, &params, resolvedModel, onFirstToken)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("streaming completion: %w", err)
+		output, streamErr := c.runStream(ctx, payload, resolvedModel, onFirstToken)
+		if streamErr != nil {
+			return CompletionResult{}, fmt.Errorf("streaming completion: %w", streamErr)
 		}
 
 		return output, nil
 	}
 
 	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
-		return c.runStream(ctx, &params, resolvedModel, onFirstToken)
+		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
 	})
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute streaming breaker: %w", err)
@@ -330,52 +382,293 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 	return output, nil
 }
 
-func (c *Client) runStream(ctx context.Context, params *responses.ResponseNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	stream := c.streamOpenai.Responses.NewStreaming(ctx, *params)
+func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) {
+	if c == nil {
+		return nil, errors.New("cliproxy client is nil")
+	}
 
-	defer func() { _ = stream.Close() }() //nolint:errcheck // 스트림 종료 에러는 무시해도 안전하다.
+	model := c.resolvedModel(req)
+	temperature := c.temperature
 
-	var buf strings.Builder
+	if req != nil && req.Temperature != nil {
+		temperature = *req.Temperature
+	}
 
-	var usage TokenUsage
+	payload := map[string]any{
+		"model":       model,
+		"input":       convertRawMessages(nil),
+		"temperature": temperature,
+		"stream":      true,
+	}
 
-	model := strings.TrimSpace(requestedModel)
+	if req != nil {
+		payload["input"] = convertRawMessages(req.Messages)
+	}
 
-	notified := false
+	c.applyStreamWebSearchPayload(payload, req)
+	c.applyStreamResponseFormatPayload(payload, req)
+	c.applyStreamReasoningPayload(payload, req)
+	c.applyStreamCacheKeyPayload(payload, req)
 
-	for stream.Next() {
-		event := stream.Current()
+	raw, err := jsonx.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal streaming payload: %w", err)
+	}
 
-		switch event.Type {
-		case "response.completed":
-			completed := event.AsResponseCompleted()
+	return raw, nil
+}
 
-			usage = tokenUsageFromResponse(&completed.Response.Usage)
-			if completedModel := strings.TrimSpace(completed.Response.Model); completedModel != "" {
-				model = completedModel
-			}
-		case "response.output_text.delta":
-			if !notified && onFirstToken != nil {
-				onFirstToken()
-
-				notified = true
-			}
-
-			buf.WriteString(event.Delta)
-		default:
+func convertRawMessages(messages []Message) []map[string]any {
+	out := make([]map[string]any, 0, len(messages))
+	for _, message := range messages {
+		content := strings.TrimSpace(message.Content)
+		if content == "" {
 			continue
+		}
+
+		out = append(out, map[string]any{
+			"role":    strings.ToLower(strings.TrimSpace(message.Role)),
+			"content": content,
+		})
+	}
+
+	return out
+}
+
+func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
+	if req == nil || !req.AllowWebSearch {
+		return
+	}
+
+	payload["tool_choice"] = "auto"
+	payload["tools"] = []map[string]any{{"type": "web_search"}}
+}
+
+func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *CompletionRequest) {
+	if req == nil || req.ResponseFormat == nil {
+		return
+	}
+
+	payload["text"] = map[string]any{
+		"format": map[string]any{
+			"type":   "json_schema",
+			"name":   strings.TrimSpace(req.ResponseFormat.Name),
+			"schema": req.ResponseFormat.Schema,
+			"strict": req.ResponseFormat.Strict,
+		},
+	}
+}
+
+func (c *Client) applyStreamReasoningPayload(payload map[string]any, req *CompletionRequest) {
+	effort := c.reasoningEffort
+
+	if req != nil {
+		if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
+			effort = override
 		}
 	}
 
-	if err := stream.Err(); err != nil {
-		return CompletionResult{}, fmt.Errorf("streaming completion: %w", err)
+	if effort == "" {
+		return
+	}
+
+	payload["reasoning"] = map[string]any{"effort": string(effort)}
+}
+
+func (c *Client) applyStreamCacheKeyPayload(payload map[string]any, req *CompletionRequest) {
+	if req == nil {
+		return
+	}
+
+	if cacheKey := strings.TrimSpace(req.CacheKey); cacheKey != "" {
+		payload["prompt_cache_key"] = cacheKey
+	}
+}
+
+func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	if c == nil || c.streamHTTP == nil {
+		return CompletionResult{}, errors.New("streaming http client unavailable")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/responses", bytes.NewReader(payload))
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("build streaming request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.streamHTTP.Do(req)
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("do streaming request: %w", err)
+	}
+
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil && c.logger != nil {
+			c.logger.Warn("cliproxy_stream_body_close_failed", slog.Any("error", closeErr))
+		}
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if readErr != nil {
+			return CompletionResult{}, fmt.Errorf("read streaming error body: %w", readErr)
+		}
+
+		return CompletionResult{}, fmt.Errorf("streaming status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	result, err := c.consumeSSEStream(resp.Body, requestedModel, onFirstToken)
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("consume sse stream: %w", err)
+	}
+
+	return result, nil
+}
+
+type responseCompletedEvent struct {
+	Type     string `json:"type"`
+	Response struct {
+		Model string                  `json:"model"`
+		Usage responses.ResponseUsage `json:"usage"`
+	} `json:"response"`
+}
+
+type responseDeltaEvent struct {
+	Type  string `json:"type"`
+	Delta string `json:"delta"`
+}
+
+type sseStreamState struct {
+	buf      strings.Builder
+	usage    TokenUsage
+	model    string
+	notified bool
+}
+
+func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+
+	state := &sseStreamState{model: strings.TrimSpace(requestedModel)}
+
+	var eventType string
+
+	var dataLines []string
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			if err := c.processSSEEvent(state, eventType, dataLines, onFirstToken); err != nil {
+				return CompletionResult{}, fmt.Errorf("process sse event: %w", err)
+			}
+
+			eventType = ""
+			dataLines = nil
+
+			continue
+		}
+
+		if value, ok := strings.CutPrefix(line, "event:"); ok {
+			eventType = strings.TrimSpace(value)
+
+			continue
+		}
+
+		if value, ok := strings.CutPrefix(line, "data:"); ok {
+			dataLines = append(dataLines, strings.TrimSpace(value))
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return CompletionResult{}, fmt.Errorf("scan streaming response: %w", err)
+	}
+
+	if err := c.processSSEEvent(state, eventType, dataLines, onFirstToken); err != nil {
+		return CompletionResult{}, fmt.Errorf("process trailing sse event: %w", err)
 	}
 
 	return CompletionResult{
-		Text:  strings.TrimSpace(buf.String()),
-		Usage: usage,
-		Model: model,
+		Text:  strings.TrimSpace(state.buf.String()),
+		Usage: state.usage,
+		Model: state.model,
 	}, nil
+}
+
+func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string, onFirstToken FirstTokenFunc) error {
+	if len(dataLines) == 0 {
+		return nil
+	}
+
+	payload := strings.Join(dataLines, "\n")
+	if payload == "[DONE]" {
+		return nil
+	}
+
+	switch eventType {
+	case "response.output_text.delta":
+		if err := decodeOutputTextDelta(state, payload, onFirstToken); err != nil {
+			return fmt.Errorf("output_text.delta event: %w", err)
+		}
+
+		return nil
+	case "response.completed":
+		if err := decodeCompletedEvent(state, payload); err != nil {
+			return fmt.Errorf("completed event: %w", err)
+		}
+
+		return nil
+	default:
+		if err := decodeOpaqueStreamEvent(state, eventType, payload); err != nil {
+			return fmt.Errorf("opaque event %q: %w", eventType, err)
+		}
+
+		return nil
+	}
+}
+
+func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken FirstTokenFunc) error {
+	var event responseDeltaEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode output_text.delta: %w", err)
+	}
+
+	if !state.notified && onFirstToken != nil {
+		onFirstToken()
+
+		state.notified = true
+	}
+
+	state.buf.WriteString(event.Delta)
+
+	return nil
+}
+
+func decodeCompletedEvent(state *sseStreamState, payload string) error {
+	var event responseCompletedEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode response.completed: %w", err)
+	}
+
+	state.usage = tokenUsageFromResponse(&event.Response.Usage)
+	if completedModel := strings.TrimSpace(event.Response.Model); completedModel != "" {
+		state.model = completedModel
+	}
+
+	return nil
+}
+
+func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) error {
+	if state.buf.Len() > 0 {
+		return nil
+	}
+
+	var envelope map[string]any
+	if err := jsonx.Unmarshal([]byte(payload), &envelope); err != nil {
+		return fmt.Errorf("decode stream event %q: %w", eventType, err)
+	}
+
+	return nil
 }
 
 func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, error) {
@@ -415,10 +708,76 @@ func completionResultFromResponse(response *responses.Response, requestedModel s
 	}
 
 	return CompletionResult{
-		Text:  strings.TrimSpace(response.OutputText()),
+		Text:  extractCompletionText(response),
 		Usage: tokenUsageFromResponse(&response.Usage),
 		Model: model,
 	}
+}
+
+func extractCompletionText(response *responses.Response) string {
+	if response == nil {
+		return ""
+	}
+
+	if text := extractPreferredMessageText(response.Output); text != "" {
+		return text
+	}
+
+	text := strings.TrimSpace(response.OutputText())
+	if looksLikeToolCallEnvelope(text) {
+		return ""
+	}
+
+	return text
+}
+
+func extractPreferredMessageText(items []responses.ResponseOutputItemUnion) string {
+	var fallback string
+
+	for i := range items {
+		item := items[i]
+		if item.Type != "message" || item.Status != "completed" {
+			continue
+		}
+
+		text := extractMessageText(item.Content)
+		if text == "" || looksLikeToolCallEnvelope(text) {
+			continue
+		}
+
+		if item.Phase == responses.ResponseOutputMessagePhaseFinalAnswer {
+			return text
+		}
+
+		fallback = text
+	}
+
+	return fallback
+}
+
+func extractMessageText(content []responses.ResponseOutputMessageContentUnion) string {
+	var builder strings.Builder
+
+	for i := range content {
+		if content[i].Type != "output_text" {
+			continue
+		}
+
+		builder.WriteString(content[i].Text)
+	}
+
+	return strings.TrimSpace(builder.String())
+}
+
+func looksLikeToolCallEnvelope(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return false
+	}
+
+	return strings.HasPrefix(trimmed, `{"tool_calls":`) ||
+		strings.HasPrefix(trimmed, `{"function_call":`) ||
+		strings.HasPrefix(trimmed, `{"tool_call":`)
 }
 
 func tokenUsageFromResponse(usage *responses.ResponseUsage) TokenUsage {
@@ -568,4 +927,45 @@ func normalizeBaseURL(baseURL string) string {
 	}
 
 	return baseURL + "/v1"
+}
+
+func normalizeBaseURLForProvider(p provider, baseURL string) string {
+	if p == providerGoogleChatCompletions {
+		return strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	}
+
+	return normalizeBaseURL(baseURL)
+}
+
+func resolveProvider(rawProvider, baseURL string) provider {
+	switch normalizeProviderName(rawProvider) {
+	case string(providerGoogleChatCompletions):
+		return providerGoogleChatCompletions
+	case string(providerOpenAIResponses):
+		return providerOpenAIResponses
+	}
+
+	lowerBaseURL := strings.ToLower(strings.TrimSpace(baseURL))
+	if strings.Contains(lowerBaseURL, "generativelanguage.googleapis.com") && strings.Contains(lowerBaseURL, "/openai") {
+		return providerGoogleChatCompletions
+	}
+
+	if strings.Contains(lowerBaseURL, "aiplatform.googleapis.com") && strings.Contains(lowerBaseURL, "/endpoints/openapi") {
+		return providerGoogleChatCompletions
+	}
+
+	return providerOpenAIResponses
+}
+
+func normalizeProviderName(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "auto":
+		return ""
+	case "openai_responses":
+		return "openai_responses"
+	case "google_chat_completions":
+		return "google_chat_completions"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
 }
