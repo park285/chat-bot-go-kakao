@@ -3,6 +3,7 @@ package prompt
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -77,6 +78,68 @@ func appendCloseBraceChunk(builder *strings.Builder, template string, index int)
 	}
 
 	return 0, errors.New("invalid template: unexpected '}'")
+}
+
+func TemplateVariables(template string) ([]string, error) {
+	seen := make(map[string]struct{})
+	keys := make([]string, 0, 8)
+
+	for i := 0; i < len(template); {
+		if template[i] != '{' && template[i] != '}' {
+			i++
+			continue
+		}
+
+		scan, err := nextTemplateVariable(template, i)
+		if err != nil {
+			return nil, fmt.Errorf("scan template variable: %w", err)
+		}
+
+		if scan.key != "" {
+			if _, ok := seen[scan.key]; !ok {
+				seen[scan.key] = struct{}{}
+				keys = append(keys, scan.key)
+			}
+		}
+
+		i = scan.nextIndex
+	}
+
+	slices.Sort(keys)
+
+	return keys, nil
+}
+
+type templateVariableScan struct {
+	key       string
+	nextIndex int
+}
+
+func nextTemplateVariable(template string, index int) (templateVariableScan, error) {
+	switch template[index] {
+	case '{':
+		if index+1 < len(template) && template[index+1] == '{' {
+			return templateVariableScan{nextIndex: index + 2}, nil
+		}
+
+		end := strings.IndexByte(template[index+1:], '}')
+		if end < 0 {
+			return templateVariableScan{}, errors.New("invalid template: missing '}'")
+		}
+
+		return templateVariableScan{
+			key:       template[index+1 : index+1+end],
+			nextIndex: index + end + 2,
+		}, nil
+	case '}':
+		if index+1 < len(template) && template[index+1] == '}' {
+			return templateVariableScan{nextIndex: index + 2}, nil
+		}
+
+		return templateVariableScan{}, errors.New("invalid template: unexpected '}'")
+	default:
+		return templateVariableScan{nextIndex: index + 1}, nil
+	}
 }
 
 func ValidateSystemStatic(name, system string) error {
