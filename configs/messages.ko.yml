@@ -1,15 +1,40 @@
 bot:
   usage: |-
     사용 가능한 명령:
-    - !질문 질문내용
-    - !이미지 질문내용 (이미지 전송 후 30초 이내)
-    - !한강
-    - !리셋
-    - !리셋 메모리
-    - !리셋 메모리끄기
-    - !리셋 메모리켜기
-    - !변환 마크다운텍스트
+    
+    질문/답변
+    !질문 <질문내용>
+    !이미지 <질문내용> (이미지 전송 후 30초 이내)
+    !그림 <설명>
+    !법령 <질문내용>
+
+    세션
+    !세션 : 현재 내 세션 목록
+    !세션 <번호> : 해당 세션으로 전환
+    !세션 새로 : 새 세션 시작
+    !세션 삭제 <번호> : 세션 삭제
+
+    설정
+    !모델 : 현재 모델 보기
+    !모델 <모델명> : 사용 가능 모델 = {Models}
+    !모델 리셋 : 모델 기본값 복원
+    !온도 <값> : 응답 성향 설정 ({TempMin}-{TempMax})
+    !온도 리셋 : 응답 성향 기본값 복원
+
+    기타
+    !한강
+    !프로필 <user_id>
+    !리셋
+    !리셋 메모리
+    !리셋 메모리끄기
+    !리셋 메모리켜기
+    !변환 <마크다운텍스트>
+
+    예시
     예시: !질문 오늘 일정 정리해줘
+    예시: !세션 2
+    예시: !모델 {ModelExample}
+    예시: !온도 0.7
   convert:
     usage: |-
       !변환 <마크다운 텍스트>
@@ -51,6 +76,18 @@ bot:
     download_failed: "이미지를 가져오지 못했습니다. 다시 시도해주세요."
     download_success: "이미지를 수신했습니다. (CDN 다운로드 테스트 성공)"
     vision_unavailable: "이미지 분석 기능이 아직 준비되지 않았습니다."
+  profile:
+    usage: |-
+      사용법: !프로필 <user_id>
+      예시: !프로필 1234567890
+    unavailable: "프로필 조회 기능이 아직 준비되지 않았습니다."
+    not_found: "해당 유저의 프로필 이미지를 찾지 못했습니다."
+    lookup_failed: "프로필 정보를 조회하지 못했습니다. 잠시 후 다시 시도해주세요."
+    download_failed: "프로필 이미지를 가져오지 못했습니다. 잠시 후 다시 시도해주세요."
+    image_send_failed: "프로필 이미지를 전송하지 못했습니다. 잠시 후 다시 시도해주세요."
+    nickname_changed: |-
+      닉네임이 변경되었어요!
+      {OldNickname} -> {NewNickname}{History}
   draw:
     usage: |-
       이미지 생성 명령어:
@@ -110,14 +147,14 @@ bot:
     pin_done: "세션 [{Seq}]을 고정했습니다. (자동 만료 없음)"
     unpin_done: "세션 [{Seq}] 고정을 해제했습니다."
     model_current: "현재 모델: {Model} (기본: {Default})"
-    model_set: "세션 모델을 {Model}로 변경했습니다."
-    model_reset: "세션 모델을 기본값으로 되돌렸습니다."
+    model_set: "모델을 {Model}로 변경했습니다."
+    model_reset: "모델을 기본값으로 되돌렸습니다."
     model_available: "사용 가능 모델: {Models}"
     model_disabled: "모델 선택 기능이 비활성화되어 있습니다."
     model_default_label: "기본값"
-    model_system_default: "시스템 기본"
-    temp_set: "세션 temperature를 {Temp}로 변경했습니다."
-    temp_reset: "세션 temperature를 기본값으로 되돌렸습니다."
+    model_system_default: "기본값"
+    temp_set: "응답 성향을 {Temp}로 변경했습니다."
+    temp_reset: "응답 성향을 기본값으로 되돌렸습니다."
     compressing: "대화 맥락을 요약하고 있습니다..."
     errors:
       unavailable: "세션 관리 기능을 사용할 수 없습니다."
@@ -127,7 +164,7 @@ bot:
       list_failed: "세션 목록을 불러오지 못했습니다."
       load_failed: "세션을 불러오지 못했습니다."
       model_not_allowed: "허용되지 않는 모델입니다. 사용 가능: {Models}"
-      temp_out_of_range: "temperature는 {Min}에서 {Max} 사이여야 합니다."
+      temp_out_of_range: "응답 성향 값은 {Min}에서 {Max} 사이여야 합니다."
       pinned_limit: "고정 세션 수가 한도({Max})에 도달했습니다."
   notify:
     progress: "답변을 생성하고 있습니다. 잠시만 기다려주세요."
