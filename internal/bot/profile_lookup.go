@@ -49,11 +49,11 @@ func NewIrisProfileLookup(client irisRoomClient) profileLookupClient {
 func (l *irisProfileLookup) LookupProfileImage(ctx context.Context, roomID, userID string) (string, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve chat id for profile image lookup: %w", err)
 	}
 
-	targetUserID := strings.TrimSpace(userID)
-	if targetUserID == "" {
+	target := strings.TrimSpace(userID)
+	if target == "" {
 		return "", errProfileImageNotFound
 	}
 
@@ -68,7 +68,7 @@ func (l *irisProfileLookup) LookupProfileImage(ctx context.Context, roomID, user
 
 	for i := range members.Members {
 		member := members.Members[i]
-		if strconv.FormatInt(member.UserID, 10) != targetUserID {
+		if !memberMatchesProfileTarget(member, target) {
 			continue
 		}
 
@@ -82,10 +82,28 @@ func (l *irisProfileLookup) LookupProfileImage(ctx context.Context, roomID, user
 	return "", errProfileImageNotFound
 }
 
+func memberMatchesProfileTarget(member iris.MemberInfo, target string) bool {
+	trimmedTarget := strings.TrimSpace(target)
+	if trimmedTarget == "" {
+		return false
+	}
+
+	if strconv.FormatInt(member.UserID, 10) == trimmedTarget {
+		return true
+	}
+
+	if member.Nickname == nil {
+		return false
+	}
+
+	return strings.TrimSpace(*member.Nickname) == trimmedTarget
+}
+
+//nolint:gocognit // 이벤트 페이지를 읽고 대상 유저 history만 남기는 경로를 한곳에 둔다.
 func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]nicknameHistoryEntry, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve chat id for nickname history lookup: %w", err)
 	}
 
 	targetUserID, err := strconv.ParseInt(strings.TrimSpace(userID), 10, 64)
@@ -98,6 +116,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	}
 
 	eventScanLimit := max(limit*20, 200)
+
 	records, err := l.client.GetRoomEvents(ctx, chatID, eventScanLimit, 0)
 	if err != nil {
 		return nil, fmt.Errorf("get room events: %w", err)
@@ -119,6 +138,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 		if payload.OldNickname != nil {
 			entry.OldNickname = strings.TrimSpace(*payload.OldNickname)
 		}
+
 		if payload.NewNickname != nil {
 			entry.NewNickname = strings.TrimSpace(*payload.NewNickname)
 		}

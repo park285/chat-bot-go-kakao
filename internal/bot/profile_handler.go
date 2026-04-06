@@ -13,6 +13,7 @@ func (s *Service) handleProfileTipCommand(ctx context.Context, meta *messageCont
 	})
 }
 
+//nolint:gocyclo,funlen,maintidx // 조회, 다운로드, 전송 실패를 사용자 메시지로 분기하는 경로를 한곳에서 유지한다.
 func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
@@ -21,6 +22,7 @@ func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext
 	targetUserID := strings.TrimSpace(parsed.Prompt)
 	if targetUserID == "" {
 		s.handleProfileTipCommand(ctx, meta, ParsedCommand{})
+
 		return
 	}
 
@@ -28,12 +30,14 @@ func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.unavailable"), replyPolicy{
 			failureLog: "send profile unavailable message failed",
 		})
+
 		return
 	}
 
 	imageURL, err := s.profileLookup.LookupProfileImage(ctx, meta.roomID, targetUserID)
 	if err != nil {
 		s.handleProfileLookupFailure(ctx, meta, targetUserID, err)
+
 		return
 	}
 
@@ -61,6 +65,7 @@ func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.download_failed"), replyPolicy{
 			failureLog: "send profile image download failure message failed",
 		})
+
 		return
 	}
 
