@@ -29,11 +29,14 @@ type builtBotRuntime struct {
 	MemoryClient *memoryhttp.Client
 }
 
+//nolint:interfacebloat // App wiring keeps bot memory and user chat settings on one boundary client.
 type botMemoryContextContract interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error)
+	SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error)
 }
 
 type botBuildInput struct {
@@ -46,6 +49,7 @@ type botBuildInput struct {
 	MetadataRepo               *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
 	MsgProvider                *messageprovider.Provider
 	PromptStore                *prompt.Store
+	UserTemplateStore          *prompt.UserTemplateStore
 	QuotaDB                    *sql.DB
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
