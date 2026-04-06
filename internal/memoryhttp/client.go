@@ -96,6 +96,14 @@ func (c *Client) SetMemoryPreference(ctx context.Context, input memorytransport.
 	return postInternalJSON[memorytransport.PreferenceResponse](ctx, c, "/internal/memory/preference/set", input, "memory preference set")
 }
 
+func (c *Client) GetChatSettings(ctx context.Context, input memorytransport.ChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
+	return postInternalJSON[memorytransport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/get", input, "chat settings get")
+}
+
+func (c *Client) SetChatSettings(ctx context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
+	return postInternalJSON[memorytransport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/set", input, "chat settings set")
+}
+
 func postInternalJSON[T any](ctx context.Context, c *Client, path string, input any, label string) (T, error) {
 	var out T
 

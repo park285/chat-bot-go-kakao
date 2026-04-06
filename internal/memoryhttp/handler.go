@@ -25,6 +25,11 @@ type PreferenceManager interface {
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
 }
 
+type ChatSettingsManager interface {
+	GetChatSettings(ctx context.Context, userID string) (memorytransport.ChatSettingsResponse, error)
+	SetChatSettings(ctx context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error)
+}
+
 type Handler struct {
 	token  string
 	loader ContextLoader
@@ -44,6 +49,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveGetPreference(w, r)
 	case "/internal/memory/preference/set":
 		h.serveSetPreference(w, r)
+	case "/internal/memory/chat-settings/get":
+		h.serveGetChatSettings(w, r)
+	case "/internal/memory/chat-settings/set":
+		h.serveSetChatSettings(w, r)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -80,6 +89,7 @@ func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+//nolint:dupl // Authorized internal JSON mutation handlers intentionally share the same request skeleton.
 func (h *Handler) serveReset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -198,6 +208,81 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	manager, ok := h.loader.(ChatSettingsManager)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings unavailable"})
+		return
+	}
+
+	var req memorytransport.ChatSettingsRequest
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
+		return
+	}
+
+	if !validChatSettingsRequest(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		return
+	}
+
+	resp, err := manager.GetChatSettings(r.Context(), strings.TrimSpace(req.UserID))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings lookup failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+//nolint:dupl // Authorized internal JSON mutation handlers intentionally share the same request skeleton.
+func (h *Handler) serveSetChatSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	manager, ok := h.loader.(ChatSettingsManager)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings unavailable"})
+		return
+	}
+
+	var req memorytransport.SetChatSettingsRequest
+	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+		writeDecodeError(w, status)
+		return
+	}
+
+	if !validSetChatSettingsRequest(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		return
+	}
+
+	resp, err := manager.SetChatSettings(r.Context(), req)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings update failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func authorized(r *http.Request, token string) bool {
 	auth := strings.TrimSpace(r.Header.Get(HeaderServiceAuthorization))
 	if auth == "" {
@@ -258,6 +343,14 @@ func validPreferenceRequest(req *memorytransport.PreferenceRequest) bool {
 }
 
 func validSetPreferenceRequest(req *memorytransport.SetPreferenceRequest) bool {
+	return req != nil && validContextRequired(req.UserID, 256)
+}
+
+func validChatSettingsRequest(req *memorytransport.ChatSettingsRequest) bool {
+	return req != nil && validContextRequired(req.UserID, 256)
+}
+
+func validSetChatSettingsRequest(req *memorytransport.SetChatSettingsRequest) bool {
 	return req != nil && validContextRequired(req.UserID, 256)
 }
 
