@@ -531,7 +531,7 @@ func (s *Service) generateSimulationNarrative(ctx context.Context, meta *message
 		return simulationNarrativeResult{}, false
 	}
 
-	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, narrative.Text)
+	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, resolveStoredModel(narrative.Model, meta.sessionModel), narrative.Text)
 
 	if err := validateSimulationNarrativeResult(result); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
@@ -556,7 +556,7 @@ func (s *Service) composeSimulationNarrativeMessages(turnState *simulationTurnSt
 	return messages, nil
 }
 
-func (s *Service) processSimulationNarrativeOutput(meta *messageContext, normalizedPrompt string, commandKind CommandKind, narrative string) simulationNarrativeResult {
+func (s *Service) processSimulationNarrativeOutput(meta *messageContext, normalizedPrompt string, commandKind CommandKind, model, narrative string) simulationNarrativeResult {
 	rawNarrative := narrative
 	renderedNarrative := s.renderAnswerOutput(narrative)
 
@@ -564,7 +564,7 @@ func (s *Service) processSimulationNarrativeOutput(meta *messageContext, normali
 		return simulationNarrativeResult{raw: rawNarrative, rendered: renderedNarrative}
 	}
 
-	parsed, parseMeta, parseErr := botresponse.Parse(narrative)
+	parsed, parseMeta, parseErr := botresponse.ParseForModel(model, narrative)
 	if parseErr != nil {
 		s.logStructuredOutputFallback(meta, commandKind, "parse_failed", parseErr)
 		return simulationNarrativeResult{raw: rawNarrative, rendered: renderedNarrative}

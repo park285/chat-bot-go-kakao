@@ -17,27 +17,26 @@ const (
 )
 
 var knownContextWindows = map[string]int{
-	"gpt-5.1-codex-max":   128000,
-	"gpt-5.1-codex-mini":  128000,
-	"gpt-5.2":             128000,
-	"gpt-5.2-codex":       128000,
-	"gpt-5.3":             400000,
-	"gpt-5.3-codex":       400000,
-	"gpt-5.3-codex-spark": 128000,
-	"gpt-5.4":             128000,
-	"gpt-5.4-mini":        128000,
-	"gpt-5.4-nano":        128000,
+	"gpt-5.1-codex-max":   272000,
+	"gpt-5.1-codex-mini":  272000,
+	"gpt-5.2":             272000,
+	"gpt-5.2-codex":       272000,
+	"gpt-5.3":             272000,
+	"gpt-5.3-codex":       272000,
+	"gpt-5.3-codex-spark": 272000,
+	"gpt-5.4":             272000,
+	"gpt-5.4-mini":        272000,
+	"gpt-5.4-nano":        272000,
 }
 
 var knownContextWindowPrefixes = []struct {
 	prefix string
 	window int
 }{
-	{prefix: "gpt-5.3-codex-spark", window: 128000},
-	{prefix: "gpt-5.3", window: 400000},
-	{prefix: "gpt-5.4", window: 128000},
-	{prefix: "gpt-5.2", window: 128000},
-	{prefix: "gpt-5.1", window: 128000},
+	{prefix: "gpt-5.3", window: 272000},
+	{prefix: "gpt-5.4", window: 272000},
+	{prefix: "gpt-5.2", window: 272000},
+	{prefix: "gpt-5.1", window: 272000},
 	{prefix: "gemini-claude-opus-", window: 200000},
 	{prefix: "gemini-claude-sonnet-", window: 200000},
 	{prefix: "claude-opus", window: 200000},
