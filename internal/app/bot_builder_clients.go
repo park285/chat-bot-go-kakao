@@ -53,6 +53,7 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 			BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
 			BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
 			BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
+			Provider:              in.Cfg.CLIProxyProvider,
 		},
 	)
 
@@ -93,8 +94,6 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 	}(&capturePublisherAdapter{publisher: memoryqueue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)})
 
 	if !in.Cfg.LongTermMemoryEnabled {
-		memoryClient = memoryhttp.NewClient("", "", memoryhttp.ClientOptions{Logger: in.Logger})
-		contextClient = disabledBotMemoryContextClient{}
 		publisher = disabledCapturePublisher{}
 	}
 

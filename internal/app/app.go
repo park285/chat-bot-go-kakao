@@ -130,6 +130,38 @@ func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID st
 	return nil
 }
 
+func (c *botMemoryContextClient) GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error) {
+	resp, err := c.client.GetChatSettings(ctx, memorytransport.ChatSettingsRequest{
+		UserID: userID,
+	})
+	if err != nil {
+		return bot.UserChatSettings{}, fmt.Errorf("get chat settings: %w", err)
+	}
+
+	return bot.UserChatSettings{
+		Model:       resp.Model,
+		Temperature: resp.Temperature,
+	}, nil
+}
+
+func (c *botMemoryContextClient) SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error) {
+	resp, err := c.client.SetChatSettings(ctx, memorytransport.SetChatSettingsRequest{
+		UserID:           userID,
+		Model:            patch.Model,
+		Temperature:      patch.Temperature,
+		ClearModel:       patch.ClearModel,
+		ClearTemperature: patch.ClearTemperature,
+	})
+	if err != nil {
+		return bot.UserChatSettings{}, fmt.Errorf("set chat settings: %w", err)
+	}
+
+	return bot.UserChatSettings{
+		Model:       resp.Model,
+		Temperature: resp.Temperature,
+	}, nil
+}
+
 type botAdminMemoryClient struct {
 	client     *memoryhttp.Client
 	adminToken string
@@ -250,34 +282,19 @@ type capturePublisherAdapter struct {
 
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
 	if err := p.publisher.Publish(ctx, memoryqueue.CaptureTask{
-		RoomID:   input.RoomID,
-		UserID:   input.UserID,
-		ThreadID: input.ThreadID,
-		Prompt:   input.Prompt,
-		Answer:   input.Answer,
-		When:     input.When,
+		CaptureID:   input.CaptureID,
+		RoomID:      input.RoomID,
+		UserID:      input.UserID,
+		ThreadID:    input.ThreadID,
+		Prompt:      input.Prompt,
+		Answer:      input.Answer,
+		ModelAnswer: input.ModelAnswer,
+		Model:       input.Model,
+		When:        input.When,
 	}); err != nil {
 		return fmt.Errorf("publish memory capture task: %w", err)
 	}
 
-	return nil
-}
-
-type disabledBotMemoryContextClient struct{}
-
-func (disabledBotMemoryContextClient) LoadContext(context.Context, string, string, string, string) (bot.MemoryContext, error) {
-	return bot.MemoryContext{}, nil
-}
-
-func (disabledBotMemoryContextClient) ResetMemory(context.Context, string, string) error {
-	return nil
-}
-
-func (disabledBotMemoryContextClient) IsMemoryEnabled(context.Context, string) (bool, error) {
-	return false, nil
-}
-
-func (disabledBotMemoryContextClient) SetMemoryEnabled(context.Context, string, bool) error {
 	return nil
 }
 
@@ -288,14 +305,16 @@ func (disabledCapturePublisher) Publish(context.Context, *bot.MemoryCaptureReque
 }
 
 var (
-	newMetrics            = observability.NewMetrics
-	createValkeyClient    = newValkeyClient
-	buildBotRuntimeForApp = buildBotRuntime
+	newMetrics              = observability.NewMetrics
+	createValkeyClient      = newValkeyClient
+	buildBotRuntimeForApp   = buildBotRuntime
+	openSessionMetadataRepo = openMetadataRepo
 )
 
 type botInitBundle struct {
 	msgProvider    *messageprovider.Provider
 	promptStore    *prompt.Store
+	userTemplates  *prompt.UserTemplateStore
 	lawProvider    *lawbot.Provider
 	lawPrompts     lawPromptBundle
 	sessionStore   *session.Store
@@ -320,7 +339,7 @@ func (b *botInitBundle) closeOnInitFailure(logger *slog.Logger) {
 }
 
 func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client) (botInitBundle, error) {
-	msgProvider, promptStore, err := loadBotStores(cfg)
+	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load bot stores: %w", err)
 	}
@@ -330,14 +349,19 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
 	}
 
-	metadataPool, metadataRepo := openMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
+	metadataPool, metadataRepo, err := openSessionMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
+	if err != nil {
+		return botInitBundle{}, fmt.Errorf("open session metadata repo: %w", err)
+	}
+
 	if metadataRepo == nil {
-		logger.Warn("session_metadata_unavailable", slog.String("reason", "database_url empty or connection failed — session management features will be disabled"))
+		return botInitBundle{}, errors.New("session metadata repo must not be nil")
 	}
 
 	return botInitBundle{
 		msgProvider:    msgProvider,
 		promptStore:    promptStore,
+		userTemplates:  userTemplates,
 		lawProvider:    buildLawProvider(cfg, logger),
 		lawPrompts:     lawPrompts,
 		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL, cfg.Session.MaxTurns),
@@ -359,6 +383,7 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		MetadataRepo:               b.metadataRepo,
 		MsgProvider:                b.msgProvider,
 		PromptStore:                b.promptStore,
+		UserTemplateStore:          b.userTemplates,
 		QuotaDB:                    b.quotaDB,
 		LawProvider:                b.lawProvider,
 		LawSystemPrompt:            b.lawPrompts.system,
@@ -870,34 +895,83 @@ var requiredDynamicBotPromptKeys = []string{
 	"sim.state_update.user",
 }
 
-func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, error) {
+func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store, *prompt.UserTemplateStore, error) {
 	msgProvider, err := messageprovider.NewFromPath(cfg.MessagesPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load messages: %w", err)
+		return nil, nil, nil, fmt.Errorf("load messages: %w", err)
 	}
 
 	if requireErr := msgProvider.Require(requiredBotMessageKeys...); requireErr != nil {
-		return nil, nil, fmt.Errorf("require bot messages: %w", requireErr)
+		return nil, nil, nil, fmt.Errorf("require bot messages: %w", requireErr)
 	}
 
 	promptStore, err := prompt.NewStoreFromPath(cfg.PromptsPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load prompts: %w", err)
+		return nil, nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
 	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "sim.system", "sim.final_output_rules"); requireErr != nil {
-		return nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
+		return nil, nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
-	if err := requireStructuredBotPrompts(cfg, promptStore); err != nil {
-		return nil, nil, fmt.Errorf("require structured bot prompts: %w", err)
+	if structuredErr := requireStructuredBotPrompts(cfg, promptStore); structuredErr != nil {
+		return nil, nil, nil, fmt.Errorf("require structured bot prompts: %w", structuredErr)
 	}
 
 	if requireErr := promptStore.Require(requiredDynamicBotPromptKeys...); requireErr != nil {
-		return nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
+		return nil, nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
 
-	return msgProvider, promptStore, nil
+	if requireErr := requireAskUserWrapperPrompts(promptStore); requireErr != nil {
+		return nil, nil, nil, fmt.Errorf("require ask user wrapper prompts: %w", requireErr)
+	}
+
+	userTemplates, err := loadValidatedUserTemplates(cfg)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("load validated user templates: %w", err)
+	}
+
+	return msgProvider, promptStore, userTemplates, nil
+}
+
+func requireAskUserWrapperPrompts(promptStore *prompt.Store) error {
+	if err := promptStore.Require(
+		"bot.user.context",
+		"bot.user.constraints",
+		"bot.user.desired_output",
+		"bot.structured.user.context",
+		"bot.structured.user.constraints",
+		"bot.structured.user.desired_output",
+	); err != nil {
+		return fmt.Errorf("require ask user wrapper prompts: %w", err)
+	}
+
+	return nil
+}
+
+func loadValidatedUserTemplates(cfg *config.Config) (*prompt.UserTemplateStore, error) {
+	userTemplates, err := prompt.NewUserTemplateStore(cfg.UserTemplatesDir)
+	if err != nil {
+		return nil, fmt.Errorf("load user templates: %w", err)
+	}
+
+	if _, err := userTemplates.Load("standard"); err != nil {
+		return nil, fmt.Errorf("load standard user template: %w", err)
+	}
+
+	if _, err := userTemplates.Load("long_context"); err != nil {
+		return nil, fmt.Errorf("load long-context user template: %w", err)
+	}
+
+	if err := userTemplates.RequireVariables("standard", "task", "context", "constraints", "desired_output"); err != nil {
+		return nil, fmt.Errorf("validate standard user template: %w", err)
+	}
+
+	if err := userTemplates.RequireVariables("long_context", "documents", "task", "constraints", "desired_output"); err != nil {
+		return nil, fmt.Errorf("validate long-context user template: %w", err)
+	}
+
+	return userTemplates, nil
 }
 
 func requireStructuredBotPrompts(cfg *config.Config, promptStore *prompt.Store) error {
@@ -1128,15 +1202,14 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 	return db
 }
 
-func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo) {
+func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
 	if databaseURL == "" {
-		return nil, nil
+		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
 	}
 
 	poolCfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		logger.Warn("metadata_pool_parse_failed", slog.Any("error", err))
-		return nil, nil
+		return nil, nil, fmt.Errorf("parse metadata database url: %w", err)
 	}
 
 	if cfg.DatabaseMaxOpenConns > 0 {
@@ -1153,21 +1226,19 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
-		logger.Warn("metadata_pool_open_failed", slog.Any("error", err))
-		return nil, nil
+		return nil, nil, fmt.Errorf("open metadata database pool: %w", err)
 	}
 
 	repo := session.NewPGMetadataRepo(pool)
 	if bootstrapErr := repo.Bootstrap(ctx); bootstrapErr != nil {
-		logger.Warn("metadata_bootstrap_failed", slog.Any("error", bootstrapErr))
 		pool.Close()
 
-		return nil, nil
+		return nil, nil, fmt.Errorf("bootstrap metadata repository: %w", bootstrapErr)
 	}
 
 	logger.Info("session_metadata_repo_ready")
 
-	return pool, repo
+	return pool, repo, nil
 }
 
 func clampPoolConns(value int) int32 {
