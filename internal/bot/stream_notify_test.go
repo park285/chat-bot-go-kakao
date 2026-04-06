@@ -191,11 +191,11 @@ func cloneStreamRequest(req *cliproxy.CompletionRequest) cliproxy.CompletionRequ
 	return cloned
 }
 
-func TestHandleAskUsesStructuredOutputsWithStreamGenerator(t *testing.T) {
+func TestHandleAskDoesNotUseStructuredOutputsWithStreamGenerator(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	gen := &stubStreamGenerator{answer: `{"response_mode":"answer","answer_body":"stream answer","search_status":"not_applicable","related_concepts":[],"sources":[]}`}
+	gen := &stubStreamGenerator{answer: "stream answer"}
 	opts := &Options{}
 	applyStructuredOutputTestOptions(t, opts)
 
@@ -203,11 +203,7 @@ func TestHandleAskUsesStructuredOutputsWithStreamGenerator(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
 
-	if gen.input.ResponseFormat == nil {
-		t.Fatal("gen.input.ResponseFormat = nil, want structured output request on stream path")
-	}
-
-	if got := gen.input.ResponseFormat.Name; got != structuredResponseFormatName {
-		t.Fatalf("ResponseFormat.Name = %q, want %q", got, structuredResponseFormatName)
+	if gen.input.ResponseFormat != nil {
+		t.Fatalf("gen.input.ResponseFormat = %#v, want nil for ask stream path", gen.input.ResponseFormat)
 	}
 }
