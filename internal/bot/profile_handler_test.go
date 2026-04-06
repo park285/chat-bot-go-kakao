@@ -14,11 +14,15 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
 		w.Header().Set("Content-Type", "image/png")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("png-bytes"))
+
+		if _, err := w.Write([]byte("png-bytes")); err != nil {
+			t.Fatalf("Write() error = %v", err)
+		}
 	}))
 	defer server.Close()
 
@@ -37,6 +41,7 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 	})
 
 	assertNoReplies(t, replier.messages)
+
 	if len(imgReplier.commands) != 1 {
 		t.Fatalf("imgReplier.commands = %#v, want 1 image reply", imgReplier.commands)
 	}
@@ -78,6 +83,7 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
 		CaptureTimeout: 50 * time.Millisecond,
 	})
+
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
 		return nil, errors.New("boom")
 	}
@@ -89,4 +95,32 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 	})
 
 	assertSingleReply(t, replier.messages, "profile_download_failed")
+}
+
+func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
+	t.Parallel()
+
+	imgReplier := &stubImageReplier{}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ImageReplier:   imgReplier,
+		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
+		CaptureTimeout: 50 * time.Millisecond,
+	})
+
+	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
+		return &ImageDownloadResult{Data: []byte("img"), MIMEType: "image/png"}, nil
+	}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!프로필 카푸",
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertNoReplies(t, replier.messages)
+
+	if len(imgReplier.commands) != 1 {
+		t.Fatalf("imgReplier.commands = %#v, want 1 image reply", imgReplier.commands)
+	}
 }
