@@ -94,8 +94,59 @@ func (l *contextLoader) SetMemoryEnabled(ctx context.Context, userID string, ena
 	return nil
 }
 
+func (l *contextLoader) GetChatSettings(ctx context.Context, userID string) (memorytransport.ChatSettingsResponse, error) {
+	settings, err := l.store.GetChatSettings(ctx, userID)
+	if err != nil {
+		return memorytransport.ChatSettingsResponse{}, fmt.Errorf("get chat settings: %w", err)
+	}
+
+	return memorytransport.ChatSettingsResponse{
+		UserID:      strings.TrimSpace(userID),
+		Model:       strings.TrimSpace(settings.Model),
+		Temperature: settings.Temperature,
+	}, nil
+}
+
+func (l *contextLoader) SetChatSettings(ctx context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
+	userID := strings.TrimSpace(input.UserID)
+
+	settings, err := l.store.GetChatSettings(ctx, userID)
+	if err != nil {
+		return memorytransport.ChatSettingsResponse{}, fmt.Errorf("get current chat settings: %w", err)
+	}
+
+	if input.ClearModel {
+		settings.Model = ""
+	}
+
+	if input.Model != nil {
+		settings.Model = strings.TrimSpace(*input.Model)
+	}
+
+	if input.ClearTemperature {
+		settings.Temperature = nil
+	}
+
+	if input.Temperature != nil {
+		temp := *input.Temperature
+
+		settings.Temperature = &temp
+	}
+
+	if err := l.store.SetChatSettings(ctx, userID, settings); err != nil {
+		return memorytransport.ChatSettingsResponse{}, fmt.Errorf("set chat settings: %w", err)
+	}
+
+	return memorytransport.ChatSettingsResponse{
+		UserID:      userID,
+		Model:       settings.Model,
+		Temperature: settings.Temperature,
+	}, nil
+}
+
 type captureProcessor struct {
 	service *memory.Service
+	sink    promptImprovementSink
 }
 
 type appDependencyStatus struct {
@@ -104,13 +155,30 @@ type appDependencyStatus struct {
 }
 
 func (p *captureProcessor) Process(ctx context.Context, task memoryqueue.CaptureTask) error { //nolint:gocritic // CaptureTask는 변경 불필요 — 값 전달 의도적.
-	if err := p.service.Capture(ctx, memory.CaptureInput{RoomID: task.RoomID, UserID: task.UserID, ThreadID: task.ThreadID, Prompt: task.Prompt, Answer: task.Answer, When: task.When}); err != nil {
+	if p.sink != nil {
+		if err := p.sink.Append(task); err != nil {
+			return fmt.Errorf("append prompt improvement log: %w", err)
+		}
+	}
+
+	if err := p.service.Capture(ctx, memory.CaptureInput{
+		CaptureID:   task.CaptureID,
+		RoomID:      task.RoomID,
+		UserID:      task.UserID,
+		ThreadID:    task.ThreadID,
+		Prompt:      task.Prompt,
+		Answer:      task.Answer,
+		ModelAnswer: task.ModelAnswer,
+		Model:       task.Model,
+		When:        task.When,
+	}); err != nil {
 		return fmt.Errorf("capture memory task: %w", err)
 	}
 
 	return nil
 }
 
+//nolint:funlen // 런타임 부트스트랩과 저장소 초기화를 한 경로에서 유지한다.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	runtime, err := sharedapp.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
@@ -158,10 +226,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build memory app services: %w", err)
 	}
 
-	consumers := newMemoryConsumers(cfg, logger, valkeyClient, services.personal)
+	sink := newPromptImprovementSink(cfg.PromptImprovementLogPath)
+	consumers := newMemoryConsumers(cfg, logger, valkeyClient, services.personal, sink)
 	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumers: consumers, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: sharedapp.NewReadyStatusCache(cfg.ReadyCacheTTL)}
 
-	app.server = newMemoryHTTPServer(cfg, app, services, consumers[0], metrics)
+	var adminConsumer *memoryqueue.Consumer
+
+	if len(consumers) > 0 {
+		adminConsumer = consumers[0]
+	}
+
+	app.server = newMemoryHTTPServer(cfg, app, services, adminConsumer, metrics)
 	cleanupStore = false
 	cleanupRuntime = false
 
@@ -174,6 +249,10 @@ type memoryAppServices struct {
 }
 
 func buildMemoryAppServices(ctx context.Context, cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, store *memory.Store) (memoryAppServices, error) {
+	if cfg != nil && !cfg.LongTermMemoryEnabled {
+		return memoryAppServices{}, nil
+	}
+
 	promptStore, err := loadMemoryPromptStore(cfg)
 	if err != nil {
 		return memoryAppServices{}, fmt.Errorf("load memory prompt store: %w", err)
@@ -257,9 +336,13 @@ func newMemoryServices(cfg *config.Config, logger *slog.Logger, store *memory.St
 	return memoryAppServices{personal: personal}
 }
 
-func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service) []*memoryqueue.Consumer {
+func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service, sink promptImprovementSink) []*memoryqueue.Consumer {
 	if cfg == nil {
 		cfg = &config.Config{}
+	}
+
+	if !cfg.LongTermMemoryEnabled || personal == nil {
+		return nil
 	}
 
 	count := 1
@@ -270,7 +353,7 @@ func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient va
 
 	consumers := make([]*memoryqueue.Consumer, 0, count)
 	for i := range count {
-		consumers = append(consumers, memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal}, memoryqueue.ConsumerOptions{
+		consumers = append(consumers, memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal, sink: sink}, memoryqueue.ConsumerOptions{
 			StreamKey:  cfg.MemoryCaptureStreamKey,
 			DLQKey:     cfg.MemoryCaptureDLQStreamKey,
 			Group:      cfg.MemoryCaptureConsumerGroup,
@@ -411,6 +494,10 @@ func (a *App) dependencyStatus(ctx context.Context) appDependencyStatus {
 	)
 
 	for _, consumer := range a.consumers {
+		if consumer == nil {
+			continue
+		}
+
 		if !consumer.IsHealthy(2 * time.Minute) {
 			status.Problems = append(status.Problems, "memory capture consumer unhealthy")
 
