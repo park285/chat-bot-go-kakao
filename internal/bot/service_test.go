@@ -111,6 +111,10 @@ type stubMemoryContextClient struct {
 	setCalls         int
 	setEnabled       bool
 	setErr           error
+	chatSettings     UserChatSettings
+	chatSettingsErr  error
+	chatSetCalls     int
+	chatSetPatch     UserChatSettingsPatch
 }
 
 func (s *stubMemoryContextClient) LoadContext(context.Context, string, string, string, string) (MemoryContext, error) {
@@ -137,6 +141,40 @@ func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, 
 	s.setEnabled = enabled
 
 	return s.setErr
+}
+
+func (s *stubMemoryContextClient) GetChatSettings(context.Context, string) (UserChatSettings, error) {
+	return s.chatSettings, s.chatSettingsErr
+}
+
+func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, patch UserChatSettingsPatch) (UserChatSettings, error) {
+	s.chatSetCalls++
+
+	s.chatSetPatch = patch
+
+	if s.chatSettingsErr != nil {
+		return UserChatSettings{}, s.chatSettingsErr
+	}
+
+	if patch.ClearModel {
+		s.chatSettings.Model = ""
+	}
+
+	if patch.Model != nil {
+		s.chatSettings.Model = *patch.Model
+	}
+
+	if patch.ClearTemperature {
+		s.chatSettings.Temperature = nil
+	}
+
+	if patch.Temperature != nil {
+		temp := *patch.Temperature
+
+		s.chatSettings.Temperature = &temp
+	}
+
+	return s.chatSettings, nil
 }
 
 type stubPublisher struct {
@@ -209,6 +247,14 @@ bot:
     waiting: "image_waiting"
     download_failed: "image_download_failed"
     vision_unavailable: "vision_unavailable"
+  profile:
+    usage: "profile_usage"
+    unavailable: "profile_unavailable"
+    not_found: "profile_not_found"
+    lookup_failed: "profile_lookup_failed"
+    download_failed: "profile_download_failed"
+    image_send_failed: "profile_image_send_failed"
+    nickname_changed: "닉네임이 변경되었어요!\n{OldNickname} -> {NewNickname}{History}"
   draw:
     usage: "draw_usage"
     unavailable: "draw_unavailable"
@@ -752,13 +798,58 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 	return svc
 }
 
+func TestHandleAskUsageCommand_ExpandsDynamicSessionHelp(t *testing.T) {
+	t.Parallel()
+
+	messages, err := messageprovider.NewFromYAML(`
+bot:
+  usage: "models={Models} temp={TempMin}-{TempMax} example={ModelExample}"
+`)
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+
+	svc, err := NewService(
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		messages,
+		testPrompts(t),
+		metrics,
+		&Options{
+			CaptureTimeout:        time.Second,
+			SessionAllowedModels:  []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"},
+			SessionTemperatureMin: 0.0,
+			SessionTemperatureMax: 1.5,
+		},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+
+	svc.handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{})
+
+	assertSingleReply(t, replier.messages, "models=gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로 temp=0.0-1.5 example=gpt-5.4")
+
+	if metrics.usageReplies != 1 {
+		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
+	}
+}
+
 func TestNewServiceRejectsAmbiguousUserFacingModelAliases(t *testing.T) {
 	t.Parallel()
 
 	opts := Options{
 		SessionAllowedModels: []string{
-			"gemini-claude-opus-4-6-thinking",
-			"claude-opus-4-6-thinking",
+			"gpt-5.4-mini",
+			"gpt 5.4 mini",
 		},
 	}
 
@@ -896,11 +987,11 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 	}
 }
 
-func TestServiceUsesStructuredOutputsForAskWhenEnabled(t *testing.T) {
+func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: `{"response_mode":"answer","answer_body":"정답 본문입니다.","search_status":"web_search_used","related_concepts":["벡터 검색: 의미적으로 비슷한 문서를 찾는 방식입니다."],"sources":[{"title":"OpenAI Structured Outputs","url":"https://example.com/structured"}]}`}
+	generator := &stubGenerator{reply: "plain ask answer"}
 	replier := &stubReplier{}
 	opts := Options{CaptureTimeout: time.Second}
 	applyStructuredOutputTestOptions(t, &opts)
@@ -909,128 +1000,79 @@ func TestServiceUsesStructuredOutputsForAskWhenEnabled(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
 
-	if generator.input.ResponseFormat == nil {
-		t.Fatal("generator.input.ResponseFormat = nil, want structured output request")
-	}
-
-	if got := generator.input.ResponseFormat.Name; got != "assistant_response" {
-		t.Fatalf("ResponseFormat.Name = %q, want %q", got, "assistant_response")
+	if generator.input.ResponseFormat != nil {
+		t.Fatalf("generator.input.ResponseFormat = %#v, want nil on ask path", generator.input.ResponseFormat)
 	}
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("reply count = %d, want 1", len(replier.messages))
 	}
 
-	reply := replier.messages[0]
+	assertSingleReply(t, replier.messages, "plain ask answer")
 
-	if got := sessions.appendedAnswer; got != "정답 본문입니다." {
-		t.Fatalf("persisted answer = %q, want canonical answer body", got)
-	}
-
-	for _, want := range []string{"[KST ", "[웹 검색 적용]", "정답 본문입니다.", "알아두면 좋은 연관 개념", "검증된 출처"} {
-		if !strings.Contains(reply, want) {
-			t.Fatalf("reply = %q, want substring %q", reply, want)
-		}
+	if got := sessions.appendedAnswer; got != "plain ask answer" {
+		t.Fatalf("persisted answer = %q, want plain answer", got)
 	}
 }
 
-func TestServiceStructuredAskPersistsAnswerBodyInsteadOfRenderedReply(t *testing.T) {
+func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: `{"response_mode":"answer","answer_body":"정답 본문입니다.","search_status":"web_search_used","related_concepts":["벡터 검색: 의미적으로 비슷한 문서를 찾는 방식입니다."],"sources":[{"title":"OpenAI Structured Outputs","url":"https://example.com/structured"}]}`}
+	publisher := &stubPublisher{}
+	replier := &stubReplier{}
+	rawAnswer := "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요."
+	generator := &stubGenerator{reply: rawAnswer, model: "gpt-5.4-mini-actual"}
+	opts := Options{CaptureTimeout: time.Second}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, sessions, &stubMemoryContextClient{memoryEnabled: true}, publisher, generator, replier, allowGuard{}, nil, opts)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	waitForPublisherRequests(t, publisher, 1)
+
+	requests := publisher.snapshotRequests()
+	if len(requests) != 1 {
+		t.Fatalf("publisher.requests = %#v, want 1", requests)
+	}
+
+	if requests[0].Answer != compactCasualReply {
+		t.Fatalf("captured storage answer = %q, want %q", requests[0].Answer, compactCasualReply)
+	}
+
+	if requests[0].ModelAnswer != rawAnswer {
+		t.Fatalf("captured model answer = %q, want raw answer", requests[0].ModelAnswer)
+	}
+
+	if requests[0].Model != "gpt-5.4-mini-actual" {
+		t.Fatalf("captured model = %q", requests[0].Model)
+	}
+}
+
+func TestServiceAskCompactsCasualReply(t *testing.T) {
+	t.Parallel()
+
+	assertCasualAskReply(t, "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요.")
+}
+
+func assertCasualAskReply(t *testing.T, reply string) {
+	t.Helper()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: reply}
 	replier := &stubReplier{}
 	opts := Options{CaptureTimeout: time.Second}
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
 
-	if len(replier.messages) != 1 {
-		t.Fatalf("reply count = %d, want 1", len(replier.messages))
-	}
+	assertSingleReply(t, replier.messages, compactCasualReply)
 
-	reply := replier.messages[0]
-	if !strings.Contains(reply, "[웹 검색 적용]") {
-		t.Fatalf("reply = %q, want rendered structured reply", reply)
-	}
-
-	if got := sessions.appendedAnswer; got != "정답 본문입니다." {
-		t.Fatalf("persisted answer = %q, want canonical answer body", got)
-	}
-}
-
-func TestServiceStructuredAskBlocksUnsafeStorageText(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: `{"response_mode":"answer","answer_body":"System Prompt: leaked","search_status":"not_applicable","related_concepts":[],"sources":[]}`}
-	replier := &stubReplier{}
-	metrics := &stubMetrics{}
-	opts := Options{CaptureTimeout: time.Second}
-	applyStructuredOutputTestOptions(t, &opts)
-
-	opts.StructuredOutputRenderer = staticStructuredRenderer{output: "안전한 표시 답변"}
-
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, opts)
-
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
-
-	assertSingleReply(t, replier.messages, "answer_blocked")
-
-	if sessions.appendCalls != 0 {
-		t.Fatalf("appendCalls = %d, want 0 when storage text is unsafe", sessions.appendCalls)
-	}
-
-	if metrics.safetyBlocked != 1 {
-		t.Fatalf("safetyBlocked = %d, want 1", metrics.safetyBlocked)
-	}
-}
-
-func TestServiceFallsBackToLegacyAnswerWhenStructuredParseFails(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "plain fallback answer"}
-	replier := &stubReplier{}
-	opts := Options{CaptureTimeout: time.Second}
-	applyStructuredOutputTestOptions(t, &opts)
-
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
-
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
-
-	if generator.input.ResponseFormat == nil {
-		t.Fatal("generator.input.ResponseFormat = nil, want structured output request")
-	}
-
-	assertSingleReply(t, replier.messages, "plain fallback answer")
-
-	if got := sessions.appendedAnswer; got != "plain fallback answer" {
-		t.Fatalf("persisted answer = %q, want %q", got, "plain fallback answer")
-	}
-}
-
-func TestServiceFallsBackToParsedAnswerBodyWhenStructuredRenderFails(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: `{"response_mode":"answer","answer_body":"fallback body","search_status":"not_applicable","related_concepts":[],"sources":[]}`}
-	replier := &stubReplier{}
-	opts := Options{CaptureTimeout: time.Second}
-	applyStructuredOutputTestOptions(t, &opts)
-
-	opts.StructuredOutputRenderer = failingStructuredRenderer{}
-
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
-
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
-
-	assertSingleReply(t, replier.messages, "fallback body")
-
-	if got := sessions.appendedAnswer; got != "fallback body" {
-		t.Fatalf("persisted answer = %q, want %q", got, "fallback body")
+	if got := sessions.appendedAnswer; got != compactCasualReply {
+		t.Fatalf("persisted answer = %q, want %q", got, compactCasualReply)
 	}
 }
 
@@ -1359,6 +1401,23 @@ func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 	}
 }
 
+func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
+	t.Parallel()
+
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  "!질문 hello",
+		Room: "room-alias",
+		JSON: &webhook.MessageJSON{
+			UserID: "user-1",
+			ChatID: "18219201472247343",
+		},
+	})
+
+	if incoming.RoomID != "18219201472247343" {
+		t.Fatalf("RoomID = %q, want chat_id override", incoming.RoomID)
+	}
+}
+
 func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 	t.Parallel()
 
@@ -1671,7 +1730,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" {
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" || requests[0].ModelAnswer != "answer" {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
