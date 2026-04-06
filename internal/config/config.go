@@ -48,6 +48,7 @@ type Config struct {
 	CLIProxyBaseURL             string
 	CLIProxyAPIKey              string
 	CLIProxyModel               string
+	CLIProxyProvider            string
 	CLIProxyReasoningEffort     string
 	CLIProxyTemperature         float64
 	CLIProxyMaxIdleConns        int
@@ -114,6 +115,7 @@ type Config struct {
 	MemoryCaptureConsumerCount      int
 	MemoryCaptureMaxRetries         int
 	MemoryCaptureClaimIdle          time.Duration
+	PromptImprovementLogPath        string
 
 	WebhookWorkerCount    int
 	WebhookQueueSize      int
@@ -173,7 +175,7 @@ type SessionConfig struct {
 	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
 	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
 	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.3-codex-spark, gemini-claude-sonnet-4-6, gemini-claude-opus-4-6-thinking)
+	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.4, gpt-5.4-mini, gemini-3.1-pro-preview)
 	TemperatureMin     float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
 	TemperatureMax     float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
 }

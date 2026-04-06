@@ -56,6 +56,15 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 	return problems
 }
 
+func appendCLIProxyProvider(problems []string, raw string) []string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "auto", "openai_responses", "google_chat_completions":
+		return problems
+	default:
+		return append(problems, "CLIPROXY_PROVIDER must be empty, auto, openai_responses, or google_chat_completions")
+	}
+}
+
 func appendExistingFileIfSet(problems []string, raw, message string) []string {
 	if !hasExistingRegularFile(raw) {
 		if strings.TrimSpace(raw) == "" {
@@ -128,13 +137,19 @@ func appendSessionModelAliasProblems(problems, models []string) []string {
 
 func normalizeSessionUserFacingModelAlias(model string) string {
 	trimmed := strings.TrimSpace(model)
+	replacer := strings.NewReplacer(".", "-", "_", "-", " ", "-", ":", "-")
+	normalized := strings.ToLower(strings.TrimSpace(replacer.Replace(trimmed)))
 
-	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(lower, "gemini-claude-") || strings.HasPrefix(lower, "gemini-gpt-") {
-		return strings.ToLower(trimmed[len("gemini-"):])
+	normalized = strings.Trim(normalized, "-")
+	for strings.Contains(normalized, "--") {
+		normalized = strings.ReplaceAll(normalized, "--", "-")
 	}
 
-	return lower
+	if strings.HasPrefix(normalized, "gemini-3-1-pro") || normalized == "재미니-3-1-프로" {
+		return "gemini-3-1-pro"
+	}
+
+	return normalized
 }
 
 func (c *Config) Validate() error {
@@ -421,6 +436,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyAPIKey, "CLIPROXY_API_KEY is required")
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
+	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
 
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConnsPerHost, 1, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be >= 1")
