@@ -2,12 +2,14 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 func (s *Service) Close() error {
@@ -28,6 +30,10 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	}
 
 	if strings.TrimSpace(msg.Text) == "" && strings.TrimSpace(msg.RoomID) == "" {
+		return
+	}
+
+	if s.handleMemberIdentityEvent(ctx, msg) {
 		return
 	}
 
@@ -82,12 +88,35 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 
 	s.metrics.ObserveBotAskAccepted()
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage"), replyPolicy{
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage",
+		messageprovider.P("Models", usageModelsText(s.sessionAllowedModels)),
+		messageprovider.P("TempMin", fmt.Sprintf("%.1f", s.sessionTemperatureMin)),
+		messageprovider.P("TempMax", fmt.Sprintf("%.1f", s.sessionTemperatureMax)),
+		messageprovider.P("ModelExample", usageModelExample(s.sessionAllowedModels)),
+	), replyPolicy{
 		failureLog: "send usage message failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotUsageReply()
 		},
 	})
+}
+
+func usageModelsText(models []string) string {
+	display := userFacingModelNames(models)
+	if len(display) == 0 {
+		return "모델 선택 비활성화"
+	}
+
+	return strings.Join(display, ", ")
+}
+
+func usageModelExample(models []string) string {
+	display := userFacingModelNames(models)
+	if len(display) == 0 {
+		return "gpt-5.4"
+	}
+
+	return display[0]
 }
 
 func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
