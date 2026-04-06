@@ -34,7 +34,7 @@ func TestMemoryCaptureCoordinatorEnqueueFallsBackWithoutPool(t *testing.T) {
 		nil,
 	)
 
-	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer")
+	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer", "raw-answer", "gpt-test")
 
 	if got := len(publisher.inputs); got != 1 {
 		t.Fatalf("len(publisher.inputs) = %d, want 1", got)
@@ -42,6 +42,10 @@ func TestMemoryCaptureCoordinatorEnqueueFallsBackWithoutPool(t *testing.T) {
 
 	if publisher.inputs[0].RoomID != captureTestRoomID || publisher.inputs[0].UserID != captureTestUserID || publisher.inputs[0].ThreadID != captureTestThreadID {
 		t.Fatalf("publisher.inputs[0] metadata = %#v", publisher.inputs[0])
+	}
+
+	if publisher.inputs[0].ModelAnswer != "raw-answer" || publisher.inputs[0].Model != "gpt-test" || publisher.inputs[0].CaptureID == "" {
+		t.Fatalf("publisher.inputs[0] capture = %#v", publisher.inputs[0])
 	}
 }
 
@@ -57,5 +61,5 @@ func TestMemoryCaptureCoordinatorEnqueueNoopsWithoutPublisher(t *testing.T) {
 		nil,
 	)
 
-	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer")
+	coordinator.Enqueue(t.Context(), captureTestRoomID, captureTestUserID, captureTestThreadID, "prompt", "answer", "raw-answer", "gpt-test")
 }
