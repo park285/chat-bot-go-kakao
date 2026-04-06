@@ -44,6 +44,7 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 			CaptureTimeout:       time.Second,
 			GenerationTimeout:    time.Second,
 			SessionAppendTimeout: time.Second,
+			DefaultChatModel:     "gpt-5.4",
 			LawSystemPrompt:      "test system {law_text}",
 			LawNoResultsMsg:      "결과 없음",
 		},
@@ -906,7 +907,7 @@ func TestHandleLaw_SearchRouteKeywordsUsedForSearch(t *testing.T) {
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 }
 
-func TestHandleLaw_RoutingUsesSessionModelAndTemperature(t *testing.T) {
+func TestHandleLaw_RoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 	t.Parallel()
 
 	h := newLawTestService(t, withLawKeywordPrompt("extract keywords"))
@@ -918,14 +919,14 @@ func TestHandleLaw_RoutingUsesSessionModelAndTemperature(t *testing.T) {
 		roomID:             "room-1",
 		threadID:           "thread-1",
 		userID:             "user-1",
-		sessionModel:       "gemini-claude-opus-4-6-thinking",
+		sessionModel:       "gemini-3.1-pro-preview",
 		sessionTemperature: &temp,
 	}
 
 	h.service.handleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
 
 	require.Len(t, h.generator.inputs, 2)
-	assert.Equal(t, "gemini-claude-opus-4-6-thinking", h.generator.inputs[0].Model)
+	assert.Equal(t, "gpt-5.4", h.generator.inputs[0].Model)
 	require.NotNil(t, h.generator.inputs[0].Temperature)
 	assert.InDelta(t, 0.6, *h.generator.inputs[0].Temperature, 0.0001)
 }
@@ -1025,7 +1026,7 @@ func TestGenerateLawAnswer_AttachesStructuredResponseFormatWhenEnabled(t *testin
 	assert.False(t, h.generator.input.AllowWebSearch)
 }
 
-func TestGenerateLawAnswer_UsesSessionModelAndTemperature(t *testing.T) {
+func TestGenerateLawAnswer_UsesFixedGPTModelAndTemperature(t *testing.T) {
 	t.Parallel()
 
 	h := newLawTestService(t)
@@ -1034,14 +1035,14 @@ func TestGenerateLawAnswer_UsesSessionModelAndTemperature(t *testing.T) {
 		roomID:             "room-1",
 		threadID:           "thread-1",
 		userID:             "user-1",
-		sessionModel:       "gemini-claude-opus-4-6-thinking",
+		sessionModel:       "gemini-3.1-pro-preview",
 		sessionTemperature: &temp,
 	}
 
 	_, err := h.service.generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
-	assert.Equal(t, "gemini-claude-opus-4-6-thinking", h.generator.input.Model)
+	assert.Equal(t, "gpt-5.4", h.generator.input.Model)
 	require.NotNil(t, h.generator.input.Temperature)
 	assert.InDelta(t, 0.8, *h.generator.input.Temperature, 1e-9)
 }

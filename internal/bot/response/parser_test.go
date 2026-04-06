@@ -57,6 +57,43 @@ func TestParseResponseFallsBackWhenTrailingProseContainsExtraBrace(t *testing.T)
 	}
 }
 
+func TestParseResponseRecoversAssistantObjectFromMixedProviderOutput(t *testing.T) {
+	t.Parallel()
+
+	raw := "{\"tool_name\":\"web_search\",\"query\":\"닌텐도 게임 컨트롤러 역사 혁신 현대 컨트롤러 기원\"}\n<result>\nBased on search results, I can now provide a comprehensive answer.\n</result>\n\n{\"answer_body\":\"핵심은 닌텐도가 현대 컨트롤러 요소를 대중화했다는 점입니다.\",\"related_concepts\":[\"십자 키\"],\"sources\":[],\"search_status\":\"searched\"}"
+
+	got, meta, err := ParseForModel("claude-sonnet-4-6", raw)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	if !meta.UsedFallback {
+		t.Fatal("Parse() UsedFallback = false, want true")
+	}
+
+	if got.ResponseMode != ModeAnswer {
+		t.Fatalf("ResponseMode = %q, want %q", got.ResponseMode, ModeAnswer)
+	}
+
+	if got.AnswerBody != "핵심은 닌텐도가 현대 컨트롤러 요소를 대중화했다는 점입니다." {
+		t.Fatalf("AnswerBody = %q", got.AnswerBody)
+	}
+
+	if got.SearchStatus != SearchStatusWebSearchUsed {
+		t.Fatalf("SearchStatus = %q, want %q", got.SearchStatus, SearchStatusWebSearchUsed)
+	}
+}
+
+func TestParseResponseKeepsDefaultProfileStrictForMixedProviderOutput(t *testing.T) {
+	t.Parallel()
+
+	raw := "{\"tool_name\":\"web_search\",\"query\":\"닌텐도 게임 컨트롤러 역사 혁신 현대 컨트롤러 기원\"}\n<result>\nBased on search results, I can now provide a comprehensive answer.\n</result>\n\n{\"answer_body\":\"핵심은 닌텐도가 현대 컨트롤러 요소를 대중화했다는 점입니다.\",\"related_concepts\":[\"십자 키\"],\"sources\":[],\"search_status\":\"searched\"}"
+
+	if _, _, err := ParseForModel("gpt-5.4-mini", raw); err == nil {
+		t.Fatal("ParseForModel() error = nil, want strict-profile validation error")
+	}
+}
+
 func TestParseResponseRejectsInvalidPayload(t *testing.T) {
 	t.Parallel()
 

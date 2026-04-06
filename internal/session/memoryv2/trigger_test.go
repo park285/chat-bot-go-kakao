@@ -5,16 +5,24 @@ import "testing"
 func TestContextWindowForModel(t *testing.T) {
 	t.Parallel()
 
-	if got := ContextWindowForModel(" gpt-5.3-codex-spark "); got != 128000 {
-		t.Fatalf("ContextWindowForModel(spark) = %d, want 128000", got)
+	if got := ContextWindowForModel(" gpt-5.3-codex-spark "); got != 272000 {
+		t.Fatalf("ContextWindowForModel(legacy spark) = %d, want 272000", got)
 	}
 
-	if got := ContextWindowForModel("gpt-5.3-codex"); got != 400000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.3-codex) = %d, want 400000", got)
+	if got := ContextWindowForModel("gpt-5.3-codex"); got != 272000 {
+		t.Fatalf("ContextWindowForModel(gpt-5.3-codex) = %d, want 272000", got)
 	}
 
-	if got := ContextWindowForModel("gpt-5.3"); got != 400000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.3 family) = %d, want 400000", got)
+	if got := ContextWindowForModel("gpt-5.3"); got != 272000 {
+		t.Fatalf("ContextWindowForModel(gpt-5.3 family) = %d, want 272000", got)
+	}
+
+	if got := ContextWindowForModel("gpt-5.4"); got != 272000 {
+		t.Fatalf("ContextWindowForModel(gpt-5.4) = %d, want 272000", got)
+	}
+
+	if got := ContextWindowForModel("gpt-5.4-mini"); got != 272000 {
+		t.Fatalf("ContextWindowForModel(gpt-5.4-mini) = %d, want 272000", got)
 	}
 
 	if got := ContextWindowForModel("gemini-claude-opus-4-6-thinking"); got != 200000 {
@@ -39,10 +47,10 @@ func TestContextWindowForModel(t *testing.T) {
 }
 
 func TestContextWindowForModelEnvOverride(t *testing.T) {
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.3-codex-spark=222222,custom-model=654321")
+	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.4=222222,custom-model=654321")
 	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK", "54321")
 
-	if got := ContextWindowForModel("gpt-5.3-codex-spark"); got != 222222 {
+	if got := ContextWindowForModel("gpt-5.4"); got != 222222 {
 		t.Fatalf("ContextWindowForModel(env override) = %d, want 222222", got)
 	}
 

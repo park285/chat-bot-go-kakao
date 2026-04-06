@@ -98,7 +98,7 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 	store := newTestStore(t)
 
 	store.memoryV2.generator = nil
-	store.memoryV2.defaultModel = "gpt-5.3-codex-spark"
+	store.memoryV2.defaultModel = "gpt-5.4"
 
 	sid := sessionScopeID("room", "thread", "user")
 

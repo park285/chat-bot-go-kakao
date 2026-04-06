@@ -64,6 +64,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq, preview, summary, turn_count, pinned, model, temperature, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (session_id) DO UPDATE SET
+			thread_id   = COALESCE(NULLIF(EXCLUDED.thread_id, ''), session_metadata.thread_id),
 			preview     = COALESCE(NULLIF(EXCLUDED.preview, ''), session_metadata.preview),
 			summary     = COALESCE(NULLIF(EXCLUDED.summary, ''), session_metadata.summary),
 			turn_count  = EXCLUDED.turn_count,
@@ -206,13 +207,13 @@ func (r *PGMetadataRepo) UpdateTemperature(ctx context.Context, sessionID string
 	return nil
 }
 
-// IncrementTurnCount는 세션의 turn_count를 1 증가시키고, preview가 비어 있으면 설정한다.
-// preview는 첫 사용자 메시지 40자 미리보기로, 이미 설정되어 있으면 덮어쓰지 않는다.
+// IncrementTurnCount는 세션의 turn_count를 1 증가시키고, preview를 최신 사용자 메시지로 갱신한다.
+// preview는 최근 사용자 메시지 40자 미리보기로 유지한다.
 func (r *PGMetadataRepo) IncrementTurnCount(ctx context.Context, sessionID, preview string) error {
 	const query = `
 		UPDATE session_metadata
 		SET turn_count = turn_count + 1,
-			preview    = COALESCE(NULLIF(preview, ''), $2),
+			preview    = COALESCE(NULLIF($2, ''), preview),
 			updated_at = now()
 		WHERE session_id = $1
 	`
