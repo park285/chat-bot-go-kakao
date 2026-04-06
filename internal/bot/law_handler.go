@@ -35,6 +35,7 @@ type lawRoute struct {
 type lawAnswerResult struct {
 	replyText   string
 	storageText string
+	rawAnswer   string
 	usage       cliproxy.TokenUsage
 	model       string
 }
@@ -123,7 +124,7 @@ func (s *Service) handleLaw(ctx context.Context, meta *messageContext, query str
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, query, result.storageText, result.usage, result.model)
+	s.finalizeAnswer(ctx, meta, query, result.storageText, result.rawAnswer, result.usage, result.model)
 }
 
 func (s *Service) loadLawSession(ctx context.Context, meta *messageContext) session.Session {
@@ -170,7 +171,7 @@ func (s *Service) routeLawQuery(ctx context.Context, meta *messageContext, query
 		Messages:       messages,
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
-		Model:          meta.sessionModel,
+		Model:          s.lawCompletionModel(),
 		Temperature:    meta.sessionTemperature,
 	})
 	if err != nil {
@@ -348,9 +349,10 @@ func (s *Service) generateLawFollowUpReply(ctx context.Context, meta *messageCon
 }
 
 func (s *Service) buildLawAnswerResult(ctx context.Context, meta *messageContext, query string, answer cliproxy.CompletionResult) (lawAnswerResult, bool) {
-	output := s.prepareAnswerOutput(meta, query, CommandLaw, answer.Text)
+	parseModel := resolveStoredModel(answer.Model, meta.sessionModel)
+	output := s.prepareAnswerOutput(meta, query, CommandLaw, parseModel, answer.Text)
 
-	output.StorageText = preserveLawGrounding(answer.Text, output.StorageText)
+	output.StorageText = preserveLawGrounding(parseModel, answer.Text, output.StorageText)
 
 	if err := validateAnswerOutputs(output); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
@@ -361,17 +363,18 @@ func (s *Service) buildLawAnswerResult(ctx context.Context, meta *messageContext
 	return lawAnswerResult{
 		replyText:   output.ReplyText,
 		storageText: output.StorageText,
+		rawAnswer:   answer.Text,
 		usage:       answer.Usage,
 		model:       resolveStoredModel(answer.Model, meta.sessionModel),
 	}, true
 }
 
-func preserveLawGrounding(rawAnswer, storageText string) string {
+func preserveLawGrounding(model, rawAnswer, storageText string) string {
 	if containsGroundedLawMaterial(storageText) {
 		return storageText
 	}
 
-	parsed, _, err := botresponse.Parse(rawAnswer)
+	parsed, _, err := botresponse.ParseForModel(model, rawAnswer)
 	if err != nil || len(parsed.Sources) == 0 {
 		return storageText
 	}
@@ -466,7 +469,7 @@ func (s *Service) generateLawAnswer(ctx context.Context, meta *messageContext, q
 		Messages:       messages,
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
-		Model:          meta.sessionModel,
+		Model:          s.lawCompletionModel(),
 		Temperature:    meta.sessionTemperature,
 	}
 
@@ -503,7 +506,7 @@ func (s *Service) generateLawFollowUpAnswer(ctx context.Context, meta *messageCo
 		Messages:       messages,
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
-		Model:          meta.sessionModel,
+		Model:          s.lawCompletionModel(),
 		Temperature:    meta.sessionTemperature,
 	}
 
@@ -526,6 +529,10 @@ func (s *Service) lawPromptForAnswer() string {
 	}
 
 	return strings.Replace(systemPrompt, "{law_text}", "", 1)
+}
+
+func (s *Service) lawCompletionModel() string {
+	return "gpt-5.4"
 }
 
 func canUseLawFollowUp(sess session.Session, query string) bool {

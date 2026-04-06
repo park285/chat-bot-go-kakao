@@ -33,9 +33,9 @@ func (s *Service) runAnswerPipeline(
 
 	s.resolveMemoryPreference(ctx, meta, commandKind)
 
-	composer := newPromptComposer(s.prompts, s.guard, s.logger)
+	composer := newPromptComposer(s.prompts, s.userTemplates, s.guard, s.logger)
 	if s.shouldUseStructuredOutputs(commandKind) {
-		composer = newStructuredPromptComposer(s.prompts, s.guard, s.logger)
+		composer = newStructuredPromptComposer(s.prompts, s.userTemplates, s.guard, s.logger)
 	}
 
 	messages, err := s.composeAnswerMessages(ctx, meta, promptText, commandKind, composer)
@@ -50,7 +50,8 @@ func (s *Service) runAnswerPipeline(
 		return
 	}
 
-	output := s.prepareAnswerOutput(meta, promptText, commandKind, answerResult.Text)
+	parseModel := resolveStoredModel(answerResult.Model, meta.sessionModel)
+	output := s.prepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
 
 	if err := validateAnswerOutputs(output); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
@@ -62,7 +63,7 @@ func (s *Service) runAnswerPipeline(
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(meta.sessionModel, answerResult.Model))
+	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Text, answerResult.Usage, resolveStoredModel(meta.sessionModel, answerResult.Model))
 }
 
 func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptText string) {
@@ -79,10 +80,6 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 				AllowWebSearch: true,
 				Model:          meta.sessionModel,
 				Temperature:    meta.sessionTemperature,
-			}
-
-			if format := s.structuredResponseFormat(CommandAsk); format != nil {
-				req.ResponseFormat = format
 			}
 
 			if s.streamGen == nil {
@@ -386,7 +383,7 @@ func (s *Service) handleComposeError(ctx context.Context, meta *messageContext, 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send template failure message failed"})
 }
 
-func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
 	appendCtx, cancel := s.newSessionAppendContext(ctx)
 	defer cancel()
 
@@ -411,7 +408,7 @@ func (s *Service) finalizeAnswer(ctx context.Context, meta *messageContext, prom
 	}
 
 	if s.memoryCapture != nil && meta.memoryEnabled {
-		s.memoryCapture.Enqueue(ctx, meta.roomID, meta.userID, meta.captureThreadID(), promptText, answer)
+		s.memoryCapture.Enqueue(ctx, meta.roomID, meta.userID, meta.captureThreadID(), promptText, answer, modelAnswer, model)
 	}
 }
 

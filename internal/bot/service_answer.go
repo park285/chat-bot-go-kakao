@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func (s *Service) resolveActiveSession(ctx context.Context, meta *messageContext) error {
@@ -17,9 +20,40 @@ func (s *Service) resolveActiveSession(ctx context.Context, meta *messageContext
 	}
 
 	meta.activeSessionID = sessionID
+	s.ensureResolvedSessionMetadata(ctx, meta, sessionID)
 	s.loadSessionThreadFromMetadata(ctx, meta, sessionID)
+	s.loadUserChatSettings(ctx, meta)
+
+	if s.shouldStartNewSessionForIncomingThread(meta) {
+		_, nextSessionID, createErr := s.createAndActivateSessionLocked(ctx, meta)
+		if createErr != nil {
+			return fmt.Errorf("create session for incoming thread: %w", createErr)
+		}
+
+		meta.activeSessionID = nextSessionID
+		s.loadUserChatSettings(ctx, meta)
+	}
 
 	return nil
+}
+
+func (s *Service) shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
+	if meta == nil {
+		return false
+	}
+
+	if meta.threadScope <= 0 && strings.TrimSpace(meta.observedThreadID) == "" {
+		return false
+	}
+
+	currentThreadID := strings.TrimSpace(meta.threadID)
+	activeThreadID := strings.TrimSpace(meta.activeThreadID)
+
+	if currentThreadID == "" || activeThreadID == "" {
+		return false
+	}
+
+	return currentThreadID != activeThreadID
 }
 
 func (s *Service) resolveOrMigrateSession(ctx context.Context, meta *messageContext) (string, error) {
@@ -40,6 +74,47 @@ func (s *Service) resolveOrMigrateSession(ctx context.Context, meta *messageCont
 	return ref.SessionID, nil
 }
 
+func (s *Service) ensureResolvedSessionMetadata(ctx context.Context, meta *messageContext, sessionID string) {
+	if s.metadataRepo == nil || meta == nil || strings.TrimSpace(sessionID) == "" {
+		return
+	}
+
+	metas, metaErr := s.metadataRepo.GetBySessionIDs(ctx, []string{sessionID})
+	if metaErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("session_metadata_lookup_failed", slog.Any("error", metaErr), slog.String("session_id", sessionID))
+		}
+
+		return
+	}
+
+	if len(metas) > 0 {
+		return
+	}
+
+	seq, seqErr := s.metadataRepo.NextSeq(ctx, meta.roomID, meta.userID)
+	if seqErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("session_metadata_backfill_seq_failed",
+				slog.Any("error", seqErr),
+				slog.String("room", meta.roomID),
+				slog.String("user_id", meta.userID),
+				slog.String("session_id", sessionID),
+			)
+		}
+
+		return
+	}
+
+	s.upsertSessionMetadataBestEffort(ctx, &session.SessionMetadata{
+		SessionID: sessionID,
+		RoomID:    meta.roomID,
+		UserID:    meta.userID,
+		ThreadID:  meta.threadID,
+		Seq:       seq,
+	})
+}
+
 func (s *Service) loadSessionThreadFromMetadata(ctx context.Context, meta *messageContext, sessionID string) {
 	if s.metadataRepo != nil {
 		metas, metaErr := s.metadataRepo.GetBySessionIDs(ctx, []string{sessionID})
@@ -47,15 +122,37 @@ func (s *Service) loadSessionThreadFromMetadata(ctx context.Context, meta *messa
 			if metas[0].ThreadID != "" {
 				meta.activeThreadID = metas[0].ThreadID
 			}
-
-			meta.sessionModel = metas[0].Model
-			meta.sessionTemperature = metas[0].Temperature
 		}
 	}
 
 	if meta.activeThreadID == "" {
 		meta.activeThreadID = meta.threadID
 	}
+}
+
+func (s *Service) loadUserChatSettings(ctx context.Context, meta *messageContext) {
+	if s.memory == nil || meta == nil {
+		return
+	}
+
+	settings, err := s.memory.GetChatSettings(ctx, meta.userID)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("chat_settings_load_failed", slog.Any("error", err), slog.String("user_id", meta.userID))
+		}
+
+		return
+	}
+
+	if canonical, ok := s.allowedSessionModel(settings.Model); ok {
+		meta.sessionModel = canonical
+	} else if strings.TrimSpace(settings.Model) != "" && len(s.sessionAllowedModels) > 0 && s.logger != nil {
+		s.logger.Warn("chat_settings_model_ignored",
+			slog.String("user_id", meta.userID),
+			slog.String("model", settings.Model))
+	}
+
+	meta.sessionTemperature = settings.Temperature
 }
 
 func (s *Service) handleReset(ctx context.Context, meta *messageContext) {

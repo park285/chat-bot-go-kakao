@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	structuredResponseFormatName    = "assistant_response"
 	structuredLawResponseFormatName = "law_response"
 	structuredSimResponseFormatName = "sim_response"
 )
@@ -25,7 +24,7 @@ func (s *Service) shouldUseStructuredOutputs(commandKind CommandKind) bool {
 	}
 
 	switch commandKind {
-	case CommandAsk, CommandLaw, CommandSimStart, CommandSimAction:
+	case CommandLaw, CommandSimStart, CommandSimAction:
 		return true
 	default:
 		return false
@@ -34,8 +33,6 @@ func (s *Service) shouldUseStructuredOutputs(commandKind CommandKind) bool {
 
 func (s *Service) structuredResponseFormat(commandKind CommandKind) *cliproxy.ResponseFormat {
 	switch commandKind {
-	case CommandAsk:
-		return structuredResponseFormatForSchema(structuredResponseFormatName, s.structuredOutputSchema)
 	case CommandLaw:
 		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutputLawSchema)
 	case CommandSimStart, CommandSimAction:
@@ -45,18 +42,19 @@ func (s *Service) structuredResponseFormat(commandKind CommandKind) *cliproxy.Re
 	}
 }
 
-func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind CommandKind, rawAnswer string) answerOutput {
+func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind CommandKind, model, rawAnswer string) answerOutput {
 	storageText := strings.TrimSpace(rawAnswer)
 	replyText := s.renderAnswerOutput(rawAnswer)
+	compactCasual := shouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutputRenderer == nil {
-		return answerOutput{ReplyText: replyText, StorageText: storageText}
+		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
 	}
 
-	parsed, parseMeta, err := botresponse.Parse(rawAnswer)
+	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
 	if err != nil {
 		s.logStructuredOutputFallback(meta, commandKind, "parse_failed", err)
-		return answerOutput{ReplyText: replyText, StorageText: storageText}
+		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
 	}
 
 	if parseMeta.UsedFallback {
@@ -64,6 +62,10 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	}
 
 	storageText = strings.TrimSpace(parsed.AnswerBody)
+
+	if compactCasual {
+		return s.compactCasualAnswerOutput(storageText)
+	}
 
 	fallbackReply := s.renderAnswerOutput(storageText)
 
@@ -79,6 +81,23 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	return answerOutput{
 		ReplyText:   s.renderAnswerOutput(rendered),
 		StorageText: storageText,
+	}
+}
+
+func (s *Service) finalizePreparedOutput(storageText, replyText string, compactCasual bool) answerOutput {
+	if compactCasual {
+		return s.compactCasualAnswerOutput(storageText)
+	}
+
+	return answerOutput{ReplyText: replyText, StorageText: storageText}
+}
+
+func (s *Service) compactCasualAnswerOutput(storageText string) answerOutput {
+	compactText := compactCasualAnswerText(storageText)
+
+	return answerOutput{
+		ReplyText:   s.renderAnswerOutput(compactText),
+		StorageText: compactText,
 	}
 }
 
