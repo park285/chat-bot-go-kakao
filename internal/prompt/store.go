@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
@@ -156,6 +157,41 @@ func (s *UserTemplateStore) Load(name string) (string, error) {
 	}
 
 	return string(raw), nil
+}
+
+func (s *UserTemplateStore) Render(name string, values map[string]string) (string, error) {
+	template, err := s.Load(name)
+	if err != nil {
+		return "", fmt.Errorf("load user template %q: %w", name, err)
+	}
+
+	rendered, err := FormatTemplate(template, values)
+	if err != nil {
+		return "", fmt.Errorf("render user template %q: %w", name, err)
+	}
+
+	return rendered, nil
+}
+
+func (s *UserTemplateStore) RequireVariables(name string, requiredKeys ...string) error {
+	template, err := s.Load(name)
+	if err != nil {
+		return fmt.Errorf("load user template %q: %w", name, err)
+	}
+
+	keys, err := TemplateVariables(template)
+	if err != nil {
+		return fmt.Errorf("inspect user template %q: %w", name, err)
+	}
+
+	want := append([]string(nil), requiredKeys...)
+	slices.Sort(want)
+
+	if !slices.Equal(keys, want) {
+		return fmt.Errorf("user template %q variables = %v, want %v", name, keys, want)
+	}
+
+	return nil
 }
 
 func requireDir(dir, label string) (string, error) {

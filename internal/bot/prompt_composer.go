@@ -15,6 +15,7 @@ import (
 
 type promptComposer struct {
 	prompts                  *prompt.Store
+	userTemplates            *prompt.UserTemplateStore
 	guard                    promptGuard
 	logger                   *slog.Logger
 	structuredOutputsEnabled bool
@@ -38,13 +39,14 @@ type promptValidationError struct {
 func (e *promptValidationError) Error() string { return e.cause.Error() }
 func (e *promptValidationError) Unwrap() error { return e.cause }
 
-func newPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *promptComposer {
-	return &promptComposer{prompts: prompts, guard: guard, logger: logger}
+func newPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard promptGuard, logger *slog.Logger) *promptComposer {
+	return &promptComposer{prompts: prompts, userTemplates: userTemplates, guard: guard, logger: logger}
 }
 
-func newStructuredPromptComposer(prompts *prompt.Store, guard promptGuard, logger *slog.Logger) *promptComposer {
+func newStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard promptGuard, logger *slog.Logger) *promptComposer {
 	return &promptComposer{
 		prompts:                  prompts,
+		userTemplates:            userTemplates,
 		guard:                    guard,
 		logger:                   logger,
 		structuredOutputsEnabled: true,
@@ -116,22 +118,19 @@ func (c *promptComposer) buildMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
 
-	blocks := promptContextBlocks(memoryHits, memories)
-	for i := range blocks {
-		block := blocks[i]
-
-		message, ok, err := c.renderMemoryBlock(&block)
-		if err != nil {
-			return nil, fmt.Errorf("render prompt memory block: %w", err)
-		}
-
-		if ok {
-			messages = append(messages, message)
-		}
+	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
+	if err != nil {
+		return nil, fmt.Errorf("append prompt context: %w", err)
 	}
 
 	messages = append(messages, sessionTurnMessages(sess)...)
-	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
+
+	userMessage, err := c.buildAskUserMessage(promptText)
+	if err != nil {
+		return nil, fmt.Errorf("build ask user message: %w", err)
+	}
+
+	messages = append(messages, userMessage)
 
 	return messages, nil
 }
@@ -158,6 +157,57 @@ func (c *promptComposer) buildStructuredMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
 
+	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
+	if err != nil {
+		return nil, fmt.Errorf("append prompt context: %w", err)
+	}
+
+	messages = append(messages, sessionTurnMessages(sess)...)
+
+	userMessage, err := c.buildAskUserMessage(promptText)
+	if err != nil {
+		return nil, fmt.Errorf("build ask user message: %w", err)
+	}
+
+	messages = append(messages, userMessage)
+
+	return messages, nil
+}
+
+func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Message, error) {
+	content := strings.TrimSpace(promptText)
+
+	if c == nil || c.userTemplates == nil || c.prompts == nil {
+		return cliproxy.Message{Role: messageRoleUser, Content: content}, nil
+	}
+
+	examples := c.optionalPromptStatic(c.userPromptKey("examples"))
+	values := map[string]string{
+		"task":           content,
+		"context":        c.requiredPromptStatic(c.userPromptKey("context")),
+		"constraints":    c.requiredPromptStatic(c.userPromptKey("constraints")),
+		"desired_output": c.requiredPromptStatic(c.userPromptKey("desired_output")),
+	}
+
+	for key, value := range values {
+		if value == "" {
+			return cliproxy.Message{}, fmt.Errorf("empty ask user template value %q", key)
+		}
+	}
+
+	rendered, err := c.userTemplates.Render("standard", values)
+	if err != nil {
+		return cliproxy.Message{}, fmt.Errorf("render ask user template: %w", err)
+	}
+
+	if examples != "" {
+		rendered = examples + rendered
+	}
+
+	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(rendered)}, nil
+}
+
+func (c *promptComposer) appendRenderedPromptContext(messages []cliproxy.Message, memoryHits []MemoryHit, memories []MemoryRecord) ([]cliproxy.Message, error) {
 	blocks := promptContextBlocks(memoryHits, memories)
 	for i := range blocks {
 		block := blocks[i]
@@ -172,10 +222,46 @@ func (c *promptComposer) buildStructuredMessages(
 		}
 	}
 
-	messages = append(messages, sessionTurnMessages(sess)...)
-	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
-
 	return messages, nil
+}
+
+func (c *promptComposer) userPromptKey(suffix string) string {
+	if c != nil && c.structuredOutputsEnabled {
+		return "bot.structured.user." + suffix
+	}
+
+	return "bot.user." + suffix
+}
+
+func (c *promptComposer) requiredPromptStatic(key string) string {
+	if c == nil || c.prompts == nil {
+		return ""
+	}
+
+	value, err := c.prompts.Static(key)
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(value)
+}
+
+func (c *promptComposer) optionalPromptStatic(key string) string {
+	if c == nil || c.prompts == nil {
+		return ""
+	}
+
+	value, err := c.prompts.Static(key)
+	if err != nil {
+		return ""
+	}
+
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+
+	return trimmed + "\n\n"
 }
 
 func (c *promptComposer) filterSafeMemories(hits []MemoryHit, memories []MemoryRecord) ([]MemoryHit, []MemoryRecord) {
