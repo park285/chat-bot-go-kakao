@@ -110,7 +110,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_PINNED":                      "8",
 		"SESSION_MAX_LIST_SIZE":                   "15",
 		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
-		"SESSION_ALLOWED_MODELS":                  "gpt-5.3-codex-spark,gemini-claude-sonnet-4-6,gemini-claude-opus-4-6-thinking",
+		"SESSION_ALLOWED_MODELS":                  "gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview",
 		"SESSION_TEMPERATURE_MIN":                 "0.1",
 		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            "postgres://localhost/chatbot",
@@ -475,9 +475,9 @@ func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	want := []string{
-		"gpt-5.3-codex-spark",
-		"gemini-claude-sonnet-4-6",
-		"gemini-claude-opus-4-6-thinking",
+		"gpt-5.4",
+		"gpt-5.4-mini",
+		"gemini-3.1-pro-preview",
 	}
 
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
@@ -1044,9 +1044,9 @@ func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
-		"gpt-5.3-codex-spark",
-		"gemini-claude-sonnet-4-6",
-		"gemini-claude-opus-4-6-thinking",
+		"gpt-5.4",
+		"gpt-5.4-mini",
+		"gemini-3.1-pro-preview",
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
 		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
@@ -1059,12 +1059,12 @@ func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"gemini-claude-opus-4-6-thinking",
-		"claude-opus-4-6-thinking",
+		"gpt-5.4-mini",
+		"gpt 5.4 mini",
 	}
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "claude-opus-4-6-thinking"`,
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-4-mini"`,
 	)
 }
 
@@ -1497,6 +1497,18 @@ func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
 	}
 }
 
+func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("CLIPROXY_PROVIDER", "google_chat_completions")
+
+	applyBotCLIProxyEnvConfig(cfg)
+
+	if cfg.CLIProxyProvider != "google_chat_completions" {
+		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "google_chat_completions")
+	}
+}
+
 func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
 	cfg := &Config{}
 
@@ -1643,6 +1655,18 @@ func TestValidateBotRejectsInvalidStreamNotifyOrder(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"STREAM_NOTIFY_SECOND_DELAY must be greater than STREAM_NOTIFY_FIRST_DELAY",
+	)
+}
+
+func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.CLIProxyProvider = "unsupported"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, or google_chat_completions",
 	)
 }
 
