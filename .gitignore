@@ -4,6 +4,7 @@
 .env.local
 secrets/
 .codex/
+.claude/
 .runlogs/
 .tasklists/
 logs/*.log
