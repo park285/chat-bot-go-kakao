@@ -15,6 +15,8 @@ const (
 	CommandAskImageTip       CommandKind = "ask_image_tip"
 	CommandDrawImage         CommandKind = "draw_image"
 	CommandDrawImageTip      CommandKind = "draw_image_tip"
+	CommandProfile           CommandKind = "profile"
+	CommandProfileTip        CommandKind = "profile_tip"
 	CommandReset             CommandKind = "reset"
 	CommandResetMemory       CommandKind = "reset_memory"
 	CommandMemoryOff         CommandKind = "memory_off"
@@ -104,8 +106,29 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!프로필"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandProfileTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandProfile,
+			Prompt:   prompt,
+		}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!세션"); ok {
 		return parseSessionSubcommand(rest)
+	}
+
+	if rest, ok := parseCommandRest(raw, "!모델"); ok {
+		return parseModelCommand(rest)
+	}
+
+	if rest, ok := parseCommandRest(raw, "!온도"); ok {
+		return parseTemperatureCommand(rest)
 	}
 
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
@@ -243,22 +266,41 @@ func parseSessionSubcommand(rest string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: CommandSessionNew}
 	}
 
-	if modelRest, ok := parseCommandRest(trimmed, "모델"); ok {
-		switch strings.TrimSpace(modelRest) {
-		case "":
-			return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
-		case "리셋":
-			return ParsedCommand{Accepted: true, Kind: CommandSessionModelReset}
-		default:
-			return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(modelRest)}
-		}
-	}
-
-	if tempRest, ok := parseCommandRest(trimmed, "온도"); ok {
-		return ParsedCommand{Accepted: true, Kind: CommandSessionTempSet, Prompt: strings.TrimSpace(tempRest)}
+	if !isPositiveIntegerArg(trimmed) {
+		return ParsedCommand{}
 	}
 
 	return ParsedCommand{Accepted: true, Kind: CommandSessionLoad, Prompt: strings.TrimSpace(trimmed)}
+}
+
+func parseModelCommand(rest string) ParsedCommand {
+	switch strings.TrimSpace(rest) {
+	case "":
+		return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
+	case "리셋":
+		return ParsedCommand{Accepted: true, Kind: CommandSessionModelReset}
+	default:
+		return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(rest)}
+	}
+}
+
+func parseTemperatureCommand(rest string) ParsedCommand {
+	return ParsedCommand{Accepted: true, Kind: CommandSessionTempSet, Prompt: strings.TrimSpace(rest)}
+}
+
+func isPositiveIntegerArg(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+
+	for _, ch := range trimmed {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+
+	return true
 }
 
 func parseCommandRest(raw, command string) (string, bool) {
