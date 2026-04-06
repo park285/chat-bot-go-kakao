@@ -111,12 +111,15 @@ func (a geminiServiceAdapter) IndexModel() string {
 }
 
 type CaptureInput struct {
-	RoomID   string
-	UserID   string
-	ThreadID string
-	Prompt   string
-	Answer   string
-	When     time.Time
+	CaptureID   string
+	RoomID      string
+	UserID      string
+	ThreadID    string
+	Prompt      string
+	Answer      string
+	ModelAnswer string
+	Model       string
+	When        time.Time
 }
 
 type preparedCandidate struct {
