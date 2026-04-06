@@ -58,6 +58,7 @@ func (s *Service) handleIncomingNicknameChange(ctx context.Context, msg *Incomin
 
 	oldNickname := strings.TrimSpace(event.OldNickname)
 	newNickname := strings.TrimSpace(event.NewNickname)
+
 	if newNickname == "" || oldNickname == newNickname {
 		return
 	}
@@ -172,6 +173,7 @@ func buildNicknameHistoryLines(current nicknameChangeEvent, history []nicknameHi
 		} else {
 			lines = append(lines, "ㄴ "+nickname)
 		}
+
 		seen[nickname] = struct{}{}
 	}
 
@@ -191,6 +193,7 @@ func shouldPrependCurrentNicknameChange(current nicknameChangeEvent, history []n
 	}
 
 	first := history[0]
+
 	return strings.TrimSpace(first.OldNickname) != strings.TrimSpace(current.OldNickname) ||
 		strings.TrimSpace(first.NewNickname) != strings.TrimSpace(current.NewNickname) ||
 		first.Timestamp != current.Timestamp
