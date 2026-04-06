@@ -28,11 +28,26 @@ type sessionStore interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
+//nolint:interfacebloat // Bot runtime boundary keeps memory context and user chat settings together.
 type memoryContextClient interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (MemoryContext, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	GetChatSettings(ctx context.Context, userID string) (UserChatSettings, error)
+	SetChatSettings(ctx context.Context, userID string, patch UserChatSettingsPatch) (UserChatSettings, error)
+}
+
+type UserChatSettings struct {
+	Model       string
+	Temperature *float64
+}
+
+type UserChatSettingsPatch struct {
+	Model            *string
+	Temperature      *float64
+	ClearModel       bool
+	ClearTemperature bool
 }
 
 type capturePublisher interface {
@@ -209,6 +224,7 @@ type Service struct {
 	guard                   promptGuard
 	messages                *messageprovider.Provider
 	prompts                 *prompt.Store
+	userTemplates           *prompt.UserTemplateStore
 	hangang                 hangangReporter
 	metrics                 botMetrics
 	generationTimeout       time.Duration
@@ -235,6 +251,7 @@ type Service struct {
 	userLocker                  userLocker
 	imageCreator                imageCreator
 	imageReplier                imageReplier
+	profileLookup               profileLookupClient
 	quotaEnforcer               *QuotaEnforcer
 	downloadImageFn             func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
 	lawProvider                 *lawbot.Provider
@@ -255,6 +272,7 @@ type Service struct {
 	sessionMaxListSize          int                 // 세션 목록 최대 항목 수
 	sessionMaxPinned            int                 // 핀 세션 최대 수 (기본 10)
 	sessionAllowedModels        []string            // 허용 모델 목록 (빈 = 모델 선택 비활성화)
+	defaultChatModel            string              // 시스템 기본 모델
 	sessionTemperatureMin       float64             // 사용자 temperature 하한
 	sessionTemperatureMax       float64             // 사용자 temperature 상한
 }
@@ -281,6 +299,7 @@ type Options struct {
 	ImageGen                    ImageGenerator
 	ImageCreator                imageCreator
 	ImageReplier                imageReplier
+	ProfileLookup               profileLookupClient
 	PendingImageStore           pendingImageRepository
 	UserLocker                  userLocker
 	Admin                       *AdminOptions
@@ -292,6 +311,7 @@ type Options struct {
 	LawKeywordExtractionTimeout time.Duration
 	LawNoResultsMsg             string
 	AnswerRenderer              func(string) string
+	UserTemplateStore           *prompt.UserTemplateStore
 	StructuredOutputsEnabled    bool
 	StructuredOutputSchema      map[string]any
 	StructuredOutputLawSchema   map[string]any
@@ -306,6 +326,7 @@ type Options struct {
 	SessionMaxListSize          int                 // 세션 목록 최대 항목 수 (기본 20)
 	SessionMaxPinned            int                 // 핀 세션 최대 수 (기본 10)
 	SessionAllowedModels        []string            // 허용 모델 목록 (빈 = 모델 선택 비활성화)
+	DefaultChatModel            string              // 시스템 기본 모델
 	SessionTemperatureMin       float64             // 사용자 temperature 하한
 	SessionTemperatureMax       float64             // 사용자 temperature 상한
 }
@@ -401,6 +422,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskImageTip:       (*Service).handleAskImageTipCommand,
 	CommandDrawImage:         (*Service).handleDrawImageCommand,
 	CommandDrawImageTip:      (*Service).handleDrawImageTipCommand,
+	CommandProfile:           (*Service).handleProfileCommand,
+	CommandProfileTip:        (*Service).handleProfileTipCommand,
 	CommandSim:               (*Service).handleSimHelpCommand,
 	CommandSimStart:          (*Service).handleSimStartCommand,
 	CommandSimAction:         (*Service).handleSimActionCommand,
@@ -530,6 +553,7 @@ func buildService(
 		guard:                       guard,
 		messages:                    messages,
 		prompts:                     prompts,
+		userTemplates:               opts.UserTemplateStore,
 		hangang:                     opts.Hangang,
 		metrics:                     metrics,
 		generationTimeout:           opts.GenerationTimeout,
@@ -555,6 +579,7 @@ func buildService(
 		userLocker:                  opts.UserLocker,
 		imageCreator:                opts.ImageCreator,
 		imageReplier:                opts.ImageReplier,
+		profileLookup:               opts.ProfileLookup,
 		quotaEnforcer:               opts.QuotaEnforcer,
 		downloadImageFn:             downloadImage,
 		lawProvider:                 opts.LawProvider,
@@ -576,6 +601,7 @@ func buildService(
 		sessionMaxListSize:          defaultSessionMaxListSize(opts.SessionMaxListSize),
 		sessionMaxPinned:            defaultSessionMaxPinned(opts.SessionMaxPinned),
 		sessionAllowedModels:        opts.SessionAllowedModels,
+		defaultChatModel:            strings.TrimSpace(opts.DefaultChatModel),
 		sessionTemperatureMin:       opts.SessionTemperatureMin,
 		sessionTemperatureMax:       opts.SessionTemperatureMax,
 	}
