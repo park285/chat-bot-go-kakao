@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -86,6 +87,11 @@ func applySharedCaptureEnvConfig(cfg *Config) {
 	cfg.MemoryCaptureConsumerCount = envInt("MEMORY_CAPTURE_CONSUMER_COUNT", 1)
 	cfg.MemoryCaptureMaxRetries = envInt("MEMORY_CAPTURE_MAX_RETRIES", 5)
 	cfg.MemoryCaptureClaimIdle = envDuration("MEMORY_CAPTURE_CLAIM_IDLE", time.Minute)
+
+	cfg.PromptImprovementLogPath = strings.TrimSpace(os.Getenv("PROMPT_IMPROVEMENT_LOG_PATH"))
+	if cfg.PromptImprovementLogPath == "" {
+		cfg.PromptImprovementLogPath = filepath.Join(cfg.LogDir, "prompt-improvement.ndjson")
+	}
 }
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {
@@ -125,7 +131,8 @@ func applyBotImageEnvConfig(cfg *Config) {
 func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = env("CLIPROXY_BASE_URL", "")
 	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
-	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.3-codex-spark")
+	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.4")
+	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
 	cfg.CLIProxyTemperature = envFloat("CLIPROXY_TEMPERATURE", 1.0)
 	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
@@ -144,7 +151,7 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", "gpt-5.3-codex-spark,gemini-claude-sonnet-4-6,gemini-claude-opus-4-6-thinking")
+	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", "gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview")
 	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
 	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
 
