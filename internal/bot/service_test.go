@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1415,6 +1416,25 @@ func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
 
 	if incoming.RoomID != "18219201472247343" {
 		t.Fatalf("RoomID = %q, want chat_id override", incoming.RoomID)
+	}
+}
+
+func TestIncomingMessageFromIrisUsesEventPayloadForMemberIdentity(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉"}`
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  `{"type":"nickname_change"}`,
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{
+			UserID:       "1234567890",
+			Type:         memberIdentityEventNicknameChange,
+			EventPayload: json.RawMessage(payload),
+		},
+	})
+
+	if incoming.Text != payload {
+		t.Fatalf("Text = %q, want event payload", incoming.Text)
 	}
 }
 

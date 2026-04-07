@@ -133,5 +133,22 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 
+	if payloadText := memberIdentityEventPayloadText(msg.JSON); payloadText != "" {
+		incoming.Text = payloadText
+	}
+
 	return incoming
+}
+
+func memberIdentityEventPayloadText(msg *webhook.MessageJSON) string {
+	if msg == nil {
+		return ""
+	}
+
+	switch strings.TrimSpace(msg.Type) {
+	case memberIdentityEventNicknameChange, memberIdentityEventProfileChange:
+		return strings.TrimSpace(string(msg.EventPayload))
+	default:
+		return ""
+	}
 }
