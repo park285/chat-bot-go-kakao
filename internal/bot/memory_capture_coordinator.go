@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/time/rate"
 )
 
@@ -36,7 +37,7 @@ func NewMemoryCaptureCoordinator(
 	}
 }
 
-func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, threadID, promptText, answer string) {
+func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
 	if c == nil || c.publisher == nil {
 		return
 	}
@@ -49,12 +50,15 @@ func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, 
 	}
 
 	req := MemoryCaptureRequest{
-		RoomID:   roomID,
-		UserID:   userID,
-		ThreadID: threadID,
-		Prompt:   promptText,
-		Answer:   answer,
-		When:     time.Now().UTC(),
+		CaptureID:   uuid.NewString(),
+		RoomID:      roomID,
+		UserID:      userID,
+		ThreadID:    threadID,
+		Prompt:      promptText,
+		Answer:      answer,
+		ModelAnswer: modelAnswer,
+		Model:       model,
+		When:        time.Now().UTC(),
 	}
 	if err := c.publisher.Publish(ctx, &req); err != nil {
 		c.observePublishFailure("memory_capture_publish_failed", roomID, err)
@@ -66,18 +70,18 @@ func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, 
 	}
 }
 
-func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer string) {
+func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
 	if c == nil {
 		return
 	}
 
 	if c.indexPool == nil {
-		c.publish(ctx, roomID, userID, threadID, promptText, answer)
+		c.publish(ctx, roomID, userID, threadID, promptText, answer, modelAnswer, model)
 		return
 	}
 
 	if ok := c.indexPool.TrySubmit(func() {
-		c.publish(ctx, roomID, userID, threadID, promptText, answer)
+		c.publish(ctx, roomID, userID, threadID, promptText, answer, modelAnswer, model)
 	}); ok {
 		return
 	}

@@ -21,15 +21,12 @@ const (
 	maxCaseDetailResults         = 1
 )
 
-// articleNumberPattern은 "제750조" 같은 조문 번호 패턴을 매칭한다.
 var articleNumberPattern = regexp.MustCompile(`제(\d+)조`)
 
 var caseDetailIntentPattern = regexp.MustCompile(`해석|판단|책임|예외|위법|적법|과실|배상|성립|효력`)
 
-// errNoLawResults는 법령 검색 결과가 없음을 나타내는 내부 신호이다.
 var errNoLawResults = errors.New("no law search results")
 
-// RetrievalMode는 법령 자료 수집 경로를 나타낸다.
 type RetrievalMode string
 
 const (
@@ -39,7 +36,6 @@ const (
 	RetrievalModeLawOverview RetrievalMode = "LAW_OVERVIEW"
 )
 
-// CaseMode는 판례 수집 강도를 나타낸다.
 type CaseMode string
 
 const (
@@ -48,7 +44,6 @@ const (
 	CaseModeDetail  CaseMode = "DETAIL"
 )
 
-// RetrievalPlan은 법령 라우팅 결과를 lawbot 수집 단계로 전달하는 계획이다.
 type RetrievalPlan struct {
 	Mode          RetrievalMode
 	Primary       string
@@ -66,12 +61,10 @@ type lawSearchClient interface {
 	Overview(ctx context.Context, opts beopmang.OverviewOptions) (*beopmang.OverviewResult, error)
 }
 
-// LawNameResolver는 질의를 관련 법령명 후보 목록으로 확장한다.
 type LawNameResolver interface {
 	Resolve(query string) []string
 }
 
-// Provider는 법망 API를 통해 법령 컨텍스트를 조회하고 조립한다.
 type Provider struct {
 	law         lawSearchClient
 	resolver    LawNameResolver
@@ -85,6 +78,12 @@ type resolvedTargets struct {
 	related []beopmang.SearchResult
 }
 
+type targetCollector struct {
+	targets      resolvedTargets
+	seenLawIDs   map[string]struct{}
+	seenFamilies map[string]struct{}
+}
+
 type collectedMaterials struct {
 	primary       []statuteContext
 	related       []statuteContext
@@ -92,7 +91,6 @@ type collectedMaterials struct {
 	caseDetails   []beopmang.CaseDetail
 }
 
-// NewProvider는 법령 컨텍스트 프로바이더를 생성한다.
 func NewProvider(law lawSearchClient, maxArticles, maxCases int, logger *slog.Logger) *Provider {
 	if maxArticles <= 0 {
 		maxArticles = 30
@@ -110,7 +108,6 @@ func NewProvider(law lawSearchClient, maxArticles, maxCases int, logger *slog.Lo
 	}
 }
 
-// SetResolver는 질의 확장에 사용할 법령명 resolver를 설정한다.
 func (p *Provider) SetResolver(resolver LawNameResolver) {
 	if p == nil {
 		return
@@ -119,7 +116,6 @@ func (p *Provider) SetResolver(resolver LawNameResolver) {
 	p.resolver = resolver
 }
 
-// ParseCommand는 법령 명령 접두사를 검사해 질의를 추출한다.
 func ParseCommand(raw string) (string, bool) {
 	if !strings.HasPrefix(raw, commandPrefix) {
 		return "", false
@@ -133,7 +129,6 @@ func ParseCommand(raw string) (string, bool) {
 	return query, true
 }
 
-// ParseRetrievalMode는 라우팅 문자열을 내부 모드로 변환한다.
 func ParseRetrievalMode(raw string) RetrievalMode {
 	switch strings.ToUpper(strings.TrimSpace(raw)) {
 	case string(RetrievalModeFollowUp):
@@ -149,7 +144,6 @@ func ParseRetrievalMode(raw string) RetrievalMode {
 	}
 }
 
-// ParseCaseMode는 라우팅 문자열을 내부 판례 모드로 변환한다.
 func ParseCaseMode(raw string) CaseMode {
 	switch strings.ToUpper(strings.TrimSpace(raw)) {
 	case string(CaseModeNone):
@@ -163,7 +157,6 @@ func ParseCaseMode(raw string) CaseMode {
 	}
 }
 
-// InferCaseMode는 질의 의도에 따라 판례 요약/상세 모드를 추론한다.
 func InferCaseMode(query string) CaseMode {
 	if caseDetailIntentPattern.MatchString(strings.TrimSpace(query)) {
 		return CaseModeDetail
@@ -172,88 +165,34 @@ func InferCaseMode(query string) CaseMode {
 	return CaseModeSummary
 }
 
-// DefaultRetrievalPlan은 파싱 실패 시 사용할 보수적 기본 계획을 만든다.
 func DefaultRetrievalPlan(query string) RetrievalPlan {
-	return NormalizeRetrievalPlan(RetrievalPlan{Search: query, OriginalQuery: query})
+	plan := RetrievalPlan{Search: query, OriginalQuery: query}
+
+	return NormalizeRetrievalPlan(&plan)
 }
 
-// NormalizeRetrievalPlan은 누락된 필드를 채우고 상한을 적용한다.
-//
-//nolint:gocognit,gocritic,wsl_v5 // 계획 정규화 로직을 한곳에 모은다.
-func NormalizeRetrievalPlan(plan RetrievalPlan) RetrievalPlan {
-	plan.OriginalQuery = strings.TrimSpace(plan.OriginalQuery)
-	plan.Primary = strings.TrimSpace(plan.Primary)
-	plan.Search = strings.TrimSpace(plan.Search)
-
-	if plan.OriginalQuery == "" {
-		plan.OriginalQuery = plan.Search
-	}
-
-	if plan.Search == "" {
-		plan.Search = plan.OriginalQuery
-	}
-
-	if plan.Mode == "" {
-		if articleNumber := extractArticleNumberFromText(plan.Search); articleNumber != "" {
-			plan.Mode = RetrievalModeArticle
-		} else {
-			plan.Mode = RetrievalModeLawGrep
-		}
-	}
+func NormalizeRetrievalPlan(plan *RetrievalPlan) RetrievalPlan {
+	trimRetrievalPlan(plan)
+	fillRetrievalPlanQueries(plan)
+	fillRetrievalPlanMode(plan)
 
 	if plan.Mode == RetrievalModeFollowUp {
-		plan.Related = nil
-		plan.Primary = ""
-		plan.Search = ""
-		plan.CaseMode = CaseModeNone
-
-		return plan
+		return newFollowUpRetrievalPlan(plan)
 	}
 
-	related := make([]string, 0, min(len(plan.Related), maxRelatedLaws))
-	seen := make(map[string]struct{}, len(plan.Related)+1)
-	if plan.Primary != "" {
-		seen[plan.Primary] = struct{}{}
-	}
+	plan.Related = normalizeRelatedLawNames(plan.Primary, plan.Related)
+	fillRetrievalPlanCaseMode(plan)
 
-	for _, relatedName := range plan.Related {
-		trimmed := strings.TrimSpace(relatedName)
-		if trimmed == "" {
-			continue
-		}
-
-		if _, exists := seen[trimmed]; exists {
-			continue
-		}
-
-		seen[trimmed] = struct{}{}
-		related = append(related, trimmed)
-
-		if len(related) == maxRelatedLaws {
-			break
-		}
-	}
-
-	plan.Related = related
-
-	if plan.CaseMode == "" {
-		plan.CaseMode = InferCaseMode(plan.OriginalQuery)
-	}
-
-	return plan
+	return *plan
 }
 
-// BuildContext는 계획에 해당하는 법령 조문과 판례를 조회하여 XML 컨텍스트를 반환한다.
-// 검색 결과가 없으면 빈 문자열과 nil을 반환한다.
-//
-//nolint:gocritic // 계획 객체를 값으로 넘겨 호출부를 단순하게 유지한다.
-func (p *Provider) BuildContext(ctx context.Context, plan RetrievalPlan) (string, error) {
-	plan = NormalizeRetrievalPlan(plan)
-	if plan.Mode == RetrievalModeFollowUp {
+func (p *Provider) BuildContext(ctx context.Context, plan *RetrievalPlan) (string, error) {
+	normalizedPlan := NormalizeRetrievalPlan(plan)
+	if normalizedPlan.Mode == RetrievalModeFollowUp {
 		return "", nil
 	}
 
-	targets, err := p.resolveTargets(ctx, plan)
+	targets, err := p.resolveTargets(ctx, &normalizedPlan)
 	if err != nil {
 		if errors.Is(err, errNoLawResults) {
 			return "", nil
@@ -262,7 +201,7 @@ func (p *Provider) BuildContext(ctx context.Context, plan RetrievalPlan) (string
 		return "", fmt.Errorf("resolve law targets: %w", err)
 	}
 
-	materials, err := p.collectMaterials(ctx, &plan, targets)
+	materials, err := p.collectMaterials(ctx, &normalizedPlan, targets)
 	if err != nil {
 		return "", fmt.Errorf("collect law context: %w", err)
 	}
@@ -274,108 +213,23 @@ func (p *Provider) BuildContext(ctx context.Context, plan RetrievalPlan) (string
 	return BuildLegalContexts(materials.primary, materials.related, materials.caseSummaries, materials.caseDetails), nil
 }
 
-//nolint:funlen,gocognit,gocritic,gocyclo,maintidx,nestif,wsl_v5 // PRIMARY/RELATED 보강 규칙을 한 흐름으로 유지한다.
-func (p *Provider) resolveTargets(ctx context.Context, plan RetrievalPlan) (resolvedTargets, error) {
-	targets := resolvedTargets{related: make([]beopmang.SearchResult, 0, maxRelatedLaws)}
-	seenLawIDs := make(map[string]struct{}, maxContextLaws)
-	seenFamilies := make(map[string]struct{}, maxContextLaws)
+func (p *Provider) resolveTargets(ctx context.Context, plan *RetrievalPlan) (resolvedTargets, error) {
+	collector := newTargetCollector()
+	firstErr := p.collectNamedTargets(ctx, plan, &collector)
 
-	var firstErr error
-
-	add := func(result beopmang.SearchResult) bool {
-		if strings.TrimSpace(result.LawID) == "" {
-			return false
-		}
-
-		familyKey := lawFamilyKey(result.LawName)
-		if _, exists := seenLawIDs[result.LawID]; exists {
-			return false
-		}
-
-		if _, exists := seenFamilies[familyKey]; exists {
-			return false
-		}
-
-		seenLawIDs[result.LawID] = struct{}{}
-		seenFamilies[familyKey] = struct{}{}
-
-		if targets.primary == nil {
-			copied := result
-			targets.primary = &copied
-
-			return true
-		}
-
-		if len(targets.related) < maxRelatedLaws {
-			targets.related = append(targets.related, result)
-
-			return true
-		}
-
-		return false
+	if shouldSupplementTargets(ctx, plan, &collector) {
+		firstErr = firstNonNilError(firstErr, p.collectSearchTargets(ctx, plan.Search, &collector))
 	}
 
-	for _, name := range append([]string{plan.Primary}, plan.Related...) {
-		if ctx.Err() != nil {
-			break
-		}
-
-		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			continue
-		}
-
-		result, ok, err := p.searchNamedLaw(ctx, trimmed)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-
-			continue
-		}
-
-		if !ok {
-			continue
-		}
-
-		if add(result) && len(targets.related) == maxRelatedLaws {
-			break
-		}
-	}
-
-	needsSupplement := targets.primary == nil || plan.Primary == ""
-	if !needsSupplement && len(plan.Related) > 0 {
-		needsSupplement = len(targets.related) < min(len(plan.Related), maxRelatedLaws)
-	}
-
-	if needsSupplement && strings.TrimSpace(plan.Search) != "" && ctx.Err() == nil {
-		results, err := p.searchTopLaws(ctx, plan.Search)
-		if err != nil && !errors.Is(err, errNoLawResults) {
-			if firstErr == nil {
-				firstErr = err
-			}
-		} else {
-			for _, result := range results {
-				if !add(result) {
-					continue
-				}
-
-				if targets.primary != nil && len(targets.related) == maxRelatedLaws {
-					break
-				}
-			}
-		}
-	}
-
-	if targets.primary == nil {
+	if collector.targets.primary == nil {
 		if firstErr != nil {
-			return resolvedTargets{}, firstErr
+			return resolvedTargets{}, fmt.Errorf("resolve named targets: %w", firstErr)
 		}
 
 		return resolvedTargets{}, errNoLawResults
 	}
 
-	return targets, nil
+	return collector.targets, nil
 }
 
 func (p *Provider) searchNamedLaw(ctx context.Context, lawName string) (beopmang.SearchResult, bool, error) {
@@ -420,7 +274,7 @@ func (p *Provider) collectMaterials(ctx context.Context, plan *RetrievalPlan, ta
 
 	if targets.primary != nil {
 		if results.primaryErr != nil {
-			p.logStatuteFetchFailure("law_primary_fetch_failed", *targets.primary, results.primaryErr)
+			p.logStatuteFetchFailure("law_primary_fetch_failed", targets.primary, results.primaryErr)
 		} else if len(results.primary) > 0 {
 			materials.primary = append(materials.primary, statuteContext{lawName: targets.primary.LawName, articles: results.primary})
 		}
@@ -444,9 +298,6 @@ func (p *Provider) collectConcurrentMaterials(
 	plan *RetrievalPlan,
 	targets resolvedTargets,
 ) materialFetchResults {
-	// 각 goroutine은 materialFetchResults의 별개 필드만 쓴다.
-	// primary → primary/primaryErr, case → caseSummaries/caseDetails/caseErr,
-	// related[i] → related[i]/relatedErrs[i]. wg.Wait() 이후에만 읽는다.
 	results := materialFetchResults{
 		related:     make([][]beopmang.Article, len(targets.related)),
 		relatedErrs: make([]error, len(targets.related)),
@@ -460,19 +311,19 @@ func (p *Provider) collectConcurrentMaterials(
 
 	if targets.primary != nil {
 		wg.Go(func() {
-			results.primary, results.primaryErr = p.fetchPrimaryArticles(ctx, *plan, targets.primary)
+			results.primary, results.primaryErr = p.fetchPrimaryArticles(ctx, plan, targets.primary)
 		})
 	}
 
 	for idx := range targets.related {
 		wg.Go(func() {
-			results.related[idx], results.relatedErrs[idx] = p.fetchRelatedArticles(ctx, *plan, &targets.related[idx])
+			results.related[idx], results.relatedErrs[idx] = p.fetchRelatedArticles(ctx, plan, &targets.related[idx])
 		})
 	}
 
 	if targets.primary != nil && plan.CaseMode != CaseModeNone {
 		wg.Go(func() {
-			results.caseSummaries, results.caseDetails, results.caseErr = p.fetchCases(ctx, *plan, targets.primary)
+			results.caseSummaries, results.caseDetails, results.caseErr = p.fetchCases(ctx, plan, targets.primary)
 		})
 	}
 
@@ -491,7 +342,7 @@ func (p *Provider) collectRelatedMaterials(
 	for idx := range targets.related {
 		target := &targets.related[idx]
 		if errList[idx] != nil {
-			p.logStatuteFetchFailure("law_related_fetch_failed", *target, errList[idx])
+			p.logStatuteFetchFailure("law_related_fetch_failed", target, errList[idx])
 
 			continue
 		}
@@ -506,10 +357,9 @@ func (p *Provider) collectRelatedMaterials(
 	return related
 }
 
-//nolint:gocritic,wrapcheck // 하위 수집기에서 이미 오류 의미를 정리한다.
 func (p *Provider) fetchPrimaryArticles(
 	ctx context.Context,
-	plan RetrievalPlan,
+	plan *RetrievalPlan,
 	target *beopmang.SearchResult,
 ) ([]beopmang.Article, error) {
 	switch plan.Mode {
@@ -520,28 +370,57 @@ func (p *Provider) fetchPrimaryArticles(
 		}
 
 		if articleNumber == "" {
-			return p.fetchGrepArticles(ctx, plan.Search, target)
+			articles, err := p.fetchGrepArticles(ctx, plan.Search, target)
+			if err != nil {
+				return nil, fmt.Errorf("fetch grep articles: %w", err)
+			}
+
+			return articles, nil
 		}
 
-		return p.fetchArticleByNumber(ctx, target, articleNumber)
+		articles, err := p.fetchArticleByNumber(ctx, target, articleNumber)
+		if err != nil {
+			return nil, fmt.Errorf("fetch article by number: %w", err)
+		}
+
+		return articles, nil
 	case RetrievalModeLawOverview:
-		return p.fetchOverviewArticles(ctx, plan.Search, target)
+		articles, err := p.fetchOverviewArticles(ctx, plan.Search, target)
+		if err != nil {
+			return nil, fmt.Errorf("fetch overview articles: %w", err)
+		}
+
+		return articles, nil
 	default:
-		return p.fetchGrepArticles(ctx, plan.Search, target)
+		articles, err := p.fetchGrepArticles(ctx, plan.Search, target)
+		if err != nil {
+			return nil, fmt.Errorf("fetch grep articles: %w", err)
+		}
+
+		return articles, nil
 	}
 }
 
-//nolint:gocritic,wrapcheck // 하위 수집기에서 이미 오류 의미를 정리한다.
 func (p *Provider) fetchRelatedArticles(
 	ctx context.Context,
-	plan RetrievalPlan,
+	plan *RetrievalPlan,
 	target *beopmang.SearchResult,
 ) ([]beopmang.Article, error) {
 	if plan.Mode == RetrievalModeLawOverview {
-		return p.fetchOverviewArticles(ctx, plan.Search, target)
+		articles, err := p.fetchOverviewArticles(ctx, plan.Search, target)
+		if err != nil {
+			return nil, fmt.Errorf("fetch overview articles: %w", err)
+		}
+
+		return articles, nil
 	}
 
-	return p.fetchGrepArticles(ctx, plan.Search, target)
+	articles, err := p.fetchGrepArticles(ctx, plan.Search, target)
+	if err != nil {
+		return nil, fmt.Errorf("fetch grep articles: %w", err)
+	}
+
+	return articles, nil
 }
 
 func (p *Provider) fetchArticleByNumber(
@@ -617,7 +496,6 @@ func (p *Provider) fetchArticlesByGrepPhrase(
 	return p.resolveGrepArticles(ctx, target, articles), nil
 }
 
-//nolint:gocognit // grep 결과 재조회와 폴백 정책을 한곳에 유지한다.
 func (p *Provider) resolveGrepArticles(
 	ctx context.Context,
 	target *beopmang.SearchResult,
@@ -631,49 +509,16 @@ func (p *Provider) resolveGrepArticles(
 			break
 		}
 
-		if ctx.Err() != nil {
-			resolved = append(resolved, grepResults[idx:]...)
-
+		if appendRemainingGrepArticles(ctx, &resolved, grepResults[idx:]) {
 			break
 		}
 
-		grepResult := grepResults[idx]
-
-		articleNumber := p.extractArticleNumber(grepResult.Label)
-		if articleNumber == "" {
-			resolved = append(resolved, grepResult)
-
+		resolvedArticle, ok := p.resolveSingleGrepArticle(ctx, target, &grepResults[idx], seen)
+		if !ok {
 			continue
 		}
 
-		if _, exists := seen[articleNumber]; exists {
-			continue
-		}
-
-		seen[articleNumber] = struct{}{}
-
-		fullArticles, err := p.fetchArticleByNumber(ctx, target, articleNumber)
-		if err != nil {
-			if p.logger != nil {
-				p.logger.Warn("law_article_resolve_failed",
-					slog.String("law_id", target.LawID),
-					slog.String("law_name", target.LawName),
-					slog.String("label", grepResult.Label),
-					slog.Any("error", err))
-			}
-
-			resolved = append(resolved, grepResult)
-
-			continue
-		}
-
-		if len(fullArticles) == 0 {
-			resolved = append(resolved, grepResult)
-
-			continue
-		}
-
-		resolved = append(resolved, fullArticles[0])
+		resolved = append(resolved, resolvedArticle)
 	}
 
 	return resolved
@@ -719,19 +564,18 @@ func (p *Provider) retryGrepArticlesByWord(
 	return nil, nil
 }
 
-//nolint:gocognit,nilerr,funlen // overview selective get 흐름을 한곳에 유지한다.
 func (p *Provider) fetchOverviewArticles(
 	ctx context.Context,
 	searchQuery string,
 	target *beopmang.SearchResult,
 ) ([]beopmang.Article, error) {
-	overview, err := p.law.Overview(ctx, beopmang.OverviewOptions{
+	overview, overviewErr := p.law.Overview(ctx, beopmang.OverviewOptions{
 		LawID: target.LawID,
 		Name:  target.LawName,
 		Query: searchQuery,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("overview law: %w", err)
+	if overviewErr != nil {
+		return nil, fmt.Errorf("overview law: %w", overviewErr)
 	}
 
 	if overview == nil || len(overview.TopArticles) == 0 {
@@ -746,60 +590,19 @@ func (p *Provider) fetchOverviewArticles(
 			break
 		}
 
-		topArticle := overview.TopArticles[idx]
+		articles = append(articles, p.selectOverviewArticle(ctx, target, overview, overview.TopArticles[idx]))
+	}
 
-		articleNumber := extractArticleNumberFromText(topArticle.Label)
-		if articleNumber == "" {
-			articles = append(articles, beopmang.Article{
-				LawID:    overview.LawID,
-				LawName:  overview.LawName,
-				Label:    topArticle.Label,
-				FullText: topArticle.Snippet,
-			})
-
-			continue
-		}
-
-		selected, getErr := p.fetchArticleByNumber(ctx, target, articleNumber)
-		if getErr != nil {
-			if p.logger != nil {
-				p.logger.Warn("law_overview_selective_get_failed",
-					slog.String("law_id", target.LawID),
-					slog.String("article", articleNumber),
-					slog.Any("error", getErr))
-			}
-
-			articles = append(articles, beopmang.Article{
-				LawID:    overview.LawID,
-				LawName:  overview.LawName,
-				Label:    topArticle.Label,
-				FullText: topArticle.Snippet,
-			})
-
-			continue
-		}
-
-		if len(selected) == 0 {
-			articles = append(articles, beopmang.Article{
-				LawID:    overview.LawID,
-				LawName:  overview.LawName,
-				Label:    topArticle.Label,
-				FullText: topArticle.Snippet,
-			})
-
-			continue
-		}
-
-		articles = append(articles, selected[0])
+	if ctxErr := ctx.Err(); ctxErr != nil && len(articles) == 0 {
+		return nil, fmt.Errorf("overview selection canceled: %w", ctxErr)
 	}
 
 	return articles, nil
 }
 
-//nolint:gocritic // 판례 summary/detail 정책을 한곳에 유지한다.
 func (p *Provider) fetchCases(
 	ctx context.Context,
-	plan RetrievalPlan,
+	plan *RetrievalPlan,
 	primary *beopmang.SearchResult,
 ) ([]beopmang.CaseSearchResult, []beopmang.CaseDetail, error) {
 	articleNumber := p.extractArticleNumber(plan.Search)
@@ -837,15 +640,12 @@ func (p *Provider) fetchCases(
 	return caseResults, details, nil
 }
 
-// fetchCaseDetails는 검색된 판례 목록에서 상세 정보를 가져온다.
-//
-//nolint:intrange // min() 반환값 기반 루프라 integer range 변환이 부적합하다.
 func (p *Provider) fetchCaseDetails(ctx context.Context, caseResults []beopmang.CaseSearchResult) ([]beopmang.CaseDetail, error) {
 	details := make([]beopmang.CaseDetail, 0, maxCaseDetailResults)
 
 	var firstErr error
 
-	for idx := 0; idx < min(len(caseResults), maxCaseDetailResults); idx++ {
+	for idx := range caseResults[:min(len(caseResults), maxCaseDetailResults)] {
 		if ctx.Err() != nil {
 			break
 		}
@@ -908,7 +708,6 @@ func (p *Provider) searchTopLaws(ctx context.Context, query string) ([]beopmang.
 	return filtered, nil
 }
 
-// resolveByName은 resolver가 있을 때 개별 법령명으로 검색한 결과를 수집한다.
 func (p *Provider) resolveByName(ctx context.Context, query string) []beopmang.SearchResult {
 	if p.resolver == nil {
 		return nil
@@ -944,7 +743,6 @@ func (p *Provider) resolveByName(ctx context.Context, query string) []beopmang.S
 	return results
 }
 
-// filterAndCap은 빈 LawID를 제거하고 LawID 중복을 제거한 뒤 maxContextLaws로 절단한다.
 func (p *Provider) filterAndCap(results []beopmang.SearchResult) []beopmang.SearchResult {
 	filtered := make([]beopmang.SearchResult, 0, min(len(results), maxContextLaws))
 	seen := make(map[string]struct{}, len(results))
@@ -969,7 +767,6 @@ func (p *Provider) filterAndCap(results []beopmang.SearchResult) []beopmang.Sear
 	return filtered
 }
 
-// lawFamilyKey는 법령명에서 " 시행령", " 시행규칙" 접미사를 제거해 본법명을 반환한다.
 func lawFamilyKey(name string) string {
 	for _, suffix := range []string{" 시행규칙", " 시행령"} {
 		if base, ok := strings.CutSuffix(name, suffix); ok {
@@ -980,7 +777,6 @@ func lawFamilyKey(name string) string {
 	return name
 }
 
-// lawTypePriority는 법령 유형의 우선순위를 반환한다. 낮을수록 높은 우선순위이다.
 func lawTypePriority(t string) int {
 	switch t {
 	case "법률":
@@ -994,8 +790,6 @@ func lawTypePriority(t string) int {
 	}
 }
 
-// deduplicateByLawFamily는 동일 법 계열에서 가장 높은 우선순위의 대표 법령만 남긴다.
-// 원래 등장 순서를 보존한다.
 func deduplicateByLawFamily(results []beopmang.SearchResult) []beopmang.SearchResult {
 	type entry struct {
 		idx    int
@@ -1036,12 +830,10 @@ func deduplicateByLawFamily(results []beopmang.SearchResult) []beopmang.SearchRe
 	return deduped
 }
 
-// extractArticleNumber는 질의에서 조문 번호를 추출한다.
 func (p *Provider) extractArticleNumber(query string) string {
 	return extractArticleNumberFromText(query)
 }
 
-// extractKeywords는 법령명을 제거하고 남은 검색 키워드를 반환한다.
 func (p *Provider) extractKeywords(query, lawName string) string {
 	keyWords := strings.TrimSpace(strings.ReplaceAll(query, lawName, ""))
 	if keyWords == "" {
@@ -1051,8 +843,7 @@ func (p *Provider) extractKeywords(query, lawName string) string {
 	return keyWords
 }
 
-//nolint:gocritic // 로그 호출용 보조 함수는 값 전달로 충분하다.
-func (p *Provider) logStatuteFetchFailure(msg string, target beopmang.SearchResult, err error) {
+func (p *Provider) logStatuteFetchFailure(msg string, target *beopmang.SearchResult, err error) {
 	if p.logger == nil {
 		return
 	}

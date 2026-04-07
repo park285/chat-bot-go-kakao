@@ -20,15 +20,18 @@ import (
 
 // CaptureTask는 메모리 캡처 스트림에 저장되는 페이로드이다.
 type CaptureTask struct {
-	RoomID    string    `json:"roomId"`
-	UserID    string    `json:"userId"`
-	ThreadID  string    `json:"threadId,omitempty"`
-	Prompt    string    `json:"prompt"`
-	Answer    string    `json:"answer"`
-	When      time.Time `json:"when"`
-	Attempts  int       `json:"attempts"`
-	LastError string    `json:"lastError,omitempty"`
-	FailedAt  time.Time `json:"failedAt,omitzero"`
+	CaptureID   string    `json:"captureId"`
+	RoomID      string    `json:"roomId"`
+	UserID      string    `json:"userId"`
+	ThreadID    string    `json:"threadId,omitempty"`
+	Prompt      string    `json:"prompt"`
+	Answer      string    `json:"answer"`
+	ModelAnswer string    `json:"modelAnswer"`
+	Model       string    `json:"model"`
+	When        time.Time `json:"when"`
+	Attempts    int       `json:"attempts"`
+	LastError   string    `json:"lastError,omitempty"`
+	FailedAt    time.Time `json:"failedAt,omitzero"`
 }
 
 // DLQItem은 dead-letter queue 항목과 디코딩된 태스크를 나타낸다.
@@ -623,11 +626,14 @@ func parseTask(fields map[string]string) (CaptureTask, error) {
 	}
 
 	task.When = when
+	task.CaptureID = strings.TrimSpace(fields["captureId"])
 	task.RoomID = strings.TrimSpace(fields["roomId"])
 	task.UserID = strings.TrimSpace(fields["userId"])
 	task.ThreadID = strings.TrimSpace(fields["threadId"])
 	task.Prompt = fields["prompt"]
 	task.Answer = fields["answer"]
+	task.ModelAnswer = fields["modelAnswer"]
+	task.Model = strings.TrimSpace(fields["model"])
 	task.LastError = fields["lastError"]
 
 	failedAt, err := parseOptionalTimestamp(fields["failedAt"], "failedAt")
@@ -688,13 +694,16 @@ func taskFields(task *CaptureTask) map[string]string {
 	}
 
 	fields := map[string]string{
-		"roomId":   strings.TrimSpace(task.RoomID),
-		"userId":   strings.TrimSpace(task.UserID),
-		"threadId": strings.TrimSpace(task.ThreadID),
-		"prompt":   task.Prompt,
-		"answer":   task.Answer,
-		"when":     task.When.UTC().Format(time.RFC3339Nano),
-		"attempts": strconv.Itoa(task.Attempts),
+		"captureId":   strings.TrimSpace(task.CaptureID),
+		"roomId":      strings.TrimSpace(task.RoomID),
+		"userId":      strings.TrimSpace(task.UserID),
+		"threadId":    strings.TrimSpace(task.ThreadID),
+		"prompt":      task.Prompt,
+		"answer":      task.Answer,
+		"modelAnswer": task.ModelAnswer,
+		"model":       strings.TrimSpace(task.Model),
+		"when":        task.When.UTC().Format(time.RFC3339Nano),
+		"attempts":    strconv.Itoa(task.Attempts),
 	}
 	if trimmed := strings.TrimSpace(task.LastError); trimmed != "" {
 		fields["lastError"] = trimmed

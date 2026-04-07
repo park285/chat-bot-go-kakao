@@ -1,0 +1,167 @@
+package response
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRenderMatchesGolden(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	renderTime := time.Date(2026, time.April, 5, 18, 11, 18, 0, time.FixedZone("KST", 9*60*60))
+
+	tests := []struct {
+		name       string
+		locale     string
+		resp       AssistantResponse
+		goldenPath string
+	}{
+		{
+			name:   "ko full",
+			locale: "ko",
+			resp: AssistantResponse{
+				ResponseMode:    ModeAnswer,
+				AnswerBody:      "정답 본문입니다.",
+				SearchStatus:    SearchStatusWebSearchUsed,
+				RelatedConcepts: []string{"벡터 검색: 의미적으로 비슷한 문서를 찾는 방식입니다.", "JSON Schema: 응답 구조를 강제하는 규약입니다."},
+				Sources: []Source{
+					{Title: "OpenAI Structured Outputs", URL: "https://example.com/structured"},
+					{Title: "JSON Schema", URL: "https://example.com/schema"},
+				},
+			},
+			goldenPath: filepath.Join("testdata", "render_ko_full.golden.txt"),
+		},
+		{
+			name:   "en no results",
+			locale: "en-US",
+			resp: AssistantResponse{
+				ResponseMode: ModeAnswer,
+				AnswerBody:   "Here is the answer body.",
+				SearchStatus: SearchStatusWebSearchNoResults,
+			},
+			goldenPath: filepath.Join("testdata", "render_en_no_results.golden.txt"),
+		},
+		{
+			name:   "ja error no sources",
+			locale: "ja",
+			resp: AssistantResponse{
+				ResponseMode:    ModeAnswer,
+				AnswerBody:      "回答本文です。",
+				SearchStatus:    SearchStatusWebSearchError,
+				RelatedConcepts: []string{"構造化出力: 返答の形を固定する方法です。"},
+			},
+			goldenPath: filepath.Join("testdata", "render_ja_error.golden.txt"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertRenderMatchesGolden(t, renderer, &tt.resp, RenderContext{
+				Locale:      tt.locale,
+				CurrentTime: renderTime,
+			}, tt.goldenPath)
+		})
+	}
+}
+
+func TestRenderOmitsNotApplicableSearchStatusAndEmptySections(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	renderTime := time.Date(2026, time.April, 5, 18, 11, 18, 0, time.FixedZone("KST", 9*60*60))
+
+	resp := AssistantResponse{
+		ResponseMode: ModeAnswer,
+		AnswerBody:   "Body only.",
+		SearchStatus: SearchStatusNotApplicable,
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{
+		Locale:      "ko",
+		CurrentTime: renderTime,
+	})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	want := "[KST 18:11:18]\n\nBody only."
+	if got != want {
+		t.Fatalf("Render() = %q, want %q", got, want)
+	}
+}
+
+func TestRenderUsesChineseLabelsForChineseLocale(t *testing.T) {
+	t.Parallel()
+
+	renderer := testRenderer(t)
+	renderTime := time.Date(2026, time.April, 5, 18, 11, 18, 0, time.FixedZone("KST", 9*60*60))
+	resp := AssistantResponse{
+		ResponseMode:    ModeAnswer,
+		AnswerBody:      "这是正文。",
+		SearchStatus:    SearchStatusWebSearchUsed,
+		RelatedConcepts: []string{"结构化输出：用于固定回复结构的方法。"},
+		Sources:         []Source{{Title: "示例来源", URL: "https://example.com/zh"}},
+	}
+
+	got, err := renderer.Render(&resp, RenderContext{
+		Locale:      "zh",
+		CurrentTime: renderTime,
+	})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	for _, want := range []string{"[已使用网页搜索]", "相关概念", "已验证来源"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("Render() = %q, want substring %q", got, want)
+		}
+	}
+}
+
+func testRenderer(t *testing.T) *Renderer {
+	t.Helper()
+
+	labels, err := LoadLabelCatalogFromPath(filepath.Join("..", "..", "..", "configs", "ui_labels.yml"))
+	if err != nil {
+		t.Fatalf("LoadLabelCatalogFromPath() error = %v", err)
+	}
+
+	renderer, err := NewRendererFromPath(filepath.Join("..", "..", "..", "configs", "response_renderer.yml"), labels)
+	if err != nil {
+		t.Fatalf("NewRendererFromPath() error = %v", err)
+	}
+
+	return renderer
+}
+
+func assertRenderMatchesGolden(t *testing.T, renderer *Renderer, resp *AssistantResponse, ctx RenderContext, goldenPath string) {
+	t.Helper()
+
+	got, err := renderer.Render(resp, ctx)
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	want := loadGolden(t, goldenPath)
+	if got != want {
+		t.Fatalf("Render() = %q, want %q", got, want)
+	}
+}
+
+func loadGolden(t *testing.T, path string) string {
+	t.Helper()
+
+	//nolint:gosec // 테스트는 리포지토리 내부 golden fixture만 읽는다.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile(%q) error = %v", path, err)
+	}
+
+	return strings.TrimRight(string(raw), "\n")
+}

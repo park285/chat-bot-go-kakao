@@ -70,6 +70,9 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 |------|------|
 | `go run ./cmd/memory-migrate` | memory store schema/pgvector 명시적 migration |
 | `!질문 <내용>` | 답변 생성 |
+| `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |
+| `!모델` / `!모델 <모델명>` / `!모델 리셋` | 사용자 전역 모델 설정 조회, 변경, 초기화 |
+| `!온도 <값>` / `!온도 리셋` | 사용자 전역 응답 성향 조회, 초기화 |
 | `!리셋` | 현재 세션 초기화 |
 | `!관리자 상태` | 봇 상태 조회 (admin room 전용) |
 | `!관리자 세션` / `세션리셋` | 세션 조회/초기화 |

@@ -1,0 +1,175 @@
+package memoryv2
+
+import (
+	"testing"
+)
+
+func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T) {
+	t.Parallel()
+
+	repo, _, _ := newTestRepository(t)
+	sid := "sid-commit"
+
+	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}, {"u2", "a2"}})
+
+	before := mustLoadSnapshot(t, repo, sid, "before")
+	assertRecentLen(t, &before, 4)
+
+	stateJSON := mustMarshalState(t, &CanonicalState{SchemaVersion: 1})
+	mismatch := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-1", &before, 1)
+
+	mismatch.ExpectedFirstRawJSON = "mismatch"
+
+	if _, commitErr := repo.CommitCompaction(t.Context(), mismatch); commitErr == nil {
+		t.Fatal("CommitCompaction(mismatch) error = nil, want mismatch error")
+	}
+
+	stillBefore := mustLoadSnapshot(t, repo, sid, "stillBefore")
+	assertRecentLen(t, &stillBefore, 4)
+
+	params := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-1", &before, 1)
+	after := mustCommitCompaction(t, repo, &params, "success")
+	assertRecentContents(t, &after, "u2", "a2")
+	assertRecentWindowMeta(t, &after, 2, 1)
+}
+
+func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs [][2]string) {
+	t.Helper()
+
+	for _, pair := range pairs {
+		if _, err := repo.AppendExchange(t.Context(), AppendParams{
+			SID:        sid,
+			RoomID:     "room-1",
+			UserID:     "user-1",
+			UserTurn:   Turn{Content: pair[0], Role: RoleUser},
+			AssistTurn: Turn{Content: pair[1], Role: RoleAssistant},
+			TTLSeconds: 120,
+			Model:      "gpt-5.4",
+		}); err != nil {
+			t.Fatalf("AppendExchange() error = %v", err)
+		}
+	}
+}
+
+func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) Snapshot {
+	t.Helper()
+
+	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadOrMigrate(%s) error = %v", label, err)
+	}
+
+	return snapshot
+}
+
+func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitParams, label string) Snapshot {
+	t.Helper()
+
+	snapshot, err := repo.CommitCompaction(t.Context(), *params)
+	if err != nil {
+		t.Fatalf("CommitCompaction(%s) error = %v", label, err)
+	}
+
+	return snapshot
+}
+
+func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string, snapshot *Snapshot, toIndex int) CommitParams {
+	t.Helper()
+
+	if toIndex < 0 || toIndex >= len(snapshot.Recent) {
+		t.Fatalf("toIndex = %d, want 0 <= toIndex < %d", toIndex, len(snapshot.Recent))
+	}
+
+	first := snapshot.Recent[0]
+	last := snapshot.Recent[toIndex]
+	compactedReplayTokens := 0
+
+	for _, turn := range snapshot.Recent[:toIndex+1] {
+		compactedReplayTokens += turn.ReplayTokensEst
+	}
+
+	return CommitParams{
+		SID:                   sid,
+		NewStateJSON:          stateJSON,
+		StateHash:             stateHash,
+		NextSummaryVersion:    1,
+		NextSegmentSeq:        1,
+		BatchTurns:            toIndex + 1,
+		BatchExchanges:        int(last.ExchangeID - first.ExchangeID + 1),
+		CompactedReplayTokens: compactedReplayTokens,
+		ExpectedFirstRawJSON:  mustMarshalTurn(t, first),
+		ExpectedLastRawJSON:   mustMarshalTurn(t, last),
+		FromTurnID:            first.TurnID,
+		ToTurnID:              last.TurnID,
+		FromExchangeID:        first.ExchangeID,
+		ToExchangeID:          last.ExchangeID,
+		PatchJSON:             `{"patch_schema_version":1}`,
+		SegmentSummary:        "segment",
+		TTLSeconds:            120,
+		SegmentsMaxLen:        16,
+	}
+}
+
+func assertRecentLen(t *testing.T, snapshot *Snapshot, want int) {
+	t.Helper()
+
+	if len(snapshot.Recent) != want {
+		t.Fatalf("len(snapshot.Recent) = %d, want %d", len(snapshot.Recent), want)
+	}
+}
+
+func assertRecentContents(t *testing.T, snapshot *Snapshot, want ...string) {
+	t.Helper()
+
+	if len(snapshot.Recent) != len(want) {
+		t.Fatalf("len(snapshot.Recent) = %d, want %d", len(snapshot.Recent), len(want))
+	}
+
+	for i, content := range want {
+		if snapshot.Recent[i].Content != content {
+			t.Fatalf("snapshot.Recent[%d].Content = %q, want %q", i, snapshot.Recent[i].Content, content)
+		}
+	}
+}
+
+func assertRecentWindowMeta(t *testing.T, snapshot *Snapshot, wantTurns, wantExchanges int) {
+	t.Helper()
+
+	if snapshot.RecentMeta.RecentTurnsExact != wantTurns || snapshot.RecentMeta.RecentExchangesExact != wantExchanges {
+		t.Fatalf("snapshot.RecentMeta = %#v", snapshot.RecentMeta)
+	}
+}
+
+func TestCommitCompactionFullPrefixReloadPreservesState(t *testing.T) {
+	t.Parallel()
+
+	repo, _, _ := newTestRepository(t)
+	sid := "sid-commit-full-prefix"
+
+	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}})
+
+	before := mustLoadSnapshot(t, repo, sid, "before")
+
+	stateJSON := mustMarshalState(t, &CanonicalState{
+		SchemaVersion: 1,
+		SessionGoal: &GoalField{
+			Text:          "preserve after trim",
+			Priority:      "high",
+			UpdatedTurnID: before.Recent[len(before.Recent)-1].TurnID,
+		},
+	})
+	params := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-full-prefix", &before, len(before.Recent)-1)
+	after := mustCommitCompaction(t, repo, &params, "full-prefix")
+
+	if after.State.SessionGoal == nil || after.State.SessionGoal.Text != "preserve after trim" {
+		t.Fatalf("after.State.SessionGoal = %#v, want preserved compacted state", after.State.SessionGoal)
+	}
+
+	if after.StateMeta.SummaryVersion != 1 || after.StateMeta.LastCompactedTurnID != before.Recent[len(before.Recent)-1].TurnID {
+		t.Fatalf("after.StateMeta = %#v, want state meta preserved after full trim", after.StateMeta)
+	}
+
+	if len(after.Recent) != 0 || after.RecentMeta.RecentTurnsExact != 0 || after.RecentMeta.RecentExchangesExact != 0 {
+		t.Fatalf("after = %#v, want empty recent tail with preserved state-only reload", after)
+	}
+}

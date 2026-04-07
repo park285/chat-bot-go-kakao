@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-func buildBotRuntime(in *botBuildInput) (builtBotRuntime, error) {
+func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
 	clients, err := buildBoundaryClients(in)
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build boundary clients: %w", err)
@@ -21,7 +24,7 @@ func buildBotRuntime(in *botBuildInput) (builtBotRuntime, error) {
 		return builtBotRuntime{}, fmt.Errorf("build reply runtime: %w", err)
 	}
 
-	images, err := buildImageRuntime(in)
+	images, err := buildImageRuntime(ctx, in)
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build image runtime: %w", err)
 	}
@@ -57,10 +60,25 @@ func buildSimStores(in *botBuildInput) simStores {
 	}
 }
 
-//nolint:funlen // 의존성 와이어링 함수라 길어질 수밖에 없다.
+//nolint:funlen,maintidx // 의존성 와이어링 함수라 길어질 수밖에 없다.
 func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	hangangReporter := deps.Boundary.HangangReporter
 	answerRenderer := buildAnswerRenderer(in.Cfg)
+
+	structuredOutputRuntime, err := buildStructuredOutputRuntime(in.Cfg)
+	if err != nil {
+		return nil, fmt.Errorf("build structured output runtime: %w", err)
+	}
+
+	if in.SessionStore != nil {
+		in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
+			PatchClient:  deps.Boundary.CLIProxyClient,
+			PatchModel:   in.Cfg.CLIProxyModel,
+			DefaultModel: in.Cfg.CLIProxyModel,
+			PatchTimeout: in.Cfg.CLIProxyTimeout,
+			Logger:       in.Logger,
+		})
+	}
 
 	service, err := bot.NewService(
 		in.SessionStore,
@@ -75,7 +93,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 		&bot.Options{
 			GenerationTimeout:           in.Cfg.CLIProxyTimeout,
 			LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
-			ImageGenerationTimeout:      in.Cfg.GeminiTimeout,
+			ImageGenerationTimeout:      in.Cfg.GeminiVisionTimeout,
 			CaptureTimeout:              in.Cfg.IndexingTimeout,
 			CaptureWorkers:              in.Cfg.MemoryIndexWorkers,
 			CaptureQueueSize:            in.Cfg.MemoryIndexQueueSize,
@@ -93,28 +111,34 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			ImageGen:                    deps.Image.ImageGen,
 			ImageCreator:                deps.Image.ImageCreator,
 			ImageReplier:                deps.Reply.ImageReplier,
+			ProfileLookup:               bot.NewIrisProfileLookup(deps.Boundary.IrisClient),
 			PendingImageStore:           deps.Image.PendingStore,
 			UserLocker:                  deps.Image.UserLocker,
 			QuotaEnforcer:               deps.Image.QuotaEnforcer,
 			LawProvider:                 in.LawProvider,
 			LawSystemPrompt:             in.LawSystemPrompt,
+			LawStructuredSystemPrompt:   in.LawStructuredSystemPrompt,
 			LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
 			LawNoResultsMsg:             in.LawNoResultsMsg,
 			AnswerRenderer:              answerRenderer,
+			UserTemplateStore:           in.UserTemplateStore,
+			StructuredOutputsEnabled:    in.Cfg.PromptsStructuredOutputs,
+			StructuredOutputSchema:      structuredOutputRuntime.botSchema,
+			StructuredOutputLawSchema:   structuredOutputRuntime.lawSchema,
+			StructuredOutputSimSchema:   structuredOutputRuntime.simSchema,
+			StructuredOutputRenderer:    structuredOutputRuntime.renderer,
 			MarkdownReplier:             deps.Reply.MarkdownReplier,
 			Hangang:                     hangangReporter,
 			Admin:                       deps.Admin,
 			StreamGenerationTimeout:     in.Cfg.CLIProxyStreamTimeout,
 			StreamNotifyFirstDelay:      in.Cfg.StreamNotifyFirstDelay,
 			StreamNotifySecondDelay:     in.Cfg.StreamNotifySecondDelay,
-			Compressor:                  buildCompressor(in, deps),
-			SummaryWorkers:              2,
-			SummaryQueueSize:            64,
 			Catalog:                     in.Catalog,
 			MetadataRepo:                in.MetadataRepo,
 			SessionMaxListSize:          in.Cfg.Session.MaxListSize,
 			SessionMaxPinned:            in.Cfg.Session.MaxPinned,
 			SessionAllowedModels:        append([]string(nil), in.Cfg.Session.AllowedModels...),
+			DefaultChatModel:            in.Cfg.CLIProxyModel,
 			SessionTemperatureMin:       in.Cfg.Session.TemperatureMin,
 			SessionTemperatureMax:       in.Cfg.Session.TemperatureMax,
 		},
@@ -127,13 +151,54 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	return service, nil
 }
 
-func buildCompressor(in *botBuildInput, deps *botCoreDeps) *session.Compressor {
-	sc := in.Cfg.Session
-	if sc.CompressThreshold <= 0 || sc.CompressRecentTurns <= 0 {
-		return nil
+type structuredOutputRuntime struct {
+	botSchema map[string]any
+	lawSchema map[string]any
+	simSchema map[string]any
+	renderer  *botresponse.Renderer
+}
+
+func buildStructuredOutputRuntime(cfg *config.Config) (structuredOutputRuntime, error) {
+	if cfg == nil || !cfg.PromptsStructuredOutputs {
+		return structuredOutputRuntime{}, nil
 	}
 
-	return session.NewCompressor(in.ValkeyClient, deps.Boundary.CLIProxyClient, sc.CompressThreshold, sc.CompressRecentTurns, sc.CompressTimeout)
+	schemaStore, err := prompt.NewSchemaStoreFromDir(cfg.ResponseSchemaDir)
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load schema store: %w", err)
+	}
+
+	botSchema, err := schemaStore.Load("bot")
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load bot schema: %w", err)
+	}
+
+	lawSchema, err := schemaStore.Load("law")
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load law schema: %w", err)
+	}
+
+	simSchema, err := schemaStore.Load("sim")
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load sim schema: %w", err)
+	}
+
+	labels, err := botresponse.LoadLabelCatalogFromPath(cfg.UILabelsPath)
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load response labels: %w", err)
+	}
+
+	renderer, err := botresponse.NewRendererFromPath(cfg.ResponseRendererPath, labels)
+	if err != nil {
+		return structuredOutputRuntime{}, fmt.Errorf("load response renderer: %w", err)
+	}
+
+	return structuredOutputRuntime{
+		botSchema: botSchema,
+		lawSchema: lawSchema,
+		simSchema: simSchema,
+		renderer:  renderer,
+	}, nil
 }
 
 func buildAnswerRenderer(cfg *config.Config) func(string) string {

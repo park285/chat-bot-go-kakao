@@ -1,0 +1,207 @@
+package memoryv2
+
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+//nolint:gocyclo // append proof keeps the raw/meta assertions in one sequential scenario.
+func TestAppendExchangeAppendsWithoutTrimAndUpdatesRecentMeta(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-append"
+
+	firstMeta, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{InputTokens: 111, OutputTokens: 22, CachedInput: 7}, "첫 질문", "첫 답변")
+	if err != nil {
+		t.Fatalf("AppendExchange(first) error = %v", err)
+	}
+
+	if firstMeta.TurnSeq != 2 || firstMeta.ExchangeSeq != 1 {
+		t.Fatalf("first meta = %#v", firstMeta)
+	}
+
+	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, RequestUsage{InputTokens: 222, OutputTokens: 33, CachedInput: 8}, "둘 질문", "둘 답변"); appendErr != nil {
+		t.Fatalf("AppendExchange(second) error = %v", appendErr)
+	}
+
+	stored := loadStoredTurns(t, client, sid)
+	if len(stored) != 4 {
+		t.Fatalf("len(stored) = %d, want 4", len(stored))
+	}
+
+	if stored[0].Content != "첫 질문" || stored[3].Content != "둘 답변" {
+		t.Fatalf("stored turns = %#v", stored)
+	}
+
+	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadOrMigrate() error = %v", err)
+	}
+
+	if snapshot.RecentMeta.RecentTurnsExact != 4 || snapshot.RecentMeta.RecentExchangesExact != 2 {
+		t.Fatalf("snapshot.RecentMeta = %#v", snapshot.RecentMeta)
+	}
+
+	if snapshot.RecentMeta.LastRequestInputTokens != 222 || snapshot.RecentMeta.LastRequestOutputTokens != 33 || snapshot.RecentMeta.LastRequestCachedInputTokens != 8 {
+		t.Fatalf("snapshot.RecentMeta = %#v", snapshot.RecentMeta)
+	}
+
+	if snapshot.RecentMeta.UpdatedAt.IsZero() {
+		t.Fatalf("snapshot.RecentMeta.UpdatedAt = %v, want non-zero updated_at_ms propagation", snapshot.RecentMeta.UpdatedAt)
+	}
+}
+
+func TestAppendExchangeRespectsPinnedSessionTTLException(t *testing.T) {
+	t.Parallel()
+
+	repo, server, client := newTestRepository(t)
+	sid := "sid-pinned"
+
+	if err := client.Do(t.Context(), client.B().Set().Key(PinnedKey(sid)).Value("1").Build()).Error(); err != nil {
+		t.Fatalf("Set(pinned) error = %v", err)
+	}
+
+	if _, err := repo.AppendExchange(t.Context(), AppendParams{
+		SID:        sid,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		UserTurn:   Turn{Content: "질문", Role: RoleUser},
+		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+		TTLSeconds: 120,
+		Model:      "gpt-5.4",
+	}); err != nil {
+		t.Fatalf("AppendExchange() error = %v", err)
+	}
+
+	if ttl := server.TTL(RecentKey(sid)); ttl > 0 {
+		t.Fatalf("TTL(recent) = %v, want no ttl for pinned session", ttl)
+	}
+}
+
+func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
+	t.Parallel()
+
+	repo, server, client := newTestRepository(t)
+	sid := "sid-active-index"
+	activeKey := "chatbot:active-session:{room-1}:user-1"
+	indexKey := "chatbot:session-index:{room-1}:user-1"
+
+	if err := client.Do(t.Context(), client.B().Set().Key(activeKey).Value(sid).Build()).Error(); err != nil {
+		t.Fatalf("Set(active) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Expire().Key(activeKey).Seconds(30).Build()).Error(); err != nil {
+		t.Fatalf("Expire(active) error = %v", err)
+	}
+
+	if _, err := repo.AppendExchange(t.Context(), AppendParams{
+		SID:        sid,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		UserTurn:   Turn{Content: "질문", Role: RoleUser},
+		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
+		TTLSeconds: 120,
+		Model:      "gpt-5.4",
+	}); err != nil {
+		t.Fatalf("AppendExchange() error = %v", err)
+	}
+
+	if ttl := server.TTL(activeKey); ttl <= 30*time.Second {
+		t.Fatalf("TTL(active) = %v, want refresh beyond prior 30s TTL", ttl)
+	}
+
+	index, err := client.Do(t.Context(), client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build()).AsStrSlice()
+	if err != nil {
+		t.Fatalf("Zrange(index) error = %v", err)
+	}
+
+	if len(index) != 1 || index[0] != sid {
+		t.Fatalf("index = %#v, want [%q]", index, sid)
+	}
+}
+
+func TestAppendExchangeRetriesOnConcurrentSequenceConflict(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-race"
+
+	var hookCalls atomic.Int32
+
+	release := make(chan struct{})
+	ready := make(chan struct{}, 2)
+
+	repo.beforeAppendExec = func() {
+		call := hookCalls.Add(1)
+		if call <= 2 {
+			ready <- struct{}{}
+
+			<-release
+		}
+	}
+
+	errCh := make(chan error, 2)
+
+	var wg sync.WaitGroup
+
+	for range 2 {
+		wg.Go(func() {
+			_, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "질문", "답변")
+			errCh <- err
+		})
+	}
+
+	<-ready
+	<-ready
+	close(release)
+	wg.Wait()
+	close(errCh)
+
+	for err := range errCh {
+		if err != nil {
+			t.Fatalf("AppendExchange() error = %v", err)
+		}
+	}
+
+	stored := loadStoredTurns(t, client, sid)
+	if len(stored) != 4 {
+		t.Fatalf("len(stored) = %d, want 4", len(stored))
+	}
+
+	if stored[0].TurnID == stored[2].TurnID || stored[1].TurnID == stored[3].TurnID {
+		t.Fatalf("stored turns = %#v, want unique sequential turn IDs after retry", stored)
+	}
+
+	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadOrMigrate() error = %v", err)
+	}
+
+	if snapshot.RecentMeta.TurnSeq != 4 || snapshot.RecentMeta.ExchangeSeq != 2 {
+		t.Fatalf("snapshot.RecentMeta = %#v, want turn_seq=4 exchange_seq=2", snapshot.RecentMeta)
+	}
+}
+
+func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string, usage RequestUsage, userContent, assistContent string) (RecentMeta, error) {
+	t.Helper()
+
+	meta, err := repo.AppendExchange(t.Context(), AppendParams{
+		SID:        sid,
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		UserTurn:   Turn{Content: userContent, Role: RoleUser},
+		AssistTurn: Turn{Content: assistContent, Role: RoleAssistant},
+		Usage:      usage,
+		TTLSeconds: 120,
+		Model:      "gpt-5.4",
+	})
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("append exchange for repo test: %w", err)
+	}
+
+	return meta, nil
+}

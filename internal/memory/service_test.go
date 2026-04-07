@@ -403,12 +403,15 @@ func testServiceRetrieveScopeOverride(t *testing.T) {
 
 func newCaptureInput() CaptureInput {
 	return CaptureInput{
-		RoomID:   "room",
-		UserID:   "user",
-		ThreadID: "thread",
-		Prompt:   "prompt",
-		Answer:   "answer",
-		When:     time.Date(2026, time.March, 12, 15, 0, 0, 0, time.UTC),
+		CaptureID:   "capture-1",
+		RoomID:      "room",
+		UserID:      "user",
+		ThreadID:    "thread",
+		Prompt:      "prompt",
+		Answer:      "answer",
+		ModelAnswer: "{\"answer\":\"raw\"}",
+		Model:       "gpt-test",
+		When:        time.Date(2026, time.March, 12, 15, 0, 0, 0, time.UTC),
 	}
 }
 

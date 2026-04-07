@@ -1,0 +1,118 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/security"
+)
+
+func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
+	return s.sendMarkdownReplyWithPolicy(ctx, meta, answer, replyPolicy{
+		failureLog: "send answer failed",
+		observeSuccess: func(metrics botMetrics) {
+			metrics.ObserveBotAnswerReply()
+		},
+		observeFailure: func(metrics botMetrics) {
+			metrics.ObserveBotReplyFailure()
+		},
+	})
+}
+
+func (s *Service) renderAnswerOutput(answer string) string {
+	if s == nil || s.answerRenderer == nil {
+		return answer
+	}
+
+	return s.answerRenderer(answer)
+}
+
+func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {
+	var blocked *security.BlockedError
+	if errors.As(err, &blocked) {
+		s.metrics.ObserveBotSafetyBlocked()
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send safety block message failed"})
+
+		return
+	}
+
+	s.metrics.ObserveBotTemplateFailure()
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send guard failure message failed"})
+}
+
+func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, policy replyPolicy) bool {
+	return s.applyReplyPolicy(s.sendReply(ctx, meta, message), meta, policy)
+}
+
+func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *messageContext, markdown string, policy replyPolicy) bool {
+	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
+}
+
+func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {
+	if err == nil {
+		if policy.observeSuccess != nil {
+			policy.observeSuccess(s.metrics)
+		}
+
+		return true
+	}
+
+	if policy.observeFailure != nil {
+		policy.observeFailure(s.metrics)
+	}
+
+	if s.logger == nil {
+		return false
+	}
+
+	failureLog := policy.failureLog
+	if failureLog == "" {
+		failureLog = "send reply failed"
+	}
+
+	s.logger.Error(failureLog, slog.Any("error", err), slog.String("room", meta.roomID))
+
+	return false
+}
+
+func (s *Service) sendReply(ctx context.Context, meta *messageContext, message string) error {
+	replyCtx := replyContext(ctx)
+	if err := s.irisClient.SendReply(replyCtx, replyCommand(meta, message)); err != nil {
+		return fmt.Errorf("send iris reply: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, markdown string) error {
+	if s.markdownReplier == nil {
+		if err := s.sendReply(ctx, meta, markdown); err != nil {
+			return fmt.Errorf("send markdown reply fallback: %w", err)
+		}
+
+		return nil
+	}
+
+	replyCtx := replyContext(ctx)
+	cmd := MarkdownReplyCommand{Markdown: markdown}
+
+	if meta != nil {
+		cmd.RoomID = meta.roomID
+		cmd.ThreadID = meta.threadID
+		cmd.ThreadScope = meta.threadScope
+	}
+
+	if err := s.markdownReplier.SendMarkdownReply(replyCtx, cmd); err != nil {
+		return fmt.Errorf("send iris markdown reply: %w", err)
+	}
+
+	return nil
+}
+
+func replyContext(ctx context.Context) context.Context {
+	return context.WithoutCancel(ctx)
+}

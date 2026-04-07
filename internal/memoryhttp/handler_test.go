@@ -24,6 +24,11 @@ type stubLoader struct {
 	prefGetCalled int
 	prefSetCalled int
 	prefSetReq    memorytransport.SetPreferenceRequest
+	chatResp      memorytransport.ChatSettingsResponse
+	chatErr       error
+	chatGetCalled int
+	chatSetCalled int
+	chatSetReq    memorytransport.SetChatSettingsRequest
 }
 
 func (s *stubLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
@@ -66,6 +71,48 @@ func (s *stubLoader) SetMemoryEnabled(_ context.Context, userID string, enabled 
 	s.prefSetReq = memorytransport.SetPreferenceRequest{UserID: userID, MemoryEnabled: enabled}
 
 	return s.prefErr
+}
+
+func (s *stubLoader) GetChatSettings(_ context.Context, _ string) (memorytransport.ChatSettingsResponse, error) {
+	s.chatGetCalled++
+
+	return s.chatResp, s.chatErr
+}
+
+func (s *stubLoader) SetChatSettings(_ context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
+	s.chatSetCalled++
+
+	s.chatSetReq = input
+
+	if s.chatErr != nil {
+		return memorytransport.ChatSettingsResponse{}, s.chatErr
+	}
+
+	resp := s.chatResp
+
+	resp.UserID = input.UserID
+
+	if input.ClearModel {
+		resp.Model = ""
+	}
+
+	if input.Model != nil {
+		resp.Model = *input.Model
+	}
+
+	if input.ClearTemperature {
+		resp.Temperature = nil
+	}
+
+	if input.Temperature != nil {
+		temp := *input.Temperature
+
+		resp.Temperature = &temp
+	}
+
+	s.chatResp = resp
+
+	return resp, nil
 }
 
 func TestHandlerRejectsUnauthorized(t *testing.T) {
@@ -265,6 +312,57 @@ func TestHandlerRejectsBadPreferenceRequest(t *testing.T) {
 
 	h := NewHandler("secret", &stubLoader{})
 	assertHandlerStatusForRequest(t, h, "/internal/memory/preference/get", `{"userId":""}`, "application/json", http.StatusBadRequest)
+}
+
+func TestHandlerGetChatSettings(t *testing.T) {
+	t.Parallel()
+
+	temp := 0.7
+	loader := &stubLoader{chatResp: memorytransport.ChatSettingsResponse{UserID: "user-1", Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}}
+	h := NewHandler("secret", loader)
+	req := newAuthorizedJSONRequest(t, "/internal/memory/chat-settings/get", `{"userId":"user-1"}`)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%q", rec.Code, rec.Body.String())
+	}
+
+	if !strings.Contains(rec.Body.String(), `"model":"gemini-claude-opus-4-6-thinking"`) {
+		t.Fatalf("body = %q", rec.Body.String())
+	}
+
+	if loader.chatGetCalled != 1 {
+		t.Fatalf("chatGetCalled = %d, want 1", loader.chatGetCalled)
+	}
+}
+
+func TestHandlerSetChatSettings(t *testing.T) {
+	t.Parallel()
+
+	loader := &stubLoader{}
+	h := NewHandler("secret", loader)
+	req := newAuthorizedJSONRequest(t, "/internal/memory/chat-settings/set", `{"userId":"user-1","model":"gpt-5.3-codex-spark","temperature":0.4}`)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%q", rec.Code, rec.Body.String())
+	}
+
+	if loader.chatSetCalled != 1 {
+		t.Fatalf("chatSetCalled = %d, want 1", loader.chatSetCalled)
+	}
+
+	if loader.chatSetReq.UserID != "user-1" || loader.chatSetReq.Model == nil || *loader.chatSetReq.Model != "gpt-5.3-codex-spark" {
+		t.Fatalf("chatSetReq = %#v", loader.chatSetReq)
+	}
+
+	if loader.chatSetReq.Temperature == nil || *loader.chatSetReq.Temperature != 0.4 {
+		t.Fatalf("chatSetReq.Temperature = %#v", loader.chatSetReq.Temperature)
+	}
 }
 
 type testContextKey struct{}

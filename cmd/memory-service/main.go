@@ -22,12 +22,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	if !cfg.LongTermMemoryEnabled {
-		log.Print("long-term memory disabled; skipping memory-service startup")
-		stop()
-		return
-	}
-
 	application, err := memoryapp.New(ctx, cfg)
 	if err != nil {
 		log.Printf("build memory app: %v", err)

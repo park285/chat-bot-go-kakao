@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "response_mode",
+    "answer_body",
+    "search_status",
+    "related_concepts",
+    "sources"
+  ],
+  "properties": {
+    "response_mode": {
+      "type": "string",
+      "enum": ["answer", "clarification", "refusal"]
+    },
+    "answer_body": {
+      "type": "string",
+      "minLength": 1
+    },
+    "search_status": {
+      "type": "string",
+      "enum": [
+        "not_applicable",
+        "web_search_used",
+        "web_search_no_results",
+        "web_search_error"
+      ]
+    },
+    "related_concepts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 3
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "url"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "maxItems": 4
+    }
+  }
+}

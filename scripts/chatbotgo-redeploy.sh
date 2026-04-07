@@ -76,6 +76,24 @@ wait_for_http_ok() {
   done
 }
 
+verify_container_binary_matches_host() {
+  local name="$1"
+  local container_id="$2"
+  local host_path="$3"
+  local container_path="$4"
+  local host_hash container_hash
+
+  host_hash="$(sha256sum "$host_path" | awk '{print $1}')"
+  container_hash="$(docker exec "$container_id" sha256sum "$container_path" | awk '{print $1}')"
+
+  if [[ "$host_hash" != "$container_hash" ]]; then
+    echo "[chatbotgo-redeploy] ${name} binary hash mismatch: host=${host_hash} container=${container_hash}" >&2
+    return 1
+  fi
+
+  echo "[chatbotgo-redeploy] ${name} binary hash verified: ${host_hash}"
+}
+
 memory_container_ip() {
   local container_id
 
@@ -141,7 +159,7 @@ log_step "running memory schema migration"
 compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
 
 log_step "starting chatbotgo services"
-compose up -d
+compose up -d bot-chatbotgo memory-service
 
 log_step "current compose status"
 compose ps
@@ -171,6 +189,19 @@ if (( SKIP_HEALTH == 0 )); then
     exit 1
   }
 fi
+
+BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo)"
+MEMORY_CONTAINER_ID="$(compose ps -q memory-service)"
+
+verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {
+  dump_failure_context
+  exit 1
+}
+
+verify_container_binary_matches_host "memory-service" "$MEMORY_CONTAINER_ID" "$ROOT_DIR/bin/memory-service" "/app/memory-service" || {
+  dump_failure_context
+  exit 1
+}
 
 log_step "redeploy completed successfully"
 

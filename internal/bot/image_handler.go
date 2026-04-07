@@ -3,10 +3,11 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
@@ -137,12 +138,17 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 
 	defer release()
 
-	s.runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (string, error) {
-		return s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
+	s.runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		answer, err := s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
 			Messages:  messages,
 			ImageData: result.Data,
 			MIMEType:  result.MIMEType,
 		})
+		if err != nil {
+			return cliproxy.CompletionResult{}, fmt.Errorf("complete image answer: %w", err)
+		}
+
+		return cliproxy.CompletionResult{Text: answer}, nil
 	})
 }
 
