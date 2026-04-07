@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "patch_schema_version",
+    "merge_version",
+    "segment_summary"
+  ],
+  "properties": {
+    "patch_schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "merge_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "set_session_goal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "priority",
+        "evidence_turn_ids"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal"
+          ]
+        },
+        "evidence_turn_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "upsert_facts": {
+      "type": "array"
+    },
+    "upsert_constraints": {
+      "type": "array"
+    },
+    "upsert_decisions": {
+      "type": "array"
+    },
+    "upsert_open_items": {
+      "type": "array"
+    },
+    "upsert_artifacts": {
+      "type": "array"
+    },
+    "segment_summary": {
+      "type": "string"
+    }
+  }
+}

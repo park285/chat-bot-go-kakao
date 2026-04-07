@@ -226,7 +226,7 @@ linters:
 
   exclusions:
     generated: strict
-    warn-unused: true
+    warn-unused: false
     paths:
       - ".*\\.pb\\.go$"
       - vendor

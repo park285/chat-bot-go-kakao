@@ -1,3 +1,4 @@
+//nolint:wrapcheck // 시뮬레이션 세션 저장소는 상위 테스트/서비스 경계로 에러를 전달한다.
 package simstate
 
 import (
@@ -8,6 +9,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -57,8 +59,7 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 	return session.Session{Turns: turns}, nil
 }
 
-//nolint:wsl_v5 // The append pipeline mirrors the normal session store step by step.
-func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, userID, promptText, answer string) error {
+func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, userID, promptText, answer string, _ cliproxy.TokenUsage, _ string) error {
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append simulation session client: %w", err)
@@ -81,6 +82,7 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 	}
 
 	builder := client.B()
+
 	results := client.DoMulti(ctx,
 		builder.Lpush().Key(key).Element(payloads...).Build(),
 		builder.Ltrim().Key(key).Start(0).Stop(int64((s.maxRecent*2)-1)).Build(),
@@ -97,8 +99,8 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 
 // AppendTurnPairManaged는 시뮬레이션 세션에서는 기존 AppendTurnPair와 동일하게 동작한다.
 // 시뮬레이션은 세션 인덱스/핀 관리를 사용하지 않는다.
-func (s *SessionStore) AppendTurnPairManaged(ctx context.Context, sessionID, _, _, promptText, answer string) error {
-	return s.AppendTurnPair(ctx, sessionID, "", "", promptText, answer)
+func (s *SessionStore) AppendTurnPairManaged(ctx context.Context, sessionID, _, _, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
+	return s.AppendTurnPair(ctx, sessionID, "", "", promptText, answer, usage, model)
 }
 
 func (s *SessionStore) Reset(ctx context.Context, roomID, threadID, userID string) error {

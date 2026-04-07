@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -67,6 +68,11 @@ func applySharedStorageEnvConfig(cfg *Config) {
 
 func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.PromptsPath = env("PROMPTS_PATH", "configs/prompts.ko.yml")
+	cfg.PromptsStructuredOutputs = envBool("PROMPTS_STRUCTURED_OUTPUTS", true)
+	cfg.ResponseSchemaDir = env("RESPONSE_SCHEMA_DIR", "configs/schemas")
+	cfg.UILabelsPath = env("UI_LABELS_PATH", "configs/ui_labels.yml")
+	cfg.ResponseRendererPath = env("RESPONSE_RENDERER_PATH", "configs/response_renderer.yml")
+	cfg.UserTemplatesDir = env("USER_TEMPLATES_DIR", "configs/user_templates")
 	cfg.GuardEnabled = envBool("GUARD_ENABLED", true)
 	cfg.GuardThreshold = envFloat("GUARD_THRESHOLD", 1.0)
 	cfg.GuardRulepacksDir = env("GUARD_RULEPACKS_DIR", "configs/rulepacks")
@@ -81,6 +87,11 @@ func applySharedCaptureEnvConfig(cfg *Config) {
 	cfg.MemoryCaptureConsumerCount = envInt("MEMORY_CAPTURE_CONSUMER_COUNT", 1)
 	cfg.MemoryCaptureMaxRetries = envInt("MEMORY_CAPTURE_MAX_RETRIES", 5)
 	cfg.MemoryCaptureClaimIdle = envDuration("MEMORY_CAPTURE_CLAIM_IDLE", time.Minute)
+
+	cfg.PromptImprovementLogPath = strings.TrimSpace(os.Getenv("PROMPT_IMPROVEMENT_LOG_PATH"))
+	if cfg.PromptImprovementLogPath == "" {
+		cfg.PromptImprovementLogPath = filepath.Join(cfg.LogDir, "prompt-improvement.ndjson")
+	}
 }
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {
@@ -120,7 +131,8 @@ func applyBotImageEnvConfig(cfg *Config) {
 func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = env("CLIPROXY_BASE_URL", "")
 	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
-	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.3-codex-spark")
+	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.4")
+	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
 	cfg.CLIProxyTemperature = envFloat("CLIPROXY_TEMPERATURE", 1.0)
 	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
@@ -138,11 +150,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
 	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
-	cfg.Session.CompressThreshold = envInt("SESSION_COMPRESS_THRESHOLD", 8)
-	cfg.Session.CompressRecentTurns = envInt("SESSION_COMPRESS_RECENT_TURNS", 5)
-	cfg.Session.CompressTimeout = envDuration("SESSION_COMPRESS_TIMEOUT", 15*time.Second)
 	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envList("SESSION_ALLOWED_MODELS")
+	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", "gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview")
 	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
 	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
 
@@ -196,6 +205,7 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
 	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.GeminiVisionTimeout = envDuration("GEMINI_VISION_TIMEOUT", 45*time.Second)
 	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
 	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
 	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
@@ -228,8 +238,6 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiEmbeddingDim = envInt("MEMORY_EMBED_DIM", 1536)
 	cfg.GeminiVisionModel = env("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = env("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
-
-	// 이미지 생성은 일반 Gemini API 키를 그대로 재사용한다.
 	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
 
 	cfg.GeminiImageFallbackModel = env("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")

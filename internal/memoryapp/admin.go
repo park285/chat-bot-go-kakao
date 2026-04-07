@@ -185,6 +185,11 @@ func (h *adminHandler) handleMigrate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *adminHandler) handleDLQ(w http.ResponseWriter, r *http.Request) {
+	if h.consumer == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "error": "admin capture dlq unavailable"})
+		return
+	}
+
 	limit := 50
 
 	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
@@ -203,6 +208,11 @@ func (h *adminHandler) handleDLQ(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) {
+	if h.consumer == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "error": "admin capture dlq unavailable"})
+		return
+	}
+
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return

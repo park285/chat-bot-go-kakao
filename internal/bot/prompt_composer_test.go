@@ -1,8 +1,9 @@
-//nolint:wsl_v5 // 프롬프트 테스트는 준비 절차를 인접하게 둔다.
 package bot
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -10,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -22,6 +24,7 @@ func withFixedPromptClock(t *testing.T, when time.Time) {
 	fixedPromptClockMu.Lock()
 	currentTimeInKSTMu.Lock()
 	prev := currentTimeInKST
+
 	currentTimeInKST = func() time.Time { return when }
 	currentTimeInKSTMu.Unlock()
 
@@ -46,7 +49,7 @@ func (g keywordGuard) EnsureSafeFrom(input, _ string) error {
 func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), allowGuard{}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	messages, err := composer.Compose(
@@ -74,6 +77,55 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	}
 }
 
+func TestStructuredPromptComposerComposeBuildsStructuredPromptBundle(t *testing.T) {
+	t.Parallel()
+
+	composer := newStructuredPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
+	withFixedPromptClock(t, fixedTestPromptTime())
+
+	messages, err := composer.Compose(
+		testPromptSession(),
+		testPersonalHits(),
+		testPersonalRecords(),
+		"current prompt",
+	)
+	if err != nil {
+		t.Fatalf("Compose() error = %v", err)
+	}
+
+	assertStructuredPromptBundle(t, messages)
+}
+
+func assertStructuredPromptBundle(t *testing.T, messages []cliproxy.Message) {
+	t.Helper()
+
+	if len(messages) != 7 {
+		t.Fatalf("len(messages) = %d, want %d", len(messages), 7)
+	}
+
+	if messages[0].Role != messageRoleSystem || messages[0].Content != "structured system" {
+		t.Fatalf("messages[0] = %#v", messages[0])
+	}
+
+	for _, message := range messages {
+		if strings.Contains(message.Content, "final output rules") {
+			t.Fatalf("structured messages should omit legacy formatting prompts: %#v", messages)
+		}
+	}
+
+	if messages[1].Role != messageRoleSystem || messages[1].Content != "structured current time 18:11:18" {
+		t.Fatalf("messages[1] = %#v", messages[1])
+	}
+
+	if messages[2].Role != messageRoleSystem || !strings.Contains(messages[2].Content, "memory header") {
+		t.Fatalf("messages[2] = %#v", messages[2])
+	}
+
+	if messages[len(messages)-1].Role != messageRoleUser || messages[len(messages)-1].Content != "current prompt" {
+		t.Fatalf("messages[last] = %#v", messages[len(messages)-1])
+	}
+}
+
 func TestNormalizeSessionTurns(t *testing.T) {
 	t.Parallel()
 
@@ -97,7 +149,7 @@ func TestNormalizeSessionTurns(t *testing.T) {
 func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	filteredHits, filteredRecords := composer.filterSafeMemories(
@@ -129,7 +181,7 @@ func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	messages, err := composer.Compose(
@@ -176,7 +228,7 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 func TestPromptComposerComposeWrapsPromptValidationError(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), pairGuard{first: "beta", second: "hello"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: "beta", second: "hello"}, nil)
 
 	_, err := composer.Compose(
 		session.Session{},
@@ -209,10 +261,29 @@ func TestSessionTurnMessages(t *testing.T) {
 	}
 }
 
+func TestSessionTurnMessagesIncludesSessionMemoryPrefix(t *testing.T) {
+	t.Parallel()
+
+	got := sessionTurnMessages(session.Session{
+		Summary: "간단한 세션 기억",
+		Turns: []session.Turn{
+			{Role: "user", Content: "이전 질문"},
+		},
+	})
+
+	want := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: "[세션 기억]\n간단한 세션 기억"},
+		{Role: "user", Content: "이전 질문"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sessionTurnMessages() = %#v, want %#v", got, want)
+	}
+}
+
 func TestSafeMemoryPromptRecords(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
 	result := composer.safeMemoryPromptRecords([]MemoryRecord{
 		{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 		{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
@@ -302,7 +373,7 @@ func TestPromptContextBlocks(t *testing.T) {
 func TestRenderPromptBlockLines(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), allowGuard{}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 
 	lines, err := composer.renderPromptBlockLines(&promptMemoryBlock{
 		itemKey:  "bot.memory.item",
@@ -320,5 +391,51 @@ func TestRenderPromptBlockLines(t *testing.T) {
 	}
 	if !slices.Equal(lines, want) {
 		t.Fatalf("renderPromptBlockLines() = %#v, want %#v", lines, want)
+	}
+}
+
+func TestBuildAskUserMessagePrependsExamplesOutsideTemplate(t *testing.T) {
+	t.Parallel()
+
+	prompts, err := prompt.NewStoreFromYAML(`
+bot:
+  system: "system"
+  final_output_rules: "rules"
+  time_context: "time {currentTime}"
+  user:
+    examples: "<examples>example block</examples>"
+    context: "context block"
+    constraints: "constraints block"
+    desired_output: "desired output block"
+`)
+	if err != nil {
+		t.Fatalf("NewStoreFromYAML() error = %v", err)
+	}
+
+	dir := t.TempDir()
+
+	templatePath := filepath.Join(dir, "standard.tmpl")
+	if writeErr := os.WriteFile(templatePath, []byte("<task>\n{task}\n</task>\n<context>\n{context}\n</context>\n"), 0o600); writeErr != nil {
+		t.Fatalf("WriteFile() error = %v", writeErr)
+	}
+
+	userTemplates, err := prompt.NewUserTemplateStore(dir)
+	if err != nil {
+		t.Fatalf("NewUserTemplateStore() error = %v", err)
+	}
+
+	composer := newPromptComposer(prompts, userTemplates, allowGuard{}, nil)
+
+	message, err := composer.buildAskUserMessage("user question")
+	if err != nil {
+		t.Fatalf("buildAskUserMessage() error = %v", err)
+	}
+
+	if !strings.HasPrefix(message.Content, "<examples>example block</examples>") {
+		t.Fatalf("message.Content = %q, want examples prefix", message.Content)
+	}
+
+	if !strings.Contains(message.Content, "<task>\nuser question\n</task>") {
+		t.Fatalf("message.Content = %q, want rendered task block", message.Content)
 	}
 }

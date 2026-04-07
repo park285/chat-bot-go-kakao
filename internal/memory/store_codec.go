@@ -3,9 +3,10 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func scanMemoryModel(scanner rowScanner) (memoryModel, error) {
@@ -89,7 +90,7 @@ func decodeTags(raw []byte) ([]string, error) {
 	}
 
 	var tags []string
-	if err := json.Unmarshal(raw, &tags); err != nil {
+	if err := jsonx.Unmarshal(raw, &tags); err != nil {
 		return nil, fmt.Errorf("decode tags json: %w", err)
 	}
 
@@ -101,7 +102,7 @@ func encodeTags(tags []string) (string, error) {
 		return "null", nil
 	}
 
-	data, err := json.Marshal(tags)
+	data, err := jsonx.Marshal(tags)
 	if err != nil {
 		return "", fmt.Errorf("encode tags json: %w", err)
 	}

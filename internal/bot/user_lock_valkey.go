@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // Valkey 락은 명령과 반환 경로를 인접하게 둔다.
 package bot
 
 import (
@@ -44,6 +43,7 @@ func (l *ValkeyUserLocker) Acquire(ctx context.Context, key string, ttl time.Dur
 
 	token := uuid.NewString()
 	resp := l.client.Do(ctx, l.client.B().Set().Key(key).Value(token).Nx().Px(ttl).Build())
+
 	if err := resp.Error(); err != nil {
 		if valkey.IsValkeyNil(err) {
 			return nil, false, nil

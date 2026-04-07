@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const testGeminiChatModel = "gemini-3.1-pro-preview"
+
 // --- messageContext 헬퍼 테스트 ---
 
 func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
@@ -21,10 +23,10 @@ func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 		activeSessionID: "01JAXYZ123456789ABCDEFGHIJ",
 	}
 
-	r, th, u := meta.sessionKeyArgs()
-	if r != "01JAXYZ123456789ABCDEFGHIJ" || th != "" || u != "" {
+	keys := meta.sessionKeyArgs()
+	if keys.roomID != "01JAXYZ123456789ABCDEFGHIJ" || keys.threadID != "" || keys.userID != "" {
 		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			r, th, u, "01JAXYZ123456789ABCDEFGHIJ", "", "")
+			keys.roomID, keys.threadID, keys.userID, "01JAXYZ123456789ABCDEFGHIJ", "", "")
 	}
 }
 
@@ -35,10 +37,10 @@ func TestSessionKeyArgs_Legacy(t *testing.T) {
 		userID:   "user1",
 	}
 
-	r, th, u := meta.sessionKeyArgs()
-	if r != "room1" || th != "thread1" || u != "user1" {
+	keys := meta.sessionKeyArgs()
+	if keys.roomID != "room1" || keys.threadID != "thread1" || keys.userID != "user1" {
 		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			r, th, u, "room1", "thread1", "user1")
+			keys.roomID, keys.threadID, keys.userID, "room1", "thread1", "user1")
 	}
 }
 
@@ -60,8 +62,6 @@ func TestCaptureThreadID_Legacy(t *testing.T) {
 		t.Fatalf("captureThreadID() = %q, want %q", got, "webhook-thread")
 	}
 }
-
-// --- lock key 테스트 ---
 
 func TestUserLockKey_SessionScope(t *testing.T) {
 	meta := &messageContext{roomID: "room1", threadID: "thread1", userID: "user1"}
@@ -136,10 +136,13 @@ type stubCatalogForResolve struct {
 	activeErr       error
 	migrateRef      session.SessionRef
 	migrateErr      error
+	createdRef      session.SessionRef
+	createErr       error
+	setActiveID     string
 }
 
 func (c *stubCatalogForResolve) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
-	return session.SessionRef{}, nil
+	return c.createdRef, c.createErr
 }
 
 func (c *stubCatalogForResolve) ListSessions(context.Context, string, string, int) ([]session.SessionRef, error) {
@@ -150,7 +153,9 @@ func (c *stubCatalogForResolve) GetActiveSession(context.Context, string, string
 	return c.activeSessionID, c.activeErr
 }
 
-func (c *stubCatalogForResolve) SetActiveSession(context.Context, string, string, string) error {
+func (c *stubCatalogForResolve) SetActiveSession(_ context.Context, _, _, sessionID string) error {
+	c.setActiveID = sessionID
+
 	return nil
 }
 
@@ -166,10 +171,13 @@ func (c *stubCatalogForResolve) MigrateLegacySession(context.Context, string, st
 }
 
 type stubMetadataRepoForResolve struct {
-	metas  []session.SessionMetadata
-	getErr error
-	bySeq  *session.SessionMetadata
-	seqErr error
+	metas        []session.SessionMetadata
+	getErr       error
+	bySeq        *session.SessionMetadata
+	seqErr       error
+	nextSeqVal   int
+	upsertCalled bool
+	upsertMeta   *session.SessionMetadata
 }
 
 func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
@@ -184,7 +192,10 @@ func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ 
 	return r.bySeq, nil
 }
 
-func (r *stubMetadataRepoForResolve) Upsert(context.Context, session.SessionMetadata) error {
+func (r *stubMetadataRepoForResolve) Upsert(_ context.Context, meta *session.SessionMetadata) error {
+	r.upsertCalled = true
+	r.upsertMeta = meta
+
 	return nil
 }
 
@@ -212,6 +223,10 @@ func (r *stubMetadataRepoForResolve) CountPinned(context.Context, string, string
 }
 
 func (r *stubMetadataRepoForResolve) NextSeq(context.Context, string, string) (int, error) {
+	if r.nextSeqVal > 0 {
+		return r.nextSeqVal, nil
+	}
+
 	return 1, nil
 }
 
@@ -276,6 +291,29 @@ func TestResolveActiveSession_MigrateLegacy(t *testing.T) {
 	}
 }
 
+func TestResolveActiveSession_MigrateLegacyBackfillsMetadata(t *testing.T) {
+	catalog := &stubCatalogForResolve{
+		activeSessionID: "",
+		migrateRef:      session.SessionRef{SessionID: "SID-MIGRATED"},
+	}
+	repo := &stubMetadataRepoForResolve{nextSeqVal: 7}
+
+	svc := &Service{catalog: catalog, metadataRepo: repo}
+	meta := &messageContext{roomID: "room1", threadID: "legacy-thread", userID: "user1"}
+
+	if err := svc.resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+
+	if !repo.upsertCalled || repo.upsertMeta == nil {
+		t.Fatal("expected metadata backfill upsert to be called")
+	}
+
+	if repo.upsertMeta.SessionID != "SID-MIGRATED" || repo.upsertMeta.ThreadID != "legacy-thread" || repo.upsertMeta.Seq != 7 {
+		t.Fatalf("upsertMeta = %#v", repo.upsertMeta)
+	}
+}
+
 func TestResolveActiveSession_MigrateError(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
@@ -288,6 +326,62 @@ func TestResolveActiveSession_MigrateError(t *testing.T) {
 	if err := svc.resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("expected error, got nil")
 	}
+}
+
+const newSessionID = "SID-NEW"
+
+func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageContext) {
+	t.Helper()
+
+	catalog := &stubCatalogForResolve{
+		activeSessionID: "SID-EXIST",
+		createdRef:      session.SessionRef{SessionID: newSessionID},
+	}
+	repo := &stubMetadataRepoForResolve{
+		metas: []session.SessionMetadata{
+			{SessionID: "SID-EXIST", ThreadID: "origin-thread"},
+		},
+	}
+
+	svc := &Service{
+		catalog:      catalog,
+		metadataRepo: repo,
+		memory:       &stubMemoryContextClient{},
+	}
+
+	if err := svc.resolveActiveSession(t.Context(), meta); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+
+	if meta.activeSessionID != newSessionID {
+		t.Fatalf("activeSessionID = %q, want %q", meta.activeSessionID, newSessionID)
+	}
+
+	if meta.activeThreadID != "new-thread" {
+		t.Fatalf("activeThreadID = %q, want %q", meta.activeThreadID, "new-thread")
+	}
+
+	if catalog.setActiveID != newSessionID {
+		t.Fatalf("setActiveID = %q, want %q", catalog.setActiveID, newSessionID)
+	}
+}
+
+func TestResolveActiveSession_NewThreadCreatesFreshSession(t *testing.T) {
+	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
+		roomID:      "room1",
+		threadID:    "new-thread",
+		threadScope: 2,
+		userID:      "user1",
+	})
+}
+
+func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *testing.T) {
+	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
+		roomID:           "room1",
+		threadID:         "new-thread",
+		observedThreadID: "new-thread",
+		userID:           "user1",
+	})
 }
 
 // --- handleSessionLoadCommand 테스트 ---
@@ -408,8 +502,12 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.activeSessionID, "TARGET-SID")
 	}
 
-	if meta.activeThreadID != "target-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.activeThreadID, "target-thread")
+	if meta.activeThreadID != "webhook-thread" {
+		t.Fatalf("activeThreadID = %q, want %q", meta.activeThreadID, "webhook-thread")
+	}
+
+	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != "webhook-thread" {
+		t.Fatalf("upsertMeta = %#v, want thread rebind to webhook-thread", repo.upsertMeta)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "loaded 3" {
@@ -420,7 +518,7 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 	catalog := &stubCatalogForLoad{activeSessionID: "SAME-SID"}
 	repo := &stubMetadataRepoForResolve{
-		bySeq: &session.SessionMetadata{SessionID: "SAME-SID", Seq: 1},
+		bySeq: &session.SessionMetadata{SessionID: "SAME-SID", ThreadID: "old-thread", Seq: 1},
 	}
 	locker := &fakeLocker{}
 	replier := &collectingReplier{}
@@ -433,13 +531,25 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	}
 
-	meta := &messageContext{roomID: "room1", userID: "user1"}
+	meta := &messageContext{roomID: "room1", threadID: "new-thread", userID: "user1"}
 	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "1"}
 
 	svc.handleSessionLoadCommand(t.Context(), meta, parsed)
 
-	if len(replier.messages) != 1 || replier.messages[0] != "already_current" {
-		t.Fatalf("reply = %v, want [\"already_current\"]", replier.messages)
+	if !catalog.setActiveCalled || catalog.setActiveID != "SAME-SID" {
+		t.Fatalf("SetActiveSession state = called:%v id:%q", catalog.setActiveCalled, catalog.setActiveID)
+	}
+
+	if meta.activeThreadID != "new-thread" {
+		t.Fatalf("activeThreadID = %q, want %q", meta.activeThreadID, "new-thread")
+	}
+
+	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != "new-thread" {
+		t.Fatalf("upsertMeta = %#v, want thread rebind to new-thread", repo.upsertMeta)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "loaded 1" {
+		t.Fatalf("reply = %v, want [\"loaded 1\"]", replier.messages)
 	}
 }
 
@@ -531,7 +641,7 @@ func (r *stubMetadataRepoForNew) NextSeq(context.Context, string, string) (int, 
 	return r.nextSeqVal, r.nextSeqErr
 }
 
-func (r *stubMetadataRepoForNew) Upsert(_ context.Context, _ session.SessionMetadata) error { //nolint:gocritic // 테스트용 스텁
+func (r *stubMetadataRepoForNew) Upsert(_ context.Context, _ *session.SessionMetadata) error {
 	r.upsertCalled = true
 
 	return nil
@@ -638,6 +748,40 @@ func (r *stubMetadataRepoForDelete) Delete(_ context.Context, sessionID string) 
 	return nil
 }
 
+type stubCatalogForList struct {
+	stubCatalogForLoad
+
+	refs    []session.SessionRef
+	listErr error
+}
+
+func (c *stubCatalogForList) ListSessions(context.Context, string, string, int) ([]session.SessionRef, error) {
+	return c.refs, c.listErr
+}
+
+func phase4ListTestMessages(t *testing.T) *messageprovider.Provider {
+	t.Helper()
+
+	p, err := messageprovider.NewFromYAML(`
+bot:
+  session:
+    list_header: "header\n"
+    list_footer: "\nfooter"
+    list_empty: "empty"
+    errors:
+      unavailable: "session_unavailable"
+      list_failed: "list_failed"
+  errors:
+    generation_failed: "generation_failed"
+    already_processing: "already_processing"
+`)
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
+	return p
+}
+
 func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
@@ -670,7 +814,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	}
 }
 
-func TestHandleSessionDeleteCommand_PinnedIndicator(t *testing.T) {
+func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
 	repo := &stubMetadataRepoForDelete{
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
@@ -693,8 +837,8 @@ func TestHandleSessionDeleteCommand_PinnedIndicator(t *testing.T) {
 
 	svc.handleSessionDeleteCommand(t.Context(), meta, parsed)
 
-	if len(replier.messages) != 1 || replier.messages[0] != "📌 deleted 2" {
-		t.Fatalf("reply = %v, want [\"📌 deleted 2\"]", replier.messages)
+	if len(replier.messages) != 1 || replier.messages[0] != "deleted 2" {
+		t.Fatalf("reply = %v, want [\"deleted 2\"]", replier.messages)
 	}
 }
 
@@ -742,6 +886,55 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 	svc.handleSessionDeleteCommand(t.Context(), meta, parsed)
 
 	assertSingleReply(t, replier.messages, "invalid_number")
+}
+
+func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *testing.T) {
+	now := time.Date(2026, time.April, 6, 12, 34, 0, 0, time.UTC)
+	catalog := &stubCatalogForList{
+		stubCatalogForLoad: stubCatalogForLoad{activeSessionID: "SID-2"},
+		refs: []session.SessionRef{
+			{SessionID: "SID-2", LastActivity: now},
+			{SessionID: "SID-1", LastActivity: now.Add(-time.Minute)},
+		},
+	}
+	repo := &stubMetadataRepoForDelete{
+		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
+			metas: []session.SessionMetadata{
+				{SessionID: "SID-2", Seq: 2, Preview: "두 번째 세션", Pinned: true},
+				{SessionID: "SID-1", Seq: 1, Preview: "첫 번째 세션"},
+			},
+		},
+	}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		catalog:            catalog,
+		metadataRepo:       repo,
+		irisClient:         replier,
+		messages:           phase4ListTestMessages(t),
+		sessionMaxListSize: 20,
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+
+	svc.handleSessionListCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionList})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replies = %d, want 1", len(replier.messages))
+	}
+
+	got := replier.messages[0]
+	if !strings.Contains(got, "[2] 두 번째 세션") || !strings.Contains(got, "[1] 첫 번째 세션") {
+		t.Fatalf("reply %q should contain both sessions", got)
+	}
+
+	if strings.Contains(got, "← 현재") {
+		t.Fatalf("reply %q should not contain active session indicator", got)
+	}
+
+	if strings.Contains(got, "📌") {
+		t.Fatalf("reply %q should not contain pinned indicator", got)
+	}
 }
 
 func TestParseDeleteSeqs(t *testing.T) {
@@ -1026,17 +1219,6 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 // --- Phase 6: model/temperature 테스트 스텁 ---
 
-type stubCatalogForModelTemp struct {
-	stubCatalogForLoad
-
-	activeSessionID string
-	activeErr       error
-}
-
-func (c *stubCatalogForModelTemp) GetActiveSession(_ context.Context, _, _ string) (string, error) {
-	return c.activeSessionID, c.activeErr
-}
-
 type stubMetadataRepoForModelTemp struct {
 	stubMetadataRepoForResolve
 
@@ -1072,7 +1254,7 @@ bot:
     model_reset: "model_reset"
     model_disabled: "model_disabled"
     model_default_label: "기본값"
-    model_system_default: "시스템 기본"
+    model_system_default: "기본값"
     temp_set: "temp_set {Temp}"
     temp_reset: "temp_reset"
     errors:
@@ -1090,24 +1272,60 @@ bot:
 	return p
 }
 
-// --- Phase 6: !세션 모델 테스트 ---
+// --- Phase 6: !모델 테스트 ---
 
-func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
-	temp := 0.7
-	repo := &stubMetadataRepoForModelTemp{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: "gemini-3.1-pro-preview", Temperature: &temp}},
-		},
-	}
+func TestHandleIncoming_ModelSetCommandRoutesThroughParser(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:              catalog,
-		metadataRepo:         repo,
+		memory:               memoryClient,
+		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview", "claude-opus-4.6"},
+		defaultChatModel:     "gpt-5.4",
+		sessionAllowedModels: []string{testGeminiChatModel},
+	}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!모델 " + testGeminiChatModel, RoomID: "room1", UserID: "user1"})
+
+	if memoryClient.chatSettings.Model != testGeminiChatModel {
+		t.Fatalf("updatedModel = %q, want %q", memoryClient.chatSettings.Model, testGeminiChatModel)
+	}
+
+	assertSingleReply(t, replier.messages, "model_set "+shortModelGeminiPro)
+}
+
+func TestHandleIncoming_IgnoresNonNumericSessionSuffix(t *testing.T) {
+	replier := &collectingReplier{}
+	metrics := &stubMetrics{}
+
+	svc := &Service{
+		irisClient: replier,
+		messages:   phase6TestMessages(t),
+		metrics:    metrics,
+	}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!세션 " + testGeminiChatModel, RoomID: "room1", UserID: "user1"})
+
+	assertNoReplies(t, replier.messages)
+
+	if metrics.ignored != 1 {
+		t.Fatalf("ignored = %d, want 1", metrics.ignored)
+	}
+}
+
+func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
+	temp := 0.7
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: testGeminiChatModel, Temperature: &temp}}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		memory:               memoryClient,
+		irisClient:           replier,
+		messages:             phase6TestMessages(t),
+		defaultChatModel:     "gpt-5.4",
+		sessionAllowedModels: []string{testGeminiChatModel, "gpt-5.4-mini", "gpt-5.4"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
@@ -1119,126 +1337,203 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 	}
 
 	got := replier.messages[0]
-	if !strings.Contains(got, "gemini-3.1-pro-preview") {
-		t.Fatalf("reply %q should contain model name", got)
+	if !strings.Contains(got, shortModelGeminiPro) {
+		t.Fatalf("reply %q should contain user-facing model name", got)
 	}
 
-	if !strings.Contains(got, "available") {
-		t.Fatalf("reply %q should contain available models", got)
+	if !strings.Contains(got, shortModelGeminiPro+", gpt-5.4-mini, gpt-5.4") {
+		t.Fatalf("reply %q should contain user-facing available models", got)
 	}
 }
 
-func TestHandleSessionModelCommand_DefaultModel(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
-	repo := &stubMetadataRepoForModelTemp{
-		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
-			metas: []session.SessionMetadata{{SessionID: "SID-M", Model: ""}},
-		},
-	}
+func TestHandleSessionModelCommand_DedupesUserFacingAvailableModels(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "gpt-5.4-mini"}}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:      catalog,
-		metadataRepo: repo,
-		irisClient:   replier,
-		messages:     phase6TestMessages(t),
+		memory:           memoryClient,
+		irisClient:       replier,
+		messages:         phase6TestMessages(t),
+		defaultChatModel: "gpt-5.4",
+		sessionAllowedModels: []string{
+			"gpt-5.4-mini",
+			"gpt-5.4-mini",
+			"gpt-5.4",
+		},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-
 	svc.handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
 	}
 
-	if !strings.Contains(replier.messages[0], "기본값") {
-		t.Fatalf("reply %q should contain default indicator", replier.messages[0])
+	got := replier.messages[0]
+	if strings.Contains(got, "gpt-5.4-mini, gpt-5.4-mini") {
+		t.Fatalf("reply %q should not contain duplicated user-facing available models", got)
+	}
+
+	if !strings.Contains(got, "available gpt-5.4-mini, gpt-5.4") {
+		t.Fatalf("reply %q should contain deduped available-model list", got)
 	}
 }
 
-func TestHandleSessionModelSetCommand_Success(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
-	repo := &stubMetadataRepoForModelTemp{}
+func TestHandleSessionModelCommand_DefaultModel(t *testing.T) {
+	reply := runSessionModelCommand(t, "")
+	if !strings.Contains(reply, "gpt-5.4") {
+		t.Fatalf("reply %q should contain default model name", reply)
+	}
+
+	if strings.Contains(reply, "기본값") {
+		t.Fatalf("reply %q should not expose placeholder default label", reply)
+	}
+}
+
+func TestHandleSessionModelCommand_UsesGeminiAlias(t *testing.T) {
+	reply := runSessionModelCommand(t, "gemini-3.1-pro-preview")
+	if !strings.Contains(reply, shortModelGeminiPro) {
+		t.Fatalf("reply %q should use Gemini alias", reply)
+	}
+}
+
+func runSessionModelCommand(t *testing.T, model string) string {
+	t.Helper()
+
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: model}}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:              catalog,
-		metadataRepo:         repo,
+		memory:           memoryClient,
+		irisClient:       replier,
+		messages:         phase6TestMessages(t),
+		defaultChatModel: "gpt-5.4",
+		sessionAllowedModels: []string{
+			"gpt-5.4",
+			"gpt-5.4-mini",
+			testGeminiChatModel,
+		},
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+	svc.handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replies = %d, want 1", len(replier.messages))
+	}
+
+	return replier.messages[0]
+}
+
+func TestHandleSessionModelSetCommand_Success(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		memory:               memoryClient,
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview", "claude-opus-4.6"},
+		sessionAllowedModels: []string{testGeminiChatModel, "gpt-5.4-mini"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "gemini-3.1-pro-preview"})
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
 
-	if !repo.updateModelCalled {
-		t.Fatal("UpdateModel was not called")
+	if memoryClient.chatSetCalls == 0 {
+		t.Fatal("SetChatSettings was not called")
 	}
 
-	if repo.updatedModel != "gemini-3.1-pro-preview" {
-		t.Fatalf("updatedModel = %q, want %q", repo.updatedModel, "gemini-3.1-pro-preview")
+	if memoryClient.chatSettings.Model != testGeminiChatModel {
+		t.Fatalf("updatedModel = %q, want %q", memoryClient.chatSettings.Model, testGeminiChatModel)
 	}
 
-	assertSingleReply(t, replier.messages, "model_set gemini-3.1-pro-preview")
+	assertSingleReply(t, replier.messages, "model_set "+shortModelGeminiPro)
 }
 
 // P6-2: 대소문자 무관 입력이 allowlist canonical 값으로 정규화되는지 검증
 func TestHandleSessionModelSetCommand_CaseInsensitive(t *testing.T) {
-	repo := &stubMetadataRepoForModelTemp{}
+	assertSessionModelSetAliasMapsToCanonical(t, "GPT-5.4-MINI", "gpt-5.4-mini")
+}
+
+func TestHandleSessionModelSetCommand_AcceptsNormalizedGPTVariant(t *testing.T) {
+	assertSessionModelSetAliasMapsToCanonical(t, "gpt 5.4 mini", "gpt-5.4-mini")
+}
+
+func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string) {
+	t.Helper()
+
+	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:              &stubCatalogForModelTemp{activeSessionID: "SID-M"},
-		metadataRepo:         repo,
+		memory:               memoryClient,
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview"},
+		sessionAllowedModels: []string{"gpt-5.4-mini"},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "GEMINI-3.1-PRO-PREVIEW"})
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: input})
 
-	if repo.updatedModel != "gemini-3.1-pro-preview" {
-		t.Fatalf("updatedModel = %q, want canonical %q", repo.updatedModel, "gemini-3.1-pro-preview")
+	if memoryClient.chatSettings.Model != want {
+		t.Fatalf("updatedModel = %q, want canonical %q", memoryClient.chatSettings.Model, want)
 	}
 }
 
 func TestHandleSessionModelSetCommand_NotAllowed(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
-	repo := &stubMetadataRepoForModelTemp{}
+	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:              catalog,
-		metadataRepo:         repo,
+		memory:               memoryClient,
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gemini-3.1-pro-preview"},
+		sessionAllowedModels: []string{testGeminiChatModel},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
 	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "unknown-model"})
 
-	if repo.updateModelCalled {
-		t.Fatal("UpdateModel should not be called for disallowed model")
+	if memoryClient.chatSetCalls != 0 {
+		t.Fatal("SetChatSettings should not be called for disallowed model")
 	}
 
-	assertSingleReply(t, replier.messages, "model_not_allowed gemini-3.1-pro-preview")
+	assertSingleReply(t, replier.messages, "model_not_allowed "+shortModelGeminiPro)
+}
+
+func TestHandleSessionModelSetCommand_AcceptsRawGeminiModelName(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		memory:               memoryClient,
+		userLocker:           &fakeLocker{},
+		irisClient:           replier,
+		messages:             phase6TestMessages(t),
+		sessionAllowedModels: []string{testGeminiChatModel},
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
+
+	if memoryClient.chatSettings.Model != testGeminiChatModel {
+		t.Fatalf("updatedModel = %q, want %q", memoryClient.chatSettings.Model, testGeminiChatModel)
+	}
+
+	assertSingleReply(t, replier.messages, "model_set "+shortModelGeminiPro)
 }
 
 func TestHandleSessionModelSetCommand_Disabled(t *testing.T) {
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:              &stubCatalogForModelTemp{activeSessionID: "SID-M"},
-		metadataRepo:         &stubMetadataRepoForModelTemp{},
+		memory:               &stubMemoryContextClient{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
 		sessionAllowedModels: nil, // 비활성화
@@ -1246,45 +1541,64 @@ func TestHandleSessionModelSetCommand_Disabled(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "gemini-3.1-pro-preview"})
+	svc.handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
 
 	assertSingleReply(t, replier.messages, "model_disabled")
 }
 
 func TestHandleSessionModelResetCommand_Success(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-M"}
-	repo := &stubMetadataRepoForModelTemp{}
+	model := testGeminiChatModel
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: model}}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:      catalog,
-		metadataRepo: repo,
-		userLocker:   &fakeLocker{},
-		irisClient:   replier,
-		messages:     phase6TestMessages(t),
+		memory:     memoryClient,
+		userLocker: &fakeLocker{},
+		irisClient: replier,
+		messages:   phase6TestMessages(t),
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
 	svc.handleSessionModelResetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelReset})
 
-	if !repo.updateModelCalled || repo.updatedModel != "" {
-		t.Fatalf("UpdateModel should be called with empty string, got called=%v model=%q", repo.updateModelCalled, repo.updatedModel)
+	if memoryClient.chatSetCalls == 0 || memoryClient.chatSettings.Model != "" {
+		t.Fatalf("SetChatSettings should clear model, got calls=%d model=%q", memoryClient.chatSetCalls, memoryClient.chatSettings.Model)
 	}
 
 	assertSingleReply(t, replier.messages, "model_reset")
 }
 
-// --- Phase 6: !세션 온도 테스트 ---
+// --- Phase 6: !온도 테스트 ---
 
-func TestHandleSessionTempSetCommand_Success(t *testing.T) {
-	catalog := &stubCatalogForModelTemp{activeSessionID: "SID-T"}
-	repo := &stubMetadataRepoForModelTemp{}
+func TestHandleIncoming_TemperatureSetCommandRoutesThroughParser(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		catalog:               catalog,
-		metadataRepo:          repo,
+		memory:                memoryClient,
+		userLocker:            &fakeLocker{},
+		irisClient:            replier,
+		messages:              phase6TestMessages(t),
+		sessionTemperatureMin: 0.0,
+		sessionTemperatureMax: 1.5,
+	}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: "room1", UserID: "user1"})
+
+	if memoryClient.chatSettings.Temperature == nil || *memoryClient.chatSettings.Temperature != 0.7 {
+		t.Fatalf("updatedTemp = %v, want 0.7", memoryClient.chatSettings.Temperature)
+	}
+
+	assertSingleReply(t, replier.messages, "temp_set 0.7")
+}
+
+func TestHandleSessionTempSetCommand_Success(t *testing.T) {
+	memoryClient := &stubMemoryContextClient{}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		memory:                memoryClient,
 		userLocker:            &fakeLocker{},
 		irisClient:            replier,
 		messages:              phase6TestMessages(t),
@@ -1296,12 +1610,12 @@ func TestHandleSessionTempSetCommand_Success(t *testing.T) {
 
 	svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: "0.7"})
 
-	if !repo.updateTempCalled {
-		t.Fatal("UpdateTemperature was not called")
+	if memoryClient.chatSetCalls == 0 {
+		t.Fatal("SetChatSettings was not called")
 	}
 
-	if repo.updatedTemp == nil || *repo.updatedTemp != 0.7 {
-		t.Fatalf("updatedTemp = %v, want 0.7", repo.updatedTemp)
+	if memoryClient.chatSettings.Temperature == nil || *memoryClient.chatSettings.Temperature != 0.7 {
+		t.Fatalf("updatedTemp = %v, want 0.7", memoryClient.chatSettings.Temperature)
 	}
 
 	assertSingleReply(t, replier.messages, "temp_set 0.7")
@@ -1325,8 +1639,7 @@ func TestHandleSessionTempSetCommand_InvalidInputs(t *testing.T) {
 			replier := &collectingReplier{}
 
 			svc := &Service{
-				catalog:               &stubCatalogForModelTemp{activeSessionID: "SID-T"},
-				metadataRepo:          &stubMetadataRepoForModelTemp{},
+				memory:                &stubMemoryContextClient{},
 				irisClient:            replier,
 				messages:              phase6TestMessages(t),
 				sessionTemperatureMin: 0.0,
@@ -1340,6 +1653,34 @@ func TestHandleSessionTempSetCommand_InvalidInputs(t *testing.T) {
 			assertSingleReply(t, replier.messages, "temp_range 0.0 1.5")
 		})
 	}
+}
+
+func TestHandleSessionTempSetCommand_Reset(t *testing.T) {
+	temp := 0.7
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Temperature: &temp}}
+	replier := &collectingReplier{}
+
+	svc := &Service{
+		memory:                memoryClient,
+		userLocker:            &fakeLocker{},
+		irisClient:            replier,
+		messages:              phase6TestMessages(t),
+		sessionTemperatureMin: 0.0,
+		sessionTemperatureMax: 1.5,
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+	svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: "리셋"})
+
+	if memoryClient.chatSetCalls == 0 {
+		t.Fatal("SetChatSettings was not called")
+	}
+
+	if memoryClient.chatSettings.Temperature != nil {
+		t.Fatalf("updatedTemp = %v, want nil on reset", memoryClient.chatSettings.Temperature)
+	}
+
+	assertSingleReply(t, replier.messages, "temp_reset")
 }
 
 // --- Phase 6: promptCacheKey + model/temperature 테스트 ---
@@ -1364,14 +1705,43 @@ func TestPromptCacheKey_WithModelAndTemperature(t *testing.T) {
 func TestPromptCacheKey_WithModelOnly(t *testing.T) {
 	meta := &messageContext{
 		activeSessionID: "SID-CK",
-		sessionModel:    "claude-opus-4.6",
+		sessionModel:    "gpt-5.4",
 	}
 
 	got := promptCacheKey(meta)
-	want := "kakao:" + truncatedHash("SID-CK:claude-opus-4.6")
+	want := "kakao:" + truncatedHash("SID-CK:gpt-5.4")
 
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
+	}
+}
+
+func TestHandleSessionModelCommand_IgnoresDisallowedStoredModel(t *testing.T) {
+	replier := &collectingReplier{}
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "gemini-claude-opus-4-6-thinking"}}
+
+	svc := &Service{
+		memory:               memoryClient,
+		irisClient:           replier,
+		messages:             phase6TestMessages(t),
+		defaultChatModel:     "gpt-5.4",
+		sessionAllowedModels: []string{"gpt-5.4", "gpt-5.4-mini", testGeminiChatModel},
+	}
+
+	meta := &messageContext{roomID: "room1", userID: "user1"}
+	svc.handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replies = %d, want 1", len(replier.messages))
+	}
+
+	got := replier.messages[0]
+	if strings.Contains(got, "gemini-claude-opus-4-6-thinking") {
+		t.Fatalf("reply %q should not expose disallowed stored model", got)
+	}
+
+	if !strings.Contains(got, "gpt-5.4") {
+		t.Fatalf("reply %q should fall back to default allowed model", got)
 	}
 }
 
@@ -1415,19 +1785,19 @@ func TestLoadSessionThreadFromMetadata_PropagatesModelAndTemperature(t *testing.
 		t.Fatalf("activeThreadID = %q, want %q", meta.activeThreadID, "origin-thread")
 	}
 
-	if meta.sessionModel != "claude-opus-4.6" {
-		t.Fatalf("sessionModel = %q, want %q", meta.sessionModel, "claude-opus-4.6")
+	if meta.sessionModel != "" {
+		t.Fatalf("sessionModel = %q, want empty", meta.sessionModel)
 	}
 
-	if meta.sessionTemperature == nil || *meta.sessionTemperature != 1.2 {
-		t.Fatalf("sessionTemperature = %v, want 1.2", meta.sessionTemperature)
+	if meta.sessionTemperature != nil {
+		t.Fatalf("sessionTemperature = %v, want nil", meta.sessionTemperature)
 	}
 
-	// promptCacheKey에 model/temperature가 반영되는지 검증
+	// promptCacheKey는 별도 user chat settings가 없으면 session_id만 반영한다.
 	meta.activeSessionID = "SID-INT"
 
 	key := promptCacheKey(meta)
-	want := "kakao:" + truncatedHash("SID-INT:claude-opus-4.6:1.2")
+	want := "kakao:" + truncatedHash("SID-INT")
 
 	if key != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", key, want)

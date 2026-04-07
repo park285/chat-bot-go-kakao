@@ -23,7 +23,6 @@ var allowedImageMIME = map[string]bool{
 	"image/jpeg": true,
 }
 
-// GenerateImage는 nanobana 모델로 이미지를 생성한다.
 func (c *Client) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*ImageGenerationResult, error) {
 	if c.imageGenModel == "" {
 		return nil, errors.New("image generation model not configured")

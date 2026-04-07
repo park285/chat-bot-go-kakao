@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 앱 테스트는 설정 표와 준비 코드를 인접하게 두는 편이 읽기 쉽다.
 package app
 
 import (
@@ -17,11 +16,13 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
@@ -240,13 +241,13 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	defer valkeyEnv.cleanup()
 
 	var (
-		irisHits   int32
-		memoryHits int32
+		irisHits   atomic.Int32
+		memoryHits atomic.Int32
 	)
 
 	irisReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == iris.PathReady {
-			atomic.AddInt32(&irisHits, 1)
+			irisHits.Add(1)
 			w.WriteHeader(http.StatusOK)
 
 			return
@@ -258,7 +259,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 
 	memoryReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ready" {
-			atomic.AddInt32(&memoryHits, 1)
+			memoryHits.Add(1)
 			w.WriteHeader(http.StatusOK)
 
 			return
@@ -281,11 +282,11 @@ func TestRoutesReadyAndCache(t *testing.T) {
 
 	assertReadyRequestsStayCached(t, handler)
 
-	if got := atomic.LoadInt32(&irisHits); got != 1 {
+	if got := irisHits.Load(); got != 1 {
 		t.Fatalf("iris ready hits = %d, want 1", got)
 	}
 
-	if got := atomic.LoadInt32(&memoryHits); got != 1 {
+	if got := memoryHits.Load(); got != 1 {
 		t.Fatalf("memory ready hits = %d, want 1", got)
 	}
 }
@@ -410,16 +411,13 @@ func adminRoutesTestConfig() *config.Config {
 		WebhookWorkerCount:   16,
 		WebhookQueueSize:     1000,
 		Session: config.SessionConfig{
-			TTL:                 24 * time.Hour,
-			MaxTurns:            12,
-			MaxCount:            50,
-			MaxPinned:           10,
-			MaxListSize:         20,
-			CompressThreshold:   8,
-			CompressRecentTurns: 5,
-			CompressTimeout:     15 * time.Second,
-			IndexPruneInterval:  time.Hour,
-			TemperatureMax:      1.5,
+			TTL:                24 * time.Hour,
+			MaxTurns:           12,
+			MaxCount:           50,
+			MaxPinned:          10,
+			MaxListSize:        20,
+			IndexPruneInterval: time.Hour,
+			TemperatureMax:     1.5,
 		},
 		MemoryTopK:            5,
 		MemoryContextLimit:    3,
@@ -479,7 +477,7 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPair(t.Context(), "room-b", "thread-1", "user-b", strings.Repeat("x", 140), "reply"); err != nil {
+	if err := store.AppendTurnPair(t.Context(), "room-b", "thread-1", "user-b", strings.Repeat("x", 140), "reply", cliproxy.TokenUsage{}, ""); err != nil {
 		t.Fatalf("AppendTurnPair() error = %v", err)
 	}
 
@@ -508,9 +506,10 @@ type testValkeyClientEnv struct {
 }
 
 type repoFilePaths struct {
-	messagesPath   string
-	promptsPath    string
-	lawPromptsPath string
+	messagesPath     string
+	promptsPath      string
+	lawPromptsPath   string
+	userTemplatesDir string
 }
 
 func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
@@ -636,6 +635,7 @@ bot:
     model_default_label: "session_model_default_label"
     model_system_default: "session_model_system_default"
     temp_set: "session_temp_set"
+    temp_reset: "session_temp_reset"
     compressing: "session_compressing"
     errors:
       unavailable: "session_unavailable"
@@ -660,6 +660,17 @@ bot:
 const testPromptsYAML = `
 bot:
   system: "system"
+  user:
+    context: "user context"
+    constraints: "user constraints"
+    desired_output: "user desired output"
+  structured:
+    system: "structured system"
+    time_context: "structured current time {currentTime}"
+    user:
+      context: "structured user context"
+      constraints: "structured user constraints"
+      desired_output: "structured user desired output"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
   memory:
@@ -668,6 +679,9 @@ bot:
     item_with_body: "- [{id}] {title} | {summary} | {body}"
 sim:
   system: "sim system"
+  structured:
+    system: "sim structured system"
+    time_context: "sim structured time context {currentTime}"
   final_output_rules: "sim final output rules"
   time_context: "sim time context {currentTime}"
   state:
@@ -688,6 +702,7 @@ memory:
 const testLawPromptsYAML = `
 law:
   system: "law system {law_text}"
+  structured_system: "law structured system"
   no_results: "law no results"
 `
 
@@ -716,9 +731,10 @@ func newTestWebhook(ctx context.Context) *iris.WebhookHandler {
 func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	//nolint:gosec // 테스트용 고정 토큰이다.
+	//nolint:gosec // 테스트용 webhook auth fixture다.
 	webhookToken := "cfg-webhook-token"
 	called := make(chan *iris.Message, 1)
+
 	wh, err := buildIrisWebhookHandler(
 		t.Context(),
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -779,12 +795,20 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 	messagesPath := filepath.Join(dir, "messages.yml")
 	promptsPath := filepath.Join(dir, "prompts.yml")
 	lawPromptsPath := filepath.Join(dir, "prompts.law.yml")
+	userTemplatesDir := filepath.Join(dir, "user_templates")
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, testPromptsYAML)
 	writeTestFile(t, lawPromptsPath, testLawPromptsYAML)
 
-	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath}
+	if err := os.MkdirAll(userTemplatesDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll(user_templates) error = %v", err)
+	}
+
+	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "<task>\n{task}\n</task>\n\n<context>\n{context}\n</context>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
+	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "<documents>\n{documents}\n</documents>\n\n<task>\n{task}\n</task>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
+
+	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
 }
 
 func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
@@ -850,6 +874,7 @@ func TestBuildLawProviderLoadsLawIndexResolverWhenConfigExists(t *testing.T) {
 	if err := os.MkdirAll(lawIndexDir, 0o750); err != nil {
 		t.Fatalf("MkdirAll(%q) error = %v", lawIndexDir, err)
 	}
+
 	writeTestFile(t, filepath.Join(lawIndexDir, "01_MASTER_TEST.md"), "x:master|header\n# 국가공무원법\nm:인사혁신처\nd:L|국가공무원법|S|2026-03-12|2026-03-12\n")
 	writeTestFile(t, filepath.Join(lawIndexDir, "02_ALIAS_TEST.md"), "x:alias|header\n# 국가공무원법\nq:공무원\n")
 	writeTestFile(t, filepath.Join(lawIndexDir, "03_ROUTE_TEST.md"), "x:route|header\n# 공무원\ns:군무원\nq:국가공무원법\n")
@@ -868,9 +893,9 @@ func TestBuildLawProviderLoadsLawIndexResolverWhenConfigExists(t *testing.T) {
 func TestLoadLawPromptsFromRepoConfig(t *testing.T) {
 	t.Parallel()
 
-	systemPrompt, _, noResults := loadLawPrompts()
-	if systemPrompt == "" || noResults == "" {
-		t.Fatalf("loadLawPrompts() = (%q, %q), want non-empty prompts", systemPrompt, noResults)
+	bundle := loadLawPrompts()
+	if bundle.system == "" || bundle.noResults == "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want non-empty prompts", bundle.system, bundle.noResults)
 	}
 }
 
@@ -878,9 +903,9 @@ func TestLoadLawPromptsReturnsEmptyWhenFileMissing(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	systemPrompt, _, noResults := loadLawPrompts()
-	if systemPrompt != "" || noResults != "" {
-		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", systemPrompt, noResults)
+	bundle := loadLawPrompts()
+	if bundle.system != "" || bundle.noResults != "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", bundle.system, bundle.noResults)
 	}
 }
 
@@ -899,9 +924,90 @@ func assertLoadLawPromptsEmpty(t *testing.T, body string) {
 	writeTestFile(t, filepath.Join(dir, "prompts.law.yml"), body)
 	t.Chdir(dir)
 
-	systemPrompt, _, noResults := loadLawPrompts()
-	if systemPrompt != "" || noResults != "" {
-		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", systemPrompt, noResults)
+	bundle := loadLawPrompts()
+	if bundle.system != "" || bundle.noResults != "" {
+		t.Fatalf("loadLawPrompts() = (%q, %q), want empty strings", bundle.system, bundle.noResults)
+	}
+}
+
+func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t *testing.T) {
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+	stubMetadataRepoOpen(t)
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+
+	configDir := filepath.Join(dir, "configs")
+	if err := os.MkdirAll(configDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+
+	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"law system {law_text}\"\n  no_results: \"law no results\"\n")
+	t.Chdir(dir)
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	cfg.PromptsStructuredOutputs = true
+	cfg.LawBotBeopmangURL = "https://api.beopmang.example"
+
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	if err == nil {
+		t.Fatal("prepareBotInit() error = nil, want structured law prompt validation failure")
+	}
+
+	if !strings.Contains(err.Error(), "law structured_system") {
+		t.Fatalf("prepareBotInit() error = %v, want structured law prompt failure", err)
+	}
+}
+
+func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.T) {
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+	stubMetadataRepoOpen(t)
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+
+	configDir := filepath.Join(dir, "configs")
+	if err := os.MkdirAll(configDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+
+	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"\"\n  no_results: \"\"\n")
+	t.Chdir(dir)
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	cfg.LawBotBeopmangURL = "https://api.beopmang.example"
+
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	if err == nil {
+		t.Fatal("prepareBotInit() error = nil, want law prompt validation failure")
+	}
+
+	if !strings.Contains(err.Error(), "law system is required") {
+		t.Fatalf("prepareBotInit() error = %v, want law system validation failure", err)
+	}
+}
+
+func TestPrepareBotInitRequiresSessionMetadataRepo(t *testing.T) {
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+	t.Chdir(dir)
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	if err == nil {
+		t.Fatal("prepareBotInit() error = nil, want session metadata repo failure")
+	}
+
+	if !strings.Contains(err.Error(), "DATABASE_URL is required for bot session metadata") {
+		t.Fatalf("prepareBotInit() error = %v, want missing DATABASE_URL guidance", err)
 	}
 }
 
@@ -932,6 +1038,17 @@ func TestLoadBotStoresRequiresSimulationKeys(t *testing.T) {
 	writeTestFile(t, promptsPath, `
 bot:
   system: "system"
+  user:
+    context: "user context"
+    constraints: "user constraints"
+    desired_output: "user desired output"
+  structured:
+    system: "structured system"
+    time_context: "structured time {currentTime}"
+    user:
+      context: "structured user context"
+      constraints: "structured user constraints"
+      desired_output: "structured user desired output"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
   memory:
@@ -946,7 +1063,7 @@ memory:
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
 
-	_, _, err := loadBotStores(cfg)
+	_, _, _, err := loadBotStores(cfg)
 	if err == nil {
 		t.Fatal("loadBotStores() error = nil, want missing sim key error")
 	}
@@ -963,8 +1080,143 @@ func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
 	paths := writeRepoFiles(t, dir)
 	cfg := newMemoryHTTPTransportConfig(paths)
 
-	if _, _, err := loadBotStores(cfg); err != nil {
+	if _, _, _, err := loadBotStores(cfg); err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
+	}
+}
+
+func TestLoadBotStoresRejectsStandardTemplatePlaceholderDrift(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n")
+
+	_, _, _, err := loadBotStores(cfg)
+	if err == nil {
+		t.Fatal("loadBotStores() error = nil, want template drift error")
+	}
+
+	if !strings.Contains(err.Error(), `validate standard user template`) {
+		t.Fatalf("loadBotStores() error = %v, want standard template validation error", err)
+	}
+}
+
+func TestLoadBotStoresRequiresStructuredPromptKeysWhenStructuredOutputsEnabled(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	messagesPath := filepath.Join(dir, "messages.yml")
+	promptsPath := filepath.Join(dir, "prompts.yml")
+
+	writeTestFile(t, messagesPath, testMessagesYAML)
+	writeTestFile(t, promptsPath, `
+bot:
+  system: "system"
+  user:
+    context: "user context"
+    constraints: "user constraints"
+    desired_output: "user desired output"
+  final_output_rules: "final output rules"
+  time_context: "time context {currentTime}"
+  memory:
+    header: "header"
+    item: "- [{id}] {title} | {summary}"
+    item_with_body: "- [{id}] {title} | {summary} | {body}"
+sim:
+  system: "sim system"
+  final_output_rules: "sim final output rules"
+  time_context: "sim time context {currentTime}"
+  state:
+    header: "sim state header"
+    item: "- {label}: {value}"
+  save:
+    system: "sim save system"
+    user: "sim save user"
+  state_update:
+    system: "sim state update system"
+    user: "sim state update user"
+memory:
+  extract:
+    system: "extract system"
+    user: "roomId: {roomId}"
+`)
+
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath})
+
+	cfg.PromptsStructuredOutputs = true
+
+	_, _, _, err := loadBotStores(cfg)
+	if err == nil {
+		t.Fatal("loadBotStores() error = nil, want missing structured prompt key error")
+	}
+
+	if !strings.Contains(err.Error(), "bot.structured.system") {
+		t.Fatalf("loadBotStores() error = %v, want bot.structured.system", err)
+	}
+}
+
+func TestLoadBotStoresRejectsUnexpectedStandardUserTemplateVariable(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	paths := writeRepoFiles(t, dir)
+	writeTestFile(t, filepath.Join(paths.userTemplatesDir, "standard.tmpl"), "{examples}\n<task>\n{task}\n</task>\n\n<context>\n{context}\n</context>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
+
+	cfg := newMemoryHTTPTransportConfig(paths)
+
+	_, _, _, err := loadBotStores(cfg)
+	if err == nil {
+		t.Fatal("loadBotStores() error = nil, want unexpected template variable error")
+	}
+
+	if !strings.Contains(err.Error(), `validate standard user template`) || !strings.Contains(err.Error(), "examples") {
+		t.Fatalf("loadBotStores() error = %v, want standard template validation error mentioning examples", err)
+	}
+}
+
+func TestBuildStructuredOutputRuntimeDisabledReturnsNil(t *testing.T) {
+	t.Parallel()
+
+	runtime, err := buildStructuredOutputRuntime(&config.Config{})
+	if err != nil {
+		t.Fatalf("buildStructuredOutputRuntime() error = %v", err)
+	}
+
+	if len(runtime.botSchema) != 0 || len(runtime.lawSchema) != 0 || len(runtime.simSchema) != 0 || runtime.renderer != nil {
+		t.Fatalf("buildStructuredOutputRuntime() = %#v, want empty runtime", runtime)
+	}
+}
+
+func TestBuildStructuredOutputRuntimeEnabledLoadsBotAssets(t *testing.T) {
+	t.Parallel()
+
+	runtime, err := buildStructuredOutputRuntime(&config.Config{
+		PromptsStructuredOutputs: true,
+		ResponseSchemaDir:        filepath.Join("..", "..", "configs", "schemas"),
+		UILabelsPath:             filepath.Join("..", "..", "configs", "ui_labels.yml"),
+		ResponseRendererPath:     filepath.Join("..", "..", "configs", "response_renderer.yml"),
+	})
+	if err != nil {
+		t.Fatalf("buildStructuredOutputRuntime() error = %v", err)
+	}
+
+	if got := runtime.botSchema["type"]; got != "object" {
+		t.Fatalf("botSchema[type] = %#v, want %#v", got, "object")
+	}
+
+	if got := runtime.lawSchema["type"]; got != "object" {
+		t.Fatalf("lawSchema[type] = %#v, want %#v", got, "object")
+	}
+
+	if got := runtime.simSchema["type"]; got != "object" {
+		t.Fatalf("simSchema[type] = %#v, want %#v", got, "object")
+	}
+
+	if runtime.renderer == nil {
+		t.Fatal("renderer = nil, want loaded renderer")
 	}
 }
 
@@ -972,6 +1224,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	t.Parallel()
 
 	var called bool
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 
@@ -984,6 +1237,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	defer server.Close()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
 	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = "bot-token"
 	cfg.IrisWebhookToken = "webhook-token"
@@ -1009,13 +1263,13 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	t.Parallel()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
 	cfg.ImageQuotaDaily = 5
 	cfg.ImageQuotaFailOpen = false
 
 	var logs bytes.Buffer
 
-	_, err := buildImageRuntime(&botBuildInput{
-		Ctx:    t.Context(),
+	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	})
@@ -1024,6 +1278,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	}
 
 	logOutput := logs.String()
+
 	for _, want := range []string{
 		"image_quota_database_missing",
 		"image_quota_daily=5",
@@ -1039,13 +1294,13 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 	t.Parallel()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
 	cfg.ImageQuotaDaily = 5
 	cfg.ImageQuotaFailOpen = true
 
 	var logs bytes.Buffer
 
-	runtime, err := buildImageRuntime(&botBuildInput{
-		Ctx:    t.Context(),
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	})
@@ -1071,14 +1326,22 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 }
 
 func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
+	userTemplatesDir := paths.userTemplatesDir
+	if userTemplatesDir == "" {
+		userTemplatesDir = "configs/user_templates"
+	}
+
 	return &config.Config{
 		GuardEnabled:                       false,
 		MessagesPath:                       paths.messagesPath,
 		PromptsPath:                        paths.promptsPath,
+		UserTemplatesDir:                   userTemplatesDir,
 		CLIProxyBaseURL:                    "http://proxy.example/v1",
 		CLIProxyAPIKey:                     "proxy-key",
 		CLIProxyModel:                      "gpt-test",
 		CLIProxyTimeout:                    5 * time.Second,
+		GeminiTimeout:                      20 * time.Second,
+		GeminiVisionTimeout:                45 * time.Second,
 		CLIProxyDialTimeout:                time.Second,
 		CLIProxyResponseHeaderTimeout:      2 * time.Second,
 		CLIProxyIdleConnTimeout:            90 * time.Second,
@@ -1110,12 +1373,43 @@ func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
 	}
 }
 
+func stubMetadataRepoOpen(t *testing.T) {
+	t.Helper()
+
+	prev := openSessionMetadataRepo
+
+	openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
+
+	t.Cleanup(func() {
+		openSessionMetadataRepo = prev
+	})
+}
+
+func newStubSessionMetadataRepoOpener(t *testing.T) func(context.Context, string, *config.Config, *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
+	t.Helper()
+
+	return func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
+		poolCfg, err := pgxpool.ParseConfig("postgres://stub:stub@127.0.0.1:1/stub?sslmode=disable")
+		if err != nil {
+			t.Fatalf("pgxpool.ParseConfig() error = %v", err)
+		}
+
+		pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+		if err != nil {
+			t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
+		}
+
+		return pool, &session.PGMetadataRepo{}, nil
+	}
+}
+
 type buildBotRuntimeTestSetup struct {
-	cfg          *config.Config
-	msgProvider  *messageprovider.Provider
-	promptStore  *prompt.Store
-	sessionStore *session.Store
-	valkeyClient valkey.Client
+	cfg           *config.Config
+	msgProvider   *messageprovider.Provider
+	promptStore   *prompt.Store
+	userTemplates *prompt.UserTemplateStore
+	sessionStore  *session.Store
+	valkeyClient  valkey.Client
 }
 
 func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
@@ -1128,21 +1422,23 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 	paths := writeRepoFiles(t, dir)
 
 	cfg := newMemoryHTTPTransportConfig(paths)
+
 	cfg.IrisBaseURL = "http://iris.example"
 	cfg.IrisBotToken = "bot-token"
 	cfg.IrisWebhookToken = "webhook-token"
 
-	msgProvider, promptStore, err := loadBotStores(cfg)
+	msgProvider, promptStore, userTemplates, err := loadBotStores(cfg)
 	if err != nil {
 		t.Fatalf("loadBotStores() error = %v", err)
 	}
 
 	return buildBotRuntimeTestSetup{
-		cfg:          cfg,
-		msgProvider:  msgProvider,
-		promptStore:  promptStore,
-		sessionStore: session.NewStore(valkeyEnv.client, time.Hour, 12),
-		valkeyClient: valkeyEnv.client,
+		cfg:           cfg,
+		msgProvider:   msgProvider,
+		promptStore:   promptStore,
+		userTemplates: userTemplates,
+		sessionStore:  session.NewStore(valkeyEnv.client, time.Hour, 12),
+		valkeyClient:  valkeyEnv.client,
 	}
 }
 
@@ -1151,21 +1447,49 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 
 	setup := newBuildBotRuntimeTestSetup(t)
 
-	runtime, err := buildBotRuntime(&botBuildInput{
-		Ctx:          t.Context(),
-		Cfg:          setup.cfg,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Metrics:      observability.NewMetrics(),
-		ValkeyClient: setup.valkeyClient,
-		SessionStore: setup.sessionStore,
-		MsgProvider:  setup.msgProvider,
-		PromptStore:  setup.promptStore,
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
 	})
 	if err != nil {
 		t.Fatalf("buildBotRuntime() error = %v", err)
 	}
 
 	return runtime
+}
+
+func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
+	})
+	if err != nil {
+		t.Fatalf("buildBotRuntime() error = %v", err)
+	}
+
+	value := reflect.ValueOf(runtime.Service).Elem()
+
+	if got := time.Duration(value.FieldByName("generationTimeout").Int()); got != setup.cfg.CLIProxyTimeout {
+		t.Fatalf("generationTimeout = %v, want %v", got, setup.cfg.CLIProxyTimeout)
+	}
+
+	if got := time.Duration(value.FieldByName("imageGenerationTimeout").Int()); got != setup.cfg.GeminiVisionTimeout {
+		t.Fatalf("imageGenerationTimeout = %v, want %v", got, setup.cfg.GeminiVisionTimeout)
+	}
 }
 
 func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
@@ -1188,6 +1512,7 @@ func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
 	}
 
 	var serializer simStateSerializerContract = stores.StateStore
+
 	_ = serializer
 }
 
@@ -1201,16 +1526,19 @@ func TestNew(t *testing.T) {
 		oldCreateValkeyClient := createValkeyClient
 		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
+		oldOpenSessionMetadataRepo := openSessionMetadataRepo
 
 		defer func() {
 			createValkeyClient = oldCreateValkeyClient
 			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
+			openSessionMetadataRepo = oldOpenSessionMetadataRepo
 		}()
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
-		buildBotRuntimeForApp = func(*botBuildInput) (builtBotRuntime, error) {
+		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
+		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
 			return builtBotRuntime{
 				Handler:      stubMessageHandler{},
 				IrisClient:   iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
@@ -1218,7 +1546,7 @@ func TestNew(t *testing.T) {
 			}, nil
 		}
 
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}

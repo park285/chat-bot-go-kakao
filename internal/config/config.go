@@ -22,19 +22,20 @@ type Config struct {
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
 
-	AdminEnabled           bool
-	AdminToken             string
-	AdminUserIDs           []string
-	AdminUserRoles         map[string]string
-	AdminRoomIDs           []string
-	BannedUserIDs          []string
-	ImageThreadGraftReady  bool
-	PlaintextRenderEnabled bool
-	LongTermMemoryEnabled  bool
-	AdminRateLimit         int
-	AdminRateWindow        time.Duration
-	AdminAuditMaxEntries   int
-	AdminAuditRetention    time.Duration
+	AdminEnabled             bool
+	AdminToken               string
+	AdminUserIDs             []string
+	AdminUserRoles           map[string]string
+	AdminRoomIDs             []string
+	BannedUserIDs            []string
+	ImageThreadGraftReady    bool
+	PlaintextRenderEnabled   bool
+	LongTermMemoryEnabled    bool
+	PromptsStructuredOutputs bool
+	AdminRateLimit           int
+	AdminRateWindow          time.Duration
+	AdminAuditMaxEntries     int
+	AdminAuditRetention      time.Duration
 
 	IrisBaseURL             string
 	IrisTransport           string
@@ -47,6 +48,7 @@ type Config struct {
 	CLIProxyBaseURL             string
 	CLIProxyAPIKey              string
 	CLIProxyModel               string
+	CLIProxyProvider            string
 	CLIProxyReasoningEffort     string
 	CLIProxyTemperature         float64
 	CLIProxyMaxIdleConns        int
@@ -113,6 +115,7 @@ type Config struct {
 	MemoryCaptureConsumerCount      int
 	MemoryCaptureMaxRetries         int
 	MemoryCaptureClaimIdle          time.Duration
+	PromptImprovementLogPath        string
 
 	WebhookWorkerCount    int
 	WebhookQueueSize      int
@@ -142,11 +145,16 @@ type Config struct {
 	CLIProxyResponseHeaderTimeout time.Duration
 	CLIProxyIdleConnTimeout       time.Duration
 	GeminiTimeout                 time.Duration
+	GeminiVisionTimeout           time.Duration
 
-	MessagesPath        string
-	PromptsPath         string
-	HangangCommentsPath string
-	HangangAPITimeout   time.Duration
+	MessagesPath         string
+	PromptsPath          string
+	ResponseSchemaDir    string
+	UILabelsPath         string
+	ResponseRendererPath string
+	UserTemplatesDir     string
+	HangangCommentsPath  string
+	HangangAPITimeout    time.Duration
 
 	GuardEnabled      bool
 	GuardThreshold    float64
@@ -162,16 +170,13 @@ type Config struct {
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
 type SessionConfig struct {
-	TTL                 time.Duration // SESSION_TTL (기본 24h)
-	MaxTurns            int           // SESSION_MAX_TURNS (기본 30)
-	MaxCount            int           // SESSION_MAX_COUNT (기본 50)
-	MaxPinned           int           // SESSION_MAX_PINNED (기본 10)
-	MaxListSize         int           // SESSION_MAX_LIST_SIZE (기본 20)
-	CompressThreshold   int           // SESSION_COMPRESS_THRESHOLD (기본 8)
-	CompressRecentTurns int           // SESSION_COMPRESS_RECENT_TURNS (기본 5)
-	CompressTimeout     time.Duration // SESSION_COMPRESS_TIMEOUT (기본 15s)
-	IndexPruneInterval  time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AllowedModels       []string      // SESSION_ALLOWED_MODELS (빈 = 모델 선택 비활성화)
-	TemperatureMin      float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
-	TemperatureMax      float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
+	TTL                time.Duration // SESSION_TTL (기본 24h)
+	MaxTurns           int           // SESSION_MAX_TURNS (기본 30)
+	MaxCount           int           // SESSION_MAX_COUNT (기본 50)
+	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
+	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
+	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
+	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.4, gpt-5.4-mini, gemini-3.1-pro-preview)
+	TemperatureMin     float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
+	TemperatureMax     float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
 }

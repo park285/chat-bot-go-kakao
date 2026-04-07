@@ -1,3 +1,4 @@
+//nolint:dupl // Generate/Embed retry tests share mirrored proof structure across the file.
 package gemini
 
 import (
@@ -34,7 +35,6 @@ type sequentialModelAPI struct {
 	callCount int
 }
 
-//nolint:dupl // Generate/Embed 순차 호출 더블은 응답 타입만 달라 동일 흐름을 유지한다.
 func (s *sequentialModelAPI) GenerateContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	idx := s.callCount
 	s.callCount++
@@ -72,7 +72,6 @@ func (s *sequentialEmbedModelAPI) GenerateContent(context.Context, string, []*ge
 	return nil, errors.New("not implemented")
 }
 
-//nolint:dupl // Generate/Embed 순차 호출 더블은 응답 타입만 달라 동일 흐름을 유지한다.
 func (s *sequentialEmbedModelAPI) EmbedContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
 	idx := s.callCount
 	s.callCount++
@@ -204,7 +203,6 @@ func TestRetryingRetryAfter504ThenSuccess(t *testing.T) {
 	}
 }
 
-//nolint:dupl // EmbedContent 대응 테스트와 동일한 재시도 계약을 GenerateContent에도 검증한다.
 func TestRetryingNonRetryableErrorNoRetry(t *testing.T) {
 	t.Parallel()
 
@@ -338,7 +336,6 @@ func TestRetryingEmbedContentRetryAfter429ThenSuccess(t *testing.T) {
 	}
 }
 
-//nolint:dupl // GenerateContent와 동일한 재시도 계약을 EmbedContent에도 검증한다.
 func TestRetryingEmbedContentNonRetryableNoRetry(t *testing.T) {
 	t.Parallel()
 

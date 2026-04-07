@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // Valkey 락 테스트는 획득/해제 단계를 인접하게 두는 편이 읽기 쉽다.
 package bot
 
 import (
@@ -20,6 +19,7 @@ func newValkeyUserLockerHarness(t *testing.T) valkeyUserLockerHarness {
 	t.Helper()
 
 	server := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{server.Addr()},
 		DisableCache: true,
@@ -49,6 +49,7 @@ func TestValkeyUserLocker_AcquireRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Acquire() error = %v", err)
 	}
+
 	if !ok || handle == nil {
 		t.Fatalf("Acquire() = (%#v, %v), want non-nil handle and ok=true", handle, ok)
 	}
@@ -61,6 +62,7 @@ func TestValkeyUserLocker_AcquireRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Acquire() after release error = %v", err)
 	}
+
 	if !ok || second == nil {
 		t.Fatal("second Acquire() should succeed after release")
 	}
@@ -76,6 +78,7 @@ func TestValkeyUserLocker_ForeignReleaseDoesNotDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Acquire() error = %v", err)
 	}
+
 	if !ok || handle == nil {
 		t.Fatal("Acquire() should succeed")
 	}
@@ -116,6 +119,7 @@ func TestValkeyUserLocker_SecondAcquireFailsUntilRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Acquire() error = %v", err)
 	}
+
 	if !ok || handle == nil {
 		t.Fatal("first Acquire() should succeed")
 	}
@@ -173,12 +177,14 @@ func TestUserLockKey_ScopeAndEscaping(t *testing.T) {
 	t.Parallel()
 
 	drawA := userLockKey(&messageContext{roomID: "room-1", threadID: "thread-1", userID: "user 1"}, userLockScopeDraw)
+
 	drawB := userLockKey(&messageContext{roomID: "room-2", threadID: "thread-2", userID: "user 1"}, userLockScopeDraw)
 	if drawA != drawB {
 		t.Fatalf("draw keys differ: %q vs %q", drawA, drawB)
 	}
 
 	askA := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/1", userID: "user 1"}, userLockScopeAsk)
+
 	askB := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/2", userID: "user 1"}, userLockScopeAsk)
 	if askA == askB {
 		t.Fatalf("ask keys should differ by thread: %q vs %q", askA, askB)
