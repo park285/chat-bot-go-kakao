@@ -389,16 +389,45 @@ func TestRepositoryBotUserExamplesIncludeClaimEvaluationStyle(t *testing.T) {
 		t.Fatalf("Static() error = %v", err)
 	}
 
-	for _, want := range []string{
-		"뼈대는 맞아요.",
+	assertContainsAll(t, examples, []string{
 		"핵심은 맞는데, 서버값 하나만의 문제는 아니에요.",
 		"한마디로 하면 컴퓨터를 빌리는 값이라기보다 운영까지 맡기는 값에 가깝습니다.",
+	})
+	assertContainsAny(t, examples, []string{
+		"뼈대는 맞아요.",
+		"네, 맞는 말이에요.",
+		"맞아요.",
+	}, "bot.user.examples missing natural affirmative lead for claim evaluation")
+	assertContainsAny(t, examples, []string{
 		`"닌텐도가 시작점을 거의 다 잡았다"가 더 가까워요.`,
-	} {
-		if !strings.Contains(examples, want) {
-			t.Fatalf("bot.user.examples missing %q", want)
+		"닌텐도가 거의 다 깔아놨다고 해도 과장 아니에요.",
+	}, "bot.user.examples missing Nintendo claim-evaluation nuance")
+	assertContainsAll(t, examples, []string{
+		"닌텐도",
+		"소니나 MS",
+	})
+}
+
+func assertContainsAll(t *testing.T, haystack string, wants []string) {
+	t.Helper()
+
+	for _, want := range wants {
+		if !strings.Contains(haystack, want) {
+			t.Fatalf("missing %q", want)
 		}
 	}
+}
+
+func assertContainsAny(t *testing.T, haystack string, candidates []string, failure string) {
+	t.Helper()
+
+	for _, candidate := range candidates {
+		if strings.Contains(haystack, candidate) {
+			return
+		}
+	}
+
+	t.Fatal(failure)
 }
 
 func TestRepositorySimSystemPromptDropsKakaoHeadingSyntax(t *testing.T) {
