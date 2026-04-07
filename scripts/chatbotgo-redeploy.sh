@@ -6,6 +6,7 @@ COMPOSE_FILE="$ROOT_DIR/docker-compose.chatbotgo.yml"
 BOT_URL="http://127.0.0.1:31001"
 TIMEOUT_SECONDS=90
 BUILD_FLAG="--build"
+BUILD_NO_CACHE=0
 FOLLOW_LOGS=0
 SKIP_HEALTH=0
 
@@ -15,6 +16,7 @@ Usage: scripts/chatbotgo-redeploy.sh [options]
 
 Options:
   --no-build       Reuse existing images and only restart the stack
+  --no-cache       Rebuild chatbotgo images without Docker layer cache
   --follow-logs    Follow bot/memory-service logs after a successful deploy
   --skip-health    Skip HTTP health/ready verification
   --timeout SEC    Health check timeout in seconds (default: 90)
@@ -112,6 +114,10 @@ while (($# > 0)); do
       BUILD_FLAG=""
       shift
       ;;
+    --no-cache)
+      BUILD_NO_CACHE=1
+      shift
+      ;;
     --follow-logs)
       FOLLOW_LOGS=1
       shift
@@ -152,14 +158,18 @@ if [[ -n "$BUILD_FLAG" ]]; then
   log_step "building go binaries on host"
   scripts/build-go-binaries.sh
   log_step "building chatbotgo images"
-  compose build bot-chatbotgo memory-service
+  if (( BUILD_NO_CACHE == 1 )); then
+    compose build --no-cache bot-chatbotgo memory-service
+  else
+    compose build bot-chatbotgo memory-service
+  fi
 fi
 
 log_step "running memory schema migration"
 compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
 
 log_step "starting chatbotgo services"
-compose up -d bot-chatbotgo memory-service
+compose up -d --force-recreate bot-chatbotgo memory-service
 
 log_step "current compose status"
 compose ps
