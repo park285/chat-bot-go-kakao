@@ -205,6 +205,7 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
 	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.GeminiVisionTimeout = envDuration("GEMINI_VISION_TIMEOUT", 45*time.Second)
 	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
 	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
 	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)

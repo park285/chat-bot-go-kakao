@@ -1340,6 +1340,8 @@ func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		CLIProxyAPIKey:                     "proxy-key",
 		CLIProxyModel:                      "gpt-test",
 		CLIProxyTimeout:                    5 * time.Second,
+		GeminiTimeout:                      20 * time.Second,
+		GeminiVisionTimeout:                45 * time.Second,
 		CLIProxyDialTimeout:                time.Second,
 		CLIProxyResponseHeaderTimeout:      2 * time.Second,
 		CLIProxyIdleConnTimeout:            90 * time.Second,
@@ -1460,6 +1462,34 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 	}
 
 	return runtime
+}
+
+func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
+	})
+	if err != nil {
+		t.Fatalf("buildBotRuntime() error = %v", err)
+	}
+
+	value := reflect.ValueOf(runtime.Service).Elem()
+
+	if got := time.Duration(value.FieldByName("generationTimeout").Int()); got != setup.cfg.CLIProxyTimeout {
+		t.Fatalf("generationTimeout = %v, want %v", got, setup.cfg.CLIProxyTimeout)
+	}
+
+	if got := time.Duration(value.FieldByName("imageGenerationTimeout").Int()); got != setup.cfg.GeminiVisionTimeout {
+		t.Fatalf("imageGenerationTimeout = %v, want %v", got, setup.cfg.GeminiVisionTimeout)
+	}
 }
 
 func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
