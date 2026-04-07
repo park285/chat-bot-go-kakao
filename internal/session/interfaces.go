@@ -1,3 +1,4 @@
+//nolint:interfacebloat // 세션 계약은 런타임 기능 경계를 그대로 반영한다.
 package session
 
 import (

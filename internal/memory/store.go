@@ -21,6 +21,7 @@ const (
 	defaultSemanticDedupThreshold = 0.95
 	memoryTableName               = "memory_models"
 	undefinedTableSQLState        = "42P01"
+	undefinedColumnSQLState       = "42703"
 
 	defaultSearchCandidateMultiplier = 8
 )
@@ -268,4 +269,10 @@ func isUndefinedTableError(err error) bool {
 	var pgErr *pgconn.PgError
 
 	return errors.As(err, &pgErr) && pgErr.Code == undefinedTableSQLState
+}
+
+func isUndefinedColumnError(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) && pgErr.Code == undefinedColumnSQLState
 }

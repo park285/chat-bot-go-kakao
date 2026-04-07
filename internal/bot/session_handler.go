@@ -17,8 +17,6 @@ import (
 const sessionLockTimeout = 30 * time.Second
 
 // handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
-//
-//nolint:funlen,gocyclo,maintidx // 이중 락 + 검증 + 전환을 한 함수에 묶어 순서를 명확히 유지한다.
 func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
@@ -41,23 +39,8 @@ func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageCon
 
 	defer releaseSession()
 
-	md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
-	if lookupErr != nil {
-		msg, logMsg := classifyMetadataError(lookupErr, s.messages)
-
-		if s.logger != nil {
-			s.logger.Warn("session_load_lookup_failed", slog.Any("error", lookupErr), slog.Int("seq", seq))
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: logMsg})
-
-		return
-	}
-
-	activeID, _ := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID) //nolint:errcheck // 조회 실패 시 빈 값으로 비교
-	if activeID == md.SessionID {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.already_current"), replyPolicy{failureLog: "send session already current message failed"})
-
+	md, ok := s.loadSessionMetadataBySeq(ctx, meta, seq)
+	if !ok {
 		return
 	}
 
@@ -70,10 +53,10 @@ func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageCon
 
 	defer releaseAsk()
 
-	if setErr := s.catalog.SetActiveSession(ctx, meta.roomID, meta.userID, md.SessionID); setErr != nil {
+	if err := s.catalog.SetActiveSession(ctx, meta.roomID, meta.userID, md.SessionID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_load_set_active_failed",
-				slog.Any("error", setErr),
+				slog.Any("error", err),
 				slog.String("session_id", md.SessionID),
 			)
 		}
@@ -83,9 +66,9 @@ func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageCon
 		return
 	}
 
-	if md.ThreadID != "" {
-		meta.activeThreadID = md.ThreadID
-	}
+	loadedThreadID := resolveLoadedSessionThreadID(meta, md)
+	setLoadedSessionThreadID(meta, loadedThreadID)
+	s.rebindLoadedSessionMetadataBestEffort(ctx, md, loadedThreadID)
 
 	s.sendReplyWithPolicy(ctx, meta,
 		s.messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
@@ -93,7 +76,53 @@ func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageCon
 	)
 }
 
-//nolint:gocyclo,gocognit,funlen,maintidx // 검증 + cap 확인 + Valkey + PG 순서를 한 함수에 묶는다.
+func resolveLoadedSessionThreadID(meta *messageContext, md *session.SessionMetadata) string {
+	if meta != nil && strings.TrimSpace(meta.threadID) != "" {
+		return strings.TrimSpace(meta.threadID)
+	}
+
+	if md != nil {
+		return strings.TrimSpace(md.ThreadID)
+	}
+
+	return ""
+}
+
+func setLoadedSessionThreadID(meta *messageContext, threadID string) {
+	if threadID != "" {
+		meta.activeThreadID = threadID
+	}
+}
+
+func (s *Service) rebindLoadedSessionMetadataBestEffort(ctx context.Context, md *session.SessionMetadata, threadID string) {
+	if s.metadataRepo == nil || md == nil || strings.TrimSpace(threadID) == "" {
+		return
+	}
+
+	updated := *md
+
+	updated.ThreadID = threadID
+
+	s.upsertSessionMetadataBestEffort(ctx, &updated)
+}
+
+func (s *Service) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {
+	md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
+	if lookupErr != nil {
+		reply := classifyMetadataError(lookupErr, s.messages)
+
+		if s.logger != nil {
+			s.logger.Warn("session_load_lookup_failed", slog.Any("error", lookupErr), slog.Int("seq", seq))
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, reply.message, replyPolicy{failureLog: reply.failureLog})
+
+		return nil, false
+	}
+
+	return md, true
+}
+
 func (s *Service) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
@@ -117,23 +146,44 @@ func (s *Service) handleSessionPinCommand(ctx context.Context, meta *messageCont
 
 	md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
 	if lookupErr != nil {
-		msg, logMsg := classifyMetadataError(lookupErr, s.messages)
-		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: logMsg})
+		reply := classifyMetadataError(lookupErr, s.messages)
+		s.sendReplyWithPolicy(ctx, meta, reply.message, replyPolicy{failureLog: reply.failureLog})
 
 		return
 	}
 
-	// 이미 고정된 세션이면 성공으로 간주
-	if md.Pinned {
-		s.sendReplyWithPolicy(ctx, meta,
-			s.messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-			replyPolicy{failureLog: "send session already pinned message failed"},
-		)
-
+	if s.replySessionAlreadyPinned(ctx, meta, seq, md) {
 		return
 	}
 
-	// pinned cap 확인
+	if !s.ensureSessionPinAllowed(ctx, meta) {
+		return
+	}
+
+	if !s.persistSessionPin(ctx, meta, md) {
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta,
+		s.messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
+		replyPolicy{failureLog: "send session pin done message failed"},
+	)
+}
+
+func (s *Service) replySessionAlreadyPinned(ctx context.Context, meta *messageContext, seq int, md *session.SessionMetadata) bool {
+	if !md.Pinned {
+		return false
+	}
+
+	s.sendReplyWithPolicy(ctx, meta,
+		s.messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
+		replyPolicy{failureLog: "send session already pinned message failed"},
+	)
+
+	return true
+}
+
+func (s *Service) ensureSessionPinAllowed(ctx context.Context, meta *messageContext) bool {
 	count, countErr := s.metadataRepo.CountPinned(ctx, meta.roomID, meta.userID)
 	if countErr != nil {
 		if s.logger != nil {
@@ -142,7 +192,7 @@ func (s *Service) handleSessionPinCommand(ctx context.Context, meta *messageCont
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session count pinned error message failed"})
 
-		return
+		return false
 	}
 
 	if count >= s.sessionMaxPinned {
@@ -151,9 +201,13 @@ func (s *Service) handleSessionPinCommand(ctx context.Context, meta *messageCont
 			replyPolicy{failureLog: "send session pinned limit message failed"},
 		)
 
-		return
+		return false
 	}
 
+	return true
+}
+
+func (s *Service) persistSessionPin(ctx context.Context, meta *messageContext, md *session.SessionMetadata) bool {
 	if pinErr := s.catalog.PinSession(ctx, md.SessionID); pinErr != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_pin_failed", slog.Any("error", pinErr), slog.String("session_id", md.SessionID))
@@ -161,17 +215,14 @@ func (s *Service) handleSessionPinCommand(ctx context.Context, meta *messageCont
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session pin error message failed"})
 
-		return
+		return false
 	}
 
 	if metaErr := s.metadataRepo.SetPinned(ctx, md.SessionID, true); metaErr != nil && s.logger != nil {
 		s.logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
 	}
 
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-		replyPolicy{failureLog: "send session pin done message failed"},
-	)
+	return true
 }
 
 // handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
@@ -198,15 +249,15 @@ func (s *Service) handleSessionUnpinCommand(ctx context.Context, meta *messageCo
 
 	md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
 	if lookupErr != nil {
-		msg, logMsg := classifyMetadataError(lookupErr, s.messages)
-		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: logMsg})
+		reply := classifyMetadataError(lookupErr, s.messages)
+		s.sendReplyWithPolicy(ctx, meta, reply.message, replyPolicy{failureLog: reply.failureLog})
 
 		return
 	}
 
-	if unpinErr := s.catalog.UnpinSession(ctx, md.SessionID); unpinErr != nil {
+	if err := s.catalog.UnpinSession(ctx, md.SessionID); err != nil {
 		if s.logger != nil {
-			s.logger.Warn("session_unpin_failed", slog.Any("error", unpinErr), slog.String("session_id", md.SessionID))
+			s.logger.Warn("session_unpin_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unpin error message failed"})
@@ -224,49 +275,49 @@ func (s *Service) handleSessionUnpinCommand(ctx context.Context, meta *messageCo
 	)
 }
 
-// handleSessionModelCommand는 !세션 모델 명령을 처리하여 현재 모델과 사용 가능 목록을 표시한다.
+// handleSessionModelCommand는 !모델 명령을 처리하여 현재 모델과 사용 가능 목록을 표시한다.
 func (s *Service) handleSessionModelCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
-	if s.catalog == nil || s.metadataRepo == nil {
+	if s.memory == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model unavailable message failed"})
 
 		return
 	}
 
-	activeID, err := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID)
-	if err != nil || activeID == "" {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model no active message failed"})
-
-		return
+	defaultModel := s.messages.Get("bot.session.model_system_default")
+	if strings.TrimSpace(s.defaultChatModel) != "" {
+		defaultModel = userFacingModelName(s.defaultChatModel)
 	}
 
-	metas, lookupErr := s.metadataRepo.GetBySessionIDs(ctx, []string{activeID})
-	if lookupErr != nil || len(metas) == 0 {
+	model := defaultModel
+
+	settings, err := s.memory.GetChatSettings(ctx, meta.userID)
+	if err != nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model lookup error message failed"})
 
 		return
 	}
 
-	model := metas[0].Model
-	if model == "" {
-		model = s.messages.Get("bot.session.model_default_label")
+	if canonical, ok := s.allowedSessionModel(settings.Model); ok {
+		model = userFacingModelName(canonical)
 	}
 
 	msg := s.messages.Get("bot.session.model_current",
 		messageprovider.P("Model", model),
-		messageprovider.P("Default", s.messages.Get("bot.session.model_system_default")),
+		messageprovider.P("Default", defaultModel),
 	)
 
 	if len(s.sessionAllowedModels) > 0 {
 		msg += "\n" + s.messages.Get("bot.session.model_available",
-			messageprovider.P("Models", strings.Join(s.sessionAllowedModels, ", ")),
+			messageprovider.P("Models", strings.Join(userFacingModelNames(s.sessionAllowedModels), ", ")),
 		)
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send session model current message failed"})
 }
 
+// handleSessionModelSetCommand는 !모델 [모델명] 명령을 처리한다.
 func (s *Service) handleSessionModelSetCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.catalog == nil || s.metadataRepo == nil {
+	if s.memory == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model unavailable message failed"})
 
 		return
@@ -285,7 +336,7 @@ func (s *Service) handleSessionModelSetCommand(ctx context.Context, meta *messag
 	if !ok {
 		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.session.errors.model_not_allowed",
-				messageprovider.P("Models", strings.Join(s.sessionAllowedModels, ", ")),
+				messageprovider.P("Models", strings.Join(userFacingModelNames(s.sessionAllowedModels), ", ")),
 			),
 			replyPolicy{failureLog: "send session model not allowed message failed"},
 		)
@@ -300,75 +351,58 @@ func (s *Service) handleSessionModelSetCommand(ctx context.Context, meta *messag
 
 	defer releaseSession()
 
-	activeID, err := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID)
-	if err != nil || activeID == "" {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model no active message failed"})
-
-		return
-	}
-
-	if updateErr := s.metadataRepo.UpdateModel(ctx, activeID, canonical); updateErr != nil {
-		if s.logger != nil {
-			s.logger.Warn("session_model_update_failed", slog.Any("error", updateErr), slog.String("session_id", activeID))
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model update error message failed"})
-
+	if !s.updateUserChatSettings(
+		ctx,
+		meta,
+		UserChatSettingsPatch{Model: &canonical},
+		"chat_settings_model_update_failed",
+		"send session model update error message failed",
+	) {
 		return
 	}
 
 	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.session.model_set", messageprovider.P("Model", canonical)),
+		s.messages.Get("bot.session.model_set", messageprovider.P("Model", userFacingModelName(canonical))),
 		replyPolicy{failureLog: "send session model set message failed"},
 	)
 }
 
+// handleSessionModelResetCommand는 !모델 리셋 명령을 처리한다.
 func (s *Service) handleSessionModelResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
-	if s.catalog == nil || s.metadataRepo == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model unavailable message failed"})
-
-		return
-	}
-
-	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessionLockTimeout)
-	if !ok {
-		return
-	}
-
-	defer releaseSession()
-
-	activeID, err := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID)
-	if err != nil || activeID == "" {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model reset no active message failed"})
-
-		return
-	}
-
-	if updateErr := s.metadataRepo.UpdateModel(ctx, activeID, ""); updateErr != nil {
-		if s.logger != nil {
-			s.logger.Warn("session_model_reset_failed", slog.Any("error", updateErr), slog.String("session_id", activeID))
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model reset error message failed"})
-
-		return
-	}
-
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.model_reset"), replyPolicy{failureLog: "send session model reset message failed"})
+	s.handleUserChatSettingsReset(ctx, meta,
+		UserChatSettingsPatch{ClearModel: true},
+		"chat_settings_model_reset_failed",
+		"send session model unavailable message failed",
+		"send session model reset error message failed",
+		s.messages.Get("bot.session.model_reset"),
+		"send session model reset message failed",
+	)
 }
 
-//nolint:gocyclo // NaN/Inf 검증을 포함한 입력 검증 + lock + 업데이트를 한 함수에 묶는다.
+func (s *Service) parseSessionTemperature(raw string) (float64, bool) {
+	temp, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || math.IsNaN(temp) || math.IsInf(temp, 0) || temp < s.sessionTemperatureMin || temp > s.sessionTemperatureMax {
+		return 0, false
+	}
+
+	return temp, true
+}
+
+// handleSessionTempSetCommand는 !온도 [값]|리셋 명령을 처리한다.
 func (s *Service) handleSessionTempSetCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.catalog == nil || s.metadataRepo == nil {
+	if s.memory == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session temp unavailable message failed"})
 
 		return
 	}
 
-	raw := strings.TrimSpace(parsed.Prompt)
+	if strings.TrimSpace(parsed.Prompt) == "리셋" {
+		s.handleSessionTempResetCommand(ctx, meta)
+		return
+	}
 
-	temp, parseErr := strconv.ParseFloat(raw, 64)
-	if parseErr != nil || math.IsNaN(temp) || math.IsInf(temp, 0) || temp < s.sessionTemperatureMin || temp > s.sessionTemperatureMax {
+	temp, ok := s.parseSessionTemperature(parsed.Prompt)
+	if !ok {
 		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.session.errors.temp_out_of_range",
 				messageprovider.P("Min", fmt.Sprintf("%.1f", s.sessionTemperatureMin)),
@@ -387,20 +421,13 @@ func (s *Service) handleSessionTempSetCommand(ctx context.Context, meta *message
 
 	defer releaseSession()
 
-	activeID, err := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID)
-	if err != nil || activeID == "" {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session temp no active message failed"})
-
-		return
-	}
-
-	if updateErr := s.metadataRepo.UpdateTemperature(ctx, activeID, &temp); updateErr != nil {
-		if s.logger != nil {
-			s.logger.Warn("session_temp_update_failed", slog.Any("error", updateErr), slog.String("session_id", activeID))
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session temp update error message failed"})
-
+	if !s.updateUserChatSettings(
+		ctx,
+		meta,
+		UserChatSettingsPatch{Temperature: &temp},
+		"chat_settings_temperature_update_failed",
+		"send session temp update error message failed",
+	) {
 		return
 	}
 
@@ -410,15 +437,207 @@ func (s *Service) handleSessionTempSetCommand(ctx context.Context, meta *message
 	)
 }
 
+func (s *Service) handleSessionTempResetCommand(ctx context.Context, meta *messageContext) {
+	s.handleUserChatSettingsReset(ctx, meta,
+		UserChatSettingsPatch{ClearTemperature: true},
+		"chat_settings_temperature_reset_failed",
+		"send session temp unavailable message failed",
+		"send session temp reset error message failed",
+		s.messages.Get("bot.session.temp_reset"),
+		"send session temp reset message failed",
+	)
+}
+
+func (s *Service) updateUserChatSettings(
+	ctx context.Context,
+	meta *messageContext,
+	patch UserChatSettingsPatch,
+	warnMsg string,
+	failureLog string,
+) bool {
+	if s.memory == nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: failureLog})
+
+		return false
+	}
+
+	settings, err := s.memory.SetChatSettings(ctx, meta.userID, patch)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn(warnMsg, slog.Any("error", err), slog.String("user_id", meta.userID))
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: failureLog})
+
+		return false
+	}
+
+	if patch.Model != nil || patch.ClearModel {
+		meta.sessionModel = settings.Model
+	}
+
+	if patch.Temperature != nil || patch.ClearTemperature {
+		meta.sessionTemperature = settings.Temperature
+	}
+
+	return true
+}
+
+func (s *Service) handleUserChatSettingsReset(
+	ctx context.Context,
+	meta *messageContext,
+	patch UserChatSettingsPatch,
+	warnMsg string,
+	unavailableFailureLog string,
+	updateFailureLog string,
+	successMessage string,
+	successFailureLog string,
+) {
+	if s.memory == nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: unavailableFailureLog})
+
+		return
+	}
+
+	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessionLockTimeout)
+	if !ok {
+		return
+	}
+
+	defer releaseSession()
+
+	if !s.updateUserChatSettings(ctx, meta, patch, warnMsg, updateFailureLog) {
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, successMessage, replyPolicy{failureLog: successFailureLog})
+}
+
 // canonicalModel은 허용 목록에서 대소문자 무시 매치되는 정규 이름을 반환한다.
 func (s *Service) canonicalModel(input string) (string, bool) {
+	normalizedInput := normalizeUserFacingModelName(input)
+
 	for _, allowed := range s.sessionAllowedModels {
 		if strings.EqualFold(allowed, input) {
+			return allowed, true
+		}
+
+		for _, alias := range modelAliasCandidates(allowed) {
+			if normalizeUserFacingModelName(alias) == normalizedInput {
+				return allowed, true
+			}
+		}
+
+		if strings.EqualFold(normalizeUserFacingModelName(allowed), normalizedInput) {
 			return allowed, true
 		}
 	}
 
 	return "", false
+}
+
+func (s *Service) allowedSessionModel(model string) (string, bool) {
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" || len(s.sessionAllowedModels) == 0 {
+		return "", false
+	}
+
+	return s.canonicalModel(trimmed)
+}
+
+func userFacingModelNames(models []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(models))
+
+	for _, model := range models {
+		display := userFacingModelName(model)
+
+		key := strings.ToLower(strings.TrimSpace(display))
+		if key == "" {
+			continue
+		}
+
+		if _, ok := seen[key]; ok {
+			continue
+		}
+
+		seen[key] = struct{}{}
+
+		out = append(out, display)
+	}
+
+	return out
+}
+
+const shortModelGeminiPro = "재미니 3.1 프로"
+
+func userFacingModelName(model string) string {
+	trimmed := strings.TrimSpace(model)
+	if normalizeAliasToken(trimmed) == "gemini-3-1-pro-preview" {
+		return shortModelGeminiPro
+	}
+
+	return trimmed
+}
+
+func normalizeUserFacingModelName(model string) string {
+	normalized := normalizeAliasToken(userFacingModelName(model))
+	switch normalized {
+	case "재미니-3-1-프로", "재미니3-1프로", "gemini-3-1-pro":
+		return "gemini-3-1-pro"
+	default:
+		return normalized
+	}
+}
+
+func normalizeAliasToken(value string) string {
+	replacer := strings.NewReplacer(".", "-", "_", "-", " ", "-", ":", "-")
+	normalized := strings.ToLower(strings.TrimSpace(replacer.Replace(value)))
+
+	normalized = strings.Trim(normalized, "-")
+	for strings.Contains(normalized, "--") {
+		normalized = strings.ReplaceAll(normalized, "--", "-")
+	}
+
+	return normalized
+}
+
+func modelAliasCandidates(model string) []string {
+	candidates := []string{strings.TrimSpace(model), userFacingModelName(model)}
+	if normalizeAliasToken(model) == "gemini-3-1-pro-preview" {
+		candidates = append(candidates,
+			"재미니 3.1 프로",
+			"재미니3.1프로",
+			"gemini 3.1 pro",
+			"gemini-3.1-pro",
+		)
+	}
+
+	return candidates
+}
+
+func validateUserFacingModelAliases(models []string) error {
+	seen := map[string]string{}
+
+	for _, model := range models {
+		canonical := strings.TrimSpace(model)
+		if canonical == "" {
+			continue
+		}
+
+		display := normalizeUserFacingModelName(canonical)
+		if display == "" {
+			continue
+		}
+
+		if prev, ok := seen[display]; ok && !strings.EqualFold(prev, canonical) {
+			return fmt.Errorf("ambiguous user-facing model alias %q: %q vs %q", display, prev, canonical)
+		}
+
+		seen[display] = canonical
+	}
+
+	return nil
 }
 
 func (s *Service) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -436,16 +655,28 @@ func (s *Service) handleSessionNewCommand(ctx context.Context, meta *messageCont
 
 	defer releaseSession()
 
-	// 새 seq 발급 + 세션 생성
+	seq, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
+	if createErr != nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session new create error message failed"})
+
+		return
+	}
+
+	s.sendReplyWithPolicy(ctx, meta,
+		s.messages.Get("bot.session.new_done", messageprovider.P("Seq", seq)),
+		replyPolicy{failureLog: "send session new done message failed"},
+	)
+}
+
+//nolint:gocritic // seq와 sessionID를 위치 기반 값 경계로 유지한다.
+func (s *Service) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
 	seq, seqErr := s.metadataRepo.NextSeq(ctx, meta.roomID, meta.userID)
 	if seqErr != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_new_seq_failed", slog.Any("error", seqErr))
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session new seq error message failed"})
-
-		return
+		return 0, "", fmt.Errorf("next session sequence: %w", seqErr)
 	}
 
 	ref, createErr := s.catalog.CreateSession(ctx, meta.roomID, meta.userID, meta.threadID)
@@ -454,13 +685,10 @@ func (s *Service) handleSessionNewCommand(ctx context.Context, meta *messageCont
 			s.logger.Warn("session_new_create_failed", slog.Any("error", createErr))
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session new create error message failed"})
-
-		return
+		return 0, "", fmt.Errorf("create session: %w", createErr)
 	}
 
-	// 메타데이터 삽입 (best-effort, 실패해도 ZSET 인덱스에는 등록됨)
-	_ = s.metadataRepo.Upsert(ctx, session.SessionMetadata{ //nolint:errcheck // best-effort
+	s.upsertSessionMetadataBestEffort(ctx, &session.SessionMetadata{
 		SessionID: ref.SessionID,
 		RoomID:    meta.roomID,
 		UserID:    meta.userID,
@@ -468,23 +696,18 @@ func (s *Service) handleSessionNewCommand(ctx context.Context, meta *messageCont
 		Seq:       seq,
 	})
 
-	// 활성 세션 전환
 	if setErr := s.catalog.SetActiveSession(ctx, meta.roomID, meta.userID, ref.SessionID); setErr != nil && s.logger != nil {
 		s.logger.Warn("session_new_set_active_failed", slog.Any("error", setErr))
 	}
 
 	meta.activeSessionID = ref.SessionID
 	meta.activeThreadID = meta.threadID
+	meta.sessionModel = ""
+	meta.sessionTemperature = nil
 
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.session.new_done", messageprovider.P("Seq", seq)),
-		replyPolicy{failureLog: "send session new done message failed"},
-	)
+	return seq, ref.SessionID, nil
 }
 
-// handleSessionDeleteCommand는 !세션 삭제 [번호...] 명령을 처리한다.
-//
-//nolint:gocognit,gocyclo,funlen,maintidx // 배치 삭제 + ask lock + 에러 분류 + 핀 안내를 한 함수에 묶는다.
 func (s *Service) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
@@ -510,55 +733,50 @@ func (s *Service) handleSessionDeleteCommand(ctx context.Context, meta *messageC
 	var deleted []deleteResult
 
 	for _, seq := range seqs {
-		md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
-		if lookupErr != nil {
-			if errors.Is(lookupErr, session.ErrMetadataNotFound) {
-				deleted = append(deleted, deleteResult{Seq: seq, NotFound: true})
-			} else {
-				deleted = append(deleted, deleteResult{Seq: seq, Failed: true})
-			}
-
-			continue
-		}
-
-		// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
-		meta.activeSessionID = md.SessionID
-
-		releaseAsk, askOK := s.acquireUserLock(ctx, meta, userLockScopeAsk, sessionLockTimeout)
-		if !askOK {
-			deleted = append(deleted, deleteResult{Seq: seq, Failed: true})
-
-			continue
-		}
-
-		if delErr := s.catalog.DeleteSession(ctx, meta.roomID, meta.userID, md.SessionID); delErr != nil {
-			releaseAsk()
-
-			if s.logger != nil {
-				s.logger.Warn("session_delete_catalog_failed", slog.Any("error", delErr), slog.String("session_id", md.SessionID))
-			}
-
-			deleted = append(deleted, deleteResult{Seq: seq, Failed: true})
-
-			continue
-		}
-
-		releaseAsk()
-
-		if metaDelErr := s.metadataRepo.Delete(ctx, md.SessionID); metaDelErr != nil && s.logger != nil {
-			s.logger.Warn("session_delete_metadata_failed", slog.Any("error", metaDelErr), slog.String("session_id", md.SessionID))
-		}
-
-		deleted = append(deleted, deleteResult{Seq: seq, Pinned: md.Pinned})
+		deleted = append(deleted, s.deleteSessionBySeq(ctx, meta, seq))
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, formatDeleteResults(deleted, s.messages), replyPolicy{failureLog: "send session delete result message failed"})
 }
 
+func (s *Service) deleteSessionBySeq(ctx context.Context, meta *messageContext, seq int) deleteResult {
+	md, lookupErr := s.metadataRepo.GetBySeq(ctx, meta.roomID, meta.userID, seq)
+	if lookupErr != nil {
+		if errors.Is(lookupErr, session.ErrMetadataNotFound) {
+			return deleteResult{Seq: seq, NotFound: true}
+		}
+
+		return deleteResult{Seq: seq, Failed: true}
+	}
+
+	// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
+	meta.activeSessionID = md.SessionID
+
+	releaseAsk, askOK := s.acquireUserLock(ctx, meta, userLockScopeAsk, sessionLockTimeout)
+	if !askOK {
+		return deleteResult{Seq: seq, Failed: true}
+	}
+
+	defer releaseAsk()
+
+	if err := s.catalog.DeleteSession(ctx, meta.roomID, meta.userID, md.SessionID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("session_delete_catalog_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
+		}
+
+		return deleteResult{Seq: seq, Failed: true}
+	}
+
+	if metaDelErr := s.metadataRepo.Delete(ctx, md.SessionID); metaDelErr != nil && s.logger != nil {
+		s.logger.Warn("session_delete_metadata_failed", slog.Any("error", metaDelErr), slog.String("session_id", md.SessionID))
+	}
+
+	return deleteResult{Seq: seq}
+}
+
 // deleteResult는 단일 세션 삭제 결과를 나타낸다.
 type deleteResult struct {
 	Seq      int
-	Pinned   bool
 	NotFound bool
 	Failed   bool // 조회/삭제 오류 (PG 장애 등)
 }
@@ -575,7 +793,7 @@ func parseDeleteSeqs(raw string) ([]int, error) {
 	for _, f := range fields {
 		n, err := strconv.Atoi(f)
 		if err != nil || n <= 0 {
-			return nil, fmt.Errorf("invalid seq: %s", f) //nolint:goerr113 // 파서 내부 오류, sentinel 불필요
+			return nil, fmt.Errorf("invalid seq: %s", f)
 		}
 
 		seqs = append(seqs, n)
@@ -605,12 +823,7 @@ func formatDeleteResults(results []deleteResult, msgs *messageprovider.Provider)
 			continue
 		}
 
-		line := msgs.Get("bot.session.delete_done", messageprovider.P("Seq", r.Seq))
-		if r.Pinned {
-			line = "📌 " + line
-		}
-
-		sb.WriteString(line)
+		sb.WriteString(msgs.Get("bot.session.delete_done", messageprovider.P("Seq", r.Seq)))
 	}
 
 	return sb.String()
@@ -641,15 +854,13 @@ func (s *Service) handleSessionListCommand(ctx context.Context, meta *messageCon
 		return
 	}
 
-	activeID, _ := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID) //nolint:errcheck // 조회 실패 시 빈 값 → 활성 표시 생략
-
 	var metaMap map[string]sessionListMeta
 
 	if s.metadataRepo != nil {
 		metaMap = s.loadSessionListMetadata(ctx, refs)
 	}
 
-	body := formatSessionList(refs, activeID, metaMap)
+	body := formatSessionList(refs, metaMap)
 	message := s.messages.Get("bot.session.list_header") + body + s.messages.Get("bot.session.list_footer")
 
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: "send session list message failed"})
@@ -659,7 +870,6 @@ func (s *Service) handleSessionListCommand(ctx context.Context, meta *messageCon
 type sessionListMeta struct {
 	Seq     int
 	Preview string
-	Pinned  bool
 }
 
 // loadSessionListMetadata는 refs의 세션 ID들로 메타데이터를 일괄 조회한다.
@@ -683,7 +893,6 @@ func (s *Service) loadSessionListMetadata(ctx context.Context, refs []session.Se
 		result[metas[i].SessionID] = sessionListMeta{
 			Seq:     metas[i].Seq,
 			Preview: metas[i].Preview,
-			Pinned:  metas[i].Pinned,
 		}
 	}
 
@@ -691,26 +900,23 @@ func (s *Service) loadSessionListMetadata(ctx context.Context, refs []session.Se
 }
 
 // formatSessionList는 세션 목록을 출력 문자열로 포맷한다.
-func formatSessionList(refs []session.SessionRef, activeID string, metaMap map[string]sessionListMeta) string {
+func formatSessionList(refs []session.SessionRef, metaMap map[string]sessionListMeta) string {
 	var sb strings.Builder
 
 	for _, ref := range refs {
 		meta, hasMeta := metaMap[ref.SessionID]
 
 		seq := 0
-		preview := ref.SessionID[:8] + "…"
-		pinned := false
+		preview := fallbackSessionPreview(ref.SessionID)
 
 		if hasMeta {
 			seq = meta.Seq
 			if meta.Preview != "" {
 				preview = truncatePreview(meta.Preview, 40)
 			}
-
-			pinned = meta.Pinned
 		}
 
-		line := formatSessionLine(seq, preview, ref.LastActivity, ref.SessionID == activeID, pinned)
+		line := formatSessionLine(seq, preview, ref.LastActivity)
 		sb.WriteString(line)
 		sb.WriteByte('\n')
 	}
@@ -718,21 +924,22 @@ func formatSessionList(refs []session.SessionRef, activeID string, metaMap map[s
 	return strings.TrimRight(sb.String(), "\n")
 }
 
+func fallbackSessionPreview(sessionID string) string {
+	trimmed := strings.TrimSpace(sessionID)
+	if trimmed == "" {
+		return "unknown"
+	}
+
+	return truncatePreview(trimmed, 8) + "…"
+}
+
 // formatSessionLine은 단일 세션 항목을 포맷한다.
-func formatSessionLine(seq int, preview string, lastActivity time.Time, active, pinned bool) string {
+func formatSessionLine(seq int, preview string, lastActivity time.Time) string {
 	dateStr := formatSessionDate(lastActivity)
 
 	var sb strings.Builder
 
-	if pinned {
-		sb.WriteString("📌 ")
-	}
-
 	fmt.Fprintf(&sb, "[%d] %s (%s)", seq, preview, dateStr)
-
-	if active {
-		sb.WriteString(" ← 현재")
-	}
 
 	return sb.String()
 }
@@ -755,13 +962,28 @@ func truncatePreview(s string, maxRunes int) string {
 	return string(runes[:maxRunes]) + "…"
 }
 
+func (s *Service) upsertSessionMetadataBestEffort(ctx context.Context, meta *session.SessionMetadata) {
+	if err := s.metadataRepo.Upsert(ctx, meta); err != nil {
+		return
+	}
+}
+
+type metadataErrorReply struct {
+	message    string
+	failureLog string
+}
+
 // classifyMetadataError는 메타데이터 조회 에러를 not_found와 unavailable로 분류한다.
-//
-//nolint:gocritic // 두 반환값은 호출부에서 즉시 사용하므로 이름 불필요
-func classifyMetadataError(err error, msgs *messageprovider.Provider) (string, string) {
+func classifyMetadataError(err error, msgs *messageprovider.Provider) metadataErrorReply {
 	if errors.Is(err, session.ErrMetadataNotFound) {
-		return msgs.Get("bot.session.errors.not_found"), "send session not found message failed"
+		return metadataErrorReply{
+			message:    msgs.Get("bot.session.errors.not_found"),
+			failureLog: "send session not found message failed",
+		}
 	}
 
-	return msgs.Get("bot.session.errors.unavailable"), "send session unavailable message failed"
+	return metadataErrorReply{
+		message:    msgs.Get("bot.session.errors.unavailable"),
+		failureLog: "send session unavailable message failed",
+	}
 }

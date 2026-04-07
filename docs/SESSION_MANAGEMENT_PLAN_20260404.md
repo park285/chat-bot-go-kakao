@@ -2,6 +2,7 @@
 
 - **작성일**: 2026-04-04
 - **상태**: 최종 확정 — 3라운드 리뷰 완료, 33건 전건 해결
+- **현행 메모**: 현재 런타임은 사용자 노출 기준으로 `!세션` 목록/로드/새로/삭제만 사용한다. 핀 상태는 목록에 노출하지 않으며, `!모델`/`!온도`는 세션별이 아니라 사용자 전역 설정으로 동작한다.
 - **선행 작업**: SSE 스트리밍 + 진행 알림 구현 완료
 - **리뷰 이력**:
   - GPT 1차: 11건 (CRITICAL 1, HIGH 5, MEDIUM 4, INFO 1) — 전건 해결
@@ -17,9 +18,8 @@
 1. **`!세션`** 명령으로 사용자가 자신의 세션 목록을 조회
 2. **`!세션 [번호]`** 로 다른 세션의 대화 컨텍스트를 로드하여 이어가기
 3. **`!세션 삭제 [번호...]`** 로 세션 삭제
-4. **`!세션 핀 [번호]`** 으로 세션 TTL 면제 (무기한 보존)
-5. **`!세션 새로`** 로 새 빈 세션 시작
-6. **NoSQL + SQL 복합 인덱스** — Valkey(빠른 조회) + PostgreSQL(메타데이터 영속)
+4. **`!세션 새로`** 로 새 빈 세션 시작
+5. **NoSQL + SQL 복합 인덱스** — Valkey(빠른 조회) + PostgreSQL(메타데이터 영속)
 
 ### 1.2 자동 압축 (Claude 스타일)
 
@@ -28,9 +28,9 @@
 9. 동기 압축 + 사용자 알림 ("대화 맥락을 정리하고 있습니다...")
 10. Background pre-computation으로 반복 압축 지연 방지
 
-### 1.3 세션별 모델 선택
+### 1.3 사용자 전역 모델 선택
 
-11. 사용자가 세션마다 **모델 + temperature** 선택 가능
+11. 사용자가 계정 단위로 **모델 + temperature** 선택 가능
 12. 허용 모델 allowlist (관리자 env), temperature 범위 제한
 13. 압축은 시스템 기본 모델 고정 (별도 설정 없음)
 
@@ -63,7 +63,7 @@ TTL:    SessionTTL (config, 기본 24h)
 - 세션 메타데이터(미리보기, 핀 여부, 생성 시각) 없음
 - 일반 사용자용 세션 명령 없음 (`!관리자 세션`만 존재)
 - 긴 대화의 자동 압축 없음
-- 세션별 모델/temperature 선택 없음
+- 사용자 전역 모델/temperature 설정 경로 없음
 
 ---
 
@@ -117,8 +117,8 @@ CREATE TABLE IF NOT EXISTS session_metadata (
     summary     TEXT,                               -- 압축 요약 (영속 사본)
     turn_count  INT         NOT NULL DEFAULT 0,
     pinned      BOOLEAN     NOT NULL DEFAULT false,
-    model       TEXT        NOT NULL DEFAULT '',    -- 세션별 모델 (빈 = 기본값)
-    temperature DOUBLE PRECISION,                   -- 세션별 temperature (NULL = 기본값)
+    model       TEXT        NOT NULL DEFAULT '',    -- 당시 설계안의 세션별 모델 필드 (현행은 사용자 전역 설정)
+    temperature DOUBLE PRECISION,                   -- 당시 설계안의 세션별 temperature 필드
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (room_id, user_id, seq)
@@ -223,8 +223,8 @@ type messageContext struct {
     userID                 string
     memoryEnabled          bool
     compressionNotified    bool      // 압축 알림 전송 여부 [C1-M2]
-    sessionModel           string    // 세션별 모델 (빈 → 기본)
-    sessionTemperature     *float64  // 세션별 temperature (nil → 기본)
+    sessionModel           string    // 런타임 모델 설정 (현행은 사용자 전역)
+    sessionTemperature     *float64  // 런타임 temperature 설정 (현행은 사용자 전역)
 }
 ```
 
@@ -385,14 +385,12 @@ Memory capture와 리소스 경합 없음.
 !세션                      → 세션 목록 (CommandSessionList)
 !세션 [번호]               → 세션 로드 (CommandSessionLoad)
 !세션 삭제 [번호...]       → 세션 삭제 (CommandSessionDelete)
-!세션 핀 [번호]            → 세션 핀   (CommandSessionPin)
-!세션 핀해제 [번호]        → 세션 핀해제 (CommandSessionUnpin)
 !세션 새로                 → 새 세션 시작 (CommandSessionNew)  [C1-M1]
-!세션 모델                 → 현재 모델 표시 (CommandSessionModel)
-!세션 모델 [이름]          → 모델 변경 (CommandSessionModelSet)
-!세션 모델 리셋            → 모델 기본값 복원 (CommandSessionModelReset)
-!세션 온도 [0.0-1.5]      → temperature 변경 (CommandSessionTempSet)
-!세션 온도 리셋            → temperature 기본값 복원 (CommandSessionTempReset)
+!모델                      → 현재 모델 표시 (CommandSessionModel)
+!모델 [이름]               → 모델 변경 (CommandSessionModelSet)
+!모델 리셋                 → 모델 기본값 복원 (CommandSessionModelReset)
+!온도 [0.0-1.5]            → temperature 변경 (CommandSessionTempSet)
+!온도 리셋                 → temperature 기본값 복원 (CommandSessionTempReset)
 ```
 
 **파서 분기:**
@@ -401,14 +399,7 @@ Memory capture와 리소스 경합 없음.
 !세션
  ├─ (rest 없음)         → CommandSessionList
  ├─ 삭제 [번호...]       → CommandSessionDelete
- ├─ 핀 [번호]           → CommandSessionPin
- ├─ 핀해제 [번호]        → CommandSessionUnpin
  ├─ 새로                 → CommandSessionNew
- ├─ 모델                 → CommandSessionModel
- ├─ 모델 리셋            → CommandSessionModelReset
- ├─ 모델 [이름]          → CommandSessionModelSet
- ├─ 온도 리셋            → CommandSessionTempReset
- ├─ 온도 [값]            → CommandSessionTempSet
  └─ [번호]              → CommandSessionLoad
 ```
 
@@ -419,14 +410,13 @@ Memory capture와 리소스 경합 없음.
 
 [3] api 키를 지금 3개를 돌아가면서 ... (02-16 05:17) ← 현재
 [2] 안녕 (02-16 03:31)
-[1] 📌 중요한 대화 (02-15 20:00)
+[1] 중요한 대화 (02-15 20:00)
 
-사용법: !세션 [번호] / !세션 삭제 [번호...] / !세션 핀 [번호]
+사용법: !세션 [번호] / !세션 새로 / !세션 삭제 [번호]
 ```
 
 - 번호: **안정 `seq`** (metadata 저장, 불변, 삭제 시 gap 허용) [G1-6, C1-L3]
 - `← 현재`: 활성 세션 표시
-- `📌`: 핀 된 세션 표시
 - 날짜: `MM-DD HH:mm` 형식 (올해면 연도 생략)
 - 미리보기: 첫 사용자 메시지 40자 + `...`
 - 핀 세션 삭제 시 결과에 📌 안내 포함 [C1-L1]
@@ -439,17 +429,17 @@ AppendTurnPair Lua script에서 pinned 키를 확인하여 **조건부 EXPIRE �
 ```
 !세션 핀 3
   ├─ Valkey: SET chatbot:session-pinned:{session_id} "1"
-  ├─ Valkey: PERSIST chatbot:session:{session_id}      (TTL 제거)
-  ├─ Valkey: PERSIST chatbot:session-rev:{session_id}   (revision도 영속)
-  ├─ PostgreSQL: SET pinned=true
-  └─ 응답: "세션 [3]을 고정했습니다. (자동 만료 없음)"
+!모델 오푸스
+  ├─ 사용자 전역 chat settings 조회
+  ├─ allowlist 검증
+  ├─ 사용자 전역 chat settings 갱신
+  └─ 응답: "모델을 오푸스로 변경했습니다."
 
-!세션 핀해제 3
-  ├─ Valkey: DEL chatbot:session-pinned:{session_id}
-  ├─ Valkey: EXPIRE chatbot:session:{session_id} SessionTTL
-  ├─ Valkey: EXPIRE chatbot:session-rev:{session_id} SessionTTL
-  ├─ PostgreSQL: SET pinned=false
-  └─ 응답: "세션 [3] 고정을 해제했습니다."
+!온도 0.7
+  ├─ 사용자 전역 chat settings 조회
+  ├─ 범위 검증
+  ├─ 사용자 전역 chat settings 갱신
+  └─ 응답: "응답 성향을 0.7로 변경했습니다."
 ```
 
 ### 3.11 인덱스 라이프사이클
@@ -459,8 +449,6 @@ AppendTurnPair Lua script에서 pinned 키를 확인하여 **조건부 EXPIRE �
 | `AppendTurnPair` | Lua: `ZADD` | Lua: LPUSH+LTRIM+조건부 EXPIRE | best-effort UPSERT | Lua로 원자화 [G1-5] |
 | `!리셋` | score 갱신 | DEL (turns만) | `turn_count=0` 갱신 (row 유지) | 빈 세션은 인덱스에 남음 [G2-4, C1-I3] |
 | `!세션 삭제` | `ZREM` | DEL | DELETE row | 완전 제거 |
-| `!세션 핀` | — | PERSIST | `pinned=true` | + pinned 키 SET |
-| `!세션 핀해제` | — | EXPIRE | `pinned=false` | + pinned 키 DEL |
 | `!세션 새로` | ZADD (새 session_id) | — | INSERT (새 row) | 새 ULID 생성 [C1-M1] |
 | `!세션 [번호]` | — | — | — | active-session SET만 |
 | Valkey 재시작 | ZSET 유실 | turns 유실 | 유지 | 인덱스만 복구 가능, 본문 복구 불가 [G1-10, C1-M10] |
@@ -751,7 +739,7 @@ bot:
     compressing: "대화 맥락을 정리하고 있습니다. 잠시만 기다려주세요."
     list_header: "📂 【세션 목록】"
     list_empty: "등록된 세션이 없습니다."
-    list_usage: "사용법: !세션 [번호] / !세션 삭제 [번호...] / !세션 핀 [번호]"
+    list_usage: "사용법: !세션 [번호] / !세션 새로 / !세션 삭제 [번호]"
     loaded: "세션 [{Seq}]을 로드했습니다."
     load_already_active: "이미 해당 세션을 사용 중입니다."
     not_found: "해당 번호의 세션을 찾을 수 없습니다."
@@ -766,10 +754,10 @@ bot:
     pin_limit: "고정 가능한 세션 수({Max}개)를 초과했습니다. 기존 고정을 해제한 후 시도해주세요."
     new_started: "새 세션을 시작했습니다."
     count_limit: "세션 수 한도({Max}개)에 도달했습니다. 기존 세션을 삭제한 후 시도해주세요."
-    model_current: "현재 세션 모델: {Model}"
+    model_current: "현재 모델: {Model}"
     model_available: "사용 가능 모델: {Models}"
-    model_set: "세션 모델을 {Model}(으)로 변경했습니다."
-    model_reset: "세션 모델을 기본값으로 복원했습니다."
+    model_set: "모델을 {Model}(으)로 변경했습니다."
+    model_reset: "모델을 기본값으로 복원했습니다."
     model_disabled: "모델 선택 기능이 비활성화되어 있습니다."
     model_not_allowed: "사용할 수 없는 모델입니다. 사용 가능: {Models}"
     temp_set: "세션 온도를 {Temperature}(으)로 변경했습니다."
@@ -788,8 +776,8 @@ bot:
 | **2** | `!세션` 목록 + legacy 마이그레이션(Lua) + `resolveActiveSession` + ghost prune goroutine | `bot/session_handler.go`, `bot/session_handler_test.go`, parser 확장 |
 | **3** | `!세션 [번호]` 로드 + `activeSessionID` 오버라이드 + 이중 lock (session+ask) + promptCacheKey/finalizeAnswer/memoryCapture 전파 + ask lock session_id 기반 전환 | `service.go`, `user_lock.go` 수정 |
 | **4** | `!세션 새로`(새 ULID) + `!세션 삭제`(배치, pinned 경고) + `!리셋` 확장(turns DEL만, metadata turn_count=0) | handler 확장 |
-| **5** | `!세션 핀/핀해제` + Lua conditional EXPIRE + pinned/revision PERSIST + pinned cap(10) | handler + Lua 확장 |
-| **6** | `!세션 모델`/`!세션 온도` + allowlist 검증 + metadata model/temperature + CompletionRequest 오버라이드 | handler, cliproxy, metadata 확장 |
+| **5** | 핀/TTL 예외 처리 + Lua conditional EXPIRE + pinned/revision PERSIST + pinned cap(10) | handler + Lua 확장 |
+| **6** | `!모델`/`!온도` 사용자 전역 설정 + allowlist 검증 + CompletionRequest 오버라이드 | handler, cliproxy, user preferences 확장 |
 | **7** | 통합 와이어링: AppendTurnPair Lua 전환, SessionMaxTurns 30, `requiredBotMessageKeys`, `commandHandlers` 등록, admin handler 시그니처 수정, `appSessionManager` 수정, metadata repo 필수화 | `app.go`, `bot_builder.go`, `.env.example`, `messages.ko.yml` |
 | **8** | 검증 게이트: `go test ./...` + `golangci-lint run` + `build-go-binaries.sh` + Claude/GPT 리뷰 + finding 전건 반영 | — |
 

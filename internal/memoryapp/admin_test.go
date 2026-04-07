@@ -108,7 +108,7 @@ func TestAdminHandleMigrateRejectsUnsupportedMediaType(t *testing.T) {
 func TestAdminHandleDLQRequeueRejectsTooLargeRequest(t *testing.T) {
 	t.Parallel()
 
-	handler := &adminHandler{app: &App{}}
+	handler := &adminHandler{app: &App{}, consumer: &memoryqueue.Consumer{}}
 	rec := httptest.NewRecorder()
 	body := `{"id":"` + strings.Repeat("a", 70<<10) + `"}`
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/capture-dlq/requeue", strings.NewReader(body))
@@ -118,5 +118,19 @@ func TestAdminHandleDLQRequeueRejectsTooLargeRequest(t *testing.T) {
 
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+	}
+}
+
+func TestAdminHandleDLQUnavailableWhenConsumerMissing(t *testing.T) {
+	t.Parallel()
+
+	handler := &adminHandler{app: &App{}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/capture-dlq", http.NoBody)
+
+	handler.handleDLQ(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d body=%q", rec.Code, http.StatusServiceUnavailable, rec.Body.String())
 	}
 }

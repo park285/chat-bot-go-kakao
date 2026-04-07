@@ -29,6 +29,12 @@ type Store struct {
 	maxPayloadBytes int
 }
 
+type rawValueResult struct {
+	raw string
+	ok  bool
+	err error
+}
+
 func NewStore(client valkey.Client, ttl time.Duration, maxPayloadBytes int) *Store {
 	if maxPayloadBytes <= 0 {
 		maxPayloadBytes = defaultMaxPayloadBytes
@@ -41,20 +47,16 @@ func NewStore(client valkey.Client, ttl time.Duration, maxPayloadBytes int) *Sto
 	}
 }
 
-//nolint:dupl // Typed loaders stay explicit for state and checkpoint payloads.
 func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (SimState, bool, error) {
-	raw, ok, err := s.loadRawValue(ctx, stateKey(roomID, threadID, userID), "simulation state")
+	var state SimState
+
+	ok, err := loadJSONValue(ctx, s, stateKey(roomID, threadID, userID), "simulation state", &state)
 	if err != nil {
 		return SimState{}, false, fmt.Errorf("load simulation state raw value: %w", err)
 	}
 
 	if !ok {
 		return SimState{}, false, nil
-	}
-
-	var state SimState
-	if err := jsonx.Unmarshal([]byte(raw), &state); err != nil {
-		return SimState{}, false, fmt.Errorf("decode simulation state json: %w", err)
 	}
 
 	return normalizeState(state), true, nil
@@ -133,7 +135,7 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 
 //nolint:gocritic // Copying the DTO keeps checkpoint persistence simple for callers.
 func (s *Store) SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint Checkpoint) error {
-	checkpoint = normalizeCheckpoint(checkpoint)
+	normalizeCheckpoint(&checkpoint)
 
 	if err := s.marshalAndSaveValue(ctx, checkpointKey(roomID, threadID, userID), checkpoint, "simulation checkpoint"); err != nil {
 		return fmt.Errorf("marshal and save simulation checkpoint: %w", err)
@@ -142,9 +144,10 @@ func (s *Store) SaveCheckpoint(ctx context.Context, roomID, threadID, userID str
 	return nil
 }
 
-//nolint:dupl // Typed loaders stay explicit for state and checkpoint payloads.
 func (s *Store) LoadCheckpoint(ctx context.Context, roomID, threadID, userID string) (Checkpoint, bool, error) {
-	raw, ok, err := s.loadRawValue(ctx, checkpointKey(roomID, threadID, userID), "simulation checkpoint")
+	var checkpoint Checkpoint
+
+	ok, err := loadJSONValue(ctx, s, checkpointKey(roomID, threadID, userID), "simulation checkpoint", &checkpoint)
 	if err != nil {
 		return Checkpoint{}, false, fmt.Errorf("load simulation checkpoint raw value: %w", err)
 	}
@@ -153,12 +156,9 @@ func (s *Store) LoadCheckpoint(ctx context.Context, roomID, threadID, userID str
 		return Checkpoint{}, false, nil
 	}
 
-	var checkpoint Checkpoint
-	if err := jsonx.Unmarshal([]byte(raw), &checkpoint); err != nil {
-		return Checkpoint{}, false, fmt.Errorf("decode simulation checkpoint json: %w", err)
-	}
+	normalizeCheckpoint(&checkpoint)
 
-	return normalizeCheckpoint(checkpoint), true, nil
+	return checkpoint, true, nil
 }
 
 func (s *Store) ResetCheckpoint(ctx context.Context, roomID, threadID, userID string) error {
@@ -169,32 +169,48 @@ func (s *Store) ResetCheckpoint(ctx context.Context, roomID, threadID, userID st
 	return nil
 }
 
-//nolint:gocritic // Small tuple helper keeps callers simple.
-func (s *Store) loadRawValue(ctx context.Context, key, kind string) (string, bool, error) {
+func loadRawValue(ctx context.Context, s *Store, key, kind string) rawValueResult {
 	client, err := s.clientOrError()
 	if err != nil {
-		return "", false, fmt.Errorf("load %s client: %w", kind, err)
+		return rawValueResult{err: fmt.Errorf("load %s client: %w", kind, err)}
 	}
 
 	resp := client.Do(ctx, client.B().Get().Key(key).Build())
 	if respErr := resp.Error(); respErr != nil {
 		if valkey.IsValkeyNil(respErr) {
-			return "", false, nil
+			return rawValueResult{}
 		}
 
-		return "", false, fmt.Errorf("load %s: %w", kind, respErr)
+		return rawValueResult{err: fmt.Errorf("load %s: %w", kind, respErr)}
 	}
 
 	raw, err := resp.ToString()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
-			return "", false, nil
+			return rawValueResult{}
 		}
 
-		return "", false, fmt.Errorf("decode %s: %w", kind, err)
+		return rawValueResult{err: fmt.Errorf("decode %s: %w", kind, err)}
 	}
 
-	return raw, true, nil
+	return rawValueResult{raw: raw, ok: true}
+}
+
+func loadJSONValue(ctx context.Context, s *Store, key, kind string, target any) (bool, error) {
+	result := loadRawValue(ctx, s, key, kind)
+	if result.err != nil {
+		return false, fmt.Errorf("load %s raw value: %w", kind, result.err)
+	}
+
+	if !result.ok {
+		return false, nil
+	}
+
+	if err := jsonx.Unmarshal([]byte(result.raw), target); err != nil {
+		return false, fmt.Errorf("decode %s json: %w", kind, err)
+	}
+
+	return true, nil
 }
 
 func (s *Store) saveRawValue(ctx context.Context, key, value, kind string) error {
@@ -275,7 +291,6 @@ func (s *Store) Import(raw string) (SimState, error) {
 	return state, nil
 }
 
-//nolint:wsl_v5 // The parsing branches stay grouped by validation stage.
 func (s *Store) extractPayload(raw string, enforceLimit bool) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -284,9 +299,11 @@ func (s *Store) extractPayload(raw string, enforceLimit bool) (string, error) {
 
 	if enforceLimit {
 		limit := defaultMaxPayloadBytes
+
 		if s != nil && s.maxPayloadBytes > 0 {
 			limit = s.maxPayloadBytes
 		}
+
 		if len(trimmed) > limit {
 			return "", errPayloadTooLarge
 		}
@@ -392,8 +409,11 @@ func validateImportedPayload(payload *SavePayload) error {
 	return nil
 }
 
-//nolint:gocritic // Copying the DTO keeps normalization side-effect free.
-func normalizeCheckpoint(checkpoint Checkpoint) Checkpoint {
+func normalizeCheckpoint(checkpoint *Checkpoint) {
+	if checkpoint == nil {
+		return
+	}
+
 	if checkpoint.Version <= 0 {
 		checkpoint.Version = SaveVersion
 	}
@@ -406,8 +426,6 @@ func normalizeCheckpoint(checkpoint Checkpoint) Checkpoint {
 	if checkpoint.SourceTurn <= 0 {
 		checkpoint.SourceTurn = checkpoint.State.Session.Turn
 	}
-
-	return checkpoint
 }
 
 func stateKey(roomID, _, userID string) string {

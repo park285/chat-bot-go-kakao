@@ -1,0 +1,96 @@
+package memoryv2
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/valkey-io/valkey-go"
+)
+
+var errRepositoryUnavailable = errors.New("session memory v2 repository unavailable")
+
+type Repository interface {
+	LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error)
+	AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error)
+	CommitCompaction(ctx context.Context, params CommitParams) (Snapshot, error)
+	DeleteSession(ctx context.Context, sid string) error
+}
+
+type AppendParams struct {
+	SID        string
+	RoomID     string
+	UserID     string
+	UserTurn   Turn
+	AssistTurn Turn
+	Usage      RequestUsage
+	TTLSeconds int
+	Model      string
+}
+
+type CommitParams struct {
+	SID                   string
+	NewStateJSON          string
+	StateHash             string
+	NextSummaryVersion    int64
+	NextSegmentSeq        int64
+	BatchTurns            int
+	BatchExchanges        int
+	CompactedReplayTokens int
+	ExpectedFirstRawJSON  string
+	ExpectedLastRawJSON   string
+	FromTurnID            int64
+	ToTurnID              int64
+	FromExchangeID        int64
+	ToExchangeID          int64
+	PatchJSON             string
+	SegmentSummary        string
+	CheckpointStateJSON   string
+	TTLSeconds            int
+	SegmentsMaxLen        int
+}
+
+type ValkeyRepository struct {
+	client                 valkey.Client
+	estimator              TokenEstimator
+	now                    func() time.Time
+	recentEmergencyCeiling int
+	beforeAppendExec       func()
+}
+
+func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentEmergencyCeiling int) *ValkeyRepository {
+	if estimator == nil {
+		estimator = RoughEstimator{}
+	}
+
+	if recentEmergencyCeiling <= 0 {
+		recentEmergencyCeiling = DefaultRecentEmergencyCeiling
+	}
+
+	return &ValkeyRepository{
+		client:                 client,
+		estimator:              estimator,
+		now:                    func() time.Time { return time.Now().UTC() },
+		recentEmergencyCeiling: recentEmergencyCeiling,
+	}
+}
+
+func (r *ValkeyRepository) clientOrError() (valkey.Client, error) {
+	if r == nil || r.client == nil {
+		return nil, errRepositoryUnavailable
+	}
+
+	if r.estimator == nil {
+		r.estimator = RoughEstimator{}
+	}
+
+	if r.now == nil {
+		r.now = func() time.Time { return time.Now().UTC() }
+	}
+
+	if r.recentEmergencyCeiling <= 0 {
+		r.recentEmergencyCeiling = DefaultRecentEmergencyCeiling
+	}
+
+	return r.client, nil
+}

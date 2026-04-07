@@ -11,7 +11,7 @@ import (
 func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), pairGuard{first: "beta", second: "hello"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: "beta", second: "hello"}, nil)
 
 	_, err := composer.Compose(
 		session.Session{},
@@ -31,7 +31,7 @@ func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 func TestPromptComposerValidationCauseIgnoresNonValidationError(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), allowGuard{}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 
 	if cause := composer.validationCause(errors.New("boom")); cause != nil {
 		t.Fatalf("validationCause(non-validation) = %v, want nil", cause)
@@ -50,7 +50,7 @@ bot:
 		t.Fatalf("NewStoreFromYAML() error = %v", err)
 	}
 
-	composer := newPromptComposer(badPrompts, allowGuard{}, nil)
+	composer := newPromptComposer(badPrompts, nil, allowGuard{}, nil)
 
 	_, err = composer.Compose(session.Session{}, nil, nil, "hello")
 	if err == nil {

@@ -12,6 +12,7 @@ import (
 	sharedapp "github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 )
 
 func TestMemoryConsumerName(t *testing.T) {
@@ -30,16 +31,26 @@ func TestNewMemoryConsumersRespectsConfiguredCount(t *testing.T) {
 	t.Parallel()
 
 	consumers := newMemoryConsumers(&config.Config{
+		LongTermMemoryEnabled:      true,
 		MemoryCaptureStreamKey:     "capture",
 		MemoryCaptureDLQStreamKey:  "capture:dlq",
 		MemoryCaptureConsumerGroup: "memory-service",
 		MemoryCaptureConsumerCount: 3,
 		MemoryCaptureMaxRetries:    5,
 		MemoryCaptureClaimIdle:     time.Minute,
-	}, nil, nil, nil)
+	}, nil, nil, &memory.Service{}, nil)
 
 	if len(consumers) != 3 {
 		t.Fatalf("len(consumers) = %d, want %d", len(consumers), 3)
+	}
+}
+
+func TestNewMemoryConsumersDisabledWhenLongTermMemoryOff(t *testing.T) {
+	t.Parallel()
+
+	consumers := newMemoryConsumers(&config.Config{LongTermMemoryEnabled: false}, nil, nil, nil, nil)
+	if len(consumers) != 0 {
+		t.Fatalf("len(consumers) = %d, want 0", len(consumers))
 	}
 }
 

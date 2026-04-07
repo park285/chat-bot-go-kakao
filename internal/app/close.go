@@ -6,7 +6,6 @@ import (
 	"log/slog"
 )
 
-// CollectRuntimeTailCloseErrors는 공유 앱 런타임 tail 리소스를 순서대로 닫고 발생한 에러를 반환한다.
 func CollectRuntimeTailCloseErrors(ctx context.Context, traceShutdown func(context.Context) error, logCloser io.Closer, closeValkey func()) []string {
 	var errs []string
 
@@ -29,7 +28,6 @@ func CollectRuntimeTailCloseErrors(ctx context.Context, traceShutdown func(conte
 	return errs
 }
 
-// CloseRuntimeOnInitError는 초기화 실패 시 부트스트랩 리소스를 정리하고 정리 실패를 로깅한다.
 func CloseRuntimeOnInitError(ctx context.Context, runtime *RuntimeBootstrap, logger *slog.Logger) {
 	if runtime == nil {
 		return

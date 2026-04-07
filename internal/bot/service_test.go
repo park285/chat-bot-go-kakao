@@ -3,9 +3,11 @@ package bot
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +17,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
-	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -32,6 +35,12 @@ type stubSessionStore struct {
 	resetErr       error
 	resetCalls     int
 	appendCalls    int
+	loadRoom       string
+	loadThread     string
+	loadUser       string
+	appendRoom     string
+	appendManaged  bool
+	appendSession  string
 	resetRoom      string
 	resetThread    string
 	resetUser      string
@@ -39,28 +48,43 @@ type stubSessionStore struct {
 	appendedAnswer string
 	appendedThread string
 	appendedUser   string
+	appendedUsage  cliproxy.TokenUsage
+	appendedModel  string
 }
 
-func (s *stubSessionStore) Load(context.Context, string, string, string) (session.Session, error) {
+func (s *stubSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
+	s.loadRoom = roomID
+	s.loadThread = threadID
+	s.loadUser = userID
+
 	return s.session, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID, promptText, answer string) error {
+func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
 	s.appendCalls++
 
+	s.appendManaged = false
 	s.appendedThread = threadID
 	s.appendedUser = userID
 	s.appendedPrompt = promptText
 	s.appendedAnswer = answer
+	s.appendedUsage = usage
+	s.appendedModel = model
 
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, _, _, _, promptText, answer string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
 	s.appendCalls++
 
+	s.appendManaged = true
+	s.appendSession = sessionID
+	s.appendRoom = roomID
+	s.appendedUser = userID
 	s.appendedPrompt = promptText
 	s.appendedAnswer = answer
+	s.appendedUsage = usage
+	s.appendedModel = model
 
 	return s.appendErr
 }
@@ -88,6 +112,10 @@ type stubMemoryContextClient struct {
 	setCalls         int
 	setEnabled       bool
 	setErr           error
+	chatSettings     UserChatSettings
+	chatSettingsErr  error
+	chatSetCalls     int
+	chatSetPatch     UserChatSettingsPatch
 }
 
 func (s *stubMemoryContextClient) LoadContext(context.Context, string, string, string, string) (MemoryContext, error) {
@@ -114,6 +142,40 @@ func (s *stubMemoryContextClient) SetMemoryEnabled(_ context.Context, _ string, 
 	s.setEnabled = enabled
 
 	return s.setErr
+}
+
+func (s *stubMemoryContextClient) GetChatSettings(context.Context, string) (UserChatSettings, error) {
+	return s.chatSettings, s.chatSettingsErr
+}
+
+func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, patch UserChatSettingsPatch) (UserChatSettings, error) {
+	s.chatSetCalls++
+
+	s.chatSetPatch = patch
+
+	if s.chatSettingsErr != nil {
+		return UserChatSettings{}, s.chatSettingsErr
+	}
+
+	if patch.ClearModel {
+		s.chatSettings.Model = ""
+	}
+
+	if patch.Model != nil {
+		s.chatSettings.Model = *patch.Model
+	}
+
+	if patch.ClearTemperature {
+		s.chatSettings.Temperature = nil
+	}
+
+	if patch.Temperature != nil {
+		temp := *patch.Temperature
+
+		s.chatSettings.Temperature = &temp
+	}
+
+	return s.chatSettings, nil
 }
 
 type stubPublisher struct {
@@ -148,9 +210,13 @@ func (s *stubPublisher) snapshotRequests() []MemoryCaptureRequest {
 type stubGenerator struct {
 	calls   int
 	reply   string
+	usage   cliproxy.TokenUsage
+	model   string
 	err     error
 	input   cliproxy.CompletionRequest
 	replies []string
+	usages  []cliproxy.TokenUsage
+	models  []string
 	errs    []error
 	inputs  []cliproxy.CompletionRequest
 }
@@ -160,6 +226,90 @@ type stubLawClient struct {
 	err     error
 	queries []string
 }
+
+const testMessagesYAML = `
+bot:
+  usage: "usage"
+  convert:
+    usage: "convert_usage"
+  hangang:
+    error: "hangang_error"
+  admin:
+    usage: "admin_usage"
+    errors:
+      disabled: "admin_disabled"
+      room_only: "admin_room_only"
+      forbidden: "admin_forbidden"
+      invalid: "admin_invalid {usage}"
+      rate_limited: "admin_rate_limited"
+      unavailable: "admin_unavailable"
+  image:
+    usage: "image_usage"
+    waiting: "image_waiting"
+    download_failed: "image_download_failed"
+    vision_unavailable: "vision_unavailable"
+  profile:
+    usage: "profile_usage"
+    unavailable: "profile_unavailable"
+    not_found: "profile_not_found"
+    lookup_failed: "profile_lookup_failed"
+    download_failed: "profile_download_failed"
+    image_send_failed: "profile_image_send_failed"
+    nickname_changed: "닉네임이 변경되었어요!\n{OldNickname} -> {NewNickname}{History}"
+  draw:
+    usage: "draw_usage"
+    unavailable: "draw_unavailable"
+    failed: "draw_failed"
+    no_image: "draw_no_image"
+    image_send_failed: "image_send_failed"
+    quota_unavailable: "quota_unavailable"
+    quota_exceeded: "quota_exceeded"
+    quota_remaining: "quota_remaining"
+  reset:
+    done: "reset_done"
+    memory_done: "reset_memory_done"
+  sim:
+    help:
+      idle: "sim_help_idle"
+      active: "sim_help_active"
+    start:
+      exists: "sim_start_exists"
+      guide_no_active: "sim_no_active_start_guide"
+    resume:
+      done: "sim_resume_done {summary}"
+      empty: "sim_resume_empty"
+    compacting:
+      wait: "sim_compacting_wait"
+      failed: "sim_compaction_failed"
+    reset:
+      done: "sim_reset_done"
+    terminal:
+      done: "sim_terminal_done"
+    save:
+      empty: "sim_save_empty"
+      done: "sim_save_done"
+      recommended: "sim_save_recommended"
+    errors:
+      compacting: "sim_compacting_error"
+      state_update_failed: "sim_state_update_failed"
+  memory:
+    disabled: "memory_disabled"
+    enabled: "memory_enabled"
+    already_disabled: "memory_already_disabled"
+    already_enabled: "memory_already_enabled"
+    toggle_failed: "memory_toggle_failed"
+  notify:
+    progress: "notify_progress"
+    progress_extended: "notify_progress_extended"
+  errors:
+    generation_failed: "generation_failed"
+    safety_blocked: "safety_blocked"
+    template_failed: "template_failed"
+    session_reset_failed: "session_reset_failed"
+    memory_reset_failed: "memory_reset_failed"
+    answer_blocked: "answer_blocked"
+    already_processing: "already_processing"
+`
 
 func (s *stubLawClient) Search(_ context.Context, query string) ([]beopmang.SearchResult, error) {
 	s.queries = append(s.queries, query)
@@ -195,7 +345,7 @@ func (s *stubLawClient) SearchCases(_ context.Context, _ beopmang.SearchCasesOpt
 }
 
 func (s *stubLawClient) Overview(_ context.Context, _ beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
-	//nolint:nilnil // 테스트 스텁에서 결과 부재를 nil 포인터로 표현한다.
+	//nolint:nilnil // 테스트 스텁은 결과 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
@@ -204,12 +354,11 @@ func (s *stubLawClient) GetCase(_ context.Context, _ string) (*beopmang.CaseDeta
 		return nil, s.err
 	}
 
-	//nolint:nilnil // 테스트 스텁에서 판례 부재를 nil 포인터로 표현한다.
+	//nolint:nilnil // 테스트 스텁은 판례 부재를 nil 포인터로 표현한다.
 	return nil, nil
 }
 
-//nolint:wsl_v5 // Keeping request capture assignments grouped helps these tests stay readable.
-func (s *stubGenerator) Complete(_ context.Context, input cliproxy.CompletionRequest) (string, error) {
+func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	s.calls++
 
 	copied := cliproxy.CompletionRequest{
@@ -217,19 +366,60 @@ func (s *stubGenerator) Complete(_ context.Context, input cliproxy.CompletionReq
 		CacheKey:        input.CacheKey,
 		AllowWebSearch:  input.AllowWebSearch,
 		ReasoningEffort: input.ReasoningEffort,
+		Model:           input.Model,
+		Temperature:     input.Temperature,
 	}
+
+	copied.ResponseFormat = cloneResponseFormat(input.ResponseFormat)
+
 	s.input = copied
 	s.inputs = append(s.inputs, copied)
 
 	if len(s.errs) >= s.calls && s.errs[s.calls-1] != nil {
-		return "", s.errs[s.calls-1]
+		return cliproxy.CompletionResult{}, s.errs[s.calls-1]
 	}
 
 	if len(s.replies) >= s.calls {
-		return s.replies[s.calls-1], nil
+		result := cliproxy.CompletionResult{Text: s.replies[s.calls-1]}
+		if len(s.usages) >= s.calls {
+			result.Usage = s.usages[s.calls-1]
+		}
+
+		if len(s.models) >= s.calls {
+			result.Model = s.models[s.calls-1]
+		}
+
+		return result, nil
 	}
 
-	return s.reply, s.err
+	return cliproxy.CompletionResult{
+		Text:  s.reply,
+		Usage: s.usage,
+		Model: s.model,
+	}, s.err
+}
+
+func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseFormat {
+	if input == nil {
+		return nil
+	}
+
+	cloned := &cliproxy.ResponseFormat{
+		Name:   input.Name,
+		Strict: input.Strict,
+	}
+
+	if input.Schema != nil {
+		raw, err := jsonx.Marshal(input.Schema)
+		if err == nil {
+			var schema map[string]any
+			if unmarshalErr := jsonx.Unmarshal(raw, &schema); unmarshalErr == nil {
+				cloned.Schema = schema
+			}
+		}
+	}
+
+	return cloned
 }
 
 type ctxAwareGenerator struct {
@@ -240,13 +430,13 @@ type ctxAwareGenerator struct {
 	deadline    time.Time
 }
 
-func (g *ctxAwareGenerator) Complete(ctx context.Context, _ cliproxy.CompletionRequest) (string, error) {
+func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	g.calls++
 
 	g.ctxErr = ctx.Err()
 	g.deadline, g.hasDeadline = ctx.Deadline()
 
-	return g.reply, nil
+	return cliproxy.CompletionResult{Text: g.reply}, nil
 }
 
 type stubReplier struct {
@@ -286,7 +476,7 @@ type ctxAwareSessionStore struct {
 	appendCtxErr error
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string) error {
+func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
 	s.appendCtxErr = ctx.Err()
 
 	s.appendCalls++
@@ -295,17 +485,21 @@ func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, 
 	s.appendedUser = userID
 	s.appendedPrompt = promptText
 	s.appendedAnswer = answer
+	s.appendedUsage = usage
+	s.appendedModel = model
 
 	return s.appendErr
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string) error {
+func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string, usage cliproxy.TokenUsage, model string) error {
 	s.appendCtxErr = ctx.Err()
 
 	s.appendCalls++
 
 	s.appendedPrompt = promptText
 	s.appendedAnswer = answer
+	s.appendedUsage = usage
+	s.appendedModel = model
 
 	return s.appendErr
 }
@@ -450,85 +644,10 @@ func (s *stubAdminMemory) RequeueCaptureDLQ(_ context.Context, adminUserID, id s
 	return s.requeueErr
 }
 
-//nolint:funlen // Test fixture stays explicit so message coverage is easy to audit.
 func testMessages(t *testing.T) *messageprovider.Provider {
 	t.Helper()
 
-	p, err := messageprovider.NewFromYAML(`
-bot:
-  usage: "usage"
-  convert:
-    usage: "convert_usage"
-  hangang:
-    error: "hangang_error"
-  admin:
-    usage: "admin_usage"
-    errors:
-      disabled: "admin_disabled"
-      room_only: "admin_room_only"
-      forbidden: "admin_forbidden"
-      invalid: "admin_invalid {usage}"
-      rate_limited: "admin_rate_limited"
-      unavailable: "admin_unavailable"
-  image:
-    usage: "image_usage"
-    waiting: "image_waiting"
-    download_failed: "image_download_failed"
-    vision_unavailable: "vision_unavailable"
-  draw:
-    usage: "draw_usage"
-    unavailable: "draw_unavailable"
-    failed: "draw_failed"
-    no_image: "draw_no_image"
-    image_send_failed: "image_send_failed"
-    quota_unavailable: "quota_unavailable"
-    quota_exceeded: "quota_exceeded"
-    quota_remaining: "quota_remaining"
-  reset:
-    done: "reset_done"
-    memory_done: "reset_memory_done"
-  sim:
-    help:
-      idle: "sim_help_idle"
-      active: "sim_help_active"
-    start:
-      exists: "sim_start_exists"
-      guide_no_active: "sim_no_active_start_guide"
-    resume:
-      done: "sim_resume_done {summary}"
-      empty: "sim_resume_empty"
-    compacting:
-      wait: "sim_compacting_wait"
-      failed: "sim_compaction_failed"
-    reset:
-      done: "sim_reset_done"
-    terminal:
-      done: "sim_terminal_done"
-    save:
-      empty: "sim_save_empty"
-      done: "sim_save_done"
-      recommended: "sim_save_recommended"
-    errors:
-      compacting: "sim_compacting_error"
-      state_update_failed: "sim_state_update_failed"
-  memory:
-    disabled: "memory_disabled"
-    enabled: "memory_enabled"
-    already_disabled: "memory_already_disabled"
-    already_enabled: "memory_already_enabled"
-    toggle_failed: "memory_toggle_failed"
-  notify:
-    progress: "notify_progress"
-    progress_extended: "notify_progress_extended"
-  errors:
-    generation_failed: "generation_failed"
-    safety_blocked: "safety_blocked"
-    template_failed: "template_failed"
-    session_reset_failed: "session_reset_failed"
-    memory_reset_failed: "memory_reset_failed"
-    answer_blocked: "answer_blocked"
-    already_processing: "already_processing"
-`)
+	p, err := messageprovider.NewFromYAML(testMessagesYAML)
 	if err != nil {
 		t.Fatalf("NewFromYAML() error = %v", err)
 	}
@@ -544,6 +663,9 @@ image_generation:
   system: "test system instruction"
 bot:
   system: "system"
+  structured:
+    system: "structured system"
+    time_context: "structured current time {currentTime}"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
   memory:
@@ -552,6 +674,9 @@ bot:
     item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
 sim:
   system: "sim system"
+  structured:
+    system: "sim structured system"
+    time_context: "sim structured time context {currentTime}"
   final_output_rules: "sim final output rules"
   time_context: "sim time context {currentTime}"
   state:
@@ -573,6 +698,62 @@ memory:
 	}
 
 	return store
+}
+
+func testStructuredOutputSchemaByName(t *testing.T, name string) map[string]any {
+	t.Helper()
+
+	store, err := prompt.NewSchemaStoreFromDir(filepath.Join("..", "..", "configs", "schemas"))
+	if err != nil {
+		t.Fatalf("NewSchemaStoreFromDir() error = %v", err)
+	}
+
+	schema, err := store.Load(name)
+	if err != nil {
+		t.Fatalf("Load(%s schema) error = %v", name, err)
+	}
+
+	return schema
+}
+
+func testStructuredOutputRenderer(t *testing.T) *botresponse.Renderer {
+	t.Helper()
+
+	labels, err := botresponse.LoadLabelCatalogFromPath(filepath.Join("..", "..", "configs", "ui_labels.yml"))
+	if err != nil {
+		t.Fatalf("LoadLabelCatalogFromPath() error = %v", err)
+	}
+
+	renderer, err := botresponse.NewRendererFromPath(filepath.Join("..", "..", "configs", "response_renderer.yml"), labels)
+	if err != nil {
+		t.Fatalf("NewRendererFromPath() error = %v", err)
+	}
+
+	return renderer
+}
+
+type failingStructuredRenderer struct{}
+
+func (failingStructuredRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
+	return "", errors.New("render failed")
+}
+
+type staticStructuredRenderer struct {
+	output string
+}
+
+func (r staticStructuredRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
+	return r.output, nil
+}
+
+func applyStructuredOutputTestOptions(t *testing.T, opts *Options) {
+	t.Helper()
+
+	opts.StructuredOutputsEnabled = true
+	opts.StructuredOutputSchema = testStructuredOutputSchemaByName(t, "bot")
+	opts.StructuredOutputLawSchema = testStructuredOutputSchemaByName(t, "law")
+	opts.StructuredOutputSimSchema = testStructuredOutputSchemaByName(t, "sim")
+	opts.StructuredOutputRenderer = testStructuredOutputRenderer(t)
 }
 
 func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -598,7 +779,7 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return entries
 }
 
-//nolint:gocritic // Passing Options by value keeps test call sites aligned with NewService.
+//nolint:gocritic // 값 전달 시그니처를 유지해야 같은 패키지의 테스트 헬퍼 호출부를 건드리지 않는다.
 func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
@@ -618,7 +799,80 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 	return svc
 }
 
-//nolint:gocritic // Returning a copied Options value keeps tests explicit and isolated.
+func TestHandleAskUsageCommand_ExpandsDynamicSessionHelp(t *testing.T) {
+	t.Parallel()
+
+	messages, err := messageprovider.NewFromYAML(`
+bot:
+  usage: "models={Models} temp={TempMin}-{TempMax} example={ModelExample}"
+`)
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+
+	svc, err := NewService(
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		messages,
+		testPrompts(t),
+		metrics,
+		&Options{
+			CaptureTimeout:        time.Second,
+			SessionAllowedModels:  []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"},
+			SessionTemperatureMin: 0.0,
+			SessionTemperatureMax: 1.5,
+		},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+
+	svc.handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{})
+
+	assertSingleReply(t, replier.messages, "models=gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로 temp=0.0-1.5 example=gpt-5.4")
+
+	if metrics.usageReplies != 1 {
+		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
+	}
+}
+
+func TestNewServiceRejectsAmbiguousUserFacingModelAliases(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{
+		SessionAllowedModels: []string{
+			"gpt-5.4-mini",
+			"gpt 5.4 mini",
+		},
+	}
+
+	_, err := NewService(
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		&stubReplier{},
+		allowGuard{},
+		testMessages(t),
+		testPrompts(t),
+		nil,
+		&opts,
+		nil,
+	)
+	if err == nil || !strings.Contains(err.Error(), "ambiguous user-facing model alias") {
+		t.Fatalf("NewService() error = %v, want ambiguous alias validation error", err)
+	}
+}
+
+//nolint:gocritic // 복사 반환으로 테스트 옵션이 각 케이스에서 명시적으로 분리된다.
 func withAdminOptions(opts Options) Options {
 	opts.Admin = &AdminOptions{
 		RoomIDs:    []string{"admin-room"},
@@ -700,8 +954,8 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 		t.Fatalf("reply count = %d, want 1", len(replier.messages))
 	}
 
-	if got := replier.messages[0]; got != sessions.appendedAnswer {
-		t.Fatalf("reply/persist mismatch: reply=%q persisted=%q", got, sessions.appendedAnswer)
+	if got := sessions.appendedAnswer; got != "# 제목\n- **강조**\n$\\frac{x+1}{2}$" {
+		t.Fatalf("persisted answer = %q, want raw answer", got)
 	}
 
 	if got := replier.messages[0]; got != "# 제목\n- 강조\n$\\frac{x+1}{2}$" {
@@ -734,6 +988,95 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 	}
 }
 
+func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "plain ask answer"}
+	replier := &stubReplier{}
+	opts := Options{CaptureTimeout: time.Second}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if generator.input.ResponseFormat != nil {
+		t.Fatalf("generator.input.ResponseFormat = %#v, want nil on ask path", generator.input.ResponseFormat)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("reply count = %d, want 1", len(replier.messages))
+	}
+
+	assertSingleReply(t, replier.messages, "plain ask answer")
+
+	if got := sessions.appendedAnswer; got != "plain ask answer" {
+		t.Fatalf("persisted answer = %q, want plain answer", got)
+	}
+}
+
+func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	publisher := &stubPublisher{}
+	replier := &stubReplier{}
+	rawAnswer := "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요."
+	generator := &stubGenerator{reply: rawAnswer, model: "gpt-5.4-mini-actual"}
+	opts := Options{CaptureTimeout: time.Second}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, sessions, &stubMemoryContextClient{memoryEnabled: true}, publisher, generator, replier, allowGuard{}, nil, opts)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	waitForPublisherRequests(t, publisher, 1)
+
+	requests := publisher.snapshotRequests()
+	if len(requests) != 1 {
+		t.Fatalf("publisher.requests = %#v, want 1", requests)
+	}
+
+	if requests[0].Answer != compactCasualReply {
+		t.Fatalf("captured storage answer = %q, want %q", requests[0].Answer, compactCasualReply)
+	}
+
+	if requests[0].ModelAnswer != rawAnswer {
+		t.Fatalf("captured model answer = %q, want raw answer", requests[0].ModelAnswer)
+	}
+
+	if requests[0].Model != "gpt-5.4-mini-actual" {
+		t.Fatalf("captured model = %q", requests[0].Model)
+	}
+}
+
+func TestServiceAskCompactsCasualReply(t *testing.T) {
+	t.Parallel()
+
+	assertCasualAskReply(t, "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요.")
+}
+
+func assertCasualAskReply(t *testing.T, reply string) {
+	t.Helper()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: reply}
+	replier := &stubReplier{}
+	opts := Options{CaptureTimeout: time.Second}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	assertSingleReply(t, replier.messages, compactCasualReply)
+
+	if got := sessions.appendedAnswer; got != compactCasualReply {
+		t.Fatalf("persisted answer = %q, want %q", got, compactCasualReply)
+	}
+}
+
 func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T) {
 	t.Parallel()
 
@@ -745,6 +1088,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 		CaptureTimeout: time.Second,
 		AnswerRenderer: plaintext.Render,
 	})
+
 	svc.markdownReplier = markdownReplier
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
@@ -756,14 +1100,15 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	assertNoReplies(t, plainReplier.messages)
 
 	reply := markdownReplier.messages[0]
+
 	for _, want := range []string{"**【제목】**", "⦁ **강조** 항목", "`‖ 인용`"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}
 	}
 
-	if got := sessions.appendedAnswer; got != reply {
-		t.Fatalf("persisted answer = %q, want %q", got, reply)
+	if got := sessions.appendedAnswer; got != "# 제목\n- **강조** 항목\n> 인용" {
+		t.Fatalf("persisted answer = %q, want raw answer", got)
 	}
 }
 
@@ -784,8 +1129,8 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 		t.Fatalf("reply count = %d, want 1", len(replier.messages))
 	}
 
-	if got := replier.messages[0]; got != sessions.appendedAnswer {
-		t.Fatalf("reply/persist mismatch: reply=%q persisted=%q", got, sessions.appendedAnswer)
+	if got := sessions.appendedAnswer; got != "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$" {
+		t.Fatalf("persisted answer = %q, want raw answer", got)
 	}
 
 	for _, want := range []string{"**【제목】**", "⦁ **강조** 항목", "`‖ 인용`", "(x + 1)/√(2)"} {
@@ -1054,6 +1399,42 @@ func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 
 	if meta.threadID != "" || meta.threadScope != 0 {
 		t.Fatalf("thread reply context = %#v, want no thread fallback", meta)
+	}
+}
+
+func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
+	t.Parallel()
+
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  "!질문 hello",
+		Room: "room-alias",
+		JSON: &webhook.MessageJSON{
+			UserID: "user-1",
+			ChatID: "18219201472247343",
+		},
+	})
+
+	if incoming.RoomID != "18219201472247343" {
+		t.Fatalf("RoomID = %q, want chat_id override", incoming.RoomID)
+	}
+}
+
+func TestIncomingMessageFromIrisUsesEventPayloadForMemberIdentity(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉"}`
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  `{"type":"nickname_change"}`,
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{
+			UserID:       "1234567890",
+			Type:         memberIdentityEventNicknameChange,
+			EventPayload: json.RawMessage(payload),
+		},
+	})
+
+	if incoming.Text != payload {
+		t.Fatalf("Text = %q, want event payload", incoming.Text)
 	}
 }
 
@@ -1369,7 +1750,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" {
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" || requests[0].ModelAnswer != "answer" {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
@@ -1387,6 +1768,47 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 
 	if generator.calls != 1 || generator.ctxErr != nil {
 		t.Fatalf("generator.calls=%d ctxErr=%v", generator.calls, generator.ctxErr)
+	}
+}
+
+func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
+	t.Parallel()
+
+	usage := cliproxy.TokenUsage{
+		InputTokens:     321,
+		OutputTokens:    45,
+		TotalTokens:     366,
+		CachedInput:     12,
+		ReasoningOutput: 8,
+	}
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "answer", usage: usage}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if sessions.appendedUsage != usage {
+		t.Fatalf("appendedUsage = %#v, want %#v", sessions.appendedUsage, usage)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+}
+
+func TestServiceFinalizeAnswerStoresActualCompletionModel(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "answer", model: "gpt-5.4-mini-actual"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+
+	meta := &webhook.MessageJSON{UserID: "user-1"}
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: meta})
+
+	if got := sessions.appendedModel; got != "gpt-5.4-mini-actual" {
+		t.Fatalf("appendedModel = %q, want actual completion model", got)
 	}
 }
 
@@ -1753,7 +2175,6 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 	<-done
 }
 
-// blockingGenerator는 Complete 호출 시 started에 신호를 보내고 unblock이 닫힐 때까지 대기하는 generator.
 type blockingGenerator struct {
 	calls   int
 	reply   string
@@ -1762,7 +2183,7 @@ type blockingGenerator struct {
 	once    sync.Once
 }
 
-func (g *blockingGenerator) Complete(_ context.Context, _ cliproxy.CompletionRequest) (string, error) {
+func (g *blockingGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	g.calls++
 	// 첫 번째 호출만 blocking, 이후 호출은 즉시 반환
 	var shouldBlock bool
@@ -1775,7 +2196,7 @@ func (g *blockingGenerator) Complete(_ context.Context, _ cliproxy.CompletionReq
 		<-g.unblock
 	}
 
-	return g.reply, nil
+	return cliproxy.CompletionResult{Text: g.reply}, nil
 }
 
 func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {

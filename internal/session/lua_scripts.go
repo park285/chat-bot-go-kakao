@@ -55,7 +55,7 @@ return redis.call('LLEN', KEYS[1])
 // KEYS:
 //
 //	[1] chatbot:session:{room:thread:user}    — 레거시 키
-//	[2] chatbot:session:{session_id}          — 신규 키
+//	[2] chatbot:session:{session_id}:recent   — managed recent 키
 //	[3] chatbot:session-index:{room}:{user}   — 유저별 세션 목록 (Sorted Set)
 //
 // ARGV:

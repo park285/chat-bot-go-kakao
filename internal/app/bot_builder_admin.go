@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 관리자 배선은 옵션 묶음을 유지하는 편이 읽기 쉽다.
 package app
 
 import (
@@ -13,6 +12,7 @@ import (
 
 func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient) *bot.AdminOptions {
 	var adminAuthorizer *admin.Authorizer
+
 	if in.Cfg.AdminEnabled {
 		adminAuthorizer = admin.NewAuthorizer(
 			in.Cfg.AdminToken,

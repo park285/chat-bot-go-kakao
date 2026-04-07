@@ -1,7 +1,7 @@
-//nolint:wsl_v5 // 이미지 런타임 초기화는 분기 묶음을 유지하는 편이 읽기 쉽다.
 package app
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -11,11 +11,11 @@ import (
 )
 
 //nolint:gocognit,gocyclo // 이미지 기능 초기화는 환경별 조합이 많아 분기 수가 자연스럽게 늘어난다.
-func buildImageRuntime(in *botBuildInput) (imageRuntime, error) {
+func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, error) {
 	var runtime imageRuntime
 
 	if in.Cfg.GCPProject != "" && (in.Cfg.GeminiVisionModel != "" || in.Cfg.GeminiImageGenModel != "") {
-		geminiClient, err := buildGeminiClient(in.Ctx, in.Cfg, in.PromptStore, in.Logger)
+		geminiClient, err := buildGeminiClient(ctx, in.Cfg, in.PromptStore, in.Logger)
 		if err != nil {
 			in.Logger.Warn("gemini_vision_client_init_failed", slog.Any("error", err))
 		} else {
@@ -24,22 +24,25 @@ func buildImageRuntime(in *botBuildInput) (imageRuntime, error) {
 	}
 
 	var primaryImageCreator, fallbackImageCreator imageCreatorIface
+
 	if in.Cfg.GeminiImageAPIKey != "" && in.Cfg.GeminiImageGenModel != "" {
-		apiKeyModels, err := gemini.NewAPIKeyModelAPI(in.Ctx, in.Cfg.GeminiImageAPIKey, in.Cfg.GeminiTimeout, in.Logger)
+		apiKeyModels, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiImageAPIKey, in.Cfg.GeminiTimeout, in.Logger)
 		if err != nil {
 			in.Logger.Warn("image_api_key_client_init_failed_skipping_primary", slog.Any("error", err))
 		} else {
 			apiKeyClient := gemini.NewImageOnlyClient(apiKeyModels, in.Cfg.GeminiImageGenModel, in.Logger)
+
 			primaryImageCreator = &geminiImageCreatorAdapter{client: apiKeyClient}
 		}
 	}
 
 	if in.Cfg.GCPProject != "" && in.Cfg.GeminiImageFallbackModel != "" {
-		fallbackImageModels, err := gemini.NewImageModelAPI(in.Ctx, in.Cfg.GCPProject, in.Cfg.GCPImageLocation, in.Cfg.GeminiTimeout, in.Logger)
+		fallbackImageModels, err := gemini.NewImageModelAPI(ctx, in.Cfg.GCPProject, in.Cfg.GCPImageLocation, in.Cfg.GeminiTimeout, in.Logger)
 		if err != nil {
 			in.Logger.Warn("fallback_image_client_init_failed", slog.Any("error", err))
 		} else {
 			fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, in.Cfg.GeminiImageFallbackModel, in.Logger)
+
 			fallbackImageCreator = &geminiImageCreatorAdapter{client: fallbackClient}
 		}
 	}
@@ -53,7 +56,7 @@ func buildImageRuntime(in *botBuildInput) (imageRuntime, error) {
 		runtime.ImageCreator = fallbackImageCreator
 	}
 
-	enforcer, err := buildQuotaEnforcer(in)
+	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
 		return imageRuntime{}, fmt.Errorf("build quota enforcer: %w", err)
 	}
@@ -68,7 +71,7 @@ func buildImageRuntime(in *botBuildInput) (imageRuntime, error) {
 	return runtime, nil
 }
 
-func buildQuotaEnforcer(in *botBuildInput) (*bot.QuotaEnforcer, error) {
+func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
 	if limit <= 0 {
 		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
@@ -90,7 +93,7 @@ func buildQuotaEnforcer(in *botBuildInput) (*bot.QuotaEnforcer, error) {
 		return bot.NewUnavailableQuotaEnforcer(limit, true, in.Logger), nil
 	}
 
-	if err := bot.MigrateQuotaSchema(in.Ctx, in.QuotaDB); err != nil {
+	if err := bot.MigrateQuotaSchema(ctx, in.QuotaDB); err != nil {
 		in.Logger.Warn(
 			"quota_schema_migration_failed",
 			slog.Int("image_quota_daily", limit),

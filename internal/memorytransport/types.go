@@ -57,3 +57,21 @@ type PreferenceResponse struct {
 	UserID        string `json:"userId"`
 	MemoryEnabled bool   `json:"memoryEnabled"`
 }
+
+type ChatSettingsRequest struct {
+	UserID string `json:"userId"`
+}
+
+type SetChatSettingsRequest struct {
+	UserID           string   `json:"userId"`
+	Model            *string  `json:"model,omitempty"`
+	Temperature      *float64 `json:"temperature,omitempty"`
+	ClearModel       bool     `json:"clearModel,omitempty"`
+	ClearTemperature bool     `json:"clearTemperature,omitempty"`
+}
+
+type ChatSettingsResponse struct {
+	UserID      string   `json:"userId"`
+	Model       string   `json:"model,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
+}

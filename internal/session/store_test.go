@@ -7,6 +7,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 func TestSessionKey(t *testing.T) {
@@ -35,7 +37,7 @@ func TestNilReceiverBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello")
+	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -59,7 +61,7 @@ func TestNilClientBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello")
+	err = store.AppendTurnPair(t.Context(), "room", "thread", "user", "hi", "hello", cliproxy.TokenUsage{}, "")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPair() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -75,11 +77,11 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(first) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p2", "a2", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(second) error = %v", appendErr)
 	}
 
@@ -99,21 +101,21 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 		{role: "assistant", content: "a2"},
 	})
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(third) error = %v", appendErr)
 	}
 
-	trimmed, err := store.Load(ctx, "room", "thread", "user")
+	loadedAfterThirdAppend, err := store.Load(ctx, "room", "thread", "user")
 	if err != nil {
-		t.Fatalf("Load(trimmed) error = %v", err)
+		t.Fatalf("Load(after third append) error = %v", err)
 	}
 
-	if len(trimmed.Turns) != 4 {
-		t.Fatalf("len(trimmed.Turns) = %d, want %d", len(trimmed.Turns), 4)
+	if len(loadedAfterThirdAppend.Turns) != 6 {
+		t.Fatalf("len(loadedAfterThirdAppend.Turns) = %d, want %d", len(loadedAfterThirdAppend.Turns), 6)
 	}
 
-	if trimmed.Turns[0].Content != "p2" || trimmed.Turns[3].Content != "a3" {
-		t.Fatalf("trimmed turns = %#v, want recent turn pairs only", trimmed.Turns)
+	if loadedAfterThirdAppend.Turns[0].Content != "p1" || loadedAfterThirdAppend.Turns[5].Content != "a3" {
+		t.Fatalf("loaded turns = %#v, want append-only recent raw", loadedAfterThirdAppend.Turns)
 	}
 }
 
@@ -123,11 +125,11 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread-a", "user-1", "p1", "a1"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread-a", "user-1", "p1", "a1", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(thread-a) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPair(ctx, "room", "thread-b", "user-1", "p2", "a2"); appendErr != nil {
+	if appendErr := store.AppendTurnPair(ctx, "room", "thread-b", "user-1", "p2", "a2", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(thread-b) error = %v", appendErr)
 	}
 

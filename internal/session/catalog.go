@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
 var (
@@ -58,17 +60,16 @@ func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID
 
 	ref := SessionRef{SessionID: sessionID, LastActivity: time.Now().UTC().Truncate(time.Second)}
 	if err := c.upsertSessionIndex(ctx, client, roomID, userID, sessionID, ref.LastActivity); err != nil {
-		return SessionRef{}, err
+		return SessionRef{}, fmt.Errorf("create session index: %w", err)
 	}
 
 	if err := c.SetActiveSession(ctx, roomID, userID, sessionID); err != nil {
-		return SessionRef{}, err
+		return SessionRef{}, fmt.Errorf("create session active: %w", err)
 	}
 
 	_ = threadID
 
 	return ref, nil
-
 }
 
 func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID, sessionID string) error {
@@ -77,13 +78,11 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 		return fmt.Errorf("delete session client: %w", err)
 	}
 
+	deleteKeys := append(sessionStorageKeys(sessionID), pinnedSessionKey(sessionID))
+
 	results := client.DoMulti(ctx,
 		client.B().Zrem().Key(sessionIndexKey(roomID, userID)).Member(sessionID).Build(),
-		client.B().Del().Key(sessionKey(sessionID, "", "")).Build(),
-		client.B().Del().Key(summaryCacheKey(sessionID)).Build(),
-		client.B().Del().Key(revisionKey(sessionID)).Build(),
-		client.B().Del().Key(pinnedSessionKey(sessionID)).Build(),
-		client.B().Del().Key(compressionLockKey(sessionID)).Build(),
+		client.B().Del().Key(deleteKeys...).Build(),
 	)
 	for _, result := range results {
 		if resultErr := result.Error(); resultErr != nil {
@@ -168,6 +167,7 @@ func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, use
 	}
 
 	builder := client.B().Set().Key(activeSessionKey(roomID, userID)).Value(sessionID)
+
 	resp := client.Do(ctx, builder.Px(c.sessionTTL).Build())
 	if respErr := resp.Error(); respErr != nil {
 		return fmt.Errorf("set active session: %w", respErr)
@@ -190,18 +190,22 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 }
 
 // PinSession은 세션을 고정하여 자동 만료를 방지한다.
-// SET pinned marker + PERSIST session/revision 키.
 func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string) error {
 	client, err := c.clientOrError()
 	if err != nil {
 		return fmt.Errorf("pin session client: %w", err)
 	}
 
-	results := client.DoMulti(ctx,
-		client.B().Set().Key(pinnedSessionKey(sessionID)).Value("1").Build(),
-		client.B().Persist().Key(sessionKey(sessionID, "", "")).Build(),
-		client.B().Persist().Key(revisionKey(sessionID)).Build(),
-	)
+	builder := client.B()
+
+	commands := []valkey.Completed{
+		builder.Set().Key(pinnedSessionKey(sessionID)).Value("1").Build(),
+	}
+	for _, key := range sessionStorageKeys(sessionID) {
+		commands = append(commands, builder.Persist().Key(key).Build())
+	}
+
+	results := client.DoMulti(ctx, commands...)
 
 	for _, result := range results {
 		if respErr := result.Error(); respErr != nil {
@@ -220,12 +224,16 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	}
 
 	ttlSec := int64(c.sessionTTL.Seconds())
+	builder := client.B()
 
-	results := client.DoMulti(ctx,
-		client.B().Del().Key(pinnedSessionKey(sessionID)).Build(),
-		client.B().Expire().Key(sessionKey(sessionID, "", "")).Seconds(ttlSec).Build(),
-		client.B().Expire().Key(revisionKey(sessionID)).Seconds(ttlSec).Build(),
-	)
+	commands := []valkey.Completed{
+		builder.Del().Key(pinnedSessionKey(sessionID)).Build(),
+	}
+	for _, key := range sessionStorageKeys(sessionID) {
+		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
+	}
+
+	results := client.DoMulti(ctx, commands...)
 
 	for _, result := range results {
 		if respErr := result.Error(); respErr != nil {
@@ -234,6 +242,12 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	}
 
 	return nil
+}
+
+func sessionStorageKeys(sessionID string) []string {
+	keys := []string{sessionKey(sessionID, "", "")}
+
+	return append(keys, memoryv2.SessionBundleKeys(sessionID)...)
 }
 
 func (c *ValkeySessionCatalog) MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (SessionRef, error) {
@@ -249,24 +263,29 @@ func (c *ValkeySessionCatalog) MigrateLegacySession(ctx context.Context, roomID,
 
 	now := time.Now().UTC().Truncate(time.Second)
 	legacyKey := sessionKey(roomID, threadID, userID)
-	newKey := sessionKey(sessionID, "", "")
+	newKey := memoryv2.RecentKey(sessionID)
 	indexKey := sessionIndexKey(roomID, userID)
 
 	migrated, err := c.execMigrateLegacySession(ctx, client, legacyKey, newKey, indexKey, sessionID, now)
 	if err != nil {
-		return SessionRef{}, err
+		return SessionRef{}, fmt.Errorf("migrate legacy session exec: %w", err)
 	}
 
 	if migrated == 0 {
-		return c.CreateSession(ctx, roomID, userID, threadID)
+		ref, createErr := c.CreateSession(ctx, roomID, userID, threadID)
+		if createErr != nil {
+			return SessionRef{}, fmt.Errorf("migrate legacy session create: %w", createErr)
+		}
+
+		return ref, nil
 	}
 
 	if err := c.upsertSessionIndex(ctx, client, roomID, userID, sessionID, now); err != nil {
-		return SessionRef{}, err
+		return SessionRef{}, fmt.Errorf("migrate legacy session index: %w", err)
 	}
 
 	if err := c.SetActiveSession(ctx, roomID, userID, sessionID); err != nil {
-		return SessionRef{}, err
+		return SessionRef{}, fmt.Errorf("migrate legacy session active: %w", err)
 	}
 
 	return SessionRef{SessionID: sessionID, LastActivity: now}, nil
@@ -294,6 +313,7 @@ func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID st
 	}
 
 	pruned := 0
+
 	for _, sessionID := range sessionIDs {
 		if _, ok := validSessionIDs[sessionID]; ok {
 			continue
@@ -331,24 +351,33 @@ func (c *ValkeySessionCatalog) upsertSessionIndex(ctx context.Context, client va
 	return nil
 }
 
-func (c *ValkeySessionCatalog) execMigrateLegacySession(ctx context.Context, client valkey.Client, legacyKey, newKey, indexKey, sessionID string, now time.Time) (migrated int64, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			migrated, err = c.execMigrateLegacySessionArbitrary(ctx, client, legacyKey, newKey, indexKey, sessionID, now)
+func (c *ValkeySessionCatalog) execMigrateLegacySession(ctx context.Context, client valkey.Client, legacyKey, newKey, indexKey, sessionID string, now time.Time) (int64, error) {
+	var (
+		result int64
+		retErr error
+	)
+
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				result, retErr = c.execMigrateLegacySessionArbitrary(ctx, client, legacyKey, newKey, indexKey, sessionID, now)
+			}
+		}()
+
+		resp := luaMigrateLegacySessionExec.Exec(ctx, client, []string{legacyKey, newKey, indexKey}, []string{sessionID, strconv.FormatInt(now.Unix(), 10)})
+		if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
+			retErr = fmt.Errorf("migrate legacy session: %w", respErr)
+
+			return
+		}
+
+		result, retErr = resp.AsInt64()
+		if retErr != nil {
+			retErr = fmt.Errorf("decode legacy migration result: %w", retErr)
 		}
 	}()
 
-	resp := luaMigrateLegacySessionExec.Exec(ctx, client, []string{legacyKey, newKey, indexKey}, []string{sessionID, strconv.FormatInt(now.Unix(), 10)})
-	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
-		return 0, fmt.Errorf("migrate legacy session: %w", respErr)
-	}
-
-	migrated, err = resp.AsInt64()
-	if err != nil {
-		return 0, fmt.Errorf("decode legacy migration result: %w", err)
-	}
-
-	return migrated, nil
+	return result, retErr
 }
 
 func (c *ValkeySessionCatalog) execMigrateLegacySessionArbitrary(ctx context.Context, client valkey.Client, legacyKey, newKey, indexKey, sessionID string, now time.Time) (int64, error) {
