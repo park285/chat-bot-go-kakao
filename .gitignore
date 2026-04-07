@@ -20,6 +20,7 @@ coverage.out
 *.coverprofile
 *.pprof
 *.prof
+.tools/
 .DS_Store
 
 # LLM 산출물
