@@ -159,7 +159,7 @@ log_step "running memory schema migration"
 compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
 
 log_step "starting chatbotgo services"
-compose up -d
+compose up -d bot-chatbotgo memory-service
 
 log_step "current compose status"
 compose ps
