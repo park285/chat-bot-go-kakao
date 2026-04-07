@@ -93,7 +93,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 		&bot.Options{
 			GenerationTimeout:           in.Cfg.CLIProxyTimeout,
 			LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
-			ImageGenerationTimeout:      in.Cfg.GeminiTimeout,
+			ImageGenerationTimeout:      in.Cfg.GeminiVisionTimeout,
 			CaptureTimeout:              in.Cfg.IndexingTimeout,
 			CaptureWorkers:              in.Cfg.MemoryIndexWorkers,
 			CaptureQueueSize:            in.Cfg.MemoryIndexQueueSize,

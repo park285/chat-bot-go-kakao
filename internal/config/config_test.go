@@ -85,6 +85,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
 		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
+		"GEMINI_VISION_TIMEOUT":                   "35s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
@@ -433,6 +434,10 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 
 	if cfg.CLIProxyStreamTimeout != 4*time.Minute {
 		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
+	}
+
+	if cfg.GeminiVisionTimeout != 35*time.Second {
+		t.Fatalf("GeminiVisionTimeout = %v, want %v", cfg.GeminiVisionTimeout, 35*time.Second)
 	}
 
 	if cfg.StreamNotifyFirstDelay != 12*time.Second {
@@ -1466,6 +1471,10 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) 
 
 	if cfg.LawKeywordExtractionTimeout != time.Minute {
 		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
+	}
+
+	if cfg.GeminiVisionTimeout != 45*time.Second {
+		t.Fatalf("GeminiVisionTimeout = %v, want %v", cfg.GeminiVisionTimeout, 45*time.Second)
 	}
 }
 
