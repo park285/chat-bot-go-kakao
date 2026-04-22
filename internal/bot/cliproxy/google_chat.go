@@ -4,20 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-func (c *Client) completeGoogleChat(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
-	params := c.buildGoogleChatCompletionParams(req, false)
+func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+	params := c.buildChatCompletionParams(req, false)
 	resolvedModel := c.resolvedModel(req)
 
 	if c.breaker == nil {
 		completion, err := c.openai.Chat.Completions.New(ctx, params)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create google chat completion: %w", err)
+			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
 
 		return completionResultFromChatCompletion(completion, resolvedModel), nil
@@ -26,42 +29,42 @@ func (c *Client) completeGoogleChat(ctx context.Context, req *CompletionRequest)
 	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
 		completion, err := c.openai.Chat.Completions.New(ctx, params)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create google chat completion: %w", err)
+			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
 
 		return completionResultFromChatCompletion(completion, resolvedModel), nil
 	})
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute google chat completion breaker: %w", err)
+		return CompletionResult{}, fmt.Errorf("execute chat completion breaker: %w", err)
 	}
 
 	return output, nil
 }
 
-func (c *Client) completeStreamGoogleChat(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	params := c.buildGoogleChatCompletionParams(req, true)
+func (c *Client) completeStreamChatCompletions(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	params := c.buildChatCompletionParams(req, true)
 	resolvedModel := c.resolvedModel(req)
 
 	if c.breaker == nil {
-		output, err := c.runGoogleChatStream(ctx, &params, resolvedModel, onFirstToken)
+		output, err := c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("stream google chat completion: %w", err)
+			return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
 		}
 
 		return output, nil
 	}
 
 	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
-		return c.runGoogleChatStream(ctx, &params, resolvedModel, onFirstToken)
+		return c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 	})
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute google chat stream breaker: %w", err)
+		return CompletionResult{}, fmt.Errorf("execute chat completion stream breaker: %w", err)
 	}
 
 	return output, nil
 }
 
-func (c *Client) buildGoogleChatCompletionParams(req *CompletionRequest, stream bool) openai.ChatCompletionNewParams {
+func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) openai.ChatCompletionNewParams {
 	model := c.resolvedModel(req)
 	temperature := c.temperature
 
@@ -80,15 +83,7 @@ func (c *Client) buildGoogleChatCompletionParams(req *CompletionRequest, stream 
 	}
 
 	if req != nil && req.ResponseFormat != nil {
-		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
-			OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
-				JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
-					Name:   strings.TrimSpace(req.ResponseFormat.Name),
-					Strict: openai.Bool(req.ResponseFormat.Strict),
-					Schema: req.ResponseFormat.Schema,
-				},
-			},
-		}
+		params.ResponseFormat = c.chatCompletionResponseFormat(req.ResponseFormat)
 	}
 
 	if stream {
@@ -97,9 +92,33 @@ func (c *Client) buildGoogleChatCompletionParams(req *CompletionRequest, stream 
 		}
 	}
 
-	c.logGoogleUnsupportedFields(req)
+	c.logChatCompletionsUnsupportedFields(req)
 
 	return params
+}
+
+func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.ChatCompletionNewParamsResponseFormatUnion {
+	if format == nil {
+		return openai.ChatCompletionNewParamsResponseFormatUnion{}
+	}
+
+	if c != nil && c.provider == providerMoonshotChatCompletions {
+		jsonObject := shared.NewResponseFormatJSONObjectParam()
+
+		return openai.ChatCompletionNewParamsResponseFormatUnion{
+			OfJSONObject: &jsonObject,
+		}
+	}
+
+	return openai.ChatCompletionNewParamsResponseFormatUnion{
+		OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
+			JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
+				Name:   strings.TrimSpace(format.Name),
+				Strict: openai.Bool(format.Strict),
+				Schema: format.Schema,
+			},
+		},
+	}
 }
 
 func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageParamUnion {
@@ -146,9 +165,9 @@ func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageP
 	return result
 }
 
-func (c *Client) runGoogleChatStream(ctx context.Context, params *openai.ChatCompletionNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.ChatCompletionNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
 	if c == nil || c.streamOpenai == nil {
-		return CompletionResult{}, errors.New("google chat streaming client unavailable")
+		return CompletionResult{}, errors.New("chat completion streaming client unavailable")
 	}
 
 	stream := c.streamOpenai.Chat.Completions.NewStreaming(ctx, *params)
@@ -161,10 +180,10 @@ func (c *Client) runGoogleChatStream(ctx context.Context, params *openai.ChatCom
 	for stream.Next() {
 		chunk := stream.Current()
 		if !acc.AddChunk(chunk) {
-			return CompletionResult{}, errors.New("accumulate google chat completion chunk")
+			return CompletionResult{}, errors.New("accumulate chat completion chunk")
 		}
 
-		if !notified && googleChunkHasVisibleDelta(&chunk) && onFirstToken != nil {
+		if !notified && chatCompletionChunkHasVisibleDelta(&chunk) && onFirstToken != nil {
 			onFirstToken()
 
 			notified = true
@@ -172,13 +191,13 @@ func (c *Client) runGoogleChatStream(ctx context.Context, params *openai.ChatCom
 	}
 
 	if err := stream.Err(); err != nil {
-		return CompletionResult{}, fmt.Errorf("stream google chat completion: %w", err)
+		return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
 	}
 
 	return completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel), nil
 }
 
-func googleChunkHasVisibleDelta(chunk *openai.ChatCompletionChunk) bool {
+func chatCompletionChunkHasVisibleDelta(chunk *openai.ChatCompletionChunk) bool {
 	if chunk == nil {
 		return false
 	}
@@ -204,17 +223,23 @@ func (c *Client) resolveReasoningEffort(req *CompletionRequest) shared.Reasoning
 	return effort
 }
 
-func (c *Client) logGoogleUnsupportedFields(req *CompletionRequest) {
+func (c *Client) logChatCompletionsUnsupportedFields(req *CompletionRequest) {
 	if c == nil || c.logger == nil || req == nil {
 		return
 	}
 
 	if req.AllowWebSearch {
-		c.logger.Debug("cliproxy_google_chat_web_search_ignored")
+		c.logger.Debug("cliproxy_chat_completions_web_search_ignored",
+			slog.String("provider", string(c.provider)))
 	}
 
 	if strings.TrimSpace(req.CacheKey) != "" {
-		c.logger.Debug("cliproxy_google_chat_cache_key_ignored")
+		c.logger.Debug("cliproxy_chat_completions_cache_key_ignored",
+			slog.String("provider", string(c.provider)))
+	}
+
+	if req.ResponseFormat != nil && c.provider == providerMoonshotChatCompletions {
+		c.logger.Debug("cliproxy_moonshot_json_schema_downgraded")
 	}
 }
 
@@ -250,11 +275,37 @@ func tokenUsageFromChatCompletion(usage *openai.CompletionUsage) TokenUsage {
 		return TokenUsage{}
 	}
 
-	return TokenUsage{
+	out := TokenUsage{
 		InputTokens:     int(usage.PromptTokens),
 		OutputTokens:    int(usage.CompletionTokens),
 		TotalTokens:     int(usage.TotalTokens),
 		CachedInput:     int(usage.PromptTokensDetails.CachedTokens),
 		ReasoningOutput: int(usage.CompletionTokensDetails.ReasoningTokens),
+	}
+
+	applyCompatChatCompletionUsage(&out, usage)
+
+	return out
+}
+
+func applyCompatChatCompletionUsage(out *TokenUsage, usage *openai.CompletionUsage) {
+	if out == nil || usage == nil {
+		return
+	}
+
+	raw := strings.TrimSpace(usage.RawJSON())
+	if raw == "" {
+		return
+	}
+
+	var compat struct {
+		CachedTokens int `json:"cached_tokens"`
+	}
+	if err := jsonx.Unmarshal([]byte(raw), &compat); err != nil {
+		return
+	}
+
+	if out.CachedInput == 0 && compat.CachedTokens > 0 {
+		out.CachedInput = compat.CachedTokens
 	}
 }

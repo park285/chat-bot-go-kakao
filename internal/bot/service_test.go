@@ -825,7 +825,7 @@ bot:
 		metrics,
 		&Options{
 			CaptureTimeout:        time.Second,
-			SessionAllowedModels:  []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"},
+			SessionAllowedModels:  []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.5"},
 			SessionTemperatureMin: 0.0,
 			SessionTemperatureMax: 1.5,
 		},
@@ -837,7 +837,7 @@ bot:
 
 	svc.handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{})
 
-	assertSingleReply(t, replier.messages, "models=gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로 temp=0.0-1.5 example=gpt-5.4")
+	assertSingleReply(t, replier.messages, "models=gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.5 temp=0.0-1.5 example=gpt-5.4")
 
 	if metrics.usageReplies != 1 {
 		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)

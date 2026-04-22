@@ -142,6 +142,8 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyBreakerOpenTimeout = envDuration("CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second)
 	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
 	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
+
+	applyKimiCLIProxyFallback(cfg)
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
@@ -151,13 +153,67 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", "gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview")
+	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
 	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
 	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
 
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
+}
+
+func applyKimiCLIProxyFallback(cfg *Config) {
+	kimiAPIKey := envOrFile("KIMI_API_KEY", "")
+	if strings.TrimSpace(kimiAPIKey) == "" {
+		kimiAPIKey = envOrFile("MOONSHOT_API_KEY", "")
+	}
+
+	if strings.TrimSpace(kimiAPIKey) == "" {
+		return
+	}
+
+	if strings.TrimSpace(cfg.CLIProxyBaseURL) == "" && strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
+		cfg.CLIProxyBaseURL = env("KIMI_BASE_URL", env("MOONSHOT_BASE_URL", "https://api.moonshot.ai"))
+	}
+
+	if !isMoonshotBaseURL(cfg.CLIProxyBaseURL) {
+		return
+	}
+
+	if strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
+		cfg.CLIProxyAPIKey = kimiAPIKey
+	}
+
+	if strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER")) == "" {
+		cfg.CLIProxyProvider = "moonshot_chat_completions"
+	}
+
+	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
+		cfg.CLIProxyModel = "kimi-k2.5"
+	}
+}
+
+func defaultSessionAllowedModels(defaultModel string) string {
+	models := []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"}
+
+	trimmedDefault := strings.TrimSpace(defaultModel)
+	if trimmedDefault == "" {
+		return strings.Join(models, ",")
+	}
+
+	for _, model := range models {
+		if strings.EqualFold(model, trimmedDefault) {
+			return strings.Join(models, ",")
+		}
+	}
+
+	models = append(models, trimmedDefault)
+
+	return strings.Join(models, ",")
+}
+
+func isMoonshotBaseURL(raw string) bool {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(raw)), "api.moonshot.ai")
 }
 
 func safeUint32FromEnv(key string, fallback int) uint32 {

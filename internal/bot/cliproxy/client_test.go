@@ -122,6 +122,22 @@ func assertGoogleChatRequest(t *testing.T, r *http.Request, _ bool) {
 	}
 }
 
+func assertMoonshotChatRequest(t *testing.T, r *http.Request, _ bool) {
+	t.Helper()
+
+	if r.URL.Path != "/v1/chat/completions" {
+		t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/chat/completions")
+	}
+
+	if got := r.Header.Get("Authorization"); !strings.HasPrefix(got, "Bearer ") {
+		t.Fatalf("authorization = %q", got)
+	}
+
+	if got := r.Header.Get("X-Goog-Api-Client"); got != "" {
+		t.Fatalf("x-goog-api-client header = %q, want empty", got)
+	}
+}
+
 func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream bool) {
 	t.Helper()
 
@@ -197,6 +213,56 @@ func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
 	}
 }
 
+func assertMoonshotResponseFormat(t *testing.T, raw any) {
+	t.Helper()
+
+	responseFormat, ok := raw.(map[string]any)
+	if !ok {
+		t.Fatalf("response_format = %#v, want object", raw)
+	}
+
+	if got := responseFormat["type"]; got != "json_object" {
+		t.Fatalf("response_format.type = %#v, want %#v", got, "json_object")
+	}
+}
+
+func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	if got := body["model"]; got != "kimi-k2.5" {
+		t.Fatalf("model = %#v, want %#v", got, "kimi-k2.5")
+	}
+
+	if got := body["temperature"]; got != float64(0.4) {
+		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	}
+
+	if got := body["reasoning_effort"]; got != "low" {
+		t.Fatalf("reasoning_effort = %#v, want %#v", got, "low")
+	}
+
+	if _, ok := body["prompt_cache_key"]; ok {
+		t.Fatalf("prompt_cache_key = %#v, want omitted for moonshot backend", body["prompt_cache_key"])
+	}
+
+	if _, ok := body["tool_choice"]; ok {
+		t.Fatalf("tool_choice = %#v, want omitted for moonshot backend", body["tool_choice"])
+	}
+
+	if _, ok := body["tools"]; ok {
+		t.Fatalf("tools = %#v, want omitted for moonshot backend", body["tools"])
+	}
+
+	messages, ok := body["messages"].([]any)
+	if !ok || len(messages) != 2 {
+		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
+	}
+
+	assertMessage(t, messages[0], "system", "instructions", "messages[0]")
+	assertMessage(t, messages[1], "user", "hi", "messages[1]")
+	assertMoonshotResponseFormat(t, body["response_format"])
+}
+
 func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
@@ -235,6 +301,106 @@ func assertMessage(t *testing.T, raw any, wantRole, wantContent, label string) {
 
 	if message["role"] != wantRole || message["content"] != wantContent {
 		t.Fatalf("%s = %#v, want %s %s message", label, message, wantRole, wantContent)
+	}
+}
+
+func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	const wantModel = "gpt-test"
+
+	if got := body["model"]; got != wantModel {
+		t.Fatalf("model = %#v, want %#v", got, wantModel)
+	}
+
+	if got := body["instructions"]; got != "draw safely" {
+		t.Fatalf("instructions = %#v, want %#v", got, "draw safely")
+	}
+
+	if got := body["store"]; got != false {
+		t.Fatalf("store = %#v, want %#v", got, false)
+	}
+
+	assertImageGenerationInput(t, body["input"])
+	assertImageGenerationTools(t, body["tools"])
+
+	toolChoice, ok := body["tool_choice"].(map[string]any)
+	if !ok {
+		t.Fatalf("tool_choice = %#v, want object", body["tool_choice"])
+	}
+
+	if got := toolChoice["type"]; got != "image_generation" {
+		t.Fatalf("tool_choice.type = %#v, want %#v", got, "image_generation")
+	}
+}
+
+func assertImageGenerationInput(t *testing.T, rawInput any) {
+	t.Helper()
+
+	input, ok := rawInput.([]any)
+	if !ok || len(input) != 1 {
+		t.Fatalf("input = %#v, want single user message", rawInput)
+	}
+
+	message, ok := input[0].(map[string]any)
+	if !ok {
+		t.Fatalf("input[0] = %#v, want object", input[0])
+	}
+
+	if got := message["role"]; got != "user" {
+		t.Fatalf("input[0].role = %#v, want %#v", got, "user")
+	}
+
+	content, ok := message["content"].([]any)
+	if !ok || len(content) != 1 {
+		t.Fatalf("input[0].content = %#v, want single input_text item", message["content"])
+	}
+
+	contentItem, ok := content[0].(map[string]any)
+	if !ok {
+		t.Fatalf("input[0].content[0] = %#v, want object", content[0])
+	}
+
+	if got := contentItem["type"]; got != "input_text" {
+		t.Fatalf("input[0].content[0].type = %#v, want %#v", got, "input_text")
+	}
+
+	if got := contentItem["text"]; got != "blue cube" {
+		t.Fatalf("input[0].content[0].text = %#v, want %#v", got, "blue cube")
+	}
+}
+
+func assertImageGenerationTools(t *testing.T, rawTools any) {
+	t.Helper()
+
+	tools, ok := rawTools.([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want single image_generation tool", rawTools)
+	}
+
+	tool, ok := tools[0].(map[string]any)
+	if !ok {
+		t.Fatalf("tools[0] = %#v, want object", tools[0])
+	}
+
+	if got := tool["type"]; got != "image_generation" {
+		t.Fatalf("tools[0].type = %#v, want %#v", got, "image_generation")
+	}
+
+	if got := tool["size"]; got != "1024x1024" {
+		t.Fatalf("tools[0].size = %#v, want %#v", got, "1024x1024")
+	}
+
+	if got := tool["quality"]; got != "medium" {
+		t.Fatalf("tools[0].quality = %#v, want %#v", got, "medium")
+	}
+
+	if got := tool["action"]; got != "generate" {
+		t.Fatalf("tools[0].action = %#v, want %#v", got, "generate")
+	}
+
+	if got := tool["output_format"]; got != "png" {
+		t.Fatalf("tools[0].output_format = %#v, want %#v", got, "png")
 	}
 }
 
@@ -277,6 +443,23 @@ func TestNewClientAutoDetectsGoogleChatProviderFromBaseURL(t *testing.T) {
 
 	if client.baseURL != "https://generativelanguage.googleapis.com/v1beta/openai" {
 		t.Fatalf("baseURL = %q, want trimmed google openai endpoint", client.baseURL)
+	}
+}
+
+func TestNewClientAutoDetectsMoonshotChatProviderFromBaseURL(t *testing.T) {
+	t.Parallel()
+
+	client := NewClient(" https://api.moonshot.ai/ ", "api-key", "kimi-k2.5", "", 0.2, &ClientOptions{})
+	if client == nil || client.openai == nil {
+		t.Fatal("NewClient() returned nil client")
+	}
+
+	if client.provider != providerMoonshotChatCompletions {
+		t.Fatalf("provider = %q, want %q", client.provider, providerMoonshotChatCompletions)
+	}
+
+	if client.baseURL != "https://api.moonshot.ai/v1" {
+		t.Fatalf("baseURL = %q, want %q", client.baseURL, "https://api.moonshot.ai/v1")
 	}
 }
 
@@ -442,6 +625,52 @@ func TestComplete(t *testing.T) {
 		ReasoningOutput: 11,
 	}) {
 		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+func TestGenerateImage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		}
+
+		body := decodeRequestBody(t, r)
+		assertImageGenerationRequestBody(t, body)
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"생성 완료","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
+		Prompt:       "blue cube",
+		Instructions: "draw safely",
+		Size:         "1024x1024",
+		Quality:      "medium",
+		Action:       "generate",
+		OutputFormat: "png",
+	})
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if got.Text != "생성 완료" {
+		t.Fatalf("GenerateImage().Text = %q, want %q", got.Text, "생성 완료")
+	}
+
+	if got.MIMEType != "image/png" {
+		t.Fatalf("GenerateImage().MIMEType = %q, want %q", got.MIMEType, "image/png")
+	}
+
+	if string(got.ImageData) != "hello" {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	}
+
+	if got.Model != "gpt-test" {
+		t.Fatalf("GenerateImage().Model = %q, want %q", got.Model, "gpt-test")
 	}
 }
 
@@ -900,6 +1129,56 @@ func TestCompleteGoogleChatCompletions(t *testing.T) {
 
 	if got.Text != "hello google" {
 		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello google")
+	}
+
+	if got.Usage != (TokenUsage{
+		InputTokens:     12,
+		OutputTokens:    5,
+		TotalTokens:     17,
+		CachedInput:     2,
+		ReasoningOutput: 1,
+	}) {
+		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteMoonshotChatCompletions(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertMoonshotChatRequest(t, r, false)
+
+		body := decodeRequestBody(t, r)
+		assertMoonshotChatRequestBody(t, body)
+
+		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.5","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello kimi  "}}],"usage":{"prompt_tokens":12,"cached_tokens":2,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "kimi-k2.5", "low", 0.4, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: "moonshot_chat_completions",
+	})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		AllowWebSearch: true,
+		CacheKey:       "cache-key-1",
+		ResponseFormat: &ResponseFormat{
+			Name:   "assistant_response",
+			Strict: true,
+			Schema: map[string]any{"type": "object"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "hello kimi" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello kimi")
 	}
 
 	if got.Usage != (TokenUsage{

@@ -56,6 +56,8 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 모든 설정은 환경 변수 기반. `.env.example` 참조.
 
 - 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
+- 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
+  예를 들어 CLIProxy가 `kimi-k2.5`를 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.5`를 추가한 뒤 `!모델 kimi-k2.5`로 선택할 수 있습니다.
 - lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override) + `.env.chatbotgo.memory`(memory-service override)
 - 운영 정본은 위 3개 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
 - 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
@@ -63,6 +65,35 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 - `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.
 - `IRIS_WEBHOOK_TOKEN`과 `IRIS_BOT_TOKEN`은 역할상 다르며, 같은 값을 쓰더라도 둘 다 명시적으로 설정하는 것을 기준으로 합니다.
 - 이미지 생성 한도 정책은 `IMAGE_QUOTA_DAILY`, `IMAGE_QUOTA_FAIL_OPEN`, `IMAGE_QUOTA_EXEMPT_ROOM_IDS`로 제어하며, quota를 켤 때는 `DATABASE_URL`을 함께 설정해야 합니다.
+
+### CLIProxy 인증 갱신
+
+CLIProxy upstream OAuth 세션이 만료되면, **이 저장소가 아니라 CLIProxyAPI가 실행 중인 호스트에서** 다시 로그인해야 합니다.
+
+```bash
+cd /path/to/cliproxyapi
+./cli-proxy-api --config /path/to/config.yaml --codex-login --no-browser     # OpenAI / Codex
+./cli-proxy-api --config /path/to/config.yaml --login            # Gemini
+./cli-proxy-api --config /path/to/config.yaml --claude-login     # Claude
+```
+
+- 브라우저를 열 수 없는 환경이면 각 명령 뒤에 `--no-browser`를 붙여 로그인 URL만 출력할 수 있습니다.
+- Gemini 기존 프로젝트를 재사용해야 하면 `--login --project_id <PROJECT_ID>`를 사용합니다.
+- OAuth callback 기본 포트는 Codex `1455`, Gemini `8085`, Claude `54545`입니다.
+- CLIProxyAPI는 `auth-dir` 변경을 hot reload 하므로 보통 **재로그인 후 서버 재시작이 필요 없습니다**.
+- `kimi-k2.5`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니며, 해당 경우는 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
+- 확인 예시:
+
+```bash
+curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1/models
+```
+
+공식 참고 문서:
+
+- Codex (OpenAI via OAuth): <https://help.router-for.me/configuration/provider/codex>
+- Gemini CLI (Gemini via OAuth): <https://help.router-for.me/configuration/provider/gemini-cli>
+- Claude Code: <https://help.router-for.me/configuration/provider/claude-code>
+- Authentication Directory / Hot Reloading: <https://help.router-for.me/configuration/auth-dir>, <https://help.router-for.me/configuration/hot-reloading>
 
 ## 명령어
 
