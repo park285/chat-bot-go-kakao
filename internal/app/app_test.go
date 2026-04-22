@@ -1366,9 +1366,46 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 func TestCLIProxyImageCreatorAdapter_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
 	t.Parallel()
 
+	buf := runImageCreatorAndCaptureLogs(t, newGroundedCharacterImageServer(t), "손오공 캐릭터 전신 일러스트")
+	assertGroundingResultLog(t, &buf, true, true, "grounded_prompt_generated")
+}
+
+func TestCLIProxyImageCreatorAdapter_SkipsGroundingForGenericPrompt(t *testing.T) {
+	t.Parallel()
+
+	buf := runImageCreatorAndCaptureLogs(t, newUngroundedImageServer(t), "푸른 유리 큐브")
+	assertGroundingResultLog(t, &buf, false, false, "classifier_negative")
+}
+
+func runImageCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, promptText string) bytes.Buffer {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	defer server.Close()
+
+	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
+
+	adapter.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	result, err := adapter.GenerateImage(t.Context(), promptText, "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != "hello" {
+		t.Fatalf("GenerateImage() result = %#v, want image data", result)
+	}
+
+	return buf
+}
+
+func newGroundedCharacterImageServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
 	var reqCount atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeJSONRequestBody(t, r)
 
 		switch reqCount.Add(1) {
@@ -1385,30 +1422,14 @@ func TestCLIProxyImageCreatorAdapter_GroundsCharacterPromptBeforeImageGeneration
 			t.Fatalf("unexpected request count = %d", reqCount.Load())
 		}
 	}))
-	defer server.Close()
-
-	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
-
-	result, err := adapter.GenerateImage(t.Context(), "손오공 캐릭터 전신 일러스트", "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || string(result.ImageData) != "hello" {
-		t.Fatalf("GenerateImage() result = %#v, want image data", result)
-	}
-
-	if got := reqCount.Load(); got != 3 {
-		t.Fatalf("request count = %d, want 3", got)
-	}
 }
 
-func TestCLIProxyImageCreatorAdapter_SkipsGroundingForGenericPrompt(t *testing.T) {
-	t.Parallel()
+func newUngroundedImageServer(t *testing.T) *httptest.Server {
+	t.Helper()
 
 	var reqCount atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeJSONRequestBody(t, r)
 
 		switch reqCount.Add(1) {
@@ -1422,22 +1443,6 @@ func TestCLIProxyImageCreatorAdapter_SkipsGroundingForGenericPrompt(t *testing.T
 			t.Fatalf("unexpected request count = %d", reqCount.Load())
 		}
 	}))
-	defer server.Close()
-
-	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
-
-	result, err := adapter.GenerateImage(t.Context(), "푸른 유리 큐브", "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || string(result.ImageData) != "hello" {
-		t.Fatalf("GenerateImage() result = %#v, want image data", result)
-	}
-
-	if got := reqCount.Load(); got != 2 {
-		t.Fatalf("request count = %d, want 2", got)
-	}
 }
 
 func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
@@ -1533,6 +1538,51 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	}
 
 	return body
+}
+
+func logEntriesForAppTest(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+
+	entries := make([]map[string]any, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+
+		var entry map[string]any
+		if err := jsonx.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
+		}
+
+		entries = append(entries, entry)
+	}
+
+	return entries
+}
+
+func assertGroundingResultLog(t *testing.T, buf *bytes.Buffer, wantShouldGround, wantApplied bool, wantReason string) {
+	t.Helper()
+
+	entries := logEntriesForAppTest(t, buf)
+	if len(entries) == 0 {
+		t.Fatal("expected log entry")
+	}
+
+	entry := entries[len(entries)-1]
+	if entry["msg"] != "draw_image_grounding_result" {
+		t.Fatalf("msg = %#v", entry["msg"])
+	}
+
+	if entry["should_ground"] != wantShouldGround || entry["grounding_applied"] != wantApplied {
+		t.Fatalf("entry = %#v", entry)
+	}
+
+	if entry["reason"] != wantReason {
+		t.Fatalf("reason = %#v", entry["reason"])
+	}
 }
 
 func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {

@@ -1330,7 +1330,8 @@ type cliproxyImageCreatorAdapter struct {
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
-	finalPrompt := a.resolveGroundedImagePrompt(ctx, userPrompt)
+	finalPrompt, groundingResult := a.resolveGroundedImagePrompt(ctx, userPrompt)
+	a.logImageGroundingResult(groundingResult)
 
 	instructions := strings.TrimSpace(systemInstruction)
 	if instructions != "" {
@@ -1363,17 +1364,33 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	}, nil
 }
 
-func (a *cliproxyImageCreatorAdapter) resolveGroundedImagePrompt(ctx context.Context, userPrompt string) string {
+type imageGroundingResult struct {
+	ShouldGround bool
+	Applied      bool
+	Reason       string
+}
+
+func (a *cliproxyImageCreatorAdapter) resolveGroundedImagePrompt(ctx context.Context, userPrompt string) (string, imageGroundingResult) {
 	trimmedPrompt := strings.TrimSpace(userPrompt)
-	if !a.shouldGroundImagePrompt(ctx, trimmedPrompt) {
-		return trimmedPrompt
+
+	shouldGround, reason := a.shouldGroundImagePrompt(ctx, trimmedPrompt)
+	if !shouldGround {
+		return trimmedPrompt, imageGroundingResult{
+			ShouldGround: false,
+			Applied:      false,
+			Reason:       reason,
+		}
 	}
 
 	systemPrompt, err := a.loadImageGroundingSystemPrompt()
 	if err != nil {
 		a.logImageGroundingFailure("prompt_load_failed", err)
 
-		return trimmedPrompt
+		return trimmedPrompt, imageGroundingResult{
+			ShouldGround: true,
+			Applied:      false,
+			Reason:       "prompt_load_failed",
+		}
 	}
 
 	grounded, err := a.client.Complete(ctx, &cliproxy.CompletionRequest{
@@ -1388,28 +1405,41 @@ func (a *cliproxyImageCreatorAdapter) resolveGroundedImagePrompt(ctx context.Con
 	if err != nil {
 		a.logImageGroundingFailure("generation_failed", err)
 
-		return trimmedPrompt
+		return trimmedPrompt, imageGroundingResult{
+			ShouldGround: true,
+			Applied:      false,
+			Reason:       "generation_failed",
+		}
 	}
 
 	if normalized := normalizeGroundedImagePrompt(grounded.Text); normalized != "" {
-		return normalized
+		return normalized, imageGroundingResult{
+			ShouldGround: true,
+			Applied:      true,
+			Reason:       "grounded_prompt_generated",
+		}
 	}
 
 	a.logImageGroundingFailure("empty_grounded_prompt", nil)
 
-	return trimmedPrompt
+	return trimmedPrompt, imageGroundingResult{
+		ShouldGround: true,
+		Applied:      false,
+		Reason:       "empty_grounded_prompt",
+	}
 }
 
-func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Context, userPrompt string) bool {
+//nolint:gocritic // bool + reason을 같이 반환하면 호출부 의도가 가장 직접적으로 드러난다.
+func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Context, userPrompt string) (bool, string) {
 	if strings.TrimSpace(userPrompt) == "" {
-		return false
+		return false, "empty_prompt"
 	}
 
 	systemPrompt, err := a.loadImageGroundingClassifierSystemPrompt()
 	if err != nil {
 		a.logImageGroundingFailure("classifier_prompt_load_failed", err)
 
-		return false
+		return false, "classifier_prompt_load_failed"
 	}
 
 	out, err := a.client.Complete(ctx, &cliproxy.CompletionRequest{
@@ -1428,7 +1458,7 @@ func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Contex
 	if err != nil {
 		a.logImageGroundingFailure("classifier_generation_failed", err)
 
-		return false
+		return false, "classifier_generation_failed"
 	}
 
 	var decision struct {
@@ -1438,10 +1468,14 @@ func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Contex
 	if err := jsonx.Unmarshal([]byte(out.Text), &decision); err != nil {
 		a.logImageGroundingFailure("classifier_parse_failed", err)
 
-		return false
+		return false, "classifier_parse_failed"
 	}
 
-	return decision.ShouldGround
+	if decision.ShouldGround {
+		return true, "classifier_positive"
+	}
+
+	return false, "classifier_negative"
 }
 
 func (a *cliproxyImageCreatorAdapter) loadImageGroundingClassifierSystemPrompt() (string, error) {
@@ -1482,6 +1516,18 @@ func (a *cliproxyImageCreatorAdapter) logImageGroundingFailure(reason string, er
 	}
 
 	a.logger.Warn("draw_image_grounding_skipped", attrs...)
+}
+
+func (a *cliproxyImageCreatorAdapter) logImageGroundingResult(result imageGroundingResult) {
+	if a == nil || a.logger == nil {
+		return
+	}
+
+	a.logger.Info("draw_image_grounding_result",
+		slog.Bool("should_ground", result.ShouldGround),
+		slog.Bool("grounding_applied", result.Applied),
+		slog.String("reason", result.Reason),
+	)
 }
 
 func normalizeGroundedImagePrompt(text string) string {
