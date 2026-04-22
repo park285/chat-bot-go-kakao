@@ -53,6 +53,7 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("no fallback on context.Canceled", testChainedNoCanceledFallback)
 	t.Run("no fallback on gemini.ErrNoImagePart", testChainedNoErrNoImagePartFallback)
 	t.Run("timeout budget insufficient fallback skipped", testChainedInsufficientBudget)
+	t.Run("zero primary timeout uses parent context budget", testChainedZeroPrimaryTimeoutUsesParentBudget)
 	t.Run("nil fallback returns primary error", testChainedNilFallback)
 }
 
@@ -210,6 +211,37 @@ func testChainedInsufficientBudget(t *testing.T) {
 
 	if fallback.calls != 0 {
 		t.Errorf("fallback.calls = %d, want 0 (insufficient budget)", fallback.calls)
+	}
+}
+
+func testChainedZeroPrimaryTimeoutUsesParentBudget(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{
+		result: newTestResult(),
+		delay:  150 * time.Millisecond,
+	}
+	fallback := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreator(primary, fallback, 0, 50*time.Millisecond, noopLogger())
+
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+
+	got, err := chain.GenerateImage(ctx, "p", "s")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if got == nil {
+		t.Fatal("expected result, got nil")
+	}
+
+	if primary.calls != 1 {
+		t.Errorf("primary.calls = %d, want 1", primary.calls)
+	}
+
+	if fallback.calls != 0 {
+		t.Errorf("fallback.calls = %d, want 0", fallback.calls)
 	}
 }
 

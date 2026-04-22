@@ -11,6 +11,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
+const (
+	defaultImagePrimaryTimeout  = 90 * time.Second
+	defaultImageFallbackBudget  = 90 * time.Second
+	cliproxyImagePrimaryTimeout = 0
+	cliproxyImageFallbackBudget = 45 * time.Second
+)
+
 //nolint:gocognit,gocyclo // 이미지 기능 초기화는 환경별 조합이 많아 분기 수가 자연스럽게 늘어난다.
 func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
@@ -52,7 +59,9 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 		}
 	}
 
-	runtime.ImageCreator = chainImageCreators(creators, 90*time.Second, 90*time.Second, in.Logger)
+	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
+
+	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
@@ -80,6 +89,19 @@ func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallbac
 	}
 
 	return chained
+}
+
+//nolint:gocritic // 두 개의 duration을 함께 반환하는 편이 호출부 의도를 더 잘 드러낸다.
+func imageCreatorTimeouts(creators []imageCreatorIface) (time.Duration, time.Duration) {
+	if len(creators) == 0 {
+		return defaultImagePrimaryTimeout, defaultImageFallbackBudget
+	}
+
+	if _, ok := creators[0].(*cliproxyImageCreatorAdapter); ok {
+		return cliproxyImagePrimaryTimeout, cliproxyImageFallbackBudget
+	}
+
+	return defaultImagePrimaryTimeout, defaultImageFallbackBudget
 }
 
 func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnforcer, error) {

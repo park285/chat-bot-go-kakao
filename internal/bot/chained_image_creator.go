@@ -34,7 +34,12 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 		return c.fallback.GenerateImage(ctx, prompt, systemInstruction)
 	}
 
-	primaryCtx, cancel := context.WithTimeout(ctx, c.primaryTimeout)
+	primaryCtx := ctx
+	cancel := func() {}
+
+	if c.primaryTimeout > 0 {
+		primaryCtx, cancel = context.WithTimeout(ctx, c.primaryTimeout)
+	}
 
 	result, err := c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
 
