@@ -394,8 +394,8 @@ func assertImageGenerationTools(t *testing.T, rawTools any) {
 		t.Fatalf("tools[0].size = %#v, want %#v", got, "1024x1024")
 	}
 
-	if got := tool["quality"]; got != "medium" {
-		t.Fatalf("tools[0].quality = %#v, want %#v", got, "medium")
+	if got := tool["quality"]; got != "high" {
+		t.Fatalf("tools[0].quality = %#v, want %#v", got, "high")
 	}
 
 	if got := tool["action"]; got != "generate" {
@@ -659,7 +659,6 @@ func TestGenerateImage(t *testing.T) {
 		Prompt:       "blue cube",
 		Instructions: "draw safely",
 		Size:         "1024x1024",
-		Quality:      "medium",
 		Action:       "generate",
 		OutputFormat: "png",
 	})
@@ -711,7 +710,6 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 		Prompt:       "blue cube",
 		Instructions: "draw safely",
 		Size:         "1024x1024",
-		Quality:      "medium",
 		Action:       "generate",
 		OutputFormat: "png",
 	})
@@ -766,7 +764,6 @@ func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
 		Prompt:       "blue cube",
 		Instructions: "draw safely",
 		Size:         "1024x1024",
-		Quality:      "medium",
 		Action:       "generate",
 		OutputFormat: "png",
 	})
