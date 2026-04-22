@@ -310,20 +310,25 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 		return nil, fmt.Errorf("validate image generation request: %w", err)
 	}
 
-	params := c.buildImageGenerationParams(req)
+	payload, err := c.buildImageGenerationRequestBody(req)
+	if err != nil {
+		return nil, fmt.Errorf("build image generation request body: %w", err)
+	}
+
+	model := c.resolvedImageGenerationModel(req)
 	outputFormat := defaultImageGenerationOutputFormat(req.OutputFormat)
 
 	if c.breaker == nil {
-		result, err := c.runImageGenerationStream(ctx, &params, outputFormat)
-		if err != nil {
-			return nil, fmt.Errorf("create image generation response: %w", err)
+		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
+		if streamErr != nil {
+			return nil, fmt.Errorf("create image generation response: %w", streamErr)
 		}
 
 		return result, nil
 	}
 
 	result, err := executeWithBreaker(c.breaker, func() (*ImageGenerationResult, error) {
-		return c.runImageGenerationStream(ctx, &params, outputFormat)
+		return c.runImageGenerationStream(ctx, payload, model, outputFormat)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("execute image generation breaker: %w", err)
@@ -344,50 +349,56 @@ func validateImageGenerationRequest(req *ImageGenerationRequest) error {
 	return nil
 }
 
-func (c *Client) buildImageGenerationParams(req *ImageGenerationRequest) responses.ResponseNewParams {
+func (c *Client) resolvedImageGenerationModel(req *ImageGenerationRequest) string {
 	model := strings.TrimSpace(c.defaultModel)
 	if override := strings.TrimSpace(req.Model); override != "" {
 		model = override
 	}
 
-	params := responses.ResponseNewParams{
-		Model: model,
-		Input: responses.ResponseNewParamsInputUnion{
-			OfInputItemList: responses.ResponseInputParam{
-				responses.ResponseInputItemParamOfInputMessage(
-					responses.ResponseInputMessageContentListParam{
-						{
-							OfInputText: &responses.ResponseInputTextParam{
-								Text: strings.TrimSpace(req.Prompt),
-							},
-						},
+	return model
+}
+
+func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([]byte, error) {
+	payload := map[string]any{
+		"model":               c.resolvedImageGenerationModel(req),
+		"store":               false,
+		"stream":              true,
+		"parallel_tool_calls": true,
+		"input": []map[string]any{
+			{
+				"role": "user",
+				"content": []map[string]any{
+					{
+						"type": "input_text",
+						"text": strings.TrimSpace(req.Prompt),
 					},
-					"user",
-				),
+				},
 			},
 		},
-		Store:             openai.Bool(false),
-		ParallelToolCalls: openai.Bool(true),
-		Tools: []responses.ToolUnionParam{{
-			OfImageGeneration: &responses.ToolImageGenerationParam{
-				Action:       defaultImageGenerationAction(req.Action),
-				OutputFormat: defaultImageGenerationOutputFormat(req.OutputFormat),
-				Quality:      defaultImageGenerationQuality(req.Quality),
-				Size:         defaultImageGenerationSize(req.Size),
+		"tools": []map[string]any{
+			{
+				"type":          "image_generation",
+				"action":        defaultImageGenerationAction(req.Action),
+				"output_format": defaultImageGenerationOutputFormat(req.OutputFormat),
+				"quality":       defaultImageGenerationQuality(req.Quality),
+				"size":          defaultImageGenerationSize(req.Size),
 			},
-		}},
-		ToolChoice: responses.ResponseNewParamsToolChoiceUnion{
-			OfHostedTool: &responses.ToolChoiceTypesParam{
-				Type: responses.ToolChoiceTypesTypeImageGeneration,
-			},
+		},
+		"tool_choice": map[string]any{
+			"type": "image_generation",
 		},
 	}
 
 	if instructions := strings.TrimSpace(req.Instructions); instructions != "" {
-		params.Instructions = openai.String(instructions)
+		payload["instructions"] = instructions
 	}
 
-	return params
+	raw, err := jsonx.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal image generation payload: %w", err)
+	}
+
+	return raw, nil
 }
 
 type imageGenerationStreamState struct {
@@ -397,34 +408,42 @@ type imageGenerationStreamState struct {
 	model     string
 }
 
-func (c *Client) runImageGenerationStream(ctx context.Context, params *responses.ResponseNewParams, outputFormat string) (*ImageGenerationResult, error) {
-	if c == nil || c.streamOpenai == nil {
-		return nil, errors.New("image generation streaming client unavailable")
+func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ImageGenerationResult, error) {
+	if c == nil || c.streamHTTP == nil {
+		return nil, errors.New("image generation streaming http client unavailable")
 	}
 
-	stream := c.streamOpenai.Responses.NewStreaming(ctx, *params)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/responses", bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("build image generation streaming request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.streamHTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("do image generation streaming request: %w", err)
+	}
 
 	defer func() {
-		if stream == nil {
-			return
-		}
-
-		if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
-			c.logger.Warn("cliproxy_image_generation_stream_close_failed", slog.Any("error", closeErr))
+		if closeErr := resp.Body.Close(); closeErr != nil && c.logger != nil {
+			c.logger.Warn("cliproxy_image_generation_stream_body_close_failed", slog.Any("error", closeErr))
 		}
 	}()
 
-	state := imageGenerationStreamState{model: strings.TrimSpace(params.Model)}
-
-	for stream.Next() {
-		current := stream.Current()
-		if err := consumeImageGenerationStreamEvent(&state, &current, outputFormat); err != nil {
-			return nil, fmt.Errorf("consume image generation stream event: %w", err)
+	if resp.StatusCode != http.StatusOK {
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if readErr != nil {
+			return nil, fmt.Errorf("read image generation error body: %w", readErr)
 		}
+
+		return nil, fmt.Errorf("image generation streaming status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
-	if err := stream.Err(); err != nil {
-		return nil, fmt.Errorf("stream image generation response: %w", err)
+	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
+	if err != nil {
+		return nil, fmt.Errorf("consume image generation sse stream: %w", err)
 	}
 
 	if len(state.imageData) == 0 {
@@ -439,27 +458,190 @@ func (c *Client) runImageGenerationStream(ctx context.Context, params *responses
 	}, nil
 }
 
-func consumeImageGenerationStreamEvent(state *imageGenerationStreamState, event *responses.ResponseStreamEventUnion, outputFormat string) error {
-	switch typed := event.AsAny().(type) {
-	case responses.ResponseTextDeltaEvent:
-		state.text.WriteString(typed.Delta)
+func (c *Client) consumeImageGenerationSSEStream(body io.Reader, requestedModel, outputFormat string) (*imageGenerationStreamState, error) {
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
 
+	state := &imageGenerationStreamState{model: strings.TrimSpace(requestedModel)}
+
+	var (
+		eventType string
+		dataLines []string
+	)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			if err := processImageGenerationSSEEvent(state, eventType, dataLines, outputFormat); err != nil {
+				return nil, fmt.Errorf("process image generation sse event: %w", err)
+			}
+
+			eventType = ""
+			dataLines = nil
+
+			continue
+		}
+
+		if value, ok := strings.CutPrefix(line, "event:"); ok {
+			eventType = strings.TrimSpace(value)
+
+			continue
+		}
+
+		if value, ok := strings.CutPrefix(line, "data:"); ok {
+			dataLines = append(dataLines, strings.TrimSpace(value))
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("scan image generation streaming response: %w", err)
+	}
+
+	if err := processImageGenerationSSEEvent(state, eventType, dataLines, outputFormat); err != nil {
+		return nil, fmt.Errorf("process trailing image generation sse event: %w", err)
+	}
+
+	return state, nil
+}
+
+type imageGenerationTextDeltaEvent struct {
+	Type  string `json:"type"`
+	Delta string `json:"delta"`
+}
+
+type imageGenerationOutputItemDoneEvent struct {
+	Type string                            `json:"type"`
+	Item responses.ResponseOutputItemUnion `json:"item"`
+}
+
+type imageGenerationCompletedEvent struct {
+	Type     string             `json:"type"`
+	Response responses.Response `json:"response"`
+}
+
+type imageGenerationPartialImageEvent struct {
+	Type            string `json:"type"`
+	PartialImageB64 string `json:"partial_image_b64"`
+}
+
+type imageGenerationEventEnvelope struct {
+	Type string `json:"type"`
+}
+
+func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType string, dataLines []string, outputFormat string) error {
+	if len(dataLines) == 0 {
 		return nil
-	case responses.ResponseOutputItemDoneEvent:
-		if err := consumeImageGenerationOutputItem(state, &typed.Item, outputFormat); err != nil {
-			return fmt.Errorf("consume image generation output item: %w", err)
+	}
+
+	payload := strings.Join(dataLines, "\n")
+	if payload == "[DONE]" {
+		return nil
+	}
+
+	effectiveType := strings.TrimSpace(eventType)
+	if effectiveType == "" {
+		var envelope imageGenerationEventEnvelope
+		if err := jsonx.Unmarshal([]byte(payload), &envelope); err != nil {
+			return fmt.Errorf("decode image generation event envelope: %w", err)
+		}
+
+		effectiveType = strings.TrimSpace(envelope.Type)
+	}
+
+	if err := processKnownImageGenerationSSEEvent(state, effectiveType, payload, outputFormat); err != nil {
+		return fmt.Errorf("process known image generation sse event: %w", err)
+	}
+
+	return nil
+}
+
+func processKnownImageGenerationSSEEvent(state *imageGenerationStreamState, eventType, payload, outputFormat string) error {
+	switch eventType {
+	case "response.output_text.delta":
+		if err := processImageGenerationTextDelta(state, payload); err != nil {
+			return fmt.Errorf("process image generation text delta: %w", err)
 		}
 
 		return nil
-	case responses.ResponseCompletedEvent:
-		if err := consumeCompletedImageGenerationResponse(state, &typed.Response, outputFormat); err != nil {
-			return fmt.Errorf("consume completed image generation response: %w", err)
+	case "response.output_item.done":
+		if err := processImageGenerationOutputItemDone(state, payload, outputFormat); err != nil {
+			return fmt.Errorf("process image generation output item done: %w", err)
+		}
+
+		return nil
+	case "response.completed":
+		if err := processImageGenerationCompleted(state, payload, outputFormat); err != nil {
+			return fmt.Errorf("process image generation completed: %w", err)
+		}
+
+		return nil
+	case "response.image_generation_call.partial_image":
+		if err := processImageGenerationPartialImage(state, payload, outputFormat); err != nil {
+			return fmt.Errorf("process image generation partial image: %w", err)
 		}
 
 		return nil
 	default:
 		return nil
 	}
+}
+
+func processImageGenerationTextDelta(state *imageGenerationStreamState, payload string) error {
+	var event imageGenerationTextDeltaEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode image generation text delta: %w", err)
+	}
+
+	state.text.WriteString(event.Delta)
+
+	return nil
+}
+
+func processImageGenerationOutputItemDone(state *imageGenerationStreamState, payload, outputFormat string) error {
+	var event imageGenerationOutputItemDoneEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode image generation output item done: %w", err)
+	}
+
+	if err := consumeImageGenerationOutputItem(state, &event.Item, outputFormat); err != nil {
+		return fmt.Errorf("consume image generation output item: %w", err)
+	}
+
+	return nil
+}
+
+func processImageGenerationCompleted(state *imageGenerationStreamState, payload, outputFormat string) error {
+	var event imageGenerationCompletedEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode image generation completed event: %w", err)
+	}
+
+	if err := consumeCompletedImageGenerationResponse(state, &event.Response, outputFormat); err != nil {
+		return fmt.Errorf("consume completed image generation response: %w", err)
+	}
+
+	return nil
+}
+
+func processImageGenerationPartialImage(state *imageGenerationStreamState, payload, outputFormat string) error {
+	var event imageGenerationPartialImageEvent
+	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+		return fmt.Errorf("decode image generation partial image event: %w", err)
+	}
+
+	if strings.TrimSpace(event.PartialImageB64) == "" {
+		return nil
+	}
+
+	imageData, err := base64.StdEncoding.DecodeString(event.PartialImageB64)
+	if err != nil {
+		return fmt.Errorf("decode image generation partial image: %w", err)
+	}
+
+	state.imageData = imageData
+	state.mimeType = imageGenerationMIMEType(outputFormat)
+
+	return nil
 }
 
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
