@@ -11,7 +11,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const testGeminiChatModel = "gemini-3.1-pro-preview"
+const (
+	testGeminiChatModel = "gemini-3.1-pro-preview"
+	testKimiChatModel   = "kimi-k2.5"
+)
 
 // --- messageContext 헬퍼 테스트 ---
 
@@ -1397,6 +1400,13 @@ func TestHandleSessionModelCommand_UsesGeminiAlias(t *testing.T) {
 	}
 }
 
+func TestHandleSessionModelCommand_UsesKimiAlias(t *testing.T) {
+	reply := runSessionModelCommand(t, testKimiChatModel)
+	if !strings.Contains(reply, shortModelKimi25) {
+		t.Fatalf("reply %q should use Kimi alias", reply)
+	}
+}
+
 func runSessionModelCommand(t *testing.T, model string) string {
 	t.Helper()
 
@@ -1412,6 +1422,7 @@ func runSessionModelCommand(t *testing.T, model string) string {
 			"gpt-5.4",
 			"gpt-5.4-mini",
 			testGeminiChatModel,
+			testKimiChatModel,
 		},
 	}
 
@@ -1461,18 +1472,28 @@ func TestHandleSessionModelSetCommand_AcceptsNormalizedGPTVariant(t *testing.T) 
 	assertSessionModelSetAliasMapsToCanonical(t, "gpt 5.4 mini", "gpt-5.4-mini")
 }
 
+func TestHandleSessionModelSetCommand_AcceptsKimiAlias(t *testing.T) {
+	assertSessionModelSetAliasMapsToCanonical(t, "kimi-2.5", testKimiChatModel)
+}
+
 func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string) {
 	t.Helper()
 
 	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
+	allowedModels := []string{"gpt-5.4-mini"}
+
+	if want == testKimiChatModel {
+		allowedModels = []string{testKimiChatModel}
+	}
+
 	svc := &Service{
 		memory:               memoryClient,
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{"gpt-5.4-mini"},
+		sessionAllowedModels: allowedModels,
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}

@@ -58,10 +58,10 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 
 func appendCLIProxyProvider(problems []string, raw string) []string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "auto", "openai_responses", "google_chat_completions":
+	case "", "auto", "openai_responses", "google_chat_completions", "moonshot_chat_completions":
 		return problems
 	default:
-		return append(problems, "CLIPROXY_PROVIDER must be empty, auto, openai_responses, or google_chat_completions")
+		return append(problems, "CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions")
 	}
 }
 
@@ -147,6 +147,10 @@ func normalizeSessionUserFacingModelAlias(model string) string {
 
 	if strings.HasPrefix(normalized, "gemini-3-1-pro") || normalized == "재미니-3-1-프로" {
 		return "gemini-3-1-pro"
+	}
+
+	if normalized == "kimi-k2-5" || normalized == "kimi-2-5" {
+		return "kimi-2-5"
 	}
 
 	return normalized

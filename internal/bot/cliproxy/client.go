@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -60,17 +61,37 @@ type CompletionResult struct {
 	Model string
 }
 
+type ImageGenerationRequest struct {
+	Prompt       string
+	Instructions string
+	Model        string
+	Size         string
+	Quality      string
+	Action       string
+	OutputFormat string
+}
+
+type ImageGenerationResult struct {
+	Text      string
+	ImageData []byte
+	MIMEType  string
+	Model     string
+}
+
 type ImageCompletionRequest struct {
 	Messages  []Message
 	ImageData []byte
 	MIMEType  string
 }
 
+var ErrNoGeneratedImage = errors.New("cliproxy image generation returned no image")
+
 type provider string
 
 const (
-	providerOpenAIResponses       provider = "openai_responses"
-	providerGoogleChatCompletions provider = "google_chat_completions"
+	providerOpenAIResponses         provider = "openai_responses"
+	providerGoogleChatCompletions   provider = "google_chat_completions"
+	providerMoonshotChatCompletions provider = "moonshot_chat_completions"
 )
 
 type Client struct {
@@ -240,10 +261,10 @@ func newTransport(opt *ClientOptions) *http.Transport {
 }
 
 func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
-	if c != nil && c.provider == providerGoogleChatCompletions {
-		output, err := c.completeGoogleChat(ctx, req)
+	if c != nil && c.usesChatCompletions() {
+		output, err := c.completeChatCompletions(ctx, req)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("complete google chat: %w", err)
+			return CompletionResult{}, fmt.Errorf("complete chat completions: %w", err)
 		}
 
 		return output, nil
@@ -276,6 +297,102 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 	return output, nil
 }
 
+func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
+	if c == nil {
+		return nil, errors.New("cliproxy client is nil")
+	}
+
+	if c.provider != providerOpenAIResponses {
+		return nil, errors.New("cliproxy image generation requires responses provider")
+	}
+
+	if err := validateImageGenerationRequest(req); err != nil {
+		return nil, fmt.Errorf("validate image generation request: %w", err)
+	}
+
+	params := c.buildImageGenerationParams(req)
+
+	response, err := c.openai.Responses.New(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("create image generation response: %w", err)
+	}
+
+	imageData, mimeType, err := extractGeneratedImage(response, defaultImageGenerationOutputFormat(req.OutputFormat))
+	if err != nil {
+		return nil, fmt.Errorf("extract generated image: %w", err)
+	}
+
+	model := strings.TrimSpace(response.Model)
+	if model == "" {
+		model = strings.TrimSpace(params.Model)
+	}
+
+	return &ImageGenerationResult{
+		Text:      extractCompletionText(response),
+		ImageData: imageData,
+		MIMEType:  mimeType,
+		Model:     model,
+	}, nil
+}
+
+func validateImageGenerationRequest(req *ImageGenerationRequest) error {
+	if req == nil {
+		return errors.New("image generation request is nil")
+	}
+
+	if strings.TrimSpace(req.Prompt) == "" {
+		return errors.New("image generation prompt is empty")
+	}
+
+	return nil
+}
+
+func (c *Client) buildImageGenerationParams(req *ImageGenerationRequest) responses.ResponseNewParams {
+	model := strings.TrimSpace(c.defaultModel)
+	if override := strings.TrimSpace(req.Model); override != "" {
+		model = override
+	}
+
+	params := responses.ResponseNewParams{
+		Model: model,
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: responses.ResponseInputParam{
+				responses.ResponseInputItemParamOfInputMessage(
+					responses.ResponseInputMessageContentListParam{
+						{
+							OfInputText: &responses.ResponseInputTextParam{
+								Text: strings.TrimSpace(req.Prompt),
+							},
+						},
+					},
+					"user",
+				),
+			},
+		},
+		Store:             openai.Bool(false),
+		ParallelToolCalls: openai.Bool(true),
+		Tools: []responses.ToolUnionParam{{
+			OfImageGeneration: &responses.ToolImageGenerationParam{
+				Action:       defaultImageGenerationAction(req.Action),
+				OutputFormat: defaultImageGenerationOutputFormat(req.OutputFormat),
+				Quality:      defaultImageGenerationQuality(req.Quality),
+				Size:         defaultImageGenerationSize(req.Size),
+			},
+		}},
+		ToolChoice: responses.ResponseNewParamsToolChoiceUnion{
+			OfHostedTool: &responses.ToolChoiceTypesParam{
+				Type: responses.ToolChoiceTypesTypeImageGeneration,
+			},
+		},
+	}
+
+	if instructions := strings.TrimSpace(req.Instructions); instructions != "" {
+		params.Instructions = openai.String(instructions)
+	}
+
+	return params
+}
+
 func (c *Client) resolvedModel(req *CompletionRequest) string {
 	if req == nil {
 		return strings.TrimSpace(c.defaultModel)
@@ -286,6 +403,77 @@ func (c *Client) resolvedModel(req *CompletionRequest) string {
 	}
 
 	return strings.TrimSpace(c.defaultModel)
+}
+
+//nolint:gocritic // 바이트와 MIME 타입은 call site에서 명시적으로 받는 편이 더 읽기 쉽다.
+func extractGeneratedImage(response *responses.Response, outputFormat string) ([]byte, string, error) {
+	if response == nil {
+		return nil, "", ErrNoGeneratedImage
+	}
+
+	for i := range response.Output {
+		item := response.Output[i]
+		if item.Type != "image_generation_call" {
+			continue
+		}
+
+		imageCall := item.AsImageGenerationCall()
+		if strings.TrimSpace(imageCall.Result) == "" {
+			continue
+		}
+
+		imageData, err := base64.StdEncoding.DecodeString(imageCall.Result)
+		if err != nil {
+			return nil, "", fmt.Errorf("decode generated image: %w", err)
+		}
+
+		return imageData, imageGenerationMIMEType(outputFormat), nil
+	}
+
+	return nil, "", ErrNoGeneratedImage
+}
+
+func defaultImageGenerationSize(size string) string {
+	if trimmed := strings.TrimSpace(size); trimmed != "" {
+		return trimmed
+	}
+
+	return "1024x1024"
+}
+
+func defaultImageGenerationQuality(quality string) string {
+	if trimmed := strings.TrimSpace(quality); trimmed != "" {
+		return trimmed
+	}
+
+	return "medium"
+}
+
+func defaultImageGenerationAction(action string) string {
+	if trimmed := strings.TrimSpace(action); trimmed != "" {
+		return trimmed
+	}
+
+	return "generate"
+}
+
+func defaultImageGenerationOutputFormat(outputFormat string) string {
+	if trimmed := strings.TrimSpace(outputFormat); trimmed != "" {
+		return trimmed
+	}
+
+	return "png"
+}
+
+func imageGenerationMIMEType(outputFormat string) string {
+	switch strings.ToLower(strings.TrimSpace(outputFormat)) {
+	case "jpeg", "jpg":
+		return "image/jpeg"
+	case "webp":
+		return "image/webp"
+	default:
+		return "image/png"
+	}
 }
 
 func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseNewParams {
@@ -347,10 +535,10 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 }
 
 func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	if c != nil && c.provider == providerGoogleChatCompletions {
-		output, err := c.completeStreamGoogleChat(ctx, req, onFirstToken)
+	if c != nil && c.usesChatCompletions() {
+		output, err := c.completeStreamChatCompletions(ctx, req, onFirstToken)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("complete google chat stream: %w", err)
+			return CompletionResult{}, fmt.Errorf("complete chat completions stream: %w", err)
 		}
 
 		return output, nil
@@ -941,6 +1129,8 @@ func resolveProvider(rawProvider, baseURL string) provider {
 	switch normalizeProviderName(rawProvider) {
 	case string(providerGoogleChatCompletions):
 		return providerGoogleChatCompletions
+	case string(providerMoonshotChatCompletions):
+		return providerMoonshotChatCompletions
 	case string(providerOpenAIResponses):
 		return providerOpenAIResponses
 	}
@@ -954,6 +1144,10 @@ func resolveProvider(rawProvider, baseURL string) provider {
 		return providerGoogleChatCompletions
 	}
 
+	if strings.Contains(lowerBaseURL, "api.moonshot.ai") {
+		return providerMoonshotChatCompletions
+	}
+
 	return providerOpenAIResponses
 }
 
@@ -965,7 +1159,34 @@ func normalizeProviderName(raw string) string {
 		return "openai_responses"
 	case "google_chat_completions":
 		return "google_chat_completions"
+	case "moonshot_chat_completions":
+		return "moonshot_chat_completions"
 	default:
 		return strings.ToLower(strings.TrimSpace(raw))
 	}
+}
+
+func (c *Client) usesChatCompletions() bool {
+	if c == nil {
+		return false
+	}
+
+	switch c.provider {
+	case providerGoogleChatCompletions, providerMoonshotChatCompletions:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Client) SupportsImageGeneration() bool {
+	return c != nil && c.provider == providerOpenAIResponses
+}
+
+func (c *Client) SupportsStrictStructuredOutputs() bool {
+	if c == nil {
+		return true
+	}
+
+	return c.provider != providerMoonshotChatCompletions
 }

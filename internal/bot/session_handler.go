@@ -569,12 +569,18 @@ func userFacingModelNames(models []string) []string {
 	return out
 }
 
-const shortModelGeminiPro = "재미니 3.1 프로"
+const (
+	shortModelGeminiPro = "재미니 3.1 프로"
+	shortModelKimi25    = "Kimi 2.5"
+)
 
 func userFacingModelName(model string) string {
 	trimmed := strings.TrimSpace(model)
-	if normalizeAliasToken(trimmed) == "gemini-3-1-pro-preview" {
+	switch normalizeAliasToken(trimmed) {
+	case "gemini-3-1-pro-preview":
 		return shortModelGeminiPro
+	case "kimi-k2-5", "kimi-2-5":
+		return shortModelKimi25
 	}
 
 	return trimmed
@@ -585,6 +591,8 @@ func normalizeUserFacingModelName(model string) string {
 	switch normalized {
 	case "재미니-3-1-프로", "재미니3-1프로", "gemini-3-1-pro":
 		return "gemini-3-1-pro"
+	case "kimi-k2-5", "kimi-2-5":
+		return "kimi-2-5"
 	default:
 		return normalized
 	}
@@ -610,6 +618,14 @@ func modelAliasCandidates(model string) []string {
 			"재미니3.1프로",
 			"gemini 3.1 pro",
 			"gemini-3.1-pro",
+		)
+	}
+
+	if normalizeAliasToken(model) == "kimi-k2-5" {
+		candidates = append(candidates,
+			"kimi-2.5",
+			"kimi 2.5",
+			"Kimi 2.5",
 		)
 	}
 
