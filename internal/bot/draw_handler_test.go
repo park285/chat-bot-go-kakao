@@ -1,13 +1,18 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 type stubImageCreator struct {
@@ -180,6 +185,49 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "draw_no_image")
 	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	imgCreator := &stubImageCreator{err: fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+
+	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assertSingleReply(t, replier.messages, "draw_no_image")
+	assert.Empty(t, imgReplier.commands)
+
+	entries := logEntries(t, &buf)
+	if len(entries) == 0 {
+		t.Fatal("expected log entry")
+	}
+
+	entry := entries[len(entries)-1]
+	if entry["msg"] != "draw_generation_no_image" {
+		t.Fatalf("msg = %#v", entry["msg"])
+	}
+
+	if entry["reason"] != "no_image_part" {
+		t.Fatalf("reason = %#v", entry["reason"])
+	}
+
+	if entry["room"] != "room-1" {
+		t.Fatalf("room = %#v", entry["room"])
+	}
+
+	if _, exists := entry["error"]; exists {
+		t.Fatalf("error should be absent: %#v", entry["error"])
+	}
 }
 
 func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
