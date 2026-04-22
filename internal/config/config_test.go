@@ -1058,6 +1058,24 @@ func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	}
 }
 
+func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) {
+	t.Setenv("SESSION_ALLOWED_MODELS", "")
+	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
+
+	cfg := &Config{CLIProxyModel: " kimi-k2.5 "}
+	applyBotSessionAndMessageEnvConfig(cfg)
+
+	want := []string{
+		"gpt-5.4",
+		"gpt-5.4-mini",
+		"gemini-3.1-pro-preview",
+		"kimi-k2.5",
+	}
+	if !slices.Equal(cfg.Session.AllowedModels, want) {
+		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
+	}
+}
+
 func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 	t.Parallel()
 
@@ -1070,6 +1088,21 @@ func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-4-mini"`,
+	)
+}
+
+func TestValidateRejectsAmbiguousKimiSessionModelAliases(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.Session.AllowedModels = []string{
+		"kimi-k2.5",
+		"kimi-2.5",
+	}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-5"`,
 	)
 }
 
@@ -1518,6 +1551,36 @@ func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
 	}
 }
 
+func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("CLIPROXY_BASE_URL", "")
+	t.Setenv("CLIPROXY_API_KEY", "")
+	t.Setenv("CLIPROXY_API_KEY_FILE", "")
+	t.Setenv("CLIPROXY_PROVIDER", "")
+	t.Setenv("CHAT_MODEL", "")
+	t.Setenv("KIMI_API_KEY", "kimi-key")
+	t.Setenv("KIMI_BASE_URL", "")
+
+	applyBotCLIProxyEnvConfig(cfg)
+
+	if cfg.CLIProxyBaseURL != "https://api.moonshot.ai" {
+		t.Fatalf("CLIProxyBaseURL = %q, want %q", cfg.CLIProxyBaseURL, "https://api.moonshot.ai")
+	}
+
+	if cfg.CLIProxyAPIKey != "kimi-key" {
+		t.Fatalf("CLIProxyAPIKey = %q, want %q", cfg.CLIProxyAPIKey, "kimi-key")
+	}
+
+	if cfg.CLIProxyModel != "kimi-k2.5" {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "kimi-k2.5")
+	}
+
+	if cfg.CLIProxyProvider != "moonshot_chat_completions" {
+		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "moonshot_chat_completions")
+	}
+}
+
 func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
 	cfg := &Config{}
 
@@ -1675,7 +1738,7 @@ func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	cfg.CLIProxyProvider = "unsupported"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, or google_chat_completions",
+		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions",
 	)
 }
 
