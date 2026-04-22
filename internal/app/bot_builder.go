@@ -24,7 +24,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 		return builtBotRuntime{}, fmt.Errorf("build reply runtime: %w", err)
 	}
 
-	images, err := buildImageRuntime(ctx, in)
+	images, err := buildImageRuntime(ctx, in, clients.CLIProxyClient)
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build image runtime: %w", err)
 	}
@@ -64,6 +64,19 @@ func buildSimStores(in *botBuildInput) simStores {
 func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	hangangReporter := deps.Boundary.HangangReporter
 	answerRenderer := buildAnswerRenderer(in.Cfg)
+	patchClient := deps.Boundary.CLIProxyClient
+	structuredOutputsEnabled := in.Cfg.PromptsStructuredOutputs
+
+	if patchClient != nil && !patchClient.SupportsStrictStructuredOutputs() {
+		structuredOutputsEnabled = false
+		patchClient = nil
+
+		if in.Logger != nil {
+			in.Logger.Warn("cliproxy_provider_disables_strict_structured_outputs",
+				"model", in.Cfg.CLIProxyModel,
+				"provider", in.Cfg.CLIProxyProvider)
+		}
+	}
 
 	structuredOutputRuntime, err := buildStructuredOutputRuntime(in.Cfg)
 	if err != nil {
@@ -72,7 +85,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 
 	if in.SessionStore != nil {
 		in.SessionStore.ConfigureMemoryV2(session.MemoryV2Options{
-			PatchClient:  deps.Boundary.CLIProxyClient,
+			PatchClient:  patchClient,
 			PatchModel:   in.Cfg.CLIProxyModel,
 			DefaultModel: in.Cfg.CLIProxyModel,
 			PatchTimeout: in.Cfg.CLIProxyTimeout,
@@ -122,7 +135,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			LawNoResultsMsg:             in.LawNoResultsMsg,
 			AnswerRenderer:              answerRenderer,
 			UserTemplateStore:           in.UserTemplateStore,
-			StructuredOutputsEnabled:    in.Cfg.PromptsStructuredOutputs,
+			StructuredOutputsEnabled:    structuredOutputsEnabled,
 			StructuredOutputSchema:      structuredOutputRuntime.botSchema,
 			StructuredOutputLawSchema:   structuredOutputRuntime.lawSchema,
 			StructuredOutputSimSchema:   structuredOutputRuntime.simSchema,
