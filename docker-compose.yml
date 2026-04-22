@@ -1,3 +1,5 @@
+name: chat-bot-go-kakao
+
 services:
   bot:
     build:

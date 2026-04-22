@@ -24,8 +24,9 @@ services:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
       - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - infra
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -62,8 +63,9 @@ services:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
       - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - infra
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -82,3 +84,8 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+networks:
+  infra:
+    external: true
+    name: chat-bot-go-kakao_default

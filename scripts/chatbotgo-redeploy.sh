@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/docker-compose.chatbotgo.yml"
+INFRA_COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
 BOT_URL="http://127.0.0.1:31001"
 TIMEOUT_SECONDS=90
 BUILD_FLAG="--build"
@@ -32,6 +33,52 @@ require_command() {
   fi
 }
 
+read_env_assignment() {
+  local file="$1"
+  local key="$2"
+  local line
+
+  line="$(grep -E "^${key}=" "$file" | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    return 1
+  fi
+
+  printf '%s\n' "${line#*=}"
+}
+
+require_direct_infra_endpoints() {
+  local file="$1"
+  local valkey_url database_url
+
+  if [[ ! -f "$file" ]]; then
+    echo "[chatbotgo-redeploy] required env file not found: $file" >&2
+    exit 1
+  fi
+
+  valkey_url="$(read_env_assignment "$file" "VALKEY_URL" || true)"
+  database_url="$(read_env_assignment "$file" "DATABASE_URL" || true)"
+
+  if [[ "$valkey_url" == *"host.docker.internal"* ]]; then
+    echo "[chatbotgo-redeploy] ${file##*/} uses host.docker.internal for VALKEY_URL; use redis://valkey:6379/... instead" >&2
+    exit 1
+  fi
+
+  if [[ "$database_url" == *"host.docker.internal"* ]]; then
+    echo "[chatbotgo-redeploy] ${file##*/} uses host.docker.internal for DATABASE_URL; use postgres://...@postgres:5432/... instead" >&2
+    exit 1
+  fi
+
+  if [[ -n "$valkey_url" && "$valkey_url" != *"://valkey:"* ]]; then
+    echo "[chatbotgo-redeploy] ${file##*/} VALKEY_URL must target the valkey service, got: $valkey_url" >&2
+    exit 1
+  fi
+
+  if [[ -n "$database_url" && "$database_url" != *"@postgres:"* ]]; then
+    echo "[chatbotgo-redeploy] ${file##*/} DATABASE_URL must target the postgres service, got: $database_url" >&2
+    exit 1
+  fi
+}
+
 ensure_runtime_user_env() {
   export CHATBOTGO_UID="${CHATBOTGO_UID:-$(id -u)}"
   export CHATBOTGO_GID="${CHATBOTGO_GID:-$(id -g)}"
@@ -42,6 +89,10 @@ ensure_runtime_user_env() {
 
 compose() {
   docker compose -f "$COMPOSE_FILE" "$@"
+}
+
+infra_compose() {
+  docker compose -f "$INFRA_COMPOSE_FILE" "$@"
 }
 
 log_step() {
@@ -78,6 +129,56 @@ wait_for_http_ok() {
   done
 }
 
+wait_for_container_http_ok() {
+  local name="$1"
+  local container_id="$2"
+  local url="$3"
+  local deadline now body
+
+  deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
+
+  while true; do
+    if body="$(docker exec "$container_id" wget -qO- "$url" 2>/dev/null)"; then
+      echo "[chatbotgo-redeploy] ${name}: ${body}"
+      return 0
+    fi
+
+    now="$(date +%s)"
+    if (( now >= deadline )); then
+      echo "[chatbotgo-redeploy] timed out waiting for ${name}: ${url}" >&2
+      return 1
+    fi
+
+    sleep 2
+  done
+}
+
+wait_for_infra_service_healthy() {
+  local service="$1"
+  local deadline now container_id status
+
+  deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
+
+  while true; do
+    container_id="$(infra_compose ps -q "$service" 2>/dev/null || true)"
+    if [[ -n "$container_id" ]]; then
+      status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
+      if [[ "$status" == "healthy" || "$status" == "running" ]]; then
+        echo "[chatbotgo-redeploy] ${service} infra status: ${status}"
+        return 0
+      fi
+    fi
+
+    now="$(date +%s)"
+    if (( now >= deadline )); then
+      echo "[chatbotgo-redeploy] timed out waiting for infra service ${service}" >&2
+      return 1
+    fi
+
+    sleep 2
+  done
+}
+
 verify_container_binary_matches_host() {
   local name="$1"
   local container_id="$2"
@@ -94,18 +195,6 @@ verify_container_binary_matches_host() {
   fi
 
   echo "[chatbotgo-redeploy] ${name} binary hash verified: ${host_hash}"
-}
-
-memory_container_ip() {
-  local container_id
-
-  container_id="$(compose ps -q memory-service)"
-  if [[ -z "$container_id" ]]; then
-    echo "[chatbotgo-redeploy] unable to resolve memory-service container id" >&2
-    return 1
-  fi
-
-  docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container_id"
 }
 
 while (($# > 0)); do
@@ -151,6 +240,8 @@ require_command curl
 
 cd "$ROOT_DIR"
 ensure_runtime_user_env
+require_direct_infra_endpoints "$ROOT_DIR/.env.chatbotgo"
+require_direct_infra_endpoints "$ROOT_DIR/.env.chatbotgo.memory"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
@@ -164,6 +255,11 @@ if [[ -n "$BUILD_FLAG" ]]; then
     compose build bot-chatbotgo memory-service
   fi
 fi
+
+log_step "starting shared infra services"
+infra_compose up -d valkey postgres
+wait_for_infra_service_healthy valkey
+wait_for_infra_service_healthy postgres
 
 log_step "running memory schema migration"
 compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
@@ -184,24 +280,24 @@ if (( SKIP_HEALTH == 0 )); then
     exit 1
   }
 
-  MEMORY_IP="$(memory_container_ip)"
-  if [[ -z "$MEMORY_IP" ]]; then
+  MEMORY_CONTAINER_ID="$(compose ps -q memory-service)"
+  if [[ -z "$MEMORY_CONTAINER_ID" ]]; then
     dump_failure_context
     exit 1
   fi
 
-  wait_for_http_ok "memory-service /health" "http://${MEMORY_IP}:30002/health" || {
+  wait_for_container_http_ok "memory-service /health" "$MEMORY_CONTAINER_ID" "http://127.0.0.1:30002/health" || {
     dump_failure_context
     exit 1
   }
-  wait_for_http_ok "memory-service /ready" "http://${MEMORY_IP}:30002/ready" || {
+  wait_for_container_http_ok "memory-service /ready" "$MEMORY_CONTAINER_ID" "http://127.0.0.1:30002/ready" || {
     dump_failure_context
     exit 1
   }
 fi
 
 BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo)"
-MEMORY_CONTAINER_ID="$(compose ps -q memory-service)"
+MEMORY_CONTAINER_ID="${MEMORY_CONTAINER_ID:-$(compose ps -q memory-service)}"
 
 verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {
   dump_failure_context
