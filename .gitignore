@@ -38,3 +38,5 @@ docs/closeout-*.tar.gz
 docs/closeout-process.md
 *-review-request-*.tar.gz
 scripts/export-closeout-packet.sh
+.omx/
+kimi.env
