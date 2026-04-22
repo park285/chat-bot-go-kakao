@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 //nolint:gocognit,gocyclo // 이미지 기능 초기화는 환경별 조합이 많아 분기 수가 자연스럽게 늘어난다.
-func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, error) {
+func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
 
 	if in.Cfg.GCPProject != "" && (in.Cfg.GeminiVisionModel != "" || in.Cfg.GeminiImageGenModel != "") {
@@ -23,7 +24,11 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, er
 		}
 	}
 
-	var primaryImageCreator, fallbackImageCreator imageCreatorIface
+	var creators []imageCreatorIface
+
+	if cliProxyClient != nil && cliProxyClient.SupportsImageGeneration() {
+		creators = append(creators, &cliproxyImageCreatorAdapter{client: cliProxyClient})
+	}
 
 	if in.Cfg.GeminiImageAPIKey != "" && in.Cfg.GeminiImageGenModel != "" {
 		apiKeyModels, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiImageAPIKey, in.Cfg.GeminiTimeout, in.Logger)
@@ -32,7 +37,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, er
 		} else {
 			apiKeyClient := gemini.NewImageOnlyClient(apiKeyModels, in.Cfg.GeminiImageGenModel, in.Logger)
 
-			primaryImageCreator = &geminiImageCreatorAdapter{client: apiKeyClient}
+			creators = append(creators, &geminiImageCreatorAdapter{client: apiKeyClient})
 		}
 	}
 
@@ -43,18 +48,11 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, er
 		} else {
 			fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, in.Cfg.GeminiImageFallbackModel, in.Logger)
 
-			fallbackImageCreator = &geminiImageCreatorAdapter{client: fallbackClient}
+			creators = append(creators, &geminiImageCreatorAdapter{client: fallbackClient})
 		}
 	}
 
-	switch {
-	case primaryImageCreator != nil && fallbackImageCreator != nil:
-		runtime.ImageCreator = bot.NewChainedImageCreator(primaryImageCreator, fallbackImageCreator, 90*time.Second, 90*time.Second, in.Logger)
-	case primaryImageCreator != nil:
-		runtime.ImageCreator = primaryImageCreator
-	case fallbackImageCreator != nil:
-		runtime.ImageCreator = fallbackImageCreator
-	}
+	runtime.ImageCreator = chainImageCreators(creators, 90*time.Second, 90*time.Second, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
@@ -69,6 +67,19 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput) (imageRuntime, er
 	}
 
 	return runtime, nil
+}
+
+func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback time.Duration, logger *slog.Logger) imageCreatorIface {
+	if len(creators) == 0 {
+		return nil
+	}
+
+	chained := creators[len(creators)-1]
+	for i := len(creators) - 2; i >= 0; i-- {
+		chained = bot.NewChainedImageCreator(creators[i], chained, primaryTimeout, minFallback, logger)
+	}
+
+	return chained
 }
 
 func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnforcer, error) {
