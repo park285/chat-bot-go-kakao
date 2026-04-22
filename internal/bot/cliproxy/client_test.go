@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -639,7 +640,14 @@ func TestGenerateImage(t *testing.T) {
 		body := decodeRequestBody(t, r)
 		assertImageGenerationRequestBody(t, body)
 
-		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"생성 완료","annotations":[]}]}]}`)
+		writeTestSSE(t, w,
+			"event: response.created\n"+
+				"data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"in_progress\",\"output\":[]}}\n\n",
+			"event: response.output_item.done\n"+
+				"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n",
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"},{\"id\":\"msg-1\",\"type\":\"message\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"생성 완료\",\"annotations\":[]}]}]}}\n\n",
+		)
 	}))
 	defer server.Close()
 
@@ -672,6 +680,79 @@ func TestGenerateImage(t *testing.T) {
 	if got.Model != "gpt-test" {
 		t.Fatalf("GenerateImage().Model = %q, want %q", got.Model, "gpt-test")
 	}
+}
+
+func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		}
+
+		body := decodeRequestBody(t, r)
+		assertImageGenerationRequestBody(t, body)
+
+		writeDelayedImageGenerationEvents(t, w, 40*time.Millisecond)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{
+		Timeout:               20 * time.Millisecond,
+		ResponseHeaderTimeout: time.Second,
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	got, err := client.GenerateImage(ctx, &ImageGenerationRequest{
+		Prompt:       "blue cube",
+		Instructions: "draw safely",
+		Size:         "1024x1024",
+		Quality:      "medium",
+		Action:       "generate",
+		OutputFormat: "png",
+	})
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if string(got.ImageData) != "hello" {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	}
+}
+
+func writeDelayedImageGenerationEvents(t *testing.T, w http.ResponseWriter, delay time.Duration) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		t.Fatal("response writer does not implement http.Flusher")
+	}
+
+	if _, err := w.Write([]byte(
+		"event: response.created\n" +
+			"data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"in_progress\",\"output\":[]}}\n\n",
+	)); err != nil {
+		t.Fatalf("Write(response.created) error = %v", err)
+	}
+
+	flusher.Flush()
+	time.Sleep(delay)
+
+	if _, err := w.Write([]byte(
+		"event: response.output_item.done\n" +
+			"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n" +
+			"event: response.completed\n" +
+			"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}]}}\n\n",
+	)); err != nil {
+		t.Fatalf("Write(image events) error = %v", err)
+	}
+
+	flusher.Flush()
 }
 
 func reasoningEffortHandler(t *testing.T, wantEffort string) http.Handler {
