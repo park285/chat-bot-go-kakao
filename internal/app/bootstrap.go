@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/valkey-io/valkey-go"
 
@@ -24,6 +25,10 @@ var (
 
 		return client.Do(ctx, client.B().Ping().Build()).Error()
 	}
+	valkeyBootstrapMaxWait       = 45 * time.Second
+	valkeyBootstrapRetryInterval = time.Second
+	valkeyBootstrapNow           = time.Now
+	valkeyBootstrapSleep         = time.Sleep
 )
 
 type RuntimeBootstrap struct {
@@ -64,20 +69,72 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 
 	runtime.TraceShutdown = traceShutdown
 
-	valkeyClient, err := createValkeyClient(cfg.ValkeyURL, cfg.ValkeyDisableCache)
+	valkeyClient, err := createBootstrapValkeyClient(ctx, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
-		return nil, fmt.Errorf("create valkey client: %w", err)
+		return nil, fmt.Errorf("bootstrap valkey: %w", err)
 	}
 
 	runtime.ValkeyClient = valkeyClient
 
-	if err := pingValkeyClient(ctx, valkeyClient); err != nil {
-		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
-		return nil, fmt.Errorf("ping valkey: %w", err)
+	return runtime, nil
+}
+
+func createBootstrapValkeyClient(ctx context.Context, logger *slog.Logger, rawURL string, disableCache bool) (valkey.Client, error) {
+	deadline := valkeyBootstrapNow().Add(valkeyBootstrapMaxWait)
+	attempt := 0
+
+	for {
+		attempt++
+
+		client, err := createValkeyClient(rawURL, disableCache)
+		if err == nil {
+			pingErr := pingValkeyClient(ctx, client)
+			if pingErr == nil {
+				return client, nil
+			}
+
+			client.Close()
+
+			err = fmt.Errorf("ping valkey: %w", pingErr)
+		} else {
+			err = fmt.Errorf("create valkey client: %w", err)
+		}
+
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, ctx.Err())
+		}
+
+		if !shouldRetryValkeyBootstrap(deadline) {
+			return nil, err
+		}
+
+		if logger != nil {
+			logger.Warn("valkey_bootstrap_retrying",
+				slog.Int("attempt", attempt),
+				slog.Duration("retry_in", normalizedValkeyBootstrapRetryInterval()),
+				slog.String("error", err.Error()),
+			)
+		}
+
+		valkeyBootstrapSleep(normalizedValkeyBootstrapRetryInterval())
+	}
+}
+
+func shouldRetryValkeyBootstrap(deadline time.Time) bool {
+	if valkeyBootstrapMaxWait <= 0 {
+		return false
 	}
 
-	return runtime, nil
+	return valkeyBootstrapNow().Before(deadline)
+}
+
+func normalizedValkeyBootstrapRetryInterval() time.Duration {
+	if valkeyBootstrapRetryInterval <= 0 {
+		return 100 * time.Millisecond
+	}
+
+	return valkeyBootstrapRetryInterval
 }
 
 func (r *RuntimeBootstrap) Close(ctx context.Context) error {
