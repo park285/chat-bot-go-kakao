@@ -31,6 +31,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
@@ -1312,6 +1313,42 @@ type geminiImageCreatorAdapter struct {
 func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
 	result, err := a.client.GenerateImage(ctx, userPrompt, systemInstruction)
 	if err != nil {
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+type cliproxyImageCreatorAdapter struct {
+	client *cliproxy.Client
+}
+
+func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	instructions := strings.TrimSpace(systemInstruction)
+	if instructions != "" {
+		instructions += "\n\n"
+	}
+
+	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
+
+	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:       userPrompt,
+		Instructions: instructions,
+		Model:        "gpt-5.4",
+		Size:         "1024x1024",
+		Quality:      "medium",
+		Action:       "generate",
+		OutputFormat: "png",
+	})
+	if err != nil {
+		if errors.Is(err, cliproxy.ErrNoGeneratedImage) {
+			return nil, fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)
+		}
+
 		return nil, fmt.Errorf("generate image: %w", err)
 	}
 

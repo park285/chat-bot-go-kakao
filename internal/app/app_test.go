@@ -1272,7 +1272,7 @@ func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
 	_, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	})
+	}, nil)
 	if err == nil {
 		t.Fatal("buildImageRuntime() error = nil, want error for missing DB with failOpen=false")
 	}
@@ -1303,7 +1303,7 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v, want nil for failOpen=true", err)
 	}
@@ -1323,6 +1323,94 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 	if result == nil || result.Text != "ok" {
 		t.Fatalf("Execute() result = %v, want text=ok", result)
 	}
+}
+
+func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
+	t.Parallel()
+
+	server := newCLIProxyImageTestServer(t)
+	defer server.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:    cfg,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if runtime.ImageCreator == nil {
+		t.Fatal("ImageCreator = nil, want CLIProxy-backed creator")
+	}
+
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	}
+
+	if result == nil {
+		t.Fatal("ImageCreator.GenerateImage() result = nil")
+	}
+
+	if result.MIMEType != "image/png" {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	}
+
+	if string(result.ImageData) != "hello" {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), "hello")
+	}
+}
+
+func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if _, err := w.Write([]byte(`{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}]}`)); err != nil {
+			t.Fatalf("Write(response body) error = %v", err)
+		}
+	}))
+}
+
+func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *cliproxy.Client) {
+	cfg := &config.Config{
+		CLIProxyBaseURL:               serverURL,
+		CLIProxyAPIKey:                "proxy-key",
+		CLIProxyModel:                 "gpt-test",
+		CLIProxyTimeout:               time.Second,
+		CLIProxyDialTimeout:           time.Second,
+		CLIProxyResponseHeaderTimeout: time.Second,
+		CLIProxyIdleConnTimeout:       90 * time.Second,
+		CLIProxyMaxIdleConns:          10,
+		CLIProxyMaxIdleConnsPerHost:   10,
+		CLIProxyBreakerEnabled:        false,
+	}
+
+	client := cliproxy.NewClient(
+		cfg.CLIProxyBaseURL,
+		cfg.CLIProxyAPIKey,
+		cfg.CLIProxyModel,
+		cfg.CLIProxyReasoningEffort,
+		cfg.CLIProxyTemperature,
+		&cliproxy.ClientOptions{
+			Timeout:               cfg.CLIProxyTimeout,
+			DialTimeout:           cfg.CLIProxyDialTimeout,
+			ResponseHeaderTimeout: cfg.CLIProxyResponseHeaderTimeout,
+			IdleConnTimeout:       cfg.CLIProxyIdleConnTimeout,
+			MaxIdleConns:          cfg.CLIProxyMaxIdleConns,
+			MaxIdleConnsPerHost:   cfg.CLIProxyMaxIdleConnsPerHost,
+			BreakerEnabled:        cfg.CLIProxyBreakerEnabled,
+		},
+	)
+
+	return cfg, client
 }
 
 func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
@@ -1489,6 +1577,50 @@ func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
 
 	if got := time.Duration(value.FieldByName("imageGenerationTimeout").Int()); got != setup.cfg.GeminiVisionTimeout {
 		t.Fatalf("imageGenerationTimeout = %v, want %v", got, setup.cfg.GeminiVisionTimeout)
+	}
+}
+
+func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	setup.cfg.PromptsStructuredOutputs = true
+	setup.cfg.CLIProxyBaseURL = "https://api.moonshot.ai"
+	setup.cfg.CLIProxyAPIKey = "kimi-key"
+	setup.cfg.CLIProxyProvider = "moonshot_chat_completions"
+	setup.cfg.CLIProxyModel = "kimi-k2.5"
+	setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
+	setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
+	setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
+
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
+	})
+	if err != nil {
+		t.Fatalf("buildBotRuntime() error = %v", err)
+	}
+
+	serviceValue := reflect.ValueOf(runtime.Service).Elem()
+	if serviceValue.FieldByName("structuredOutputsEnabled").Bool() {
+		t.Fatal("structuredOutputsEnabled = true, want false for moonshot provider")
+	}
+
+	storeValue := reflect.ValueOf(setup.sessionStore).Elem()
+
+	memoryV2Value := storeValue.FieldByName("memoryV2")
+	if memoryV2Value.IsNil() {
+		t.Fatal("memoryV2 = nil, want initialized runtime")
+	}
+
+	generatorValue := memoryV2Value.Elem().FieldByName("generator")
+	if !generatorValue.IsNil() {
+		t.Fatal("memoryV2.generator != nil, want disabled for moonshot provider")
 	}
 }
 
