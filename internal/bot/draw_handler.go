@@ -172,6 +172,14 @@ func (s *Service) logDrawGenerationError(meta *messageContext, err error) {
 	s.metrics.ObserveBotGenerationFailure()
 
 	if s.logger != nil {
+		if errors.Is(err, gemini.ErrNoImagePart) {
+			s.logger.Warn("draw_generation_no_image",
+				slog.String("reason", "no_image_part"),
+				slog.String("room", meta.roomID))
+
+			return
+		}
+
 		s.logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.roomID))
 	}
 }
