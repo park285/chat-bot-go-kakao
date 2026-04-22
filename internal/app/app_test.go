@@ -1363,6 +1363,83 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
+func TestCLIProxyImageCreatorAdapter_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
+	t.Parallel()
+
+	var reqCount atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+
+		switch reqCount.Add(1) {
+		case 1:
+			assertGroundingClassifierRequestBody(t, body, "손오공 캐릭터 전신 일러스트")
+			writeCLIProxyTextResponse(t, w, `{"should_ground":true}`)
+		case 2:
+			assertGroundingRequestBody(t, body, "손오공 캐릭터 전신 일러스트")
+			writeCLIProxyTextResponse(t, w, "grounded prompt")
+		case 3:
+			assertGroundedImageRequestBody(t, body, "grounded prompt")
+			writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+		default:
+			t.Fatalf("unexpected request count = %d", reqCount.Load())
+		}
+	}))
+	defer server.Close()
+
+	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
+
+	result, err := adapter.GenerateImage(t.Context(), "손오공 캐릭터 전신 일러스트", "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != "hello" {
+		t.Fatalf("GenerateImage() result = %#v, want image data", result)
+	}
+
+	if got := reqCount.Load(); got != 3 {
+		t.Fatalf("request count = %d, want 3", got)
+	}
+}
+
+func TestCLIProxyImageCreatorAdapter_SkipsGroundingForGenericPrompt(t *testing.T) {
+	t.Parallel()
+
+	var reqCount atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+
+		switch reqCount.Add(1) {
+		case 1:
+			assertGroundingClassifierRequestBody(t, body, "푸른 유리 큐브")
+			writeCLIProxyTextResponse(t, w, `{"should_ground":false}`)
+		case 2:
+			assertGroundedImageRequestBody(t, body, "푸른 유리 큐브")
+			writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+		default:
+			t.Fatalf("unexpected request count = %d", reqCount.Load())
+		}
+	}))
+	defer server.Close()
+
+	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
+
+	result, err := adapter.GenerateImage(t.Context(), "푸른 유리 큐브", "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != "hello" {
+		t.Fatalf("GenerateImage() result = %#v, want image data", result)
+	}
+
+	if got := reqCount.Load(); got != 2 {
+		t.Fatalf("request count = %d, want 2", got)
+	}
+}
+
 func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
@@ -1416,6 +1493,184 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 	)
 
 	return cfg, client
+}
+
+func newCLIProxyImageCreatorAdapterForTest(t *testing.T, serverURL string) *cliproxyImageCreatorAdapter {
+	t.Helper()
+
+	prompts, err := prompt.NewStoreFromYAML(`
+image_generation:
+  grounding_classifier_system: |
+    Decide whether the request needs grounding.
+  grounding_system: |
+    Build a grounded image prompt.
+`)
+	if err != nil {
+		t.Fatalf("NewStoreFromYAML() error = %v", err)
+	}
+
+	_, client := newCLIProxyImageRuntimeTestSetup(serverURL)
+
+	return &cliproxyImageCreatorAdapter{
+		client:  client,
+		prompts: prompts,
+		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+}
+
+func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
+	t.Helper()
+
+	t.Cleanup(func() {
+		if err := r.Body.Close(); err != nil {
+			t.Fatalf("Close(request body) error = %v", err)
+		}
+	})
+
+	var body map[string]any
+	if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+		t.Fatalf("Decode(request body) error = %v", err)
+	}
+
+	return body
+}
+
+func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
+	t.Helper()
+
+	if got := body["model"]; got != "gpt-5.4-mini" {
+		t.Fatalf("model = %#v, want %#v", got, "gpt-5.4-mini")
+	}
+
+	if _, ok := body["tools"]; ok {
+		t.Fatalf("tools = %#v, want omitted for classifier", body["tools"])
+	}
+
+	if _, ok := body["tool_choice"]; ok {
+		t.Fatalf("tool_choice = %#v, want omitted for classifier", body["tool_choice"])
+	}
+
+	text, ok := body["text"].(map[string]any)
+	if !ok {
+		t.Fatalf("text = %#v, want object", body["text"])
+	}
+
+	format, ok := text["format"].(map[string]any)
+	if !ok || format["type"] != "json_schema" {
+		t.Fatalf("text.format = %#v, want json_schema", text["format"])
+	}
+
+	input, ok := body["input"].([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want system + user messages", body["input"])
+	}
+
+	userMessage, ok := input[1].(map[string]any)
+	if !ok || userMessage["content"] != wantPrompt {
+		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
+	}
+}
+
+func assertGroundingRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
+	t.Helper()
+
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want single web_search tool", body["tools"])
+	}
+
+	tool, ok := tools[0].(map[string]any)
+	if !ok || tool["type"] != "web_search" {
+		t.Fatalf("tool = %#v, want web_search", tools[0])
+	}
+
+	if got := body["tool_choice"]; got != "auto" {
+		t.Fatalf("tool_choice = %#v, want auto", got)
+	}
+
+	input, ok := body["input"].([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want system + user messages", body["input"])
+	}
+
+	userMessage, ok := input[1].(map[string]any)
+	if !ok || userMessage["content"] != wantPrompt {
+		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
+	}
+}
+
+func assertGroundedImageRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
+	t.Helper()
+
+	input, ok := body["input"].([]any)
+	if !ok || len(input) != 1 {
+		t.Fatalf("input = %#v, want single user message", body["input"])
+	}
+
+	message, ok := input[0].(map[string]any)
+	if !ok {
+		t.Fatalf("input[0] = %#v, want object", input[0])
+	}
+
+	content, ok := message["content"].([]any)
+	if !ok || len(content) != 1 {
+		t.Fatalf("input[0].content = %#v, want single input_text item", message["content"])
+	}
+
+	contentItem, ok := content[0].(map[string]any)
+	if !ok || contentItem["text"] != wantPrompt {
+		t.Fatalf("input[0].content[0] = %#v, want prompt %q", content[0], wantPrompt)
+	}
+
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want single image_generation tool", body["tools"])
+	}
+
+	tool, ok := tools[0].(map[string]any)
+	if !ok || tool["type"] != "image_generation" {
+		t.Fatalf("tool = %#v, want image_generation", tools[0])
+	}
+}
+
+func writeCLIProxyTextResponse(t *testing.T, w http.ResponseWriter, text string) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "application/json")
+
+	encodedText, err := jsonx.Marshal(text)
+	if err != nil {
+		t.Fatalf("json.Marshal(text) error = %v", err)
+	}
+
+	body := `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":` + string(encodedText) + `,"annotations":[]}]}]}`
+
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Fatalf("Write(response body) error = %v", err)
+	}
+}
+
+func writeCLIProxyImageSSE(t *testing.T, w http.ResponseWriter, model, imageB64 string) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		t.Fatal("response writer does not implement http.Flusher")
+	}
+
+	if _, err := w.Write([]byte(
+		"event: response.output_item.done\n" +
+			"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"" + imageB64 + "\"}}\n\n" +
+			"event: response.completed\n" +
+			"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"" + model + "\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"" + imageB64 + "\"}]}}\n\n",
+	)); err != nil {
+		t.Fatalf("Write(response body) error = %v", err)
+	}
+
+	flusher.Flush()
 }
 
 func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {

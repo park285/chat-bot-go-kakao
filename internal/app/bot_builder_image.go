@@ -34,7 +34,11 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	var creators []imageCreatorIface
 
 	if cliProxyClient != nil && cliProxyClient.SupportsImageGeneration() {
-		creators = append(creators, &cliproxyImageCreatorAdapter{client: cliProxyClient})
+		creators = append(creators, &cliproxyImageCreatorAdapter{
+			client:  cliProxyClient,
+			prompts: in.PromptStore,
+			logger:  in.Logger,
+		})
 	}
 
 	if in.Cfg.GeminiImageAPIKey != "" && in.Cfg.GeminiImageGenModel != "" {
