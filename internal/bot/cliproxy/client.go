@@ -311,28 +311,25 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 	}
 
 	params := c.buildImageGenerationParams(req)
+	outputFormat := defaultImageGenerationOutputFormat(req.OutputFormat)
 
-	response, err := c.openai.Responses.New(ctx, params)
+	if c.breaker == nil {
+		result, err := c.runImageGenerationStream(ctx, &params, outputFormat)
+		if err != nil {
+			return nil, fmt.Errorf("create image generation response: %w", err)
+		}
+
+		return result, nil
+	}
+
+	result, err := executeWithBreaker(c.breaker, func() (*ImageGenerationResult, error) {
+		return c.runImageGenerationStream(ctx, &params, outputFormat)
+	})
 	if err != nil {
-		return nil, fmt.Errorf("create image generation response: %w", err)
+		return nil, fmt.Errorf("execute image generation breaker: %w", err)
 	}
 
-	imageData, mimeType, err := extractGeneratedImage(response, defaultImageGenerationOutputFormat(req.OutputFormat))
-	if err != nil {
-		return nil, fmt.Errorf("extract generated image: %w", err)
-	}
-
-	model := strings.TrimSpace(response.Model)
-	if model == "" {
-		model = strings.TrimSpace(params.Model)
-	}
-
-	return &ImageGenerationResult{
-		Text:      extractCompletionText(response),
-		ImageData: imageData,
-		MIMEType:  mimeType,
-		Model:     model,
-	}, nil
+	return result, nil
 }
 
 func validateImageGenerationRequest(req *ImageGenerationRequest) error {
@@ -391,6 +388,140 @@ func (c *Client) buildImageGenerationParams(req *ImageGenerationRequest) respons
 	}
 
 	return params
+}
+
+type imageGenerationStreamState struct {
+	text      strings.Builder
+	imageData []byte
+	mimeType  string
+	model     string
+}
+
+func (c *Client) runImageGenerationStream(ctx context.Context, params *responses.ResponseNewParams, outputFormat string) (*ImageGenerationResult, error) {
+	if c == nil || c.streamOpenai == nil {
+		return nil, errors.New("image generation streaming client unavailable")
+	}
+
+	stream := c.streamOpenai.Responses.NewStreaming(ctx, *params)
+
+	defer func() {
+		if stream == nil {
+			return
+		}
+
+		if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
+			c.logger.Warn("cliproxy_image_generation_stream_close_failed", slog.Any("error", closeErr))
+		}
+	}()
+
+	state := imageGenerationStreamState{model: strings.TrimSpace(params.Model)}
+
+	for stream.Next() {
+		current := stream.Current()
+		if err := consumeImageGenerationStreamEvent(&state, &current, outputFormat); err != nil {
+			return nil, fmt.Errorf("consume image generation stream event: %w", err)
+		}
+	}
+
+	if err := stream.Err(); err != nil {
+		return nil, fmt.Errorf("stream image generation response: %w", err)
+	}
+
+	if len(state.imageData) == 0 {
+		return nil, ErrNoGeneratedImage
+	}
+
+	return &ImageGenerationResult{
+		Text:      strings.TrimSpace(state.text.String()),
+		ImageData: append([]byte(nil), state.imageData...),
+		MIMEType:  state.mimeType,
+		Model:     strings.TrimSpace(state.model),
+	}, nil
+}
+
+func consumeImageGenerationStreamEvent(state *imageGenerationStreamState, event *responses.ResponseStreamEventUnion, outputFormat string) error {
+	switch typed := event.AsAny().(type) {
+	case responses.ResponseTextDeltaEvent:
+		state.text.WriteString(typed.Delta)
+
+		return nil
+	case responses.ResponseOutputItemDoneEvent:
+		if err := consumeImageGenerationOutputItem(state, &typed.Item, outputFormat); err != nil {
+			return fmt.Errorf("consume image generation output item: %w", err)
+		}
+
+		return nil
+	case responses.ResponseCompletedEvent:
+		if err := consumeCompletedImageGenerationResponse(state, &typed.Response, outputFormat); err != nil {
+			return fmt.Errorf("consume completed image generation response: %w", err)
+		}
+
+		return nil
+	default:
+		return nil
+	}
+}
+
+func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
+	if model := strings.TrimSpace(response.Model); model != "" {
+		state.model = model
+	}
+
+	if state.text.Len() == 0 {
+		state.text.WriteString(extractCompletionText(response))
+	}
+
+	if len(state.imageData) > 0 {
+		return nil
+	}
+
+	imageData, mimeType, err := extractGeneratedImage(response, outputFormat)
+	if err != nil {
+		if errors.Is(err, ErrNoGeneratedImage) {
+			return nil
+		}
+
+		return fmt.Errorf("extract generated image from completed response: %w", err)
+	}
+
+	state.imageData = imageData
+	state.mimeType = mimeType
+
+	return nil
+}
+
+func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *responses.ResponseOutputItemUnion, outputFormat string) error {
+	switch item.Type {
+	case "image_generation_call":
+		imageData, mimeType, err := extractGeneratedImageFromOutputItem(item, outputFormat)
+		if err != nil {
+			return fmt.Errorf("extract generated image from output item: %w", err)
+		}
+
+		state.imageData = imageData
+		state.mimeType = mimeType
+	case "message":
+		if state.text.Len() == 0 {
+			state.text.WriteString(extractMessageText(item.Content))
+		}
+	}
+
+	return nil
+}
+
+//nolint:gocritic // 바이트와 MIME 타입을 분리 반환하면 호출부가 더 명확하다.
+func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion, outputFormat string) ([]byte, string, error) {
+	imageCall := item.AsImageGenerationCall()
+	if strings.TrimSpace(imageCall.Result) == "" {
+		return nil, "", ErrNoGeneratedImage
+	}
+
+	imageData, err := base64.StdEncoding.DecodeString(imageCall.Result)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode generated image: %w", err)
+	}
+
+	return imageData, imageGenerationMIMEType(outputFormat), nil
 }
 
 func (c *Client) resolvedModel(req *CompletionRequest) string {

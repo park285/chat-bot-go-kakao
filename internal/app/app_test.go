@@ -1371,9 +1371,14 @@ func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
 			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
 		}
 
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "text/event-stream")
 
-		if _, err := w.Write([]byte(`{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}]}`)); err != nil {
+		if _, err := w.Write([]byte(
+			"event: response.output_item.done\n" +
+				"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n" +
+				"event: response.completed\n" +
+				"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}]}}\n\n",
+		)); err != nil {
 			t.Fatalf("Write(response body) error = %v", err)
 		}
 	}))
