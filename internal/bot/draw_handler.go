@@ -10,7 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-const drawImageTimeout = 3 * time.Minute
+const drawImageTimeout = 5 * time.Minute
 
 func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
