@@ -1340,7 +1340,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		Instructions: instructions,
 		Model:        "gpt-5.4",
 		Size:         "1024x1024",
-		Quality:      "medium",
+		Quality:      "high",
 		Action:       "generate",
 		OutputFormat: "png",
 	})

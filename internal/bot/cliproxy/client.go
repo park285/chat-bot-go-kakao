@@ -759,7 +759,7 @@ func defaultImageGenerationQuality(quality string) string {
 		return trimmed
 	}
 
-	return "medium"
+	return "high"
 }
 
 func defaultImageGenerationAction(action string) string {
