@@ -12,6 +12,8 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
+const testResponsesPath = "/v1/responses"
+
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
 
@@ -56,8 +58,8 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 func assertCompleteRequest(t *testing.T, r *http.Request, wantWebSearch bool) {
 	t.Helper()
 
-	if r.URL.Path != "/v1/responses" {
-		t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+	if r.URL.Path != testResponsesPath {
+		t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
 	}
 
 	if got := r.Header.Get("Authorization"); !strings.HasPrefix(got, "Bearer ") {
@@ -633,8 +635,8 @@ func TestGenerateImage(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		if r.URL.Path != testResponsesPath {
+			t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
 		}
 
 		body := decodeRequestBody(t, r)
@@ -686,8 +688,8 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		if r.URL.Path != testResponsesPath {
+			t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
 		}
 
 		body := decodeRequestBody(t, r)
@@ -706,6 +708,61 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 	defer cancel()
 
 	got, err := client.GenerateImage(ctx, &ImageGenerationRequest{
+		Prompt:       "blue cube",
+		Instructions: "draw safely",
+		Size:         "1024x1024",
+		Quality:      "medium",
+		Action:       "generate",
+		OutputFormat: "png",
+	})
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if string(got.ImageData) != "hello" {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	}
+}
+
+func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != testResponsesPath {
+			t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
+		}
+
+		body := decodeRequestBody(t, r)
+		assertImageGenerationRequestBody(t, body)
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("response writer does not implement http.Flusher")
+		}
+
+		if _, err := w.Write([]byte("\n")); err != nil {
+			t.Fatalf("Write(blank keepalive) error = %v", err)
+		}
+
+		flusher.Flush()
+
+		if _, err := w.Write([]byte(
+			"event: response.output_item.done\n" +
+				"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n" +
+				"event: response.completed\n" +
+				"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}]}}\n\n",
+		)); err != nil {
+			t.Fatalf("Write(image events) error = %v", err)
+		}
+
+		flusher.Flush()
+	}))
+	defer server.Close()
+
+	got, err := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second}).GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       "blue cube",
 		Instructions: "draw safely",
 		Size:         "1024x1024",
