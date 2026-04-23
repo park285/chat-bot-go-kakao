@@ -24,7 +24,7 @@ func TestClientGenerateImageSuccess(t *testing.T) {
 		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
 		require.Equal(t, "chat-bot-go-kakao", r.Header.Get("X-Ima2-Client"))
 		require.Equal(t, "draw a blue robot", body["prompt"])
-		require.Equal(t, "low", body["quality"])
+		require.Equal(t, "high", body["quality"])
 		require.Equal(t, "1024x1024", body["size"])
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
