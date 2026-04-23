@@ -20,6 +20,8 @@ services:
       GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
     ports:
       - "31001:31001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs

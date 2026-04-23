@@ -123,6 +123,8 @@ func applyBotIrisEnvConfig(cfg *Config) {
 }
 
 func applyBotImageEnvConfig(cfg *Config) {
+	cfg.ImageBackends = envListWithFallback("IMAGE_BACKENDS", DefaultImageBackends)
+	cfg.IMA2ServerURL = env("IMA2_SERVER_URL", "")
 	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")

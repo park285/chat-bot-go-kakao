@@ -35,6 +35,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawindex"
@@ -1339,6 +1340,42 @@ func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPromp
 
 type cliproxyImageCreatorAdapter struct {
 	client *cliproxy.Client
+}
+
+type ima2ImageCreatorAdapter struct {
+	client *ima2.Client
+}
+
+func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, userPrompt)
+	if err != nil {
+		if errors.Is(err, ima2.ErrSafetyRefusal) {
+			return nil, imageGenerationRefusedError{err: err}
+		}
+
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+type imageGenerationRefusedError struct {
+	err error
+}
+
+func (e imageGenerationRefusedError) Error() string {
+	return "generate image: " + e.err.Error()
+}
+
+func (e imageGenerationRefusedError) Unwrap() error {
+	return e.err
+}
+
+func (e imageGenerationRefusedError) Is(target error) bool {
+	return target == bot.ErrImageGenerationRefused
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {

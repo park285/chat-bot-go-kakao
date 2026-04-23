@@ -1041,6 +1041,45 @@ func TestLoad(t *testing.T) {
 	assertConfigLoad(t, cfg)
 }
 
+func TestLoadDefaultsImageBackends(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("IMAGE_BACKENDS", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{
+		ImageBackendCLIProxy,
+		ImageBackendGeminiAPI,
+		ImageBackendGeminiVertex,
+	}
+	if !slices.Equal(cfg.ImageBackends, want) {
+		t.Fatalf("ImageBackends = %v, want %v", cfg.ImageBackends, want)
+	}
+}
+
+func TestLoadCustomImageBackendsPreservesOrder(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("IMAGE_BACKENDS", "ima2,cliproxy,gemini_vertex")
+	t.Setenv("IMA2_SERVER_URL", "http://ima2.example")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{
+		ImageBackendIMA2,
+		ImageBackendCLIProxy,
+		ImageBackendGeminiVertex,
+	}
+	if !slices.Equal(cfg.ImageBackends, want) {
+		t.Fatalf("ImageBackends = %v, want %v", cfg.ImageBackends, want)
+	}
+}
+
 func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	t.Setenv("SESSION_ALLOWED_MODELS", "")
 	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
@@ -1740,6 +1779,57 @@ func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions",
 	)
+}
+
+func TestValidateBotRejectsUnknownImageBackend(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageBackends = []string{ImageBackendCLIProxy, "unknown_backend"}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		`IMAGE_BACKENDS contains unknown backend "unknown_backend"`,
+	)
+}
+
+func TestValidateBotRequiresIMA2ServerURLWhenIMA2BackendConfigured(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = ""
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMA2_SERVER_URL is required when IMAGE_BACKENDS includes ima2",
+	)
+}
+
+func TestValidateBotRejectsInvalidIMA2ServerURLWhenIMA2BackendConfigured(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = "host.docker.internal:33331"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMA2_SERVER_URL must be an absolute http(s) URL when IMAGE_BACKENDS includes ima2",
+	)
+}
+
+func TestValidateBotDoesNotRequireIMA2ServerURLWhenIMA2BackendAbsent(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageBackends = []string{ImageBackendCLIProxy, ImageBackendGeminiAPI}
+	cfg.IMA2ServerURL = ""
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
 }
 
 func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T) {

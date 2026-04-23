@@ -16,13 +16,17 @@ import (
 )
 
 type stubImageCreator struct {
-	result *DrawImageResult
-	err    error
-	calls  int
+	result      *DrawImageResult
+	err         error
+	calls       int
+	deadline    time.Time
+	hasDeadline bool
 }
 
-func (s *stubImageCreator) GenerateImage(_ context.Context, _, _ string) (*DrawImageResult, error) {
+func (s *stubImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
 	s.calls++
+
+	s.deadline, s.hasDeadline = ctx.Deadline()
 
 	if s.err != nil {
 		return nil, s.err
@@ -92,6 +96,30 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 
 	assert.Empty(t, replier.messages)
 	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	if !imgCreator.hasDeadline {
+		t.Fatal("image generation context deadline missing")
+	}
+
+	remaining := time.Until(imgCreator.deadline)
+	if remaining <= 9*time.Minute || remaining > 10*time.Minute {
+		t.Fatalf("image generation timeout remaining = %v, want 9m < remaining <= 10m", remaining)
+	}
 }
 
 func TestHandleDrawImage_GuardBlocked(t *testing.T) {

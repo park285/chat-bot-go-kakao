@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -1359,8 +1360,210 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
 	}
 
-	if string(result.ImageData) != "hello" {
-		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), "hello")
+	if string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
+	}
+}
+
+func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *testing.T) {
+	t.Parallel()
+
+	promptServer := newUnexpectedImagePromptPreparationServer(t)
+	defer promptServer.Close()
+
+	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", false)
+	defer ima2Server.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+
+	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = ima2Server.URL
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if runtime.ImageCreator == nil {
+		t.Fatal("ImageCreator = nil, want ima2-backed creator")
+	}
+
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	}
+
+	if result == nil {
+		t.Fatal("ImageCreator.GenerateImage() result = nil")
+	}
+
+	if result.MIMEType != "image/png" {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	}
+
+	if string(result.ImageData) == appTestCLIProxyImageData {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want non-CLIProxy image bytes", string(result.ImageData))
+	}
+}
+
+func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
+	t.Parallel()
+
+	promptServer := newCLIProxyImageTestServer(t)
+	defer promptServer.Close()
+
+	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", true)
+	defer ima2Server.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+
+	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = ima2Server.URL
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if runtime.ImageCreator == nil {
+		t.Fatal("ImageCreator = nil, want chained image creator")
+	}
+
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	}
+
+	if result == nil {
+		t.Fatal("ImageCreator.GenerateImage() result = nil")
+	}
+
+	if result.MIMEType != "image/png" {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	}
+
+	if string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
+	}
+}
+
+func TestBuildImageRuntime_StopsFallbackAfterIMA2SafetyRefusal(t *testing.T) {
+	t.Parallel()
+
+	var fallbackHits atomic.Int32
+
+	fallbackServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fallbackHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer fallbackServer.Close()
+
+	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
+	defer ima2Server.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(fallbackServer.URL)
+
+	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = ima2Server.URL
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if runtime.ImageCreator == nil {
+		t.Fatal("ImageCreator = nil, want chained image creator")
+	}
+
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	if err == nil {
+		t.Fatal("ImageCreator.GenerateImage() error = nil, want SAFETY_REFUSAL error")
+	}
+
+	if result != nil {
+		t.Fatalf("ImageCreator.GenerateImage() result = %#v, want nil", result)
+	}
+
+	if !errors.Is(err, bot.ErrImageGenerationRefused) {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v, want ErrImageGenerationRefused", err)
+	}
+
+	if got := fallbackHits.Load(); got != 0 {
+		t.Fatalf("CLIProxy fallback hits = %d, want 0", got)
+	}
+}
+
+func TestWrapPreparedImageCreators_PreparesNonIMA2FallbackSegmentOnce(t *testing.T) {
+	t.Parallel()
+
+	promptServer := newCLIProxyImagePromptOnlyServer(t)
+	defer promptServer.Close()
+
+	_, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+
+	primary := &capturingImageCreator{err: errors.New("primary failed")}
+	fallback := &capturingImageCreator{}
+
+	creators := wrapPreparedImageCreators(
+		[]imageCreatorIface{primary, fallback},
+		client,
+		newImagePromptStoreForTest(t),
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
+	chained := chainImageCreators(creators, 0, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	result, err := chained.GenerateImage(t.Context(), "blue cube", "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("GenerateImage() result = %#v, want fallback image data", result)
+	}
+
+	if primary.calls != 1 {
+		t.Fatalf("primary calls = %d, want 1", primary.calls)
+	}
+
+	if primary.prompt != "minimal blue cube product render" {
+		t.Fatalf("primary prompt = %q, want prepared prompt", primary.prompt)
+	}
+
+	if fallback.calls != 1 {
+		t.Fatalf("fallback calls = %d, want 1", fallback.calls)
+	}
+
+	if fallback.prompt != "minimal blue cube product render" {
+		t.Fatalf("fallback prompt = %q, want prepared prompt shared by segment", fallback.prompt)
+	}
+}
+
+func TestImageCreatorTimeouts_IMA2PrimaryUsesParentBudget(t *testing.T) {
+	t.Parallel()
+
+	primaryTimeout, minFallback := imageCreatorTimeouts([]imageCreatorIface{
+		&ima2ImageCreatorAdapter{},
+		&cliproxyImageCreatorAdapter{},
+	})
+
+	if primaryTimeout != 0 {
+		t.Fatalf("primaryTimeout = %v, want 0 for ima2 primary", primaryTimeout)
+	}
+
+	if minFallback != cliproxyImageFallbackBudget {
+		t.Fatalf("minFallback = %v, want %v", minFallback, cliproxyImageFallbackBudget)
 	}
 }
 
@@ -1386,7 +1589,7 @@ func (c *capturingImageCreator) GenerateImage(_ context.Context, promptText, sys
 		return c.result, nil
 	}
 
-	return &bot.DrawImageResult{ImageData: []byte("hello"), MIMEType: "image/png"}, nil
+	return &bot.DrawImageResult{ImageData: []byte(appTestCLIProxyImageData), MIMEType: "image/png"}, nil
 }
 
 func TestImagePromptPreparingCreator_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
@@ -1428,7 +1631,7 @@ func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Serv
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
 
-	if result == nil || string(result.ImageData) != "hello" {
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("GenerateImage() result = %#v, want image data", result)
 	}
 
@@ -1482,6 +1685,80 @@ func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
 		false,
 		assertRewriteRequestBody,
 	))
+}
+
+func newCLIProxyImagePromptOnlyServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	steps := preparedImageServerSteps(
+		"blue cube",
+		"minimal blue cube product render",
+		false,
+		assertRewriteRequestBody,
+	)
+
+	return newSequentialImageServer(t, steps[:2])
+}
+
+func newUnexpectedImagePromptPreparationServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		t.Fatal("CLIProxy prompt preparation server was called, want no call for ima2 primary")
+	}))
+}
+
+func newIMA2ImageServerForAppTest(t *testing.T, wantPrompt string, fail bool) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+		if r.URL.Path != "/api/generate" {
+			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
+		}
+
+		if got := body["prompt"]; got != wantPrompt {
+			t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
+		}
+
+		if got := body["provider"]; got != "oauth" {
+			t.Fatalf("provider = %#v, want oauth", got)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if fail {
+			http.Error(w, "ima2 failed", http.StatusInternalServerError)
+
+			return
+		}
+
+		if _, err := w.Write([]byte(`{"image":"data:image/png;base64,` + appTestTinyPNGBase64 + `"}`)); err != nil {
+			t.Fatalf("Write(response body) error = %v", err)
+		}
+	}))
+}
+
+func newIMA2SafetyRefusalServerForAppTest(t *testing.T, wantPrompt string) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+		if r.URL.Path != "/api/generate" {
+			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
+		}
+
+		if got := body["prompt"]; got != wantPrompt {
+			t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+
+		if _, err := w.Write([]byte(`{"error":"Content generation refused after retries","code":"SAFETY_REFUSAL","status":422}`)); err != nil {
+			t.Fatalf("Write(response body) error = %v", err)
+		}
+	}))
 }
 
 type imageServerStep struct {
@@ -1618,6 +1895,11 @@ image_generation:
 
 	return prompts
 }
+
+const (
+	appTestCLIProxyImageData = "hello"
+	appTestTinyPNGBase64     = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7W0AAAAASUVORK5CYII="
+)
 
 func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	t.Helper()
