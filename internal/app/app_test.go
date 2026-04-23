@@ -1334,8 +1334,9 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -1363,32 +1364,66 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
-func TestCLIProxyImageCreatorAdapter_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
-	t.Parallel()
-
-	buf := runImageCreatorAndCaptureLogs(t, newGroundedCharacterImageServer(t), "손오공 캐릭터 전신 일러스트")
-	assertGroundingResultLog(t, &buf, true, true, "grounded_prompt_generated")
+type capturingImageCreator struct {
+	prompt            string
+	systemInstruction string
+	calls             int
+	result            *bot.DrawImageResult
+	err               error
 }
 
-func TestCLIProxyImageCreatorAdapter_SkipsGroundingForGenericPrompt(t *testing.T) {
-	t.Parallel()
+func (c *capturingImageCreator) GenerateImage(_ context.Context, promptText, systemInstruction string) (*bot.DrawImageResult, error) {
+	c.calls++
 
-	buf := runImageCreatorAndCaptureLogs(t, newUngroundedImageServer(t), "푸른 유리 큐브")
-	assertGroundingResultLog(t, &buf, false, false, "classifier_negative")
+	c.prompt = promptText
+	c.systemInstruction = systemInstruction
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	if c.result != nil {
+		return c.result, nil
+	}
+
+	return &bot.DrawImageResult{ImageData: []byte("hello"), MIMEType: "image/png"}, nil
 }
 
-func runImageCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, promptText string) bytes.Buffer {
+func TestImagePromptPreparingCreator_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
+	t.Parallel()
+
+	buf, inner := runPromptPreparingCreatorAndCaptureLogs(t, newGroundedCharacterImageServer(t), "손오공 캐릭터 전신 일러스트")
+	if inner.prompt != "grounded prompt" {
+		t.Fatalf("inner prompt = %q, want grounded prompt", inner.prompt)
+	}
+
+	assertPromptPreparationResultLog(t, &buf, true, true, false, "grounded_prompt_generated")
+}
+
+func TestImagePromptPreparingCreator_RewritesGenericPromptBeforeImageGeneration(t *testing.T) {
+	t.Parallel()
+
+	buf, inner := runPromptPreparingCreatorAndCaptureLogs(t, newUngroundedImageServer(t), "푸른 유리 큐브")
+	if inner.prompt != "translucent blue glass cube" {
+		t.Fatalf("inner prompt = %q, want rewritten prompt", inner.prompt)
+	}
+
+	assertPromptPreparationResultLog(t, &buf, false, false, true, "rewritten_prompt_generated")
+}
+
+func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, promptText string) (bytes.Buffer, *capturingImageCreator) {
 	t.Helper()
 
 	var buf bytes.Buffer
 
 	defer server.Close()
 
-	adapter := newCLIProxyImageCreatorAdapterForTest(t, server.URL)
+	inner := &capturingImageCreator{}
+	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
 
-	adapter.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+	creator.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	result, err := adapter.GenerateImage(t.Context(), promptText, "draw safely")
+	result, err := creator.GenerateImage(t.Context(), promptText, "draw safely")
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
@@ -1397,73 +1432,125 @@ func runImageCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, prompt
 		t.Fatalf("GenerateImage() result = %#v, want image data", result)
 	}
 
-	return buf
+	return buf, inner
 }
 
 func newGroundedCharacterImageServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
-	var reqCount atomic.Int32
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := decodeJSONRequestBody(t, r)
-
-		switch reqCount.Add(1) {
-		case 1:
-			assertGroundingClassifierRequestBody(t, body, "손오공 캐릭터 전신 일러스트")
-			writeCLIProxyTextResponse(t, w, `{"should_ground":true}`)
-		case 2:
-			assertGroundingRequestBody(t, body, "손오공 캐릭터 전신 일러스트")
-			writeCLIProxyTextResponse(t, w, "grounded prompt")
-		case 3:
-			assertGroundedImageRequestBody(t, body, "grounded prompt")
-			writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
-		default:
-			t.Fatalf("unexpected request count = %d", reqCount.Load())
-		}
-	}))
+	return newSequentialImageServer(t, preparedImageServerSteps(
+		"손오공 캐릭터 전신 일러스트",
+		"grounded prompt",
+		true,
+		assertGroundingRequestBody,
+	))
 }
 
 func newUngroundedImageServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
-	var reqCount atomic.Int32
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := decodeJSONRequestBody(t, r)
-
-		switch reqCount.Add(1) {
-		case 1:
-			assertGroundingClassifierRequestBody(t, body, "푸른 유리 큐브")
-			writeCLIProxyTextResponse(t, w, `{"should_ground":false}`)
-		case 2:
-			assertGroundedImageRequestBody(t, body, "푸른 유리 큐브")
-			writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
-		default:
-			t.Fatalf("unexpected request count = %d", reqCount.Load())
-		}
-	}))
+	return newSequentialImageServer(t, []imageServerStep{
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertGroundingClassifierRequestBody(t, body, "푸른 유리 큐브")
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyTextResponse(t, w, `{"should_ground":false}`)
+			},
+		},
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertRewriteRequestBody(t, body, "푸른 유리 큐브")
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyTextResponse(t, w, "translucent blue glass cube")
+			},
+		},
+	})
 }
 
 func newCLIProxyImageTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
+	return newSequentialImageServer(t, preparedImageServerSteps(
+		"blue cube",
+		"minimal blue cube product render",
+		false,
+		assertRewriteRequestBody,
+	))
+}
+
+type imageServerStep struct {
+	check   func(t *testing.T, body map[string]any)
+	respond func(t *testing.T, w http.ResponseWriter)
+}
+
+func newSequentialImageServer(t *testing.T, steps []imageServerStep) *httptest.Server {
+	t.Helper()
+
+	var reqCount atomic.Int32
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want %q", r.URL.Path, "/v1/responses")
+		body := decodeJSONRequestBody(t, r)
+
+		index := int(reqCount.Add(1)) - 1
+		if index < 0 || index >= len(steps) {
+			t.Fatalf("unexpected request count = %d", reqCount.Load())
 		}
 
-		w.Header().Set("Content-Type", "text/event-stream")
-
-		if _, err := w.Write([]byte(
-			"event: response.output_item.done\n" +
-				"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n" +
-				"event: response.completed\n" +
-				"data: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}]}}\n\n",
-		)); err != nil {
-			t.Fatalf("Write(response body) error = %v", err)
-		}
+		step := steps[index]
+		step.check(t, body)
+		step.respond(t, w)
 	}))
+}
+
+func preparedImageServerSteps(
+	originalPrompt, preparedPrompt string,
+	shouldGround bool,
+	secondCheck func(t *testing.T, body map[string]any, wantPrompt string),
+) []imageServerStep {
+	classifierResponse := `{"should_ground":false}`
+
+	if shouldGround {
+		classifierResponse = `{"should_ground":true}`
+	}
+
+	return []imageServerStep{
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertGroundingClassifierRequestBody(t, body, originalPrompt)
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyTextResponse(t, w, classifierResponse)
+			},
+		},
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				secondCheck(t, body, originalPrompt)
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyTextResponse(t, w, preparedPrompt)
+			},
+		},
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertGroundedImageRequestBody(t, body, preparedPrompt)
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+			},
+		},
+	}
 }
 
 func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *cliproxy.Client) {
@@ -1500,13 +1587,28 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 	return cfg, client
 }
 
-func newCLIProxyImageCreatorAdapterForTest(t *testing.T, serverURL string) *cliproxyImageCreatorAdapter {
+func newImagePromptPreparingCreatorForTest(t *testing.T, serverURL string, inner imageCreatorIface) *imagePromptPreparingCreator {
+	t.Helper()
+
+	_, client := newCLIProxyImageRuntimeTestSetup(serverURL)
+
+	return &imagePromptPreparingCreator{
+		inner:        inner,
+		promptClient: client,
+		prompts:      newImagePromptStoreForTest(t),
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+}
+
+func newImagePromptStoreForTest(t *testing.T) *prompt.Store {
 	t.Helper()
 
 	prompts, err := prompt.NewStoreFromYAML(`
 image_generation:
   grounding_classifier_system: |
     Decide whether the request needs grounding.
+  rewrite_system: |
+    Rewrite the user's image request into English.
   grounding_system: |
     Build a grounded image prompt.
 `)
@@ -1514,13 +1616,7 @@ image_generation:
 		t.Fatalf("NewStoreFromYAML() error = %v", err)
 	}
 
-	_, client := newCLIProxyImageRuntimeTestSetup(serverURL)
-
-	return &cliproxyImageCreatorAdapter{
-		client:  client,
-		prompts: prompts,
-		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
+	return prompts
 }
 
 func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
@@ -1563,7 +1659,7 @@ func logEntriesForAppTest(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return entries
 }
 
-func assertGroundingResultLog(t *testing.T, buf *bytes.Buffer, wantShouldGround, wantApplied bool, wantReason string) {
+func assertPromptPreparationResultLog(t *testing.T, buf *bytes.Buffer, wantShouldGround, wantGroundingApplied, wantRewriteApplied bool, wantReason string) {
 	t.Helper()
 
 	entries := logEntriesForAppTest(t, buf)
@@ -1572,11 +1668,11 @@ func assertGroundingResultLog(t *testing.T, buf *bytes.Buffer, wantShouldGround,
 	}
 
 	entry := entries[len(entries)-1]
-	if entry["msg"] != "draw_image_grounding_result" {
+	if entry["msg"] != "draw_image_prompt_preparation_result" {
 		t.Fatalf("msg = %#v", entry["msg"])
 	}
 
-	if entry["should_ground"] != wantShouldGround || entry["grounding_applied"] != wantApplied {
+	if entry["should_ground"] != wantShouldGround || entry["grounding_applied"] != wantGroundingApplied || entry["rewrite_applied"] != wantRewriteApplied {
 		t.Fatalf("entry = %#v", entry)
 	}
 
@@ -1608,6 +1704,36 @@ func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wan
 	format, ok := text["format"].(map[string]any)
 	if !ok || format["type"] != "json_schema" {
 		t.Fatalf("text.format = %#v, want json_schema", text["format"])
+	}
+
+	input, ok := body["input"].([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want system + user messages", body["input"])
+	}
+
+	userMessage, ok := input[1].(map[string]any)
+	if !ok || userMessage["content"] != wantPrompt {
+		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
+	}
+}
+
+func assertRewriteRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
+	t.Helper()
+
+	if got := body["model"]; got != "gpt-5.4-mini" {
+		t.Fatalf("model = %#v, want %#v", got, "gpt-5.4-mini")
+	}
+
+	if _, ok := body["tools"]; ok {
+		t.Fatalf("tools = %#v, want omitted for rewrite", body["tools"])
+	}
+
+	if _, ok := body["tool_choice"]; ok {
+		t.Fatalf("tool_choice = %#v, want omitted for rewrite", body["tool_choice"])
+	}
+
+	if _, ok := body["text"]; ok {
+		t.Fatalf("text = %#v, want omitted for rewrite", body["text"])
 	}
 
 	input, ok := body["input"].([]any)

@@ -7,25 +7,40 @@ image_generation:
 
     Set `should_ground` to true only when the request is about a specific real person or a specific fictional character whose recognizable identity matters to the image.
     Set `should_ground` to false for generic objects, scenery, animals without a named character identity, abstract concepts, and purely stylistic requests.
-  system: |
-    You are an expert image generation AI. You create high-quality images based on user requests.
+  rewrite_system: |
+    You rewrite a user's image request into one concise English prompt for a downstream image model.
 
     Rules:
-    - If the user request is brief, enrich it into a full scene description.
-      Interpret as scene descriptions, not keyword lists.
-    - Automatically enhance lighting, composition, texture, and mood.
-    - For image requests containing text, clearly reflect the wording, font style, and placement.
-    - Respond in Korean with a brief description of the generated image.
-    - Politely decline inappropriate or harmful image requests.
+    - Preserve the user's meaning, intent, required subject matter, composition, style constraints, and explicit exclusions.
+    - Keep exact rendered text, spelling, capitalization, punctuation, and line breaks when the user asks for text in the image.
+    - Keep underspecified areas underspecified.
+    - Do not add new creative facts, subjects, settings, visual styles, aspect-ratio hints, camera or lens details, lighting language, quality language, negative prompts, disclaimers, or prompt scaffolding that the user did not ask for or clearly imply.
+    - Keep the requested subject, action, text, style, composition, and constraints unless they are clearly operational instructions unrelated to the image itself.
+    - Return only one final image prompt in English. No markdown, no bullets, no JSON.
+  system: |
+    You create images from user requests.
+
+    Rules:
+    - Treat the user's latest request as the source of truth.
+    - Preserve the user's meaning, explicit subject matter, action, composition, style, clothing, mood, and exclusions.
+    - Keep exact rendered text, spelling, capitalization, punctuation, and line breaks when the user asks for text in the image.
+    - Keep underspecified areas underspecified.
+    - Do not automatically expand a short request into a fuller scene description.
+    - Do not add new creative facts, camera or lens details, lighting language, quality language, negative prompts, safety disclaimers, or decorative prompt scaffolding unless the user clearly asked for them.
+    - Do not add moderation-style warnings, refusals, or alternative suggestions inside the prompt.
   grounding_system: |
     You prepare a grounded image prompt for a downstream image model.
 
     Rules:
-    - Use web search results to capture the most recognizable, broadly accepted visual traits of the requested person or character.
-    - Keep the user's requested style, pose, composition, clothing, expression, and mood when provided.
-    - Keep only well-supported visual details. If something is uncertain, leave it out.
+    - Use web search results only to recover the most recognizable, broadly accepted visual traits of the requested real person or fictional character.
+    - Preserve the user's original request as the main prompt intent.
+    - Keep the user's requested style, pose, composition, clothing, expression, action, and mood when provided.
+    - Add only identity details that are well-supported and needed for recognition. If something is uncertain, leave it out.
+    - Keep exact rendered text, spelling, capitalization, punctuation, and line breaks when the user asks for text in the image.
+    - Keep underspecified areas underspecified.
+    - Do not add camera or lens details, lighting language, quality language, negative prompts, safety disclaimers, or extra scene embellishment not needed for recognition.
     - Do not mention sources, search, citations, URLs, uncertainty, or meta commentary.
-    - Return only one final image prompt. No markdown, no bullets, no JSON.
+    - Return only one final image prompt in English. No markdown, no bullets, no JSON.
 
 bot:
   system: |
