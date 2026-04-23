@@ -1347,7 +1347,7 @@ type ima2ImageCreatorAdapter struct {
 }
 
 func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
-	result, err := a.client.GenerateImage(ctx, userPrompt)
+	result, err := a.client.GenerateImage(ctx, buildIMA2GroundedPrompt(userPrompt))
 	if err != nil {
 		if errors.Is(err, ima2.ErrSafetyRefusal) {
 			return nil, imageGenerationRefusedError{err: err}
@@ -1360,6 +1360,20 @@ func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt,
 		ImageData: result.ImageData,
 		MIMEType:  result.MIMEType,
 	}, nil
+}
+
+func buildIMA2GroundedPrompt(userPrompt string) string {
+	trimmedPrompt := strings.TrimSpace(userPrompt)
+	if trimmedPrompt == "" {
+		return userPrompt
+	}
+
+	return "User image request:\n" + trimmedPrompt + "\n\n" +
+		"Grounding instructions for ima2:\n" +
+		"- If the request depends on a recognizable real person, fictional character, named product, place, artwork, current event, or factual visual identity, first use web_search before image_generation.\n" +
+		"- Ground only the visual traits needed for recognition, and preserve the user's requested style, clothing, pose, composition, mood, and exclusions.\n" +
+		"- For generic subjects with no named identity or factual reference, do not search; generate directly from the request.\n" +
+		"- Do not replace, soften, or add unrelated prompt scaffolding to the user's request."
 }
 
 type imageGenerationRefusedError struct {

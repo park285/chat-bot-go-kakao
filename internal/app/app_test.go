@@ -25,6 +25,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -1356,8 +1357,8 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
 	}
 
-	if result.MIMEType != "image/png" {
-		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	if result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
 	}
 
 	if string(result.ImageData) != appTestCLIProxyImageData {
@@ -1371,7 +1372,7 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 	promptServer := newUnexpectedImagePromptPreparationServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", false)
+	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"), false)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -1401,12 +1402,30 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
 	}
 
-	if result.MIMEType != "image/png" {
-		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	if result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
 	}
 
 	if string(result.ImageData) == appTestCLIProxyImageData {
 		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want non-CLIProxy image bytes", string(result.ImageData))
+	}
+}
+
+func TestIMA2ImageCreatorAdapterAddsBackendGroundingInstructions(t *testing.T) {
+	t.Parallel()
+
+	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("손오공 캐릭터 전신 일러스트"), false)
+	defer ima2Server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: ima2Server.URL})}
+
+	result, err := adapter.GenerateImage(t.Context(), "손오공 캐릭터 전신 일러스트", "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImage() result = %#v, want png image", result)
 	}
 }
 
@@ -1416,7 +1435,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 	promptServer := newCLIProxyImageTestServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", true)
+	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"), true)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -1446,8 +1465,8 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
 	}
 
-	if result.MIMEType != "image/png" {
-		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, "image/png")
+	if result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
 	}
 
 	if string(result.ImageData) != appTestCLIProxyImageData {
@@ -1466,7 +1485,7 @@ func TestBuildImageRuntime_StopsFallbackAfterIMA2SafetyRefusal(t *testing.T) {
 	}))
 	defer fallbackServer.Close()
 
-	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
+	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"))
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(fallbackServer.URL)
@@ -1589,7 +1608,7 @@ func (c *capturingImageCreator) GenerateImage(_ context.Context, promptText, sys
 		return c.result, nil
 	}
 
-	return &bot.DrawImageResult{ImageData: []byte(appTestCLIProxyImageData), MIMEType: "image/png"}, nil
+	return &bot.DrawImageResult{ImageData: []byte(appTestCLIProxyImageData), MIMEType: appTestPNGMediaType}, nil
 }
 
 func TestImagePromptPreparingCreator_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
@@ -1898,6 +1917,7 @@ image_generation:
 
 const (
 	appTestCLIProxyImageData = "hello"
+	appTestPNGMediaType      = "image/png"
 	appTestTinyPNGBase64     = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7W0AAAAASUVORK5CYII="
 )
 
