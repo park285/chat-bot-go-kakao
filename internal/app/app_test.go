@@ -1372,7 +1372,7 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 	promptServer := newUnexpectedImagePromptPreparationServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"), false)
+	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", false)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -1411,10 +1411,10 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 	}
 }
 
-func TestIMA2ImageCreatorAdapterAddsBackendGroundingInstructions(t *testing.T) {
+func TestIMA2ImageCreatorAdapterSendsRawUserPromptToBackendGrounding(t *testing.T) {
 	t.Parallel()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("손오공 캐릭터 전신 일러스트"), false)
+	ima2Server := newIMA2ImageServerForAppTest(t, "손오공 캐릭터 전신 일러스트", false)
 	defer ima2Server.Close()
 
 	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: ima2Server.URL})}
@@ -1429,32 +1429,13 @@ func TestIMA2ImageCreatorAdapterAddsBackendGroundingInstructions(t *testing.T) {
 	}
 }
 
-func TestBuildIMA2GroundedPromptRequiresSelfContainedVisualGrounding(t *testing.T) {
-	t.Parallel()
-
-	got := buildIMA2GroundedPrompt("홀로라이브 소속 버튜버 키키라라비비의 잠자는 모습을 그려줘")
-
-	for _, want := range []string{
-		"self-contained visual prompt",
-		"Do not rely on the name alone",
-		"If requested clothing conflicts with canon clothing",
-		"hair color, hairstyle, eye color",
-		"adult, non-sexual fashion",
-		"Avoid bedroom, bed, sheets",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("buildIMA2GroundedPrompt() missing %q in:\n%s", want, got)
-		}
-	}
-}
-
 func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
 	t.Parallel()
 
 	promptServer := newCLIProxyImageTestServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"), true)
+	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", true)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -1504,7 +1485,7 @@ func TestBuildImageRuntime_StopsFallbackAfterIMA2SafetyRefusal(t *testing.T) {
 	}))
 	defer fallbackServer.Close()
 
-	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, buildIMA2GroundedPrompt("blue cube"))
+	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(fallbackServer.URL)
