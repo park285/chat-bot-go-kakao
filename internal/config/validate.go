@@ -56,6 +56,25 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 	return problems
 }
 
+func appendRequiredHTTPURL(problems []string, raw, requiredMessage, invalidMessage string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return append(problems, requiredMessage)
+	}
+
+	parsed, err := url.ParseRequestURI(trimmed)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return append(problems, invalidMessage)
+	}
+
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		return problems
+	default:
+		return append(problems, invalidMessage)
+	}
+}
+
 func appendCLIProxyProvider(problems []string, raw string) []string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "auto", "openai_responses", "google_chat_completions", "moonshot_chat_completions":
@@ -63,6 +82,31 @@ func appendCLIProxyProvider(problems []string, raw string) []string {
 	default:
 		return append(problems, "CLIPROXY_PROVIDER must be empty, auto, openai_responses, google_chat_completions, or moonshot_chat_completions")
 	}
+}
+
+func appendImageBackendProblems(problems, backends []string, ima2ServerURL string) []string {
+	ima2Configured := false
+
+	for _, backend := range backends {
+		switch strings.ToLower(strings.TrimSpace(backend)) {
+		case ImageBackendIMA2:
+			ima2Configured = true
+		case ImageBackendCLIProxy, ImageBackendGeminiAPI, ImageBackendGeminiVertex:
+		default:
+			problems = append(problems, fmt.Sprintf("IMAGE_BACKENDS contains unknown backend %q; allowed values are ima2, cliproxy, gemini_api, gemini_vertex", backend))
+		}
+	}
+
+	if ima2Configured {
+		problems = appendRequiredHTTPURL(
+			problems,
+			ima2ServerURL,
+			"IMA2_SERVER_URL is required when IMAGE_BACKENDS includes ima2",
+			"IMA2_SERVER_URL must be an absolute http(s) URL when IMAGE_BACKENDS includes ima2",
+		)
+	}
+
+	return problems
 }
 
 func appendExistingFileIfSet(problems []string, raw, message string) []string {
@@ -332,12 +376,21 @@ func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
 	problems = append(problems, c.validateBotIris()...)
+	problems = append(problems, c.validateBotImageBackends()...)
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndMemoryService()...)
 	problems = append(problems, c.validateBotCaptureProducer()...)
+
+	return problems
+}
+
+func (c *Config) validateBotImageBackends() []string {
+	var problems []string
+
+	problems = appendImageBackendProblems(problems, c.ImageBackends, c.IMA2ServerURL)
 
 	return problems
 }

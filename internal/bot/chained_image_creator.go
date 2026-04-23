@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
+var ErrImageGenerationRefused = errors.New("image generation refused")
+
 type chainedImageCreator struct {
 	primary        imageCreator
 	fallback       imageCreator
@@ -96,6 +98,10 @@ func (c *chainedImageCreator) shouldFallback(ctx context.Context, err error) boo
 	}
 
 	if errors.Is(err, gemini.ErrNoImagePart) {
+		return false
+	}
+
+	if errors.Is(err, ErrImageGenerationRefused) {
 		return false
 	}
 

@@ -64,6 +64,8 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 - `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용입니다.
 - `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.
 - `IRIS_WEBHOOK_TOKEN`과 `IRIS_BOT_TOKEN`은 역할상 다르며, 같은 값을 쓰더라도 둘 다 명시적으로 설정하는 것을 기준으로 합니다.
+- `!그림` 이미지 backend는 `IMAGE_BACKENDS` 순서로 선택합니다. 기본값은 기존 경로를 유지하는 `cliproxy,gemini_api,gemini_vertex`입니다.
+- 로컬 `ima2-gen` OAuth 서버를 우선 사용하려면 Docker host에서 `ima2 serve`를 띄운 뒤 bot env에 `IMAGE_BACKENDS=ima2,cliproxy,gemini_api,gemini_vertex`, `IMA2_SERVER_URL=http://host.docker.internal:33331`을 설정합니다.
 - 이미지 생성 한도 정책은 `IMAGE_QUOTA_DAILY`, `IMAGE_QUOTA_FAIL_OPEN`, `IMAGE_QUOTA_EXEMPT_ROOM_IDS`로 제어하며, quota를 켤 때는 `DATABASE_URL`을 함께 설정해야 합니다.
 
 ### CLIProxy 인증 갱신

@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -52,6 +53,7 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("both fail returns error", testChainedBothFail)
 	t.Run("no fallback on context.Canceled", testChainedNoCanceledFallback)
 	t.Run("no fallback on gemini.ErrNoImagePart", testChainedNoErrNoImagePartFallback)
+	t.Run("no fallback on image generation refusal", testChainedNoImageGenerationRefusalFallback)
 	t.Run("timeout budget insufficient fallback skipped", testChainedInsufficientBudget)
 	t.Run("zero primary timeout uses parent context budget", testChainedZeroPrimaryTimeoutUsesParentBudget)
 	t.Run("nil fallback returns primary error", testChainedNilFallback)
@@ -188,6 +190,27 @@ func testChainedNoErrNoImagePartFallback(t *testing.T) {
 
 	if fallback.calls != 0 {
 		t.Errorf("fallback.calls = %d, want 0 (should not be called on ErrNoImagePart)", fallback.calls)
+	}
+}
+
+func testChainedNoImageGenerationRefusalFallback(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{err: fmt.Errorf("generate image: %w", ErrImageGenerationRefused)}
+	fallback := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
+
+	_, err := chain.GenerateImage(t.Context(), "p", "s")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+
+	if !errors.Is(err, ErrImageGenerationRefused) {
+		t.Errorf("expected ErrImageGenerationRefused, got %v", err)
+	}
+
+	if fallback.calls != 0 {
+		t.Errorf("fallback.calls = %d, want 0 (should not be called on ErrImageGenerationRefused)", fallback.calls)
 	}
 }
 
