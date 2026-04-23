@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const (
@@ -35,9 +36,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 	if cliProxyClient != nil && cliProxyClient.SupportsImageGeneration() {
 		creators = append(creators, &cliproxyImageCreatorAdapter{
-			client:  cliProxyClient,
-			prompts: in.PromptStore,
-			logger:  in.Logger,
+			client: cliProxyClient,
 		})
 	}
 
@@ -66,6 +65,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
 
 	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
+	runtime.ImageCreator = wrapPreparedImageCreator(runtime.ImageCreator, cliProxyClient, in.PromptStore, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
@@ -80,6 +80,19 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	}
 
 	return runtime, nil
+}
+
+func wrapPreparedImageCreator(inner imageCreatorIface, cliProxyClient *cliproxy.Client, prompts *prompt.Store, logger *slog.Logger) imageCreatorIface {
+	if inner == nil || cliProxyClient == nil {
+		return inner
+	}
+
+	return &imagePromptPreparingCreator{
+		inner:        inner,
+		promptClient: cliProxyClient,
+		prompts:      prompts,
+		logger:       logger,
+	}
 }
 
 func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback time.Duration, logger *slog.Logger) imageCreatorIface {
