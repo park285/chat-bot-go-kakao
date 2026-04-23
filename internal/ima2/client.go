@@ -128,7 +128,7 @@ type generateRequest struct {
 func newGenerateRequest(prompt string) generateRequest {
 	return generateRequest{
 		Prompt:   prompt,
-		Quality:  "low",
+		Quality:  "high",
 		Size:     "1024x1024",
 		Format:   "png",
 		Provider: "oauth",
