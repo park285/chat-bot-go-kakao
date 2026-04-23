@@ -117,22 +117,24 @@ func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, err
 }
 
 type generateRequest struct {
-	Prompt   string `json:"prompt"`
-	Quality  string `json:"quality"`
-	Size     string `json:"size"`
-	Format   string `json:"format"`
-	Provider string `json:"provider"`
-	Count    int    `json:"n"`
+	Prompt    string `json:"prompt"`
+	Quality   string `json:"quality"`
+	Size      string `json:"size"`
+	Format    string `json:"format"`
+	Provider  string `json:"provider"`
+	Grounding string `json:"grounding"`
+	Count     int    `json:"n"`
 }
 
 func newGenerateRequest(prompt string) generateRequest {
 	return generateRequest{
-		Prompt:   prompt,
-		Quality:  "high",
-		Size:     "1024x1024",
-		Format:   "png",
-		Provider: "oauth",
-		Count:    1,
+		Prompt:    prompt,
+		Quality:   "high",
+		Size:      "1024x1024",
+		Format:    "png",
+		Provider:  "oauth",
+		Grounding: "force",
+		Count:     1,
 	}
 }
 
