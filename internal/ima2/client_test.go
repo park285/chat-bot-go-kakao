@@ -28,6 +28,7 @@ func TestClientGenerateImageSuccess(t *testing.T) {
 		require.Equal(t, "1024x1024", body["size"])
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
+		require.Equal(t, "force", body["grounding"])
 
 		if got := body["n"]; got != float64(1) {
 			t.Fatalf("n = %#v, want 1", got)
