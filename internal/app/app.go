@@ -1375,6 +1375,8 @@ func buildIMA2GroundedPrompt(userPrompt string) string {
 		"- Before image_generation, internally rewrite the request into a self-contained visual prompt that includes the researched visible traits. Do not rely on the name alone.\n" +
 		"- For character or VTuber identity, carry over hair color, hairstyle, eye color, signature accessories, color palette, motifs, and other recognition-critical traits.\n" +
 		"- If requested clothing conflicts with canon clothing, preserve the user's requested clothing, pose, composition, mood, and style, while keeping the canon hair, face, accessories, palette, and motifs recognizable.\n" +
+		"- For swimwear, bikini, rash guard, or sleep-adjacent requests, keep the result clearly adult, non-sexual fashion, catalog, resort, sportswear, or editorial context.\n" +
+		"- Avoid bedroom, bed, sheets, seductive framing, close-up body emphasis, glowing skin emphasis, and youthful or minor-coded wording.\n" +
 		"- For generic subjects with no named identity or factual reference, do not search; generate directly from the request.\n" +
 		"- Do not replace, soften, or add unrelated prompt scaffolding to the user's request."
 }
