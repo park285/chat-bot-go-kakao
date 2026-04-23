@@ -1429,6 +1429,23 @@ func TestIMA2ImageCreatorAdapterAddsBackendGroundingInstructions(t *testing.T) {
 	}
 }
 
+func TestBuildIMA2GroundedPromptRequiresSelfContainedVisualGrounding(t *testing.T) {
+	t.Parallel()
+
+	got := buildIMA2GroundedPrompt("홀로라이브 소속 버튜버 키키라라비비의 잠자는 모습을 그려줘")
+
+	for _, want := range []string{
+		"self-contained visual prompt",
+		"Do not rely on the name alone",
+		"If requested clothing conflicts with canon clothing",
+		"hair color, hairstyle, eye color",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("buildIMA2GroundedPrompt() missing %q in:\n%s", want, got)
+		}
+	}
+}
+
 func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
 	t.Parallel()
 

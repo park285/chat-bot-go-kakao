@@ -1370,8 +1370,11 @@ func buildIMA2GroundedPrompt(userPrompt string) string {
 
 	return "User image request:\n" + trimmedPrompt + "\n\n" +
 		"Grounding instructions for ima2:\n" +
-		"- If the request depends on a recognizable real person, fictional character, named product, place, artwork, current event, or factual visual identity, first use web_search before image_generation.\n" +
-		"- Ground only the visual traits needed for recognition, and preserve the user's requested style, clothing, pose, composition, mood, and exclusions.\n" +
+		"- If the request depends on a recognizable real person, fictional character, VTuber, named product, place, artwork, current event, or factual visual identity, first use web_search before image_generation.\n" +
+		"- Search with likely aliases across the user's language, English romanization, and official Japanese/Korean names when the entity name may be transliterated or spaced differently.\n" +
+		"- Before image_generation, internally rewrite the request into a self-contained visual prompt that includes the researched visible traits. Do not rely on the name alone.\n" +
+		"- For character or VTuber identity, carry over hair color, hairstyle, eye color, signature accessories, color palette, motifs, and other recognition-critical traits.\n" +
+		"- If requested clothing conflicts with canon clothing, preserve the user's requested clothing, pose, composition, mood, and style, while keeping the canon hair, face, accessories, palette, and motifs recognizable.\n" +
 		"- For generic subjects with no named identity or factual reference, do not search; generate directly from the request.\n" +
 		"- Do not replace, soften, or add unrelated prompt scaffolding to the user's request."
 }
