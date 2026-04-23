@@ -1306,6 +1306,20 @@ type imageCreatorIface interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
 }
 
+type imagePromptPreparingCreator struct {
+	inner        imageCreatorIface
+	promptClient *cliproxy.Client
+	prompts      *prompt.Store
+	logger       *slog.Logger
+}
+
+type imagePromptPreparationResult struct {
+	ShouldGround     bool
+	GroundingApplied bool
+	RewriteApplied   bool
+	Reason           string
+}
+
 type geminiImageCreatorAdapter struct {
 	client *gemini.Client
 }
@@ -1324,15 +1338,10 @@ func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPromp
 }
 
 type cliproxyImageCreatorAdapter struct {
-	client  *cliproxy.Client
-	prompts *prompt.Store
-	logger  *slog.Logger
+	client *cliproxy.Client
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
-	finalPrompt, groundingResult := a.resolveGroundedImagePrompt(ctx, userPrompt)
-	a.logImageGroundingResult(groundingResult)
-
 	instructions := strings.TrimSpace(systemInstruction)
 	if instructions != "" {
 		instructions += "\n\n"
@@ -1341,7 +1350,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
 
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
-		Prompt:       finalPrompt,
+		Prompt:       userPrompt,
 		Instructions: instructions,
 		Model:        "gpt-5.4",
 		Size:         "1024x1024",
@@ -1364,85 +1373,140 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	}, nil
 }
 
-type imageGroundingResult struct {
-	ShouldGround bool
-	Applied      bool
-	Reason       string
+func (a *imagePromptPreparingCreator) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	if a == nil || a.inner == nil {
+		return nil, errors.New("image creator is nil")
+	}
+
+	finalPrompt, prepResult := a.resolvePreparedImagePrompt(ctx, userPrompt)
+	a.logImagePromptPreparationResult(prepResult)
+
+	imageResult, err := a.inner.GenerateImage(ctx, finalPrompt, systemInstruction)
+	if err != nil {
+		return nil, fmt.Errorf("generate image with prepared prompt: %w", err)
+	}
+
+	return imageResult, nil
 }
 
-func (a *cliproxyImageCreatorAdapter) resolveGroundedImagePrompt(ctx context.Context, userPrompt string) (string, imageGroundingResult) {
+func (a *imagePromptPreparingCreator) resolvePreparedImagePrompt(ctx context.Context, userPrompt string) (string, imagePromptPreparationResult) {
 	trimmedPrompt := strings.TrimSpace(userPrompt)
+	if trimmedPrompt == "" {
+		return "", imagePromptPreparationResult{Reason: "empty_prompt"}
+	}
 
 	shouldGround, reason := a.shouldGroundImagePrompt(ctx, trimmedPrompt)
-	if !shouldGround {
-		return trimmedPrompt, imageGroundingResult{
+	if shouldGround {
+		groundedPrompt, err := a.generateGroundedImagePrompt(ctx, trimmedPrompt)
+		if err == nil {
+			return groundedPrompt, imagePromptPreparationResult{
+				ShouldGround:     true,
+				GroundingApplied: true,
+				Reason:           "grounded_prompt_generated",
+			}
+		}
+
+		a.logImagePromptPreparationFailure("grounding_generation_failed", err)
+
+		rewrittenPrompt, rewriteErr := a.rewriteImagePrompt(ctx, trimmedPrompt)
+		if rewriteErr == nil {
+			return rewrittenPrompt, imagePromptPreparationResult{
+				ShouldGround:   true,
+				RewriteApplied: true,
+				Reason:         "grounding_failed_rewritten_prompt_generated",
+			}
+		}
+
+		a.logImagePromptPreparationFailure("rewrite_generation_failed", rewriteErr)
+
+		return trimmedPrompt, imagePromptPreparationResult{
+			ShouldGround: true,
+			Reason:       "grounding_failed_rewrite_failed",
+		}
+	}
+
+	rewrittenPrompt, err := a.rewriteImagePrompt(ctx, trimmedPrompt)
+	if err != nil {
+		a.logImagePromptPreparationFailure("rewrite_generation_failed", err)
+
+		return trimmedPrompt, imagePromptPreparationResult{
 			ShouldGround: false,
-			Applied:      false,
 			Reason:       reason,
 		}
 	}
 
+	return rewrittenPrompt, imagePromptPreparationResult{
+		ShouldGround:   false,
+		RewriteApplied: true,
+		Reason:         "rewritten_prompt_generated",
+	}
+}
+
+func (a *imagePromptPreparingCreator) generateGroundedImagePrompt(ctx context.Context, userPrompt string) (string, error) {
 	systemPrompt, err := a.loadImageGroundingSystemPrompt()
 	if err != nil {
-		a.logImageGroundingFailure("prompt_load_failed", err)
-
-		return trimmedPrompt, imageGroundingResult{
-			ShouldGround: true,
-			Applied:      false,
-			Reason:       "prompt_load_failed",
-		}
+		return "", fmt.Errorf("load image grounding prompt: %w", err)
 	}
 
-	grounded, err := a.client.Complete(ctx, &cliproxy.CompletionRequest{
+	grounded, err := a.promptClient.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: trimmedPrompt},
+			{Role: "user", Content: userPrompt},
 		},
 		AllowWebSearch:  true,
 		Model:           "gpt-5.4-mini",
 		ReasoningEffort: "low",
 	})
 	if err != nil {
-		a.logImageGroundingFailure("generation_failed", err)
-
-		return trimmedPrompt, imageGroundingResult{
-			ShouldGround: true,
-			Applied:      false,
-			Reason:       "generation_failed",
-		}
+		return "", fmt.Errorf("generate grounded image prompt: %w", err)
 	}
 
-	if normalized := normalizeGroundedImagePrompt(grounded.Text); normalized != "" {
-		return normalized, imageGroundingResult{
-			ShouldGround: true,
-			Applied:      true,
-			Reason:       "grounded_prompt_generated",
-		}
+	if normalized := normalizePreparedImagePrompt(grounded.Text); normalized != "" {
+		return normalized, nil
 	}
 
-	a.logImageGroundingFailure("empty_grounded_prompt", nil)
+	return "", errors.New("grounded prompt is empty")
+}
 
-	return trimmedPrompt, imageGroundingResult{
-		ShouldGround: true,
-		Applied:      false,
-		Reason:       "empty_grounded_prompt",
+func (a *imagePromptPreparingCreator) rewriteImagePrompt(ctx context.Context, userPrompt string) (string, error) {
+	systemPrompt, err := a.loadImageRewriteSystemPrompt()
+	if err != nil {
+		return "", fmt.Errorf("load image rewrite prompt: %w", err)
 	}
+
+	rewritten, err := a.promptClient.Complete(ctx, &cliproxy.CompletionRequest{
+		Messages: []cliproxy.Message{
+			{Role: "system", Content: systemPrompt},
+			{Role: "user", Content: userPrompt},
+		},
+		Model:           "gpt-5.4-mini",
+		ReasoningEffort: "low",
+	})
+	if err != nil {
+		return "", fmt.Errorf("rewrite image prompt: %w", err)
+	}
+
+	if normalized := normalizePreparedImagePrompt(rewritten.Text); normalized != "" {
+		return normalized, nil
+	}
+
+	return "", errors.New("rewritten prompt is empty")
 }
 
 //nolint:gocritic // bool + reason을 같이 반환하면 호출부 의도가 가장 직접적으로 드러난다.
-func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Context, userPrompt string) (bool, string) {
+func (a *imagePromptPreparingCreator) shouldGroundImagePrompt(ctx context.Context, userPrompt string) (bool, string) {
 	if strings.TrimSpace(userPrompt) == "" {
 		return false, "empty_prompt"
 	}
 
 	systemPrompt, err := a.loadImageGroundingClassifierSystemPrompt()
 	if err != nil {
-		a.logImageGroundingFailure("classifier_prompt_load_failed", err)
+		a.logImagePromptPreparationFailure("classifier_prompt_load_failed", err)
 
 		return false, "classifier_prompt_load_failed"
 	}
 
-	out, err := a.client.Complete(ctx, &cliproxy.CompletionRequest{
+	out, err := a.promptClient.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
@@ -1456,7 +1520,7 @@ func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Contex
 		},
 	})
 	if err != nil {
-		a.logImageGroundingFailure("classifier_generation_failed", err)
+		a.logImagePromptPreparationFailure("classifier_generation_failed", err)
 
 		return false, "classifier_generation_failed"
 	}
@@ -1466,7 +1530,7 @@ func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Contex
 	}
 
 	if err := jsonx.Unmarshal([]byte(out.Text), &decision); err != nil {
-		a.logImageGroundingFailure("classifier_parse_failed", err)
+		a.logImagePromptPreparationFailure("classifier_parse_failed", err)
 
 		return false, "classifier_parse_failed"
 	}
@@ -1478,7 +1542,20 @@ func (a *cliproxyImageCreatorAdapter) shouldGroundImagePrompt(ctx context.Contex
 	return false, "classifier_negative"
 }
 
-func (a *cliproxyImageCreatorAdapter) loadImageGroundingClassifierSystemPrompt() (string, error) {
+func (a *imagePromptPreparingCreator) loadImageRewriteSystemPrompt() (string, error) {
+	if a.prompts == nil {
+		return "", errors.New("prompt store is nil")
+	}
+
+	text, err := a.prompts.Static("image_generation.rewrite_system")
+	if err != nil {
+		return "", fmt.Errorf("load image rewrite system prompt: %w", err)
+	}
+
+	return strings.TrimSpace(text), nil
+}
+
+func (a *imagePromptPreparingCreator) loadImageGroundingClassifierSystemPrompt() (string, error) {
 	if a.prompts == nil {
 		return "", errors.New("prompt store is nil")
 	}
@@ -1491,7 +1568,7 @@ func (a *cliproxyImageCreatorAdapter) loadImageGroundingClassifierSystemPrompt()
 	return strings.TrimSpace(text), nil
 }
 
-func (a *cliproxyImageCreatorAdapter) loadImageGroundingSystemPrompt() (string, error) {
+func (a *imagePromptPreparingCreator) loadImageGroundingSystemPrompt() (string, error) {
 	if a.prompts == nil {
 		return "", errors.New("prompt store is nil")
 	}
@@ -1504,7 +1581,7 @@ func (a *cliproxyImageCreatorAdapter) loadImageGroundingSystemPrompt() (string, 
 	return strings.TrimSpace(text), nil
 }
 
-func (a *cliproxyImageCreatorAdapter) logImageGroundingFailure(reason string, err error) {
+func (a *imagePromptPreparingCreator) logImagePromptPreparationFailure(reason string, err error) {
 	if a == nil || a.logger == nil {
 		return
 	}
@@ -1515,22 +1592,23 @@ func (a *cliproxyImageCreatorAdapter) logImageGroundingFailure(reason string, er
 		attrs = append(attrs, slog.Any("error", err))
 	}
 
-	a.logger.Warn("draw_image_grounding_skipped", attrs...)
+	a.logger.Warn("draw_image_prompt_preparation_skipped", attrs...)
 }
 
-func (a *cliproxyImageCreatorAdapter) logImageGroundingResult(result imageGroundingResult) {
+func (a *imagePromptPreparingCreator) logImagePromptPreparationResult(result imagePromptPreparationResult) {
 	if a == nil || a.logger == nil {
 		return
 	}
 
-	a.logger.Info("draw_image_grounding_result",
+	a.logger.Info("draw_image_prompt_preparation_result",
 		slog.Bool("should_ground", result.ShouldGround),
-		slog.Bool("grounding_applied", result.Applied),
+		slog.Bool("grounding_applied", result.GroundingApplied),
+		slog.Bool("rewrite_applied", result.RewriteApplied),
 		slog.String("reason", result.Reason),
 	)
 }
 
-func normalizeGroundedImagePrompt(text string) string {
+func normalizePreparedImagePrompt(text string) string {
 	normalized := strings.TrimSpace(text)
 
 	normalized = strings.Trim(normalized, "`")
