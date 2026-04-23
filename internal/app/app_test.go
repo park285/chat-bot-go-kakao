@@ -1439,6 +1439,8 @@ func TestBuildIMA2GroundedPromptRequiresSelfContainedVisualGrounding(t *testing.
 		"Do not rely on the name alone",
 		"If requested clothing conflicts with canon clothing",
 		"hair color, hairstyle, eye color",
+		"adult, non-sexual fashion",
+		"Avoid bedroom, bed, sheets",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("buildIMA2GroundedPrompt() missing %q in:\n%s", want, got)
