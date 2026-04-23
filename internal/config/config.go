@@ -5,6 +5,14 @@ import (
 	"time"
 )
 
+const (
+	ImageBackendIMA2         = "ima2"
+	ImageBackendCLIProxy     = "cliproxy"
+	ImageBackendGeminiAPI    = "gemini_api"
+	ImageBackendGeminiVertex = "gemini_vertex"
+	DefaultImageBackends     = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
+)
+
 type Config struct {
 	ServerPort int
 	LogLevel   slog.Level
@@ -71,6 +79,8 @@ type Config struct {
 	GeminiImageGenModel      string
 	GeminiImageAPIKey        string
 	GeminiImageFallbackModel string
+	ImageBackends            []string
+	IMA2ServerURL            string
 	ImageQuotaDaily          int
 	ImageQuotaFailOpen       bool
 	ImageQuotaExemptRoomIDs  []string
