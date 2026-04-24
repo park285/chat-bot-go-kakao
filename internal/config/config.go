@@ -84,6 +84,7 @@ type Config struct {
 	ImageQuotaDaily          int
 	ImageQuotaFailOpen       bool
 	ImageQuotaExemptRoomIDs  []string
+	ImageQuotaExemptUserIDs  []string
 
 	ValkeyURL          string
 	ValkeyDisableCache bool
