@@ -124,6 +124,37 @@ func TestParseCommand_DrawImage(t *testing.T) {
 	}
 }
 
+func TestParseCommand_QuestionMediaIntents(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    string
+		accepted bool
+		kind     CommandKind
+		prompt   string
+	}{
+		{name: "question image intent", input: "!질문 이미지 이 사진 뭐야?", accepted: true, kind: CommandAskImage, prompt: "이 사진 뭐야?"},
+		{name: "question photo intent", input: "!질문 사진 이거 설명해줘", accepted: true, kind: CommandAskImage, prompt: "이거 설명해줘"},
+		{name: "question image intent without prompt shows tip", input: "!질문 이미지", accepted: true, kind: CommandAskImageTip},
+		{name: "question image generation request intent", input: "!질문 이미지 생성해줘", accepted: true, kind: CommandAskImage, prompt: "생성해줘"},
+		{name: "question image generation prompt intent", input: "!질문 이미지 생성 귀여운 고양이", accepted: true, kind: CommandAskImage, prompt: "생성 귀여운 고양이"},
+		{name: "question draw intent", input: "!질문 그림 귀여운 고양이", accepted: true, kind: CommandDrawImage, prompt: "귀여운 고양이"},
+		{name: "question draw request intent", input: "!질문 그려줘 해질녘 바다 위 등대", accepted: true, kind: CommandDrawImage, prompt: "해질녘 바다 위 등대"},
+		{name: "question draw intent without prompt shows tip", input: "!질문 그림", accepted: true, kind: CommandDrawImageTip},
+		{name: "plain question still asks text model", input: "!질문 이미지 생성 모델 차이를 설명해줘", accepted: true, kind: CommandAsk, prompt: "이미지 생성 모델 차이를 설명해줘"},
+		{name: "plain question asks image generation model info", input: "!질문 이미지 생성 모델 알려줘", accepted: true, kind: CommandAsk, prompt: "이미지 생성 모델 알려줘"},
+		{name: "plain question asks image generation and vision model difference", input: "!질문 이미지 생성 모델과 비전 모델 차이는?", accepted: true, kind: CommandAsk, prompt: "이미지 생성 모델과 비전 모델 차이는?"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, nil)
+		})
+	}
+}
+
 // TestParseCommand verifies supported user and admin command parsing cases.
 //
 //nolint:funlen,maintidx // 테이블 기반 테스트는 케이스 수에 비례해 길어지고 유지도 점수가 낮아진다.
@@ -287,7 +318,7 @@ func TestParseModelCommands(t *testing.T) {
 	}
 }
 
-func TestParseTemperatureCommands(t *testing.T) {
+func TestParseTemperatureCommandsAreIgnored(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -297,9 +328,9 @@ func TestParseTemperatureCommands(t *testing.T) {
 		kind     CommandKind
 		prompt   string
 	}{
-		{name: "accepts temp set", input: "!온도 0.7", accepted: true, kind: CommandSessionTempSet, prompt: "0.7"},
-		{name: "accepts temp reset", input: "!온도 리셋", accepted: true, kind: CommandSessionTempSet, prompt: "리셋"},
-		{name: "rejects prefixed temp word", input: "!온도설정", accepted: false},
+		{name: "ignores temp set", input: "!온도 0.7", accepted: false},
+		{name: "ignores temp reset", input: "!온도 리셋", accepted: false},
+		{name: "ignores prefixed temp word", input: "!온도설정", accepted: false},
 	}
 
 	for _, tc := range tests {

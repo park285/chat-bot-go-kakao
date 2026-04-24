@@ -25,6 +25,10 @@ func TestContextWindowForModel(t *testing.T) {
 		t.Fatalf("ContextWindowForModel(gpt-5.4-mini) = %d, want 272000", got)
 	}
 
+	if got := ContextWindowForModel("gpt-5.5"); got != 272000 {
+		t.Fatalf("ContextWindowForModel(gpt-5.5) = %d, want 272000", got)
+	}
+
 	if got := ContextWindowForModel("gemini-claude-opus-4-6-thinking"); got != 200000 {
 		t.Fatalf("ContextWindowForModel(gemini claude opus family) = %d, want 200000", got)
 	}

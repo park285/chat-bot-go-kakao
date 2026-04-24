@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -38,6 +37,11 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	}
 
 	if imageURL := extractImageURL(msg); imageURL != "" {
+		parsed := ParseCommand(msg.Text)
+		if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
+			return
+		}
+
 		s.handleIncomingImage(ctx, msg, imageURL)
 
 		return
@@ -90,8 +94,6 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage",
 		messageprovider.P("Models", usageModelsText(s.sessionAllowedModels)),
-		messageprovider.P("TempMin", fmt.Sprintf("%.1f", s.sessionTemperatureMin)),
-		messageprovider.P("TempMax", fmt.Sprintf("%.1f", s.sessionTemperatureMax)),
 		messageprovider.P("ModelExample", usageModelExample(s.sessionAllowedModels)),
 	), replyPolicy{
 		failureLog: "send usage message failed",
@@ -113,7 +115,7 @@ func usageModelsText(models []string) string {
 func usageModelExample(models []string) string {
 	display := userFacingModelNames(models)
 	if len(display) == 0 {
-		return "gpt-5.4"
+		return "gpt-5.5"
 	}
 
 	return display[0]

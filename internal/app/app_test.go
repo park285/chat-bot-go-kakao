@@ -636,8 +636,6 @@ bot:
     model_disabled: "session_model_disabled"
     model_default_label: "session_model_default_label"
     model_system_default: "session_model_system_default"
-    temp_set: "session_temp_set"
-    temp_reset: "session_temp_reset"
     compressing: "session_compressing"
     errors:
       unavailable: "session_unavailable"
@@ -647,7 +645,6 @@ bot:
       list_failed: "session_list_failed"
       load_failed: "session_load_failed"
       model_not_allowed: "session_model_not_allowed"
-      temp_out_of_range: "session_temp_out_of_range"
       pinned_limit: "session_pinned_limit"
   errors:
     generation_failed: "generation_failed"
@@ -2325,7 +2322,7 @@ func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T
 	setup.cfg.CLIProxyBaseURL = "https://api.moonshot.ai"
 	setup.cfg.CLIProxyAPIKey = "kimi-key"
 	setup.cfg.CLIProxyProvider = "moonshot_chat_completions"
-	setup.cfg.CLIProxyModel = "kimi-k2.5"
+	setup.cfg.CLIProxyModel = "kimi-k2.6"
 	setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
 	setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
 	setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")

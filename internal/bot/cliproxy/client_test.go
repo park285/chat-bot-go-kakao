@@ -148,8 +148,8 @@ func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream b
 		t.Fatalf("model = %#v, want %#v", got, "gemini-test")
 	}
 
-	if got := body["temperature"]; got != float64(0.4) {
-		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	if got := body["temperature"]; got != float64(1) {
+		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
 	if got := body["reasoning_effort"]; got != "low" {
@@ -232,12 +232,12 @@ func assertMoonshotResponseFormat(t *testing.T, raw any) {
 func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
-	if got := body["model"]; got != "kimi-k2.5" {
-		t.Fatalf("model = %#v, want %#v", got, "kimi-k2.5")
+	if got := body["model"]; got != "kimi-k2.6" {
+		t.Fatalf("model = %#v, want %#v", got, "kimi-k2.6")
 	}
 
-	if got := body["temperature"]; got != float64(0.4) {
-		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	if got := body["temperature"]; got != float64(1) {
+		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
 	if got := body["reasoning_effort"]; got != "low" {
@@ -273,8 +273,8 @@ func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {
 		t.Fatalf("model = %#v, want %#v", got, "gpt-test")
 	}
 
-	if got := body["temperature"]; got != float64(0.4) {
-		t.Fatalf("temperature = %#v, want %#v", got, 0.4)
+	if got := body["temperature"]; got != float64(1) {
+		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
 	if got := body["prompt_cache_key"]; got != "cache-key-1" {
@@ -452,7 +452,7 @@ func TestNewClientAutoDetectsGoogleChatProviderFromBaseURL(t *testing.T) {
 func TestNewClientAutoDetectsMoonshotChatProviderFromBaseURL(t *testing.T) {
 	t.Parallel()
 
-	client := NewClient(" https://api.moonshot.ai/ ", "api-key", "kimi-k2.5", "", 0.2, &ClientOptions{})
+	client := NewClient(" https://api.moonshot.ai/ ", "api-key", "kimi-k2.6", "", 0.2, &ClientOptions{})
 	if client == nil || client.openai == nil {
 		t.Fatal("NewClient() returned nil client")
 	}
@@ -515,8 +515,8 @@ func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 		t.Fatalf("reasoningEffort = %q, want %q", client.reasoningEffort, "medium")
 	}
 
-	if client.temperature != 0.2 {
-		t.Fatalf("temperature = %v, want %v", client.temperature, 0.2)
+	if client.temperature != 1.0 {
+		t.Fatalf("temperature = %v, want %v", client.temperature, 1.0)
 	}
 
 	timeoutClient := NewClient("http://proxy.example", "api-key", "model", "", 0, &ClientOptions{Timeout: 3 * time.Second})
@@ -1051,7 +1051,7 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 	}
 }
 
-func TestCompletePerRequestTemperatureOverride(t *testing.T) {
+func TestCompleteUsesFixedTemperatureOne(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -1059,8 +1059,8 @@ func TestCompletePerRequestTemperatureOverride(t *testing.T) {
 		reqTemp *float64
 		want    float64
 	}{
-		{name: "override", want: 0.9},
-		{name: "fallback to client default", reqTemp: nil, want: 0.4},
+		{name: "ignores request override", want: 1},
+		{name: "ignores client default", reqTemp: nil, want: 1},
 	}
 
 	for _, tc := range cases {
@@ -1068,9 +1068,9 @@ func TestCompletePerRequestTemperatureOverride(t *testing.T) {
 			t.Parallel()
 
 			reqTemp := tc.reqTemp
-			if tc.name == "override" {
+			if tc.name == "ignores request override" {
 				reqTemp = new(float64)
-				*reqTemp = tc.want
+				*reqTemp = 0.9
 			}
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1097,6 +1097,66 @@ func TestCompletePerRequestTemperatureOverride(t *testing.T) {
 				t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
 			}
 		})
+	}
+}
+
+func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
+	t.Parallel()
+
+	reqTemp := 0.2
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+		if got := body["model"]; got != "kimi-k2.6" {
+			t.Fatalf("model = %#v, want %#v", got, "kimi-k2.6")
+		}
+
+		if got := body["temperature"]; got != float64(1) {
+			t.Fatalf("temperature = %#v, want %#v", got, float64(1))
+		}
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"kimi-k2.6","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Model:       "kimi-k2.6",
+		Temperature: &reqTemp,
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "ok" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
+	}
+}
+
+func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
+	t.Parallel()
+
+	reqTemp := 0.2
+	client := NewClient("http://proxy.example", "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+	raw, err := client.buildStreamRequestBody(&CompletionRequest{
+		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Model:       "kimi-2.6",
+		Temperature: &reqTemp,
+	})
+	if err != nil {
+		t.Fatalf("buildStreamRequestBody() error = %v", err)
+	}
+
+	var body map[string]any
+	if err := jsonx.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+
+	if got := body["temperature"]; got != float64(1) {
+		t.Fatalf("temperature = %#v, want %#v", got, float64(1))
 	}
 }
 
@@ -1286,11 +1346,11 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 		body := decodeRequestBody(t, r)
 		assertMoonshotChatRequestBody(t, body)
 
-		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.5","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello kimi  "}}],"usage":{"prompt_tokens":12,"cached_tokens":2,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
+		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"kimi-k2.6","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"  hello kimi  "}}],"usage":{"prompt_tokens":12,"cached_tokens":2,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":17}}`)
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "kimi-k2.5", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL, "api-key", "kimi-k2.6", "low", 0.4, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: "moonshot_chat_completions",
 	})

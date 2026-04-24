@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -379,75 +378,6 @@ func (s *Service) handleSessionModelResetCommand(ctx context.Context, meta *mess
 	)
 }
 
-func (s *Service) parseSessionTemperature(raw string) (float64, bool) {
-	temp, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-	if err != nil || math.IsNaN(temp) || math.IsInf(temp, 0) || temp < s.sessionTemperatureMin || temp > s.sessionTemperatureMax {
-		return 0, false
-	}
-
-	return temp, true
-}
-
-// handleSessionTempSetCommand는 !온도 [값]|리셋 명령을 처리한다.
-func (s *Service) handleSessionTempSetCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.memory == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session temp unavailable message failed"})
-
-		return
-	}
-
-	if strings.TrimSpace(parsed.Prompt) == "리셋" {
-		s.handleSessionTempResetCommand(ctx, meta)
-		return
-	}
-
-	temp, ok := s.parseSessionTemperature(parsed.Prompt)
-	if !ok {
-		s.sendReplyWithPolicy(ctx, meta,
-			s.messages.Get("bot.session.errors.temp_out_of_range",
-				messageprovider.P("Min", fmt.Sprintf("%.1f", s.sessionTemperatureMin)),
-				messageprovider.P("Max", fmt.Sprintf("%.1f", s.sessionTemperatureMax)),
-			),
-			replyPolicy{failureLog: "send session temp invalid message failed"},
-		)
-
-		return
-	}
-
-	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessionLockTimeout)
-	if !ok {
-		return
-	}
-
-	defer releaseSession()
-
-	if !s.updateUserChatSettings(
-		ctx,
-		meta,
-		UserChatSettingsPatch{Temperature: &temp},
-		"chat_settings_temperature_update_failed",
-		"send session temp update error message failed",
-	) {
-		return
-	}
-
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.session.temp_set", messageprovider.P("Temp", fmt.Sprintf("%.1f", temp))),
-		replyPolicy{failureLog: "send session temp set message failed"},
-	)
-}
-
-func (s *Service) handleSessionTempResetCommand(ctx context.Context, meta *messageContext) {
-	s.handleUserChatSettingsReset(ctx, meta,
-		UserChatSettingsPatch{ClearTemperature: true},
-		"chat_settings_temperature_reset_failed",
-		"send session temp unavailable message failed",
-		"send session temp reset error message failed",
-		s.messages.Get("bot.session.temp_reset"),
-		"send session temp reset message failed",
-	)
-}
-
 func (s *Service) updateUserChatSettings(
 	ctx context.Context,
 	meta *messageContext,
@@ -477,7 +407,7 @@ func (s *Service) updateUserChatSettings(
 	}
 
 	if patch.Temperature != nil || patch.ClearTemperature {
-		meta.sessionTemperature = settings.Temperature
+		meta.sessionTemperature = nil
 	}
 
 	return true
@@ -571,7 +501,9 @@ func userFacingModelNames(models []string) []string {
 
 const (
 	shortModelGeminiPro = "재미니 3.1 프로"
-	shortModelKimi25    = "Kimi 2.5"
+	shortModelKimi26    = "Kimi 2.6"
+	normalizedKimiK26   = "kimi-k2-6"
+	normalizedKimi26    = "kimi-2-6"
 )
 
 func userFacingModelName(model string) string {
@@ -579,8 +511,8 @@ func userFacingModelName(model string) string {
 	switch normalizeAliasToken(trimmed) {
 	case "gemini-3-1-pro-preview":
 		return shortModelGeminiPro
-	case "kimi-k2-5", "kimi-2-5":
-		return shortModelKimi25
+	case normalizedKimiK26, normalizedKimi26:
+		return shortModelKimi26
 	}
 
 	return trimmed
@@ -589,10 +521,16 @@ func userFacingModelName(model string) string {
 func normalizeUserFacingModelName(model string) string {
 	normalized := normalizeAliasToken(userFacingModelName(model))
 	switch normalized {
+	case "gpt-5-5", "gpt5-5", "gpt55", "5-5", "55":
+		return "gpt-5-5"
+	case "gpt-5-4", "gpt5-4", "gpt54", "5-4", "54":
+		return "gpt-5-4"
+	case "gpt-5-4-mini", "gpt5-4-mini", "gpt54mini", "5-4-mini", "54mini":
+		return "gpt-5-4-mini"
 	case "재미니-3-1-프로", "재미니3-1프로", "gemini-3-1-pro":
 		return "gemini-3-1-pro"
-	case "kimi-k2-5", "kimi-2-5":
-		return "kimi-2-5"
+	case normalizedKimiK26, normalizedKimi26, "kimi2-6", "kimi26", "k2-6", "k26", "kimi":
+		return normalizedKimi26
 	default:
 		return normalized
 	}
@@ -612,20 +550,31 @@ func normalizeAliasToken(value string) string {
 
 func modelAliasCandidates(model string) []string {
 	candidates := []string{strings.TrimSpace(model), userFacingModelName(model)}
-	if normalizeAliasToken(model) == "gemini-3-1-pro-preview" {
+
+	switch normalizeAliasToken(model) {
+	case "gpt-5-5":
+		candidates = append(candidates, "gpt5.5", "gpt55", "5.5", "55")
+	case "gpt-5-4":
+		candidates = append(candidates, "gpt5.4", "gpt54", "5.4", "54")
+	case "gpt-5-4-mini":
+		candidates = append(candidates, "gpt5.4mini", "gpt54mini", "5.4 mini", "54mini")
+	case "gemini-3-1-pro-preview":
 		candidates = append(candidates,
 			"재미니 3.1 프로",
 			"재미니3.1프로",
 			"gemini 3.1 pro",
 			"gemini-3.1-pro",
 		)
-	}
-
-	if normalizeAliasToken(model) == "kimi-k2-5" {
+	case normalizedKimiK26, normalizedKimi26:
 		candidates = append(candidates,
-			"kimi-2.5",
-			"kimi 2.5",
-			"Kimi 2.5",
+			"kimi-2.6",
+			"kimi 2.6",
+			"kimi2.6",
+			"kimi26",
+			"k2.6",
+			"k26",
+			"kimi",
+			"Kimi 2.6",
 		)
 	}
 

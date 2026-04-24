@@ -189,12 +189,19 @@ func normalizeSessionUserFacingModelAlias(model string) string {
 		normalized = strings.ReplaceAll(normalized, "--", "-")
 	}
 
-	if strings.HasPrefix(normalized, "gemini-3-1-pro") || normalized == "재미니-3-1-프로" {
-		return "gemini-3-1-pro"
+	switch normalized {
+	case "gpt-5-5", "gpt5-5", "gpt55", "5-5", "55":
+		return "gpt-5-5"
+	case "gpt-5-4", "gpt5-4", "gpt54", "5-4", "54":
+		return "gpt-5-4"
+	case "gpt-5-4-mini", "gpt5-4-mini", "gpt54mini", "5-4-mini", "54mini":
+		return "gpt-5-4-mini"
+	case "kimi-k2-6", "kimi-2-6", "kimi2-6", "kimi26", "k2-6", "k26", "kimi":
+		return "kimi-2-6"
 	}
 
-	if normalized == "kimi-k2-5" || normalized == "kimi-2-5" {
-		return "kimi-2-5"
+	if strings.HasPrefix(normalized, "gemini-3-1-pro") || normalized == "재미니-3-1-프로" {
+		return "gemini-3-1-pro"
 	}
 
 	return normalized
@@ -537,10 +544,6 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	problems = appendMinInt(problems, c.Session.MaxCount, 1, "SESSION_MAX_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
-
-	if c.Session.TemperatureMin > c.Session.TemperatureMax {
-		problems = append(problems, "SESSION_TEMPERATURE_MIN must be <= SESSION_TEMPERATURE_MAX")
-	}
 
 	problems = appendSessionModelAliasProblems(problems, c.Session.AllowedModels)
 

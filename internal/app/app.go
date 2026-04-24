@@ -869,8 +869,6 @@ var requiredBotMessageKeys = []string{
 	"bot.session.model_disabled",
 	"bot.session.model_default_label",
 	"bot.session.model_system_default",
-	"bot.session.temp_set",
-	"bot.session.temp_reset",
 	"bot.session.compressing",
 	"bot.session.errors.unavailable",
 	"bot.session.errors.not_found",
@@ -879,7 +877,6 @@ var requiredBotMessageKeys = []string{
 	"bot.session.errors.list_failed",
 	"bot.session.errors.load_failed",
 	"bot.session.errors.model_not_allowed",
-	"bot.session.errors.temp_out_of_range",
 	"bot.session.errors.pinned_limit",
 }
 
