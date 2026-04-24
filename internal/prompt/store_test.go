@@ -344,7 +344,6 @@ func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	budgets := []promptSectionBudget{
 		{key: "image_generation.system", maxChars: 2200, maxLines: 24},
 		{key: "bot.system", maxChars: 3400, maxLines: 36},
-		{key: "bot.user.examples", maxChars: 800, maxLines: 10},
 		{key: "bot.structured.system", maxChars: 2100, maxLines: 24},
 		{key: "sim.system", maxChars: 1800, maxLines: 24},
 		{key: "memory.extract.system", maxChars: 1300, maxLines: 14},
@@ -364,7 +363,7 @@ func TestRepositoryPromptRequiredKeysRemainAvailable(t *testing.T) {
 	requiredKeys := []string{
 		"image_generation.system", "image_generation.rewrite_system", "image_generation.grounding_classifier_system", "image_generation.grounding_system",
 		"bot.system", "bot.final_output_rules", "bot.time_context",
-		"bot.user.context", "bot.user.constraints", "bot.user.desired_output", "bot.user.examples",
+		"bot.user.context", "bot.user.constraints", "bot.user.desired_output",
 		"bot.memory.header", "bot.memory.item", "bot.memory.item_with_body",
 		"bot.structured.system", "bot.structured.time_context", "bot.structured.user.context", "bot.structured.user.constraints", "bot.structured.user.desired_output",
 		"sim.system", "sim.final_output_rules", "sim.time_context", "sim.structured.system", "sim.structured.time_context", "sim.state.header", "sim.state.item",
@@ -428,36 +427,13 @@ func TestRepositoryBotStructuredPromptsUsePositiveContract(t *testing.T) {
 	})
 }
 
-func TestRepositoryBotUserExamplesIncludeClaimEvaluationStyle(t *testing.T) {
+func TestRepositoryBotUserExamplesAreRemoved(t *testing.T) {
 	t.Parallel()
 
 	store := loadRepoPromptStore(t)
-	examples := mustStaticPrompt(t, store, "bot.user.examples")
 
-	assertContainsAll(t, examples, []string{
-		"서버값 하나만의 문제는 아니에요.",
-		"운영까지 맡기는 값",
-	})
-	assertContainsAny(t, examples, []string{
-		"네, 맞는 말이에요.",
-		"맞아요.",
-	}, "bot.user.examples missing natural affirmative lead for claim evaluation")
-	assertContainsAny(t, examples, []string{
-		`"닌텐도가 시작점을 거의 다 잡았다"가 더 가까워요.`,
-		"닌텐도가 거의 다 깔아놨다고 해도 과장 아니에요.",
-		"닌텐도가 시작점을 거의 다 잡았",
-	}, "bot.user.examples missing Nintendo claim-evaluation nuance")
-	assertContainsAll(t, examples, []string{
-		"닌텐도",
-		"소니나 MS",
-	})
-
-	if strings.Contains(examples, "<bad_response>") {
-		t.Fatal("bot.user.examples should keep compact positive examples only")
-	}
-
-	if got := strings.Count(examples, "<example>"); got > 2 {
-		t.Fatalf("bot.user.examples has %d examples, want <= 2", got)
+	if _, err := store.Static("bot.user.examples"); err == nil {
+		t.Fatal("bot.user.examples exists, want few-shot prompt key removed")
 	}
 }
 
@@ -550,18 +526,6 @@ func assertContainsNone(t *testing.T, haystack string, unwanted []string, label 
 			t.Fatalf("%s should not contain %q", label, banned)
 		}
 	}
-}
-
-func assertContainsAny(t *testing.T, haystack string, candidates []string, failure string) {
-	t.Helper()
-
-	for _, candidate := range candidates {
-		if strings.Contains(haystack, candidate) {
-			return
-		}
-	}
-
-	t.Fatal(failure)
 }
 
 func promptLineCount(text string) int {

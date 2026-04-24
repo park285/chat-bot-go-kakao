@@ -44,11 +44,6 @@ bot:
     A response is complete when the direct request is answered, required format is followed, uncertainty is stated when needed, and searched claims follow source rules.
     </system_prompt>
   user:
-    examples: |
-      <examples>
-      <example>Q: 클라우드 비싼 건 그냥 서버값 때문이지? A: 핵심은 맞는데, 서버값 하나만의 문제는 아니에요. 네트워크, 스토리지, 운영 비용이 같이 붙어서 커지는 거라서, 컴퓨터를 빌리는 값이라기보다 운영까지 맡기는 값에 가깝습니다.</example>
-      <example>Q: 현대 게임패드 토대는 닌텐도가 만든 거 맞지? A: 네, 맞는 말이에요. 십자키, 숄더 버튼, 아날로그 스틱, 진동, 자이로까지 닌텐도가 시작점을 거의 다 잡았고, 소니나 MS는 그 발상을 받아 형태를 다듬은 쪽에 가까워요.</example>
-      </examples>
     context: |
       Use conversation history and retrieved memory blocks in this request as reference context.
       Resolve follow-up references when it materially improves correctness.
