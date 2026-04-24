@@ -66,11 +66,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 
 func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) openai.ChatCompletionNewParams {
 	model := c.resolvedModel(req)
-	temperature := c.temperature
-
-	if req != nil && req.Temperature != nil {
-		temperature = *req.Temperature
-	}
+	temperature := c.resolvedTemperature(model, req)
 
 	params := openai.ChatCompletionNewParams{
 		Messages:    convertChatMessages(req),

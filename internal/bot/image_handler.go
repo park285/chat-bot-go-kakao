@@ -8,7 +8,10 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
+
+const contextualImagePrompt = "첨부한 이미지를 현재 대화 맥락과 사용자의 최근 요청에 맞춰 분석해 답하세요."
 
 func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
@@ -55,12 +58,53 @@ func (s *Service) handleAskImageTipCommand(ctx context.Context, meta *messageCon
 	})
 }
 
-//nolint:funlen // 이미지 수신 흐름은 다운로드·검증·응답 경로를 한 눈에 보여주는 편이 안전하다.
+func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
+		return false
+	}
+
+	if parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage {
+		return false
+	}
+
+	meta := messageContextFromIncoming(msg)
+	if s.rejectIfBanned(meta) {
+		return true
+	}
+
+	if strings.TrimSpace(meta.userID) == "" {
+		s.observeIgnoredCommand()
+
+		return true
+	}
+
+	if s.imageGen == nil {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
+			failureLog: "send vision unavailable message failed",
+		})
+
+		return true
+	}
+
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return true
+	}
+
+	s.metrics.ObserveBotAskAccepted()
+	s.processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+
+	return true
+}
+
 func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
 	meta := messageContextFromIncoming(msg)
 
 	userID := strings.TrimSpace(meta.userID)
 	if userID == "" {
+		return
+	}
+
+	if s.rejectIfBanned(meta) {
 		return
 	}
 
@@ -78,13 +122,98 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	}
 
 	if !ok {
-		s.logImageNoPending(meta.roomID, userID)
+		if msg != nil && strings.TrimSpace(msg.Text) != "" {
+			s.logContextualImageSkipped(meta, "text_present")
+
+			return
+		}
+
+		if !s.shouldProcessContextualImage(ctx, meta) {
+			return
+		}
+
+		s.metrics.ObserveBotAskAccepted()
+		s.processImageQuestion(ctx, meta, imageURL, contextualImagePrompt)
 
 		return
 	}
 
+	s.processImageQuestion(ctx, &pending.meta, imageURL, pending.prompt)
+}
+
+func (s *Service) shouldProcessContextualImage(ctx context.Context, meta *messageContext) bool {
+	if strings.TrimSpace(meta.observedThreadID) == "" {
+		s.logContextualImageSkipped(meta, "missing_observed_thread")
+
+		return false
+	}
+
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return false
+	}
+
+	sessionState, ok := s.loadContextualImageSession(ctx, meta)
+	if !ok {
+		return false
+	}
+
+	if !sessionHasPriorUserQuestion(sessionState) {
+		s.logContextualImageSkipped(meta, "missing_prior_user_question")
+
+		return false
+	}
+
+	s.logImageContextFallback(meta.roomID, meta.userID)
+
+	return true
+}
+
+func (s *Service) loadContextualImageSession(ctx context.Context, meta *messageContext) (session.Session, bool) {
+	loadCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
+	keys := meta.sessionKeyArgs()
+
+	sessionState, err := s.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("contextual_image_session_load_failed",
+				slog.Any("error", err),
+				slog.String("room", meta.roomID),
+				slog.String("thread_id", meta.threadID),
+				slog.String("user_id", meta.userID),
+			)
+		}
+
+		return session.Session{}, false
+	}
+
+	return sessionState, true
+}
+
+func sessionHasPriorUserQuestion(sessionState session.Session) bool {
+	for i := len(sessionState.Turns) - 1; i >= 0; i-- {
+		turn := sessionState.Turns[i]
+		if strings.TrimSpace(turn.Content) == "" {
+			continue
+		}
+
+		if strings.EqualFold(strings.TrimSpace(turn.Role), "user") {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *Service) processImageQuestion(ctx context.Context, meta *messageContext, imageURL, prompt string) {
+	userID := strings.TrimSpace(meta.userID)
+	if userID == "" {
+		return
+	}
+
 	if s.imageGen == nil {
-		s.sendReplyWithPolicy(ctx, &pending.meta,
+		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.image.vision_unavailable"),
 			replyPolicy{failureLog: "send vision unavailable message failed"},
 		)
@@ -92,15 +221,15 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 		return
 	}
 
-	if guardErr := s.guard.EnsureSafeFrom(pending.prompt, "user_prompt"); guardErr != nil {
-		s.handleGuardFailure(ctx, &pending.meta, guardErr)
+	if guardErr := s.guard.EnsureSafeFrom(prompt, "user_prompt"); guardErr != nil {
+		s.handleGuardFailure(ctx, meta, guardErr)
 
 		return
 	}
 
 	if s.logger != nil {
 		s.logger.Info("image_download_attempt",
-			slog.String("room", pending.meta.roomID),
+			slog.String("room", meta.roomID),
 			slog.String("user_id", userID),
 			slog.String("image_url", imageURL),
 		)
@@ -109,7 +238,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	result, err := s.downloadImageFn(ctx, imageURL)
 	if err != nil {
 		s.logImageDownloadFailure(userID, err, imageURL)
-		s.sendReplyWithPolicy(ctx, &pending.meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
 			failureLog: "send image download failure message failed",
 		})
 
@@ -118,14 +247,14 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 
 	if s.logger != nil {
 		s.logger.Info("image_download_success",
-			slog.String("room", pending.meta.roomID),
+			slog.String("room", meta.roomID),
 			slog.String("user_id", userID),
 			slog.Int("size_bytes", len(result.Data)),
 			slog.String("mime_type", result.MIMEType),
 		)
 	}
 
-	s.handleImageAnswer(ctx, pending, result)
+	s.handleImageAnswer(ctx, &pendingImageQuestion{prompt: prompt, meta: *meta}, result)
 }
 
 func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
@@ -152,14 +281,29 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 	})
 }
 
-func (s *Service) logImageNoPending(roomID, userID string) {
+func (s *Service) logImageContextFallback(roomID, userID string) {
 	if s.logger == nil {
 		return
 	}
 
-	s.logger.Debug("image_no_pending_question",
+	s.logger.Debug("image_contextual_question_fallback",
 		slog.String("room", roomID),
 		slog.String("user_id", userID),
+	)
+}
+
+func (s *Service) logContextualImageSkipped(meta *messageContext, reason string) {
+	if s.logger == nil || meta == nil {
+		return
+	}
+
+	s.logger.Info("contextual_image_skipped",
+		slog.String("reason", reason),
+		slog.String("room", meta.roomID),
+		slog.String("thread_id", meta.threadID),
+		slog.String("observed_thread_id", meta.observedThreadID),
+		slog.String("chat_log_id", meta.chatLogID),
+		slog.String("user_id", meta.userID),
 	)
 }
 

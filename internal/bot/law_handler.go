@@ -172,7 +172,6 @@ func (s *Service) routeLawQuery(ctx context.Context, meta *messageContext, query
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          s.lawCompletionModel(),
-		Temperature:    meta.sessionTemperature,
 	})
 	if err != nil {
 		if s.logger != nil {
@@ -470,7 +469,6 @@ func (s *Service) generateLawAnswer(ctx context.Context, meta *messageContext, q
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          s.lawCompletionModel(),
-		Temperature:    meta.sessionTemperature,
 	}
 
 	if format := s.structuredResponseFormat(CommandLaw); format != nil {
@@ -507,7 +505,6 @@ func (s *Service) generateLawFollowUpAnswer(ctx context.Context, meta *messageCo
 		CacheKey:       promptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          s.lawCompletionModel(),
-		Temperature:    meta.sessionTemperature,
 	}
 
 	if format := s.structuredResponseFormat(CommandLaw); format != nil {
@@ -532,7 +529,7 @@ func (s *Service) lawPromptForAnswer() string {
 }
 
 func (s *Service) lawCompletionModel() string {
-	return "gpt-5.4"
+	return "gpt-5.5"
 }
 
 func canUseLawFollowUp(sess session.Session, query string) bool {

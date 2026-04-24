@@ -42,7 +42,6 @@ const (
 	CommandSessionModel      CommandKind = "session_model"
 	CommandSessionModelSet   CommandKind = "session_model_set"
 	CommandSessionModelReset CommandKind = "session_model_reset"
-	CommandSessionTempSet    CommandKind = "session_temp_set"
 )
 
 type AdminAction string
@@ -127,21 +126,8 @@ func ParseCommand(raw string) ParsedCommand {
 		return parseModelCommand(rest)
 	}
 
-	if rest, ok := parseCommandRest(raw, "!온도"); ok {
-		return parseTemperatureCommand(rest)
-	}
-
 	if rest, ok := parseCommandRest(raw, "!질문"); ok {
-		prompt := strings.TrimSpace(rest)
-		if prompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandAskUsage}
-		}
-
-		return ParsedCommand{
-			Accepted: true,
-			Kind:     CommandAsk,
-			Prompt:   prompt,
-		}
+		return parseQuestionCommand(rest)
 	}
 
 	if rest, ok := parseCommandRest(raw, "!리셋"); ok {
@@ -179,6 +165,74 @@ func ParseCommand(raw string) ParsedCommand {
 	}
 
 	return ParsedCommand{}
+}
+
+func parseQuestionCommand(rest string) ParsedCommand {
+	prompt := strings.TrimSpace(rest)
+	if prompt == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandAskUsage}
+	}
+
+	if parsed, ok := parseQuestionMediaIntent(prompt); ok {
+		return parsed
+	}
+
+	return ParsedCommand{
+		Accepted: true,
+		Kind:     CommandAsk,
+		Prompt:   prompt,
+	}
+}
+
+func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {
+	if rest, ok := parseCommandRest(prompt, "이미지"); ok {
+		mediaPrompt := strings.TrimSpace(rest)
+		if mediaPrompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}, true
+		}
+
+		if !isImageGenerationModelQuestion(mediaPrompt) {
+			return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
+		}
+	}
+
+	if rest, ok := parseCommandRest(prompt, "사진"); ok {
+		mediaPrompt := strings.TrimSpace(rest)
+		if mediaPrompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}, true
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
+	}
+
+	if rest, ok := parseCommandRest(prompt, "그림"); ok {
+		drawPrompt := strings.TrimSpace(rest)
+		if drawPrompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: drawPrompt}, true
+	}
+
+	if rest, ok := parseCommandRest(prompt, "그려줘"); ok {
+		drawPrompt := strings.TrimSpace(rest)
+		if drawPrompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: drawPrompt}, true
+	}
+
+	return ParsedCommand{}, false
+}
+
+func isImageGenerationModelQuestion(prompt string) bool {
+	fields := strings.Fields(strings.TrimSpace(prompt))
+	if len(fields) < 2 {
+		return false
+	}
+
+	return fields[0] == "생성" && strings.HasPrefix(fields[1], "모델")
 }
 
 func parseResetSubcommand(rest string) ParsedCommand {
@@ -282,10 +336,6 @@ func parseModelCommand(rest string) ParsedCommand {
 	default:
 		return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(rest)}
 	}
-}
-
-func parseTemperatureCommand(rest string) ParsedCommand {
-	return ParsedCommand{Accepted: true, Kind: CommandSessionTempSet, Prompt: strings.TrimSpace(rest)}
 }
 
 func isPositiveIntegerArg(raw string) bool {

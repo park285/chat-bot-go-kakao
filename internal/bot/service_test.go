@@ -804,7 +804,7 @@ func TestHandleAskUsageCommand_ExpandsDynamicSessionHelp(t *testing.T) {
 
 	messages, err := messageprovider.NewFromYAML(`
 bot:
-  usage: "models={Models} temp={TempMin}-{TempMax} example={ModelExample}"
+  usage: "models={Models} example={ModelExample}"
 `)
 	if err != nil {
 		t.Fatalf("NewFromYAML() error = %v", err)
@@ -824,10 +824,8 @@ bot:
 		testPrompts(t),
 		metrics,
 		&Options{
-			CaptureTimeout:        time.Second,
-			SessionAllowedModels:  []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.5"},
-			SessionTemperatureMin: 0.0,
-			SessionTemperatureMax: 1.5,
+			CaptureTimeout:       time.Second,
+			SessionAllowedModels: []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.6"},
 		},
 		nil,
 	)
@@ -837,10 +835,18 @@ bot:
 
 	svc.handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{})
 
-	assertSingleReply(t, replier.messages, "models=gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.5 temp=0.0-1.5 example=gpt-5.4")
+	assertSingleReply(t, replier.messages, "models=gpt-5.5, gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.6 example=gpt-5.5")
 
 	if metrics.usageReplies != 1 {
 		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
+	}
+}
+
+func TestUsageModelExampleDefaultsToGPT55WhenSelectionDisabled(t *testing.T) {
+	t.Parallel()
+
+	if got := usageModelExample(nil); got != "gpt-5.5" {
+		t.Fatalf("usageModelExample(nil) = %q, want %q", got, "gpt-5.5")
 	}
 }
 

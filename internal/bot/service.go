@@ -449,7 +449,6 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandSessionModel:      (*Service).handleSessionModelCommand,
 	CommandSessionModelSet:   (*Service).handleSessionModelSetCommand,
 	CommandSessionModelReset: (*Service).handleSessionModelResetCommand,
-	CommandSessionTempSet:    (*Service).handleSessionTempSetCommand,
 }
 
 func NewService(

@@ -151,8 +151,6 @@ func (s *Service) loadUserChatSettings(ctx context.Context, meta *messageContext
 			slog.String("user_id", meta.userID),
 			slog.String("model", settings.Model))
 	}
-
-	meta.sessionTemperature = settings.Temperature
 }
 
 func (s *Service) handleReset(ctx context.Context, meta *messageContext) {
