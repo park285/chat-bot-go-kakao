@@ -63,7 +63,7 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
 	defer cancel()
 
-	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) {
+	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) || s.isImageQuotaExemptUser(meta) {
 		result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
 		if err != nil {
 			s.handleDrawGenerationError(ctx, meta, err)

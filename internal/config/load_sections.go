@@ -128,6 +128,7 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
+	cfg.ImageQuotaExemptUserIDs = envList("IMAGE_QUOTA_EXEMPT_USER_IDS")
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {
