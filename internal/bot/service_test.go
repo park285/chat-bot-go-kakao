@@ -255,7 +255,12 @@ bot:
     lookup_failed: "profile_lookup_failed"
     download_failed: "profile_download_failed"
     image_send_failed: "profile_image_send_failed"
-    nickname_changed: "닉네임이 변경되었어요!\n{OldNickname} -> {NewNickname}{History}"
+    nickname_changed: "닉네임이 변경되었어요!\n이전 닉네임: {OldNickname}\n현재 닉네임: {NewNickname}"
+  who:
+    usage: "who_usage"
+    unavailable: "who_unavailable"
+    not_found: "who_not_found"
+    lookup_failed: "who_lookup_failed"
   draw:
     usage: "draw_usage"
     unavailable: "draw_unavailable"

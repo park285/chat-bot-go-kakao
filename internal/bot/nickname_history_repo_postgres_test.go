@@ -1,0 +1,56 @@
+package bot
+
+import (
+	"testing"
+	"time"
+)
+
+func TestPostgresNicknameHistoryStore_SaveAndList(t *testing.T) {
+	db := testDB(t)
+	ctx := t.Context()
+
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
+			t.Errorf("drop nickname_history: %v", err)
+		}
+	})
+
+	if err := MigrateNicknameHistorySchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := NewPostgresNicknameHistoryStore(db)
+	firstAt := time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()
+	secondAt := time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()
+
+	if err := store.SaveNicknameHistory(ctx, captureTestRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜됨", NewNickname: "왜 되냐", Timestamp: firstAt}); err != nil {
+		t.Fatalf("SaveNicknameHistory(first) error = %v", err)
+	}
+
+	if err := store.SaveNicknameHistory(ctx, captureTestRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt}); err != nil {
+		t.Fatalf("SaveNicknameHistory(second) error = %v", err)
+	}
+
+	if err := store.SaveNicknameHistory(ctx, captureTestRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt}); err != nil {
+		t.Fatalf("SaveNicknameHistory(duplicate) error = %v", err)
+	}
+
+	got, err := store.ListNicknameHistory(ctx, captureTestRoomID, "user-1", 0)
+	if err != nil {
+		t.Fatalf("ListNicknameHistory() error = %v", err)
+	}
+
+	want := []NicknameHistoryEntry{
+		{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt},
+		{OldNickname: "왜됨", NewNickname: "왜 되냐", Timestamp: firstAt},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("ListNicknameHistory() = %#v, want %#v", got, want)
+	}
+
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("ListNicknameHistory()[%d] = %#v, want %#v", i, got[i], want[i])
+		}
+	}
+}

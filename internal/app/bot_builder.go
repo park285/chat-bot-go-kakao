@@ -32,7 +32,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 	sim := buildSimStores(in)
 	adminRuntime := buildAdminRuntime(in, clients.MemoryClient, clients.IrisClient)
 
-	service, err := buildBotCore(in, &botCoreDeps{
+	service, err := buildBotCore(ctx, in, &botCoreDeps{
 		Boundary: clients,
 		Reply:    replies,
 		Image:    images,
@@ -61,7 +61,7 @@ func buildSimStores(in *botBuildInput) simStores {
 }
 
 //nolint:funlen,maintidx // 의존성 와이어링 함수라 길어질 수밖에 없다.
-func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
+func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 	hangangReporter := deps.Boundary.HangangReporter
 	answerRenderer := buildAnswerRenderer(in.Cfg)
 	patchClient := deps.Boundary.CLIProxyClient
@@ -126,6 +126,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			ImageCreator:                deps.Image.ImageCreator,
 			ImageReplier:                deps.Reply.ImageReplier,
 			ProfileLookup:               bot.NewIrisProfileLookup(deps.Boundary.IrisClient),
+			NicknameHistoryStore:        buildNicknameHistoryStore(ctx, in),
 			PendingImageStore:           deps.Image.PendingStore,
 			UserLocker:                  deps.Image.UserLocker,
 			QuotaEnforcer:               deps.Image.QuotaEnforcer,
