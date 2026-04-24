@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -73,15 +72,34 @@ func (s *Service) handleIncomingNicknameChange(ctx context.Context, msg *Incomin
 		)
 	}
 
+	s.saveNicknameChange(ctx, meta, NicknameHistoryEntry{
+		OldNickname: oldNickname,
+		NewNickname: newNickname,
+		Timestamp:   event.Timestamp,
+	})
+
 	message := s.messages.Get("bot.profile.nickname_changed",
 		messageprovider.P("OldNickname", oldNickname),
 		messageprovider.P("NewNickname", newNickname),
-		messageprovider.P("History", s.nicknameHistoryBlock(ctx, meta, event)),
 	)
 
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{
 		failureLog: "send nickname change notification failed",
 	})
+}
+
+func (s *Service) saveNicknameChange(ctx context.Context, meta *messageContext, entry NicknameHistoryEntry) {
+	if s == nil || s.nicknameHistoryStore == nil || meta == nil || strings.TrimSpace(meta.userID) == "" {
+		return
+	}
+
+	if err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, meta.roomID, meta.userID, entry); err != nil && s.logger != nil {
+		s.logger.Warn("nickname_history_save_failed",
+			slog.String("room", meta.roomID),
+			slog.String("user_id", meta.userID),
+			slog.Any("error", err),
+		)
+	}
 }
 
 func (s *Service) handleIncomingProfileChange(msg *IncomingMessage) {
@@ -113,90 +131,6 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 	}
 
 	return jsonx.Unmarshal([]byte(raw), target) == nil
-}
-
-func (s *Service) nicknameHistoryBlock(ctx context.Context, meta *messageContext, event nicknameChangeEvent) string {
-	if s == nil || s.profileLookup == nil || meta == nil || strings.TrimSpace(meta.userID) == "" {
-		return ""
-	}
-
-	history, err := s.profileLookup.ListNicknameHistory(ctx, meta.roomID, meta.userID, 20)
-	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("nickname_history_lookup_failed",
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
-				slog.Any("error", err),
-			)
-		}
-
-		return ""
-	}
-
-	lines := buildNicknameHistoryLines(event, history)
-	if len(lines) == 0 {
-		return ""
-	}
-
-	return "\n" + strings.Join(lines, "\n")
-}
-
-func buildNicknameHistoryLines(current nicknameChangeEvent, history []nicknameHistoryEntry) []string {
-	normalized := append([]nicknameHistoryEntry(nil), history...)
-	if shouldPrependCurrentNicknameChange(current, normalized) {
-		normalized = append([]nicknameHistoryEntry{{
-			OldNickname: strings.TrimSpace(current.OldNickname),
-			NewNickname: strings.TrimSpace(current.NewNickname),
-			Timestamp:   current.Timestamp,
-		}}, normalized...)
-	}
-
-	if len(normalized) == 0 {
-		return nil
-	}
-
-	lines := make([]string, 0, len(normalized)+1)
-	seen := make(map[string]struct{}, len(normalized)+1)
-
-	for i := range normalized {
-		nickname := strings.TrimSpace(normalized[i].NewNickname)
-		if nickname == "" {
-			continue
-		}
-
-		if _, ok := seen[nickname]; ok {
-			continue
-		}
-
-		if normalized[i].Timestamp > 0 {
-			lines = append(lines, fmt.Sprintf("ㄴ[%s] %s", formatNicknameHistoryTimestamp(normalized[i].Timestamp), nickname))
-		} else {
-			lines = append(lines, "ㄴ "+nickname)
-		}
-
-		seen[nickname] = struct{}{}
-	}
-
-	oldestNickname := strings.TrimSpace(normalized[len(normalized)-1].OldNickname)
-	if oldestNickname != "" {
-		if _, ok := seen[oldestNickname]; !ok {
-			lines = append(lines, "ㄴ "+oldestNickname)
-		}
-	}
-
-	return lines
-}
-
-func shouldPrependCurrentNicknameChange(current nicknameChangeEvent, history []nicknameHistoryEntry) bool {
-	if len(history) == 0 {
-		return true
-	}
-
-	first := history[0]
-
-	return strings.TrimSpace(first.OldNickname) != strings.TrimSpace(current.OldNickname) ||
-		strings.TrimSpace(first.NewNickname) != strings.TrimSpace(current.NewNickname) ||
-		first.Timestamp != current.Timestamp
 }
 
 func formatNicknameHistoryTimestamp(timestamp int64) string {

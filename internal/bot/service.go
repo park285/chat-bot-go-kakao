@@ -253,6 +253,7 @@ type Service struct {
 	imageCreator                imageCreator
 	imageReplier                imageReplier
 	profileLookup               profileLookupClient
+	nicknameHistoryStore        NicknameHistoryStore
 	quotaEnforcer               *QuotaEnforcer
 	downloadImageFn             func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
 	lawProvider                 *lawbot.Provider
@@ -302,6 +303,7 @@ type Options struct {
 	ImageCreator                imageCreator
 	ImageReplier                imageReplier
 	ProfileLookup               profileLookupClient
+	NicknameHistoryStore        NicknameHistoryStore
 	PendingImageStore           pendingImageRepository
 	UserLocker                  userLocker
 	Admin                       *AdminOptions
@@ -426,6 +428,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandDrawImageTip:      (*Service).handleDrawImageTipCommand,
 	CommandProfile:           (*Service).handleProfileCommand,
 	CommandProfileTip:        (*Service).handleProfileTipCommand,
+	CommandWho:               (*Service).handleWhoCommand,
+	CommandWhoTip:            (*Service).handleWhoTipCommand,
 	CommandSim:               (*Service).handleSimHelpCommand,
 	CommandSimStart:          (*Service).handleSimStartCommand,
 	CommandSimAction:         (*Service).handleSimActionCommand,
@@ -582,6 +586,7 @@ func buildService(
 		imageCreator:                opts.ImageCreator,
 		imageReplier:                opts.ImageReplier,
 		profileLookup:               opts.ProfileLookup,
+		nicknameHistoryStore:        opts.NicknameHistoryStore,
 		quotaEnforcer:               opts.QuotaEnforcer,
 		downloadImageFn:             downloadImage,
 		lawProvider:                 opts.LawProvider,
