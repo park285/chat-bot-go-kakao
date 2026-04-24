@@ -77,6 +77,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"IMAGE_QUOTA_DAILY":                       "9",
 		"IMAGE_QUOTA_FAIL_OPEN":                   "true",
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
+		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
 		"CHAT_MODEL":                              "gpt-test",
@@ -409,6 +410,10 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 	if got := strings.Join(cfg.ImageQuotaExemptRoomIDs, ","); got != "room-1,room-2" {
 		t.Fatalf("ImageQuotaExemptRoomIDs = %q, want %q", got, "room-1,room-2")
 	}
+
+	if got := strings.Join(cfg.ImageQuotaExemptUserIDs, ","); got != "user-1,user-2" {
+		t.Fatalf("ImageQuotaExemptUserIDs = %q, want %q", got, "user-1,user-2")
+	}
 }
 
 func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
@@ -709,6 +714,7 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisIdleConnTimeout = 90 * time.Second
 	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
+	cfg.ImageQuotaExemptUserIDs = []string{"user-1"}
 }
 
 func applyValidCLIProxyRuntimeConfig(cfg *Config) {
@@ -1895,11 +1901,16 @@ func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	t.Setenv("IMAGE_QUOTA_DAILY", "")
 	t.Setenv("IMAGE_QUOTA_FAIL_OPEN", "")
 	t.Setenv("IMAGE_QUOTA_EXEMPT_ROOM_IDS", "")
+	t.Setenv("IMAGE_QUOTA_EXEMPT_USER_IDS", "")
 
 	applyBotImageEnvConfig(&cfg)
 
 	if cfg.ImageQuotaDaily != 0 {
 		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 0)
+	}
+
+	if len(cfg.ImageQuotaExemptUserIDs) != 0 {
+		t.Fatalf("ImageQuotaExemptUserIDs = %#v, want empty", cfg.ImageQuotaExemptUserIDs)
 	}
 }
 

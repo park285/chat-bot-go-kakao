@@ -113,6 +113,16 @@ func (s *Service) isImageQuotaExemptRoom(meta *messageContext) bool {
 	return ok
 }
 
+func (s *Service) isImageQuotaExemptUser(meta *messageContext) bool {
+	if s == nil || len(s.imageQuotaExemptUsers) == 0 || meta == nil {
+		return false
+	}
+
+	_, ok := s.imageQuotaExemptUsers[strings.TrimSpace(meta.userID)]
+
+	return ok
+}
+
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
 	if !s.isBannedUser(meta) {
 		return false

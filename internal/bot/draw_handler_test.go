@@ -438,29 +438,61 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 func TestHandleDrawImage_QuotaExemptRoom_BypassesQuota(t *testing.T) {
 	t.Parallel()
 
+	runQuotaExemptDrawTest(t, quotaExemptDrawCase{
+		roomID: "room-exempt",
+		userID: "user-1",
+		want:   "rooms",
+		options: func(opts *Options) {
+			opts.ImageQuotaExemptRoomIDs = []string{"room-exempt"}
+		},
+	})
+}
+
+func TestHandleDrawImage_QuotaExemptUser_BypassesQuota(t *testing.T) {
+	t.Parallel()
+
+	runQuotaExemptDrawTest(t, quotaExemptDrawCase{
+		roomID: "room-1",
+		userID: "243338321",
+		want:   "users",
+		options: func(opts *Options) {
+			opts.ImageQuotaExemptUserIDs = []string{"243338321"}
+		},
+	})
+}
+
+type quotaExemptDrawCase struct {
+	roomID  string
+	userID  string
+	want    string
+	options func(*Options)
+}
+
+func runQuotaExemptDrawTest(t *testing.T, tc quotaExemptDrawCase) {
+	t.Helper()
+
 	imageData := []byte("fake-png-data")
 	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	repo := &stubQuotaRepo{usage: 5}
-	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
-
 	opts := Options{
-		CaptureTimeout:          50 * time.Millisecond,
-		ImageCreator:            imgCreator,
-		ImageReplier:            imgReplier,
-		QuotaEnforcer:           enforcer,
-		ImageQuotaExemptRoomIDs: []string{"room-exempt"},
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		QuotaEnforcer:  NewQuotaEnforcer(&stubQuotaRepo{usage: 5}, 5, nullLogger()),
 	}
+
+	tc.options(&opts)
+
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-exempt", UserID: "user-1",
+		Text: "!그림 cat", RoomID: tc.roomID, UserID: tc.userID,
 	})
 
-	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt rooms")
+	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt "+tc.want)
 	require.Len(t, imgReplier.commands, 1, "image must be sent")
-	assert.Empty(t, replier.messages, "quota messages must be skipped for exempt rooms")
+	assert.Empty(t, replier.messages, "quota messages must be skipped for exempt "+tc.want)
 }
 
 func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {

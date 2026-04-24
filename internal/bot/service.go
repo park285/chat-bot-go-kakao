@@ -244,6 +244,7 @@ type Service struct {
 	logger                  *slog.Logger
 	bannedUserIDs           map[string]struct{}
 	imageQuotaExemptRooms   map[string]struct{}
+	imageQuotaExemptUsers   map[string]struct{}
 	imageThreadGraftReady   bool
 	longTermMemoryEnabled   bool
 
@@ -289,6 +290,7 @@ type Options struct {
 	LongTermMemoryEnabled       bool
 	BannedUserIDs               []string
 	ImageQuotaExemptRoomIDs     []string
+	ImageQuotaExemptUserIDs     []string
 	ImageThreadGraftReady       bool
 	SimSessionStore             sessionStore
 	SimStateStore               simStateStore
@@ -526,7 +528,7 @@ func validateServiceDependencies(
 	return nil
 }
 
-//nolint:funlen // 서비스 와이어링 literal은 의존성 그룹을 한곳에서 드러내는 편이 읽기 쉽다.
+//nolint:funlen,maintidx // 서비스 와이어링 literal은 의존성 그룹을 한곳에서 드러내는 편이 읽기 쉽다.
 func buildService(
 	sessions sessionStore,
 	memoryService memoryContextClient,
@@ -572,6 +574,7 @@ func buildService(
 		logger:                      logger,
 		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
 		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageQuotaExemptUsers:       normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:       opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
 		pendingImages:               opts.PendingImageStore,

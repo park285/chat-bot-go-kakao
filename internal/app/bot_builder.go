@@ -115,6 +115,7 @@ func buildBotCore(in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
 			LongTermMemoryEnabled:       in.Cfg.LongTermMemoryEnabled,
 			BannedUserIDs:               append([]string(nil), in.Cfg.BannedUserIDs...),
 			ImageQuotaExemptRoomIDs:     append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
+			ImageQuotaExemptUserIDs:     append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
 			ImageThreadGraftReady:       in.Cfg.ImageThreadGraftReady,
 			SimSessionStore:             deps.Sim.SessionStore,
 			SimStateStore:               deps.Sim.StateStore,
