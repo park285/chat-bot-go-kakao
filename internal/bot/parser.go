@@ -17,6 +17,8 @@ const (
 	CommandDrawImageTip      CommandKind = "draw_image_tip"
 	CommandProfile           CommandKind = "profile"
 	CommandProfileTip        CommandKind = "profile_tip"
+	CommandWho               CommandKind = "who"
+	CommandWhoTip            CommandKind = "who_tip"
 	CommandReset             CommandKind = "reset"
 	CommandResetMemory       CommandKind = "reset_memory"
 	CommandMemoryOff         CommandKind = "memory_off"
@@ -114,6 +116,19 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{
 			Accepted: true,
 			Kind:     CommandProfile,
+			Prompt:   prompt,
+		}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!누구"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandWhoTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandWho,
 			Prompt:   prompt,
 		}
 	}
