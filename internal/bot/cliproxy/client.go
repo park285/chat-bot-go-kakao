@@ -26,6 +26,8 @@ import (
 
 type FirstTokenFunc func()
 
+const fixedCompletionTemperature = 1.0
+
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -124,7 +126,7 @@ type ClientOptions struct {
 	Provider              string
 }
 
-func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperature float64, opt *ClientOptions) *Client {
+func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64, opt *ClientOptions) *Client {
 	normalizedOpt := withDefaultClientOptions(opt)
 	normalizedOptPtr := &normalizedOpt
 	transport := newTransport(normalizedOptPtr)
@@ -164,7 +166,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, temperatur
 		apiKey:          strings.TrimSpace(apiKey),
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
-		temperature:     temperature,
+		temperature:     fixedCompletionTemperature,
 		breaker:         newResponseBreaker("cliproxy."+string(resolvedProvider), normalizedOptPtr),
 		logger:          normalizedOpt.Logger,
 		provider:        resolvedProvider,
@@ -796,11 +798,7 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 		model = override
 	}
 
-	temperature := c.temperature
-
-	if req.Temperature != nil {
-		temperature = *req.Temperature
-	}
+	temperature := c.resolvedTemperature(model, req)
 
 	params := responses.ResponseNewParams{
 		Model:       model,
@@ -889,11 +887,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	}
 
 	model := c.resolvedModel(req)
-	temperature := c.temperature
-
-	if req != nil && req.Temperature != nil {
-		temperature = *req.Temperature
-	}
+	temperature := c.resolvedTemperature(model, req)
 
 	payload := map[string]any{
 		"model":       model,
@@ -917,6 +911,10 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	}
 
 	return raw, nil
+}
+
+func (c *Client) resolvedTemperature(_ string, _ *CompletionRequest) float64 {
+	return fixedCompletionTemperature
 }
 
 func convertRawMessages(messages []Message) []map[string]any {

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
-	"strconv"
 	"strings"
 )
 
@@ -191,10 +190,6 @@ func promptCacheKey(meta *messageContext) string {
 		parts := []string{meta.activeSessionID}
 		if meta.sessionModel != "" {
 			parts = append(parts, meta.sessionModel)
-		}
-
-		if meta.sessionTemperature != nil {
-			parts = append(parts, strconv.FormatFloat(*meta.sessionTemperature, 'g', -1, 64))
 		}
 
 		return "kakao:" + truncatedHash(strings.Join(parts, ":"))

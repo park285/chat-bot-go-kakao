@@ -133,10 +133,10 @@ func applyBotImageEnvConfig(cfg *Config) {
 func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = env("CLIPROXY_BASE_URL", "")
 	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
-	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.4")
+	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.5")
 	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
-	cfg.CLIProxyTemperature = envFloat("CLIPROXY_TEMPERATURE", 1.0)
+	cfg.CLIProxyTemperature = 1.0
 	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
 	cfg.CLIProxyMaxIdleConnsPerHost = envInt("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
 	cfg.CLIProxyBreakerEnabled = envBool("CLIPROXY_BREAKER_ENABLED", true)
@@ -156,8 +156,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
 	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
-	cfg.Session.TemperatureMin = envFloat("SESSION_TEMPERATURE_MIN", 0.0)
-	cfg.Session.TemperatureMax = envFloat("SESSION_TEMPERATURE_MAX", 1.5)
+	cfg.Session.TemperatureMin = 1.0
+	cfg.Session.TemperatureMax = 1.0
 
 	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
@@ -191,12 +191,12 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 	}
 
 	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
-		cfg.CLIProxyModel = "kimi-k2.5"
+		cfg.CLIProxyModel = "kimi-k2.6"
 	}
 }
 
 func defaultSessionAllowedModels(defaultModel string) string {
-	models := []string{"gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"}
+	models := []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"}
 
 	trimmedDefault := strings.TrimSpace(defaultModel)
 	if trimmedDefault == "" {

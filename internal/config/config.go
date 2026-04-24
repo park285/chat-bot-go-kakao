@@ -186,7 +186,7 @@ type SessionConfig struct {
 	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
 	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
 	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.4, gpt-5.4-mini, gemini-3.1-pro-preview)
-	TemperatureMin     float64       // SESSION_TEMPERATURE_MIN (기본 0.0)
-	TemperatureMax     float64       // SESSION_TEMPERATURE_MAX (기본 1.5)
+	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.5, gpt-5.4, gpt-5.4-mini, gemini-3.1-pro-preview)
+	TemperatureMin     float64       // 고정 completion temperature 하한 (항상 1.0)
+	TemperatureMax     float64       // 고정 completion temperature 상한 (항상 1.0)
 }

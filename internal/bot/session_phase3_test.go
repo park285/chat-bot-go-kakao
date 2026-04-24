@@ -13,7 +13,7 @@ import (
 
 const (
 	testGeminiChatModel = "gemini-3.1-pro-preview"
-	testKimiChatModel   = "kimi-k2.5"
+	testKimiChatModel   = "kimi-k2.6"
 )
 
 // --- messageContext 헬퍼 테스트 ---
@@ -1258,12 +1258,9 @@ bot:
     model_disabled: "model_disabled"
     model_default_label: "기본값"
     model_system_default: "기본값"
-    temp_set: "temp_set {Temp}"
-    temp_reset: "temp_reset"
     errors:
       unavailable: "session_unavailable"
       model_not_allowed: "model_not_allowed {Models}"
-      temp_out_of_range: "temp_range {Min} {Max}"
   errors:
     generation_failed: "generation_failed"
     already_processing: "already_processing"
@@ -1402,7 +1399,7 @@ func TestHandleSessionModelCommand_UsesGeminiAlias(t *testing.T) {
 
 func TestHandleSessionModelCommand_UsesKimiAlias(t *testing.T) {
 	reply := runSessionModelCommand(t, testKimiChatModel)
-	if !strings.Contains(reply, shortModelKimi25) {
+	if !strings.Contains(reply, shortModelKimi26) {
 		t.Fatalf("reply %q should use Kimi alias", reply)
 	}
 }
@@ -1472,8 +1469,24 @@ func TestHandleSessionModelSetCommand_AcceptsNormalizedGPTVariant(t *testing.T) 
 	assertSessionModelSetAliasMapsToCanonical(t, "gpt 5.4 mini", "gpt-5.4-mini")
 }
 
+func TestHandleSessionModelSetCommand_AcceptsGPT55ConvenienceAliases(t *testing.T) {
+	for _, input := range []string{"gpt5.5", "gpt55", "5.5", "55"} {
+		t.Run(input, func(t *testing.T) {
+			assertSessionModelSetAliasMapsToCanonical(t, input, "gpt-5.5")
+		})
+	}
+}
+
 func TestHandleSessionModelSetCommand_AcceptsKimiAlias(t *testing.T) {
-	assertSessionModelSetAliasMapsToCanonical(t, "kimi-2.5", testKimiChatModel)
+	assertSessionModelSetAliasMapsToCanonical(t, "kimi-2.6", testKimiChatModel)
+}
+
+func TestHandleSessionModelSetCommand_AcceptsKimiConvenienceAliases(t *testing.T) {
+	for _, input := range []string{"kimi2.6", "kimi26", "k2.6", "k26", "kimi"} {
+		t.Run(input, func(t *testing.T) {
+			assertSessionModelSetAliasMapsToCanonical(t, input, testKimiChatModel)
+		})
+	}
 }
 
 func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string) {
@@ -1482,10 +1495,15 @@ func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string)
 	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
-	allowedModels := []string{"gpt-5.4-mini"}
+	var allowedModels []string
 
-	if want == testKimiChatModel {
+	switch want {
+	case "gpt-5.4-mini":
+		allowedModels = []string{"gpt-5.4-mini"}
+	case testKimiChatModel:
 		allowedModels = []string{testKimiChatModel}
+	default:
+		allowedModels = []string{want}
 	}
 
 	svc := &Service{
@@ -1577,6 +1595,7 @@ func TestHandleSessionModelResetCommand_Success(t *testing.T) {
 		userLocker: &fakeLocker{},
 		irisClient: replier,
 		messages:   phase6TestMessages(t),
+		metrics:    &stubMetrics{},
 	}
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
@@ -1590,123 +1609,34 @@ func TestHandleSessionModelResetCommand_Success(t *testing.T) {
 	assertSingleReply(t, replier.messages, "model_reset")
 }
 
-// --- Phase 6: !온도 테스트 ---
+// --- Phase 6: !온도 제거 테스트 ---
 
-func TestHandleIncoming_TemperatureSetCommandRoutesThroughParser(t *testing.T) {
+func TestHandleIncoming_TemperatureCommandIgnored(t *testing.T) {
 	memoryClient := &stubMemoryContextClient{}
 	replier := &collectingReplier{}
 
 	svc := &Service{
-		memory:                memoryClient,
-		userLocker:            &fakeLocker{},
-		irisClient:            replier,
-		messages:              phase6TestMessages(t),
-		sessionTemperatureMin: 0.0,
-		sessionTemperatureMax: 1.5,
+		memory:     memoryClient,
+		userLocker: &fakeLocker{},
+		irisClient: replier,
+		messages:   phase6TestMessages(t),
+		metrics:    &stubMetrics{},
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: "room1", UserID: "user1"})
 
-	if memoryClient.chatSettings.Temperature == nil || *memoryClient.chatSettings.Temperature != 0.7 {
-		t.Fatalf("updatedTemp = %v, want 0.7", memoryClient.chatSettings.Temperature)
+	if memoryClient.chatSetCalls != 0 {
+		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
 	}
 
-	assertSingleReply(t, replier.messages, "temp_set 0.7")
-}
-
-func TestHandleSessionTempSetCommand_Success(t *testing.T) {
-	memoryClient := &stubMemoryContextClient{}
-	replier := &collectingReplier{}
-
-	svc := &Service{
-		memory:                memoryClient,
-		userLocker:            &fakeLocker{},
-		irisClient:            replier,
-		messages:              phase6TestMessages(t),
-		sessionTemperatureMin: 0.0,
-		sessionTemperatureMax: 1.5,
-	}
-
-	meta := &messageContext{roomID: "room1", userID: "user1"}
-
-	svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: "0.7"})
-
-	if memoryClient.chatSetCalls == 0 {
-		t.Fatal("SetChatSettings was not called")
-	}
-
-	if memoryClient.chatSettings.Temperature == nil || *memoryClient.chatSettings.Temperature != 0.7 {
-		t.Fatalf("updatedTemp = %v, want 0.7", memoryClient.chatSettings.Temperature)
-	}
-
-	assertSingleReply(t, replier.messages, "temp_set 0.7")
-}
-
-func TestHandleSessionTempSetCommand_InvalidInputs(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-	}{
-		{name: "out_of_range", input: "2.0"},
-		{name: "non_numeric", input: "abc"},
-		{name: "empty", input: ""},
-		{name: "nan", input: "NaN"},
-		{name: "inf", input: "Inf"},
-		{name: "negative_inf", input: "-Inf"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			replier := &collectingReplier{}
-
-			svc := &Service{
-				memory:                &stubMemoryContextClient{},
-				irisClient:            replier,
-				messages:              phase6TestMessages(t),
-				sessionTemperatureMin: 0.0,
-				sessionTemperatureMax: 1.5,
-			}
-
-			meta := &messageContext{roomID: "room1", userID: "user1"}
-
-			svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: tc.input})
-
-			assertSingleReply(t, replier.messages, "temp_range 0.0 1.5")
-		})
+	if len(replier.messages) != 0 {
+		t.Fatalf("replies = %v, want none", replier.messages)
 	}
 }
 
-func TestHandleSessionTempSetCommand_Reset(t *testing.T) {
-	temp := 0.7
-	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Temperature: &temp}}
-	replier := &collectingReplier{}
+// --- Phase 6: promptCacheKey + model 테스트 ---
 
-	svc := &Service{
-		memory:                memoryClient,
-		userLocker:            &fakeLocker{},
-		irisClient:            replier,
-		messages:              phase6TestMessages(t),
-		sessionTemperatureMin: 0.0,
-		sessionTemperatureMax: 1.5,
-	}
-
-	meta := &messageContext{roomID: "room1", userID: "user1"}
-	svc.handleSessionTempSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionTempSet, Prompt: "리셋"})
-
-	if memoryClient.chatSetCalls == 0 {
-		t.Fatal("SetChatSettings was not called")
-	}
-
-	if memoryClient.chatSettings.Temperature != nil {
-		t.Fatalf("updatedTemp = %v, want nil on reset", memoryClient.chatSettings.Temperature)
-	}
-
-	assertSingleReply(t, replier.messages, "temp_reset")
-}
-
-// --- Phase 6: promptCacheKey + model/temperature 테스트 ---
-
-func TestPromptCacheKey_WithModelAndTemperature(t *testing.T) {
+func TestPromptCacheKey_IgnoresTemperature(t *testing.T) {
 	temp := 0.7
 	meta := &messageContext{
 		activeSessionID:    "SID-CK",
@@ -1715,8 +1645,7 @@ func TestPromptCacheKey_WithModelAndTemperature(t *testing.T) {
 	}
 
 	got := promptCacheKey(meta)
-	// strconv.FormatFloat(0.7, 'g', -1, 64) == "0.7" (손실 없는 표현)
-	want := "kakao:" + truncatedHash("SID-CK:gemini-3.1-pro-preview:0.7")
+	want := "kakao:" + truncatedHash("SID-CK:gemini-3.1-pro-preview")
 
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
@@ -1766,8 +1695,7 @@ func TestHandleSessionModelCommand_IgnoresDisallowedStoredModel(t *testing.T) {
 	}
 }
 
-// P6-4: 서로 다른 temperature가 서로 다른 캐시 키를 생성하는지 검증
-func TestPromptCacheKey_TemperaturePrecision(t *testing.T) {
+func TestPromptCacheKey_TemperaturesShareSameKey(t *testing.T) {
 	t1 := 0.701
 	t2 := 0.704
 
@@ -1777,14 +1705,14 @@ func TestPromptCacheKey_TemperaturePrecision(t *testing.T) {
 	key1 := promptCacheKey(meta1)
 	key2 := promptCacheKey(meta2)
 
-	if key1 == key2 {
-		t.Fatalf("different temperatures should produce different cache keys: %q vs %q", key1, key2)
+	if key1 != key2 {
+		t.Fatalf("temperature should not affect cache keys: %q vs %q", key1, key2)
 	}
 }
 
 // --- P6-6: metadata → messageContext → CompletionRequest 통합 경로 검증 ---
 
-func TestLoadSessionThreadFromMetadata_PropagatesModelAndTemperature(t *testing.T) {
+func TestLoadSessionThreadFromMetadata_IgnoresStoredModelAndTemperature(t *testing.T) {
 	temp := 1.2
 	repo := &stubMetadataRepoForModelTemp{
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{

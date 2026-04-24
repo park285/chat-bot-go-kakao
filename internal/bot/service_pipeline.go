@@ -79,7 +79,6 @@ func (s *Service) handleAsk(ctx context.Context, meta *messageContext, promptTex
 				CacheKey:       promptCacheKey(meta),
 				AllowWebSearch: true,
 				Model:          meta.sessionModel,
-				Temperature:    meta.sessionTemperature,
 			}
 
 			if s.streamGen == nil {

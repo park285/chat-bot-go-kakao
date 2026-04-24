@@ -56,8 +56,9 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 모든 설정은 환경 변수 기반. `.env.example` 참조.
 
 - 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
-- 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
-  예를 들어 CLIProxy가 `kimi-k2.5`를 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.5`를 추가한 뒤 `!모델 kimi-k2.5`로 선택할 수 있습니다.
+- 기본 채팅 모델은 `gpt-5.5`이며, 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
+  예를 들어 CLIProxy가 `kimi-k2.6`을 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.6`을 추가한 뒤 `!모델 kimi-k2.6`으로 선택할 수 있습니다.
+- 사용자 명령 alias로 `gpt5.5`, `5.5`, `gpt55`, `kimi2.6`, `kimi26`, `k26`, `kimi`를 지원합니다.
 - lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override) + `.env.chatbotgo.memory`(memory-service override)
 - 운영 정본은 위 3개 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
 - 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
@@ -83,7 +84,7 @@ cd /path/to/cliproxyapi
 - Gemini 기존 프로젝트를 재사용해야 하면 `--login --project_id <PROJECT_ID>`를 사용합니다.
 - OAuth callback 기본 포트는 Codex `1455`, Gemini `8085`, Claude `54545`입니다.
 - CLIProxyAPI는 `auth-dir` 변경을 hot reload 하므로 보통 **재로그인 후 서버 재시작이 필요 없습니다**.
-- `kimi-k2.5`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니며, 해당 경우는 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
+- `kimi-k2.6`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니며, 해당 경우는 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
 - 확인 예시:
 
 ```bash
@@ -105,7 +106,6 @@ curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1
 | `!질문 <내용>` | 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |
 | `!모델` / `!모델 <모델명>` / `!모델 리셋` | 사용자 전역 모델 설정 조회, 변경, 초기화 |
-| `!온도 <값>` / `!온도 리셋` | 사용자 전역 응답 성향 조회, 초기화 |
 | `!리셋` | 현재 세션 초기화 |
 | `!관리자 상태` | 봇 상태 조회 (admin room 전용) |
 | `!관리자 세션` / `세션리셋` | 세션 조회/초기화 |

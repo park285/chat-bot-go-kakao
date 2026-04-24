@@ -926,9 +926,8 @@ func TestHandleLaw_RoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 	h.service.handleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
 
 	require.Len(t, h.generator.inputs, 2)
-	assert.Equal(t, "gpt-5.4", h.generator.inputs[0].Model)
-	require.NotNil(t, h.generator.inputs[0].Temperature)
-	assert.InDelta(t, 0.6, *h.generator.inputs[0].Temperature, 0.0001)
+	assert.Equal(t, "gpt-5.5", h.generator.inputs[0].Model)
+	assert.Nil(t, h.generator.inputs[0].Temperature)
 }
 
 func TestHandleLaw_LegacySearchLineUsesSinglePlannedContextBuild(t *testing.T) {
@@ -1042,9 +1041,8 @@ func TestGenerateLawAnswer_UsesFixedGPTModelAndTemperature(t *testing.T) {
 	_, err := h.service.generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
-	assert.Equal(t, "gpt-5.4", h.generator.input.Model)
-	require.NotNil(t, h.generator.input.Temperature)
-	assert.InDelta(t, 0.8, *h.generator.input.Temperature, 1e-9)
+	assert.Equal(t, "gpt-5.5", h.generator.input.Model)
+	assert.Nil(t, h.generator.input.Temperature)
 }
 
 func TestGenerateLawAnswer_Error(t *testing.T) {

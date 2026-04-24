@@ -58,8 +58,8 @@ func newDrawTestService(t *testing.T, replier *stubReplier, imgCreator *stubImag
 	return newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, guard, metrics, opts)
 }
 
-func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
-	t.Parallel()
+func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
+	t.Helper()
 
 	imageData := []byte("fake-png-data")
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
@@ -70,7 +70,7 @@ func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 귀여운 고양이", RoomID: "room-1", UserID: "user-1",
+		Text: commandText, RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
@@ -78,6 +78,18 @@ func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
+}
+
+func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
+	t.Parallel()
+
+	assertDrawImageCommandSuccess(t, "!그림 귀여운 고양이")
+}
+
+func TestHandleQuestionDrawImage_Success(t *testing.T) {
+	t.Parallel()
+
+	assertDrawImageCommandSuccess(t, "!질문 그림 귀여운 고양이")
 }
 
 func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {

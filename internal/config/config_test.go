@@ -111,7 +111,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_PINNED":                      "8",
 		"SESSION_MAX_LIST_SIZE":                   "15",
 		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
-		"SESSION_ALLOWED_MODELS":                  "gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview",
+		"SESSION_ALLOWED_MODELS":                  "gpt-5.5,gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview",
 		"SESSION_TEMPERATURE_MIN":                 "0.1",
 		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            "postgres://localhost/chatbot",
@@ -416,8 +416,8 @@ func assertLoadedCLIProxyConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedCLIProxyTimeoutConfig(t, cfg)
 
-	if cfg.CLIProxyTemperature != 0.75 {
-		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 0.75)
+	if cfg.CLIProxyTemperature != 1.0 {
+		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
 	}
 
 	if cfg.CLIProxyMaxIdleConns != 40 || cfg.CLIProxyMaxIdleConnsPerHost != 18 {
@@ -480,6 +480,7 @@ func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	want := []string{
+		"gpt-5.5",
 		"gpt-5.4",
 		"gpt-5.4-mini",
 		"gemini-3.1-pro-preview",
@@ -493,8 +494,8 @@ func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
 func assertLoadedSessionTemperatureConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.Session.TemperatureMin != 0.1 || cfg.Session.TemperatureMax != 1.2 {
-		t.Fatalf("session temp = (%v,%v), want (0.1,1.2)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
+	if cfg.Session.TemperatureMin != 1.0 || cfg.Session.TemperatureMax != 1.0 {
+		t.Fatalf("session temp = (%v,%v), want (1.0,1.0)", cfg.Session.TemperatureMin, cfg.Session.TemperatureMax)
 	}
 }
 
@@ -1088,6 +1089,7 @@ func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
+		"gpt-5.5",
 		"gpt-5.4",
 		"gpt-5.4-mini",
 		"gemini-3.1-pro-preview",
@@ -1101,14 +1103,15 @@ func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) 
 	t.Setenv("SESSION_ALLOWED_MODELS", "")
 	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
 
-	cfg := &Config{CLIProxyModel: " kimi-k2.5 "}
+	cfg := &Config{CLIProxyModel: " kimi-k2.6 "}
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
+		"gpt-5.5",
 		"gpt-5.4",
 		"gpt-5.4-mini",
 		"gemini-3.1-pro-preview",
-		"kimi-k2.5",
+		"kimi-k2.6",
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
 		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
@@ -1130,18 +1133,48 @@ func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 	)
 }
 
+func TestValidateRejectsAmbiguousGPT55ConvenienceAliases(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.Session.AllowedModels = []string{
+		"gpt-5.5",
+		"gpt55",
+	}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-5"`,
+	)
+}
+
 func TestValidateRejectsAmbiguousKimiSessionModelAliases(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"kimi-k2.5",
-		"kimi-2.5",
+		"kimi-k2.6",
+		"kimi-2.6",
 	}
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-5"`,
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-6"`,
+	)
+}
+
+func TestValidateRejectsAmbiguousKimiConvenienceAliases(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.Session.AllowedModels = []string{
+		"kimi-k2.6",
+		"kimi26",
+	}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-6"`,
 	)
 }
 
@@ -1578,6 +1611,18 @@ func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
 	}
 }
 
+func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
+	t.Setenv("CHAT_MODEL", "")
+
+	cfg := &Config{}
+
+	applyBotCLIProxyEnvConfig(cfg)
+
+	if cfg.CLIProxyModel != "gpt-5.5" {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "gpt-5.5")
+	}
+}
+
 func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
 	cfg := &Config{}
 
@@ -1611,8 +1656,8 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 		t.Fatalf("CLIProxyAPIKey = %q, want %q", cfg.CLIProxyAPIKey, "kimi-key")
 	}
 
-	if cfg.CLIProxyModel != "kimi-k2.5" {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "kimi-k2.5")
+	if cfg.CLIProxyModel != "kimi-k2.6" {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "kimi-k2.6")
 	}
 
 	if cfg.CLIProxyProvider != "moonshot_chat_completions" {
