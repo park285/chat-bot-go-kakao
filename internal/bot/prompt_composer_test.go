@@ -394,7 +394,7 @@ func TestRenderPromptBlockLines(t *testing.T) {
 	}
 }
 
-func TestBuildAskUserMessagePrependsExamplesOutsideTemplate(t *testing.T) {
+func TestBuildAskUserMessageDoesNotInjectLegacyExamplesPrompt(t *testing.T) {
 	t.Parallel()
 
 	prompts, err := prompt.NewStoreFromYAML(`
@@ -431,8 +431,8 @@ bot:
 		t.Fatalf("buildAskUserMessage() error = %v", err)
 	}
 
-	if !strings.HasPrefix(message.Content, "<examples>example block</examples>") {
-		t.Fatalf("message.Content = %q, want examples prefix", message.Content)
+	if strings.Contains(message.Content, "<examples>example block</examples>") {
+		t.Fatalf("message.Content = %q, want legacy examples prompt omitted", message.Content)
 	}
 
 	if !strings.Contains(message.Content, "<task>\nuser question\n</task>") {
