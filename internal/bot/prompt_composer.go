@@ -181,7 +181,6 @@ func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Messag
 		return cliproxy.Message{Role: messageRoleUser, Content: content}, nil
 	}
 
-	examples := c.optionalPromptStatic(c.userPromptKey("examples"))
 	values := map[string]string{
 		"task":           content,
 		"context":        c.requiredPromptStatic(c.userPromptKey("context")),
@@ -198,10 +197,6 @@ func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Messag
 	rendered, err := c.userTemplates.Render("standard", values)
 	if err != nil {
 		return cliproxy.Message{}, fmt.Errorf("render ask user template: %w", err)
-	}
-
-	if examples != "" {
-		rendered = examples + rendered
 	}
 
 	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(rendered)}, nil
@@ -244,24 +239,6 @@ func (c *promptComposer) requiredPromptStatic(key string) string {
 	}
 
 	return strings.TrimSpace(value)
-}
-
-func (c *promptComposer) optionalPromptStatic(key string) string {
-	if c == nil || c.prompts == nil {
-		return ""
-	}
-
-	value, err := c.prompts.Static(key)
-	if err != nil {
-		return ""
-	}
-
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-
-	return trimmed + "\n\n"
 }
 
 func (c *promptComposer) filterSafeMemories(hits []MemoryHit, memories []MemoryRecord) ([]MemoryHit, []MemoryRecord) {
