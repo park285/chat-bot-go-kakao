@@ -6,6 +6,12 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"unicode/utf8"
+)
+
+const (
+	maxWhoNicknameHistoryReplyRunes = 65536
+	whoNicknameHistoryTruncatedNote = "\n\n메시지 길이 제한으로 일부 이력을 생략했습니다."
 )
 
 func (s *Service) handleWhoTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -37,14 +43,29 @@ func (s *Service) handleWhoCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	results, ok := s.lookupWhoHistories(ctx, meta, targetNickname, members)
-	if !ok {
-		return
+	var results []nicknameLookupResult
+
+	if len(members) > 0 {
+		results, ok = s.lookupWhoHistories(ctx, meta, targetNickname, members)
+		if !ok {
+			return
+		}
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, renderWhoNicknameHistory(targetNickname, results), replyPolicy{
-		failureLog: "send who nickname history message failed",
-	})
+	if len(results) == 0 {
+		results, ok = s.lookupWhoHistoricalResults(ctx, meta, targetNickname)
+		if !ok {
+			return
+		}
+	}
+
+	for _, message := range renderWhoNicknameHistoryMessages(targetNickname, results) {
+		if !s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{
+			failureLog: "send who nickname history message failed",
+		}) {
+			return
+		}
+	}
 }
 
 func (s *Service) lookupWhoMembers(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameMember, bool) {
@@ -57,9 +78,7 @@ func (s *Service) lookupWhoMembers(ctx context.Context, meta *messageContext, ta
 	}
 
 	if len(members) == 0 {
-		s.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
-
-		return nil, false
+		return nil, true
 	}
 
 	return members, true
@@ -99,13 +118,29 @@ func (s *Service) lookupWhoHistories(ctx context.Context, meta *messageContext, 
 	return results, true
 }
 
+func (s *Service) lookupWhoHistoricalResults(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, bool) {
+	results, err := s.lookupNicknameHistoriesByNickname(ctx, meta, targetNickname)
+	if err != nil {
+		s.logWhoLookupFailure(meta, targetNickname, "", err)
+		s.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who history lookup failure message failed")
+
+		return nil, false
+	}
+
+	if len(results) == 0 {
+		s.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
+
+		return nil, false
+	}
+
+	return results, true
+}
+
 func (s *Service) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
+	var storedHistory []NicknameHistoryEntry
+
 	if s.nicknameHistoryStore != nil {
 		history, err := s.nicknameHistoryStore.ListNicknameHistory(ctx, meta.roomID, userID, 0)
-		if err == nil && len(history) > 0 {
-			return history, nil
-		}
-
 		if err != nil && s.logger != nil {
 			s.logger.Warn("nickname_history_store_lookup_failed",
 				slog.String("room", meta.roomID),
@@ -115,16 +150,84 @@ func (s *Service) lookupNicknameHistory(ctx context.Context, meta *messageContex
 				slog.Any("error", err),
 			)
 		}
+
+		if err == nil {
+			storedHistory = history
+		}
 	}
 
 	history, err := s.profileLookup.ListNicknameHistory(ctx, meta.roomID, userID, 0)
 	if err != nil {
+		if len(storedHistory) > 0 {
+			if s.logger != nil {
+				s.logger.Warn("nickname_history_iris_lookup_failed_using_store",
+					slog.String("room", meta.roomID),
+					slog.String("user_id", meta.userID),
+					slog.String("target_nickname", strings.TrimSpace(targetNickname)),
+					slog.String("target_user_id", strings.TrimSpace(userID)),
+					slog.Any("error", err),
+				)
+			}
+
+			return storedHistory, nil
+		}
+
 		return nil, fmt.Errorf("lookup iris nickname history: %w", err)
 	}
 
 	s.backfillNicknameHistory(ctx, meta, userID, history)
 
-	return history, nil
+	return mergeNicknameHistories(storedHistory, history), nil
+}
+
+type nicknameHistoryByNicknameLookup interface {
+	listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error)
+}
+
+//nolint:gocognit,nestif // 저장소와 Iris fallback을 모두 합쳐야 하는 조회 조합 경로다.
+func (s *Service) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
+	var merged []nicknameLookupResult
+
+	var firstErr error
+
+	if lookup, ok := s.nicknameHistoryStore.(nicknameHistoryByNicknameLookup); ok {
+		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
+		if err != nil {
+			firstErr = err
+
+			if s.logger != nil {
+				s.logger.Warn("nickname_history_store_lookup_by_nickname_failed",
+					slog.String("room", meta.roomID),
+					slog.String("user_id", meta.userID),
+					slog.String("target_nickname", strings.TrimSpace(targetNickname)),
+					slog.Any("error", err),
+				)
+			}
+		} else {
+			merged = mergeNicknameLookupResults(merged, results)
+		}
+	}
+
+	if lookup, ok := s.profileLookup.(nicknameHistoryByNicknameLookup); ok {
+		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+		} else {
+			for i := range results {
+				s.backfillNicknameHistory(ctx, meta, results[i].UserID, results[i].History)
+			}
+
+			merged = mergeNicknameLookupResults(merged, results)
+		}
+	}
+
+	if len(merged) == 0 && firstErr != nil {
+		return nil, firstErr
+	}
+
+	return merged, nil
 }
 
 func (s *Service) backfillNicknameHistory(ctx context.Context, meta *messageContext, userID string, history []NicknameHistoryEntry) {
@@ -155,86 +258,189 @@ type nicknameLookupResult struct {
 	History  []NicknameHistoryEntry
 }
 
-func renderWhoNicknameHistory(targetNickname string, results []nicknameLookupResult) string {
+func renderWhoNicknameHistoryMessages(targetNickname string, results []nicknameLookupResult) []string {
+	messages := make([]string, 0, len(results))
+	for i := range results {
+		messages = append(messages, renderWhoNicknameHistoryMessage(targetNickname, results[i], i+1, len(results)))
+	}
+
+	return messages
+}
+
+func renderWhoNicknameHistoryMessage(targetNickname string, result nicknameLookupResult, index, total int) string {
+	entries := buildFullNicknameHistoryEntries(result.History)
+
 	var builder strings.Builder
 
-	builder.WriteString("닉네임 변경 이력: ")
+	if total > 1 {
+		fmt.Fprintf(&builder, "닉네임 변경 이력 (%d/%d)", index, total)
+	} else {
+		builder.WriteString("닉네임 변경 이력")
+	}
+
+	builder.WriteString("\n대상: ")
 	builder.WriteString(strings.TrimSpace(targetNickname))
 
-	showUserIDs := len(results) > 1
-	for i := range results {
-		result := results[i]
+	if total > 1 {
+		builder.WriteString("\nUser ID: ")
+		builder.WriteString(strings.TrimSpace(result.UserID))
+	}
 
-		if showUserIDs {
-			if i == 0 {
-				builder.WriteString("\n")
-			} else {
-				builder.WriteString("\n\n")
-			}
+	fmt.Fprintf(&builder, "\n총 %d건 · 최신순", len(entries))
 
-			builder.WriteString(formatWhoNicknameHeader(result))
-			builder.WriteString("\n")
+	if len(entries) == 0 {
+		builder.WriteString("\n\n변경 이력이 없습니다.")
+
+		return truncateWhoNicknameHistoryReply(builder.String())
+	}
+
+	for i := range entries {
+		entry := entries[i]
+		fmt.Fprintf(&builder, "\n\n%d. ", i+1)
+
+		if entry.Timestamp > 0 {
+			builder.WriteString(formatNicknameHistoryTimestamp(entry.Timestamp))
 		} else {
-			builder.WriteString("\n")
+			builder.WriteString("시간 정보 없음")
 		}
 
-		lines := buildFullNicknameHistoryLines(result.History)
-		if len(lines) == 0 {
-			builder.WriteString("ㄴ 변경 이력이 없습니다.")
-		} else {
-			builder.WriteString(strings.Join(lines, "\n"))
+		oldNickname := strings.TrimSpace(entry.OldNickname)
+		if oldNickname != "" {
+			builder.WriteString("\n이전: ")
+			builder.WriteString(oldNickname)
+		}
+
+		newNickname := strings.TrimSpace(entry.NewNickname)
+		if newNickname != "" {
+			builder.WriteString("\n현재: ")
+			builder.WriteString(newNickname)
 		}
 	}
 
-	return builder.String()
+	return truncateWhoNicknameHistoryReply(builder.String())
 }
 
-func formatWhoNicknameHeader(result nicknameLookupResult) string {
-	nickname := strings.TrimSpace(result.Nickname)
-	if nickname == "" {
-		nickname = "알 수 없는 닉네임"
-	}
-
-	return fmt.Sprintf("%s (%s)", nickname, strings.TrimSpace(result.UserID))
-}
-
-func buildFullNicknameHistoryLines(history []NicknameHistoryEntry) []string {
+func buildFullNicknameHistoryEntries(history []NicknameHistoryEntry) []NicknameHistoryEntry {
 	normalized := append([]NicknameHistoryEntry(nil), history...)
 	sort.SliceStable(normalized, func(i, j int) bool {
-		return normalized[i].Timestamp > normalized[j].Timestamp
+		return normalizeEventTimestamp(normalized[i].Timestamp) > normalizeEventTimestamp(normalized[j].Timestamp)
 	})
 
-	lines := make([]string, 0, len(normalized))
+	entries := make([]NicknameHistoryEntry, 0, len(normalized))
 	for i := range normalized {
-		change := formatNicknameChange(normalized[i].OldNickname, normalized[i].NewNickname)
-		if change == "" {
+		if strings.TrimSpace(normalized[i].OldNickname) == "" && strings.TrimSpace(normalized[i].NewNickname) == "" {
 			continue
 		}
 
-		if normalized[i].Timestamp > 0 {
-			lines = append(lines, fmt.Sprintf("ㄴ[%s] %s", formatNicknameHistoryTimestamp(normalized[i].Timestamp), change))
-		} else {
-			lines = append(lines, "ㄴ "+change)
+		entries = append(entries, normalized[i])
+	}
+
+	return entries
+}
+
+func mergeNicknameHistories(histories ...[]NicknameHistoryEntry) []NicknameHistoryEntry {
+	type historyKey struct {
+		timestamp   int64
+		oldNickname string
+		newNickname string
+	}
+
+	seen := make(map[historyKey]struct{})
+	merged := make([]NicknameHistoryEntry, 0)
+
+	for _, history := range histories {
+		for i := range history {
+			entry := history[i]
+			key := historyKey{
+				timestamp:   normalizeEventTimestamp(entry.Timestamp),
+				oldNickname: strings.TrimSpace(entry.OldNickname),
+				newNickname: strings.TrimSpace(entry.NewNickname),
+			}
+
+			if _, ok := seen[key]; ok {
+				continue
+			}
+
+			seen[key] = struct{}{}
+
+			merged = append(merged, entry)
 		}
 	}
 
-	return lines
+	sort.SliceStable(merged, func(i, j int) bool {
+		return normalizeEventTimestamp(merged[i].Timestamp) > normalizeEventTimestamp(merged[j].Timestamp)
+	})
+
+	return merged
 }
 
-func formatNicknameChange(oldNickname, newNickname string) string {
-	oldNickname = strings.TrimSpace(oldNickname)
-	newNickname = strings.TrimSpace(newNickname)
+func mergeNicknameLookupResults(resultSets ...[]nicknameLookupResult) []nicknameLookupResult {
+	indexByUserID := make(map[string]int)
+	merged := make([]nicknameLookupResult, 0)
 
-	switch {
-	case oldNickname != "" && newNickname != "":
-		return oldNickname + " -> " + newNickname
-	case newNickname != "":
-		return newNickname
-	case oldNickname != "":
-		return oldNickname
-	default:
-		return ""
+	for _, results := range resultSets {
+		for i := range results {
+			result := results[i]
+
+			userID := strings.TrimSpace(result.UserID)
+			if userID == "" || userID == "0" {
+				continue
+			}
+
+			result.UserID = userID
+			result.Nickname = strings.TrimSpace(result.Nickname)
+
+			if index, ok := indexByUserID[userID]; ok {
+				existing := &merged[index]
+				if existing.Nickname == "" {
+					existing.Nickname = result.Nickname
+				}
+
+				existing.History = mergeNicknameHistories(existing.History, result.History)
+
+				continue
+			}
+
+			result.History = mergeNicknameHistories(result.History)
+			indexByUserID[userID] = len(merged)
+			merged = append(merged, result)
+		}
 	}
+
+	sort.SliceStable(merged, func(i, j int) bool {
+		return latestLookupResultTimestamp(merged[i].History) > latestLookupResultTimestamp(merged[j].History)
+	})
+
+	return merged
+}
+
+func latestLookupResultTimestamp(history []NicknameHistoryEntry) int64 {
+	var latest int64
+
+	for i := range history {
+		if ts := normalizeEventTimestamp(history[i].Timestamp); ts > latest {
+			latest = ts
+		}
+	}
+
+	return latest
+}
+
+func truncateWhoNicknameHistoryReply(message string) string {
+	if utf8.RuneCountInString(message) <= maxWhoNicknameHistoryReplyRunes {
+		return message
+	}
+
+	runes := []rune(message)
+
+	noteRunes := []rune(whoNicknameHistoryTruncatedNote)
+	if len(noteRunes) >= maxWhoNicknameHistoryReplyRunes {
+		return string(noteRunes[:maxWhoNicknameHistoryReplyRunes])
+	}
+
+	limit := maxWhoNicknameHistoryReplyRunes - len(noteRunes)
+
+	return string(runes[:limit]) + whoNicknameHistoryTruncatedNote
 }
 
 func (s *Service) logWhoLookupFailure(meta *messageContext, targetNickname, targetUserID string, err error) {

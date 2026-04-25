@@ -22,6 +22,7 @@ type profileLookupClient interface {
 	LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error)
 	ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]nicknameMember, error)
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
+	listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error)
 }
 
 type NicknameHistoryStore interface {
@@ -174,7 +175,6 @@ func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, n
 	return matches, nil
 }
 
-//nolint:gocognit // 이벤트 페이지를 읽고 대상 유저 history만 남기는 경로를 한곳에 둔다.
 func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
@@ -196,36 +196,151 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	history := make([]NicknameHistoryEntry, 0, len(records))
 	for i := range records {
 		record := records[i]
-		if record.EventType != memberIdentityEventNicknameChange || record.UserID != targetUserID {
+		if record.EventType != memberIdentityEventNicknameChange {
 			continue
 		}
 
-		var payload iris.NicknameChangeEvent
-		if unmarshalErr := jsonx.Unmarshal([]byte(record.Payload), &payload); unmarshalErr != nil {
+		recordUserID, entry, ok := nicknameHistoryRecordFromRoomEvent(record)
+		if !ok || recordUserID != targetUserID {
 			continue
-		}
-
-		entry := NicknameHistoryEntry{Timestamp: payload.Timestamp}
-		if payload.OldNickname != nil {
-			entry.OldNickname = strings.TrimSpace(*payload.OldNickname)
-		}
-
-		if payload.NewNickname != nil {
-			entry.NewNickname = strings.TrimSpace(*payload.NewNickname)
 		}
 
 		history = append(history, entry)
 	}
 
-	sort.Slice(history, func(i, j int) bool {
-		return history[i].Timestamp > history[j].Timestamp
-	})
+	sortNicknameHistory(history)
 
 	if limits.resultLimit > 0 && len(history) > limits.resultLimit {
 		history = history[:limits.resultLimit]
 	}
 
 	return history, nil
+}
+
+//nolint:funlen // Iris 이벤트를 한 번 읽어 사용자별 이력과 매칭 유저를 함께 계산한다.
+func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error) {
+	chatID, err := l.parseChatID(roomID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve chat id for nickname history lookup: %w", err)
+	}
+
+	target := strings.TrimSpace(nickname)
+	if target == "" {
+		return nil, nil
+	}
+
+	limits := nicknameHistoryLimits(limit)
+
+	records, err := l.listNicknameHistoryRecords(ctx, chatID, limits)
+	if err != nil {
+		return nil, fmt.Errorf("get room events: %w", err)
+	}
+
+	historiesByUserID := make(map[string][]NicknameHistoryEntry)
+	matchedUserIDs := make(map[string]struct{})
+
+	for i := range records {
+		record := records[i]
+		if record.EventType != memberIdentityEventNicknameChange {
+			continue
+		}
+
+		userID, entry, ok := nicknameHistoryRecordFromRoomEvent(record)
+		if !ok {
+			continue
+		}
+
+		resolvedUserID := strconv.FormatInt(userID, 10)
+
+		historiesByUserID[resolvedUserID] = append(historiesByUserID[resolvedUserID], entry)
+
+		if nicknameHistoryEntryMatches(entry, target) {
+			matchedUserIDs[resolvedUserID] = struct{}{}
+		}
+	}
+
+	results := make([]nicknameLookupResult, 0, len(matchedUserIDs))
+	for userID := range matchedUserIDs {
+		history := historiesByUserID[userID]
+		sortNicknameHistory(history)
+
+		if limits.resultLimit > 0 && len(history) > limits.resultLimit {
+			history = history[:limits.resultLimit]
+		}
+
+		results = append(results, nicknameLookupResult{
+			UserID:   userID,
+			Nickname: latestNicknameFromHistory(history),
+			History:  history,
+		})
+	}
+
+	sort.SliceStable(results, func(i, j int) bool {
+		return latestNicknameHistoryTimestamp(results[i].History) > latestNicknameHistoryTimestamp(results[j].History)
+	})
+
+	return results, nil
+}
+
+func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
+	var payload iris.NicknameChangeEvent
+	if err := jsonx.Unmarshal([]byte(record.Payload), &payload); err != nil {
+		return 0, NicknameHistoryEntry{}, false
+	}
+
+	userID := record.UserID
+	if payload.UserID > 0 {
+		userID = payload.UserID
+	}
+
+	if userID <= 0 {
+		return 0, NicknameHistoryEntry{}, false
+	}
+
+	entry := NicknameHistoryEntry{Timestamp: payload.Timestamp}
+	if payload.OldNickname != nil {
+		entry.OldNickname = strings.TrimSpace(*payload.OldNickname)
+	}
+
+	if payload.NewNickname != nil {
+		entry.NewNickname = strings.TrimSpace(*payload.NewNickname)
+	}
+
+	if strings.TrimSpace(entry.OldNickname) == "" && strings.TrimSpace(entry.NewNickname) == "" {
+		return 0, NicknameHistoryEntry{}, false
+	}
+
+	return userID, entry, true
+}
+
+func nicknameHistoryEntryMatches(entry NicknameHistoryEntry, target string) bool {
+	return strings.TrimSpace(entry.OldNickname) == target || strings.TrimSpace(entry.NewNickname) == target
+}
+
+func sortNicknameHistory(history []NicknameHistoryEntry) {
+	sort.SliceStable(history, func(i, j int) bool {
+		return normalizeEventTimestamp(history[i].Timestamp) > normalizeEventTimestamp(history[j].Timestamp)
+	})
+}
+
+func latestNicknameFromHistory(history []NicknameHistoryEntry) string {
+	if len(history) == 0 {
+		return ""
+	}
+
+	if nickname := strings.TrimSpace(history[0].NewNickname); nickname != "" {
+		return nickname
+	}
+
+	return strings.TrimSpace(history[0].OldNickname)
+}
+
+func latestNicknameHistoryTimestamp(history []NicknameHistoryEntry) int64 {
+	if len(history) == 0 {
+		return 0
+	}
+
+	return normalizeEventTimestamp(history[0].Timestamp)
 }
 
 type nicknameHistoryLimitConfig struct {

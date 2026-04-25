@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS nickname_history (
 
 CREATE INDEX IF NOT EXISTS idx_nickname_history_user_changed
     ON nickname_history (room_id, user_id, changed_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_nickname_history_old_nickname
+    ON nickname_history (room_id, old_nickname);
+
+CREATE INDEX IF NOT EXISTS idx_nickname_history_new_nickname
+    ON nickname_history (room_id, new_nickname);
 `
 
 type PostgresNicknameHistoryStore struct {
@@ -125,4 +131,87 @@ func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, 
 	}
 
 	return history, nil
+}
+
+func (s *PostgresNicknameHistoryStore) listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error) {
+	if s == nil || s.db == nil {
+		return nil, nil
+	}
+
+	roomID = strings.TrimSpace(roomID)
+
+	nickname = strings.TrimSpace(nickname)
+	if roomID == "" || nickname == "" {
+		return nil, nil
+	}
+
+	query := `WITH matched_users AS (
+                  SELECT DISTINCT user_id
+                    FROM nickname_history
+                   WHERE room_id = $1
+                     AND (old_nickname = $2 OR new_nickname = $2)
+              )
+              SELECT h.user_id, h.old_nickname, h.new_nickname, h.event_ts
+                FROM nickname_history h
+                JOIN matched_users mu ON mu.user_id = h.user_id
+               WHERE h.room_id = $1
+               ORDER BY h.user_id, h.changed_at DESC, h.event_ts DESC`
+
+	rows, err := s.db.QueryContext(ctx, query, roomID, nickname)
+	if err != nil {
+		return nil, fmt.Errorf("select nickname_history by nickname: %w", err)
+	}
+
+	defer func() {
+		//nolint:errcheck,gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
+		rows.Close()
+	}()
+
+	results, err := scanNicknameHistoryLookupRows(rows, limit)
+	if err != nil {
+		return nil, fmt.Errorf("scan nickname_history lookup rows: %w", err)
+	}
+
+	return mergeNicknameLookupResults(results), nil
+}
+
+func scanNicknameHistoryLookupRows(rows *sql.Rows, limit int) ([]nicknameLookupResult, error) {
+	historiesByUserID := make(map[string][]NicknameHistoryEntry)
+
+	for rows.Next() {
+		var userID string
+
+		var entry NicknameHistoryEntry
+
+		if scanErr := rows.Scan(&userID, &entry.OldNickname, &entry.NewNickname, &entry.Timestamp); scanErr != nil {
+			return nil, fmt.Errorf("scan nickname_history by nickname: %w", scanErr)
+		}
+
+		userID = strings.TrimSpace(userID)
+		if userID == "" {
+			continue
+		}
+
+		historiesByUserID[userID] = append(historiesByUserID[userID], entry)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate nickname_history by nickname: %w", err)
+	}
+
+	results := make([]nicknameLookupResult, 0, len(historiesByUserID))
+	for userID, history := range historiesByUserID {
+		history = mergeNicknameHistories(history)
+		if limit > 0 && len(history) > limit {
+			history = history[:limit]
+		}
+
+		results = append(results, nicknameLookupResult{
+			UserID:   userID,
+			Nickname: latestNicknameFromHistory(history),
+			History:  history,
+		})
+	}
+
+	return results, nil
 }
