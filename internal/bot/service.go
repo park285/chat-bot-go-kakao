@@ -202,6 +202,10 @@ func newCapturePool(opts *Options) captureTaskQueue {
 	return newCaptureWorkerPool(opts.CaptureWorkers, opts.CaptureQueueSize)
 }
 
+func newDrawPool(opts *Options) captureTaskQueue {
+	return newCaptureWorkerPool(opts.DrawWorkers, opts.DrawQueueSize)
+}
+
 func (noopBotMetrics) ObserveBotAskAccepted()                 {}
 func (noopBotMetrics) ObserveBotIgnored()                     {}
 func (noopBotMetrics) ObserveBotUsageReply()                  {}
@@ -236,6 +240,7 @@ type Service struct {
 	sessionAppendTimeout    time.Duration
 	indexPool               captureTaskQueue
 	indexLimiter            *rate.Limiter
+	drawPool                captureTaskQueue
 	simSessions             sessionStore
 	simStates               simStateStore
 	simSerializer           simStateSerializer
@@ -286,6 +291,8 @@ type Options struct {
 	CaptureTimeout              time.Duration
 	CaptureWorkers              int
 	CaptureQueueSize            int
+	DrawWorkers                 int
+	DrawQueueSize               int
 	CaptureRateLimit            float64
 	CaptureRateBurst            int
 	LongTermMemoryEnabled       bool
@@ -490,6 +497,7 @@ func NewService(
 	metricSet := newBotMetrics(metrics)
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)
+	drawPool := newDrawPool(opts)
 
 	return buildService(
 		sessions,
@@ -505,6 +513,7 @@ func NewService(
 		metricSet,
 		limiter,
 		pool,
+		drawPool,
 	), nil
 }
 
@@ -547,6 +556,7 @@ func buildService(
 	metrics botMetrics,
 	limiter *rate.Limiter,
 	pool captureTaskQueue,
+	drawPool captureTaskQueue,
 ) *Service {
 	return &Service{
 		sessions:                    sessions,
@@ -570,6 +580,7 @@ func buildService(
 		sessionAppendTimeout:        opts.SessionAppendTimeout,
 		indexPool:                   pool,
 		indexLimiter:                limiter,
+		drawPool:                    drawPool,
 		simSessions:                 opts.SimSessionStore,
 		simStates:                   opts.SimStateStore,
 		simSerializer:               opts.SimStateSerializer,
@@ -658,6 +669,8 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
 	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
+	opts.DrawWorkers = defaults.PositiveInt(opts.DrawWorkers, 2)
+	opts.DrawQueueSize = defaults.PositiveInt(opts.DrawQueueSize, 32)
 	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
 
 	if opts.PendingImageStore == nil {

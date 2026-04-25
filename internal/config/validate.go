@@ -555,6 +555,9 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 
 	problems = appendMinInt(problems, c.WebhookWorkerCount, 1, "WEBHOOK_WORKER_COUNT must be >= 1")
 	problems = appendMinInt(problems, c.WebhookQueueSize, 1, "WEBHOOK_QUEUE_SIZE must be >= 1")
+	problems = appendMinInt(problems, c.DrawWorkers, 1, "DRAW_WORKERS must be >= 1")
+	problems = appendMinInt(problems, c.DrawQueueSize, 1, "DRAW_QUEUE_SIZE must be >= 1")
+
 	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "WEBHOOK_ENQUEUE_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.WebhookHandlerTimeout), "WEBHOOK_HANDLER_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTTL), "WEBHOOK_DEDUP_TTL must be > 0")

@@ -85,6 +85,8 @@ type Config struct {
 	ImageQuotaFailOpen       bool
 	ImageQuotaExemptRoomIDs  []string
 	ImageQuotaExemptUserIDs  []string
+	DrawWorkers              int
+	DrawQueueSize            int
 
 	ValkeyURL          string
 	ValkeyDisableCache bool

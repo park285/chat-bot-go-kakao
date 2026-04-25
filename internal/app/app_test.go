@@ -566,6 +566,8 @@ bot:
     vision_unavailable: "vision_unavailable"
   draw:
     usage: "draw_usage"
+    accepted: "draw_accepted"
+    queue_full: "draw_queue_full"
     unavailable: "draw_unavailable"
     failed: "draw_failed"
     no_image: "draw_no_image"
@@ -1471,21 +1473,16 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 	}
 }
 
-func TestBuildImageRuntime_StopsFallbackAfterIMA2SafetyRefusal(t *testing.T) {
+func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t *testing.T) {
 	t.Parallel()
 
-	var fallbackHits atomic.Int32
-
-	fallbackServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fallbackHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer fallbackServer.Close()
+	promptServer := newCLIProxyImageTestServer(t)
+	defer promptServer.Close()
 
 	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
 	defer ima2Server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(fallbackServer.URL)
+	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
 
 	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
 	cfg.IMA2ServerURL = ima2Server.URL
@@ -1504,20 +1501,20 @@ func TestBuildImageRuntime_StopsFallbackAfterIMA2SafetyRefusal(t *testing.T) {
 	}
 
 	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
-	if err == nil {
-		t.Fatal("ImageCreator.GenerateImage() error = nil, want SAFETY_REFUSAL error")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
 	}
 
-	if result != nil {
-		t.Fatalf("ImageCreator.GenerateImage() result = %#v, want nil", result)
+	if result == nil {
+		t.Fatal("ImageCreator.GenerateImage() result = nil")
 	}
 
-	if !errors.Is(err, bot.ErrImageGenerationRefused) {
-		t.Fatalf("ImageCreator.GenerateImage() error = %v, want ErrImageGenerationRefused", err)
+	if result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
 	}
 
-	if got := fallbackHits.Load(); got != 0 {
-		t.Fatalf("CLIProxy fallback hits = %d, want 0", got)
+	if string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
 	}
 }
 

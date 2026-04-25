@@ -78,6 +78,8 @@ func loadRuntimeEnvValues() map[string]string {
 		"IMAGE_QUOTA_FAIL_OPEN":                   "true",
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
+		"DRAW_WORKERS":                            "3",
+		"DRAW_QUEUE_SIZE":                         "17",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
 		"CHAT_MODEL":                              "gpt-test",
@@ -369,6 +371,7 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 
 	for _, check := range []func(*testing.T, *Config){
 		assertLoadedIrisConfig,
+		assertLoadedDrawConfig,
 		assertLoadedCLIProxyConfig,
 		assertLoadedSessionAndDatabaseConfig,
 	} {
@@ -413,6 +416,14 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 
 	if got := strings.Join(cfg.ImageQuotaExemptUserIDs, ","); got != "user-1,user-2" {
 		t.Fatalf("ImageQuotaExemptUserIDs = %q, want %q", got, "user-1,user-2")
+	}
+}
+
+func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
+	t.Helper()
+
+	if cfg.DrawWorkers != 3 || cfg.DrawQueueSize != 17 {
+		t.Fatalf("draw queue = (%d,%d), want (3,17)", cfg.DrawWorkers, cfg.DrawQueueSize)
 	}
 }
 
@@ -715,6 +726,8 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.ImageQuotaDaily = 0
 	cfg.ImageQuotaExemptRoomIDs = []string{"room-1"}
 	cfg.ImageQuotaExemptUserIDs = []string{"user-1"}
+	cfg.DrawWorkers = 2
+	cfg.DrawQueueSize = 32
 }
 
 func applyValidCLIProxyRuntimeConfig(cfg *Config) {
@@ -1927,6 +1940,20 @@ func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_LIMIT must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
+	)
+}
+
+func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.DrawWorkers = 0
+	cfg.DrawQueueSize = 0
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"DRAW_WORKERS must be >= 1",
+		"DRAW_QUEUE_SIZE must be >= 1",
 	)
 }
 

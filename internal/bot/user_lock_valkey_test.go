@@ -113,7 +113,11 @@ func TestValkeyUserLocker_SecondAcquireFailsUntilRelease(t *testing.T) {
 	t.Parallel()
 
 	h := newValkeyUserLockerHarness(t)
-	key := "bot:lock:draw:user-1"
+	key := userLockKey(&messageContext{roomID: "room-1", threadID: "thread-1", userID: "user-1"}, userLockScopeDraw)
+
+	if key == "" {
+		t.Fatal("draw lock key is empty")
+	}
 
 	handle, ok, err := h.locker.Acquire(t.Context(), key, time.Minute)
 	if err != nil {
@@ -176,11 +180,11 @@ func TestValkeyUserLocker_AcquireRejectsNilBackend(t *testing.T) {
 func TestUserLockKey_ScopeAndEscaping(t *testing.T) {
 	t.Parallel()
 
-	drawA := userLockKey(&messageContext{roomID: "room-1", threadID: "thread-1", userID: "user 1"}, userLockScopeDraw)
+	drawA := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/1", userID: "user 1"}, userLockScopeDraw)
 
-	drawB := userLockKey(&messageContext{roomID: "room-2", threadID: "thread-2", userID: "user 1"}, userLockScopeDraw)
-	if drawA != drawB {
-		t.Fatalf("draw keys differ: %q vs %q", drawA, drawB)
+	drawB := userLockKey(&messageContext{roomID: "room:2", threadID: "thread/2", userID: "user 1"}, userLockScopeDraw)
+	if drawA == drawB {
+		t.Fatalf("draw keys should differ by room/thread: %q vs %q", drawA, drawB)
 	}
 
 	askA := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/1", userID: "user 1"}, userLockScopeAsk)
@@ -190,9 +194,11 @@ func TestUserLockKey_ScopeAndEscaping(t *testing.T) {
 		t.Fatalf("ask keys should differ by thread: %q vs %q", askA, askB)
 	}
 
-	for _, raw := range []string{"room:1", "thread/1", "user 1"} {
-		if strings.Contains(askA, raw) {
-			t.Fatalf("ask key = %q, contains raw segment %q", askA, raw)
+	for _, got := range []string{drawA, askA} {
+		for _, raw := range []string{"room:1", "thread/1", "user 1"} {
+			if strings.Contains(got, raw) {
+				t.Fatalf("key = %q, contains raw segment %q", got, raw)
+			}
 		}
 	}
 }

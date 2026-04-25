@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"sync"
@@ -24,7 +25,8 @@ func testDB(t *testing.T) *sql.DB {
 	}
 
 	t.Cleanup(func() {
-		if _, err := db.ExecContext(t.Context(), "DROP TABLE IF EXISTS image_quota_usage"); err != nil {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS image_quota_usage"); err != nil {
 			t.Errorf("drop table: %v", err)
 		}
 

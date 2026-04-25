@@ -19,7 +19,7 @@ var (
 )
 
 type profileLookupClient interface {
-	LookupProfileImage(ctx context.Context, roomID, userID string) (string, error)
+	LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error)
 	ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]nicknameMember, error)
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 }
@@ -57,57 +57,84 @@ func NewIrisProfileLookup(client irisRoomClient) profileLookupClient {
 	return &irisProfileLookup{client: client}
 }
 
-func (l *irisProfileLookup) LookupProfileImage(ctx context.Context, roomID, userID string) (string, error) {
+func (l *irisProfileLookup) LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
-		return "", fmt.Errorf("resolve chat id for profile image lookup: %w", err)
+		return nil, fmt.Errorf("resolve chat id for profile image lookup: %w", err)
 	}
 
 	target := strings.TrimSpace(userID)
 	if target == "" {
-		return "", errProfileImageNotFound
+		return nil, errProfileImageNotFound
 	}
 
 	members, err := l.client.GetMembers(ctx, chatID)
 	if err != nil {
-		return "", fmt.Errorf("get room members: %w", err)
+		return nil, fmt.Errorf("get room members: %w", err)
 	}
 
 	if members == nil {
-		return "", errProfileImageNotFound
+		return nil, errProfileImageNotFound
 	}
 
-	for i := range members.Members {
-		member := members.Members[i]
-		if !memberMatchesProfileTarget(member, target) {
+	if imageURLs, matched := profileImageURLsByUserID(members.Members, target); matched {
+		if len(imageURLs) == 0 {
+			return nil, errProfileImageNotFound
+		}
+
+		return imageURLs, nil
+	}
+
+	imageURLs := profileImageURLsByNickname(members.Members, target)
+
+	if len(imageURLs) == 0 {
+		return nil, errProfileImageNotFound
+	}
+
+	return imageURLs, nil
+}
+
+func profileImageURLsByUserID(members []iris.MemberInfo, target string) ([]string, bool) {
+	for i := range members {
+		member := members[i]
+		if strconv.FormatInt(member.UserID, 10) != target {
 			continue
 		}
 
-		if member.ProfileImageURL == nil || strings.TrimSpace(*member.ProfileImageURL) == "" {
-			return "", errProfileImageNotFound
+		imageURL := profileImageURLFromMember(member)
+		if imageURL == "" {
+			return nil, true
 		}
 
-		return strings.TrimSpace(*member.ProfileImageURL), nil
+		return []string{imageURL}, true
 	}
 
-	return "", errProfileImageNotFound
+	return nil, false
 }
 
-func memberMatchesProfileTarget(member iris.MemberInfo, target string) bool {
-	trimmedTarget := strings.TrimSpace(target)
-	if trimmedTarget == "" {
-		return false
+func profileImageURLsByNickname(members []iris.MemberInfo, target string) []string {
+	imageURLs := make([]string, 0, 1)
+
+	for i := range members {
+		member := members[i]
+		if member.Nickname == nil || strings.TrimSpace(*member.Nickname) != target {
+			continue
+		}
+
+		if imageURL := profileImageURLFromMember(member); imageURL != "" {
+			imageURLs = append(imageURLs, imageURL)
+		}
 	}
 
-	if strconv.FormatInt(member.UserID, 10) == trimmedTarget {
-		return true
+	return imageURLs
+}
+
+func profileImageURLFromMember(member iris.MemberInfo) string {
+	if member.ProfileImageURL == nil {
+		return ""
 	}
 
-	if member.Nickname == nil {
-		return false
-	}
-
-	return strings.TrimSpace(*member.Nickname) == trimmedTarget
+	return strings.TrimSpace(*member.ProfileImageURL)
 }
 
 func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]nicknameMember, error) {

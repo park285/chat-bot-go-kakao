@@ -263,6 +263,8 @@ bot:
     lookup_failed: "who_lookup_failed"
   draw:
     usage: "draw_usage"
+    accepted: "draw_accepted"
+    queue_full: "draw_queue_full"
     unavailable: "draw_unavailable"
     failed: "draw_failed"
     no_image: "draw_no_image"
@@ -2033,6 +2035,14 @@ func TestWithDefaultOptions(t *testing.T) {
 
 	if got.CaptureQueueSize != 256 {
 		t.Fatalf("CaptureQueueSize = %d, want %d", got.CaptureQueueSize, 256)
+	}
+
+	if got.DrawWorkers != 2 {
+		t.Fatalf("DrawWorkers = %d, want %d", got.DrawWorkers, 2)
+	}
+
+	if got.DrawQueueSize != 32 {
+		t.Fatalf("DrawQueueSize = %d, want %d", got.DrawQueueSize, 32)
 	}
 
 	if got.CaptureRateBurst != 1 {
