@@ -52,10 +52,6 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 
 	userID = escapeUserLockKeyPart(userID)
 
-	if scope == userLockScopeDraw {
-		return "bot:lock:draw:" + userID
-	}
-
 	roomID := normalizeUserLockKeyPart(meta.roomID, "room-root")
 
 	// 세션 변경 락: room + user 단위 (threadID 불필요)

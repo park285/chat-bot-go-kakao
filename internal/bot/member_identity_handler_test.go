@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 type stubProfileLookup struct {
 	imageURL  string
+	imageURLs []string
 	imageErr  error
 	members   []nicknameMember
 	memberErr error
@@ -32,8 +34,16 @@ type stubNicknameHistoryStore struct {
 	listErr      error
 }
 
-func (s *stubProfileLookup) LookupProfileImage(_ context.Context, _, _ string) (string, error) {
-	return s.imageURL, s.imageErr
+func (s *stubProfileLookup) LookupProfileImages(_ context.Context, _, _ string) ([]string, error) {
+	if len(s.imageURLs) > 0 {
+		return append([]string(nil), s.imageURLs...), s.imageErr
+	}
+
+	if s.imageURL != "" {
+		return []string{s.imageURL}, s.imageErr
+	}
+
+	return nil, s.imageErr
 }
 
 func (s *stubProfileLookup) ListMembersByNickname(_ context.Context, _, _ string) ([]nicknameMember, error) {
@@ -110,6 +120,31 @@ func TestHandleIncomingNicknameChangeSendsHistoryNotification(t *testing.T) {
 
 	if store.savedEntry.OldNickname != "우는 라이언" || store.savedEntry.NewNickname != "우는라이언" || store.savedEntry.Timestamp != currentChangedAt {
 		t.Fatalf("saved nickname entry = %#v", store.savedEntry)
+	}
+}
+
+func TestHandleIncomingNicknameChangeSavesPayloadUserID(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	store := &stubNicknameHistoryStore{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		NicknameHistoryStore: store,
+	})
+
+	payload := `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉","timestamp":1711545600}`
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  `{"type":"nickname_change"}`,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			UserID:       "0",
+			Type:         memberIdentityEventNicknameChange,
+			EventPayload: json.RawMessage(payload),
+		},
+	})
+
+	if store.saveCalls != 1 || store.savedUserID != "1234567890" {
+		t.Fatalf("saved nickname history = calls:%d user:%q, want user %q", store.saveCalls, store.savedUserID, "1234567890")
 	}
 }
 

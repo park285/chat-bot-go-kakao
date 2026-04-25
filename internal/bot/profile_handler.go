@@ -13,7 +13,6 @@ func (s *Service) handleProfileTipCommand(ctx context.Context, meta *messageCont
 	})
 }
 
-//nolint:gocyclo,funlen,maintidx // 조회, 다운로드, 전송 실패를 사용자 메시지로 분기하는 경로를 한곳에서 유지한다.
 func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
@@ -34,66 +33,149 @@ func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext
 		return
 	}
 
-	imageURL, err := s.profileLookup.LookupProfileImage(ctx, meta.roomID, targetUserID)
+	imageURLs, err := s.profileLookup.LookupProfileImages(ctx, meta.roomID, targetUserID)
 	if err != nil {
 		s.handleProfileLookupFailure(ctx, meta, targetUserID, err)
 
 		return
 	}
 
+	if len(imageURLs) == 0 {
+		s.handleProfileLookupFailure(ctx, meta, targetUserID, errProfileImageNotFound)
+
+		return
+	}
+
+	s.sendProfileImages(ctx, meta, targetUserID, imageURLs)
+}
+
+func (s *Service) sendProfileImages(ctx context.Context, meta *messageContext, targetUserID string, imageURLs []string) {
+	replyCtx := replyContext(ctx)
+	profileCount := len(imageURLs)
+
+	for i, imageURL := range imageURLs {
+		if !s.sendProfileImage(ctx, replyCtx, meta, targetUserID, imageURL, i+1, profileCount) {
+			return
+		}
+	}
+}
+
+func (s *Service) sendProfileImage(
+	ctx context.Context,
+	replyCtx context.Context,
+	meta *messageContext,
+	targetUserID string,
+	imageURL string,
+	profileIndex int,
+	profileCount int,
+) bool {
+	s.logProfileImageDownloadAttempt(meta, targetUserID, imageURL, profileIndex, profileCount)
+
+	result, err := s.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		s.handleProfileImageDownloadFailure(ctx, meta, targetUserID, imageURL, profileIndex, profileCount, err)
+
+		return false
+	}
+
+	s.logProfileImageDownloadSuccess(meta, targetUserID, result, profileIndex, profileCount)
+
+	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, result.Data)); err != nil {
+		s.handleProfileImageSendFailure(ctx, meta, targetUserID, profileIndex, profileCount, err)
+
+		return false
+	}
+
+	return true
+}
+
+func (s *Service) logProfileImageDownloadAttempt(
+	meta *messageContext,
+	targetUserID string,
+	imageURL string,
+	profileIndex int,
+	profileCount int,
+) {
 	if s.logger != nil {
 		s.logger.Info("profile_image_download_attempt",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", meta.userID),
 			slog.String("target_user_id", targetUserID),
+			slog.Int("profile_index", profileIndex),
+			slog.Int("profile_count", profileCount),
 			slog.String("image_url", imageURL),
 		)
 	}
+}
 
-	result, err := s.downloadImageFn(ctx, imageURL)
-	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("profile_image_download_failed",
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
-				slog.String("target_user_id", targetUserID),
-				slog.String("image_url", imageURL),
-				slog.Any("error", err),
-			)
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.download_failed"), replyPolicy{
-			failureLog: "send profile image download failure message failed",
-		})
-
-		return
+func (s *Service) handleProfileImageDownloadFailure(
+	ctx context.Context,
+	meta *messageContext,
+	targetUserID string,
+	imageURL string,
+	profileIndex int,
+	profileCount int,
+	err error,
+) {
+	if s.logger != nil {
+		s.logger.Warn("profile_image_download_failed",
+			slog.String("room", meta.roomID),
+			slog.String("user_id", meta.userID),
+			slog.String("target_user_id", targetUserID),
+			slog.Int("profile_index", profileIndex),
+			slog.Int("profile_count", profileCount),
+			slog.String("image_url", imageURL),
+			slog.Any("error", err),
+		)
 	}
 
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.download_failed"), replyPolicy{
+		failureLog: "send profile image download failure message failed",
+	})
+}
+
+func (s *Service) logProfileImageDownloadSuccess(
+	meta *messageContext,
+	targetUserID string,
+	result *ImageDownloadResult,
+	profileIndex int,
+	profileCount int,
+) {
 	if s.logger != nil {
 		s.logger.Info("profile_image_download_success",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", meta.userID),
 			slog.String("target_user_id", targetUserID),
+			slog.Int("profile_index", profileIndex),
+			slog.Int("profile_count", profileCount),
 			slog.Int("size_bytes", len(result.Data)),
 			slog.String("mime_type", result.MIMEType),
 		)
 	}
+}
 
-	replyCtx := replyContext(ctx)
-	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, result.Data)); err != nil {
-		if s.logger != nil {
-			s.logger.Error("profile_image_send_failed",
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
-				slog.String("target_user_id", targetUserID),
-				slog.Any("error", err),
-			)
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.image_send_failed"), replyPolicy{
-			failureLog: "send profile image send failure message failed",
-		})
+func (s *Service) handleProfileImageSendFailure(
+	ctx context.Context,
+	meta *messageContext,
+	targetUserID string,
+	profileIndex int,
+	profileCount int,
+	err error,
+) {
+	if s.logger != nil {
+		s.logger.Error("profile_image_send_failed",
+			slog.String("room", meta.roomID),
+			slog.String("user_id", meta.userID),
+			slog.String("target_user_id", targetUserID),
+			slog.Int("profile_index", profileIndex),
+			slog.Int("profile_count", profileCount),
+			slog.Any("error", err),
+		)
 	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.image_send_failed"), replyPolicy{
+		failureLog: "send profile image send failure message failed",
+	})
 }
 
 func (s *Service) handleProfileLookupFailure(ctx context.Context, meta *messageContext, targetUserID string, err error) {

@@ -47,13 +47,13 @@ func TestIrisProfileLookupMatchesNumericUserID(t *testing.T) {
 
 	profileURL, lookup := newTestIrisProfileLookup()
 
-	got, err := lookup.LookupProfileImage(t.Context(), "18478615493603057", "6729110572752592365")
+	got, err := lookup.LookupProfileImages(t.Context(), "18478615493603057", "6729110572752592365")
 	if err != nil {
-		t.Fatalf("LookupProfileImage() error = %v", err)
+		t.Fatalf("LookupProfileImages() error = %v", err)
 	}
 
-	if got != profileURL {
-		t.Fatalf("LookupProfileImage() = %q, want %q", got, profileURL)
+	if len(got) != 1 || got[0] != profileURL {
+		t.Fatalf("LookupProfileImages() = %#v, want [%q]", got, profileURL)
 	}
 }
 
@@ -62,13 +62,45 @@ func TestIrisProfileLookupMatchesNicknameTarget(t *testing.T) {
 
 	profileURL, lookup := newTestIrisProfileLookup()
 
-	got, err := lookup.LookupProfileImage(t.Context(), "18478615493603057", "카푸")
+	got, err := lookup.LookupProfileImages(t.Context(), "18478615493603057", "카푸")
 	if err != nil {
-		t.Fatalf("LookupProfileImage() error = %v", err)
+		t.Fatalf("LookupProfileImages() error = %v", err)
 	}
 
-	if got != profileURL {
-		t.Fatalf("LookupProfileImage() = %q, want %q", got, profileURL)
+	if len(got) != 1 || got[0] != profileURL {
+		t.Fatalf("LookupProfileImages() = %#v, want [%q]", got, profileURL)
+	}
+}
+
+func TestIrisProfileLookupReturnsDuplicateNicknameTargets(t *testing.T) {
+	t.Parallel()
+
+	nickname := "카푸"
+	firstProfileURL := "https://example.com/first.png"
+	secondProfileURL := "https://example.com/second.png"
+	lookup := NewIrisProfileLookup(&stubIrisRoomClient{
+		members: &iris.MemberListResponse{
+			Members: []iris.MemberInfo{
+				{UserID: 111, Nickname: &nickname, ProfileImageURL: &firstProfileURL},
+				{UserID: 222, Nickname: &nickname, ProfileImageURL: &secondProfileURL},
+			},
+		},
+	})
+
+	got, err := lookup.LookupProfileImages(t.Context(), "18478615493603057", nickname)
+	if err != nil {
+		t.Fatalf("LookupProfileImages() error = %v", err)
+	}
+
+	want := []string{firstProfileURL, secondProfileURL}
+	if len(got) != len(want) {
+		t.Fatalf("LookupProfileImages() = %#v, want %#v", got, want)
+	}
+
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("LookupProfileImages()[%d] = %q, want %q", i, got[i], want[i])
+		}
 	}
 }
 

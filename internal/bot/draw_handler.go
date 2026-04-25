@@ -29,16 +29,74 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
+	if err := s.guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
+		s.handleGuardFailure(ctx, meta, err)
+
+		return
+	}
+
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
-	defer release()
+	if !s.enqueueDraw(ctx, meta, parsed.Prompt, release) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
+			failureLog: "send draw queue full message failed",
+		})
+
+		return
+	}
+}
+
+func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, release func()) bool {
+	if s.drawPool == nil {
+		return false
+	}
+
+	jobMeta := cloneMessageContext(meta)
+	start := make(chan struct{})
+
+	if ok := s.drawPool.TrySubmit(func() {
+		<-start
+		s.runDrawJob(ctx, jobMeta, promptText, release)
+	}); !ok {
+		return false
+	}
 
 	s.metrics.ObserveBotAskAccepted()
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.accepted"), replyPolicy{
+		failureLog: "send draw accepted message failed",
+	})
+	close(start)
 
-	s.handleDraw(ctx, meta, parsed.Prompt)
+	return true
+}
+
+func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptText string, release func()) {
+	defer release()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if s.logger != nil {
+				s.logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.roomID))
+			}
+
+			s.sendDrawFailureReply(ctx, meta)
+		}
+	}()
+
+	s.handleDraw(ctx, meta, promptText)
+}
+
+func cloneMessageContext(meta *messageContext) *messageContext {
+	if meta == nil {
+		return &messageContext{}
+	}
+
+	cloned := *meta
+
+	return &cloned
 }
 
 func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -52,12 +110,6 @@ func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageCo
 }
 
 func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string) {
-	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
-		s.handleGuardFailure(ctx, meta, err)
-
-		return
-	}
-
 	systemInstruction := s.loadDrawSystemInstruction()
 
 	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
