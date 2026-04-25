@@ -1,8 +1,11 @@
 package bot
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestHandleWhoCommandRendersFullNicknameHistoryForSingleMatch(t *testing.T) {
@@ -29,10 +32,10 @@ func TestHandleWhoCommandRendersFullNicknameHistoryForSingleMatch(t *testing.T) 
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력: 하지만 3연속 바꾸기는\nㄴ[260424 23:36] 왜 되냐 -> 하지만 3연속 바꾸기는\nㄴ[260424 23:35] 왜됨 -> 왜 되냐")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 하지만 3연속 바꾸기는\n총 2건 · 최신순\n\n1. 260424 23:36\n이전: 왜 되냐\n현재: 하지만 3연속 바꾸기는\n\n2. 260424 23:35\n이전: 왜됨\n현재: 왜 되냐")
 }
 
-func TestHandleWhoCommandRendersUserIDsForDuplicateNickname(t *testing.T) {
+func TestHandleWhoCommandSendsSeparateRepliesForDuplicateNickname(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -60,18 +63,24 @@ func TestHandleWhoCommandRendersUserIDsForDuplicateNickname(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력: 동명이닉\n동명이닉 (111)\nㄴ[260424 23:30] 첫번째 -> 동명이닉\n\n동명이닉 (222)\nㄴ[260424 23:31] 두번째 -> 동명이닉")
+	want := []string{
+		"닉네임 변경 이력 (1/2)\n대상: 동명이닉\nUser ID: 111\n총 1건 · 최신순\n\n1. 260424 23:30\n이전: 첫번째\n현재: 동명이닉",
+		"닉네임 변경 이력 (2/2)\n대상: 동명이닉\nUser ID: 222\n총 1건 · 최신순\n\n1. 260424 23:31\n이전: 두번째\n현재: 동명이닉",
+	}
+	if len(replier.messages) != len(want) || replier.messages[0] != want[0] || replier.messages[1] != want[1] {
+		t.Fatalf("messages = %#v, want %#v", replier.messages, want)
+	}
 }
 
-func TestHandleWhoCommandPrefersStoredNicknameHistory(t *testing.T) {
+func TestHandleWhoCommandMergesStoredAndIrisNicknameHistory(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	targetNickname := "저장된닉"
+	targetNickname := "병합닉"
 	lookup := &stubProfileLookup{
 		members: []nicknameMember{{UserID: "111", Nickname: targetNickname}},
 		history: []NicknameHistoryEntry{
-			{OldNickname: "iris-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 24, 23, 30, 0, 0, nicknameHistoryTimeZone).Unix()},
+			{OldNickname: "iris-new", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 24, 23, 32, 0, 0, nicknameHistoryTimeZone).Unix()},
 		},
 	}
 	store := &stubNicknameHistoryStore{
@@ -90,14 +99,89 @@ func TestHandleWhoCommandPrefersStoredNicknameHistory(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력: 저장된닉\nㄴ[260424 23:31] db-old -> 저장된닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 병합닉\n총 2건 · 최신순\n\n1. 260424 23:32\n이전: iris-new\n현재: 병합닉\n\n2. 260424 23:31\n이전: db-old\n현재: 병합닉")
 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
 
-	if lookup.histCalls != 0 {
-		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
+	if lookup.histCalls != 1 {
+		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
+	}
+
+	if store.saveCalls != 1 || store.savedEntries[0] != lookup.history[0] {
+		t.Fatalf("backfilled iris history = calls:%d entries:%#v", store.saveCalls, store.savedEntries)
+	}
+}
+
+func TestHandleWhoCommandFallsBackToStoredNicknameHistoryWhenIrisFails(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := "저장된닉"
+	lookup := &stubProfileLookup{
+		members: []nicknameMember{{UserID: "111", Nickname: targetNickname}},
+		histErr: errors.New("iris unavailable"),
+	}
+	store := &stubNicknameHistoryStore{
+		history: []NicknameHistoryEntry{
+			{OldNickname: "db-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 24, 23, 31, 0, 0, nicknameHistoryTimeZone).Unix()},
+		},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup:        lookup,
+		NicknameHistoryStore: store,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 저장된닉\n총 1건 · 최신순\n\n1. 260424 23:31\n이전: db-old\n현재: 저장된닉")
+
+	if store.listCalls != 1 {
+		t.Fatalf("store list calls = %d, want 1", store.listCalls)
+	}
+
+	if lookup.histCalls != 1 {
+		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
+	}
+}
+
+func TestHandleWhoCommandFindsHistoryByPastNicknameWhenCurrentMemberDoesNotMatch(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := "고슴도치"
+	userID := "111"
+	lookup := &stubProfileLookup{
+		historyResultsByNickname: []nicknameLookupResult{
+			{
+				UserID:   userID,
+				Nickname: "https://고슴도치.com",
+				History: []NicknameHistoryEntry{
+					{OldNickname: targetNickname, NewNickname: "https://고슴도치.com", Timestamp: time.Date(2026, time.April, 25, 19, 2, 0, 0, nicknameHistoryTimeZone).Unix()},
+					{OldNickname: "초기닉", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 25, 18, 27, 0, 0, nicknameHistoryTimeZone).Unix()},
+				},
+			},
+		},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup: lookup,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 2건 · 최신순\n\n1. 260425 19:02\n이전: 고슴도치\n현재: https://고슴도치.com\n\n2. 260425 18:27\n이전: 초기닉\n현재: 고슴도치")
+
+	if lookup.histByNicknameCalls != 1 {
+		t.Fatalf("history-by-nickname calls = %d, want 1", lookup.histByNicknameCalls)
 	}
 }
 
@@ -125,7 +209,7 @@ func TestHandleWhoCommandBackfillsStoredNicknameHistory(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력: 조회닉\nㄴ[260424 23:32] 처음닉 -> 조회닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 조회닉\n총 1건 · 최신순\n\n1. 260424 23:32\n이전: 처음닉\n현재: 조회닉")
 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
@@ -141,5 +225,107 @@ func TestHandleWhoCommandBackfillsStoredNicknameHistory(t *testing.T) {
 
 	if len(store.savedEntries) != len(irisHistory) || store.savedEntries[0] != irisHistory[0] {
 		t.Fatalf("backfilled entries = %#v, want %#v", store.savedEntries, irisHistory)
+	}
+}
+
+func TestHandleWhoCommandRendersEveryNicknameHistoryEntry(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := "고슴도치"
+	userID := "1234567890"
+	history := make([]NicknameHistoryEntry, 0, 11)
+
+	for i := range 11 {
+		history = append(history, NicknameHistoryEntry{
+			OldNickname: "old-" + string(rune('A'+i)),
+			NewNickname: "new-" + string(rune('A'+i)),
+			Timestamp:   time.Date(2026, time.April, 25, 18, 27-i, 0, 0, nicknameHistoryTimeZone).Unix(),
+		})
+	}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup: &stubProfileLookup{
+			members: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
+			histories: map[string][]NicknameHistoryEntry{
+				userID: history,
+			},
+		},
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want single reply", replier.messages)
+	}
+
+	got := replier.messages[0]
+	if !strings.Contains(got, "총 11건 · 최신순") {
+		t.Fatalf("reply = %q, want total count", got)
+	}
+
+	if count := strings.Count(got, "\n이전: "); count != 11 {
+		t.Fatalf("history entry count = %d, want 11 in reply %q", count, got)
+	}
+
+	if !strings.Contains(got, "11. 260425 18:17\n이전: old-K\n현재: new-K") {
+		t.Fatalf("reply = %q, want final history entry", got)
+	}
+}
+
+func TestHandleWhoCommandCapsNicknameHistoryReplyAtSafeLength(t *testing.T) {
+	t.Parallel()
+
+	const maxReplyRunes = 65536
+
+	replier := &stubReplier{}
+	targetNickname := "고슴도치"
+	userID := "1234567890"
+	history := make([]NicknameHistoryEntry, 0, 3000)
+	oldNickname := strings.Repeat("가", 20)
+	newNickname := strings.Repeat("나", 20)
+
+	for i := range 3000 {
+		history = append(history, NicknameHistoryEntry{
+			OldNickname: oldNickname,
+			NewNickname: newNickname,
+			Timestamp:   time.Date(2026, time.April, 25, 18, 27-i, 0, 0, nicknameHistoryTimeZone).Unix(),
+		})
+	}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup: &stubProfileLookup{
+			members: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
+			histories: map[string][]NicknameHistoryEntry{
+				userID: history,
+			},
+		},
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want single reply", replier.messages)
+	}
+
+	got := replier.messages[0]
+	if gotRunes := utf8.RuneCountInString(got); gotRunes > maxReplyRunes {
+		t.Fatalf("reply runes = %d, want <= %d", gotRunes, maxReplyRunes)
+	}
+
+	if !utf8.ValidString(got) {
+		t.Fatal("reply is not valid UTF-8")
+	}
+
+	if strings.Contains(got, "\n3000. ") {
+		t.Fatal("reply includes final entry despite length cap")
 	}
 }
