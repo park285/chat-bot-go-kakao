@@ -124,3 +124,42 @@ func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
 		t.Fatalf("imgReplier.commands = %#v, want 1 image reply", imgReplier.commands)
 	}
 }
+
+func TestHandleProfileCommandSendsAllDuplicateNicknameProfiles(t *testing.T) {
+	t.Parallel()
+
+	imgReplier := &stubImageReplier{}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ImageReplier: imgReplier,
+		ProfileLookup: &stubProfileLookup{imageURLs: []string{
+			"https://example.com/first.png",
+			"https://example.com/second.png",
+		}},
+		CaptureTimeout: 50 * time.Millisecond,
+	})
+
+	svc.downloadImageFn = func(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
+		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: "image/png"}, nil
+	}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!프로필 카푸",
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertNoReplies(t, replier.messages)
+
+	if len(imgReplier.commands) != 2 {
+		t.Fatalf("imgReplier.commands = %#v, want 2 image replies", imgReplier.commands)
+	}
+
+	if string(imgReplier.commands[0].ImageData) != "https://example.com/first.png" {
+		t.Fatalf("first image reply = %#v, want first profile image", imgReplier.commands[0])
+	}
+
+	if string(imgReplier.commands[1].ImageData) != "https://example.com/second.png" {
+		t.Fatalf("second image reply = %#v, want second profile image", imgReplier.commands[1])
+	}
+}

@@ -20,6 +20,10 @@ func (s *Service) Close() error {
 		s.indexPool.StopAndWait()
 	}
 
+	if s.drawPool != nil {
+		s.drawPool.StopAndWait()
+	}
+
 	return nil
 }
 

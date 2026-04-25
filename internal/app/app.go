@@ -828,6 +828,8 @@ var requiredBotMessageKeys = []string{
 	"bot.image.download_failed",
 	"bot.image.vision_unavailable",
 	"bot.draw.usage",
+	"bot.draw.accepted",
+	"bot.draw.queue_full",
 	"bot.draw.unavailable",
 	"bot.draw.failed",
 	"bot.draw.no_image",

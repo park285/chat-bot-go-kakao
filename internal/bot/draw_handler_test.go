@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,6 +47,57 @@ func (s *stubImageReplier) SendImageReply(_ context.Context, cmd ImageReplyComma
 	return s.err
 }
 
+type blockingImageCreator struct {
+	result      *DrawImageResult
+	started     chan struct{}
+	release     chan struct{}
+	startedOnce sync.Once
+	releaseOnce sync.Once
+}
+
+func newBlockingImageCreator(result *DrawImageResult) *blockingImageCreator {
+	return &blockingImageCreator{
+		result:  result,
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+}
+
+func (s *blockingImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
+	s.startedOnce.Do(func() {
+		close(s.started)
+	})
+
+	select {
+	case <-s.release:
+		return s.result, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("blocking image creator context done: %w", ctx.Err())
+	}
+}
+
+func (s *blockingImageCreator) Release() {
+	s.releaseOnce.Do(func() {
+		close(s.release)
+	})
+}
+
+func waitForBlockingImageCreatorStarted(t *testing.T, creator *blockingImageCreator) {
+	t.Helper()
+
+	select {
+	case <-creator.started:
+	case <-time.After(time.Second):
+		t.Fatal("image generation did not start")
+	}
+}
+
+type rejectingTaskQueue struct{}
+
+func (rejectingTaskQueue) TrySubmit(func()) bool { return false }
+
+func (rejectingTaskQueue) StopAndWait() {}
+
 func newDrawTestService(t *testing.T, replier *stubReplier, imgCreator *stubImageCreator, imgReplier *stubImageReplier, guard promptGuard, metrics botMetrics) *Service {
 	t.Helper()
 
@@ -56,6 +108,16 @@ func newDrawTestService(t *testing.T, replier *stubReplier, imgCreator *stubImag
 	}
 
 	return newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, guard, metrics, opts)
+}
+
+func handleDrawIncomingAndWait(t *testing.T, svc *Service, msg *IncomingMessage) {
+	t.Helper()
+
+	svc.HandleIncoming(t.Context(), msg)
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
 }
 
 func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
@@ -69,12 +131,12 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: commandText, RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
-	assert.Empty(t, replier.messages)
+	assertSingleReply(t, replier.messages, "draw_accepted")
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
@@ -102,12 +164,224 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assert.Empty(t, replier.messages)
+	assertSingleReply(t, replier.messages, "draw_accepted")
 	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("img")
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: imageData, MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	done := make(chan struct{})
+
+	go func() {
+		svc.HandleIncoming(t.Context(), &IncomingMessage{
+			Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+			ThreadID: "thread-99", ThreadScope: 2,
+		})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("HandleIncoming blocked until image generation completed")
+	}
+
+	assertSingleReply(t, replier.messages, "draw_accepted")
+	assert.Empty(t, imgReplier.commands)
+
+	imgCreator.Release()
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
+	assert.Equal(t, "thread-99", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
+	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
+}
+
+func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	})
+	waitForBlockingImageCreatorStarted(t, imgCreator)
+	assert.Equal(t, []string{"draw_accepted"}, replier.messages)
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!질문", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	})
+
+	assert.Equal(t, []string{"draw_accepted", "usage"}, replier.messages)
+	assert.Equal(t, 2, metrics.askAccepted)
+	assert.Equal(t, 1, metrics.usageReplies)
+	assert.Empty(t, imgReplier.commands)
+
+	imgCreator.Release()
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
+}
+
+func TestHandleDrawImage_DuplicateSameRoomThreadUserAlreadyProcessingWhileDrawRuns(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		DrawWorkers:           1,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	msg := &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	}
+
+	svc.HandleIncoming(t.Context(), msg)
+	waitForBlockingImageCreatorStarted(t, imgCreator)
+	assert.Equal(t, []string{"draw_accepted"}, replier.messages)
+
+	svc.HandleIncoming(t.Context(), msg)
+	assert.Equal(t, []string{"draw_accepted", "already_processing"}, replier.messages)
+	assert.Equal(t, 1, metrics.askAccepted)
+	assert.Equal(t, 1, metrics.alreadyProcessing)
+
+	imgCreator.Release()
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
+}
+
+func TestHandleDrawImage_SameUserDifferentRoomThreadsAcceptedSeparately(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		DrawWorkers:           1,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	})
+	waitForBlockingImageCreatorStarted(t, imgCreator)
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 dog", RoomID: "room-2", UserID: "user-1",
+		ThreadID: "thread-2", ThreadScope: 2,
+	})
+	assert.Equal(t, []string{"draw_accepted", "draw_accepted"}, replier.messages)
+	assert.Equal(t, 2, metrics.askAccepted)
+	assert.Equal(t, 0, metrics.alreadyProcessing)
+
+	imgCreator.Release()
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	require.Len(t, imgReplier.commands, 2)
+	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
+	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, "room-2", imgReplier.commands[1].RoomID)
+	assert.Equal(t, "thread-2", imgReplier.commands[1].ThreadID)
 }
 
 func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
@@ -120,7 +394,7 @@ func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -142,7 +416,7 @@ func TestHandleDrawImage_GuardBlocked(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, blockedGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 bad", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -159,11 +433,11 @@ func TestHandleDrawImage_GenerationFailed(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assertSingleReply(t, replier.messages, "draw_failed")
+	assert.Equal(t, []string{"draw_accepted", "draw_failed"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -172,7 +446,7 @@ func TestHandleDrawImage_ImageCreatorNil(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newDrawTestService(t, replier, nil, &stubImageReplier{}, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -185,7 +459,7 @@ func TestHandleDrawImage_ImageReplierNil(t *testing.T) {
 	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
 	replier := &stubReplier{}
 	svc := newDrawTestService(t, replier, imgCreator, nil, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -202,11 +476,11 @@ func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 	imgReplier := &stubImageReplier{err: errors.New("send failed")}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assertSingleReply(t, replier.messages, "image_send_failed")
+	assert.Equal(t, []string{"draw_accepted", "image_send_failed"}, replier.messages)
 }
 
 func TestHandleDrawImage_NoImageData(t *testing.T) {
@@ -219,11 +493,11 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assertSingleReply(t, replier.messages, "draw_no_image")
+	assert.Equal(t, []string{"draw_accepted", "draw_no_image"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -240,11 +514,11 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assertSingleReply(t, replier.messages, "draw_no_image")
+	assert.Equal(t, []string{"draw_accepted", "draw_no_image"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 
 	entries := logEntries(t, &buf)
@@ -280,7 +554,7 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
 	locker := newInMemoryUserLocker()
-	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
+	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)
@@ -295,7 +569,7 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -303,6 +577,44 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	assertSingleReply(t, replier.messages, "already_processing")
 	assert.Equal(t, 1, metrics.alreadyProcessing)
 	assert.Equal(t, 0, metrics.askAccepted)
+}
+
+func TestHandleDrawImage_QueueFullReleasesLock(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+	locker := newInMemoryUserLocker()
+
+	opts := Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		UserLocker:     locker,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+
+	svc.drawPool = rejectingTaskQueue{}
+
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+	})
+
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Empty(t, imgReplier.commands)
+	assertSingleReply(t, replier.messages, "draw_queue_full")
+	assert.Equal(t, 0, metrics.askAccepted)
+
+	key := userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeDraw)
+	handle, ok, err := locker.Acquire(t.Context(), key, time.Second)
+	require.NoError(t, err)
+	require.True(t, ok, "draw lock should be released when enqueue fails")
+
+	require.NoError(t, handle.Release(t.Context()))
 }
 
 func TestHandleDrawImage_BannedUser(t *testing.T) {
@@ -319,7 +631,7 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 		BannedUserIDs:  []string{"banned"},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "banned",
 	})
 
@@ -339,7 +651,7 @@ func TestHandleDrawImage_ThreadedSkippedWhenGraftNotReady(t *testing.T) {
 	metrics := &stubMetrics{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 		ThreadID: "thread-99", ThreadScope: 2,
 	})
@@ -366,7 +678,7 @@ func TestHandleDrawImage_ThreadPropagationWhenGraftReady(t *testing.T) {
 		ImageThreadGraftReady: true,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 		ThreadID: "thread-99", ThreadScope: 2,
 	})
@@ -381,7 +693,7 @@ func TestHandleDrawImageTip(t *testing.T) {
 
 	replier := &stubReplier{}
 	svc := newDrawTestService(t, replier, &stubImageCreator{}, &stubImageReplier{}, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림", RoomID: "room-1", UserID: "user-1",
 	})
 
@@ -401,7 +713,7 @@ func TestHandleDrawImageTip_BannedUser(t *testing.T) {
 		BannedUserIDs:  []string{"banned"},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림", RoomID: "room-1", UserID: "banned",
 	})
 
@@ -426,12 +738,12 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 		QuotaEnforcer:  enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
-	assertSingleReply(t, replier.messages, "quota_exceeded")
+	assert.Equal(t, []string{"draw_accepted", "quota_exceeded"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -486,13 +798,13 @@ func runQuotaExemptDrawTest(t *testing.T, tc quotaExemptDrawCase) {
 	tc.options(&opts)
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: tc.roomID, UserID: tc.userID,
 	})
 
 	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt "+tc.want)
 	require.Len(t, imgReplier.commands, 1, "image must be sent")
-	assert.Empty(t, replier.messages, "quota messages must be skipped for exempt "+tc.want)
+	assertSingleReply(t, replier.messages, "draw_accepted")
 }
 
 func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
@@ -513,14 +825,13 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 		QuotaEnforcer:  enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
 	require.Len(t, imgReplier.commands, 1, "image must be sent")
-	require.Len(t, replier.messages, 1, "quota remaining message must be sent")
-	assert.Equal(t, "quota_remaining", replier.messages[0])
+	assert.Equal(t, []string{"draw_accepted", "quota_remaining"}, replier.messages)
 }
 
 func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
@@ -540,11 +851,11 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 		QuotaEnforcer:  enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assert.Equal(t, []string{"draw_failed", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{"draw_accepted", "draw_failed", "quota_remaining"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -567,11 +878,11 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 		QuotaEnforcer:  enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assert.Equal(t, []string{"image_send_failed", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{"draw_accepted", "image_send_failed", "quota_remaining"}, replier.messages)
 }
 
 func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
@@ -591,11 +902,11 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 		QuotaEnforcer:  enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assert.Equal(t, []string{"draw_no_image", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{"draw_accepted", "draw_no_image", "quota_remaining"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -608,12 +919,12 @@ func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
-	assert.Empty(t, replier.messages, "no quota messages when enforcer is nil")
+	assertSingleReply(t, replier.messages, "draw_accepted")
 	require.Len(t, imgReplier.commands, 1)
 }
 
@@ -631,11 +942,11 @@ func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 		QuotaEnforcer:  NewUnavailableQuotaEnforcer(5, false, nullLogger()),
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
-	svc.HandleIncoming(t.Context(), &IncomingMessage{
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
 	})
 
 	assert.Equal(t, 0, imgCreator.calls)
-	assertSingleReply(t, replier.messages, "quota_unavailable")
+	assert.Equal(t, []string{"draw_accepted", "quota_unavailable"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }

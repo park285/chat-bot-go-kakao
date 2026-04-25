@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -10,7 +11,8 @@ func TestPostgresNicknameHistoryStore_SaveAndList(t *testing.T) {
 	ctx := t.Context()
 
 	t.Cleanup(func() {
-		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
 			t.Errorf("drop nickname_history: %v", err)
 		}
 	})

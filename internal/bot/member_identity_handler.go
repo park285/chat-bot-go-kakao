@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ var nicknameHistoryTimeZone = time.FixedZone("KST", 9*60*60)
 type nicknameChangeEvent struct {
 	OldNickname string `json:"oldNickname"`
 	NewNickname string `json:"newNickname"`
+	UserID      int64  `json:"userId"`
 	Timestamp   int64  `json:"timestamp"`
 }
 
@@ -62,17 +64,19 @@ func (s *Service) handleIncomingNicknameChange(ctx context.Context, msg *Incomin
 		return
 	}
 
+	targetUserID := nicknameChangeEventUserID(meta, event)
+
 	if s.logger != nil {
 		s.logger.Info(
 			"member_identity_nickname_change_received",
 			slog.String("room", meta.roomID),
-			slog.String("user_id", meta.userID),
+			slog.String("user_id", targetUserID),
 			slog.String("old_nickname", oldNickname),
 			slog.String("new_nickname", newNickname),
 		)
 	}
 
-	s.saveNicknameChange(ctx, meta, NicknameHistoryEntry{
+	s.saveNicknameChange(ctx, meta, targetUserID, NicknameHistoryEntry{
 		OldNickname: oldNickname,
 		NewNickname: newNickname,
 		Timestamp:   event.Timestamp,
@@ -88,15 +92,28 @@ func (s *Service) handleIncomingNicknameChange(ctx context.Context, msg *Incomin
 	})
 }
 
-func (s *Service) saveNicknameChange(ctx context.Context, meta *messageContext, entry NicknameHistoryEntry) {
-	if s == nil || s.nicknameHistoryStore == nil || meta == nil || strings.TrimSpace(meta.userID) == "" {
+func nicknameChangeEventUserID(meta *messageContext, event nicknameChangeEvent) string {
+	if event.UserID > 0 {
+		return strconv.FormatInt(event.UserID, 10)
+	}
+
+	if meta == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(meta.userID)
+}
+
+func (s *Service) saveNicknameChange(ctx context.Context, meta *messageContext, userID string, entry NicknameHistoryEntry) {
+	userID = strings.TrimSpace(userID)
+	if s == nil || s.nicknameHistoryStore == nil || meta == nil || userID == "" {
 		return
 	}
 
-	if err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, meta.roomID, meta.userID, entry); err != nil && s.logger != nil {
+	if err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, meta.roomID, userID, entry); err != nil && s.logger != nil {
 		s.logger.Warn("nickname_history_save_failed",
 			slog.String("room", meta.roomID),
-			slog.String("user_id", meta.userID),
+			slog.String("user_id", userID),
 			slog.Any("error", err),
 		)
 	}
