@@ -15,7 +15,7 @@ import (
 func TestSanitizeMemoryRecordsHidesRawBody(t *testing.T) {
 	t.Parallel()
 
-	items := sanitizeMemoryRecords([]memory.Record{{
+	items := admin.SanitizeMemoryRecords([]memory.Record{{
 		ID: "m1", ScopeKey: "scope", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
 		Title: "취향", Summary: "커피", Body: strings.Repeat("원문", 100), Importance: 0.8,
 		CreatedAt: time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),

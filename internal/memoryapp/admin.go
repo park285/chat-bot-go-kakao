@@ -23,23 +23,6 @@ type adminHandler struct {
 
 type promptGuard interface{ EnsureSafe(input string) error }
 
-type memoryPreview struct {
-	ID          string    `json:"id"`
-	ScopeKey    string    `json:"scopeKey"`
-	RoomID      string    `json:"roomId"`
-	UserID      string    `json:"userId"`
-	ThreadID    string    `json:"threadId"`
-	Title       string    `json:"title"`
-	Summary     string    `json:"summary"`
-	BodyPreview string    `json:"bodyPreview"`
-	BodyLength  int       `json:"bodyLength"`
-	Tags        []string  `json:"tags"`
-	Importance  float64   `json:"importance"`
-	SourceKind  string    `json:"sourceKind"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-}
-
 type dlqPreview struct {
 	ID            string `json:"id"`
 	RoomID        string `json:"roomId"`
@@ -134,7 +117,7 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": sanitizeMemoryRecords(result.Records)})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": admin.SanitizeMemoryRecords(result.Records)})
 	case http.MethodDelete:
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
@@ -260,22 +243,6 @@ func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalid
 	return false
 }
 
-func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
-	if len(records) == 0 {
-		return nil
-	}
-
-	items := make([]memoryPreview, 0, len(records))
-	for i := range records {
-		record := &records[i]
-		bodyPreview, _ := previewText(record.Body, 160)
-
-		items = append(items, memoryPreview{ID: record.ID, ScopeKey: record.ScopeKey, RoomID: record.RoomID, UserID: record.UserID, ThreadID: record.ThreadID, Title: record.Title, Summary: record.Summary, BodyPreview: bodyPreview, BodyLength: utf8.RuneCountInString(record.Body), Tags: append([]string(nil), record.Tags...), Importance: record.Importance, SourceKind: record.SourceKind, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt})
-	}
-
-	return items
-}
-
 func sanitizeDLQItems(items []memoryqueue.DLQItem) []dlqPreview {
 	if len(items) == 0 {
 		return nil
@@ -284,29 +251,13 @@ func sanitizeDLQItems(items []memoryqueue.DLQItem) []dlqPreview {
 	out := make([]dlqPreview, 0, len(items))
 	for i := range items {
 		item := &items[i]
-		promptPreview, _ := previewText(item.Task.Prompt, 160)
-		answerPreview, _ := previewText(item.Task.Answer, 160)
+		promptPreview, _ := admin.PreviewText(item.Task.Prompt, 160)
+		answerPreview, _ := admin.PreviewText(item.Task.Answer, 160)
 
 		out = append(out, dlqPreview{ID: item.ID, RoomID: item.Task.RoomID, UserID: item.Task.UserID, ThreadID: item.Task.ThreadID, PromptPreview: promptPreview, PromptLength: utf8.RuneCountInString(item.Task.Prompt), AnswerPreview: answerPreview, AnswerLength: utf8.RuneCountInString(item.Task.Answer), Attempts: item.Task.Attempts, LastError: strings.TrimSpace(item.Task.LastError), FailedAt: formatTime(item.Task.FailedAt)})
 	}
 
 	return out
-}
-
-func previewText(input string, maxRunes int) (string, bool) {
-	input = strings.TrimSpace(input)
-
-	if maxRunes <= 0 {
-		return "", input != ""
-	}
-
-	if utf8.RuneCountInString(input) <= maxRunes {
-		return input, false
-	}
-
-	runes := []rune(input)
-
-	return strings.TrimSpace(string(runes[:maxRunes])), true
 }
 
 func formatTime(value time.Time) string {
