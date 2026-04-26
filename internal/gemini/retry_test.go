@@ -1,4 +1,3 @@
-//nolint:dupl // Generate/Embed retry tests share mirrored proof structure across the file.
 package gemini
 
 import (
@@ -20,35 +19,28 @@ var retryOKResp = &genai.GenerateContentResponse{
 	}},
 }
 
-type fakeAttempt struct {
-	resp *genai.GenerateContentResponse
-	err  error
-}
+type (
+	fakeGenerateAttempt = fakeAttempt[*genai.GenerateContentResponse]
+	fakeEmbedAttempt    = fakeAttempt[*genai.EmbedContentResponse]
+)
 
-type fakeEmbedAttempt struct {
-	resp *genai.EmbedContentResponse
+type fakeAttempt[T any] struct {
+	resp T
 	err  error
 }
 
 type sequentialModelAPI struct {
-	attempts  []fakeAttempt
+	attempts  []fakeGenerateAttempt
 	callCount int
 }
 
-func (s *sequentialModelAPI) GenerateContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	idx := s.callCount
-	s.callCount++
-
-	if idx >= len(s.attempts) {
-		return nil, errors.New("unexpected call")
+func (s *sequentialModelAPI) GenerateContent(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+	resp, err := nextSequentialAttempt(&s.callCount, s.attempts)
+	if err != nil {
+		return nil, fmt.Errorf("next generate attempt: %w", err)
 	}
 
-	a := s.attempts[idx]
-	if a.err != nil {
-		return nil, a.err
-	}
-
-	return a.resp, nil
+	return resp, nil
 }
 
 func (s *sequentialModelAPI) EmbedContent(context.Context, string, []*genai.Content, *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
@@ -72,20 +64,13 @@ func (s *sequentialEmbedModelAPI) GenerateContent(context.Context, string, []*ge
 	return nil, errors.New("not implemented")
 }
 
-func (s *sequentialEmbedModelAPI) EmbedContent(_ context.Context, _ string, _ []*genai.Content, _ *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	idx := s.callCount
-	s.callCount++
-
-	if idx >= len(s.attempts) {
-		return nil, errors.New("unexpected call")
+func (s *sequentialEmbedModelAPI) EmbedContent(context.Context, string, []*genai.Content, *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
+	resp, err := nextSequentialAttempt(&s.callCount, s.attempts)
+	if err != nil {
+		return nil, fmt.Errorf("next embed attempt: %w", err)
 	}
 
-	a := s.attempts[idx]
-	if a.err != nil {
-		return nil, a.err
-	}
-
-	return a.resp, nil
+	return resp, nil
 }
 
 func (s *sequentialEmbedModelAPI) UploadFile(context.Context, io.Reader, *genai.UploadFileConfig) (*genai.File, error) {
@@ -94,6 +79,24 @@ func (s *sequentialEmbedModelAPI) UploadFile(context.Context, io.Reader, *genai.
 
 func (s *sequentialEmbedModelAPI) Backend() genai.Backend {
 	return genai.BackendVertexAI
+}
+
+func nextSequentialAttempt[T any](callCount *int, attempts []fakeAttempt[T]) (T, error) {
+	idx := *callCount
+	(*callCount)++
+
+	var zero T
+
+	if idx >= len(attempts) {
+		return zero, errors.New("unexpected call")
+	}
+
+	attempt := attempts[idx]
+	if attempt.err != nil {
+		return zero, attempt.err
+	}
+
+	return attempt.resp, nil
 }
 
 func instantDelay(_ time.Duration) <-chan time.Time {
@@ -171,7 +174,7 @@ func TestRetryDelay(t *testing.T) {
 func TestRetryingFirstAttemptSuccess(t *testing.T) {
 	t.Parallel()
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{{resp: retryOKResp}}}
+	inner := &sequentialModelAPI{attempts: []fakeGenerateAttempt{{resp: retryOKResp}}}
 	r := newTestRetrying(inner)
 
 	resp, err := r.GenerateContent(t.Context(), "model", nil, nil)
@@ -187,7 +190,7 @@ func TestRetryingFirstAttemptSuccess(t *testing.T) {
 func TestRetryingRetryAfter504ThenSuccess(t *testing.T) {
 	t.Parallel()
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{
+	inner := &sequentialModelAPI{attempts: []fakeGenerateAttempt{
 		{err: genai.APIError{Code: 504, Message: "timeout"}},
 		{resp: retryOKResp},
 	}}
@@ -203,48 +206,145 @@ func TestRetryingRetryAfter504ThenSuccess(t *testing.T) {
 	}
 }
 
-func TestRetryingNonRetryableErrorNoRetry(t *testing.T) {
+func TestRetryingCallErrors(t *testing.T) {
 	t.Parallel()
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{
-		{err: genai.APIError{Code: 400, Message: "bad request"}},
-	}}
-	r := newTestRetrying(inner)
-
-	_, err := r.GenerateContent(t.Context(), "model", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "400") {
-		t.Fatalf("error = %v, want containing 400", err)
-	}
-
-	if inner.callCount != 1 {
-		t.Fatalf("call count = %d, want 1", inner.callCount)
+	for _, op := range []struct {
+		name           string
+		maxRetriesName string
+		run            retryErrorRunner
+	}{
+		{
+			name:           "generate_content",
+			maxRetriesName: "max_retries_exceeded",
+			run:            makeRetryErrorRunner(newSequentialGenerateRetryInner, invokeGenerateContent),
+		},
+		{
+			name:           "embed_content",
+			maxRetriesName: "max_retries_exhausted",
+			run:            makeRetryErrorRunner(newSequentialEmbedRetryInner, invokeEmbedContent),
+		},
+	} {
+		t.Run(op.name, func(t *testing.T) {
+			t.Parallel()
+			assertRetryErrorScenarios(t, op.maxRetriesName, op.run)
+		})
 	}
 }
 
-func TestRetryingMaxRetriesExceeded(t *testing.T) {
-	t.Parallel()
+type retryErrorRunner func(*testing.T, []error) (int, error)
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{
-		{err: genai.APIError{Code: 503}},
-		{err: genai.APIError{Code: 503}},
-		{err: genai.APIError{Code: 503}},
-	}}
-	r := newTestRetrying(inner)
+type retryErrorScenario struct {
+	name      string
+	errs      []error
+	wantText  string
+	wantCalls int
+}
 
-	_, err := r.GenerateContent(t.Context(), "model", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "503") {
-		t.Fatalf("error = %v, want containing 503", err)
+func retryErrorScenarios(maxRetriesName string) []retryErrorScenario {
+	return []retryErrorScenario{
+		{
+			name:      "non_retryable_error_no_retry",
+			errs:      []error{genai.APIError{Code: 400, Message: "bad request"}},
+			wantText:  "400",
+			wantCalls: 1,
+		},
+		{
+			name:      maxRetriesName,
+			errs:      []error{genai.APIError{Code: 503}, genai.APIError{Code: 503}, genai.APIError{Code: 503}},
+			wantText:  "503",
+			wantCalls: 3,
+		},
+	}
+}
+
+func assertRetryErrorScenarios(t *testing.T, maxRetriesName string, run retryErrorRunner) {
+	t.Helper()
+
+	for _, tt := range retryErrorScenarios(maxRetriesName) {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gotCalls, err := run(t, tt.errs)
+			assertRetryErrorResult(t, err, gotCalls, tt.wantText, tt.wantCalls)
+		})
+	}
+}
+
+func assertRetryErrorResult(t *testing.T, err error, gotCalls int, wantText string, wantCalls int) {
+	t.Helper()
+
+	if err == nil || !strings.Contains(err.Error(), wantText) {
+		t.Fatalf("error = %v, want containing %s", err, wantText)
 	}
 
-	if inner.callCount != 3 {
-		t.Fatalf("call count = %d, want 3", inner.callCount)
+	if gotCalls != wantCalls {
+		t.Fatalf("call count = %d, want %d", gotCalls, wantCalls)
 	}
+}
+
+type retryCallCount func() int
+
+type retryInnerFactory[T any] func([]fakeAttempt[T]) (modelAPI, retryCallCount)
+
+type retryInvoker func(context.Context, *retryingModelAPI) error
+
+func makeRetryErrorRunner[T any](factory retryInnerFactory[T], invoke retryInvoker) retryErrorRunner {
+	return func(t *testing.T, errs []error) (int, error) {
+		t.Helper()
+
+		inner, calls := factory(attemptsFromErrors[T](errs))
+		r := newTestRetrying(inner)
+
+		if err := invoke(t.Context(), r); err != nil {
+			return calls(), fmt.Errorf("retry operation: %w", err)
+		}
+
+		return calls(), nil
+	}
+}
+
+func newSequentialGenerateRetryInner(attempts []fakeGenerateAttempt) (modelAPI, retryCallCount) {
+	inner := &sequentialModelAPI{attempts: attempts}
+	return inner, func() int { return inner.callCount }
+}
+
+func newSequentialEmbedRetryInner(attempts []fakeEmbedAttempt) (modelAPI, retryCallCount) {
+	inner := &sequentialEmbedModelAPI{attempts: attempts}
+	return inner, func() int { return inner.callCount }
+}
+
+func invokeGenerateContent(ctx context.Context, r *retryingModelAPI) error {
+	_, err := r.GenerateContent(ctx, "model", nil, nil)
+	if err != nil {
+		return fmt.Errorf("generate content: %w", err)
+	}
+
+	return nil
+}
+
+func invokeEmbedContent(ctx context.Context, r *retryingModelAPI) error {
+	_, err := r.EmbedContent(ctx, "model", nil, nil)
+	if err != nil {
+		return fmt.Errorf("embed content: %w", err)
+	}
+
+	return nil
+}
+
+func attemptsFromErrors[T any](errs []error) []fakeAttempt[T] {
+	attempts := make([]fakeAttempt[T], 0, len(errs))
+	for _, err := range errs {
+		attempts = append(attempts, fakeAttempt[T]{err: err})
+	}
+
+	return attempts
 }
 
 func TestRetryingDeadlineInsufficientSkipsRetry(t *testing.T) {
 	t.Parallel()
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{
+	inner := &sequentialModelAPI{attempts: []fakeGenerateAttempt{
 		{err: genai.APIError{Code: 504}},
 		{resp: retryOKResp},
 	}}
@@ -267,7 +367,7 @@ func TestRetryingDeadlineInsufficientSkipsRetry(t *testing.T) {
 func TestRetryingContextCancelledDuringWait(t *testing.T) {
 	t.Parallel()
 
-	inner := &sequentialModelAPI{attempts: []fakeAttempt{
+	inner := &sequentialModelAPI{attempts: []fakeGenerateAttempt{
 		{err: genai.APIError{Code: 503}},
 		{resp: retryOKResp},
 	}}
@@ -333,43 +433,5 @@ func TestRetryingEmbedContentRetryAfter429ThenSuccess(t *testing.T) {
 
 	if resp != wantResp || inner.callCount != 2 {
 		t.Fatalf("resp=%v, calls=%d", resp, inner.callCount)
-	}
-}
-
-func TestRetryingEmbedContentNonRetryableNoRetry(t *testing.T) {
-	t.Parallel()
-
-	inner := &sequentialEmbedModelAPI{attempts: []fakeEmbedAttempt{
-		{err: genai.APIError{Code: 400, Message: "bad request"}},
-	}}
-	r := newTestRetrying(inner)
-
-	_, err := r.EmbedContent(t.Context(), "model", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "400") {
-		t.Fatalf("error = %v, want containing 400", err)
-	}
-
-	if inner.callCount != 1 {
-		t.Fatalf("call count = %d, want 1", inner.callCount)
-	}
-}
-
-func TestRetryingEmbedContentMaxRetriesExhausted(t *testing.T) {
-	t.Parallel()
-
-	inner := &sequentialEmbedModelAPI{attempts: []fakeEmbedAttempt{
-		{err: genai.APIError{Code: 503}},
-		{err: genai.APIError{Code: 503}},
-		{err: genai.APIError{Code: 503}},
-	}}
-	r := newTestRetrying(inner)
-
-	_, err := r.EmbedContent(t.Context(), "model", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "503") {
-		t.Fatalf("error = %v, want containing 503", err)
-	}
-
-	if inner.callCount != 3 {
-		t.Fatalf("call count = %d, want 3", inner.callCount)
 	}
 }

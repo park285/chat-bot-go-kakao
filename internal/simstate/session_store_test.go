@@ -6,11 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestSessionKey(t *testing.T) {
@@ -95,23 +93,10 @@ func TestSessionStoreAppendLoadReset(t *testing.T) {
 	assertSessionEmpty(ctx, t, store, "other-thread")
 }
 
-//nolint:dupl // Session/state tests intentionally use the same miniredis bootstrap pattern.
 func newTestSessionStore(t *testing.T) *SessionStore {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(client.Close)
-
-	return NewSessionStore(client, time.Minute, 2)
+	return NewSessionStore(testutil.NewValkeyClient(t), time.Minute, 2)
 }
 
 type expectedTurn struct {

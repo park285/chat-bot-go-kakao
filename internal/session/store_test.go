@@ -5,10 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestSessionKey(t *testing.T) {
@@ -163,19 +161,7 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(client.Close)
-
-	return NewStore(client, time.Minute, 2)
+	return NewStore(testutil.NewValkeyClient(t), time.Minute, 2)
 }
 
 type expectedTurn struct {
