@@ -183,6 +183,50 @@ func TestHandleQuestionImageCommand_StoresPendingImageQuestion(t *testing.T) {
 	}
 }
 
+func TestHandleQuestionDeicticReference_StoresPendingImageQuestion(t *testing.T) {
+	t.Parallel()
+
+	const promptText = "이게 뭐야?"
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	generator := &stubGenerator{reply: "text answer should not be used"}
+	imageGen := &stubImageGenerator{reply: "answer"}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageGen:       imageGen,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		RoomID: "room-1",
+		UserID: "user-1",
+		Text:   "!질문 " + promptText,
+	})
+
+	assertSingleReply(t, replier.messages, "image_waiting")
+
+	if generator.calls != 0 {
+		t.Fatalf("generator.calls = %d, want 0", generator.calls)
+	}
+
+	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
+	if err != nil {
+		t.Fatalf("pendingImages.Take() error = %v", err)
+	}
+
+	if !ok || pending == nil {
+		t.Fatal("pending image question missing")
+	}
+
+	if pending.prompt != promptText {
+		t.Fatalf("pending.prompt = %q, want %q", pending.prompt, promptText)
+	}
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
+}
+
 func TestHandleQuestionPhotoReference_RemainsTextQuestion(t *testing.T) {
 	t.Parallel()
 
