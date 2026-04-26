@@ -41,7 +41,7 @@ func parseWithProfile(raw string, profile parseProfile) (AssistantResponse, Pars
 		return resp, ParseMetadata{}, nil
 	}
 
-	candidates := extractJSONObjectCandidates(raw)
+	candidates := jsonx.ExtractObjectCandidates(raw)
 	if len(candidates) == 0 {
 		return AssistantResponse{}, ParseMetadata{}, fmt.Errorf("parse response strict json: %w", err)
 	}
@@ -131,84 +131,4 @@ func normalizeCompatibleSearchStatus(status SearchStatus, hasSources bool, profi
 			return status, false
 		}
 	}
-}
-
-func extractJSONObjectCandidates(raw string) []string {
-	candidates := make([]string, 0, 2)
-	searchFrom := 0
-
-	for searchFrom < len(raw) {
-		start := strings.Index(raw[searchFrom:], "{")
-		if start < 0 {
-			break
-		}
-
-		start += searchFrom
-
-		end, ok := findBalancedJSONObjectEnd(raw[start:])
-		if !ok {
-			break
-		}
-
-		candidate := strings.TrimSpace(raw[start : start+end])
-		if candidate != "" {
-			candidates = append(candidates, candidate)
-		}
-
-		searchFrom = start + end
-	}
-
-	return candidates
-}
-
-func findBalancedJSONObjectEnd(raw string) (int, bool) {
-	depth := 0
-	inString := false
-	escaped := false
-
-	for i, r := range raw {
-		if inString {
-			state := advanceJSONStringState(r, jsonStringState{inString: inString, escaped: escaped})
-
-			inString = state.inString
-			escaped = state.escaped
-
-			continue
-		}
-
-		switch r {
-		case '"':
-			inString = true
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i + 1, true
-			}
-		}
-	}
-
-	return 0, false
-}
-
-type jsonStringState struct {
-	inString bool
-	escaped  bool
-}
-
-func advanceJSONStringState(r rune, state jsonStringState) jsonStringState {
-	if state.escaped {
-		return jsonStringState{inString: true}
-	}
-
-	if r == '\\' {
-		return jsonStringState{inString: true, escaped: true}
-	}
-
-	if r == '"' {
-		return jsonStringState{}
-	}
-
-	return jsonStringState{inString: state.inString}
 }

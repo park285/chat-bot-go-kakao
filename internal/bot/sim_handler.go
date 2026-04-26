@@ -999,7 +999,7 @@ func parseSimulationStateUpdate(output string) (simstate.SimState, error) {
 		return next, nil
 	}
 
-	extracted, ok := extractFirstJSONObject(output)
+	extracted, ok := jsonx.ExtractFirstObject(output)
 	if ok {
 		parsed, parsedOK, err := parseExtractedSimulationStateUpdate(extracted)
 		if err != nil {
@@ -1105,58 +1105,6 @@ func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalizat
 	}
 
 	return simStateUpdateNormalization{data: normalized, changed: true}, nil
-}
-
-func extractFirstJSONObject(raw string) (string, bool) {
-	start := strings.Index(raw, "{")
-	if start < 0 {
-		return "", false
-	}
-
-	end, ok := findBalancedJSONObjectEnd(raw[start:])
-	if !ok {
-		return "", false
-	}
-
-	return strings.TrimSpace(raw[start : start+end]), true
-}
-
-func findBalancedJSONObjectEnd(raw string) (int, bool) {
-	depth := 0
-	inString := false
-	escaped := false
-
-	for i, r := range raw {
-		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-
-			switch r {
-			case '\\':
-				escaped = true
-			case '"':
-				inString = false
-			}
-
-			continue
-		}
-
-		switch r {
-		case '"':
-			inString = true
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i + 1, true
-			}
-		}
-	}
-
-	return 0, false
 }
 
 func normalizeNarrativeFlags(raw any) (map[string]string, bool) {
