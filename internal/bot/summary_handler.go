@@ -165,7 +165,7 @@ func (s *Service) generateChatSummary(ctx context.Context, scope chatSummaryScop
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		CacheKey: "chat-summary:" + hashForLog(scope.RoomID+":"+scope.ThreadID+":"+strconv.Itoa(len(messages))),
+		CacheKey: "chat-summary:" + truncatedHash(scope.RoomID+":"+scope.ThreadID+":"+strconv.Itoa(len(messages))),
 	})
 	if err != nil {
 		s.metrics.ObserveBotGenerationFailure()
