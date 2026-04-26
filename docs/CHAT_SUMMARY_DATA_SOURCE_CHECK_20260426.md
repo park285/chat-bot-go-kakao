@@ -19,8 +19,11 @@ The initial live check found the deployed Iris endpoint capped `recent-messages`
 
 Follow-up work changed the local Iris/SDK contract for `!요약`:
 
-- Iris worktree now supports up to 300 messages for the summary source.
-- `QueryRecentMessagesRequest` in local `iris-client-go` now includes `afterId`, `beforeId`, and `threadId`.
+- Iris worktree and the deployed KR endpoint support cursor fields (`afterId`, `beforeId`, `threadId`).
+- Live KR Iris observed before rollout clamps each `recent-messages` request to 300 rows.
+- The Iris `recent-messages-pagination` worktree was updated to raise `RECENT_MESSAGES_MAX_LIMIT` to 1000.
+- `chat-bot-go-kakao` requests up to 1000 messages per summary command.
+- `QueryRecentMessagesRequest` in local `iris-client-go` includes `afterId`, `beforeId`, and `threadId`.
 - `chat-bot-go-kakao` builds against the local SDK through `/home/kapu/gemini/go.work`.
 - Builds outside this shared workspace still need an updated published SDK tag or an explicit module replacement.
 
@@ -77,9 +80,10 @@ type RecentMessage struct {
 
 Server source:
 
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/storage/ThreadQueries.kt`
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/ThreadListingService.kt`
+- canonical main source: `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
+- pagination worktree used for the cursor-capable contract: `/home/kapu/.config/superpowers/worktrees/Iris/recent-messages-pagination/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
+- storage implementation: `app/src/main/java/party/qwer/iris/storage/ThreadQueries.kt`
+- service implementation: `app/src/main/java/party/qwer/iris/ThreadListingService.kt`
 
 Observed server query behavior:
 
@@ -91,10 +95,17 @@ ORDER BY created_at DESC
 LIMIT ?
 ```
 
-Important constraint:
+Important constraints:
 
 ```kotlin
+// original main snapshot
 private const val RECENT_MESSAGES_MAX_LIMIT = 100
+
+// cursor-capable live behavior observed on 2026-04-27 before the 1000-limit patch
+private const val RECENT_MESSAGES_MAX_LIMIT = 300
+
+// local Iris patch for 1000-message summaries
+private const val RECENT_MESSAGES_MAX_LIMIT = 1000
 val safeLimit = limit.coerceIn(1, RECENT_MESSAGES_MAX_LIMIT)
 ```
 
@@ -111,13 +122,25 @@ command-like messages in sample: 6
 blank messages in sample: 0
 ```
 
+
+Additional live check on 2026-04-27 against `100.100.1.5:3000` using the remote runtime `botControlToken` showed:
+
+```text
+requested limit: 100 -> returned messages: 100
+requested limit: 300 -> returned messages: 300
+requested limit: 1000 -> returned messages: 300
+afterId request after the oldest returned id -> status 200, returned only ids greater than afterId in ascending order
+```
+
+Conclusion for 1000-message summaries: direct Iris change is required for a single `limit=1000` call; until that Iris build is deployed, live KR Iris will still return 300 per request.
+
 Conclusion:
 
-- Current Iris production behavior clamps recent-message reads to 100.
-- `chat-bot-go-kakao` cannot truthfully implement "up to 300 messages" from this endpoint alone.
+- The original Iris production behavior clamped recent-message reads to 100; the current live KR endpoint observed before rollout clamps them to 300 per request.
+- The Iris source fix raises the per-request clamp to 1000 so `chat-bot-go-kakao` can request one 1000-message source page.
 - The API returns newest-first messages. The bot must reverse them before building a summarization prompt.
 - The API does not include nickname/display name.
-- The API does include `threadId`, so the bot can filter a returned room batch to a thread locally, but it cannot page back if a thread's unsummarized messages are outside the latest 100 room messages.
+- The cursor-capable API includes `threadId` and supports `afterId`/`beforeId`; after the 1000-limit Iris build is deployed, the bot can retrieve the requested summary source in one 1000-row page unless filtering requires continuation.
 
 ### `GET /rooms/{chatId}/members`
 
@@ -221,6 +244,7 @@ Cursor scope should include:
 
 ```text
 room_id
+user_id
 thread_id when present
 ```
 
@@ -233,14 +257,14 @@ If the cursor update fails after a successful final reply, log a warning and lea
 The user requirement is:
 
 ```text
-Summarize the unsummarized scope, maximum 300 messages.
+Summarize the unsummarized scope, maximum 1000 messages.
 ```
 
 The local Iris and SDK worktrees now satisfy this contract for chatbotgo development:
 
-1. Iris accepts 300-message source reads.
-2. The SDK sends `afterId` for unsummarized continuation.
-3. The SDK sends `threadId` for thread-scoped summaries.
+1. Iris source accepts 1000-message source reads after the `RECENT_MESSAGES_MAX_LIMIT` patch.
+2. The SDK sends `afterId`, `beforeId`, and `threadId` for continuation when needed.
+3. The bot requests up to 1000 messages and scopes cursors by room, user, and thread.
 
 Recommended upstream shape:
 
@@ -249,7 +273,7 @@ Recommended upstream shape:
   "chatId": 18219201472247343,
   "threadId": 3826731584158650368,
   "afterId": 3826000000000000000,
-  "limit": 300
+  "limit": 1000
 }
 ```
 
