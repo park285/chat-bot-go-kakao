@@ -1364,6 +1364,30 @@ func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt,
 	}, nil
 }
 
+func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	result, err := a.client.EditImage(ctx, ima2.EditRequest{
+		Prompt:    req.Prompt,
+		ImageData: append([]byte(nil), req.BaseImage.Data...),
+		MIMEType:  req.BaseImage.MIMEType,
+	})
+	if err != nil {
+		if errors.Is(err, ima2.ErrSafetyRefusal) {
+			return nil, imageGenerationRefusedError{err: err}
+		}
+
+		return nil, fmt.Errorf("generate image edit: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
 type imageGenerationRefusedError struct {
 	err error
 }
@@ -1412,6 +1436,55 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	}, nil
 }
 
+func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	instructions := strings.TrimSpace(req.SystemInstruction)
+	if instructions != "" {
+		instructions += "\n\n"
+	}
+
+	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
+
+	action := "edit"
+
+	if req.Refresh {
+		action = "generate"
+	}
+
+	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:       req.Prompt,
+		Instructions: instructions,
+		Model:        "gpt-5.4",
+		Size:         "1024x1024",
+		Quality:      "high",
+		Action:       action,
+		OutputFormat: "png",
+		InputImages: []cliproxy.ImageGenerationInputImage{
+			{
+				Data:     append([]byte(nil), req.BaseImage.Data...),
+				MIMEType: req.BaseImage.MIMEType,
+				Detail:   "high",
+			},
+		},
+	})
+	if err != nil {
+		if errors.Is(err, cliproxy.ErrNoGeneratedImage) {
+			return nil, fmt.Errorf("generate image edit: %w", gemini.ErrNoImagePart)
+		}
+
+		return nil, fmt.Errorf("generate image edit: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
 func (a *imagePromptPreparingCreator) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
 	if a == nil || a.inner == nil {
 		return nil, errors.New("image creator is nil")
@@ -1423,6 +1496,42 @@ func (a *imagePromptPreparingCreator) GenerateImage(ctx context.Context, userPro
 	imageResult, err := a.inner.GenerateImage(ctx, finalPrompt, systemInstruction)
 	if err != nil {
 		return nil, fmt.Errorf("generate image with prepared prompt: %w", err)
+	}
+
+	return imageResult, nil
+}
+
+func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if a == nil || a.inner == nil {
+		return nil, errors.New("image creator is nil")
+	}
+
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	finalPrompt, prepResult := a.resolvePreparedImagePrompt(ctx, req.Prompt)
+	a.logImagePromptPreparationResult(prepResult)
+
+	editReq := *req
+
+	editReq.Prompt = finalPrompt
+
+	editor, ok := a.inner.(interface {
+		GenerateImageEdit(context.Context, *bot.DrawImageEditRequest) (*bot.DrawImageResult, error)
+	})
+	if !ok {
+		result, err := a.inner.GenerateImage(ctx, botDrawEditFallbackPrompt(&editReq), editReq.SystemInstruction)
+		if err != nil {
+			return nil, fmt.Errorf("generate image edit fallback with prepared prompt: %w", err)
+		}
+
+		return result, nil
+	}
+
+	imageResult, err := editor.GenerateImageEdit(ctx, &editReq)
+	if err != nil {
+		return nil, fmt.Errorf("generate image edit with prepared prompt: %w", err)
 	}
 
 	return imageResult, nil
@@ -1656,6 +1765,25 @@ func normalizePreparedImagePrompt(text string) string {
 	normalized = strings.TrimSpace(normalized)
 
 	return normalized
+}
+
+func botDrawEditFallbackPrompt(req *bot.DrawImageEditRequest) string {
+	if req == nil {
+		return ""
+	}
+
+	if req.Refresh {
+		return req.Prompt
+	}
+
+	previous := strings.TrimSpace(req.PreviousPrompt)
+	latest := strings.TrimSpace(req.Prompt)
+
+	if previous == "" {
+		return latest
+	}
+
+	return strings.TrimSpace("Previous image prompt:\n" + previous + "\n\nApply this edit in the next image:\n" + latest)
 }
 
 func imageGroundingDecisionSchema() map[string]any {

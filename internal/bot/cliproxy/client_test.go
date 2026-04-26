@@ -12,7 +12,10 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-const testResponsesPath = "/v1/responses"
+const (
+	testResponsesPath         = "/v1/responses"
+	testGeneratedImagePayload = "hello"
+)
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
@@ -674,13 +677,119 @@ func TestGenerateImage(t *testing.T) {
 		t.Fatalf("GenerateImage().MIMEType = %q, want %q", got.MIMEType, "image/png")
 	}
 
-	if string(got.ImageData) != "hello" {
-		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	if string(got.ImageData) != testGeneratedImagePayload {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
 	}
 
 	if got.Model != "gpt-test" {
 		t.Fatalf("GenerateImage().Model = %q, want %q", got.Model, "gpt-test")
 	}
+}
+
+func TestGenerateImageEditIncludesInputImage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != testResponsesPath {
+			t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
+		}
+
+		body := decodeRequestBody(t, r)
+		assertImageGenerationEditRequestBody(t, body)
+		writeGeneratedImageSSE(t, w)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
+		Prompt:       "make the background night sky",
+		Instructions: "draw safely",
+		Size:         "1024x1024",
+		Action:       "edit",
+		OutputFormat: "png",
+		InputImages: []ImageGenerationInputImage{
+			{Data: []byte("previous-image"), MIMEType: "image/png"},
+		},
+		InputFidelity: "high",
+	})
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if string(got.ImageData) != testGeneratedImagePayload {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
+	}
+}
+
+func assertImageGenerationEditRequestBody(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	assertImageGenerationEditInput(t, body["input"])
+	assertImageGenerationEditTool(t, body["tools"])
+}
+
+func assertImageGenerationEditInput(t *testing.T, rawInput any) {
+	t.Helper()
+
+	input, ok := rawInput.([]any)
+	if !ok || len(input) != 1 {
+		t.Fatalf("input = %#v, want single user message", rawInput)
+	}
+
+	message, ok := input[0].(map[string]any)
+	if !ok {
+		t.Fatalf("input[0] = %#v, want object", input[0])
+	}
+
+	content, ok := message["content"].([]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("content = %#v, want text and image items", message["content"])
+	}
+
+	imageItem, ok := content[1].(map[string]any)
+	if !ok {
+		t.Fatalf("content[1] = %#v, want object", content[1])
+	}
+
+	if got := imageItem["type"]; got != "input_image" {
+		t.Fatalf("input image type = %#v, want input_image", got)
+	}
+
+	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
+		t.Fatalf("input image url = %#v, want data URL", got)
+	}
+}
+
+func assertImageGenerationEditTool(t *testing.T, rawTools any) {
+	t.Helper()
+
+	tools, ok := rawTools.([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want single image_generation tool", rawTools)
+	}
+
+	tool, ok := tools[0].(map[string]any)
+	if !ok {
+		t.Fatalf("tool = %#v, want object", tools[0])
+	}
+
+	if got := tool["action"]; got != "edit" {
+		t.Fatalf("tool action = %#v, want edit", got)
+	}
+
+	if got := tool["input_fidelity"]; got != "high" {
+		t.Fatalf("tool input_fidelity = %#v, want high", got)
+	}
+}
+
+func writeGeneratedImageSSE(t *testing.T, w http.ResponseWriter) {
+	t.Helper()
+
+	writeTestSSE(t, w,
+		"event: response.output_item.done\n"+
+			"data: {\"type\":\"response.output_item.done\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"completed\",\"result\":\"aGVsbG8=\"}}\n\n",
+	)
 }
 
 func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testing.T) {
@@ -717,8 +826,8 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
 
-	if string(got.ImageData) != "hello" {
-		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	if string(got.ImageData) != testGeneratedImagePayload {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
 	}
 }
 
@@ -771,8 +880,8 @@ func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
 
-	if string(got.ImageData) != "hello" {
-		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), "hello")
+	if string(got.ImageData) != testGeneratedImagePayload {
+		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
 	}
 }
 

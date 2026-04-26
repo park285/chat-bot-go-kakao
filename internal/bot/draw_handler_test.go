@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,15 +18,38 @@ import (
 )
 
 type stubImageCreator struct {
-	result      *DrawImageResult
-	err         error
-	calls       int
-	deadline    time.Time
-	hasDeadline bool
+	result             *DrawImageResult
+	err                error
+	calls              int
+	prompts            []string
+	systemInstructions []string
+	editCalls          int
+	editRequests       []DrawImageEditRequest
+	deadline           time.Time
+	hasDeadline        bool
 }
 
-func (s *stubImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
+func (s *stubImageCreator) GenerateImage(ctx context.Context, promptText, systemInstruction string) (*DrawImageResult, error) {
 	s.calls++
+
+	s.prompts = append(s.prompts, promptText)
+	s.systemInstructions = append(s.systemInstructions, systemInstruction)
+
+	s.deadline, s.hasDeadline = ctx.Deadline()
+
+	if s.err != nil {
+		return nil, s.err
+	}
+
+	return s.result, nil
+}
+
+func (s *stubImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error) {
+	s.editCalls++
+
+	if req != nil {
+		s.editRequests = append(s.editRequests, *req)
+	}
 
 	s.deadline, s.hasDeadline = ctx.Deadline()
 
@@ -39,12 +63,30 @@ func (s *stubImageCreator) GenerateImage(ctx context.Context, _, _ string) (*Dra
 type stubImageReplier struct {
 	commands []ImageReplyCommand
 	err      error
+	sent     chan struct{}
 }
 
 func (s *stubImageReplier) SendImageReply(_ context.Context, cmd ImageReplyCommand) error {
 	s.commands = append(s.commands, cmd)
+	if s.sent != nil {
+		s.sent <- struct{}{}
+	}
 
 	return s.err
+}
+
+func waitForImageReply(t *testing.T, replier *stubImageReplier) {
+	t.Helper()
+
+	if replier.sent == nil {
+		t.Fatal("stubImageReplier.sent is nil")
+	}
+
+	select {
+	case <-replier.sent:
+	case <-time.After(time.Second):
+		t.Fatal("image reply was not sent")
+	}
 }
 
 type blockingImageCreator struct {
@@ -80,6 +122,111 @@ func (s *blockingImageCreator) Release() {
 	s.releaseOnce.Do(func() {
 		close(s.release)
 	})
+}
+
+type contextRecordingDrawStateStore struct {
+	mu               sync.Mutex
+	storeCalls       int
+	storeCtxErr      error
+	storeDeadline    time.Time
+	storeHasDeadline bool
+	stored           *drawImageState
+	storeErr         error
+	getCalls         int
+	getCtxErr        error
+	getDeadline      time.Time
+	getHasDeadline   bool
+	getState         *drawImageState
+	getOK            bool
+	getErr           error
+}
+
+type contextRecordingDrawStateSnapshot struct {
+	storeCalls       int
+	storeCtxErr      error
+	storeDeadline    time.Time
+	storeHasDeadline bool
+	stored           *drawImageState
+	getCalls         int
+	getCtxErr        error
+	getDeadline      time.Time
+	getHasDeadline   bool
+}
+
+func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *drawImageState, _ *messageContext) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.storeCalls++
+
+	s.storeCtxErr = ctx.Err()
+	s.storeDeadline, s.storeHasDeadline = ctx.Deadline()
+
+	if s.storeCtxErr != nil {
+		return s.storeCtxErr
+	}
+
+	if s.storeErr != nil {
+		return s.storeErr
+	}
+
+	if state != nil {
+		copied := *state
+
+		copied.Image.Data = append([]byte(nil), state.Image.Data...)
+		s.stored = &copied
+	}
+
+	return nil
+}
+
+func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *messageContext) (*drawImageState, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.getCalls++
+
+	s.getCtxErr = ctx.Err()
+	s.getDeadline, s.getHasDeadline = ctx.Deadline()
+
+	if s.getCtxErr != nil {
+		return nil, false, s.getCtxErr
+	}
+
+	if s.getErr != nil {
+		return nil, false, s.getErr
+	}
+
+	if !s.getOK {
+		return &drawImageState{}, false, nil
+	}
+
+	if s.getState == nil {
+		return &drawImageState{}, true, nil
+	}
+
+	copied := *s.getState
+
+	copied.Image.Data = append([]byte(nil), s.getState.Image.Data...)
+
+	return &copied, true, nil
+}
+
+func (s *contextRecordingDrawStateStore) snapshot() contextRecordingDrawStateSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return contextRecordingDrawStateSnapshot{
+		storeCalls:       s.storeCalls,
+		storeCtxErr:      s.storeCtxErr,
+		storeDeadline:    s.storeDeadline,
+		storeHasDeadline: s.storeHasDeadline,
+		stored:           s.stored,
+		getCalls:         s.getCalls,
+		getCtxErr:        s.getCtxErr,
+		getDeadline:      s.getDeadline,
+		getHasDeadline:   s.getHasDeadline,
+	}
 }
 
 func waitForBlockingImageCreatorStarted(t *testing.T, creator *blockingImageCreator) {
@@ -128,7 +275,7 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 		Text: "고양이 이미지", ImageData: imageData, MIMEType: "image/png",
 	}}
 	replier := &stubReplier{}
-	imgReplier := &stubImageReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -161,7 +308,7 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 		ImageData: []byte("img"), MIMEType: "image/png",
 	}}
 	replier := &stubReplier{}
-	imgReplier := &stubImageReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -170,6 +317,255 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "draw_accepted")
 	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditToken(t *testing.T) {
+	t.Parallel()
+
+	stateStore := &contextRecordingDrawStateStore{
+		getOK: true,
+		getState: &drawImageState{
+			Prompt:    "잠자는 캐릭터와 인형",
+			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: "image/png"},
+			EditCount: 1,
+		},
+	}
+
+	meta := &messageContext{
+		roomID:      "room-1",
+		userID:      "user-1",
+		threadID:    "thread-1",
+		threadScope: 2,
+	}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          &stubImageCreator{},
+		ImageReplier:          &stubImageReplier{},
+		ImageThreadGraftReady: true,
+		DrawStateStore:        stateStore,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	request := svc.buildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
+
+	require.NotNil(t, request.edit)
+	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.edit.Prompt)
+	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
+	assert.Equal(t, "image/png", request.edit.BaseImage.MIMEType)
+
+	snapshot := stateStore.snapshot()
+	assert.Equal(t, 1, snapshot.getCalls)
+	require.NoError(t, snapshot.getCtxErr)
+	require.True(t, snapshot.getHasDeadline)
+	assert.Positive(t, time.Until(snapshot.getDeadline))
+	assert.LessOrEqual(t, time.Until(snapshot.getDeadline), 10*time.Second)
+}
+
+func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	stateStore := &contextRecordingDrawStateStore{}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+		DrawStateStore:        stateStore,
+	})
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+
+	go func() {
+		svc.HandleIncoming(ctx, &IncomingMessage{
+			Text: "!그림 잠자는 캐릭터", RoomID: "room-1", UserID: "user-1",
+			ThreadID: "thread-1", ThreadScope: 2,
+		})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("HandleIncoming did not return")
+	}
+
+	waitForBlockingImageCreatorStarted(t, imgCreator)
+	cancel()
+	imgCreator.Release()
+	waitForImageReply(t, imgReplier)
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	snapshot := stateStore.snapshot()
+	assert.Equal(t, 1, snapshot.storeCalls)
+	require.NoError(t, snapshot.storeCtxErr)
+	require.True(t, snapshot.storeHasDeadline)
+	assert.Positive(t, time.Until(snapshot.storeDeadline))
+	assert.LessOrEqual(t, time.Until(snapshot.storeDeadline), 10*time.Second)
+	require.NotNil(t, snapshot.stored)
+	assert.Equal(t, "img", string(snapshot.stored.Image.Data))
+}
+
+func TestHandleDrawImage_AppendsGeneratedImageToSession(t *testing.T) {
+	t.Parallel()
+
+	sessionStore := &stubSessionStore{}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text: "생성 완료", ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
+
+	svc := newTestService(t, sessionStore, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
+		Text: "!그림 파란 고양이", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+	})
+
+	if sessionStore.appendCalls != 1 {
+		t.Fatalf("appendCalls = %d, want 1", sessionStore.appendCalls)
+	}
+
+	if sessionStore.appendedPrompt != "파란 고양이" {
+		t.Fatalf("appendedPrompt = %q, want %q", sessionStore.appendedPrompt, "파란 고양이")
+	}
+
+	if !strings.Contains(sessionStore.appendedAnswer, "이미지 생성 완료") {
+		t.Fatalf("appendedAnswer = %q, want draw completion marker", sessionStore.appendedAnswer)
+	}
+}
+
+func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text: "생성 완료", ImageData: []byte("first-image"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+
+	defer func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 파란 고양이", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	imgCreator.result = &DrawImageResult{Text: "수정 완료", ImageData: []byte("edited-image"), MIMEType: "image/png"}
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 방금 이미지에서 배경만 밤하늘로 수정해줘", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	if imgCreator.editCalls != 1 {
+		t.Fatalf("editCalls = %d, want 1", imgCreator.editCalls)
+	}
+
+	require.Len(t, imgCreator.editRequests, 1)
+
+	editReq := imgCreator.editRequests[0]
+
+	if editReq.Prompt != "방금 이미지에서 배경만 밤하늘로 수정해줘" {
+		t.Fatalf("edit prompt = %q, want user edit prompt", editReq.Prompt)
+	}
+
+	if string(editReq.BaseImage.Data) != "first-image" || editReq.BaseImage.MIMEType != "image/png" {
+		t.Fatalf("base image = (%q, %q), want previous generated image", string(editReq.BaseImage.Data), editReq.BaseImage.MIMEType)
+	}
+}
+
+func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
+	t.Parallel()
+
+	stateStore := newInMemoryDrawStateStore()
+	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+
+	if err := stateStore.Store(t.Context(), &drawImageState{
+		Prompt:    "previous consolidated prompt",
+		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: "image/png"},
+		EditCount: drawImageRefreshAfterEdits,
+	}, meta); err != nil {
+		t.Fatalf("Store() error = %v", err)
+	}
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text: "재생성 완료", ImageData: []byte("fresh-image"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+		DrawStateStore: stateStore,
+	})
+
+	defer func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 방금 이미지의 표정을 더 밝게 수정해줘", RoomID: "room-1", UserID: "user-1",
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	if imgCreator.editCalls != 1 {
+		t.Fatalf("editCalls = %d, want 1", imgCreator.editCalls)
+	}
+
+	require.Len(t, imgCreator.editRequests, 1)
+
+	editReq := imgCreator.editRequests[0]
+
+	if !editReq.Refresh {
+		t.Fatal("edit request Refresh = false, want true after repeated edits")
+	}
+
+	if !strings.Contains(editReq.Prompt, "fresh, clean image") {
+		t.Fatalf("refresh prompt = %q, want fresh clean regeneration guidance", editReq.Prompt)
+	}
 }
 
 func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,6 +58,79 @@ func TestClientGenerateImageUsesFirstImagesArrayItem(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "image/png", got.MIMEType)
 	require.Equal(t, decodeBase64(t, tinyPNGBase64), got.ImageData)
+}
+
+func TestClientEditImageSuccess(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2GenerateServer(t, func(t *testing.T, r *http.Request, body map[string]any) {
+		t.Helper()
+
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "/api/edit", r.URL.Path)
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		require.Equal(t, "chat-bot-go-kakao", r.Header.Get("X-Ima2-Client"))
+		require.Equal(t, "add more plushies", body["prompt"])
+		require.Equal(t, "high", body["quality"])
+		require.Equal(t, "1024x1024", body["size"])
+		require.Equal(t, "png", body["format"])
+		require.Equal(t, "oauth", body["provider"])
+		require.Equal(t, "edit", body["action"])
+
+		if _, exists := body["input_fidelity"]; exists {
+			t.Fatalf("input_fidelity = %#v, want omitted for gpt-image-2 edit", body["input_fidelity"])
+		}
+
+		image, ok := body["image"].(string)
+		require.True(t, ok, "image = %#v, want data URL", body["image"])
+		require.True(t, strings.HasPrefix(image, "data:image/jpeg;base64,"))
+		require.Equal(t, base64.StdEncoding.EncodeToString([]byte("base-image")), strings.TrimPrefix(image, "data:image/jpeg;base64,"))
+	}, `{"image":"data:image/png;base64,`+tinyPNGBase64+`","elapsed":"1.0","filename":"out.png"}`, http.StatusOK)
+	defer server.Close()
+
+	client := NewClient(Config{ServerURL: server.URL})
+
+	got, err := client.EditImage(t.Context(), EditRequest{
+		Prompt:    "add more plushies",
+		ImageData: []byte("base-image"),
+		MIMEType:  "image/jpeg",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.Equal(t, "image/png", got.MIMEType)
+	require.Equal(t, decodeBase64(t, tinyPNGBase64), got.ImageData)
+}
+
+func TestClientEditImageMissingServerURL(t *testing.T) {
+	t.Parallel()
+
+	client := NewClient(Config{})
+
+	got, err := client.EditImage(t.Context(), EditRequest{
+		Prompt:    "add more plushies",
+		ImageData: []byte("base-image"),
+		MIMEType:  "image/png",
+	})
+	require.Nil(t, got)
+	require.EqualError(t, err, "ima2 server URL not configured")
+}
+
+func TestClientEditImageServerError(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2GenerateServer(t, nil, `{"error":"Content generation refused after retries","code":"SAFETY_REFUSAL","status":422}`, http.StatusUnprocessableEntity)
+	defer server.Close()
+
+	client := NewClient(Config{ServerURL: server.URL})
+
+	got, err := client.EditImage(t.Context(), EditRequest{
+		Prompt:    "add more plushies",
+		ImageData: []byte("base-image"),
+		MIMEType:  "image/png",
+	})
+	require.Nil(t, got)
+	require.EqualError(t, err, "ima2 edit failed: status 422 SAFETY_REFUSAL: Content generation refused after retries")
+	require.ErrorIs(t, err, ErrSafetyRefusal)
 }
 
 func TestClientGenerateImageMissingServerURL(t *testing.T) {

@@ -32,6 +32,12 @@ type Result struct {
 	MIMEType  string
 }
 
+type EditRequest struct {
+	Prompt    string
+	ImageData []byte
+	MIMEType  string
+}
+
 type Client struct {
 	serverURL        string
 	httpClient       *http.Client
@@ -57,18 +63,31 @@ func NewClient(config Config) *Client {
 }
 
 func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, error) {
-	if c.serverURL == "" {
-		return nil, errors.New("ima2 server URL not configured")
-	}
-
 	body, err := jsonx.Marshal(newGenerateRequest(prompt))
 	if err != nil {
 		return nil, fmt.Errorf("build ima2 generate request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.serverURL+"/api/generate", bytes.NewReader(body))
+	return c.doImageRequest(ctx, "generate", "/api/generate", body, "image data") //nolint:wrapcheck // 호출자 테스트와 운영 로그가 기존 ima2 에러 문자열을 그대로 사용한다.
+}
+
+func (c *Client) EditImage(ctx context.Context, editReq EditRequest) (*Result, error) {
+	body, err := jsonx.Marshal(newEditRequest(editReq))
 	if err != nil {
-		return nil, fmt.Errorf("build ima2 generate http request: %w", err)
+		return nil, fmt.Errorf("build ima2 edit request: %w", err)
+	}
+
+	return c.doImageRequest(ctx, "edit", "/api/edit", body, "edited image data") //nolint:wrapcheck // generate와 같은 클라이언트 에러 문자열 계약을 유지한다.
+}
+
+func (c *Client) doImageRequest(ctx context.Context, operation, path string, body []byte, imageDecodeLabel string) (*Result, error) {
+	if c.serverURL == "" {
+		return nil, errors.New("ima2 server URL not configured")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.serverURL+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build ima2 %s http request: %w", operation, err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -77,7 +96,7 @@ func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, err
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("do ima2 generate request: %w", err)
+		return nil, fmt.Errorf("do ima2 %s request: %w", operation, err)
 	}
 
 	defer func() {
@@ -88,11 +107,11 @@ func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, err
 
 	responseBody, err := readBoundedResponse(resp.Body, c.maxResponseBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read ima2 generate response: %w", err)
+		return nil, fmt.Errorf("read ima2 %s response: %w", operation, err)
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		message := fmt.Sprintf("ima2 generate failed: %s", formatErrorResponse(resp.StatusCode, responseBody))
+		message := fmt.Sprintf("ima2 %s failed: %s", operation, formatErrorResponse(resp.StatusCode, responseBody))
 		if isSafetyRefusalResponse(responseBody) {
 			return nil, safetyRefusalError{message: message}
 		}
@@ -102,12 +121,12 @@ func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, err
 
 	imageDataURL, err := decodeGenerateResponse(responseBody)
 	if err != nil {
-		return nil, fmt.Errorf("decode ima2 generate response: %w", err)
+		return nil, fmt.Errorf("decode ima2 %s response: %w", operation, err)
 	}
 
 	image, err := decodeImageData(imageDataURL)
 	if err != nil {
-		return nil, fmt.Errorf("decode ima2 image data: %w", err)
+		return nil, fmt.Errorf("decode ima2 %s: %w", imageDecodeLabel, err)
 	}
 
 	return &Result{
@@ -136,6 +155,32 @@ func newGenerateRequest(prompt string) generateRequest {
 		Grounding: "force",
 		Count:     1,
 	}
+}
+
+type editRequest struct {
+	Prompt   string `json:"prompt"`
+	Image    string `json:"image"`
+	Quality  string `json:"quality"`
+	Size     string `json:"size"`
+	Format   string `json:"format"`
+	Provider string `json:"provider"`
+	Action   string `json:"action"`
+}
+
+func newEditRequest(req EditRequest) editRequest {
+	return editRequest{
+		Prompt:   req.Prompt,
+		Image:    encodeImageDataURL(req.MIMEType, req.ImageData),
+		Quality:  "high",
+		Size:     "1024x1024",
+		Format:   "png",
+		Provider: "oauth",
+		Action:   "edit",
+	}
+}
+
+func encodeImageDataURL(mimeType string, imageData []byte) string {
+	return "data:" + strings.TrimSpace(mimeType) + ";base64," + base64.StdEncoding.EncodeToString(imageData)
 }
 
 func readBoundedResponse(body io.Reader, maxBytes int64) ([]byte, error) {

@@ -3,14 +3,28 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-const drawImageTimeout = 10 * time.Minute
+const (
+	drawImageTimeout           = 10 * time.Minute
+	drawImageRefreshAfterEdits = 4
+)
+
+type drawGenerationRequest struct {
+	prompt            string
+	systemInstruction string
+	edit              *DrawImageEditRequest
+	previousState     *drawImageState
+}
 
 func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
@@ -35,6 +49,10 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return
+	}
+
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !ok {
 		return
@@ -56,11 +74,12 @@ func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptT
 	}
 
 	jobMeta := cloneMessageContext(meta)
+	jobCtx := context.WithoutCancel(ctx)
 	start := make(chan struct{})
 
 	if ok := s.drawPool.TrySubmit(func() {
 		<-start
-		s.runDrawJob(ctx, jobMeta, promptText, release)
+		s.runDrawJob(jobCtx, jobMeta, promptText, release)
 	}); !ok {
 		return false
 	}
@@ -111,19 +130,26 @@ func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageCo
 
 func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string) {
 	systemInstruction := s.loadDrawSystemInstruction()
+	request := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 
+	s.handleDrawRequest(ctx, meta, promptText, request)
+}
+
+func (s *Service) handleDrawRequest(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest) {
 	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
 	defer cancel()
 
 	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) || s.isImageQuotaExemptUser(meta) {
-		result, err := s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+		result, err := s.generateDrawImage(genCtx, request)
 		if err != nil {
 			s.handleDrawGenerationError(ctx, meta, err)
 
 			return
 		}
 
-		s.sendDrawResult(ctx, meta, result)
+		if s.sendDrawResult(ctx, meta, result) {
+			s.finalizeDraw(ctx, meta, promptText, result, request)
+		}
 
 		return
 	}
@@ -131,7 +157,7 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 	var qe *QuotaExceededError
 
 	result, remaining, err := s.quotaEnforcer.Execute(genCtx, meta.userID, func() (*DrawImageResult, error) {
-		return s.imageCreator.GenerateImage(genCtx, promptText, systemInstruction)
+		return s.generateDrawImage(genCtx, request)
 	})
 	if err != nil {
 		if errors.As(err, &qe) {
@@ -159,8 +185,121 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 		return
 	}
 
-	s.sendDrawResult(ctx, meta, result)
+	if s.sendDrawResult(ctx, meta, result) {
+		s.finalizeDraw(ctx, meta, promptText, result, request)
+	}
+
 	s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
+}
+
+func (s *Service) buildDrawGenerationRequest(ctx context.Context, meta *messageContext, promptText, systemInstruction string) drawGenerationRequest {
+	request := drawGenerationRequest{
+		prompt:            promptText,
+		systemInstruction: systemInstruction,
+	}
+
+	if s.drawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
+		return request
+	}
+
+	stateCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
+	state, ok, err := s.drawStates.Get(stateCtx, meta)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+		}
+
+		return request
+	}
+
+	if !ok || state == nil || len(state.Image.Data) == 0 {
+		return request
+	}
+
+	editPrompt := promptText
+	refresh := state.EditCount >= drawImageRefreshAfterEdits
+
+	if refresh {
+		editPrompt = buildDrawRefreshPrompt(state, promptText)
+	}
+
+	request.previousState = state
+	request.edit = &DrawImageEditRequest{
+		Prompt:            editPrompt,
+		SystemInstruction: systemInstruction,
+		BaseImage: DrawImageBlob{
+			Data:     append([]byte(nil), state.Image.Data...),
+			MIMEType: state.Image.MIMEType,
+		},
+		PreviousPrompt: state.Prompt,
+		EditCount:      state.EditCount,
+		Refresh:        refresh,
+	}
+
+	return request
+}
+
+func (s *Service) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {
+	if request.edit == nil {
+		result, err := s.imageCreator.GenerateImage(ctx, request.prompt, request.systemInstruction)
+		if err != nil {
+			return nil, fmt.Errorf("generate image: %w", err)
+		}
+
+		return result, nil
+	}
+
+	editor, ok := s.imageCreator.(imageEditor)
+	if !ok {
+		result, err := s.imageCreator.GenerateImage(ctx, drawEditFallbackPrompt(request.edit), request.systemInstruction)
+		if err != nil {
+			return nil, fmt.Errorf("generate image edit fallback: %w", err)
+		}
+
+		return result, nil
+	}
+
+	result, err := editor.GenerateImageEdit(ctx, request.edit)
+	if err != nil {
+		return nil, fmt.Errorf("generate image edit: %w", err)
+	}
+
+	return result, nil
+}
+
+func (s *Service) finalizeDraw(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+	s.storeDrawState(ctx, meta, promptText, result, request)
+	s.appendDrawSession(ctx, meta, promptText, result, request)
+}
+
+func (s *Service) storeDrawState(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+	if s.drawStates == nil || result == nil || len(result.ImageData) == 0 {
+		return
+	}
+
+	state := &drawImageState{
+		Prompt:    nextDrawStatePrompt(promptText, request),
+		Image:     DrawImageBlob{Data: append([]byte(nil), result.ImageData...), MIMEType: result.MIMEType},
+		EditCount: nextDrawEditCount(request),
+	}
+
+	storeCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
+	if err := s.drawStates.Store(storeCtx, state, meta); err != nil && s.logger != nil {
+		s.logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+	}
+}
+
+func (s *Service) appendDrawSession(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+	answer := drawSessionAnswerText(result, request)
+	if strings.TrimSpace(answer) == "" {
+		return
+	}
+
+	s.finalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
 }
 
 func (s *Service) loadDrawSystemInstruction() string {
@@ -253,6 +392,147 @@ func (s *Service) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *messa
 	), replyPolicy{
 		failureLog: "send draw quota remaining message failed",
 	})
+}
+
+func isDrawEditPrompt(prompt string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(prompt))
+	if normalized == "" {
+		return false
+	}
+
+	editTokens := []string{
+		"수정", "고쳐", "바꿔", "바꾸", "변경", "추가", "넣어", "넣고", "빼", "삭제", "제거", "지워",
+		"edit", "modify", "change", "replace", "add ", "remove", "make it",
+	}
+	for _, token := range editTokens {
+		if strings.Contains(normalized, token) {
+			return true
+		}
+	}
+
+	referenceTokens := []string{"방금", "이전", "아까", "그 이미지", "이 이미지", "이미지에서", "출력한"}
+	for _, token := range referenceTokens {
+		if strings.Contains(normalized, token) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func shouldUsePreviousDrawState(meta *messageContext, prompt string) bool {
+	if hasThreadDrawContext(meta) {
+		return true
+	}
+
+	return isDrawEditPrompt(prompt)
+}
+
+func hasThreadDrawContext(meta *messageContext) bool {
+	if meta == nil {
+		return false
+	}
+
+	if strings.TrimSpace(meta.observedThreadID) != "" {
+		return true
+	}
+
+	if meta.threadScope > 0 && strings.TrimSpace(meta.threadID) != "" {
+		return true
+	}
+
+	if isOpenChat(meta) && strings.TrimSpace(meta.chatLogID) != "" {
+		return true
+	}
+
+	return false
+}
+
+func buildDrawRefreshPrompt(state *drawImageState, latestPrompt string) string {
+	previous := ""
+
+	if state != nil {
+		previous = strings.TrimSpace(state.Prompt)
+	}
+
+	return strings.TrimSpace(fmt.Sprintf(`Create a fresh, clean image using the provided reference image only as visual guidance.
+Avoid artifacts from repeated image edits: stippling, grain, noisy texture, blur, muddy detail, and accumulated distortion.
+Preserve the stable subject identity, composition, pose, style, clothing, and important visible details unless the latest request changes them.
+
+Previous consolidated prompt:
+%s
+
+Latest requested change:
+%s`, previous, strings.TrimSpace(latestPrompt)))
+}
+
+func drawEditFallbackPrompt(req *DrawImageEditRequest) string {
+	if req == nil {
+		return ""
+	}
+
+	if req.Refresh {
+		return req.Prompt
+	}
+
+	previous := strings.TrimSpace(req.PreviousPrompt)
+	latest := strings.TrimSpace(req.Prompt)
+
+	if previous == "" {
+		return latest
+	}
+
+	return strings.TrimSpace(fmt.Sprintf("Previous image prompt:\n%s\n\nApply this edit in the next image:\n%s", previous, latest))
+}
+
+func nextDrawStatePrompt(promptText string, request drawGenerationRequest) string {
+	if request.edit == nil {
+		return truncateDrawStatePrompt(promptText)
+	}
+
+	if request.edit.Refresh {
+		return truncateDrawStatePrompt(request.edit.Prompt)
+	}
+
+	previous := strings.TrimSpace(request.edit.PreviousPrompt)
+	if previous == "" {
+		return truncateDrawStatePrompt(promptText)
+	}
+
+	return truncateDrawStatePrompt(previous + "\nEdit request: " + strings.TrimSpace(promptText))
+}
+
+func nextDrawEditCount(request drawGenerationRequest) int {
+	if request.edit == nil || request.edit.Refresh {
+		return 0
+	}
+
+	return request.edit.EditCount + 1
+}
+
+func drawSessionAnswerText(result *DrawImageResult, request drawGenerationRequest) string {
+	mode := "이미지 생성 완료"
+
+	if request.edit != nil {
+		mode = "이미지 수정 완료"
+
+		if request.edit.Refresh {
+			mode = "이미지 재생성 완료"
+		}
+	}
+
+	text := strings.TrimSpace(result.Text)
+	if text == "" {
+		return mode
+	}
+
+	if utf8.RuneCountInString(text) > 1000 {
+		runes := []rune(text)
+
+		text = string(runes[:1000])
+	}
+
+	return mode + "\n" + text
 }
 
 // imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.

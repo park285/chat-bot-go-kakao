@@ -20,7 +20,11 @@ func newInMemoryPendingImageStore() *inMemoryPendingImageStore {
 	}
 }
 
-func (s *inMemoryPendingImageStore) Store(_ context.Context, prompt string, meta *messageContext) error {
+func (s *inMemoryPendingImageStore) Store(ctx context.Context, prompt string, meta *messageContext) error {
+	return s.StoreWithKind(ctx, prompt, CommandAskImage, meta) //nolint:wrapcheck // 같은 저장소의 kind 지정 variant로 위임한다.
+}
+
+func (s *inMemoryPendingImageStore) StoreWithKind(_ context.Context, prompt string, kind CommandKind, meta *messageContext) error {
 	keys, err := pendingImageStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve pending image keys: %w", err)
@@ -36,7 +40,7 @@ func (s *inMemoryPendingImageStore) Store(_ context.Context, prompt string, meta
 		}
 	}
 
-	record := newPendingImageRecord(prompt, meta, now)
+	record := newPendingImageRecord(prompt, kind, meta, now)
 	// 모든 scope 키에 동일 record 저장
 	for _, key := range keys {
 		s.items[key] = &record
