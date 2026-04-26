@@ -28,22 +28,7 @@ type AdminMemoryListResult struct {
 	Items    []AdminMemoryItem
 }
 
-type AdminMemoryItem struct {
-	ID          string
-	ScopeKey    string
-	RoomID      string
-	UserID      string
-	ThreadID    string
-	Title       string
-	Summary     string
-	BodyPreview string
-	BodyLength  int
-	Tags        []string
-	Importance  float64
-	SourceKind  string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
+type AdminMemoryItem = admin.MemoryPreview
 
 type AdminMemoryMigrationResult struct {
 	FromScope string

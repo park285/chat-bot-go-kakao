@@ -179,27 +179,7 @@ func (c *botAdminMemoryClient) ListMemories(ctx context.Context, adminUserID, ro
 		return bot.AdminMemoryListResult{}, fmt.Errorf("list admin memories: %w", err)
 	}
 
-	items := make([]bot.AdminMemoryItem, 0, len(resp.Items))
-	for i := range resp.Items {
-		item := resp.Items[i]
-
-		items = append(items, bot.AdminMemoryItem{
-			ID:          item.ID,
-			ScopeKey:    item.ScopeKey,
-			RoomID:      item.RoomID,
-			UserID:      item.UserID,
-			ThreadID:    item.ThreadID,
-			Title:       item.Title,
-			Summary:     item.Summary,
-			BodyPreview: item.BodyPreview,
-			BodyLength:  item.BodyLength,
-			Tags:        append([]string(nil), item.Tags...),
-			Importance:  item.Importance,
-			SourceKind:  item.SourceKind,
-			CreatedAt:   item.CreatedAt,
-			UpdatedAt:   item.UpdatedAt,
-		})
-	}
+	items := append([]bot.AdminMemoryItem(nil), resp.Items...)
 
 	return bot.AdminMemoryListResult{ScopeKey: resp.ScopeKey, Items: items}, nil
 }

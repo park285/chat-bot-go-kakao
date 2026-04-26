@@ -95,23 +95,6 @@ type sessionTurnPreview struct {
 	Truncated      bool   `json:"truncated"`
 }
 
-type memoryPreview struct {
-	ID          string    `json:"id"`
-	ScopeKey    string    `json:"scopeKey"`
-	RoomID      string    `json:"roomId"`
-	UserID      string    `json:"userId"`
-	ThreadID    string    `json:"threadId"`
-	Title       string    `json:"title"`
-	Summary     string    `json:"summary"`
-	BodyPreview string    `json:"bodyPreview"`
-	BodyLength  int       `json:"bodyLength"`
-	Tags        []string  `json:"tags"`
-	Importance  float64   `json:"importance"`
-	SourceKind  string    `json:"sourceKind"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-}
-
 type auditEntryPreview struct {
 	Action      string               `json:"action"`
 	AdminUserID string               `json:"adminUserId"`
@@ -267,7 +250,7 @@ func buildSessionTurnPreviews(filtered []session.Turn, offset, limit int) sessio
 
 	turns := make([]sessionTurnPreview, 0, end-start)
 	for _, turn := range filtered[start:end] {
-		preview, truncated := previewText(turn.Content, 120)
+		preview, truncated := PreviewText(turn.Content, 120)
 
 		turns = append(turns, sessionTurnPreview{
 			Role:           turn.Role,
@@ -491,7 +474,7 @@ func (h *Handler) handleMemoriesList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":   "ok",
 		"scopeKey": scopeKey,
-		"items":    sanitizeMemoryRecords(result.Records),
+		"items":    SanitizeMemoryRecords(result.Records),
 	})
 }
 
@@ -765,51 +748,4 @@ func requiredRoleForRequest(path, method string) (Role, bool) {
 
 		return 0, false
 	}
-}
-
-func previewText(input string, maxRunes int) (string, bool) {
-	input = strings.TrimSpace(input)
-
-	if maxRunes <= 0 {
-		return "", input != ""
-	}
-
-	if utf8.RuneCountInString(input) <= maxRunes {
-		return input, false
-	}
-
-	runes := []rune(input)
-
-	return strings.TrimSpace(string(runes[:maxRunes])), true
-}
-
-func sanitizeMemoryRecords(records []memory.Record) []memoryPreview {
-	if len(records) == 0 {
-		return nil
-	}
-
-	items := make([]memoryPreview, 0, len(records))
-	for i := range records {
-		record := &records[i]
-		bodyPreview, _ := previewText(record.Body, 160)
-
-		items = append(items, memoryPreview{
-			ID:          record.ID,
-			ScopeKey:    record.ScopeKey,
-			RoomID:      record.RoomID,
-			UserID:      record.UserID,
-			ThreadID:    record.ThreadID,
-			Title:       record.Title,
-			Summary:     record.Summary,
-			BodyPreview: bodyPreview,
-			BodyLength:  utf8.RuneCountInString(record.Body),
-			Tags:        append([]string(nil), record.Tags...),
-			Importance:  record.Importance,
-			SourceKind:  record.SourceKind,
-			CreatedAt:   record.CreatedAt,
-			UpdatedAt:   record.UpdatedAt,
-		})
-	}
-
-	return items
 }
