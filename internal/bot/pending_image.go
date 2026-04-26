@@ -20,6 +20,7 @@ var ErrPendingImageCoordinationKey = errors.New("pending image coordination key 
 
 type pendingImageQuestion struct {
 	prompt   string
+	kind     CommandKind
 	meta     messageContext
 	storedAt time.Time
 }
@@ -37,6 +38,7 @@ type pendingImageMeta struct {
 
 type pendingImageRecord struct {
 	Prompt   string           `json:"prompt"`
+	Kind     CommandKind      `json:"kind,omitempty"`
 	Meta     pendingImageMeta `json:"meta"`
 	StoredAt time.Time        `json:"storedAt"`
 }
@@ -75,9 +77,10 @@ func (m *pendingImageMeta) toMessageContext() messageContext {
 	}
 }
 
-func newPendingImageRecord(prompt string, meta *messageContext, now time.Time) pendingImageRecord {
+func newPendingImageRecord(prompt string, kind CommandKind, meta *messageContext, now time.Time) pendingImageRecord {
 	return pendingImageRecord{
 		Prompt:   prompt,
+		Kind:     normalizePendingImageKind(kind),
 		Meta:     snapshotPendingImageMeta(meta),
 		StoredAt: now,
 	}
@@ -90,9 +93,14 @@ func (r *pendingImageRecord) toQuestion() *pendingImageQuestion {
 
 	return &pendingImageQuestion{
 		prompt:   r.Prompt,
+		kind:     normalizePendingImageKind(r.Kind),
 		meta:     r.Meta.toMessageContext(),
 		storedAt: r.StoredAt,
 	}
+}
+
+func normalizePendingImageKind(_ CommandKind) CommandKind {
+	return CommandAskImage
 }
 
 // pendingImageStoreKeys는 Store 시 저장할 키 목록을 반환한다.

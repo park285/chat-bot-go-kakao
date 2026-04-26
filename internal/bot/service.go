@@ -98,8 +98,26 @@ type DrawImageResult struct {
 	MIMEType  string
 }
 
+type DrawImageBlob struct {
+	Data     []byte
+	MIMEType string
+}
+
+type DrawImageEditRequest struct {
+	Prompt            string
+	SystemInstruction string
+	BaseImage         DrawImageBlob
+	PreviousPrompt    string
+	EditCount         int
+	Refresh           bool
+}
+
 type imageCreator interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)
+}
+
+type imageEditor interface {
+	GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error)
 }
 
 type imageReplier interface {
@@ -256,6 +274,7 @@ type Service struct {
 	longTermMemoryEnabled   bool
 
 	pendingImages               pendingImageRepository
+	drawStates                  drawStateRepository
 	userLocker                  userLocker
 	imageCreator                imageCreator
 	imageReplier                imageReplier
@@ -316,6 +335,7 @@ type Options struct {
 	ProfileLookup               profileLookupClient
 	NicknameHistoryStore        NicknameHistoryStore
 	PendingImageStore           pendingImageRepository
+	DrawStateStore              drawStateRepository
 	UserLocker                  userLocker
 	Admin                       *AdminOptions
 	QuotaEnforcer               *QuotaEnforcer
@@ -601,6 +621,7 @@ func buildService(
 		imageThreadGraftReady:       opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
 		pendingImages:               opts.PendingImageStore,
+		drawStates:                  opts.DrawStateStore,
 		userLocker:                  opts.UserLocker,
 		imageCreator:                opts.ImageCreator,
 		imageReplier:                opts.ImageReplier,
@@ -683,6 +704,10 @@ func withDefaultOptions(opts *Options) *Options {
 
 	if opts.PendingImageStore == nil {
 		opts.PendingImageStore = newInMemoryPendingImageStore()
+	}
+
+	if opts.DrawStateStore == nil {
+		opts.DrawStateStore = newInMemoryDrawStateStore()
 	}
 
 	if opts.ChatSummaryCursorStore == nil {

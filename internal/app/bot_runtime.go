@@ -83,11 +83,12 @@ type replyRuntime struct {
 }
 
 type imageRuntime struct {
-	ImageGen      bot.ImageGenerator
-	ImageCreator  imageCreatorIface
-	QuotaEnforcer *bot.QuotaEnforcer
-	PendingStore  *bot.ValkeyPendingImageStore
-	UserLocker    *bot.ValkeyUserLocker
+	ImageGen       bot.ImageGenerator
+	ImageCreator   imageCreatorIface
+	QuotaEnforcer  *bot.QuotaEnforcer
+	PendingStore   *bot.ValkeyPendingImageStore
+	DrawStateStore *bot.ValkeyDrawStateStore
+	UserLocker     *bot.ValkeyUserLocker
 }
 
 type simStores struct {

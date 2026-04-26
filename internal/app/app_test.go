@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log/slog"
@@ -1467,6 +1468,86 @@ func TestIMA2ImageCreatorAdapterSendsRawUserPromptToBackendGrounding(t *testing.
 	}
 }
 
+func TestIMA2ImageCreatorAdapterGenerateImageEdit(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageEditServerForAppTest(t, "인형을 더 많이 추가해줘", []byte("previous-image"), appTestPNGMediaType, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:    "인형을 더 많이 추가해줘",
+		BaseImage: bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImageEdit() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterGenerateImageEditMapsSafetyRefusal(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageEditServerForAppTest(t, "인형을 더 많이 추가해줘", []byte("previous-image"), appTestPNGMediaType, true)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:    "인형을 더 많이 추가해줘",
+		BaseImage: bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if result != nil {
+		t.Fatalf("GenerateImageEdit() result = %#v, want nil", result)
+	}
+
+	if !errors.Is(err, bot.ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageGenerationRefused", err)
+	}
+}
+
+func TestCLIProxyImageCreatorEditOmitsInputFidelity(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Fatalf("path = %q, want /v1/responses", r.URL.Path)
+		}
+
+		var body map[string]any
+		if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("Decode(request body) error = %v", err)
+		}
+
+		assertCLIProxyImageEditPayloadOmitsInputFidelity(t, body)
+		writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+	}))
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "proxy-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+	adapter := &cliproxyImageCreatorAdapter{client: client}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:            "인형을 더 많이 추가해줘",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
+	}
+}
+
 func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
 	t.Parallel()
 
@@ -1509,6 +1590,44 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 
 	if string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
+	}
+}
+
+func TestBuildImageRuntime_PromptPreparationUsesDrawContextBeyondCLIProxyTimeout(t *testing.T) {
+	t.Parallel()
+
+	server := newSlowGroundingImageServer(t, 80*time.Millisecond)
+	defer server.Close()
+
+	cfg, _ := newCLIProxyImageRuntimeTestSetup(server.URL)
+
+	cfg.CLIProxyTimeout = 10 * time.Millisecond
+
+	client := newCLIProxyImageRuntimeTestClient(cfg)
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if runtime.ImageCreator == nil {
+		t.Fatal("ImageCreator = nil, want prepared creator")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	result, err := runtime.ImageCreator.GenerateImage(ctx, "손오공 캐릭터 전신 일러스트", "draw safely")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("ImageCreator.GenerateImage() result = %#v, want image data", result)
 	}
 }
 
@@ -1644,6 +1763,34 @@ func (c *capturingImageCreator) GenerateImage(_ context.Context, promptText, sys
 	return &bot.DrawImageResult{ImageData: []byte(appTestCLIProxyImageData), MIMEType: appTestPNGMediaType}, nil
 }
 
+type capturingImageEditor struct {
+	capturingImageCreator
+
+	editCalls   int
+	editRequest *bot.DrawImageEditRequest
+}
+
+func (c *capturingImageEditor) GenerateImageEdit(_ context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	c.editCalls++
+
+	if req != nil {
+		copied := *req
+
+		copied.BaseImage.Data = append([]byte(nil), req.BaseImage.Data...)
+		c.editRequest = &copied
+	}
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	if c.result != nil {
+		return c.result, nil
+	}
+
+	return &bot.DrawImageResult{ImageData: []byte(appTestCLIProxyImageData), MIMEType: appTestPNGMediaType}, nil
+}
+
 func TestImagePromptPreparingCreator_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
 	t.Parallel()
 
@@ -1664,6 +1811,43 @@ func TestImagePromptPreparingCreator_RewritesGenericPromptBeforeImageGeneration(
 	}
 
 	assertPromptPreparationResultLog(t, &buf, false, false, true, "rewritten_prompt_generated")
+}
+
+func TestImagePromptPreparingCreator_GenerateImageEditDoesNotMutateRequest(t *testing.T) {
+	t.Parallel()
+
+	server := newUngroundedImageServer(t)
+	defer server.Close()
+
+	inner := &capturingImageEditor{}
+	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
+	req := &bot.DrawImageEditRequest{
+		Prompt:            "푸른 유리 큐브",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
+		PreviousPrompt:    "original user prompt",
+	}
+
+	result, err := creator.GenerateImageEdit(t.Context(), req)
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("GenerateImageEdit() result = %#v, want image data", result)
+	}
+
+	if req.Prompt != "푸른 유리 큐브" {
+		t.Fatalf("request prompt = %q, want original user prompt unchanged", req.Prompt)
+	}
+
+	if inner.editCalls != 1 {
+		t.Fatalf("editCalls = %d, want 1", inner.editCalls)
+	}
+
+	if inner.editRequest == nil || inner.editRequest.Prompt != "translucent blue glass cube" {
+		t.Fatalf("inner edit request = %#v, want prepared prompt", inner.editRequest)
+	}
 }
 
 func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, promptText string) (bytes.Buffer, *capturingImageCreator) {
@@ -1699,6 +1883,32 @@ func newGroundedCharacterImageServer(t *testing.T) *httptest.Server {
 		true,
 		assertGroundingRequestBody,
 	))
+}
+
+func newSlowGroundingImageServer(t *testing.T, delay time.Duration) *httptest.Server {
+	t.Helper()
+
+	steps := preparedImageServerSteps(
+		"손오공 캐릭터 전신 일러스트",
+		"grounded prompt",
+		true,
+		assertGroundingRequestBody,
+	)
+
+	steps[1].respond = func(t *testing.T, w http.ResponseWriter) {
+		t.Helper()
+		w.Header().Set("Content-Type", "application/json")
+
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+
+		time.Sleep(delay)
+
+		writeCLIProxyTextResponse(t, w, "grounded prompt")
+	}
+
+	return newSequentialImageServer(t, steps)
 }
 
 func newUngroundedImageServer(t *testing.T) *httptest.Server {
@@ -1813,6 +2023,58 @@ func newIMA2SafetyRefusalServerForAppTest(t *testing.T, wantPrompt string) *http
 	}))
 }
 
+func newIMA2ImageEditServerForAppTest(t *testing.T, wantPrompt string, wantImage []byte, wantMIMEType string, fail bool) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+
+		assertIMA2EditRequestBody(t, r, body, wantPrompt, wantImage, wantMIMEType)
+		writeIMA2EditResponse(t, w, fail)
+	}))
+}
+
+func assertIMA2EditRequestBody(t *testing.T, r *http.Request, body map[string]any, wantPrompt string, wantImage []byte, wantMIMEType string) {
+	t.Helper()
+
+	if r.URL.Path != "/api/edit" {
+		t.Fatalf("path = %q, want /api/edit", r.URL.Path)
+	}
+
+	if got := body["prompt"]; got != wantPrompt {
+		t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
+	}
+
+	if _, exists := body["input_fidelity"]; exists {
+		t.Fatalf("input_fidelity = %#v, want omitted for ima2 edit", body["input_fidelity"])
+	}
+
+	wantImageURL := "data:" + wantMIMEType + ";base64," + base64.StdEncoding.EncodeToString(wantImage)
+	if got := body["image"]; got != wantImageURL {
+		t.Fatalf("image = %#v, want %q", got, wantImageURL)
+	}
+}
+
+func writeIMA2EditResponse(t *testing.T, w http.ResponseWriter, fail bool) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "application/json")
+
+	if fail {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+
+		if _, err := w.Write([]byte(`{"error":"Content generation refused after retries","code":"SAFETY_REFUSAL","status":422}`)); err != nil {
+			t.Fatalf("Write(response body) error = %v", err)
+		}
+
+		return
+	}
+
+	if _, err := w.Write([]byte(`{"image":"data:image/png;base64,` + appTestTinyPNGBase64 + `"}`)); err != nil {
+		t.Fatalf("Write(response body) error = %v", err)
+	}
+}
+
 type imageServerStep struct {
 	check   func(t *testing.T, body map[string]any)
 	respond func(t *testing.T, w http.ResponseWriter)
@@ -1896,7 +2158,11 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 		CLIProxyBreakerEnabled:        false,
 	}
 
-	client := cliproxy.NewClient(
+	return cfg, newCLIProxyImageRuntimeTestClient(cfg)
+}
+
+func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
+	return cliproxy.NewClient(
 		cfg.CLIProxyBaseURL,
 		cfg.CLIProxyAPIKey,
 		cfg.CLIProxyModel,
@@ -1912,8 +2178,56 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 			BreakerEnabled:        cfg.CLIProxyBreakerEnabled,
 		},
 	)
+}
 
-	return cfg, client
+func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
+
+	if got := tool["action"]; got != "edit" {
+		t.Fatalf("tool action = %#v, want edit", got)
+	}
+
+	if _, exists := tool["input_fidelity"]; exists {
+		t.Fatalf("tool input_fidelity = %#v, want omitted for current image tool model", tool["input_fidelity"])
+	}
+
+	message := singleObjectFromArray(t, body["input"], "input", "single user message")
+
+	content, ok := message["content"].([]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("content = %#v, want text and input image", message["content"])
+	}
+
+	imageItem, ok := content[1].(map[string]any)
+	if !ok {
+		t.Fatalf("content[1] = %#v, want input image object", content[1])
+	}
+
+	if got := imageItem["type"]; got != "input_image" {
+		t.Fatalf("input image type = %#v, want input_image", got)
+	}
+
+	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
+		t.Fatalf("input image url = %#v, want previous image data URL", got)
+	}
+}
+
+func singleObjectFromArray(t *testing.T, raw any, field, want string) map[string]any {
+	t.Helper()
+
+	items, ok := raw.([]any)
+	if !ok || len(items) != 1 {
+		t.Fatalf("%s = %#v, want %s", field, raw, want)
+	}
+
+	item, ok := items[0].(map[string]any)
+	if !ok {
+		t.Fatalf("%s[0] = %#v, want object", field, items[0])
+	}
+
+	return item
 }
 
 func newImagePromptPreparingCreatorForTest(t *testing.T, serverURL string, inner imageCreatorIface) *imagePromptPreparingCreator {
