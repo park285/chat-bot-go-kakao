@@ -153,6 +153,47 @@ func TestHandleChatSummaryCommand_UsesCursorThreadAndUpdatesAfterFinalReply(t *t
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, 102)
 }
 
+func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
+	t.Parallel()
+
+	threadID := int64(3827480083096971266)
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			ChatID: 18219201472247343,
+			Messages: []iris.RecentMessage{
+				{
+					ID:        1001,
+					ChatID:    18219201472247343,
+					UserID:    9202117570623786224,
+					Message:   "요약 대상",
+					Type:      1,
+					CreatedAt: 1001,
+					ThreadID:  &threadID,
+				},
+			},
+		},
+	}
+	generator := &stubGenerator{reply: "요약 본문"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
+	})
+
+	svc.handleChatSummaryCommand(t.Context(), &messageContext{
+		roomID:   "18219201472247343",
+		userID:   "9202117570623786224",
+		threadID: "3827480083096971266",
+	}, ParsedCommand{})
+
+	if len(generator.input.CacheKey) > 64 {
+		t.Fatalf("summary cache key length = %d, want <= 64 (key=%q)", len(generator.input.CacheKey), generator.input.CacheKey)
+	}
+}
+
 func assertChatSummaryRecentRequest(t *testing.T, req iris.QueryRecentMessagesRequest, afterID, threadID int64) {
 	t.Helper()
 
