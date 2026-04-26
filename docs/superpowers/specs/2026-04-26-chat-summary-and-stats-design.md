@@ -9,6 +9,13 @@ Add two optionless Kakao room commands:
 
 The commands must fit the existing exact-prefix command router and preserve the current `!질문`, image, session, admin, and memory flows.
 
+Data-source follow-up:
+
+- Live source check: `docs/CHAT_SUMMARY_DATA_SOURCE_CHECK_20260426.md`
+- Iris worktree added 300-capable, cursor-aware `QueryRecentMessages` support.
+- Local `iris-client-go` now exposes `afterId`, `beforeId`, and `threadId` request fields.
+- Published SDK tags still stop at `v0.11.1`; clean builds outside `/home/kapu/gemini/go.work` need the SDK tag/publish step or an explicit local module replacement.
+
 ## User Experience
 
 `!요약` sends an immediate progress reply, then a final summary reply:
@@ -27,6 +34,12 @@ The commands must fit the existing exact-prefix command router and preserve the 
 ```
 
 The summary style is topic-based. It should group related conversation into concise Korean sections, similar to the sample provided by the user.
+
+Fixed final format:
+
+- The bot wraps the generated body with the `✅ 채팅 N건의 요약 완료` header and top/bottom `════════════════════` separators.
+- The LLM body uses 2 to 5 topic sections.
+- Each section starts with one fitting emoji, a concise title, and one short Korean paragraph.
 
 `!채팅량` has no arguments. It returns a fixed recent 7-day Top 10 ranking for the room, sorted by descending message count.
 
@@ -50,14 +63,15 @@ The cursor key should include room ID and thread ID when the incoming command is
 
 ## Data Sources
 
-Use the existing `iris-client-go v0.11.1` allowlisted query APIs:
+Use the allowlisted Iris query APIs through the updated local `iris-client-go`:
 
 - `QueryRecentMessages` for recent room messages.
 - `QueryMemberStats` for member message-count ranking.
+- `GetMembers` for nickname enrichment when available.
 
 Add a small local Postgres store for summary cursors. The cursor records the latest summarized message ID per summary scope.
 
-The first implementation should not add a full local message ledger. The current Iris API can return recent messages directly, and the requested maximum is 300 messages. If future requirements need guaranteed coverage beyond Iris' recent-message window, a message ledger can be added later.
+The first implementation does not add a full local message ledger in `chat-bot-go-kakao`. Iris provides the 300-message source window and cursor fields, while the bot owns only the last summarized message cursor per room/thread scope.
 
 ## Architecture
 
@@ -99,7 +113,7 @@ Follow test-first implementation:
 
 - Parser tests for exact `!요약` and `!채팅량`, and rejected suffixed variants.
 - Handler tests for:
-  - first summary uses recent messages up to 300
+  - first summary uses recent messages up to the source-supported limit
   - subsequent summary uses messages after cursor
   - no unsummarized messages returns the empty-state reply
   - cursor updates only after successful final reply
@@ -116,7 +130,13 @@ go test ./internal/bot ./internal/app
 
 ## Open Decisions
 
-None. The user approved fixed, optionless commands:
+The command UX is decided. The local Iris and SDK worktrees support the required source contract.
+
+The user approved fixed, optionless commands:
 
 - `!요약`: unsummarized scope, maximum 300 messages.
 - `!채팅량`: no options; recent 7-day Top 10.
+
+Required release decision:
+
+- Publish/tag the updated `iris-client-go` module before running chatbotgo builds outside the shared `/home/kapu/gemini/go.work` workspace.

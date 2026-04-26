@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"log/slog"
 )
 
 func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -25,14 +24,5 @@ func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext
 }
 
 func (s *Service) sendHangangError(ctx context.Context, meta *messageContext, detail string) {
-	if s.logger != nil {
-		s.logger.Warn("hangang_report_failed",
-			slog.String("error", detail),
-			slog.String("room", meta.roomID),
-		)
-	}
-
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.hangang.error"), replyPolicy{
-		failureLog: "send hangang error message failed",
-	})
+	s.sendLoggedFailureReply(ctx, meta, "hangang_report_failed", detail, "bot.hangang.error", "send hangang error message failed")
 }
