@@ -1,0 +1,280 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	iris "github.com/park285/iris-client-go/iris"
+)
+
+type stubChatAnalyticsClient struct {
+	recentReq  iris.QueryRecentMessagesRequest
+	recentResp *iris.RecentMessagesResponse
+	recentErr  error
+
+	membersChatID int64
+	membersResp   *iris.MemberListResponse
+	membersErr    error
+
+	statsReq  iris.QueryMemberStatsRequest
+	statsResp *iris.StatsResponse
+	statsErr  error
+}
+
+func (s *stubChatAnalyticsClient) QueryRecentMessages(_ context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
+	s.recentReq = req
+	if s.recentErr != nil {
+		return nil, s.recentErr
+	}
+
+	return s.recentResp, nil
+}
+
+func (s *stubChatAnalyticsClient) GetMembers(_ context.Context, chatID int64) (*iris.MemberListResponse, error) {
+	s.membersChatID = chatID
+	if s.membersErr != nil {
+		return nil, s.membersErr
+	}
+
+	return s.membersResp, nil
+}
+
+func (s *stubChatAnalyticsClient) QueryMemberStats(_ context.Context, req iris.QueryMemberStatsRequest) (*iris.StatsResponse, error) {
+	s.statsReq = req
+	if s.statsErr != nil {
+		return nil, s.statsErr
+	}
+
+	return s.statsResp, nil
+}
+
+type stubChatSummaryCursorStore struct {
+	values  map[chatSummaryScope]int64
+	updates []chatSummaryCursorUpdate
+	loadErr error
+	saveErr error
+}
+
+type chatSummaryCursorUpdate struct {
+	scope  chatSummaryScope
+	cursor int64
+}
+
+//nolint:gocritic // 테스트 더블도 커서 store 계약과 동일한 반환 형태를 유지한다.
+func (s *stubChatSummaryCursorStore) Load(_ context.Context, scope chatSummaryScope) (int64, bool, error) {
+	if s.loadErr != nil {
+		return 0, false, s.loadErr
+	}
+
+	value, ok := s.values[scope]
+
+	return value, ok, nil
+}
+
+func (s *stubChatSummaryCursorStore) Store(_ context.Context, scope chatSummaryScope, cursor int64) error {
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.updates = append(s.updates, chatSummaryCursorUpdate{scope: scope, cursor: cursor})
+	if s.values == nil {
+		s.values = map[chatSummaryScope]int64{}
+	}
+
+	s.values[scope] = cursor
+
+	return nil
+}
+
+func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
+	t.Parallel()
+
+	summary := "🎮 게임 플레이 성향 이야기\n참가자들이 게임 플레이 성향을 이야기했습니다."
+	got := renderChatSummaryReply(32, "\n"+summary+"\n", false)
+	want := "✅ 채팅 32건의 요약 완료\n\n════════════════════\n\n\n" +
+		summary +
+		"\n\n════════════════════"
+
+	if got != want {
+		t.Fatalf("renderChatSummaryReply() = %q, want %q", got, want)
+	}
+}
+
+func TestHandleChatSummaryCommand_UsesCursorThreadAndUpdatesAfterFinalReply(t *testing.T) {
+	t.Parallel()
+
+	alice := "Alice"
+	bob := "Bob"
+	afterID := int64(100)
+	threadID := int64(9001)
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			ChatID: 42,
+			Messages: []iris.RecentMessage{
+				{ID: 101, ChatID: 42, UserID: 10, Message: "첫 번째 이야기", Type: 1, CreatedAt: 1001, ThreadID: &threadID},
+				{ID: 102, ChatID: 42, UserID: 20, Message: "두 번째 이야기", Type: 1, CreatedAt: 1002, ThreadID: &threadID},
+			},
+		},
+		membersResp: &iris.MemberListResponse{
+			ChatID: 42,
+			Members: []iris.MemberInfo{
+				{UserID: 10, Nickname: &alice},
+				{UserID: 20, Nickname: &bob},
+			},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{
+		values: map[chatSummaryScope]int64{
+			{RoomID: "42", ThreadID: "9001"}: afterID,
+		},
+	}
+	generator := &stubGenerator{reply: "주제별 요약 본문"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:           analytics,
+		ChatSummaryCursorStore:  cursorStore,
+		GenerationTimeout:       time.Second,
+		SessionAppendTimeout:    time.Second,
+		CaptureTimeout:          time.Second,
+		LongTermMemoryEnabled:   false,
+		StreamNotifyFirstDelay:  time.Hour,
+		StreamNotifySecondDelay: time.Hour,
+	})
+
+	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 2}, ParsedCommand{})
+
+	assertChatSummaryRecentRequest(t, analytics.recentReq, afterID, threadID)
+	assertChatSummaryMembersRequest(t, analytics.membersChatID)
+	assertChatSummaryGenerationInput(t, generator)
+	assertChatSummaryReplies(t, replier.messages, "주제별 요약 본문")
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, 102)
+}
+
+func assertChatSummaryRecentRequest(t *testing.T, req iris.QueryRecentMessagesRequest, afterID, threadID int64) {
+	t.Helper()
+
+	if req.ChatID != 42 || req.Limit != 300 {
+		t.Fatalf("recent request = %#v, want chat 42 limit 300", req)
+	}
+
+	if req.AfterID == nil || *req.AfterID != afterID {
+		t.Fatalf("AfterID = %#v, want %d", req.AfterID, afterID)
+	}
+
+	if req.ThreadID == nil || *req.ThreadID != threadID {
+		t.Fatalf("ThreadID = %#v, want %d", req.ThreadID, threadID)
+	}
+}
+
+func assertChatSummaryMembersRequest(t *testing.T, chatID int64) {
+	t.Helper()
+
+	if chatID != 42 {
+		t.Fatalf("membersChatID = %d, want 42", chatID)
+	}
+}
+
+func assertChatSummaryGenerationInput(t *testing.T, generator *stubGenerator) {
+	t.Helper()
+
+	if generator.calls != 1 {
+		t.Fatalf("generator calls = %d, want 1", generator.calls)
+	}
+
+	userPrompt := generator.input.Messages[len(generator.input.Messages)-1].Content
+	if !strings.Contains(userPrompt, "Alice: 첫 번째 이야기") || !strings.Contains(userPrompt, "Bob: 두 번째 이야기") {
+		t.Fatalf("summary prompt = %q, want nickname-enriched messages", userPrompt)
+	}
+}
+
+func assertChatSummaryReplies(t *testing.T, messages []string, summary string) {
+	t.Helper()
+
+	if len(messages) != 2 || messages[0] != "chat_summary_progress" {
+		t.Fatalf("messages = %#v, want progress and final", messages)
+	}
+
+	if !strings.Contains(messages[1], "✅ 채팅 2건의 요약 완료") || !strings.Contains(messages[1], summary) {
+		t.Fatalf("final reply = %q, want count and generated summary", messages[1])
+	}
+}
+
+func assertChatSummaryCursorUpdate(t *testing.T, updates []chatSummaryCursorUpdate, cursor int64) {
+	t.Helper()
+
+	if len(updates) != 1 || updates[0].cursor != cursor {
+		t.Fatalf("cursor updates = %#v, want cursor %d", updates, cursor)
+	}
+}
+
+func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testing.T) {
+	t.Parallel()
+
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			ChatID:   42,
+			Messages: []iris.RecentMessage{{ID: 101, ChatID: 42, UserID: 10, Message: "요약 대상", Type: 1, CreatedAt: 1001}},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{err: errors.New("boom")}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+	})
+
+	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+
+	if len(cursorStore.updates) != 0 {
+		t.Fatalf("cursor updates = %#v, want none", cursorStore.updates)
+	}
+
+	if len(replier.messages) != 2 || replier.messages[1] != testGenerationFailedMessage {
+		t.Fatalf("messages = %#v, want progress then generation_failed", replier.messages)
+	}
+}
+
+func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
+	t.Parallel()
+
+	alice := "Alice"
+	period := "7d"
+	analytics := &stubChatAnalyticsClient{
+		statsResp: &iris.StatsResponse{
+			ChatID:        42,
+			Period:        iris.PeriodRange{From: 1, To: 2},
+			TotalMessages: 10,
+			ActiveMembers: 2,
+			TopMembers: []iris.MemberStats{
+				{UserID: 10, Nickname: &alice, MessageCount: 7},
+				{UserID: 20, MessageCount: 3},
+			},
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:  analytics,
+		CaptureTimeout: time.Second,
+	})
+
+	svc.handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+
+	if analytics.statsReq.ChatID != 42 || analytics.statsReq.Limit != 10 || analytics.statsReq.Period == nil || *analytics.statsReq.Period != period {
+		t.Fatalf("stats request = %#v, want chat 42 period 7d limit 10", analytics.statsReq)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want one reply", replier.messages)
+	}
+
+	for _, want := range []string{"최근 7일 채팅량 Top 10", "1. Alice - 7건", "2. user:20 - 3건"} {
+		if !strings.Contains(replier.messages[0], want) {
+			t.Fatalf("reply = %q, want %q", replier.messages[0], want)
+		}
+	}
+}

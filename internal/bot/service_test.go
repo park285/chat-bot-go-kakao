@@ -234,6 +234,9 @@ bot:
     usage: "convert_usage"
   hangang:
     error: "hangang_error"
+  chat_summary:
+    progress: "chat_summary_progress"
+    empty: "chat_summary_empty"
   admin:
     usage: "admin_usage"
     errors:
@@ -668,6 +671,9 @@ func testPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 image_generation:
   system: "test system instruction"
+chat_summary:
+  system: "chat summary system"
+  user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages}"
 bot:
   system: "system"
   structured:
@@ -1193,7 +1199,7 @@ func TestServiceGenerationFailureUsesDetachedReplyContext(t *testing.T) {
 	cancel()
 	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1"})
 
-	if generator.calls != 1 || len(replier.messages) != 1 || replier.messages[0] != "generation_failed" {
+	if generator.calls != 1 || len(replier.messages) != 1 || replier.messages[0] != testGenerationFailedMessage {
 		t.Fatalf("generator=%d messages=%#v", generator.calls, replier.messages)
 	}
 }
@@ -1274,7 +1280,7 @@ func TestServiceLawCommandRepliesGenerationFailureWhenGeneratorFails(t *testing.
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 민법 제750조", Room: "room-1"})
 
-	assertSingleReply(t, replier.messages, "generation_failed")
+	assertSingleReply(t, replier.messages, testGenerationFailedMessage)
 }
 
 func TestServiceLawCommandHandlesPreGenerationFailures(t *testing.T) {
@@ -1287,7 +1293,7 @@ func TestServiceLawCommandHandlesPreGenerationFailures(t *testing.T) {
 		wantReply string
 	}{
 		{name: "guard fails", guard: failingGuard{}, prompt: "system\n{law_text}", wantReply: "template_failed"},
-		{name: "system prompt missing", guard: allowGuard{}, prompt: "", wantReply: "generation_failed"},
+		{name: "system prompt missing", guard: allowGuard{}, prompt: "", wantReply: testGenerationFailedMessage},
 	}
 
 	for _, tc := range testCases {
@@ -1979,7 +1985,7 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 	}
 
 	failure := entries[len(entries)-1]
-	if failure["msg"] != "generation_failed" {
+	if failure["msg"] != testGenerationFailedMessage {
 		t.Fatalf("msg = %#v", failure["msg"])
 	}
 

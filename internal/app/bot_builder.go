@@ -124,6 +124,8 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			SimStateSerializer:          deps.Sim.StateStore,
 			SimCheckpointStore:          deps.Sim.CheckpointStore,
 			SimHistoryStore:             deps.Sim.HistoryStore,
+			ChatAnalytics:               deps.Boundary.IrisClient,
+			ChatSummaryCursorStore:      buildChatSummaryCursorStore(ctx, in),
 			ImageGen:                    deps.Image.ImageGen,
 			ImageCreator:                deps.Image.ImageCreator,
 			ImageReplier:                deps.Reply.ImageReplier,

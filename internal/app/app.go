@@ -817,6 +817,8 @@ var requiredBotMessageKeys = []string{
 	"bot.sim.save.recommended",
 	"bot.sim.errors.state_update_failed",
 	"bot.hangang.error",
+	"bot.chat_summary.progress",
+	"bot.chat_summary.empty",
 	"bot.errors.generation_failed",
 	"bot.errors.safety_blocked",
 	"bot.errors.template_failed",
@@ -887,6 +889,7 @@ var requiredDynamicBotPromptKeys = []string{
 	"bot.memory.header",
 	"bot.memory.item",
 	"bot.memory.item_with_body",
+	"chat_summary.user",
 	"sim.time_context",
 	"sim.state.header",
 	"sim.state.item",
@@ -911,7 +914,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "sim.system", "sim.final_output_rules"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "chat_summary.system", "sim.system", "sim.final_output_rules"); requireErr != nil {
 		return nil, nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 

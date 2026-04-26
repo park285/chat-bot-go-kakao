@@ -577,6 +577,9 @@ bot:
     quota_remaining: "draw_quota_remaining"
   hangang:
     error: "hangang_error"
+  chat_summary:
+    progress: "chat_summary_progress"
+    empty: "chat_summary_empty"
   admin:
     usage: "admin_usage"
     errors:
@@ -659,6 +662,9 @@ bot:
 `
 
 const testPromptsYAML = `
+chat_summary:
+  system: "chat summary system"
+  user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
   user:
@@ -1037,6 +1043,9 @@ func TestLoadBotStoresRequiresSimulationKeys(t *testing.T) {
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, `
+chat_summary:
+  system: "chat summary system"
+  user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
   user:
@@ -1086,6 +1095,33 @@ func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
 	}
 }
 
+func TestRepoChatSummaryPromptUsesAffirmativeInstructions(t *testing.T) {
+	t.Parallel()
+
+	store, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "configs", "prompts.ko.yml"))
+	if err != nil {
+		t.Fatalf("NewStoreFromPath() error = %v", err)
+	}
+
+	systemPrompt, err := store.Static("chat_summary.system")
+	if err != nil {
+		t.Fatalf("Static(chat_summary.system) error = %v", err)
+	}
+
+	negativeMarkers := []string{"Do not", "don't", "Don't", "never", "Never", "without", "Without", "금지", "하지 마", "하지말"}
+	for _, marker := range negativeMarkers {
+		if strings.Contains(systemPrompt, marker) {
+			t.Fatalf("chat_summary.system contains negative instruction marker %q:\n%s", marker, systemPrompt)
+		}
+	}
+
+	for _, marker := range []string{"2 to 5 topic sections", "one fitting emoji", "section title", "short Korean paragraph"} {
+		if !strings.Contains(systemPrompt, marker) {
+			t.Fatalf("chat_summary.system = %q, want fixed summary body marker %q", systemPrompt, marker)
+		}
+	}
+}
+
 func TestLoadBotStoresRejectsStandardTemplatePlaceholderDrift(t *testing.T) {
 	t.Parallel()
 
@@ -1114,6 +1150,9 @@ func TestLoadBotStoresRequiresStructuredPromptKeysWhenStructuredOutputsEnabled(t
 
 	writeTestFile(t, messagesPath, testMessagesYAML)
 	writeTestFile(t, promptsPath, `
+chat_summary:
+  system: "chat summary system"
+  user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
   user:

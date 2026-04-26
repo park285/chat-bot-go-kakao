@@ -230,6 +230,8 @@ type Service struct {
 	prompts                 *prompt.Store
 	userTemplates           *prompt.UserTemplateStore
 	hangang                 hangangReporter
+	chatAnalytics           chatAnalyticsClient
+	chatSummaryCursors      chatSummaryCursorStore
 	metrics                 botMetrics
 	generationTimeout       time.Duration
 	imageGenerationTimeout  time.Duration
@@ -306,6 +308,8 @@ type Options struct {
 	SimCheckpointStore          simCheckpointStore
 	SimHistoryStore             simHistoryStore
 	Hangang                     hangangReporter
+	ChatAnalytics               chatAnalyticsClient
+	ChatSummaryCursorStore      chatSummaryCursorStore
 	ImageGen                    ImageGenerator
 	ImageCreator                imageCreator
 	ImageReplier                imageReplier
@@ -448,6 +452,8 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandMemoryOff:         (*Service).handleMemoryOffCommand,
 	CommandMemoryOn:          (*Service).handleMemoryOnCommand,
 	CommandHangang:           (*Service).handleHangangCommand,
+	CommandChatSummary:       (*Service).handleChatSummaryCommand,
+	CommandChatVolume:        (*Service).handleChatVolumeCommand,
 	CommandLaw:               (*Service).handleLawCommand,
 	CommandLawTip:            (*Service).handleLawTipCommand,
 	CommandConvert:           (*Service).handleConvertCommand,
@@ -570,6 +576,8 @@ func buildService(
 		prompts:                     prompts,
 		userTemplates:               opts.UserTemplateStore,
 		hangang:                     opts.Hangang,
+		chatAnalytics:               opts.ChatAnalytics,
+		chatSummaryCursors:          opts.ChatSummaryCursorStore,
 		metrics:                     metrics,
 		generationTimeout:           opts.GenerationTimeout,
 		imageGenerationTimeout:      opts.ImageGenerationTimeout,
@@ -675,6 +683,10 @@ func withDefaultOptions(opts *Options) *Options {
 
 	if opts.PendingImageStore == nil {
 		opts.PendingImageStore = newInMemoryPendingImageStore()
+	}
+
+	if opts.ChatSummaryCursorStore == nil {
+		opts.ChatSummaryCursorStore = newInMemoryChatSummaryCursorStore()
 	}
 
 	if opts.UserLocker == nil {
