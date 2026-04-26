@@ -641,12 +641,10 @@ func assertRepositoryUserTemplatesLoad(t *testing.T) {
 		t.Fatalf("Load(standard) error = %v", err)
 	}
 
-	if !strings.Contains(standard, "<task>") || !strings.Contains(standard, "<desired_output>") {
-		t.Fatalf("standard template = %q", standard)
-	}
+	assertTemplateOmitsMarkers(t, "standard", standard, []string{"<task>", "<context>", "<constraints>", "<desired_output>"})
 
-	if strings.Contains(standard, "{examples}") {
-		t.Fatalf("standard template must not require optional examples placeholder: %q", standard)
+	if strings.TrimSpace(standard) != "{task}" {
+		t.Fatalf("standard template = %q, want raw task placeholder only", standard)
 	}
 
 	longContext, err := templateStore.Load("long_context")
@@ -654,8 +652,20 @@ func assertRepositoryUserTemplatesLoad(t *testing.T) {
 		t.Fatalf("Load(long_context) error = %v", err)
 	}
 
-	if !strings.Contains(longContext, "<documents>") || !strings.Contains(longContext, "<task>") {
-		t.Fatalf("long_context template = %q", longContext)
+	assertTemplateOmitsMarkers(t, "long_context", longContext, []string{"<documents>", "<task>", "<constraints>", "<desired_output>"})
+
+	if !strings.Contains(longContext, "{documents}") || !strings.Contains(longContext, "{task}") {
+		t.Fatalf("long_context template = %q, want documents and task placeholders", longContext)
+	}
+}
+
+func assertTemplateOmitsMarkers(t *testing.T, name, template string, markers []string) {
+	t.Helper()
+
+	for _, marker := range markers {
+		if strings.Contains(template, marker) {
+			t.Fatalf("%s template contains marker %q: %q", name, marker, template)
+		}
 	}
 }
 

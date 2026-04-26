@@ -813,8 +813,8 @@ func writeRepoFiles(t *testing.T, dir string) repoFilePaths {
 		t.Fatalf("MkdirAll(user_templates) error = %v", err)
 	}
 
-	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "<task>\n{task}\n</task>\n\n<context>\n{context}\n</context>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
-	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "<documents>\n{documents}\n</documents>\n\n<task>\n{task}\n</task>\n\n<constraints>\n{constraints}\n</constraints>\n\n<desired_output>\n{desired_output}\n</desired_output>\n")
+	writeTestFile(t, filepath.Join(userTemplatesDir, "standard.tmpl"), "{task}\n")
+	writeTestFile(t, filepath.Join(userTemplatesDir, "long_context.tmpl"), "{documents}\n\n{task}\n")
 
 	return repoFilePaths{messagesPath: messagesPath, promptsPath: promptsPath, lawPromptsPath: lawPromptsPath, userTemplatesDir: userTemplatesDir}
 }

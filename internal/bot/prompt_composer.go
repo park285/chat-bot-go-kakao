@@ -118,6 +118,11 @@ func (c *promptComposer) buildMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
 
+	messages, err = c.appendAnswerGuidance(messages)
+	if err != nil {
+		return nil, fmt.Errorf("append answer guidance: %w", err)
+	}
+
 	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
 	if err != nil {
 		return nil, fmt.Errorf("append prompt context: %w", err)
@@ -157,6 +162,11 @@ func (c *promptComposer) buildStructuredMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
 
+	messages, err = c.appendAnswerGuidance(messages)
+	if err != nil {
+		return nil, fmt.Errorf("append answer guidance: %w", err)
+	}
+
 	messages, err = c.appendRenderedPromptContext(messages, memoryHits, memories)
 	if err != nil {
 		return nil, fmt.Errorf("append prompt context: %w", err)
@@ -177,12 +187,15 @@ func (c *promptComposer) buildStructuredMessages(
 func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Message, error) {
 	content := strings.TrimSpace(promptText)
 
+	return cliproxy.Message{Role: messageRoleUser, Content: content}, nil
+}
+
+func (c *promptComposer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy.Message, error) {
 	if c == nil || c.userTemplates == nil || c.prompts == nil {
-		return cliproxy.Message{Role: messageRoleUser, Content: content}, nil
+		return messages, nil
 	}
 
 	values := map[string]string{
-		"task":           content,
 		"context":        c.requiredPromptStatic(c.userPromptKey("context")),
 		"constraints":    c.requiredPromptStatic(c.userPromptKey("constraints")),
 		"desired_output": c.requiredPromptStatic(c.userPromptKey("desired_output")),
@@ -190,16 +203,18 @@ func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Messag
 
 	for key, value := range values {
 		if value == "" {
-			return cliproxy.Message{}, fmt.Errorf("empty ask user template value %q", key)
+			return nil, fmt.Errorf("empty answer guidance value %q", key)
 		}
 	}
 
-	rendered, err := c.userTemplates.Render("standard", values)
-	if err != nil {
-		return cliproxy.Message{}, fmt.Errorf("render ask user template: %w", err)
-	}
+	guidance := strings.Join([]string{
+		"Answering guidance:",
+		values["context"],
+		values["constraints"],
+		values["desired_output"],
+	}, "\n\n")
 
-	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(rendered)}, nil
+	return append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(guidance)}), nil
 }
 
 func (c *promptComposer) appendRenderedPromptContext(messages []cliproxy.Message, memoryHits []MemoryHit, memories []MemoryRecord) ([]cliproxy.Message, error) {
