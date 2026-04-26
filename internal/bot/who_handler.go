@@ -304,20 +304,44 @@ func renderWhoNicknameHistoryMessage(targetNickname string, result nicknameLooku
 			builder.WriteString("시간 정보 없음")
 		}
 
-		oldNickname := strings.TrimSpace(entry.OldNickname)
-		if oldNickname != "" {
-			builder.WriteString("\n이전: ")
-			builder.WriteString(oldNickname)
-		}
-
-		newNickname := strings.TrimSpace(entry.NewNickname)
-		if newNickname != "" {
-			builder.WriteString("\n현재: ")
-			builder.WriteString(newNickname)
-		}
+		builder.WriteString(formatNicknameHistoryTransition(entry.OldNickname, entry.NewNickname))
 	}
 
 	return truncateWhoNicknameHistoryReply(builder.String())
+}
+
+func formatNicknameHistoryTransition(oldNickname, newNickname string) string {
+	oldDisplay := nicknameHistoryDisplayValue(oldNickname, "(이전 없음)")
+	newDisplay := nicknameHistoryDisplayValue(newNickname, "(현재 없음)")
+
+	if shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay) {
+		return "\n   " + oldDisplay + "\n   → " + newDisplay
+	}
+
+	return "\n   " + oldDisplay + " → " + newDisplay
+}
+
+func nicknameHistoryDisplayValue(value, placeholder string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return placeholder
+	}
+
+	return trimmed
+}
+
+func shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay string) bool {
+	if strings.ContainsAny(oldDisplay, "\r\n") || strings.ContainsAny(newDisplay, "\r\n") {
+		return true
+	}
+
+	if strings.Contains(oldDisplay, "://") || strings.Contains(newDisplay, "://") {
+		return true
+	}
+
+	const compactTransitionRuneLimit = 36
+
+	return utf8.RuneCountInString(oldDisplay)+utf8.RuneCountInString(newDisplay) > compactTransitionRuneLimit
 }
 
 func buildFullNicknameHistoryEntries(history []NicknameHistoryEntry) []NicknameHistoryEntry {
