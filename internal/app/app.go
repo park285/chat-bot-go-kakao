@@ -926,8 +926,8 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, nil, fmt.Errorf("require dynamic bot prompts: %w", requireErr)
 	}
 
-	if requireErr := requireAskUserWrapperPrompts(promptStore); requireErr != nil {
-		return nil, nil, nil, fmt.Errorf("require ask user wrapper prompts: %w", requireErr)
+	if requireErr := requireAnswerGuidancePrompts(promptStore); requireErr != nil {
+		return nil, nil, nil, fmt.Errorf("require answer guidance prompts: %w", requireErr)
 	}
 
 	userTemplates, err := loadValidatedUserTemplates(cfg)
@@ -938,7 +938,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 	return msgProvider, promptStore, userTemplates, nil
 }
 
-func requireAskUserWrapperPrompts(promptStore *prompt.Store) error {
+func requireAnswerGuidancePrompts(promptStore *prompt.Store) error {
 	if err := promptStore.Require(
 		"bot.user.context",
 		"bot.user.constraints",
@@ -947,7 +947,7 @@ func requireAskUserWrapperPrompts(promptStore *prompt.Store) error {
 		"bot.structured.user.constraints",
 		"bot.structured.user.desired_output",
 	); err != nil {
-		return fmt.Errorf("require ask user wrapper prompts: %w", err)
+		return fmt.Errorf("require answer guidance prompts: %w", err)
 	}
 
 	return nil
@@ -967,11 +967,11 @@ func loadValidatedUserTemplates(cfg *config.Config) (*prompt.UserTemplateStore, 
 		return nil, fmt.Errorf("load long-context user template: %w", err)
 	}
 
-	if err := userTemplates.RequireVariables("standard", "task", "context", "constraints", "desired_output"); err != nil {
+	if err := userTemplates.RequireVariables("standard", "task"); err != nil {
 		return nil, fmt.Errorf("validate standard user template: %w", err)
 	}
 
-	if err := userTemplates.RequireVariables("long_context", "documents", "task", "constraints", "desired_output"); err != nil {
+	if err := userTemplates.RequireVariables("long_context", "documents", "task"); err != nil {
 		return nil, fmt.Errorf("validate long-context user template: %w", err)
 	}
 
