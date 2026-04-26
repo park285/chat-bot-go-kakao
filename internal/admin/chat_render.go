@@ -74,7 +74,7 @@ func RenderSessionChat(roomID, threadID, userID string, sess session.Session, li
 
 	lines = append(lines, fmt.Sprintf("세션 조회: room=%s thread=%s user=%s returned=%d total=%d offset=%d limit=%d", roomID, threadID, userID, end-offset, len(filtered), offset, limit))
 	for i, turn := range filtered[offset:end] {
-		preview, truncated := previewText(turn.Content, 120)
+		preview, truncated := PreviewText(turn.Content, 120)
 		if truncated {
 			preview += "..."
 		}
