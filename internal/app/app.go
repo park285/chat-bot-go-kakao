@@ -1496,6 +1496,7 @@ func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req
 	editReq := *req
 
 	editReq.Prompt = finalPrompt
+	editReq.FallbackPrompt = a.preparedDrawEditFallbackPrompt(&editReq)
 
 	editor, ok := a.inner.(interface {
 		GenerateImageEdit(context.Context, *bot.DrawImageEditRequest) (*bot.DrawImageResult, error)
@@ -1515,6 +1516,39 @@ func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req
 	}
 
 	return imageResult, nil
+}
+
+func (a *imagePromptPreparingCreator) preparedDrawEditFallbackPrompt(req *bot.DrawImageEditRequest) string {
+	if req == nil {
+		return ""
+	}
+
+	if req.Refresh {
+		return req.Prompt
+	}
+
+	previous := strings.TrimSpace(req.PreviousPrompt)
+	latest := strings.TrimSpace(req.Prompt)
+
+	if previous == "" {
+		return latest
+	}
+
+	if a != nil && a.prompts != nil {
+		rendered, err := a.prompts.Render("image_generation.edit_fallback_user", map[string]string{
+			"previous": previous,
+			"latest":   latest,
+		})
+		if err == nil {
+			return strings.TrimSpace(rendered)
+		}
+
+		if a.logger != nil {
+			a.logger.Warn("image_edit_fallback_prompt_render_failed", slog.Any("error", err))
+		}
+	}
+
+	return strings.TrimSpace("Previous image prompt:\n" + previous + "\n\nApply this edit in the next image:\n" + latest)
 }
 
 func (a *imagePromptPreparingCreator) resolvePreparedImagePrompt(ctx context.Context, userPrompt string) (string, imagePromptPreparationResult) {
@@ -1750,6 +1784,10 @@ func normalizePreparedImagePrompt(text string) string {
 func botDrawEditFallbackPrompt(req *bot.DrawImageEditRequest) string {
 	if req == nil {
 		return ""
+	}
+
+	if rendered := strings.TrimSpace(req.FallbackPrompt); rendered != "" {
+		return rendered
 	}
 
 	if req.Refresh {
