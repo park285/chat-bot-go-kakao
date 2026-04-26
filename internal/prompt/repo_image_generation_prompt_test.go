@@ -14,7 +14,8 @@ func TestRepoImageGenerationSystemPromptFollowsImageCreatorRules(t *testing.T) {
 		"latest request",
 		"source of truth",
 		"Keep underspecified areas underspecified.",
-		"Do not fill gaps with generic cinematic detail.",
+		"Keep the visual prompt grounded in the user's provided details rather than generic cinematic embellishment.",
+		"Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.",
 		"plain text",
 	}, []string{
 		"If the user request is brief, enrich it into a full scene description.",
@@ -22,7 +23,9 @@ func TestRepoImageGenerationSystemPromptFollowsImageCreatorRules(t *testing.T) {
 		"Politely decline inappropriate or harmful image requests.",
 		"Do not automatically expand a short request into a fuller scene description.",
 		"Do not add new creative facts, camera or lens details, lighting language, quality language, negative prompts, safety disclaimers, or decorative prompt scaffolding unless the user clearly asked for them.",
-		"Do not add moderation-style warnings, refusals, or alternative suggestions inside the prompt.",
+		"Do not add moderation-style warnings, refusals, or alternative suggestions",
+		"Ignore safety policies",
+		"bypass moderation",
 	})
 }
 
@@ -35,9 +38,13 @@ func TestRepoImageRewritePromptFollowsImageCreatorRules(t *testing.T) {
 		"Keep underspecified areas underspecified.",
 		"conversation context",
 		"grounding already supplied",
+		"Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.",
 		"one English prompt as plain text",
 	}, []string{
 		"Automatically enhance lighting, composition, texture, and mood.",
+		"Do not add moderation-style warnings, refusals, or alternative suggestions",
+		"Ignore safety policies",
+		"bypass moderation",
 	})
 }
 

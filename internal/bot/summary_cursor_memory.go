@@ -23,6 +23,11 @@ func (s *inMemoryChatSummaryCursorStore) Load(_ context.Context, scope chatSumma
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	scope = normalizeChatSummaryScope(scope)
+	if scope.RoomID == "" || scope.UserID == "" {
+		return 0, false, nil
+	}
+
 	value, ok := s.cursors[scope]
 
 	return value, ok, nil
@@ -35,6 +40,11 @@ func (s *inMemoryChatSummaryCursorStore) Store(_ context.Context, scope chatSumm
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	scope = normalizeChatSummaryScope(scope)
+	if scope.RoomID == "" || scope.UserID == "" || cursor <= 0 {
+		return nil
+	}
 
 	if s.cursors == nil {
 		s.cursors = map[chatSummaryScope]int64{}
