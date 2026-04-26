@@ -30,6 +30,8 @@ func TestClientGenerateImageSuccess(t *testing.T) {
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
 		require.Equal(t, "force", body["grounding"])
+		require.Equal(t, "low", body["moderation"])
+		require.Equal(t, "direct", body["mode"])
 
 		if got := body["n"]; got != float64(1) {
 			t.Fatalf("n = %#v, want 1", got)
@@ -76,6 +78,8 @@ func TestClientEditImageSuccess(t *testing.T) {
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
 		require.Equal(t, "edit", body["action"])
+		require.Equal(t, "low", body["moderation"])
+		require.Equal(t, "direct", body["mode"])
 
 		if _, exists := body["input_fidelity"]; exists {
 			t.Fatalf("input_fidelity = %#v, want omitted for gpt-image-2 edit", body["input_fidelity"])

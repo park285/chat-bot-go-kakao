@@ -4,7 +4,7 @@
 
 Add two optionless Kakao room commands:
 
-- `!요약`: summarize the room messages that have not yet been summarized, up to 300 messages per run.
+- `!요약`: summarize the room messages that have not yet been summarized, up to 1000 messages per run.
 - `!채팅량`: show a fixed chat-volume ranking for the current room.
 
 The commands must fit the existing exact-prefix command router and preserve the current `!질문`, image, session, admin, and memory flows.
@@ -12,7 +12,7 @@ The commands must fit the existing exact-prefix command router and preserve the 
 Data-source follow-up:
 
 - Live source check: `docs/CHAT_SUMMARY_DATA_SOURCE_CHECK_20260426.md`
-- Iris worktree added 300-capable, cursor-aware `QueryRecentMessages` support.
+- Iris worktree added cursor-aware `QueryRecentMessages` support and raises the recent-message request cap to 1000.
 - Local `iris-client-go` now exposes `afterId`, `beforeId`, and `threadId` request fields.
 - Published SDK tags still stop at `v0.11.1`; clean builds outside `/home/kapu/gemini/go.work` need the SDK tag/publish step or an explicit local module replacement.
 
@@ -49,11 +49,11 @@ Fixed final format:
 
 - If a previous successful summary exists, summarize messages after the saved cursor.
 - If no saved cursor exists, summarize the latest available messages.
-- Summarize at most 300 messages in one run.
+- Summarize at most 1000 messages in one run through the Iris 1000-row recent-message source.
 - Update the cursor only after the final summary reply succeeds.
 - If there are no unsummarized messages, reply with a short "요약할 새 채팅이 없습니다." message.
 
-The cursor key should include room ID and thread ID when the incoming command is thread-bound, so root room and thread summaries do not overwrite each other.
+The cursor key should include room ID, user ID, and thread ID when the incoming command is thread-bound, so each user advances their own root room and thread summaries independently.
 
 `!채팅량` is fixed:
 
@@ -71,7 +71,7 @@ Use the allowlisted Iris query APIs through the updated local `iris-client-go`:
 
 Add a small local Postgres store for summary cursors. The cursor records the latest summarized message ID per summary scope.
 
-The first implementation does not add a full local message ledger in `chat-bot-go-kakao`. Iris provides the 300-message source window and cursor fields, while the bot owns only the last summarized message cursor per room/thread scope.
+The first implementation does not add a full local message ledger in `chat-bot-go-kakao`. Iris provides a 1000-message source page and cursor fields, while the bot owns only the last summarized message cursor per room/user/thread scope.
 
 ## Architecture
 
@@ -134,7 +134,7 @@ The command UX is decided. The local Iris and SDK worktrees support the required
 
 The user approved fixed, optionless commands:
 
-- `!요약`: unsummarized scope, maximum 300 messages.
+- `!요약`: unsummarized scope, maximum 1000 messages.
 - `!채팅량`: no options; recent 7-day Top 10.
 
 Required release decision:

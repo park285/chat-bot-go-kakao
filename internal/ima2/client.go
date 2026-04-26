@@ -136,46 +136,54 @@ func (c *Client) doImageRequest(ctx context.Context, operation, path string, bod
 }
 
 type generateRequest struct {
-	Prompt    string `json:"prompt"`
-	Quality   string `json:"quality"`
-	Size      string `json:"size"`
-	Format    string `json:"format"`
-	Provider  string `json:"provider"`
-	Grounding string `json:"grounding"`
-	Count     int    `json:"n"`
+	Prompt     string `json:"prompt"`
+	Quality    string `json:"quality"`
+	Size       string `json:"size"`
+	Format     string `json:"format"`
+	Provider   string `json:"provider"`
+	Grounding  string `json:"grounding"`
+	Moderation string `json:"moderation"`
+	Mode       string `json:"mode"`
+	Count      int    `json:"n"`
 }
 
 func newGenerateRequest(prompt string) generateRequest {
 	return generateRequest{
-		Prompt:    prompt,
-		Quality:   "high",
-		Size:      "1024x1024",
-		Format:    "png",
-		Provider:  "oauth",
-		Grounding: "force",
-		Count:     1,
+		Prompt:     prompt,
+		Quality:    "high",
+		Size:       "1024x1024",
+		Format:     "png",
+		Provider:   "oauth",
+		Grounding:  "force",
+		Moderation: "low",
+		Mode:       "direct",
+		Count:      1,
 	}
 }
 
 type editRequest struct {
-	Prompt   string `json:"prompt"`
-	Image    string `json:"image"`
-	Quality  string `json:"quality"`
-	Size     string `json:"size"`
-	Format   string `json:"format"`
-	Provider string `json:"provider"`
-	Action   string `json:"action"`
+	Prompt     string `json:"prompt"`
+	Image      string `json:"image"`
+	Quality    string `json:"quality"`
+	Size       string `json:"size"`
+	Format     string `json:"format"`
+	Provider   string `json:"provider"`
+	Action     string `json:"action"`
+	Moderation string `json:"moderation"`
+	Mode       string `json:"mode"`
 }
 
 func newEditRequest(req EditRequest) editRequest {
 	return editRequest{
-		Prompt:   req.Prompt,
-		Image:    encodeImageDataURL(req.MIMEType, req.ImageData),
-		Quality:  "high",
-		Size:     "1024x1024",
-		Format:   "png",
-		Provider: "oauth",
-		Action:   "edit",
+		Prompt:     req.Prompt,
+		Image:      encodeImageDataURL(req.MIMEType, req.ImageData),
+		Quality:    "high",
+		Size:       "1024x1024",
+		Format:     "png",
+		Provider:   "oauth",
+		Action:     "edit",
+		Moderation: "low",
+		Mode:       "direct",
 	}
 }
 
