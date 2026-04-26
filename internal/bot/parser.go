@@ -31,6 +31,8 @@ const (
 	CommandSimReset          CommandKind = "sim_reset"
 	CommandAdmin             CommandKind = "admin"
 	CommandHangang           CommandKind = "hangang"
+	CommandChatSummary       CommandKind = "chat_summary"
+	CommandChatVolume        CommandKind = "chat_volume"
 	CommandLaw               CommandKind = "law"
 	CommandLawTip            CommandKind = "law_tip"
 	CommandConvert           CommandKind = "convert"
@@ -164,6 +166,22 @@ func ParseCommand(raw string) ParsedCommand {
 
 	if _, ok := parseCommandRest(raw, "!한강"); ok {
 		return ParsedCommand{Accepted: true, Kind: CommandHangang}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!요약"); ok {
+		if strings.TrimSpace(rest) == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandChatSummary}
+		}
+
+		return ParsedCommand{}
+	}
+
+	if rest, ok := parseCommandRest(raw, "!채팅량"); ok {
+		if strings.TrimSpace(rest) == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandChatVolume}
+		}
+
+		return ParsedCommand{}
 	}
 
 	if rest, ok := parseCommandRest(raw, "!법령"); ok {
