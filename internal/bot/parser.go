@@ -222,10 +222,6 @@ func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {
 		return parsed, true
 	}
 
-	if parsed, ok := parseQuestionDeicticImageIntent(prompt); ok {
-		return parsed, true
-	}
-
 	if parsed, ok := parseQuestionDrawPrefixIntent(prompt); ok {
 		return parsed, true
 	}
@@ -257,21 +253,6 @@ func parseQuestionImageKeywordIntent(prompt, keyword string, skipModelQuestion b
 	}
 
 	return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
-}
-
-func parseQuestionDeicticImageIntent(prompt string) (ParsedCommand, bool) {
-	trimmed := strings.TrimSpace(prompt)
-	if trimmed == "" {
-		return ParsedCommand{}, false
-	}
-
-	normalized := strings.Trim(strings.ToLower(trimmed), " \t\r\n?.!？！。~")
-	switch normalized {
-	case "이게 뭐야", "이거 뭐야", "이건 뭐야", "이게 뭐임", "이거 뭐임":
-		return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: trimmed}, true
-	}
-
-	return ParsedCommand{}, false
 }
 
 func parseQuestionDrawPrefixIntent(prompt string) (ParsedCommand, bool) {
