@@ -40,32 +40,36 @@ func NewHandler(token string, loader ContextLoader) *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case "/internal/memory/context":
-		h.serveContext(w, r)
-	case "/internal/memory/reset":
-		h.serveReset(w, r)
-	case "/internal/memory/preference/get":
-		h.serveGetPreference(w, r)
-	case "/internal/memory/preference/set":
-		h.serveSetPreference(w, r)
-	case "/internal/memory/chat-settings/get":
-		h.serveGetChatSettings(w, r)
-	case "/internal/memory/chat-settings/set":
-		h.serveSetChatSettings(w, r)
-	default:
+	handler := h.handlerForPath(r.URL.Path)
+	if handler == nil {
 		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
+	handler(w, r)
+}
+
+func (h *Handler) handlerForPath(path string) func(http.ResponseWriter, *http.Request) {
+	switch path {
+	case "/internal/memory/context":
+		return h.serveContext
+	case "/internal/memory/reset":
+		return h.serveReset
+	case "/internal/memory/preference/get":
+		return h.serveGetPreference
+	case "/internal/memory/preference/set":
+		return h.serveSetPreference
+	case "/internal/memory/chat-settings/get":
+		return h.serveGetChatSettings
+	case "/internal/memory/chat-settings/set":
+		return h.serveSetChatSettings
+	default:
+		return nil
 	}
 }
 
 func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
+	if !h.acceptPost(w, r) {
 		return
 	}
 
@@ -89,52 +93,19 @@ func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-//nolint:dupl // Authorized internal JSON mutation handlers intentionally share the same request skeleton.
 func (h *Handler) serveReset(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-
-	resetter, ok := h.loader.(MemoryResetter)
-	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory reset unavailable"})
-		return
-	}
-
-	var req memorytransport.ResetRequest
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
-		writeDecodeError(w, status)
-		return
-	}
-
-	if !validResetRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId is required"})
-		return
-	}
-
-	resp, err := resetter.ResetMemory(r.Context(), req)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory reset failed"})
-		return
-	}
-
-	writeJSON(w, http.StatusOK, resp)
+	serveMemoryAction(
+		h, w, r,
+		resetMemoryAction,
+		validResetRequest,
+		"memory reset unavailable",
+		"roomId is required",
+		"memory reset failed",
+	)
 }
 
 func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
+	if !h.acceptPost(w, r) {
 		return
 	}
 
@@ -168,13 +139,7 @@ func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
+	if !h.acceptPost(w, r) {
 		return
 	}
 
@@ -209,13 +174,7 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
+	if !h.acceptPost(w, r) {
 		return
 	}
 
@@ -245,42 +204,82 @@ func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-//nolint:dupl // Authorized internal JSON mutation handlers intentionally share the same request skeleton.
 func (h *Handler) serveSetChatSettings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+	serveMemoryAction(
+		h, w, r,
+		setChatSettingsAction,
+		validSetChatSettingsRequest,
+		"chat settings unavailable",
+		"userId is required",
+		"chat settings update failed",
+	)
+}
+
+type memoryAction[Req, Resp any] func(context.Context, Req) (Resp, error)
+
+type memoryActionFactory[Req, Resp any] func(ContextLoader) (memoryAction[Req, Resp], bool)
+
+func serveMemoryAction[Req, Resp any](h *Handler, w http.ResponseWriter, r *http.Request, factory memoryActionFactory[Req, Resp], valid func(*Req) bool, unavailableMessage, invalidMessage, failedMessage string) {
+	if !h.acceptPost(w, r) {
 		return
 	}
 
-	if h.token != "" && !authorized(r, h.token) {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-
-	manager, ok := h.loader.(ChatSettingsManager)
+	action, ok := factory(h.loader)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings unavailable"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": unavailableMessage})
 		return
 	}
 
-	var req memorytransport.SetChatSettingsRequest
+	var req Req
 	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
 
-	if !validSetChatSettingsRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+	if !valid(&req) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": invalidMessage})
 		return
 	}
 
-	resp, err := manager.SetChatSettings(r.Context(), req)
+	resp, err := action(r.Context(), req)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings update failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": failedMessage})
 		return
 	}
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func resetMemoryAction(loader ContextLoader) (memoryAction[memorytransport.ResetRequest, memorytransport.ResetResponse], bool) {
+	resetter, ok := loader.(MemoryResetter)
+	if !ok {
+		return nil, false
+	}
+
+	return resetter.ResetMemory, true
+}
+
+func setChatSettingsAction(loader ContextLoader) (memoryAction[memorytransport.SetChatSettingsRequest, memorytransport.ChatSettingsResponse], bool) {
+	manager, ok := loader.(ChatSettingsManager)
+	if !ok {
+		return nil, false
+	}
+
+	return manager.SetChatSettings, true
+}
+
+func (h *Handler) acceptPost(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return false
+	}
+
+	if h.token != "" && !authorized(r, h.token) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return false
+	}
+
+	return true
 }
 
 func authorized(r *http.Request, token string) bool {

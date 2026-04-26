@@ -1,4 +1,4 @@
-//nolint:dupl,gocritic,gocyclo // store tests intentionally reuse bootstrap patterns and spell out field-level state contracts.
+//nolint:gocritic,gocyclo // store tests intentionally spell out field-level state contracts.
 package simstate
 
 import (
@@ -8,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestStateKey(t *testing.T) {
@@ -309,19 +308,7 @@ func TestImportRejectsInvalidPayload(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(client.Close)
-
-	return NewStore(client, time.Minute, 1024)
+	return NewStore(testutil.NewValkeyClient(t), time.Minute, 1024)
 }
 
 func assertStateStoredForThread(ctx context.Context, t *testing.T, store *Store, threadID string, want *SimState) {

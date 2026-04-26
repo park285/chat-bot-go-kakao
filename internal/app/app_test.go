@@ -34,6 +34,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestWriteJSON(t *testing.T) {
@@ -2376,24 +2377,7 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 func logEntriesForAppTest(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	t.Helper()
 
-	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-
-	entries := make([]map[string]any, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-
-		var entry map[string]any
-		if err := jsonx.Unmarshal([]byte(line), &entry); err != nil {
-			t.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
-		}
-
-		entries = append(entries, entry)
-	}
-
-	return entries
+	return testutil.DecodeJSONLogLines(t, buf.String())
 }
 
 func assertPromptPreparationResultLog(t *testing.T, buf *bytes.Buffer, wantShouldGround, wantGroundingApplied, wantRewriteApplied bool, wantReason string) {
