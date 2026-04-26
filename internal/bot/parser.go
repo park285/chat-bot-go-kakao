@@ -218,36 +218,50 @@ func parseQuestionCommand(rest string) ParsedCommand {
 }
 
 func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {
-	if rest, ok := parseCommandRest(prompt, "이미지"); ok {
-		mediaPrompt := strings.TrimSpace(rest)
-		if mediaPrompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}, true
-		}
-
-		if !isImageGenerationModelQuestion(mediaPrompt) {
-			return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
-		}
+	if parsed, ok := parseQuestionImagePrefixIntent(prompt); ok {
+		return parsed, true
 	}
 
-	if rest, ok := parseCommandRest(prompt, "사진"); ok {
-		mediaPrompt := strings.TrimSpace(rest)
-		if mediaPrompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}, true
-		}
-
-		return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
+	if parsed, ok := parseQuestionDrawPrefixIntent(prompt); ok {
+		return parsed, true
 	}
 
-	if rest, ok := parseCommandRest(prompt, "그림"); ok {
-		drawPrompt := strings.TrimSpace(rest)
-		if drawPrompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
-		}
+	return ParsedCommand{}, false
+}
 
-		return ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: drawPrompt}, true
+func parseQuestionImagePrefixIntent(prompt string) (ParsedCommand, bool) {
+	if parsed, ok := parseQuestionImageKeywordIntent(prompt, "이미지", true); ok {
+		return parsed, true
 	}
 
-	if rest, ok := parseCommandRest(prompt, "그려줘"); ok {
+	return parseQuestionImageKeywordIntent(prompt, "사진", false)
+}
+
+func parseQuestionImageKeywordIntent(prompt, keyword string, skipModelQuestion bool) (ParsedCommand, bool) {
+	rest, ok := parseCommandRest(prompt, keyword)
+	if !ok {
+		return ParsedCommand{}, false
+	}
+
+	mediaPrompt := strings.TrimSpace(rest)
+	if mediaPrompt == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandAskImageTip}, true
+	}
+
+	if skipModelQuestion && isImageGenerationModelQuestion(mediaPrompt) {
+		return ParsedCommand{}, false
+	}
+
+	return ParsedCommand{Accepted: true, Kind: CommandAskImage, Prompt: mediaPrompt}, true
+}
+
+func parseQuestionDrawPrefixIntent(prompt string) (ParsedCommand, bool) {
+	for _, keyword := range []string{"그림", "그려줘"} {
+		rest, ok := parseCommandRest(prompt, keyword)
+		if !ok {
+			continue
+		}
+
 		drawPrompt := strings.TrimSpace(rest)
 		if drawPrompt == "" {
 			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true

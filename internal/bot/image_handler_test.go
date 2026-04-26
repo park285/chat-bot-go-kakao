@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -175,6 +176,38 @@ func TestHandleQuestionImageCommand_StoresPendingImageQuestion(t *testing.T) {
 
 	if pending.prompt != "이 사진 뭐야?" {
 		t.Fatalf("pending.prompt = %q, want %q", pending.prompt, "이 사진 뭐야?")
+	}
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
+}
+
+func TestHandleQuestionPhotoReference_RemainsTextQuestion(t *testing.T) {
+	t.Parallel()
+
+	const promptText = "이 사진의 핵심만 알려줘"
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	imageGen := &stubImageGenerator{reply: "answer"}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		RoomID: "room-1",
+		UserID: "user-1",
+		Text:   "!질문 " + promptText,
+	})
+
+	assertSingleReply(t, replier.messages, "unused")
+
+	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
+	if err != nil {
+		t.Fatalf("pendingImages.Take() error = %v", err)
+	}
+
+	if ok || pending != nil {
+		t.Fatalf("pending = %#v ok = %v, want no pending record", pending, ok)
 	}
 
 	if metrics.askAccepted != 1 {
@@ -397,7 +430,79 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithoutThread(t *
 	}
 }
 
-func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithText(t *testing.T) {
+func TestHandleIncomingImage_WithoutThreadDoesNotLogInfoSkip(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	var logs bytes.Buffer
+
+	replier := &stubReplier{}
+	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+
+	svc.logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	msg := newTestImageMessage(server.URL, captureTestUserID)
+
+	msg.ChatLogID = "3826954115901296640"
+
+	svc.HandleIncoming(t.Context(), msg)
+
+	if strings.Contains(logs.String(), "contextual_image_skipped") {
+		t.Fatalf("logs = %s, want no info-level contextual image skip for expected root image", logs.String())
+	}
+}
+
+func TestHandleIncomingImage_WithoutPendingUsesConversationContextWithNonCommandText(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	sessions := &stubSessionStore{
+		session: session.Session{
+			Turns: []session.Turn{
+				{Role: "user", Content: "이 사진의 표에서 핵심만 알려줘"},
+			},
+		},
+	}
+	replier := &stubReplier{}
+	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+
+	msg := newTestImageMessage(server.URL, captureTestUserID)
+
+	msg.ThreadID = captureTestThreadID
+	msg.Text = "사진"
+
+	svc.HandleIncoming(t.Context(), msg)
+
+	assertSingleReply(t, replier.messages, testVisionAnswer)
+
+	if imageGen.calls != 1 {
+		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	}
+
+	if !containsPromptMessage(imageGen.messages, "이 사진의 표에서 핵심만 알려줘") {
+		t.Fatalf("imageGen.messages = %#v, want previous question context", imageGen.messages)
+	}
+}
+
+func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithNonImageCommandText(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

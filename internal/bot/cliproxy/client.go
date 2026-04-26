@@ -64,13 +64,23 @@ type CompletionResult struct {
 }
 
 type ImageGenerationRequest struct {
-	Prompt       string
-	Instructions string
-	Model        string
-	Size         string
-	Quality      string
-	Action       string
-	OutputFormat string
+	Prompt        string
+	Instructions  string
+	Model         string
+	Size          string
+	Quality       string
+	Action        string
+	OutputFormat  string
+	InputImages   []ImageGenerationInputImage
+	InputFidelity string
+}
+
+type ImageGenerationInputImage struct {
+	Data     []byte
+	MIMEType string
+	URL      string
+	FileID   string
+	Detail   string
 }
 
 type ImageGenerationResult struct {
@@ -118,6 +128,7 @@ type ClientOptions struct {
 	IdleConnTimeout       time.Duration
 	MaxIdleConns          int
 	MaxIdleConnsPerHost   int
+	DisableRequestTimeout bool
 	BreakerEnabled        bool
 	BreakerInterval       time.Duration
 	BreakerOpenTimeout    time.Duration
@@ -180,7 +191,12 @@ func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
 		normalizedOpt = *opt
 	}
 
-	normalizedOpt.Timeout = defaults.PositiveDuration(normalizedOpt.Timeout, time.Minute)
+	if normalizedOpt.DisableRequestTimeout {
+		normalizedOpt.Timeout = 0
+	} else {
+		normalizedOpt.Timeout = defaults.PositiveDuration(normalizedOpt.Timeout, time.Minute)
+	}
+
 	normalizedOpt.DialTimeout = defaults.PositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
 	normalizedOpt.ResponseHeaderTimeout = defaults.PositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
 	normalizedOpt.IdleConnTimeout = defaults.PositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
@@ -361,6 +377,31 @@ func (c *Client) resolvedImageGenerationModel(req *ImageGenerationRequest) strin
 }
 
 func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([]byte, error) {
+	content := []map[string]any{
+		{
+			"type": "input_text",
+			"text": strings.TrimSpace(req.Prompt),
+		},
+	}
+
+	for _, inputImage := range req.InputImages {
+		item, ok := imageGenerationInputImageContent(&inputImage)
+		if ok {
+			content = append(content, item)
+		}
+	}
+
+	tool := map[string]any{
+		"type":          "image_generation",
+		"action":        defaultImageGenerationAction(req.Action),
+		"output_format": defaultImageGenerationOutputFormat(req.OutputFormat),
+		"quality":       defaultImageGenerationQuality(req.Quality),
+		"size":          defaultImageGenerationSize(req.Size),
+	}
+	if inputFidelity := strings.TrimSpace(req.InputFidelity); inputFidelity != "" {
+		tool["input_fidelity"] = inputFidelity
+	}
+
 	payload := map[string]any{
 		"model":               c.resolvedImageGenerationModel(req),
 		"store":               false,
@@ -368,24 +409,11 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		"parallel_tool_calls": true,
 		"input": []map[string]any{
 			{
-				"role": "user",
-				"content": []map[string]any{
-					{
-						"type": "input_text",
-						"text": strings.TrimSpace(req.Prompt),
-					},
-				},
+				"role":    "user",
+				"content": content,
 			},
 		},
-		"tools": []map[string]any{
-			{
-				"type":          "image_generation",
-				"action":        defaultImageGenerationAction(req.Action),
-				"output_format": defaultImageGenerationOutputFormat(req.OutputFormat),
-				"quality":       defaultImageGenerationQuality(req.Quality),
-				"size":          defaultImageGenerationSize(req.Size),
-			},
-		},
+		"tools": []map[string]any{tool},
 		"tool_choice": map[string]any{
 			"type": "image_generation",
 		},
@@ -401,6 +429,45 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 	}
 
 	return raw, nil
+}
+
+func imageGenerationInputImageContent(input *ImageGenerationInputImage) (map[string]any, bool) {
+	if input == nil {
+		return nil, false
+	}
+
+	item := map[string]any{
+		"type": "input_image",
+	}
+
+	if detail := strings.TrimSpace(input.Detail); detail != "" {
+		item["detail"] = detail
+	}
+
+	if fileID := strings.TrimSpace(input.FileID); fileID != "" {
+		item["file_id"] = fileID
+
+		return item, true
+	}
+
+	if imageURL := strings.TrimSpace(input.URL); imageURL != "" {
+		item["image_url"] = imageURL
+
+		return item, true
+	}
+
+	if len(input.Data) == 0 {
+		return nil, false
+	}
+
+	mimeType := strings.TrimSpace(input.MIMEType)
+	if mimeType == "" {
+		mimeType = http.DetectContentType(input.Data)
+	}
+
+	item["image_url"] = "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(input.Data)
+
+	return item, true
 }
 
 type imageGenerationStreamState struct {

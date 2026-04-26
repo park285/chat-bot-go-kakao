@@ -46,7 +46,9 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
 
-	creators = wrapPreparedImageCreators(creators, cliProxyClient, in.PromptStore, in.Logger)
+	promptPreparationClient := buildImagePromptPreparationClient(in, cliProxyClient)
+
+	creators = wrapPreparedImageCreators(creators, promptPreparationClient, in.PromptStore, in.Logger)
 	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
@@ -58,6 +60,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 	if in.ValkeyClient != nil {
 		runtime.PendingStore = bot.NewValkeyPendingImageStore(in.ValkeyClient, 0, in.Logger)
+		runtime.DrawStateStore = bot.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
 		runtime.UserLocker = bot.NewValkeyUserLocker(in.ValkeyClient)
 	}
 
@@ -172,6 +175,35 @@ func wrapPreparedImageCreator(inner imageCreatorIface, cliProxyClient *cliproxy.
 		prompts:      prompts,
 		logger:       logger,
 	}
+}
+
+func buildImagePromptPreparationClient(in *botBuildInput, fallback *cliproxy.Client) *cliproxy.Client {
+	if fallback == nil || in == nil || in.Cfg == nil {
+		return fallback
+	}
+
+	return cliproxy.NewClient(
+		in.Cfg.CLIProxyBaseURL,
+		in.Cfg.CLIProxyAPIKey,
+		in.Cfg.CLIProxyModel,
+		in.Cfg.CLIProxyReasoningEffort,
+		in.Cfg.CLIProxyTemperature,
+		&cliproxy.ClientOptions{
+			Logger:                in.Logger,
+			DisableRequestTimeout: true,
+			DialTimeout:           in.Cfg.CLIProxyDialTimeout,
+			ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
+			IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
+			MaxIdleConns:          in.Cfg.CLIProxyMaxIdleConns,
+			MaxIdleConnsPerHost:   in.Cfg.CLIProxyMaxIdleConnsPerHost,
+			BreakerEnabled:        in.Cfg.CLIProxyBreakerEnabled,
+			BreakerInterval:       in.Cfg.CLIProxyBreakerInterval,
+			BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
+			BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
+			BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
+			Provider:              in.Cfg.CLIProxyProvider,
+		},
+	)
 }
 
 func wrapPreparedImageCreators(creators []imageCreatorIface, cliProxyClient *cliproxy.Client, prompts *prompt.Store, logger *slog.Logger) []imageCreatorIface {

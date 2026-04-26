@@ -50,6 +50,14 @@ func NewValkeyPendingImageStore(client valkey.Client, ttl time.Duration, logger 
 }
 
 func (s *ValkeyPendingImageStore) Store(ctx context.Context, prompt string, meta *messageContext) error {
+	if err := s.StoreWithKind(ctx, prompt, CommandAskImage, meta); err != nil {
+		return fmt.Errorf("store pending image: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ValkeyPendingImageStore) StoreWithKind(ctx context.Context, prompt string, kind CommandKind, meta *messageContext) error {
 	keys, err := pendingImageStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve pending image keys: %w", err)
@@ -59,7 +67,7 @@ func (s *ValkeyPendingImageStore) Store(ctx context.Context, prompt string, meta
 		return errPendingImageBackendUnavailable
 	}
 
-	record := newPendingImageRecord(prompt, meta, s.now())
+	record := newPendingImageRecord(prompt, kind, meta, s.now())
 
 	raw, err := jsonx.Marshal(record)
 	if err != nil {

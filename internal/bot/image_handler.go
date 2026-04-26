@@ -122,8 +122,8 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	}
 
 	if !ok {
-		if msg != nil && strings.TrimSpace(msg.Text) != "" {
-			s.logContextualImageSkipped(meta, "text_present")
+		if shouldSkipContextualImageText(msg) {
+			s.logContextualImageSkipped(meta, "non_image_command_text")
 
 			return
 		}
@@ -139,6 +139,19 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	}
 
 	s.processImageQuestion(ctx, &pending.meta, imageURL, pending.prompt)
+}
+
+func shouldSkipContextualImageText(msg *IncomingMessage) bool {
+	if msg == nil {
+		return false
+	}
+
+	parsed := ParseCommand(msg.Text)
+	if !parsed.Accepted {
+		return false
+	}
+
+	return parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage
 }
 
 func (s *Service) shouldProcessContextualImage(ctx context.Context, meta *messageContext) bool {
@@ -297,7 +310,7 @@ func (s *Service) logContextualImageSkipped(meta *messageContext, reason string)
 		return
 	}
 
-	s.logger.Info("contextual_image_skipped",
+	s.logger.Debug("contextual_image_skipped",
 		slog.String("reason", reason),
 		slog.String("room", meta.roomID),
 		slog.String("thread_id", meta.threadID),
