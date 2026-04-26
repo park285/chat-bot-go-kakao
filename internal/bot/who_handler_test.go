@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 )
 
+const whoTestHedgehogNickname = "고슴도치"
+
 func TestHandleWhoCommandRendersFullNicknameHistoryForSingleMatch(t *testing.T) {
 	t.Parallel()
 
@@ -32,7 +34,7 @@ func TestHandleWhoCommandRendersFullNicknameHistoryForSingleMatch(t *testing.T) 
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 하지만 3연속 바꾸기는\n총 2건 · 최신순\n\n1. 260424 23:36\n이전: 왜 되냐\n현재: 하지만 3연속 바꾸기는\n\n2. 260424 23:35\n이전: 왜됨\n현재: 왜 되냐")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 하지만 3연속 바꾸기는\n총 2건 · 최신순\n\n1. 260424 23:36\n   왜 되냐 → 하지만 3연속 바꾸기는\n\n2. 260424 23:35\n   왜됨 → 왜 되냐")
 }
 
 func TestHandleWhoCommandSendsSeparateRepliesForDuplicateNickname(t *testing.T) {
@@ -64,12 +66,38 @@ func TestHandleWhoCommandSendsSeparateRepliesForDuplicateNickname(t *testing.T) 
 	})
 
 	want := []string{
-		"닉네임 변경 이력 (1/2)\n대상: 동명이닉\nUser ID: 111\n총 1건 · 최신순\n\n1. 260424 23:30\n이전: 첫번째\n현재: 동명이닉",
-		"닉네임 변경 이력 (2/2)\n대상: 동명이닉\nUser ID: 222\n총 1건 · 최신순\n\n1. 260424 23:31\n이전: 두번째\n현재: 동명이닉",
+		"닉네임 변경 이력 (1/2)\n대상: 동명이닉\nUser ID: 111\n총 1건 · 최신순\n\n1. 260424 23:30\n   첫번째 → 동명이닉",
+		"닉네임 변경 이력 (2/2)\n대상: 동명이닉\nUser ID: 222\n총 1건 · 최신순\n\n1. 260424 23:31\n   두번째 → 동명이닉",
 	}
 	if len(replier.messages) != len(want) || replier.messages[0] != want[0] || replier.messages[1] != want[1] {
 		t.Fatalf("messages = %#v, want %#v", replier.messages, want)
 	}
+}
+
+func TestHandleWhoCommandRendersMissingOldNicknamePlaceholder(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := whoTestHedgehogNickname
+	userID := "1234567890"
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup: &stubProfileLookup{
+			members: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
+			histories: map[string][]NicknameHistoryEntry{
+				userID: {
+					{OldNickname: "", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 25, 19, 16, 0, 0, nicknameHistoryTimeZone).Unix()},
+				},
+			},
+		},
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 1건 · 최신순\n\n1. 260425 19:16\n   (이전 없음) → 고슴도치")
 }
 
 func TestHandleWhoCommandMergesStoredAndIrisNicknameHistory(t *testing.T) {
@@ -99,7 +127,7 @@ func TestHandleWhoCommandMergesStoredAndIrisNicknameHistory(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 병합닉\n총 2건 · 최신순\n\n1. 260424 23:32\n이전: iris-new\n현재: 병합닉\n\n2. 260424 23:31\n이전: db-old\n현재: 병합닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 병합닉\n총 2건 · 최신순\n\n1. 260424 23:32\n   iris-new → 병합닉\n\n2. 260424 23:31\n   db-old → 병합닉")
 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
@@ -139,7 +167,7 @@ func TestHandleWhoCommandFallsBackToStoredNicknameHistoryWhenIrisFails(t *testin
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 저장된닉\n총 1건 · 최신순\n\n1. 260424 23:31\n이전: db-old\n현재: 저장된닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 저장된닉\n총 1건 · 최신순\n\n1. 260424 23:31\n   db-old → 저장된닉")
 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
@@ -154,7 +182,7 @@ func TestHandleWhoCommandFindsHistoryByPastNicknameWhenCurrentMemberDoesNotMatch
 	t.Parallel()
 
 	replier := &stubReplier{}
-	targetNickname := "고슴도치"
+	targetNickname := whoTestHedgehogNickname
 	userID := "111"
 	lookup := &stubProfileLookup{
 		historyResultsByNickname: []nicknameLookupResult{
@@ -178,7 +206,7 @@ func TestHandleWhoCommandFindsHistoryByPastNicknameWhenCurrentMemberDoesNotMatch
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 2건 · 최신순\n\n1. 260425 19:02\n이전: 고슴도치\n현재: https://고슴도치.com\n\n2. 260425 18:27\n이전: 초기닉\n현재: 고슴도치")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 2건 · 최신순\n\n1. 260425 19:02\n   고슴도치\n   → https://고슴도치.com\n\n2. 260425 18:27\n   초기닉 → 고슴도치")
 
 	if lookup.histByNicknameCalls != 1 {
 		t.Fatalf("history-by-nickname calls = %d, want 1", lookup.histByNicknameCalls)
@@ -209,7 +237,7 @@ func TestHandleWhoCommandBackfillsStoredNicknameHistory(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 조회닉\n총 1건 · 최신순\n\n1. 260424 23:32\n이전: 처음닉\n현재: 조회닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 조회닉\n총 1건 · 최신순\n\n1. 260424 23:32\n   처음닉 → 조회닉")
 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
@@ -232,7 +260,7 @@ func TestHandleWhoCommandRendersEveryNicknameHistoryEntry(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	targetNickname := "고슴도치"
+	targetNickname := whoTestHedgehogNickname
 	userID := "1234567890"
 	history := make([]NicknameHistoryEntry, 0, 11)
 
@@ -268,11 +296,11 @@ func TestHandleWhoCommandRendersEveryNicknameHistoryEntry(t *testing.T) {
 		t.Fatalf("reply = %q, want total count", got)
 	}
 
-	if count := strings.Count(got, "\n이전: "); count != 11 {
+	if count := strings.Count(got, " → "); count != 11 {
 		t.Fatalf("history entry count = %d, want 11 in reply %q", count, got)
 	}
 
-	if !strings.Contains(got, "11. 260425 18:17\n이전: old-K\n현재: new-K") {
+	if !strings.Contains(got, "11. 260425 18:17\n   old-K → new-K") {
 		t.Fatalf("reply = %q, want final history entry", got)
 	}
 }
@@ -283,7 +311,7 @@ func TestHandleWhoCommandCapsNicknameHistoryReplyAtSafeLength(t *testing.T) {
 	const maxReplyRunes = 65536
 
 	replier := &stubReplier{}
-	targetNickname := "고슴도치"
+	targetNickname := whoTestHedgehogNickname
 	userID := "1234567890"
 	history := make([]NicknameHistoryEntry, 0, 3000)
 	oldNickname := strings.Repeat("가", 20)
