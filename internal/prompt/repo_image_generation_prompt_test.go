@@ -3,6 +3,7 @@ package prompt
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -53,6 +54,61 @@ func TestRepoGroundingPromptPreservesIntentWithoutExtraScaffolding(t *testing.T)
 	}, []string{
 		"Automatically enhance lighting, composition, texture, and mood.",
 	})
+}
+
+func TestRepoImageEditPromptsAreStoredInPromptCatalog(t *testing.T) {
+	t.Parallel()
+
+	store := loadRepoPromptStore(t)
+
+	for _, key := range []string{
+		"image_generation.edit_refresh_user",
+		"image_generation.edit_fallback_user",
+	} {
+		assertRepoImageEditPromptStored(t, store, key)
+	}
+}
+
+func assertRepoImageEditPromptStored(t *testing.T, store *Store, key string) {
+	t.Helper()
+
+	value, err := store.Static(key)
+	if err != nil {
+		t.Fatalf("Static(%q) error = %v", key, err)
+	}
+
+	assertPromptContainsAll(t, key, value, []string{"{previous}", "{latest}"})
+
+	rendered, err := store.Render(key, map[string]string{
+		"previous": "previous prompt",
+		"latest":   "latest edit",
+	})
+	if err != nil {
+		t.Fatalf("Render(%q) error = %v", key, err)
+	}
+
+	assertPromptContainsAll(t, key, rendered, []string{"previous prompt", "latest edit"})
+	assertPromptContainsNone(t, key, rendered, []string{"{previous}", "{latest}"})
+}
+
+func assertPromptContainsAll(t *testing.T, key, value string, wants []string) {
+	t.Helper()
+
+	for _, want := range wants {
+		if !strings.Contains(value, want) {
+			t.Fatalf("prompt %q = %q, want %q", key, value, want)
+		}
+	}
+}
+
+func assertPromptContainsNone(t *testing.T, key, value string, unwanted []string) {
+	t.Helper()
+
+	for _, want := range unwanted {
+		if strings.Contains(value, want) {
+			t.Fatalf("prompt %q = %q, want %q omitted", key, value, want)
+		}
+	}
 }
 
 func assertRepoImagePromptContract(t *testing.T, key string, wants, unwanted []string) {
