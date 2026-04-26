@@ -1898,12 +1898,9 @@ func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Clos
 }
 
 func WriteJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-
-	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
-		slog.Error("encode json response", "error", err)
-	}
+	jsonx.WriteResponse(w, status, payload, func(err error) {
+		slog.Error("encode app json response", "error", err)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

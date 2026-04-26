@@ -300,12 +300,9 @@ func authorized(r *http.Request, token string) bool {
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-
-	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
+	jsonx.WriteResponse(w, status, payload, func(err error) {
 		slog.Error("encode memory json response", "error", err)
-	}
+	})
 }
 
 func writeDecodeError(w http.ResponseWriter, status int) {

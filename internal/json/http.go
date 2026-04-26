@@ -38,6 +38,15 @@ func DecodeMemoryRequest(w http.ResponseWriter, r *http.Request, v any) (int, er
 	return status, nil
 }
 
+func WriteResponse(w http.ResponseWriter, status int, payload any, logError func(error)) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+
+	if err := NewEncoder(w).Encode(payload); err != nil && logError != nil {
+		logError(err)
+	}
+}
+
 func IsJSONContentType(contentType string) bool {
 	trimmed := strings.TrimSpace(contentType)
 	if trimmed == "" {
