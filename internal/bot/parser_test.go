@@ -137,7 +137,7 @@ func TestParseCommand_QuestionMediaIntents(t *testing.T) {
 		{name: "question image intent", input: "!질문 이미지 이 사진 뭐야?", accepted: true, kind: CommandAskImage, prompt: "이 사진 뭐야?"},
 		{name: "question photo intent", input: "!질문 사진 이거 설명해줘", accepted: true, kind: CommandAskImage, prompt: "이거 설명해줘"},
 		{name: "question image intent without prompt shows tip", input: "!질문 이미지", accepted: true, kind: CommandAskImageTip},
-		{name: "short deictic question waits for image", input: "!질문 이게 뭐야?", accepted: true, kind: CommandAskImage, prompt: "이게 뭐야?"},
+		{name: "plain deictic question stays text question", input: "!질문 이게 뭐야?", accepted: true, kind: CommandAsk, prompt: "이게 뭐야?"},
 		{name: "question image generation request intent", input: "!질문 이미지 생성해줘", accepted: true, kind: CommandAskImage, prompt: "생성해줘"},
 		{name: "question image generation prompt intent", input: "!질문 이미지 생성 귀여운 고양이", accepted: true, kind: CommandAskImage, prompt: "생성 귀여운 고양이"},
 		{name: "question draw intent", input: "!질문 그림 귀여운 고양이", accepted: true, kind: CommandDrawImage, prompt: "귀여운 고양이"},
