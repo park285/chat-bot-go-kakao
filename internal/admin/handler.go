@@ -575,12 +575,9 @@ func validAdminOptionalMax(value string, limit int) bool {
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-
-	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
+	jsonx.WriteResponse(w, status, payload, func(err error) {
 		slog.Error("encode admin json response", "error", err)
-	}
+	})
 }
 
 func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
