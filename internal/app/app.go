@@ -263,17 +263,19 @@ type capturePublisherAdapter struct {
 }
 
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
-	if err := p.publisher.Publish(ctx, memoryqueue.CaptureTask{
-		CaptureID:   input.CaptureID,
-		RoomID:      input.RoomID,
-		UserID:      input.UserID,
-		ThreadID:    input.ThreadID,
-		Prompt:      input.Prompt,
-		Answer:      input.Answer,
-		ModelAnswer: input.ModelAnswer,
-		Model:       input.Model,
-		When:        input.When,
-	}); err != nil {
+	task := memoryqueue.CaptureTask{}
+
+	task.CaptureID = input.CaptureID
+	task.RoomID = input.RoomID
+	task.UserID = input.UserID
+	task.ThreadID = input.ThreadID
+	task.Prompt = input.Prompt
+	task.Answer = input.Answer
+	task.ModelAnswer = input.ModelAnswer
+	task.Model = input.Model
+	task.When = input.When
+
+	if err := p.publisher.Publish(ctx, task); err != nil {
 		return fmt.Errorf("publish memory capture task: %w", err)
 	}
 

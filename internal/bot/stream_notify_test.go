@@ -1,4 +1,3 @@
-//nolint:dupl // stream notify timing tests intentionally mirror each other across the file.
 package bot
 
 import (
@@ -81,46 +80,35 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 func TestRunStreamNotifiers_FirstNotifyOnly(t *testing.T) {
 	t.Parallel()
 
-	replier := &stubReplier{}
-	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
-
-	svc.streamNotifyFirstDelay = 10 * time.Millisecond
-	svc.streamNotifySecondDelay = 200 * time.Millisecond
-
-	doneCh := make(chan struct{})
-
-	go func() {
-		time.Sleep(50 * time.Millisecond) // 1차 이후, 2차 이전에 종료
-		close(doneCh)
-	}()
-
-	svc.runStreamNotifiers(t.Context(), &messageContext{userID: "user-1", roomID: "room-1"}, doneCh)
-
-	if len(replier.messages) != 1 {
-		t.Fatalf("messages = %d, want 1 (first notify only)", len(replier.messages))
-	}
+	assertStreamNotifierCount(t, 10*time.Millisecond, 200*time.Millisecond, 50*time.Millisecond, 1)
 }
 
 func TestRunStreamNotifiers_BothNotifies(t *testing.T) {
 	t.Parallel()
 
+	assertStreamNotifierCount(t, 10*time.Millisecond, 30*time.Millisecond, 100*time.Millisecond, 2)
+}
+
+func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay, finishAfter time.Duration, wantMessages int) {
+	t.Helper()
+
 	replier := &stubReplier{}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
 
-	svc.streamNotifyFirstDelay = 10 * time.Millisecond
-	svc.streamNotifySecondDelay = 30 * time.Millisecond
+	svc.streamNotifyFirstDelay = firstDelay
+	svc.streamNotifySecondDelay = secondDelay
 
 	doneCh := make(chan struct{})
 
 	go func() {
-		time.Sleep(100 * time.Millisecond) // 두 알림 모두 발송 후 종료
+		time.Sleep(finishAfter)
 		close(doneCh)
 	}()
 
 	svc.runStreamNotifiers(t.Context(), &messageContext{userID: "user-1", roomID: "room-1"}, doneCh)
 
-	if len(replier.messages) != 2 {
-		t.Fatalf("messages = %d, want 2 (both notifies)", len(replier.messages))
+	if len(replier.messages) != wantMessages {
+		t.Fatalf("messages = %d, want %d", len(replier.messages), wantMessages)
 	}
 }
 

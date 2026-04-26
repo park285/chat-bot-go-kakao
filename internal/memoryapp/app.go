@@ -161,17 +161,19 @@ func (p *captureProcessor) Process(ctx context.Context, task memoryqueue.Capture
 		}
 	}
 
-	if err := p.service.Capture(ctx, memory.CaptureInput{
-		CaptureID:   task.CaptureID,
-		RoomID:      task.RoomID,
-		UserID:      task.UserID,
-		ThreadID:    task.ThreadID,
-		Prompt:      task.Prompt,
-		Answer:      task.Answer,
-		ModelAnswer: task.ModelAnswer,
-		Model:       task.Model,
-		When:        task.When,
-	}); err != nil {
+	input := memory.CaptureInput{}
+
+	input.CaptureID = task.CaptureID
+	input.RoomID = task.RoomID
+	input.UserID = task.UserID
+	input.ThreadID = task.ThreadID
+	input.Prompt = task.Prompt
+	input.Answer = task.Answer
+	input.ModelAnswer = task.ModelAnswer
+	input.Model = task.Model
+	input.When = task.When
+
+	if err := p.service.Capture(ctx, input); err != nil {
 		return fmt.Errorf("capture memory task: %w", err)
 	}
 
