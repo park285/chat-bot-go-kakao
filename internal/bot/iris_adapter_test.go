@@ -2,11 +2,13 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,13 +20,22 @@ import (
 )
 
 type fakeIrisClient struct {
-	sentMessages []fakeSentMessage
-	sentImages   []fakeSentImage
-	sendErr      error
-	sendAccepted *iris.ReplyAcceptedResponse
-	status       *iris.ReplyStatusSnapshot
-	statusErr    error
+	sentMessages     []fakeSentMessage
+	sentImages       []fakeSentImage
+	sendErr          error
+	sendMessageErrs  []error
+	sendMarkdownErrs []error
+	sendImageErrs    []error
+	sendAccepted     *iris.ReplyAcceptedResponse
+	status           *iris.ReplyStatusSnapshot
+	statusErr        error
 }
+
+const (
+	testReplyKindMessage  = "message"
+	testReplyKindMarkdown = "markdown"
+	testReplyKindImage    = "image"
+)
 
 type fakeSentMessage struct {
 	room    string
@@ -41,14 +52,18 @@ type fakeSentImage struct {
 func (f *fakeIrisClient) SendMessage(_ context.Context, room, message string, opts ...iris.SendOption) error {
 	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: message, opts: opts})
 
-	return f.sendErr
+	if err := f.nextSendMessageErr(); err != nil {
+		return fmt.Errorf("send fake iris message: %w", err)
+	}
+
+	return nil
 }
 
 func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	f.sentImages = append(f.sentImages, fakeSentImage{room: room, imageData: append([]byte(nil), imageData...), opts: opts})
 
-	if f.sendErr != nil {
-		return nil, f.sendErr
+	if err := f.nextSendImageErr(); err != nil {
+		return nil, fmt.Errorf("send fake iris image: %w", err)
 	}
 
 	return f.sendAccepted, nil
@@ -57,11 +72,47 @@ func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []b
 func (f *fakeIrisClient) SendMarkdown(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: markdown, opts: opts})
 
-	if f.sendErr != nil {
-		return nil, f.sendErr
+	if err := f.nextSendMarkdownErr(); err != nil {
+		return nil, fmt.Errorf("send fake iris markdown: %w", err)
 	}
 
 	return f.sendAccepted, nil
+}
+
+func (f *fakeIrisClient) nextSendMessageErr() error {
+	if len(f.sendMessageErrs) == 0 {
+		return f.sendErr
+	}
+
+	err := f.sendMessageErrs[0]
+
+	f.sendMessageErrs = f.sendMessageErrs[1:]
+
+	return err
+}
+
+func (f *fakeIrisClient) nextSendMarkdownErr() error {
+	if len(f.sendMarkdownErrs) == 0 {
+		return f.sendErr
+	}
+
+	err := f.sendMarkdownErrs[0]
+
+	f.sendMarkdownErrs = f.sendMarkdownErrs[1:]
+
+	return err
+}
+
+func (f *fakeIrisClient) nextSendImageErr() error {
+	if len(f.sendImageErrs) == 0 {
+		return f.sendErr
+	}
+
+	err := f.sendImageErrs[0]
+
+	f.sendImageErrs = f.sendImageErrs[1:]
+
+	return err
 }
 
 func (f *fakeIrisClient) GetReplyStatus(_ context.Context, _ string) (*iris.ReplyStatusSnapshot, error) {
@@ -120,6 +171,95 @@ func TestSendImageReply_Error(t *testing.T) {
 	})
 
 	require.Error(t, err)
+}
+
+func TestIrisReplySender_RetriesConnectionRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, replyKind := range []string{testReplyKindMessage, testReplyKindMarkdown, testReplyKindImage} {
+		t.Run(replyKind, func(t *testing.T) {
+			t.Parallel()
+
+			fake := &fakeIrisClient{}
+
+			setupConnectionRefusedReplyAttempt(fake, replyKind)
+
+			sender := newFastRetryIrisReplySender(fake)
+
+			err := sendTestReply(t.Context(), sender, replyKind)
+
+			require.NoError(t, err)
+			require.Equal(t, 2, fakeReplyAttempts(fake, replyKind))
+		})
+	}
+}
+
+func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeIrisClient{sendMessageErrs: []error{assert.AnError, nil}}
+	sender := newFastRetryIrisReplySender(fake)
+
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+
+	require.Error(t, err)
+	require.ErrorIs(t, err, assert.AnError)
+	require.Len(t, fake.sentMessages, 1)
+}
+
+func transientReplyConnectionRefusedErr() error {
+	return fmt.Errorf("post /reply: %w", syscall.ECONNREFUSED)
+}
+
+func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) {
+	errs := []error{transientReplyConnectionRefusedErr(), nil}
+
+	switch replyKind {
+	case testReplyKindMessage:
+		fake.sendMessageErrs = errs
+	case testReplyKindMarkdown:
+		fake.sendMarkdownErrs = errs
+	case testReplyKindImage:
+		fake.sendImageErrs = errs
+	}
+}
+
+func sendTestReply(ctx context.Context, sender *irisReplySender, replyKind string) error {
+	switch replyKind {
+	case testReplyKindMessage:
+		if err := sender.SendReply(ctx, ReplyCommand{RoomID: "room-1", Message: "hello"}); err != nil {
+			return fmt.Errorf("send test message reply: %w", err)
+		}
+	case testReplyKindMarkdown:
+		if err := sender.SendMarkdownReply(ctx, MarkdownReplyCommand{RoomID: "room-1", Markdown: "**hello**"}); err != nil {
+			return fmt.Errorf("send test markdown reply: %w", err)
+		}
+	case testReplyKindImage:
+		if err := sender.SendImageReply(ctx, ImageReplyCommand{RoomID: "room-1", ImageData: []byte("image")}); err != nil {
+			return fmt.Errorf("send test image reply: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown test reply kind: %s", replyKind)
+	}
+
+	return nil
+}
+
+func fakeReplyAttempts(fake *fakeIrisClient, replyKind string) int {
+	switch replyKind {
+	case testReplyKindImage:
+		return len(fake.sentImages)
+	default:
+		return len(fake.sentMessages)
+	}
+}
+
+func newFastRetryIrisReplySender(fake *fakeIrisClient) *irisReplySender {
+	sender := NewIrisReplySender(fake)
+
+	sender.retry = irisReplyRetryPolicy{maxAttempts: 2}
+
+	return sender
 }
 
 type confirmedImageReplyServerState struct {
