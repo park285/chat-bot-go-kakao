@@ -222,7 +222,7 @@ func (s *Service) buildDrawGenerationRequest(ctx context.Context, meta *messageC
 	refresh := state.EditCount >= drawImageRefreshAfterEdits
 
 	if refresh {
-		editPrompt = buildDrawRefreshPrompt(state, promptText)
+		editPrompt = s.buildDrawRefreshPrompt(state, promptText)
 	}
 
 	request.previousState = state
@@ -234,8 +234,13 @@ func (s *Service) buildDrawGenerationRequest(ctx context.Context, meta *messageC
 			MIMEType: state.Image.MIMEType,
 		},
 		PreviousPrompt: state.Prompt,
-		EditCount:      state.EditCount,
-		Refresh:        refresh,
+		FallbackPrompt: s.buildDrawEditFallbackPrompt(&DrawImageEditRequest{
+			Prompt:         editPrompt,
+			PreviousPrompt: state.Prompt,
+			Refresh:        refresh,
+		}),
+		EditCount: state.EditCount,
+		Refresh:   refresh,
 	}
 
 	return request
@@ -466,9 +471,66 @@ Latest requested change:
 %s`, previous, strings.TrimSpace(latestPrompt)))
 }
 
+func (s *Service) buildDrawRefreshPrompt(state *drawImageState, latestPrompt string) string {
+	previous := ""
+
+	if state != nil {
+		previous = strings.TrimSpace(state.Prompt)
+	}
+
+	rendered, err := s.prompts.Render("image_generation.edit_refresh_user", map[string]string{
+		"previous": previous,
+		"latest":   strings.TrimSpace(latestPrompt),
+	})
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("draw_refresh_prompt_render_failed", slog.Any("error", err))
+		}
+
+		return buildDrawRefreshPrompt(state, latestPrompt)
+	}
+
+	return strings.TrimSpace(rendered)
+}
+
+func (s *Service) buildDrawEditFallbackPrompt(req *DrawImageEditRequest) string {
+	if req == nil {
+		return ""
+	}
+
+	if req.Refresh {
+		return req.Prompt
+	}
+
+	previous := strings.TrimSpace(req.PreviousPrompt)
+	latest := strings.TrimSpace(req.Prompt)
+
+	if previous == "" {
+		return latest
+	}
+
+	rendered, err := s.prompts.Render("image_generation.edit_fallback_user", map[string]string{
+		"previous": previous,
+		"latest":   latest,
+	})
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("draw_edit_fallback_prompt_render_failed", slog.Any("error", err))
+		}
+
+		return drawEditFallbackPrompt(req)
+	}
+
+	return strings.TrimSpace(rendered)
+}
+
 func drawEditFallbackPrompt(req *DrawImageEditRequest) string {
 	if req == nil {
 		return ""
+	}
+
+	if rendered := strings.TrimSpace(req.FallbackPrompt); rendered != "" {
+		return rendered
 	}
 
 	if req.Refresh {

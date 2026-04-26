@@ -1850,6 +1850,86 @@ func TestImagePromptPreparingCreator_GenerateImageEditDoesNotMutateRequest(t *te
 	}
 }
 
+func TestImagePromptPreparingCreator_GenerateImageEditUpdatesFallbackPromptAfterPreparation(t *testing.T) {
+	t.Parallel()
+
+	server := newUngroundedImageServer(t)
+	defer server.Close()
+
+	inner := &capturingImageEditor{}
+	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
+	req := &bot.DrawImageEditRequest{
+		Prompt:            "푸른 유리 큐브",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
+		PreviousPrompt:    "original user prompt",
+		FallbackPrompt:    "Previous image prompt:\noriginal user prompt\n\nApply this edit in the next image:\n푸른 유리 큐브",
+	}
+
+	if _, err := creator.GenerateImageEdit(t.Context(), req); err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if inner.editRequest == nil {
+		t.Fatal("inner edit request = nil, want prepared request")
+	}
+
+	if strings.Contains(inner.editRequest.FallbackPrompt, "푸른 유리 큐브") {
+		t.Fatalf("inner fallback prompt = %q, want stale raw prompt removed", inner.editRequest.FallbackPrompt)
+	}
+
+	if !strings.Contains(inner.editRequest.FallbackPrompt, "translucent blue glass cube") {
+		t.Fatalf("inner fallback prompt = %q, want prepared prompt", inner.editRequest.FallbackPrompt)
+	}
+}
+
+func TestImagePromptPreparingCreator_GenerateImageEditFallbackUsesPreparedFallbackPrompt(t *testing.T) {
+	t.Parallel()
+
+	server := newUngroundedImageServer(t)
+	defer server.Close()
+
+	inner := &capturingImageCreator{}
+	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
+	req := &bot.DrawImageEditRequest{
+		Prompt:            "푸른 유리 큐브",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
+		PreviousPrompt:    "original user prompt",
+		FallbackPrompt:    "stale raw fallback 푸른 유리 큐브",
+	}
+
+	if _, err := creator.GenerateImageEdit(t.Context(), req); err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if inner.calls != 1 {
+		t.Fatalf("fallback calls = %d, want 1", inner.calls)
+	}
+
+	if strings.Contains(inner.prompt, "푸른 유리 큐브") {
+		t.Fatalf("fallback prompt = %q, want stale raw prompt removed", inner.prompt)
+	}
+
+	if !strings.Contains(inner.prompt, "translucent blue glass cube") {
+		t.Fatalf("fallback prompt = %q, want prepared prompt", inner.prompt)
+	}
+}
+
+func TestBotDrawEditFallbackPromptPrefersRenderedFallbackPrompt(t *testing.T) {
+	t.Parallel()
+
+	got := botDrawEditFallbackPrompt(&bot.DrawImageEditRequest{
+		Prompt:         "latest",
+		PreviousPrompt: "previous",
+		FallbackPrompt: "rendered fallback",
+	})
+
+	if got != "rendered fallback" {
+		t.Fatalf("botDrawEditFallbackPrompt() = %q, want rendered fallback", got)
+	}
+}
+
 func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Server, promptText string) (bytes.Buffer, *capturingImageCreator) {
 	t.Helper()
 
@@ -2254,6 +2334,14 @@ image_generation:
     Rewrite the user's image request into English.
   grounding_system: |
     Build a grounded image prompt.
+  edit_refresh_user: |
+    Refresh {previous} with {latest}.
+  edit_fallback_user: |
+    Previous image prompt:
+    {previous}
+
+    Apply this edit in the next image:
+    {latest}
 `)
 	if err != nil {
 		t.Fatalf("NewStoreFromYAML() error = %v", err)
