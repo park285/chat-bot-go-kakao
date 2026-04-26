@@ -1,7 +1,6 @@
 package memoryapp
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
 )
 
@@ -60,7 +60,7 @@ func (s *ndjsonPromptImprovementSink) Append(task memoryqueue.CaptureTask) error
 		Model:       strings.TrimSpace(task.Model),
 	}
 
-	line, err := json.Marshal(entry)
+	line, err := jsonx.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("marshal prompt improvement entry: %w", err)
 	}
