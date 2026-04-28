@@ -268,6 +268,8 @@ bot:
   draw:
     usage: "draw_usage"
     accepted: "draw_accepted"
+    edit_waiting: "draw_edit_waiting"
+    edit_accepted: "draw_edit_accepted"
     queue_full: "draw_queue_full"
     unavailable: "draw_unavailable"
     failed: "draw_failed"

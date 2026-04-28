@@ -14,6 +14,7 @@ const (
 	CommandAskImage          CommandKind = "ask_image"
 	CommandAskImageTip       CommandKind = "ask_image_tip"
 	CommandDrawImage         CommandKind = "draw_image"
+	CommandDrawImageEdit     CommandKind = "draw_image_edit"
 	CommandDrawImageTip      CommandKind = "draw_image_tip"
 	CommandProfile           CommandKind = "profile"
 	CommandProfileTip        CommandKind = "profile_tip"
@@ -83,6 +84,19 @@ type parsedAdminArgs struct {
 
 //nolint:gocognit,gocyclo,funlen,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
+	if rest, ok := parseCommandRest(raw, "!그림(수정)"); ok {
+		prompt := strings.TrimSpace(rest)
+		if prompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandDrawImageEdit,
+			Prompt:   prompt,
+		}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!그림"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
@@ -256,6 +270,15 @@ func parseQuestionImageKeywordIntent(prompt, keyword string, skipModelQuestion b
 }
 
 func parseQuestionDrawPrefixIntent(prompt string) (ParsedCommand, bool) {
+	if rest, ok := parseCommandRest(prompt, "그림(수정)"); ok {
+		drawPrompt := strings.TrimSpace(rest)
+		if drawPrompt == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
+		}
+
+		return ParsedCommand{Accepted: true, Kind: CommandDrawImageEdit, Prompt: drawPrompt}, true
+	}
+
 	for _, keyword := range []string{"그림", "그려줘"} {
 		rest, ok := parseCommandRest(prompt, keyword)
 		if !ok {
