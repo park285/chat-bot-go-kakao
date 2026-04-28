@@ -69,6 +69,57 @@ func TestRepoGroundingPromptPreservesIntentWithoutExtraScaffolding(t *testing.T)
 	})
 }
 
+func TestRepoImageGenerationPromptsUseVisibleTextManifestRules(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{
+		"image_generation.system",
+		"image_generation.rewrite_system",
+		"image_generation.grounding_system",
+	} {
+		assertRepoImagePromptContract(t, key, []string{
+			"Visible text contract",
+			"Allowed visible text",
+			"protected literal",
+			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
+			"Do not add any other visible text",
+			"pseudo-text",
+			"fake writing",
+		}, []string{
+			"large enough to read",
+			"high contrast",
+			"front-facing",
+			"simple clean typography",
+		})
+	}
+}
+
+func TestRepoImageEditPromptsPreserveVisibleTextContract(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{
+		"image_generation.edit_refresh_user",
+		"image_generation.edit_fallback_user",
+	} {
+		assertRepoImagePromptContract(t, key, []string{
+			"Visible text contract",
+			"Allowed visible text",
+			"protected literal",
+			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
+			"Do not add any other visible text",
+			"pseudo-text",
+			"fake writing",
+			"{previous}",
+			"{latest}",
+		}, []string{
+			"large enough to read",
+			"high contrast",
+			"front-facing",
+			"simple clean typography",
+		})
+	}
+}
+
 func TestRepoImageEditPromptsAreStoredInPromptCatalog(t *testing.T) {
 	t.Parallel()
 

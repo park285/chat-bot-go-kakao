@@ -1333,7 +1333,7 @@ type ima2ImageCreatorAdapter struct {
 }
 
 func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
-	result, err := a.client.GenerateImage(ctx, userPrompt)
+	result, err := a.client.GenerateImage(ctx, withVisibleTextContract(userPrompt))
 	if err != nil {
 		if errors.Is(err, ima2.ErrSafetyRefusal) {
 			return nil, imageGenerationRefusedError{err: err}
@@ -1354,7 +1354,7 @@ func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bo
 	}
 
 	result, err := a.client.EditImage(ctx, ima2.EditRequest{
-		Prompt:    req.Prompt,
+		Prompt:    withVisibleTextContract(req.Prompt),
 		ImageData: append([]byte(nil), req.BaseImage.Data...),
 		MIMEType:  req.BaseImage.MIMEType,
 	})
@@ -1370,6 +1370,29 @@ func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bo
 		ImageData: result.ImageData,
 		MIMEType:  result.MIMEType,
 	}, nil
+}
+
+func withVisibleTextContract(promptText string) string {
+	trimmed := strings.TrimSpace(promptText)
+	if trimmed == "" || hasVisibleTextContract(trimmed) {
+		return trimmed
+	}
+
+	return strings.TrimSpace(trimmed + "\n\n" + visibleTextContract())
+}
+
+func hasVisibleTextContract(promptText string) bool {
+	return strings.Contains(promptText, "Visible text contract:\n- Allowed visible text:") &&
+		strings.Contains(promptText, "\n- Visible text is protected literal data.") &&
+		strings.Contains(promptText, "\n- Do not add any other visible text")
+}
+
+func visibleTextContract() string {
+	return `Visible text contract:
+- Allowed visible text: only exact visible text explicitly requested by the user in the prompt above; if no visible text is explicitly requested, none.
+- Visible text is protected literal data.
+- Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace allowed visible text.
+- Do not add any other visible text, letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, or fake writing.`
 }
 
 type imageGenerationRefusedError struct {
@@ -1394,6 +1417,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		instructions += "\n\n"
 	}
 
+	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
 	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
 
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
@@ -1430,6 +1454,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		instructions += "\n\n"
 	}
 
+	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
 	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
 
 	action := "edit"
@@ -1467,6 +1492,10 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		ImageData: result.ImageData,
 		MIMEType:  result.MIMEType,
 	}, nil
+}
+
+func imageGenerationVisibleTextToolInstruction() string {
+	return "The visible text contract is a hard constraint. Do not alter allowed visible text during prompt revision or optimization. Do not add any other visible text."
 }
 
 func (a *imagePromptPreparingCreator) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
