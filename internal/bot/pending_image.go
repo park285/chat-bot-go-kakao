@@ -99,8 +99,13 @@ func (r *pendingImageRecord) toQuestion() *pendingImageQuestion {
 	}
 }
 
-func normalizePendingImageKind(_ CommandKind) CommandKind {
-	return CommandAskImage
+func normalizePendingImageKind(kind CommandKind) CommandKind {
+	switch kind {
+	case CommandDrawImageEdit:
+		return CommandDrawImageEdit
+	default:
+		return CommandAskImage
+	}
 }
 
 // pendingImageStoreKeys는 Store 시 저장할 키 목록을 반환한다.

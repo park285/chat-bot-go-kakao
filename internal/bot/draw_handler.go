@@ -68,6 +68,59 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 	}
 }
 
+func (s *Service) handleDrawImageEditCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+	if s.rejectIfBanned(meta) {
+		return
+	}
+
+	if s.skipThreadedImageIfGraftNotReady(meta) {
+		return
+	}
+
+	userID := strings.TrimSpace(meta.userID)
+	if userID == "" {
+		s.observeIgnoredCommand()
+
+		return
+	}
+
+	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
+			failureLog: "send draw unavailable message failed",
+		})
+
+		return
+	}
+
+	if err := s.guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
+		s.handleGuardFailure(ctx, meta, err)
+
+		return
+	}
+
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return
+	}
+
+	if err := s.pendingImages.StoreWithKind(ctx, parsed.Prompt, CommandDrawImageEdit, meta); err != nil {
+		if s.logger != nil {
+			s.logPendingImageCoordinationFailure("pending_image_store_failed", "pending_image_store_key_unavailable", meta, err)
+		}
+
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send pending draw image edit store failure message failed",
+		})
+
+		return
+	}
+
+	s.metrics.ObserveBotAskAccepted()
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), replyPolicy{
+		failureLog: "send draw edit waiting message failed",
+	})
+}
+
 func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, release func()) bool {
 	if s.drawPool == nil {
 		return false
@@ -93,6 +146,38 @@ func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptT
 	return true
 }
 
+func (s *Service) enqueueDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, release func(), observeAccepted bool) bool {
+	if s.drawPool == nil {
+		return false
+	}
+
+	jobMeta := cloneMessageContext(meta)
+	jobBase := DrawImageBlob{
+		Data:     append([]byte(nil), baseImage.Data...),
+		MIMEType: baseImage.MIMEType,
+	}
+	jobCtx := context.WithoutCancel(ctx)
+	start := make(chan struct{})
+
+	if ok := s.drawPool.TrySubmit(func() {
+		<-start
+		s.runDrawEditJob(jobCtx, jobMeta, promptText, jobBase, release)
+	}); !ok {
+		return false
+	}
+
+	if observeAccepted {
+		s.metrics.ObserveBotAskAccepted()
+	}
+
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), replyPolicy{
+		failureLog: "send draw edit accepted message failed",
+	})
+	close(start)
+
+	return true
+}
+
 func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptText string, release func()) {
 	defer release()
 	defer func() {
@@ -106,6 +191,21 @@ func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptTe
 	}()
 
 	s.handleDraw(ctx, meta, promptText)
+}
+
+func (s *Service) runDrawEditJob(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, release func()) {
+	defer release()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if s.logger != nil {
+				s.logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.roomID))
+			}
+
+			s.sendDrawFailureReply(ctx, meta)
+		}
+	}()
+
+	s.handleDrawEdit(ctx, meta, promptText, baseImage)
 }
 
 func cloneMessageContext(meta *messageContext) *messageContext {
@@ -133,6 +233,101 @@ func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptTe
 	request := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 
 	s.handleDrawRequest(ctx, meta, promptText, request)
+}
+
+func (s *Service) handleDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob) {
+	systemInstruction := s.loadDrawSystemInstruction()
+	request := s.buildUploadedDrawEditRequest(promptText, systemInstruction, baseImage)
+
+	s.handleDrawRequest(ctx, meta, promptText, request)
+}
+
+func (s *Service) handleIncomingDrawImageEdit(ctx context.Context, meta *messageContext, imageURL, promptText string, observeAccepted bool) {
+	if s.rejectIfBanned(meta) {
+		return
+	}
+
+	if s.skipThreadedImageIfGraftNotReady(meta) {
+		return
+	}
+
+	userID := strings.TrimSpace(meta.userID)
+	if userID == "" {
+		s.observeIgnoredCommand()
+
+		return
+	}
+
+	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
+			failureLog: "send draw unavailable message failed",
+		})
+
+		return
+	}
+
+	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
+		s.handleGuardFailure(ctx, meta, err)
+
+		return
+	}
+
+	baseImage, ok := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
+	if !ok {
+		return
+	}
+
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return
+	}
+
+	release, locked := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
+	if !locked {
+		return
+	}
+
+	if !s.enqueueDrawEdit(ctx, meta, promptText, baseImage, release, observeAccepted) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
+			failureLog: "send draw queue full message failed",
+		})
+
+		return
+	}
+}
+
+func (s *Service) downloadDrawEditBaseImage(ctx context.Context, meta *messageContext, imageURL string) (DrawImageBlob, bool) {
+	if s.logger != nil {
+		s.logger.Info("image_download_attempt",
+			slog.String("room", meta.roomID),
+			slog.String("user_id", meta.userID),
+			slog.String("image_url", imageURL),
+		)
+	}
+
+	result, err := s.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		s.logImageDownloadFailure(meta.userID, err, imageURL)
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
+			failureLog: "send draw edit image download failure message failed",
+		})
+
+		return DrawImageBlob{}, false
+	}
+
+	if s.logger != nil {
+		s.logger.Info("image_download_success",
+			slog.String("room", meta.roomID),
+			slog.String("user_id", meta.userID),
+			slog.Int("size_bytes", len(result.Data)),
+			slog.String("mime_type", result.MIMEType),
+		)
+	}
+
+	return DrawImageBlob{
+		Data:     append([]byte(nil), result.Data...),
+		MIMEType: result.MIMEType,
+	}, true
 }
 
 func (s *Service) handleDrawRequest(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest) {
@@ -244,6 +439,25 @@ func (s *Service) buildDrawGenerationRequest(ctx context.Context, meta *messageC
 	}
 
 	return request
+}
+
+func (s *Service) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
+	edit := &DrawImageEditRequest{
+		Prompt:            promptText,
+		SystemInstruction: systemInstruction,
+		BaseImage: DrawImageBlob{
+			Data:     append([]byte(nil), baseImage.Data...),
+			MIMEType: baseImage.MIMEType,
+		},
+	}
+
+	edit.FallbackPrompt = s.buildDrawEditFallbackPrompt(edit)
+
+	return drawGenerationRequest{
+		prompt:            promptText,
+		systemInstruction: systemInstruction,
+		edit:              edit,
+	}
 }
 
 func (s *Service) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {
@@ -565,7 +779,7 @@ func nextDrawStatePrompt(promptText string, request drawGenerationRequest) strin
 }
 
 func nextDrawEditCount(request drawGenerationRequest) int {
-	if request.edit == nil || request.edit.Refresh {
+	if request.edit == nil || request.edit.Refresh || request.previousState == nil {
 		return 0
 	}
 

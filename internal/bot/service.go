@@ -457,6 +457,7 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskImage:          (*Service).handleAskImageCommand,
 	CommandAskImageTip:       (*Service).handleAskImageTipCommand,
 	CommandDrawImage:         (*Service).handleDrawImageCommand,
+	CommandDrawImageEdit:     (*Service).handleDrawImageEditCommand,
 	CommandDrawImageTip:      (*Service).handleDrawImageTipCommand,
 	CommandProfile:           (*Service).handleProfileCommand,
 	CommandProfileTip:        (*Service).handleProfileTipCommand,

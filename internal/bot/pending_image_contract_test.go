@@ -107,6 +107,10 @@ func runPendingImageStoreContract(t *testing.T, newStore func(t *testing.T) pend
 		t.Parallel()
 		assertPendingImageStoreWritesScopedKeys(t, newStore)
 	})
+	t.Run("store with kind preserves draw edit", func(t *testing.T) {
+		t.Parallel()
+		assertPendingImageStoreWithKindPreservesDrawEdit(t, newStore)
+	})
 	t.Run("take cleans all scope keys", func(t *testing.T) {
 		t.Parallel()
 		assertPendingImageTakeCleansScopedKeys(t, newStore)
@@ -254,6 +258,30 @@ func assertPendingImageStoreWritesScopedKeys(t *testing.T, newStore func(t *test
 		if !h.hasKey(key) {
 			t.Fatalf("key %q not found after Store", key)
 		}
+	}
+}
+
+func assertPendingImageStoreWithKindPreservesDrawEdit(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+	t.Helper()
+
+	h := newStore(t)
+	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+
+	if err := h.store.StoreWithKind(t.Context(), "밝게 수정해줘", CommandDrawImageEdit, meta); err != nil {
+		t.Fatalf("StoreWithKind() error = %v", err)
+	}
+
+	got, ok, err := h.store.Take(t.Context(), meta)
+	if err != nil {
+		t.Fatalf("Take() error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("expected pending draw edit to be found")
+	}
+
+	if got.kind != CommandDrawImageEdit {
+		t.Fatalf("kind = %q, want %q", got.kind, CommandDrawImageEdit)
 	}
 }
 
