@@ -337,7 +337,7 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	assertPromptFileBudget(t, 147, 13763)
+	assertPromptFileBudget(t, 147, 14130)
 
 	store := loadRepoPromptStore(t)
 

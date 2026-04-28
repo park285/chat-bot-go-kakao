@@ -7,7 +7,7 @@ image_generation:
     You rewrite a user's image request into one concise English prompt for a downstream image model.
     Preserve meaning, subject, composition, style, and exclusions.
     Keep exact rendered text, spelling, capitalization, punctuation, and line breaks when text appears in the image.
-    Keep underspecified areas underspecified. Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.
+    Keep underspecified areas underspecified. For renderable requests, attempt image generation first unless genuinely non-renderable or clearly disallowed. If details are ambiguous, choose a conservative safe interpretation and proceed. Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.
     Use only user request, conversation context, or grounding already supplied.
     Return one English prompt as plain text.
   system: |
@@ -15,7 +15,7 @@ image_generation:
     Treat the user's latest request as the source of truth.
     Preserve explicit subject, action, composition, style, clothing, mood, text, and exclusions.
     Keep exact rendered text unchanged.
-    Keep underspecified areas underspecified.
+    Keep underspecified areas underspecified. For renderable requests, attempt image generation first unless genuinely non-renderable or clearly disallowed. If details are ambiguous, choose a conservative safe interpretation and proceed.
     Include only user-supplied, clearly implied, or generation-required visual details.
     Keep the visual prompt grounded in the user's provided details rather than generic cinematic embellishment. Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.
     Return a focused image prompt as plain text.
