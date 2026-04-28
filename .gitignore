@@ -40,3 +40,7 @@ docs/closeout-process.md
 scripts/export-closeout-packet.sh
 .omx/
 kimi.env
+
+# Generated review/task archives
+artifacts/review/*.tar.gz
+chatbot_go_kakao_duplicate_refactor_llm_sections_*.tar.gz
