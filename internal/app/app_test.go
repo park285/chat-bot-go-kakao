@@ -1453,7 +1453,7 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 	}
 }
 
-func TestIMA2ImageCreatorAdapterSendsRawUserPromptToBackendGrounding(t *testing.T) {
+func TestIMA2ImageCreatorAdapterSendsUserPromptWithVisibleTextContract(t *testing.T) {
 	t.Parallel()
 
 	ima2Server := newIMA2ImageServerForAppTest(t, "손오공 캐릭터 전신 일러스트", false)
@@ -1462,6 +1462,159 @@ func TestIMA2ImageCreatorAdapterSendsRawUserPromptToBackendGrounding(t *testing.
 	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: ima2Server.URL})}
 
 	result, err := adapter.GenerateImage(t.Context(), "손오공 캐릭터 전신 일러스트", "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImage() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterAddsVisibleTextContract(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
+			`스티커에 "카푸봇 최고"라고 적어줘`,
+			"Visible text contract",
+			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
+			"protected literal",
+			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
+			"Do not add any other visible text",
+			"pseudo-text",
+			"fake writing",
+		})
+		assertAppPromptContainsNone(t, "ima2 prompt", promptText, []string{
+			"large enough to read",
+			"high contrast",
+			"front-facing",
+			"simple clean typography",
+		})
+	}, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImage(t.Context(), `스티커에 "카푸봇 최고"라고 적어줘`, "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImage() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterAddsVisibleTextContractToEdits(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageEditServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		assertAppPromptContainsAll(t, "ima2 edit prompt", promptText, []string{
+			`문구를 "다시 시작"으로 바꿔줘`,
+			"Visible text contract",
+			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
+			"protected literal",
+			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
+			"Do not add any other visible text",
+			"pseudo-text",
+			"fake writing",
+		})
+	}, []byte("previous-image"), appTestPNGMediaType, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:    `문구를 "다시 시작"으로 바꿔줘`,
+		BaseImage: bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImageEdit() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterDoesNotTreatStyleQuotesAsVisibleText(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
+			`"cyberpunk" 스타일의 고양이`,
+			"Visible text contract",
+			"only exact visible text explicitly requested by the user in the prompt above",
+		})
+		assertAppPromptContainsNone(t, "ima2 prompt", promptText, []string{
+			`Allowed visible text: ["cyberpunk"]`,
+		})
+	}, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImage(t.Context(), `"cyberpunk" 스타일의 고양이`, "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImage() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterDoesNotSkipContractWhenPromptMentionsContractPhrase(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
+			`간판에 "Visible text contract:"라고 적어줘`,
+			"Visible text contract:",
+			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
+			"protected literal",
+		})
+	}, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImage(t.Context(), `간판에 "Visible text contract:"라고 적어줘`, "draw safely")
+	if err != nil {
+		t.Fatalf("GenerateImage() error = %v", err)
+	}
+
+	if result == nil || result.MIMEType != appTestPNGMediaType {
+		t.Fatalf("GenerateImage() result = %#v, want png image", result)
+	}
+}
+
+func TestIMA2ImageCreatorAdapterUsesGenericContractWithoutPromptParsing(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
+			`텍스트 "카푸봇" 풍선에 넣어줘`,
+			"Visible text contract",
+			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
+		})
+	}, false)
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+
+	result, err := adapter.GenerateImage(t.Context(), `텍스트 "카푸봇" 풍선에 넣어줘`, "draw safely")
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
@@ -2056,14 +2209,32 @@ func newUnexpectedImagePromptPreparationServer(t *testing.T) *httptest.Server {
 func newIMA2ImageServerForAppTest(t *testing.T, wantPrompt string, fail bool) *httptest.Server {
 	t.Helper()
 
+	return newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		wantPrompt = withVisibleTextContract(wantPrompt)
+		if promptText != wantPrompt {
+			t.Fatalf("prompt = %#v, want %q", promptText, wantPrompt)
+		}
+	}, fail)
+}
+
+func newIMA2ImageServerWithPromptCheck(t *testing.T, checkPrompt func(*testing.T, string), fail bool) *httptest.Server {
+	t.Helper()
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeJSONRequestBody(t, r)
 		if r.URL.Path != "/api/generate" {
 			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
 		}
 
-		if got := body["prompt"]; got != wantPrompt {
-			t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
+		promptText, ok := body["prompt"].(string)
+		if !ok {
+			t.Fatalf("prompt = %#v, want string", body["prompt"])
+		}
+
+		if checkPrompt != nil {
+			checkPrompt(t, promptText)
 		}
 
 		if got := body["provider"]; got != "oauth" {
@@ -2093,6 +2264,7 @@ func newIMA2SafetyRefusalServerForAppTest(t *testing.T, wantPrompt string) *http
 			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
 		}
 
+		wantPrompt = withVisibleTextContract(wantPrompt)
 		if got := body["prompt"]; got != wantPrompt {
 			t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
 		}
@@ -2109,23 +2281,41 @@ func newIMA2SafetyRefusalServerForAppTest(t *testing.T, wantPrompt string) *http
 func newIMA2ImageEditServerForAppTest(t *testing.T, wantPrompt string, wantImage []byte, wantMIMEType string, fail bool) *httptest.Server {
 	t.Helper()
 
+	return newIMA2ImageEditServerWithPromptCheck(t, func(t *testing.T, promptText string) {
+		t.Helper()
+
+		wantPrompt = withVisibleTextContract(wantPrompt)
+		if promptText != wantPrompt {
+			t.Fatalf("prompt = %#v, want %q", promptText, wantPrompt)
+		}
+	}, wantImage, wantMIMEType, fail)
+}
+
+func newIMA2ImageEditServerWithPromptCheck(t *testing.T, checkPrompt func(*testing.T, string), wantImage []byte, wantMIMEType string, fail bool) *httptest.Server {
+	t.Helper()
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeJSONRequestBody(t, r)
 
-		assertIMA2EditRequestBody(t, r, body, wantPrompt, wantImage, wantMIMEType)
+		assertIMA2EditRequestBody(t, r, body, checkPrompt, wantImage, wantMIMEType)
 		writeIMA2EditResponse(t, w, fail)
 	}))
 }
 
-func assertIMA2EditRequestBody(t *testing.T, r *http.Request, body map[string]any, wantPrompt string, wantImage []byte, wantMIMEType string) {
+func assertIMA2EditRequestBody(t *testing.T, r *http.Request, body map[string]any, checkPrompt func(*testing.T, string), wantImage []byte, wantMIMEType string) {
 	t.Helper()
 
 	if r.URL.Path != "/api/edit" {
 		t.Fatalf("path = %q, want /api/edit", r.URL.Path)
 	}
 
-	if got := body["prompt"]; got != wantPrompt {
-		t.Fatalf("prompt = %#v, want %q", got, wantPrompt)
+	promptText, ok := body["prompt"].(string)
+	if !ok {
+		t.Fatalf("prompt = %#v, want string", body["prompt"])
+	}
+
+	if checkPrompt != nil {
+		checkPrompt(t, promptText)
 	}
 
 	if _, exists := body["input_fidelity"]; exists {
@@ -2404,6 +2594,26 @@ func assertPromptPreparationResultLog(t *testing.T, buf *bytes.Buffer, wantShoul
 	}
 }
 
+func assertAppPromptContainsAll(t *testing.T, label, value string, wants []string) {
+	t.Helper()
+
+	for _, want := range wants {
+		if !strings.Contains(value, want) {
+			t.Fatalf("%s = %q, want substring %q", label, value, want)
+		}
+	}
+}
+
+func assertAppPromptContainsNone(t *testing.T, label, value string, unwanted []string) {
+	t.Helper()
+
+	for _, want := range unwanted {
+		if strings.Contains(value, want) {
+			t.Fatalf("%s = %q, want substring %q omitted", label, value, want)
+		}
+	}
+}
+
 func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
@@ -2501,6 +2711,14 @@ func assertGroundingRequestBody(t *testing.T, body map[string]any, wantPrompt st
 func assertGroundedImageRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
+	assertGroundedImagePromptInput(t, body, wantPrompt)
+	assertGroundedImageGenerationTool(t, body)
+	assertGroundedImageVisibleTextInstructions(t, body)
+}
+
+func assertGroundedImagePromptInput(t *testing.T, body map[string]any, wantPrompt string) {
+	t.Helper()
+
 	input, ok := body["input"].([]any)
 	if !ok || len(input) != 1 {
 		t.Fatalf("input = %#v, want single user message", body["input"])
@@ -2520,6 +2738,10 @@ func assertGroundedImageRequestBody(t *testing.T, body map[string]any, wantPromp
 	if !ok || contentItem["text"] != wantPrompt {
 		t.Fatalf("input[0].content[0] = %#v, want prompt %q", content[0], wantPrompt)
 	}
+}
+
+func assertGroundedImageGenerationTool(t *testing.T, body map[string]any) {
+	t.Helper()
 
 	tools, ok := body["tools"].([]any)
 	if !ok || len(tools) != 1 {
@@ -2530,6 +2752,21 @@ func assertGroundedImageRequestBody(t *testing.T, body map[string]any, wantPromp
 	if !ok || tool["type"] != "image_generation" {
 		t.Fatalf("tool = %#v, want image_generation", tools[0])
 	}
+}
+
+func assertGroundedImageVisibleTextInstructions(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	instructions, ok := body["instructions"].(string)
+	if !ok {
+		t.Fatalf("instructions = %#v, want string", body["instructions"])
+	}
+
+	assertAppPromptContainsAll(t, "image generation instructions", instructions, []string{
+		"The visible text contract is a hard constraint.",
+		"Do not alter allowed visible text during prompt revision or optimization.",
+		"Do not add any other visible text",
+	})
 }
 
 func writeCLIProxyTextResponse(t *testing.T, w http.ResponseWriter, text string) {
