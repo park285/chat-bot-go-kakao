@@ -1453,6 +1453,46 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 	}
 }
 
+func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
+	t.Parallel()
+
+	promptServer := newUnexpectedImagePromptPreparationServer(t)
+	defer promptServer.Close()
+
+	ima2Server := newIMA2ImageServerWithRequestCheck(t, func(t *testing.T, body map[string]any) {
+		t.Helper()
+
+		if got := body["size"]; got != "1024x1536" {
+			t.Fatalf("size = %#v, want 1024x1536", got)
+		}
+	}, false)
+	defer ima2Server.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+
+	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
+	cfg.IMA2ServerURL = ima2Server.URL
+	cfg.IMA2ImageSize = "1024x1536"
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:         cfg,
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PromptStore: newImagePromptStoreForTest(t),
+	}, client)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "dense korean letter", "draw safely")
+	if err != nil {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	}
+
+	if result == nil {
+		t.Fatal("ImageCreator.GenerateImage() result = nil")
+	}
+}
+
 func TestIMA2ImageCreatorAdapterSendsUserPromptWithVisibleTextContract(t *testing.T) {
 	t.Parallel()
 
@@ -2222,11 +2262,8 @@ func newIMA2ImageServerForAppTest(t *testing.T, wantPrompt string, fail bool) *h
 func newIMA2ImageServerWithPromptCheck(t *testing.T, checkPrompt func(*testing.T, string), fail bool) *httptest.Server {
 	t.Helper()
 
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := decodeJSONRequestBody(t, r)
-		if r.URL.Path != "/api/generate" {
-			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
-		}
+	return newIMA2ImageServerWithRequestCheck(t, func(t *testing.T, body map[string]any) {
+		t.Helper()
 
 		promptText, ok := body["prompt"].(string)
 		if !ok {
@@ -2235,6 +2272,21 @@ func newIMA2ImageServerWithPromptCheck(t *testing.T, checkPrompt func(*testing.T
 
 		if checkPrompt != nil {
 			checkPrompt(t, promptText)
+		}
+	}, fail)
+}
+
+func newIMA2ImageServerWithRequestCheck(t *testing.T, checkBody func(*testing.T, map[string]any), fail bool) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONRequestBody(t, r)
+		if r.URL.Path != "/api/generate" {
+			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
+		}
+
+		if checkBody != nil {
+			checkBody(t, body)
 		}
 
 		if got := body["provider"]; got != "oauth" {

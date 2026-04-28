@@ -26,7 +26,7 @@ func TestClientGenerateImageSuccess(t *testing.T) {
 		require.Equal(t, "chat-bot-go-kakao", r.Header.Get("X-Ima2-Client"))
 		require.Equal(t, "draw a blue robot", body["prompt"])
 		require.Equal(t, "high", body["quality"])
-		require.Equal(t, "1024x1024", body["size"])
+		require.Equal(t, "1024x1536", body["size"])
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
 		require.Equal(t, "force", body["grounding"])
@@ -62,6 +62,26 @@ func TestClientGenerateImageUsesFirstImagesArrayItem(t *testing.T) {
 	require.Equal(t, decodeBase64(t, tinyPNGBase64), got.ImageData)
 }
 
+func TestClientGenerateImageUsesConfiguredSize(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2GenerateServer(t, func(t *testing.T, _ *http.Request, body map[string]any) {
+		t.Helper()
+
+		require.Equal(t, "1536x1024", body["size"])
+	}, `{"image":"data:image/png;base64,`+tinyPNGBase64+`","elapsed":"1.0","filename":"out.png"}`, http.StatusOK)
+	defer server.Close()
+
+	client := NewClient(Config{
+		ServerURL: server.URL,
+		ImageSize: "1536x1024",
+	})
+
+	got, err := client.GenerateImage(t.Context(), "draw a wide robot")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+}
+
 func TestClientEditImageSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -74,7 +94,7 @@ func TestClientEditImageSuccess(t *testing.T) {
 		require.Equal(t, "chat-bot-go-kakao", r.Header.Get("X-Ima2-Client"))
 		require.Equal(t, "add more plushies", body["prompt"])
 		require.Equal(t, "high", body["quality"])
-		require.Equal(t, "1024x1024", body["size"])
+		require.Equal(t, "1024x1536", body["size"])
 		require.Equal(t, "png", body["format"])
 		require.Equal(t, "oauth", body["provider"])
 		require.Equal(t, "edit", body["action"])
@@ -103,6 +123,30 @@ func TestClientEditImageSuccess(t *testing.T) {
 	require.NotNil(t, got)
 	require.Equal(t, "image/png", got.MIMEType)
 	require.Equal(t, decodeBase64(t, tinyPNGBase64), got.ImageData)
+}
+
+func TestClientEditImageUsesConfiguredSize(t *testing.T) {
+	t.Parallel()
+
+	server := newIMA2GenerateServer(t, func(t *testing.T, _ *http.Request, body map[string]any) {
+		t.Helper()
+
+		require.Equal(t, "1536x1024", body["size"])
+	}, `{"image":"data:image/png;base64,`+tinyPNGBase64+`","elapsed":"1.0","filename":"out.png"}`, http.StatusOK)
+	defer server.Close()
+
+	client := NewClient(Config{
+		ServerURL: server.URL,
+		ImageSize: "1536x1024",
+	})
+
+	got, err := client.EditImage(t.Context(), EditRequest{
+		Prompt:    "make it wide",
+		ImageData: []byte("base-image"),
+		MIMEType:  "image/png",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, got)
 }
 
 func TestClientEditImageMissingServerURL(t *testing.T) {

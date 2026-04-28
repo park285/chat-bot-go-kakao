@@ -116,6 +116,7 @@ func buildIMA2ImageCreator(in *botBuildInput) imageCreatorIface {
 	return &ima2ImageCreatorAdapter{
 		client: ima2.NewClient(ima2.Config{
 			ServerURL: in.Cfg.IMA2ServerURL,
+			ImageSize: in.Cfg.IMA2ImageSize,
 		}),
 	}
 }
