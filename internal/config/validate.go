@@ -5,11 +5,24 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
+
+const (
+	ima2MinImagePixels = 655_360
+	ima2MaxImagePixels = 8_294_400
+	ima2MaxImageSide   = 3_840
+	ima2MaxImageRatio  = 3
+)
+
+type ima2ImageSize struct {
+	width  int
+	height int
+}
 
 func appendRequiredString(problems []string, value, message string) []string {
 	if value == "" {
@@ -84,7 +97,7 @@ func appendCLIProxyProvider(problems []string, raw string) []string {
 	}
 }
 
-func appendImageBackendProblems(problems, backends []string, ima2ServerURL string) []string {
+func appendImageBackendProblems(problems, backends []string, ima2ServerURL, ima2ImageSize string) []string {
 	ima2Configured := false
 
 	for _, backend := range backends {
@@ -104,9 +117,80 @@ func appendImageBackendProblems(problems, backends []string, ima2ServerURL strin
 			"IMA2_SERVER_URL is required when IMAGE_BACKENDS includes ima2",
 			"IMA2_SERVER_URL must be an absolute http(s) URL when IMAGE_BACKENDS includes ima2",
 		)
+		problems = appendIMA2ImageSize(problems, ima2ImageSize)
 	}
 
 	return problems
+}
+
+func appendIMA2ImageSize(problems []string, raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || isValidIMA2ImageSize(trimmed) {
+		return problems
+	}
+
+	return append(problems, "IMA2_IMAGE_SIZE must be auto or WxH with 16px-aligned sides, max side <= 3840, ratio <= 3:1, and 655360-8294400 total pixels when IMAGE_BACKENDS includes ima2")
+}
+
+func isValidIMA2ImageSize(size string) bool {
+	if size == "auto" {
+		return true
+	}
+
+	parsedSize, ok := parseIMA2ImageSize(size)
+	if !ok {
+		return false
+	}
+
+	return hasValidIMA2ImageSides(parsedSize) && hasValidIMA2ImagePixels(parsedSize)
+}
+
+func parseIMA2ImageSize(size string) (ima2ImageSize, bool) {
+	widthText, heightText, ok := strings.Cut(size, "x")
+	if !ok || strings.Contains(heightText, "x") {
+		return ima2ImageSize{}, false
+	}
+
+	width, err := strconv.Atoi(widthText)
+	if err != nil {
+		return ima2ImageSize{}, false
+	}
+
+	height, err := strconv.Atoi(heightText)
+	if err != nil {
+		return ima2ImageSize{}, false
+	}
+
+	return ima2ImageSize{
+		width:  width,
+		height: height,
+	}, true
+}
+
+func hasValidIMA2ImageSides(size ima2ImageSize) bool {
+	if size.width <= 0 || size.height <= 0 {
+		return false
+	}
+
+	if size.width%16 != 0 || size.height%16 != 0 {
+		return false
+	}
+
+	longSide := size.width
+	shortSide := size.height
+
+	if size.height > size.width {
+		longSide = size.height
+		shortSide = size.width
+	}
+
+	return longSide <= ima2MaxImageSide && longSide <= shortSide*ima2MaxImageRatio
+}
+
+func hasValidIMA2ImagePixels(size ima2ImageSize) bool {
+	pixels := int64(size.width) * int64(size.height)
+
+	return pixels >= ima2MinImagePixels && pixels <= ima2MaxImagePixels
 }
 
 func appendExistingFileIfSet(problems []string, raw, message string) []string {
@@ -397,7 +481,7 @@ func (c *Config) validateBotSpecific() []string {
 func (c *Config) validateBotImageBackends() []string {
 	var problems []string
 
-	problems = appendImageBackendProblems(problems, c.ImageBackends, c.IMA2ServerURL)
+	problems = appendImageBackendProblems(problems, c.ImageBackends, c.IMA2ServerURL, c.IMA2ImageSize)
 
 	return problems
 }

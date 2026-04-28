@@ -15,6 +15,7 @@ import (
 
 const (
 	defaultMaxResponseBytes int64 = 20 << 20
+	DefaultImageSize              = "1024x1536"
 	errorBodyLimit                = 4096
 	safetyRefusalCode             = "SAFETY_REFUSAL"
 )
@@ -23,6 +24,7 @@ var ErrSafetyRefusal = errors.New("ima2 safety refusal")
 
 type Config struct {
 	ServerURL        string
+	ImageSize        string
 	HTTPClient       *http.Client
 	MaxResponseBytes int64
 }
@@ -40,6 +42,7 @@ type EditRequest struct {
 
 type Client struct {
 	serverURL        string
+	imageSize        string
 	httpClient       *http.Client
 	maxResponseBytes int64
 }
@@ -55,15 +58,21 @@ func NewClient(config Config) *Client {
 		maxResponseBytes = defaultMaxResponseBytes
 	}
 
+	imageSize := strings.TrimSpace(config.ImageSize)
+	if imageSize == "" {
+		imageSize = DefaultImageSize
+	}
+
 	return &Client{
 		serverURL:        strings.TrimRight(strings.TrimSpace(config.ServerURL), "/"),
+		imageSize:        imageSize,
 		httpClient:       httpClient,
 		maxResponseBytes: maxResponseBytes,
 	}
 }
 
 func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, error) {
-	body, err := jsonx.Marshal(newGenerateRequest(prompt))
+	body, err := jsonx.Marshal(newGenerateRequest(prompt, c.imageSize))
 	if err != nil {
 		return nil, fmt.Errorf("build ima2 generate request: %w", err)
 	}
@@ -72,7 +81,7 @@ func (c *Client) GenerateImage(ctx context.Context, prompt string) (*Result, err
 }
 
 func (c *Client) EditImage(ctx context.Context, editReq EditRequest) (*Result, error) {
-	body, err := jsonx.Marshal(newEditRequest(editReq))
+	body, err := jsonx.Marshal(newEditRequest(editReq, c.imageSize))
 	if err != nil {
 		return nil, fmt.Errorf("build ima2 edit request: %w", err)
 	}
@@ -147,11 +156,11 @@ type generateRequest struct {
 	Count      int    `json:"n"`
 }
 
-func newGenerateRequest(prompt string) generateRequest {
+func newGenerateRequest(prompt, imageSize string) generateRequest {
 	return generateRequest{
 		Prompt:     prompt,
 		Quality:    "high",
-		Size:       "1024x1024",
+		Size:       imageSize,
 		Format:     "png",
 		Provider:   "oauth",
 		Grounding:  "force",
@@ -173,12 +182,12 @@ type editRequest struct {
 	Mode       string `json:"mode"`
 }
 
-func newEditRequest(req EditRequest) editRequest {
+func newEditRequest(req EditRequest, imageSize string) editRequest {
 	return editRequest{
 		Prompt:     req.Prompt,
 		Image:      encodeImageDataURL(req.MIMEType, req.ImageData),
 		Quality:    "high",
-		Size:       "1024x1024",
+		Size:       imageSize,
 		Format:     "png",
 		Provider:   "oauth",
 		Action:     "edit",
