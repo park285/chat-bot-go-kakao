@@ -110,6 +110,16 @@ func TestParseCommand_DrawImage(t *testing.T) {
 			input: "!그림 a beautiful sunset over the ocean",
 			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: "a beautiful sunset over the ocean"},
 		},
+		{
+			name:  "draw edit with prompt",
+			input: "!그림(수정) 배경을 밤하늘로 바꿔줘",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImageEdit, Prompt: "배경을 밤하늘로 바꿔줘"},
+		},
+		{
+			name:  "draw edit without prompt shows tip",
+			input: "!그림(수정)",
+			want:  ParsedCommand{Accepted: true, Kind: CommandDrawImageTip},
+		},
 	}
 
 	for _, tc := range tests {
@@ -142,6 +152,7 @@ func TestParseCommand_QuestionMediaIntents(t *testing.T) {
 		{name: "question image generation prompt intent", input: "!질문 이미지 생성 귀여운 고양이", accepted: true, kind: CommandAskImage, prompt: "생성 귀여운 고양이"},
 		{name: "question draw intent", input: "!질문 그림 귀여운 고양이", accepted: true, kind: CommandDrawImage, prompt: "귀여운 고양이"},
 		{name: "question draw request intent", input: "!질문 그려줘 해질녘 바다 위 등대", accepted: true, kind: CommandDrawImage, prompt: "해질녘 바다 위 등대"},
+		{name: "question draw edit intent", input: "!질문 그림(수정) 표정을 밝게 바꿔줘", accepted: true, kind: CommandDrawImageEdit, prompt: "표정을 밝게 바꿔줘"},
 		{name: "question draw intent without prompt shows tip", input: "!질문 그림", accepted: true, kind: CommandDrawImageTip},
 		{name: "plain photo reference stays text question", input: "!질문 이 사진의 핵심만 알려줘", accepted: true, kind: CommandAsk, prompt: "이 사진의 핵심만 알려줘"},
 		{name: "plain screenshot mention stays text question", input: "!질문 스크린샷 오류 원인 알려줘", accepted: true, kind: CommandAsk, prompt: "스크린샷 오류 원인 알려줘"},

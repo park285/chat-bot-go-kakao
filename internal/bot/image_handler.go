@@ -63,6 +63,13 @@ func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingM
 		return false
 	}
 
+	if parsed.Kind == CommandDrawImageEdit {
+		meta := messageContextFromIncoming(msg)
+		s.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+
+		return true
+	}
+
 	if parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage {
 		return false
 	}
@@ -134,6 +141,12 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 
 		s.metrics.ObserveBotAskAccepted()
 		s.processImageQuestion(ctx, meta, imageURL, contextualImagePrompt)
+
+		return
+	}
+
+	if pending.kind == CommandDrawImageEdit {
+		s.handleIncomingDrawImageEdit(ctx, &pending.meta, imageURL, pending.prompt, false)
 
 		return
 	}
