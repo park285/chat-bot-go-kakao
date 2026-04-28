@@ -11,6 +11,7 @@ const (
 	ImageBackendGeminiAPI    = "gemini_api"
 	ImageBackendGeminiVertex = "gemini_vertex"
 	DefaultImageBackends     = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
+	DefaultIMA2ImageSize     = "1024x1536"
 )
 
 type Config struct {
@@ -81,6 +82,7 @@ type Config struct {
 	GeminiImageFallbackModel string
 	ImageBackends            []string
 	IMA2ServerURL            string
+	IMA2ImageSize            string
 	ImageQuotaDaily          int
 	ImageQuotaFailOpen       bool
 	ImageQuotaExemptRoomIDs  []string
