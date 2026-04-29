@@ -1,0 +1,182 @@
+package config
+
+import (
+	"os"
+	"strings"
+	"time"
+)
+
+func applyBotRuntimeEnvConfig(cfg *Config) {
+	applyBotIrisEnvConfig(cfg)
+	applyBotImageEnvConfig(cfg)
+	applyBotCLIProxyEnvConfig(cfg)
+	applyBotSessionAndMessageEnvConfig(cfg)
+	applyBotMemoryServiceEnvConfig(cfg)
+	applyBotWebhookEnvConfig(cfg)
+	applyBotClientTimeoutEnvConfig(cfg)
+}
+
+func applyBotIrisEnvConfig(cfg *Config) {
+	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
+	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
+	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
+	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
+	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
+	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
+	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
+}
+
+func applyBotImageEnvConfig(cfg *Config) {
+	cfg.ImageBackends = envListWithFallback("IMAGE_BACKENDS", DefaultImageBackends)
+	cfg.IMA2ServerURL = env("IMA2_SERVER_URL", "")
+	cfg.IMA2ImageSize = env("IMA2_IMAGE_SIZE", DefaultIMA2ImageSize)
+	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
+	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
+	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
+	cfg.ImageQuotaExemptUserIDs = envList("IMAGE_QUOTA_EXEMPT_USER_IDS")
+	cfg.DrawWorkers = envInt("DRAW_WORKERS", 2)
+	cfg.DrawQueueSize = envInt("DRAW_QUEUE_SIZE", 32)
+}
+
+func applyBotCLIProxyEnvConfig(cfg *Config) {
+	cfg.CLIProxyBaseURL = env("CLIPROXY_BASE_URL", "")
+	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
+	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.5")
+	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
+	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
+	cfg.CLIProxyTemperature = 1.0
+	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
+	cfg.CLIProxyMaxIdleConnsPerHost = envInt("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
+	cfg.CLIProxyBreakerEnabled = envBool("CLIPROXY_BREAKER_ENABLED", true)
+	cfg.CLIProxyBreakerInterval = envDuration("CLIPROXY_BREAKER_INTERVAL", time.Minute)
+	cfg.CLIProxyBreakerOpenTimeout = envDuration("CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second)
+	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
+	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
+
+	applyKimiCLIProxyFallback(cfg)
+}
+
+func applyBotSessionAndMessageEnvConfig(cfg *Config) {
+	cfg.Session.TTL = envDuration("SESSION_TTL", 24*time.Hour)
+	cfg.Session.MaxTurns = envInt("SESSION_MAX_TURNS", 30)
+	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
+	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
+	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
+	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
+	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
+	cfg.Session.TemperatureMin = 1.0
+	cfg.Session.TemperatureMax = 1.0
+
+	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
+	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
+	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
+}
+
+func applyKimiCLIProxyFallback(cfg *Config) {
+	kimiAPIKey := envOrFile("KIMI_API_KEY", "")
+	if strings.TrimSpace(kimiAPIKey) == "" {
+		kimiAPIKey = envOrFile("MOONSHOT_API_KEY", "")
+	}
+
+	if strings.TrimSpace(kimiAPIKey) == "" {
+		return
+	}
+
+	if strings.TrimSpace(cfg.CLIProxyBaseURL) == "" && strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
+		cfg.CLIProxyBaseURL = env("KIMI_BASE_URL", env("MOONSHOT_BASE_URL", "https://api.moonshot.ai"))
+	}
+
+	if !isMoonshotBaseURL(cfg.CLIProxyBaseURL) {
+		return
+	}
+
+	if strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
+		cfg.CLIProxyAPIKey = kimiAPIKey
+	}
+
+	if strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER")) == "" {
+		cfg.CLIProxyProvider = "moonshot_chat_completions"
+	}
+
+	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
+		cfg.CLIProxyModel = "kimi-k2.6"
+	}
+}
+
+func defaultSessionAllowedModels(defaultModel string) string {
+	models := []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"}
+
+	trimmedDefault := strings.TrimSpace(defaultModel)
+	if trimmedDefault == "" {
+		return strings.Join(models, ",")
+	}
+
+	for _, model := range models {
+		if strings.EqualFold(model, trimmedDefault) {
+			return strings.Join(models, ",")
+		}
+	}
+
+	models = append(models, trimmedDefault)
+
+	return strings.Join(models, ",")
+}
+
+func isMoonshotBaseURL(raw string) bool {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(raw)), "api.moonshot.ai")
+}
+
+func safeUint32FromEnv(key string, fallback int) uint32 {
+	value := envInt(key, fallback)
+	if value < 0 {
+		return 0
+	}
+
+	if value > int(^uint32(0)) {
+		return ^uint32(0)
+	}
+
+	return uint32(value)
+}
+
+func applyBotMemoryServiceEnvConfig(cfg *Config) {
+	cfg.MemoryServiceBaseURL = strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL"))
+
+	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
+	if strings.TrimSpace(cfg.DatabaseURL) == "" {
+		cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
+	}
+
+	cfg.MemoryServiceTimeout = envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second)
+	cfg.MemoryServiceDialTimeout = envDuration("MEMORY_SERVICE_DIAL_TIMEOUT", 3*time.Second)
+	cfg.MemoryServiceResponseHeaderTimeout = envDuration("MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.MemoryServiceIdleConnTimeout = envDuration("MEMORY_SERVICE_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.MemoryServiceMaxIdleConns = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS", 64)
+	cfg.MemoryServiceMaxIdleConnsPerHost = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST", 64)
+}
+
+func applyBotWebhookEnvConfig(cfg *Config) {
+	cfg.WebhookWorkerCount = envInt("WEBHOOK_WORKER_COUNT", 16)
+	cfg.WebhookQueueSize = envInt("WEBHOOK_QUEUE_SIZE", 1000)
+	cfg.WebhookEnqueueTimeout = envDuration("WEBHOOK_ENQUEUE_TIMEOUT", 50*time.Millisecond)
+	cfg.WebhookHandlerTimeout = envDuration("WEBHOOK_HANDLER_TIMEOUT", 120*time.Second)
+	cfg.WebhookDedupTTL = envDuration("WEBHOOK_DEDUP_TTL", 60*time.Second)
+	cfg.WebhookDedupTimeout = envDuration("WEBHOOK_DEDUP_TIMEOUT", 200*time.Millisecond)
+	cfg.WebhookMaxBodyBytes = envInt64("WEBHOOK_MAX_BODY_BYTES", 64<<10)
+}
+
+func applyBotClientTimeoutEnvConfig(cfg *Config) {
+	cfg.IrisClientTimeout = envDuration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
+	cfg.IrisDialTimeout = envDuration("IRIS_DIAL_TIMEOUT", 3*time.Second)
+	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
+	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.GeminiVisionTimeout = envDuration("GEMINI_VISION_TIMEOUT", 45*time.Second)
+	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
+	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
+	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.CLIProxyIdleConnTimeout = envDuration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyStreamTimeout = envDuration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
+	cfg.StreamNotifyFirstDelay = envDuration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
+	cfg.StreamNotifySecondDelay = envDuration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
+}

@@ -1,0 +1,479 @@
+package cliproxy
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+)
+
+func TestConvertMessages(t *testing.T) {
+	t.Parallel()
+
+	converted := convertMessages([]Message{
+		{Role: "system", Content: "system-content"},
+		{Role: "assistant", Content: "assistant-content"},
+		{Role: " user ", Content: "user-content"},
+		{Role: "user", Content: "   "},
+	})
+
+	if len(converted) != 3 {
+		t.Fatalf("len(converted) = %d, want %d", len(converted), 3)
+	}
+
+	wantRoles := []string{"system", "assistant", "user"}
+	wantBodies := []string{"system-content", "assistant-content", "user-content"}
+
+	for i := range converted {
+		raw, err := jsonx.Marshal(converted[i])
+		if err != nil {
+			t.Fatalf("Marshal(converted[%d]) error = %v", i, err)
+		}
+
+		if !strings.Contains(string(raw), `"`+wantRoles[i]+`"`) {
+			t.Fatalf("Marshal(converted[%d]) = %q, want to contain role %q", i, string(raw), wantRoles[i])
+		}
+
+		if !strings.Contains(string(raw), wantBodies[i]) {
+			t.Fatalf("Marshal(converted[%d]) = %q, want to contain %q", i, string(raw), wantBodies[i])
+		}
+	}
+}
+
+func TestComplete(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, false)
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"  hello world  ","annotations":[]}]}],"usage":{"input_tokens":123,"input_tokens_details":{"cached_tokens":7},"output_tokens":45,"output_tokens_details":{"reasoning_tokens":11},"total_tokens":168}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		CacheKey: "cache-key-1",
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "hello world" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "hello world")
+	}
+
+	if got.Usage != (TokenUsage{
+		InputTokens:     123,
+		OutputTokens:    45,
+		TotalTokens:     168,
+		CachedInput:     7,
+		ReasoningOutput: 11,
+	}) {
+		t.Fatalf("Complete().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompletePerRequestReasoningEffort(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		requestEffort string
+		wantEffort    string
+	}{
+		{name: "override", requestEffort: " high ", wantEffort: "high"},
+		{name: "fallback to client default", requestEffort: "", wantEffort: "low"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(reasoningEffortHandler(t, tc.wantEffort))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), &CompletionRequest{
+				Messages:        []Message{{Role: "user", Content: "hi"}},
+				ReasoningEffort: tc.requestEffort,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got.Text != "ok" {
+				t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
+			}
+		})
+	}
+}
+
+func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, true)
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"web result","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		CacheKey:       "cache-key-1",
+		AllowWebSearch: true,
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "web result" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "web result")
+	}
+}
+
+func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+		assertCompleteRequestCommonBody(t, body)
+		assertStructuredResponseFormat(t, body["text"])
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{}","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "hi"},
+		},
+		CacheKey: "cache-key-1",
+		ResponseFormat: &ResponseFormat{
+			Name:   "assistant_response",
+			Strict: true,
+			Schema: map[string]any{"type": "object"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "{}" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "{}")
+	}
+}
+
+func TestCompletePrefersFinalAnswerMessageText(t *testing.T) {
+	t.Parallel()
+
+	got := completeWithRawResponse(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]},{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"닌텐도","queries":["닌텐도"]}},{"id":"msg-1","type":"message","status":"completed","phase":"final_answer","role":"assistant","content":[{"type":"output_text","text":"{\"response_mode\":\"answer\",\"answer_body\":\"정답\",\"search_status\":\"web_search_used\",\"related_concepts\":[],\"sources\":[]}","annotations":[]}]}]}`)
+
+	if got.Text != "{\"response_mode\":\"answer\",\"answer_body\":\"정답\",\"search_status\":\"web_search_used\",\"related_concepts\":[],\"sources\":[]}" {
+		t.Fatalf("Complete().Text = %q", got.Text)
+	}
+}
+
+func TestCompleteSkipsToolCallEnvelopeWithoutFinalAnswer(t *testing.T) {
+	t.Parallel()
+
+	got := completeWithRawResponse(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]}]}`)
+
+	if got.Text != "" {
+		t.Fatalf("Complete().Text = %q, want empty when only tool-call envelope is present", got.Text)
+	}
+}
+
+func TestCompletePerRequestModelOverride(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		reqModel  string
+		wantModel string
+	}{
+		{name: "override", reqModel: " custom-model ", wantModel: "custom-model"},
+		{name: "fallback to client default", reqModel: "", wantModel: "gpt-test"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["model"]; got != tc.wantModel {
+					t.Fatalf("model = %#v, want %q", got, tc.wantModel)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"`+tc.wantModel+`","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), &CompletionRequest{
+				Messages: []Message{{Role: "user", Content: "hi"}},
+				Model:    tc.reqModel,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got.Text != "ok" {
+				t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
+			}
+		})
+	}
+}
+
+func TestCompleteUsesFixedTemperatureOne(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		reqTemp *float64
+		want    float64
+	}{
+		{name: "ignores request override", want: 1},
+		{name: "ignores client default", reqTemp: nil, want: 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			reqTemp := tc.reqTemp
+			if tc.name == "ignores request override" {
+				reqTemp = new(float64)
+				*reqTemp = 0.9
+			}
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := decodeRequestBody(t, r)
+				if got := body["temperature"]; got != tc.want {
+					t.Fatalf("temperature = %#v, want %v", got, tc.want)
+				}
+
+				writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+			}))
+			defer server.Close()
+
+			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+			got, err := client.Complete(t.Context(), &CompletionRequest{
+				Messages:    []Message{{Role: "user", Content: "hi"}},
+				Temperature: reqTemp,
+			})
+			if err != nil {
+				t.Fatalf("Complete() error = %v", err)
+			}
+
+			if got.Text != "ok" {
+				t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
+			}
+		})
+	}
+}
+
+func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
+	t.Parallel()
+
+	reqTemp := 0.2
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+		if got := body["model"]; got != "kimi-k2.6" {
+			t.Fatalf("model = %#v, want %#v", got, "kimi-k2.6")
+		}
+
+		if got := body["temperature"]; got != float64(1) {
+			t.Fatalf("temperature = %#v, want %#v", got, float64(1))
+		}
+
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"kimi-k2.6","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Model:       "kimi-k2.6",
+		Temperature: &reqTemp,
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "ok" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "ok")
+	}
+}
+
+func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
+	t.Parallel()
+
+	reqTemp := 0.2
+	client := NewClient("http://proxy.example", "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
+
+	raw, err := client.buildStreamRequestBody(&CompletionRequest{
+		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Model:       "kimi-2.6",
+		Temperature: &reqTemp,
+	})
+	if err != nil {
+		t.Fatalf("buildStreamRequestBody() error = %v", err)
+	}
+
+	var body map[string]any
+	if err := jsonx.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+
+	if got := body["temperature"]; got != float64(1) {
+		t.Fatalf("temperature = %#v, want %#v", got, float64(1))
+	}
+}
+
+func TestCompleteEmptyChoices(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 5,
+	})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "" {
+		t.Fatalf("Complete().Text = %q, want empty string", got.Text)
+	}
+}
+
+func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+
+		http.Error(w, "upstream failed", http.StatusBadGateway)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 5,
+	})
+
+	for i := range 5 {
+		_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+		if err == nil {
+			t.Fatalf("Complete() error = nil on attempt %d", i+1)
+		}
+	}
+
+	hitsAfterFailures := hits
+
+	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if !errors.Is(err, errResponseBreakerOpen) {
+		t.Fatalf("Complete() error = %v, want errResponseBreakerOpen", err)
+	}
+
+	if hits != hitsAfterFailures {
+		t.Fatalf("server hits after open-state call = %d, want %d", hits, hitsAfterFailures)
+	}
+}
+
+func TestCompleteStreamParsesSSEResponses(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertCompleteRequest(t, r, true)
+		writeTestSSE(t, w,
+			"event: response.created\n"+
+				"data: {\"type\":\"response.created\"}\n\n",
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n",
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\n",
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":3},\"output_tokens\":5,\"output_tokens_details\":{\"reasoning_tokens\":2},\"total_tokens\":17}}}\n\n",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages:       []Message{{Role: "system", Content: "instructions"}, {Role: "user", Content: "hi"}},
+		CacheKey:       "cache-key-1",
+		AllowWebSearch: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("CompleteStream() error = %v", err)
+	}
+
+	if got.Text != "hello world" {
+		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello world")
+	}
+
+	if got.Model != "gpt-test" {
+		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, "gpt-test")
+	}
+
+	if got.Usage.TotalTokens != 17 || got.Usage.CachedInput != 3 || got.Usage.ReasoningOutput != 2 {
+		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestSSE(t, w,
+			"event: response.output_text.delta\n"+
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial ok\"}\n\n",
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"response\":",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: "user", Content: "hi"}},
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "decode response.completed") {
+		t.Fatalf("CompleteStream() error = %v, want broken completed event failure", err)
+	}
+}
