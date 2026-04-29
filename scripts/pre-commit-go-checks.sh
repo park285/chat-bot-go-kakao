@@ -50,8 +50,15 @@ main() {
   require_command git
   require_command go
   require_command golangci-lint
+  require_command python3
 
   cd "$ROOT_DIR"
+
+  log_step "running Go file size gate"
+  ./scripts/check-go-file-size.sh
+
+  log_step "running responsibility gate"
+  ./scripts/check-responsibility-gate.sh
 
   log_step "running go vet ./..."
   go vet ./...
