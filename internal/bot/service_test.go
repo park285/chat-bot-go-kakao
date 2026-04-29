@@ -104,6 +104,10 @@ type stubMemoryContextClient struct {
 	context          MemoryContext
 	err              error
 	loadCalls        int
+	loadRoom         string
+	loadThread       string
+	loadUser         string
+	loadQuery        string
 	resetErr         error
 	resetCalls       int
 	resetRoom        string
@@ -119,8 +123,14 @@ type stubMemoryContextClient struct {
 	chatSetPatch     UserChatSettingsPatch
 }
 
-func (s *stubMemoryContextClient) LoadContext(context.Context, string, string, string, string) (MemoryContext, error) {
+func (s *stubMemoryContextClient) LoadContext(_ context.Context, roomID, threadID, userID, query string) (MemoryContext, error) {
 	s.loadCalls++
+
+	s.loadRoom = roomID
+	s.loadThread = threadID
+	s.loadUser = userID
+	s.loadQuery = query
+
 	return s.context, s.err
 }
 
@@ -1352,38 +1362,16 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 	}
 }
 
-func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
+func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 	t.Parallel()
 
-	incoming := incomingMessageFromIris(&webhook.Message{
-		Msg:  "!질문 hello",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{
-			UserID:     "user-1",
-			ChatLogID:  "3796822474849894401",
-			RoomType:   "OD",
-			RoomLinkID: "435751742",
-		},
-	})
-	meta := messageContextFromIncoming(&incoming)
+	sessions := &stubSessionStore{}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true}
+	generator := &stubGenerator{reply: "answer"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	if meta.threadID != "3796822474849894401" {
-		t.Fatalf("threadID = %q, want chatLogID fallback", meta.threadID)
-	}
-
-	if meta.threadScope != 2 {
-		t.Fatalf("threadScope = %d, want 2", meta.threadScope)
-	}
-
-	if meta.threadID == "" || meta.threadScope != 2 {
-		t.Fatalf("thread reply context = %#v, want thread fallback", meta)
-	}
-}
-
-func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
-	t.Parallel()
-
-	incoming := incomingMessageFromIris(&webhook.Message{
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 hello",
 		Room: "room-1",
 		JSON: &webhook.MessageJSON{
@@ -1392,18 +1380,139 @@ func TestMessageContextDoesNotFallbackToChatLogIDOutsideOpenChat(t *testing.T) {
 			RoomType:  "DirectChat",
 		},
 	})
+
+	const logicalThreadKey = "3796822474849894401"
+
+	wantKey := "kakao:" + hashForLog("room-1:" + logicalThreadKey + ":user-1")[:32]
+	if generator.input.CacheKey != wantKey {
+		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
+	}
+
+	if sessions.loadThread != logicalThreadKey {
+		t.Fatalf("session load thread = %q, want %q", sessions.loadThread, logicalThreadKey)
+	}
+
+	if sessions.appendedThread != logicalThreadKey {
+		t.Fatalf("session append thread = %q, want %q", sessions.appendedThread, logicalThreadKey)
+	}
+
+	if memoryClient.loadThread != logicalThreadKey {
+		t.Fatalf("memory load thread = %q, want %q", memoryClient.loadThread, logicalThreadKey)
+	}
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
+	}
+
+	if got := replier.commands[0].ThreadID; got != logicalThreadKey {
+		t.Fatalf("reply ThreadID = %q, want DirectChat chatLogID thread", got)
+	}
+
+	if got := replier.commands[0].ThreadScope; got != 2 {
+		t.Fatalf("reply ThreadScope = %d, want 2 for DirectChat thread reply", got)
+	}
+}
+
+func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "unused"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{
+			UserID:    "user-1",
+			ChatLogID: "3796822474849894401",
+			RoomType:  "DirectChat",
+		},
+	})
+
+	if generator.calls != 0 {
+		t.Fatalf("generator calls = %d, want 0 for ask usage", generator.calls)
+	}
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
+	}
+
+	cmd := replier.commands[0]
+	if cmd.Message != "usage" {
+		t.Fatalf("reply message = %q, want usage", cmd.Message)
+	}
+
+	if cmd.ThreadID != "3796822474849894401" || cmd.ThreadScope != 2 {
+		t.Fatalf("reply thread = (%q, %d), want chatLogID thread scope 2", cmd.ThreadID, cmd.ThreadScope)
+	}
+}
+
+func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
+	t.Parallel()
+
+	for _, roomType := range []string{"OD", "OM", "open", "DirectChat", "MultiChat"} {
+		t.Run(roomType, func(t *testing.T) {
+			t.Parallel()
+
+			incoming := incomingMessageFromIris(&webhook.Message{
+				Msg:  "!질문 hello",
+				Room: "room-1",
+				JSON: &webhook.MessageJSON{
+					UserID:    "user-1",
+					ChatLogID: "3796822474849894401",
+					RoomType:  roomType,
+				},
+			})
+			meta := messageContextFromIncoming(&incoming)
+
+			if meta.threadID != "3796822474849894401" {
+				t.Fatalf("threadID = %q, want chatLogID fallback", meta.threadID)
+			}
+
+			if meta.threadScope != 2 {
+				t.Fatalf("threadScope = %d, want 2", meta.threadScope)
+			}
+
+			if meta.threadID == "" || meta.threadScope != 2 {
+				t.Fatalf("thread reply context = %#v, want thread fallback", meta)
+			}
+		})
+	}
+}
+
+func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testing.T) {
+	t.Parallel()
+
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  "!질문 hello",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{
+			UserID:   "user-1",
+			RoomType: "DirectChat",
+		},
+	})
 	meta := messageContextFromIncoming(&incoming)
 
 	if meta.threadID != "" {
-		t.Fatalf("threadID = %q, want empty outside open chat", meta.threadID)
+		t.Fatalf("threadID = %q, want empty without chatLogID", meta.threadID)
 	}
 
 	if meta.threadScope != 0 {
-		t.Fatalf("threadScope = %d, want 0 outside open chat", meta.threadScope)
+		t.Fatalf("threadScope = %d, want 0 without thread signal", meta.threadScope)
 	}
 
 	if meta.threadID != "" || meta.threadScope != 0 {
-		t.Fatalf("thread reply context = %#v, want no thread fallback", meta)
+		t.Fatalf("thread reply context = %#v, want no thread context", meta)
+	}
+
+	if got := meta.sessionThreadKey(); got != "" {
+		t.Fatalf("sessionThreadKey() = %q, want empty without thread signal", got)
+	}
+
+	cmd := replyCommand(meta, "answer")
+	if cmd.ThreadID != "" || cmd.ThreadScope != 0 {
+		t.Fatalf("reply command thread = (%q, %d), want no reply thread", cmd.ThreadID, cmd.ThreadScope)
 	}
 }
 

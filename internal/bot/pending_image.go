@@ -152,17 +152,13 @@ func pendingImageScopes(meta *messageContext) ([]string, error) {
 	if tid := strings.TrimSpace(meta.observedThreadID); tid != "" {
 		keys := []string{build(pendingScopeThread + escapePendingImageKeyPart(tid))}
 
-		if isOpenChat(meta) {
-			keys = append(keys, build(pendingScopeAnchor+escapePendingImageKeyPart(tid)))
-		}
+		keys = append(keys, build(pendingScopeAnchor+escapePendingImageKeyPart(tid)))
 
 		return keys, nil
 	}
 
-	if isOpenChat(meta) {
-		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
-			return []string{build(pendingScopeAnchor + escapePendingImageKeyPart(anchor))}, nil
-		}
+	if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
+		return []string{build(pendingScopeAnchor + escapePendingImageKeyPart(anchor))}, nil
 	}
 
 	return []string{build(pendingScopeRoomRoot)}, nil

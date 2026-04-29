@@ -15,10 +15,13 @@ import (
 
 const (
 	imageMessageType     = "2"
+	replyMessageType     = "26"
 	maxImageDownloadSize = 20 << 20 // 20 MB (Gemini InlineData 상한)
 )
 
 const imageDownloadTimeout = 15 * time.Second
+
+const maxReferencedImageAttachmentDepth = 5
 
 // 이미지 다운로드 신뢰 경계 — SSRF 방어용 센티넬 에러.
 var (
@@ -67,6 +70,156 @@ func extractImageURL(msg *IncomingMessage) string {
 	}
 
 	return strings.TrimSpace(att.URL)
+}
+
+// extractReferencedImageURL은 답장(type 26) attachment에 포함된 원본 이미지 URL을 추출한다.
+func extractReferencedImageURL(msg *IncomingMessage) string {
+	if msg == nil || strings.TrimSpace(msg.Type) != replyMessageType {
+		return ""
+	}
+
+	raw := strings.TrimSpace(msg.Attachment)
+	if raw == "" {
+		return ""
+	}
+
+	var payload map[string]any
+	if err := jsonx.Unmarshal([]byte(raw), &payload); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(referencedImageURLFromMap(payload, false, 0))
+}
+
+func referencedImageURLFromMap(payload map[string]any, inheritedImage bool, depth int) string {
+	if payload == nil || depth > maxReferencedImageAttachmentDepth {
+		return ""
+	}
+
+	imageContext := inheritedImage || referencedAttachmentIndicatesImage(payload)
+	if imageContext {
+		if imageURL := firstStringValue(payload, referencedImageURLKeys()); imageURL != "" {
+			return imageURL
+		}
+	}
+
+	for _, key := range referencedImageNestedKeys() {
+		nestedImageContext := imageContext || strings.Contains(strings.ToLower(key), "image")
+		if imageURL := referencedImageURLFromValue(payload[key], nestedImageContext, depth+1); imageURL != "" {
+			return imageURL
+		}
+	}
+
+	return ""
+}
+
+func referencedImageURLFromValue(value any, imageContext bool, depth int) string {
+	if value == nil || depth > maxReferencedImageAttachmentDepth {
+		return ""
+	}
+
+	switch typed := value.(type) {
+	case map[string]any:
+		return referencedImageURLFromMap(typed, imageContext, depth)
+	case string:
+		return referencedImageURLFromString(typed, imageContext, depth)
+	default:
+		return ""
+	}
+}
+
+func referencedImageURLFromString(raw string, imageContext bool, depth int) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !strings.HasPrefix(trimmed, "{") {
+		return ""
+	}
+
+	var payload map[string]any
+	if err := jsonx.Unmarshal([]byte(trimmed), &payload); err != nil {
+		return ""
+	}
+
+	return referencedImageURLFromMap(payload, imageContext, depth)
+}
+
+func referencedAttachmentIndicatesImage(payload map[string]any) bool {
+	for _, key := range referencedImageTypeKeys() {
+		if referencedImageTypeValue(payload[key]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func referencedImageTypeValue(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		switch strings.ToLower(strings.TrimSpace(typed)) {
+		case "2", "image", "img", "photo", "picture":
+			return true
+		default:
+			return false
+		}
+	case float64:
+		return typed == 2
+	case int:
+		return typed == 2
+	case int64:
+		return typed == 2
+	default:
+		return false
+	}
+}
+
+func firstStringValue(payload map[string]any, keys []string) string {
+	for _, key := range keys {
+		value, ok := payload[key].(string)
+		if !ok {
+			continue
+		}
+
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+
+	return ""
+}
+
+func referencedImageTypeKeys() []string {
+	return []string{
+		"src_type", "srcType",
+		"source_type", "sourceType",
+		"type",
+		"media_type", "mediaType",
+		"attachment_type", "attachmentType",
+	}
+}
+
+func referencedImageURLKeys() []string {
+	return []string{
+		"url",
+		"src_url", "srcUrl",
+		"source_url", "sourceUrl",
+		"image_url", "imageUrl",
+		"thumbnail_url", "thumbnailUrl",
+	}
+}
+
+func referencedImageNestedKeys() []string {
+	return []string{
+		"src_attachment", "srcAttachment",
+		"source_attachment", "sourceAttachment",
+		"attachment",
+		"source",
+		"src",
+		"origin",
+		"original",
+		"image",
+		"photo",
+		"thumbnail",
+	}
 }
 
 // validateImageDownloadURL은 URL을 파싱하고 scheme·host 허용 여부를 검증한다.

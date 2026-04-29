@@ -132,6 +132,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			ProfileLookup:               bot.NewIrisProfileLookup(deps.Boundary.IrisClient),
 			NicknameHistoryStore:        buildNicknameHistoryStore(ctx, in),
 			PendingImageStore:           deps.Image.PendingStore,
+			ObservedImageStore:          deps.Image.ObservedStore,
 			DrawStateStore:              deps.Image.DrawStateStore,
 			UserLocker:                  deps.Image.UserLocker,
 			QuotaEnforcer:               deps.Image.QuotaEnforcer,

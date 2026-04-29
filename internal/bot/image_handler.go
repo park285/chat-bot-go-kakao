@@ -13,7 +13,7 @@ import (
 
 const contextualImagePrompt = "첨부한 이미지를 현재 대화 맥락과 사용자의 최근 요청에 맞춰 분석해 답하세요."
 
-func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -25,30 +25,8 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	if s.imageGen == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
-			failureLog: "send vision unavailable message failed",
-		})
-
-		return
-	}
-
-	if err := s.pendingImages.Store(ctx, parsed.Prompt, meta); err != nil {
-		if s.logger != nil {
-			s.logPendingImageCoordinationFailure("pending_image_store_failed", "pending_image_store_key_unavailable", meta, err)
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
-			failureLog: "send pending image store failure message failed",
-		})
-
-		return
-	}
-
-	s.metrics.ObserveBotAskAccepted()
-
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.waiting"), replyPolicy{
-		failureLog: "send image waiting message failed",
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.usage"), replyPolicy{
+		failureLog: "send image usage message failed",
 	})
 }
 
@@ -63,7 +41,7 @@ func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingM
 		return false
 	}
 
-	if parsed.Kind == CommandDrawImageEdit {
+	if parsed.Kind == CommandDrawImage || parsed.Kind == CommandDrawImageEdit {
 		meta := messageContextFromIncoming(msg)
 		s.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
@@ -101,6 +79,50 @@ func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingM
 	s.processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
 
 	return true
+}
+
+func (s *Service) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
+		return false
+	}
+
+	meta := messageContextFromIncoming(msg)
+
+	switch parsed.Kind {
+	case CommandDrawImage, CommandDrawImageEdit:
+		s.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+
+		return true
+	case CommandAsk, CommandAskImage:
+		if s.rejectIfBanned(meta) {
+			return true
+		}
+
+		if strings.TrimSpace(meta.userID) == "" {
+			s.observeIgnoredCommand()
+
+			return true
+		}
+
+		if s.imageGen == nil {
+			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
+				failureLog: "send vision unavailable message failed",
+			})
+
+			return true
+		}
+
+		if !s.resolveActiveSessionUnderLock(ctx, meta) {
+			return true
+		}
+
+		s.metrics.ObserveBotAskAccepted()
+		s.processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {

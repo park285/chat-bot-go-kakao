@@ -1,0 +1,104 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"time"
+
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/valkey-io/valkey-go"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+)
+
+func (a *App) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle(iris.PathWebhook, a.webhook)
+
+	if a.metrics != nil && (a.cfg == nil || a.cfg.MetricsPublicEnabled) {
+		mux.Handle("/metrics", a.metrics.Handler())
+	}
+
+	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
+		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+
+		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
+		if a.metrics != nil {
+			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
+		}
+
+		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
+			status := a.dependencyStatus(ctx)
+			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
+		}, a.sessionStore, nil, admin.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
+	}
+
+	RegisterHealthRoutes(mux, HealthRoutesOptions{
+		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
+			status := a.cachedDependencyStatus(ctx)
+			return status.Deps, status.Problems
+		},
+		ReadyTimeout:           2 * time.Second,
+		ReadyIncludeDependency: false,
+	})
+
+	return otelhttp.NewHandler(mux, "http.server",
+		otelhttp.WithFilter(func(r *http.Request) bool {
+			switch r.URL.Path {
+			case iris.PathHealth, iris.PathReady, "/metrics":
+				return false
+			default:
+				return true
+			}
+		}),
+	)
+}
+
+func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
+	checks := []DependencyCheck{
+		NewValkeyDependencyCheck(a.valkeyClient),
+		NewBoolPingDependencyCheck("iris", a.irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+	}
+
+	if a.cfg != nil && a.cfg.LongTermMemoryEnabled {
+		checks = append(checks, NewBoolPingDependencyCheck("memory-service", a.memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
+	}
+
+	if a.quotaDB != nil {
+		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
+			return a.quotaDB.PingContext(checkCtx) == nil
+		}, func(report *admin.DependencyStatus) {
+			report.QuotaDB = true
+		}))
+	}
+
+	return EvaluateDependencyStatus(ctx, checks...)
+}
+
+func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {
+	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
+}
+
+func evaluateBotDependencyStatus(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient, quotaDB *sql.DB) DependencyStatusSnapshot {
+	checks := []DependencyCheck{
+		NewValkeyDependencyCheck(valkeyClient),
+		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+	}
+
+	if memoryEnabled {
+		checks = append(checks, NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
+	}
+
+	if quotaDB != nil {
+		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
+			return quotaDB.PingContext(checkCtx) == nil
+		}, func(report *admin.DependencyStatus) {
+			report.QuotaDB = true
+		}))
+	}
+
+	return EvaluateDependencyStatus(ctx, checks...)
+}

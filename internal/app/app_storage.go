@@ -1,0 +1,99 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) *sql.DB {
+	if databaseURL == "" {
+		return nil
+	}
+
+	db, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		logger.Warn("quota_db_open_failed", slog.Any("error", err))
+
+		return nil
+	}
+
+	dbpool.Configure(db, dbpool.PoolConfig{
+		MaxOpenConns:    cfg.DatabaseMaxOpenConns,
+		MaxIdleConns:    cfg.DatabaseMaxIdleConns,
+		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
+		ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
+	})
+
+	if pingErr := db.PingContext(ctx); pingErr != nil {
+		logger.Warn("quota_db_ping_failed", slog.Any("error", pingErr))
+
+		if closeErr := db.Close(); closeErr != nil {
+			logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+		}
+
+		return nil
+	}
+
+	return db
+}
+
+func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
+	if databaseURL == "" {
+		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse metadata database url: %w", err)
+	}
+
+	if cfg.DatabaseMaxOpenConns > 0 {
+		poolCfg.MaxConns = clampPoolConns(cfg.DatabaseMaxOpenConns)
+	}
+
+	if cfg.DatabaseConnMaxLifetime > 0 {
+		poolCfg.MaxConnLifetime = cfg.DatabaseConnMaxLifetime
+	}
+
+	if cfg.DatabaseConnMaxIdleTime > 0 {
+		poolCfg.MaxConnIdleTime = cfg.DatabaseConnMaxIdleTime
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open metadata database pool: %w", err)
+	}
+
+	repo := session.NewPGMetadataRepo(pool)
+	if bootstrapErr := repo.Bootstrap(ctx); bootstrapErr != nil {
+		pool.Close()
+
+		return nil, nil, fmt.Errorf("bootstrap metadata repository: %w", bootstrapErr)
+	}
+
+	logger.Info("session_metadata_repo_ready")
+
+	return pool, repo, nil
+}
+
+func clampPoolConns(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+
+	return int32(value)
+}

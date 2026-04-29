@@ -91,6 +91,18 @@ func waitForImageReply(t *testing.T, replier *stubImageReplier) {
 	}
 }
 
+func newStaticImageServer(t *testing.T, contentType, body string) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+}
+
 type blockingImageCreator struct {
 	result      *DrawImageResult
 	started     chan struct{}
@@ -303,7 +315,19 @@ func TestHandleQuestionDrawImage_Success(t *testing.T) {
 	assertDrawImageCommandSuccess(t, "!질문 그림 귀여운 고양이")
 }
 
-func TestHandleDrawImageEditCommand_StoresPendingImageEdit(t *testing.T) {
+func TestHandleQuestionImageGenerationIntent_Success(t *testing.T) {
+	t.Parallel()
+
+	assertDrawImageCommandSuccess(t, "!질문 이미지 생성 귀여운 고양이")
+}
+
+func TestHandleQuestionImageGenerationRequestPhrase_Success(t *testing.T) {
+	t.Parallel()
+
+	assertDrawImageCommandSuccess(t, "!질문 이미지 생성해줘 귀여운 고양이")
+}
+
+func TestHandleDrawImageEditCommandSyntax_DoesNotStorePendingImageEdit(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
@@ -322,18 +346,17 @@ func TestHandleDrawImageEditCommand_StoresPendingImageEdit(t *testing.T) {
 		Text: "!그림(수정) 배경을 밤하늘로 바꿔줘", RoomID: "room-1", UserID: "user-1",
 	})
 
-	assertSingleReply(t, replier.messages, "draw_edit_waiting")
+	assertNoReplies(t, replier.messages)
 	assert.Equal(t, 0, imgCreator.calls)
 	assert.Equal(t, 0, imgCreator.editCalls)
 
 	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
 	require.NoError(t, err)
-	require.True(t, ok, "pending draw edit should be stored")
-	assert.Equal(t, CommandDrawImageEdit, pending.kind)
-	assert.Equal(t, "배경을 밤하늘로 바꿔줘", pending.prompt)
+	require.False(t, ok, "removed draw edit syntax should not store pending image")
+	require.Nil(t, pending)
 }
 
-func TestHandleIncomingImage_WithPendingDrawImageEditUsesUploadedImage(t *testing.T) {
+func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -379,33 +402,26 @@ func TestHandleIncomingImage_WithPendingDrawImageEditUsesUploadedImage(t *testin
 		Attachment:  `{"url":"` + server.URL + `/image.png"}`,
 	})
 
-	waitForImageReply(t, imgReplier)
 	require.NoError(t, svc.Close())
 
-	assertSingleReply(t, replier.messages, "draw_edit_accepted")
-	assert.Equal(t, 1, imgCreator.editCalls)
-	require.Len(t, imgCreator.editRequests, 1)
-	assert.Equal(t, "표정을 밝게 바꿔줘", imgCreator.editRequests[0].Prompt)
-	assert.Equal(t, "uploaded-image", string(imgCreator.editRequests[0].BaseImage.Data))
-	assert.Equal(t, "image/png", imgCreator.editRequests[0].BaseImage.MIMEType)
-	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, []byte("edited-image"), imgReplier.commands[0].ImageData)
-	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
-	assert.Equal(t, 1, sessionStore.appendCalls)
-	assert.Equal(t, "표정을 밝게 바꿔줘", sessionStore.appendedPrompt)
-	assert.Contains(t, sessionStore.appendedAnswer, "이미지 수정 완료")
+	assertNoReplies(t, replier.messages)
+	assert.Equal(t, 0, imgCreator.editCalls)
+	assert.Empty(t, imgCreator.editRequests)
+	assert.Empty(t, imgReplier.commands)
+	assert.Equal(t, 0, sessionStore.appendCalls)
+
+	pending, ok, err := svc.pendingImages.Take(t.Context(), meta)
+	require.NoError(t, err)
+	require.True(t, ok, "pending draw edit should remain unused")
+	require.NotNil(t, pending)
+	assert.Equal(t, CommandDrawImageEdit, pending.kind)
+	assert.Equal(t, "표정을 밝게 바꿔줘", pending.prompt)
 }
 
-func TestHandleIncomingImage_WithInlineDrawImageEditCommandUsesUploadedImage(t *testing.T) {
+func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/jpeg")
-
-		if _, err := w.Write([]byte("inline-upload")); err != nil {
-			t.Fatalf("w.Write() error = %v", err)
-		}
-	}))
+	server := newStaticImageServer(t, "image/jpeg", "inline-upload")
 	defer server.Close()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
@@ -426,7 +442,7 @@ func TestHandleIncomingImage_WithInlineDrawImageEditCommandUsesUploadedImage(t *
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text:        "!그림(수정) 더 선명하게",
+		Text:        "!그림 더 선명하게",
 		RoomID:      "room-1",
 		UserID:      "user-1",
 		ThreadID:    "thread-1",
@@ -443,6 +459,113 @@ func TestHandleIncomingImage_WithInlineDrawImageEditCommandUsesUploadedImage(t *
 	assert.Equal(t, "더 선명하게", imgCreator.editRequests[0].Prompt)
 	assert.Equal(t, "inline-upload", string(imgCreator.editRequests[0].BaseImage.Data))
 	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
+}
+
+func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "referenced-problem")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("comic-image"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:        "!그림 이 문제 풀이를 설명하는 만화를 그려줘",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ThreadID:    "thread-1",
+		ThreadScope: 2,
+		Type:        "26",
+		Attachment:  referencedImageAttachment(server.URL + "/problem.jpg"),
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	assertSingleReply(t, replier.messages, "draw_edit_accepted")
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Equal(t, 1, imgCreator.editCalls)
+	require.Len(t, imgCreator.editRequests, 1)
+	assert.Equal(t, "이 문제 풀이를 설명하는 만화를 그려줘", imgCreator.editRequests[0].Prompt)
+	assert.Equal(t, "referenced-problem", string(imgCreator.editRequests[0].BaseImage.Data))
+	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
+}
+
+func TestHandleIncomingThreadDrawCommandDoesNotUseObservedRootImage(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "observed-problem")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("observed-comic"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:       "사진",
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ChatLogID:  "image-chat-log-1",
+		RoomType:   "OD",
+		RoomLinkID: "open-chat-1",
+		Type:       imageMessageType,
+		Attachment: `{"url":"` + server.URL + `/problem.jpg"}`,
+	})
+
+	assertNoReplies(t, replier.messages)
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:        "!그림 이 문제 풀이를 설명하는 만화를 그려줘",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "ask-chat-log-1",
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
+		ThreadID:    "image-chat-log-1",
+		ThreadScope: 3,
+		Type:        "1",
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	assertSingleReply(t, replier.messages, "draw_accepted")
+	assert.Equal(t, 1, imgCreator.calls)
+	assert.Equal(t, 0, imgCreator.editCalls)
+	require.Len(t, imgCreator.prompts, 1)
+	assert.Equal(t, "이 문제 풀이를 설명하는 만화를 그려줘", imgCreator.prompts[0])
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "image-chat-log-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, 3, imgReplier.commands[0].ThreadScope)
 }
 
 func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
@@ -1283,7 +1406,45 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 	})
 
 	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
-	assert.Equal(t, []string{"draw_accepted", "quota_exceeded"}, replier.messages)
+	assert.Equal(t, []string{"quota_exceeded"}, replier.messages)
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "inline-upload")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("inline-edited"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	repo := &stubQuotaRepo{usage: 5}
+	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+		QuotaEnforcer:         enforcer,
+	})
+
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
+		Text:        "!그림 더 선명하게",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ThreadID:    "thread-1",
+		ThreadScope: 2,
+		Type:        imageMessageType,
+		Attachment:  `{"url":"` + server.URL + `/image.jpg"}`,
+	})
+
+	assert.Equal(t, 0, imgCreator.editCalls, "image editor must not be called when quota is exceeded")
+	assert.Equal(t, []string{"quota_exceeded"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -1487,6 +1648,6 @@ func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 	})
 
 	assert.Equal(t, 0, imgCreator.calls)
-	assert.Equal(t, []string{"draw_accepted", "quota_unavailable"}, replier.messages)
+	assert.Equal(t, []string{"quota_unavailable"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }

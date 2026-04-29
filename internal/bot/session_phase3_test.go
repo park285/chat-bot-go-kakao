@@ -26,11 +26,7 @@ func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 		activeSessionID: "01JAXYZ123456789ABCDEFGHIJ",
 	}
 
-	keys := meta.sessionKeyArgs()
-	if keys.roomID != "01JAXYZ123456789ABCDEFGHIJ" || keys.threadID != "" || keys.userID != "" {
-		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			keys.roomID, keys.threadID, keys.userID, "01JAXYZ123456789ABCDEFGHIJ", "", "")
-	}
+	assertSessionKeyArgs(t, meta, sessionStoreKeys{roomID: "01JAXYZ123456789ABCDEFGHIJ"})
 }
 
 func TestSessionKeyArgs_Legacy(t *testing.T) {
@@ -40,10 +36,16 @@ func TestSessionKeyArgs_Legacy(t *testing.T) {
 		userID:   "user1",
 	}
 
+	assertSessionKeyArgs(t, meta, sessionStoreKeys{roomID: "room1", threadID: "thread1", userID: "user1"})
+}
+
+func assertSessionKeyArgs(t *testing.T, meta *messageContext, want sessionStoreKeys) {
+	t.Helper()
+
 	keys := meta.sessionKeyArgs()
-	if keys.roomID != "room1" || keys.threadID != "thread1" || keys.userID != "user1" {
+	if keys != want {
 		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			keys.roomID, keys.threadID, keys.userID, "room1", "thread1", "user1")
+			keys.roomID, keys.threadID, keys.userID, want.roomID, want.threadID, want.userID)
 	}
 }
 
