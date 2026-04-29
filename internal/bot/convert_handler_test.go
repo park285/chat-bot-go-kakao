@@ -40,7 +40,7 @@ func TestHandleConvertTipCommand(t *testing.T) {
 	)
 
 	meta := &messageContext{roomID: "room-1"}
-	svc.handleConvertTipCommand(t.Context(), meta, ParsedCommand{})
+	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "convert_usage")
 
@@ -66,7 +66,7 @@ func TestHandleConvertTipCommand_Banned(t *testing.T) {
 	)
 
 	meta := &messageContext{roomID: "room-1", userID: "banned-1"}
-	svc.handleConvertTipCommand(t.Context(), meta, ParsedCommand{})
+	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, ParsedCommand{})
 
 	assertNoReplies(t, replier.messages)
 
@@ -92,7 +92,7 @@ func TestHandleConvertCommand_Banned(t *testing.T) {
 	)
 
 	meta := &messageContext{roomID: "room-1", userID: "banned-1"}
-	svc.handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목"})
+	(convertController{svc}).handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목"})
 
 	assertNoReplies(t, replier.messages)
 
@@ -118,7 +118,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 	)
 
 	meta := &messageContext{roomID: "room-1", threadID: "thread-1", threadScope: 2}
-	svc.handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목\n**굵게**"})
+	(convertController{svc}).handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// 마크다운 리플라이어로 전송되어야 한다.
 	if len(mdReplier.messages) != 1 {
@@ -159,7 +159,7 @@ func TestHandleConvertCommand_FallsBackToPlainReply(t *testing.T) {
 	)
 
 	meta := &messageContext{roomID: "room-1"}
-	svc.handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목\n**굵게**"})
+	(convertController{svc}).handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// MarkdownReplier가 nil이면 일반 replier로 폴백한다.
 	if len(replier.messages) != 1 {
@@ -192,7 +192,7 @@ func TestHandleConvertCommand_ComplexMarkdown(t *testing.T) {
 
 	input := "# 제목\n- **항목 1**\n- 항목 2\n> 인용문\n~~취소선~~"
 	meta := &messageContext{roomID: "room-1"}
-	svc.handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: input})
+	(convertController{svc}).handleConvertCommand(t.Context(), meta, ParsedCommand{Prompt: input})
 
 	if len(mdReplier.messages) != 1 {
 		t.Fatalf("reply count = %d, want 1", len(mdReplier.messages))

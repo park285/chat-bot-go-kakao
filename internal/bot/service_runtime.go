@@ -36,15 +36,15 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if s.handleMemberIdentityEvent(ctx, msg) {
+	if (memberIdentityController{s}).handleMemberIdentityEvent(ctx, msg) {
 		return
 	}
 
-	if s.handleIncomingAttachedImage(ctx, msg) {
+	if (imageController{s}).handleIncomingAttachedImage(ctx, msg) {
 		return
 	}
 
-	if s.handleIncomingReferencedImage(ctx, msg) {
+	if (imageController{s}).handleIncomingReferencedImage(ctx, msg) {
 		return
 	}
 
@@ -80,20 +80,23 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	handler, ok := commandHandlers[parsed.Kind]
-	if !ok {
-		s.observeIgnoredCommand()
+	if (observedImageController{s}).handleIncomingObservedImageCommand(ctx, meta, parsed) {
 		return
 	}
 
-	handler(s, ctx, meta, parsed)
+	if !newCommandRouter().dispatch(ctx, s, meta, parsed) {
+		s.observeIgnoredCommand()
+		return
+	}
 }
 
-func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
+func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
 	imageURL := extractImageURL(msg)
 	if imageURL == "" {
 		return false
 	}
+
+	(observedImageController(s)).rememberObservedImage(ctx, messageContextFromIncoming(msg), imageURL)
 
 	parsed := ParseCommand(msg.Text)
 	if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
@@ -103,7 +106,7 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 	return true
 }
 
-func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
+func (s imageController) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
 	imageURL := extractReferencedImageURL(msg)
 	if imageURL == "" {
 		return false
@@ -112,7 +115,7 @@ func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *Incomi
 	return s.handleIncomingReferencedImageCommand(ctx, msg, imageURL, ParseCommand(msg.Text))
 }
 
-func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s askCommandController) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -148,7 +151,7 @@ func usageModelExample(models []string) string {
 	return display[0]
 }
 
-func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s askCommandController) handleAskCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -170,7 +173,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	defer release()
 
 	s.metrics.ObserveBotAskAccepted()
-	s.handleAsk(ctx, meta, parsed.Prompt)
+	(answerController(s)).handleAsk(ctx, meta, parsed.Prompt)
 }
 
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
@@ -183,7 +186,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 		return false
 	}
 
-	err := s.resolveActiveSession(ctx, meta)
+	err := (sessionController{s}).resolveActiveSession(ctx, meta)
 
 	releaseSession()
 
@@ -207,7 +210,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 	return true
 }
 
-func (s *Service) handleResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s sessionController) handleResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if !s.resolveActiveSessionUnderLock(ctx, meta) {
 		return
 	}
@@ -222,7 +225,7 @@ func (s *Service) handleResetCommand(ctx context.Context, meta *messageContext, 
 	s.handleReset(ctx, meta)
 }
 
-func (s *Service) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s sessionController) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if !s.resolveActiveSessionUnderLock(ctx, meta) {
 		return
 	}
@@ -250,15 +253,15 @@ func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *messageCo
 	return release
 }
 
-func (s *Service) handleMemoryOffCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s memoryCommandController) handleMemoryOffCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.handleMemoryToggle(ctx, meta, false)
 }
 
-func (s *Service) handleMemoryOnCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s memoryCommandController) handleMemoryOnCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.handleMemoryToggle(ctx, meta, true)
 }
 
-func (s *Service) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
+func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
 	if !s.longTermMemoryEnabled {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.feature_disabled"), replyPolicy{failureLog: "send memory feature disabled message failed"})
 		return
@@ -304,7 +307,7 @@ func (s *Service) handleMemoryToggle(ctx context.Context, meta *messageContext, 
 	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory toggle message failed"})
 }
 
-func (s *Service) handleAdminCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s adminController) handleAdminCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	s.handleAdmin(ctx, meta, parsed.Admin)
 }
 

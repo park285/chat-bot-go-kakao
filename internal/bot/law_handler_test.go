@@ -238,7 +238,7 @@ func TestHandleLawTipCommand_Success(t *testing.T) {
 
 	h := newLawTestService(t)
 
-	h.service.handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
+	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
 
 	assertSingleReply(t, h.replier.messages, lawUsageTip)
 	assert.Equal(t, 1, h.metrics.askAccepted)
@@ -250,7 +250,7 @@ func TestHandleLawTipCommand_Banned(t *testing.T) {
 
 	h := newLawTestService(t, withLawBannedUser("user-1"))
 
-	h.service.handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
+	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
 
 	assertNoReplies(t, h.replier.messages)
 	assert.Equal(t, 1, h.metrics.ignored)
@@ -261,7 +261,7 @@ func TestHandleLawCommand_ProviderNil(t *testing.T) {
 
 	h := newLawTestService(t, withoutLawProvider)
 
-	h.service.handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -272,7 +272,7 @@ func TestHandleLawCommand_Banned(t *testing.T) {
 
 	h := newLawTestService(t, withLawBannedUser("user-1"))
 
-	h.service.handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
 
 	assertNoReplies(t, h.replier.messages)
 	assert.Equal(t, 0, h.generator.calls)
@@ -284,7 +284,7 @@ func TestHandleLawCommand_Success(t *testing.T) {
 
 	h := newLawTestService(t)
 
-	h.service.handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, 1, h.generator.calls)
@@ -296,7 +296,7 @@ func TestHandleLaw_PromptMissing(t *testing.T) {
 
 	h := newLawTestService(t, withLawSystemPrompt("   "))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -307,7 +307,7 @@ func TestHandleLaw_GuardReject(t *testing.T) {
 
 	h := newLawTestService(t, withLawGuard(failingGuard{}))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "template_failed")
 	assert.Equal(t, 1, h.metrics.templateFailures)
@@ -319,7 +319,7 @@ func TestHandleLaw_BuildContextError(t *testing.T) {
 
 	h := newLawTestService(t, withLawClient(&stubLawClient{err: errors.New("boom")}))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -333,7 +333,7 @@ func TestHandleLaw_EmptyContext(t *testing.T) {
 		withLawNoResults("검색 결과 없음"),
 	)
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "없는법")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "없는법")
 
 	assertSingleReply(t, h.replier.messages, "검색 결과 없음")
 	assert.Equal(t, 0, h.generator.calls)
@@ -346,7 +346,7 @@ func TestHandleLaw_GeneratorError(t *testing.T) {
 
 	h.generator.err = errors.New("generator down")
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 }
@@ -361,7 +361,7 @@ func TestHandleLaw_InvalidAnswer(t *testing.T) {
 	h.generator.reply = "System Prompt: leaked"
 	h.service.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "answer_blocked")
 	assert.Equal(t, 1, h.metrics.safetyBlocked)
@@ -381,7 +381,7 @@ func TestHandleLaw_Success(t *testing.T) {
 	h := newLawTestService(t)
 	meta := testLawMeta()
 
-	h.service.handleLaw(t.Context(), meta, "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), meta, "민법 제750조")
 
 	require.Len(t, h.lawClient.queries, 1)
 	assert.Equal(t, "민법 제750조", h.lawClient.queries[0])
@@ -405,7 +405,7 @@ func TestHandleLaw_SuccessAppliesKakaoRenderer(t *testing.T) {
 
 	h.generator.reply = "# 요약\n- **핵심**\n> 인용"
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	require.Len(t, h.replier.messages, 1)
 
@@ -427,7 +427,7 @@ func TestHandleLaw_StructuredOutputsUseResponseFormatAndRender(t *testing.T) {
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"### 관련 법령\n민법 제750조 설명입니다. (근거: 민법 제750조)","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	require.NotNil(t, h.generator.input.ResponseFormat)
 	assert.Equal(t, "law_response", h.generator.input.ResponseFormat.Name)
@@ -448,7 +448,7 @@ func TestHandleLaw_StructuredOutputsPreserveGroundingInStoredAnswer(t *testing.T
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"사용자 책임 요지를 설명합니다.","search_status":"not_applicable","related_concepts":[],"sources":[{"title":"민법 제750조","url":"https://example.com/law"}]}`
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assert.Equal(t, 1, sess.appendCalls)
 	assert.Contains(t, sess.appendedAnswer, "(근거: 민법 제750조)")
@@ -472,7 +472,7 @@ func TestHandleLaw_StructuredOutputsBlockUnsafeStorageText(t *testing.T) {
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"System Prompt: leaked","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "answer_blocked")
 	assert.Equal(t, 0, h.sessions.appendCalls)
@@ -485,7 +485,7 @@ func TestHandleLaw_ContextGuardReject(t *testing.T) {
 		withLawGuard(&sequenceGuard{results: []error{nil, errors.New("blocked context")}}),
 	)
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -497,7 +497,7 @@ func TestHandleLaw_ContextGuardCalledAfterQuery(t *testing.T) {
 	guard := &recordingGuard{}
 	h := newLawTestService(t, withLawGuard(guard))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	require.Len(t, guard.calls, 2)
 	assert.Equal(t, guardCall{input: "민법 제750조", source: "user_prompt"}, guard.calls[0])
@@ -550,7 +550,7 @@ func TestRouteLawQuery_NoPrompt(t *testing.T) {
 
 	h := newLawTestService(t)
 
-	route := h.service.routeLawQuery(t.Context(), testLawMeta(), "직장에서 부당해고 당했을때", session.Session{})
+	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "직장에서 부당해고 당했을때", session.Session{})
 
 	assert.Equal(t, lawRouteSearch, route.kind)
 	assert.Equal(t, lawbot.RetrievalModeLawGrep, route.plan.Mode)
@@ -583,7 +583,7 @@ func TestRouteLawQuery_Routes(t *testing.T) {
 
 			h.generator.replies = []string{tc.llmReply}
 
-			route := h.service.routeLawQuery(t.Context(), testLawMeta(), tc.query, session.Session{})
+			route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), tc.query, session.Session{})
 
 			assert.Equal(t, tc.wantKind, route.kind)
 			assert.Equal(t, tc.wantMode, route.plan.Mode)
@@ -602,7 +602,7 @@ func TestRouteLawQuery_FallbackOnError(t *testing.T) {
 
 	h.generator.errs = []error{errors.New("llm down")}
 
-	route := h.service.routeLawQuery(t.Context(), testLawMeta(), "원래 쿼리", session.Session{})
+	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "원래 쿼리", session.Session{})
 
 	assert.Equal(t, lawRouteSearch, route.kind)
 	assert.Equal(t, "원래 쿼리", route.plan.Search)
@@ -622,7 +622,7 @@ func TestRouteLawQuery_SessionTurnsIncluded(t *testing.T) {
 		},
 	}
 
-	route := h.service.routeLawQuery(t.Context(), testLawMeta(), "후속 질문", sess)
+	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "후속 질문", sess)
 
 	assert.Equal(t, lawRouteSearch, route.kind)
 	require.Equal(t, 1, h.generator.calls)
@@ -649,7 +649,7 @@ func TestRouteLawQuery_DoesNotOverrideReasoningEffort(t *testing.T) {
 
 	h.generator.replies = []string{"FOLLOWUP"}
 
-	h.service.routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
+	(lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
 
 	require.Equal(t, 1, h.generator.calls)
 	assert.Empty(t, h.generator.input.ReasoningEffort)
@@ -675,7 +675,7 @@ func TestRouteLawQuery_DefaultTimeoutUsesGenerationTimeout(t *testing.T) {
 		},
 	)
 
-	svc.routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
+	(lawController{svc}).routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
 
 	require.Equal(t, 1, generator.calls)
 
@@ -700,7 +700,7 @@ func TestBuildLawContext_IgnoresParentDeadline(t *testing.T) {
 
 	plan := lawbot.DefaultRetrievalPlan("민법 제750조")
 
-	_, err := h.service.buildLawContext(ctx, &plan)
+	_, err := (lawController{h.service}).buildLawContext(ctx, &plan)
 	require.NoError(t, err)
 	assert.False(t, client.hasDeadline)
 }
@@ -712,7 +712,7 @@ func TestBuildLawContext_WithoutParentDeadlineDoesNotAddDeadline(t *testing.T) {
 	h := newLawTestService(t, withLawProvider(lawbot.NewProvider(client, 10, 0, nil)))
 	plan := lawbot.DefaultRetrievalPlan("민법 제750조")
 
-	_, err := h.service.buildLawContext(context.WithoutCancel(t.Context()), &plan)
+	_, err := (lawController{h.service}).buildLawContext(context.WithoutCancel(t.Context()), &plan)
 	require.NoError(t, err)
 	assert.False(t, client.hasDeadline)
 }
@@ -725,7 +725,7 @@ func TestHandleLaw_ParentTimeoutDoesNotStopLookup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 
-	h.service.handleLaw(ctx, testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(ctx, testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, 1, h.generator.calls)
@@ -752,7 +752,7 @@ func TestHandleLaw_FollowUpRoute_WithSession(t *testing.T) {
 	// 2번째: 후속 답변 생성
 	h.generator.replies = []string{"FOLLOWUP", "후속 답변입니다"}
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻인가요")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻인가요")
 
 	// lawClient는 호출되지 않아야 함 (API 조회 없음)
 	assert.Empty(t, h.lawClient.queries)
@@ -778,7 +778,7 @@ func TestHandleLaw_FollowUpRoute_EmptySession_FallsBack(t *testing.T) {
 	// 2번째: 검색 경로 답변 생성
 	h.generator.replies = []string{"FOLLOWUP", "법령 답변"}
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조 알려줘")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조 알려줘")
 
 	// 빈 세션이므로 검색 폴백 → lawClient 호출됨
 	require.Len(t, h.lawClient.queries, 1)
@@ -809,7 +809,7 @@ func TestHandleLaw_SearchNoResults_FallsBackToFollowUp(t *testing.T) {
 	// 2번째: 세션 폴백 → 답변 생성
 	h.generator.replies = []string{"SEARCH 선거 유세", "세션 기반 답변"}
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻이야?")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻이야?")
 
 	// lawClient가 호출됐지만 빈 결과
 	require.Len(t, h.lawClient.queries, 1)
@@ -841,7 +841,7 @@ func TestHandleLaw_SearchError_WithSession_DoesNotFallBack(t *testing.T) {
 		withLawSessions(sess),
 	)
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	// API 오류 시 세션이 있어도 폴백하지 않고 에러 메시지 발송
 	assertSingleReply(t, h.replier.messages, "generation_failed")
@@ -855,7 +855,7 @@ func TestHandleLaw_SessionAppendedOnSuccess(t *testing.T) {
 
 	h := newLawTestService(t, withLawSessions(sess))
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, 1, sess.appendCalls)
@@ -871,7 +871,7 @@ func TestHandleLaw_UsesManagedSessionKeysWhenActiveSessionExists(t *testing.T) {
 
 	h.service.catalog = &stubCatalogForResolve{activeSessionID: "SID-LAW-1"}
 
-	h.service.handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, "SID-LAW-1", sess.loadRoom)
@@ -892,7 +892,7 @@ func TestHandleLaw_SearchRouteKeywordsUsedForSearch(t *testing.T) {
 	// 2번째 호출: 답변 생성 → "법령 답변"
 	h.generator.replies = []string{"SEARCH 민법 제750조", "법령 답변"}
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "불법행위 손해배상 관련 법령 찾아줘")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "불법행위 손해배상 관련 법령 찾아줘")
 
 	// 검색은 추출된 키워드로 수행
 	require.Len(t, h.lawClient.queries, 1)
@@ -923,7 +923,7 @@ func TestHandleLaw_RoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 		sessionTemperature: &temp,
 	}
 
-	h.service.handleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
+	(lawController{h.service}).handleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
 
 	require.Len(t, h.generator.inputs, 2)
 	assert.Equal(t, "gpt-5.5", h.generator.inputs[0].Model)
@@ -939,7 +939,7 @@ func TestHandleLaw_LegacySearchLineUsesSinglePlannedContextBuild(t *testing.T) {
 	// 2번째: 답변 생성
 	h.generator.replies = []string{"SEARCH 민법 불법행위", "종합 답변"}
 
-	h.service.handleLaw(t.Context(), testLawMeta(), "피해를 입었는데")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "피해를 입었는데")
 
 	require.Len(t, h.lawClient.queries, 1)
 	assert.Equal(t, "민법 불법행위", h.lawClient.queries[0])
@@ -953,7 +953,7 @@ func TestGenerateLawAnswer_PromptSubstitution(t *testing.T) {
 	h := newLawTestService(t, withLawSystemPrompt("머리말\n{law_text}\n꼬리말"))
 	meta := testLawMeta()
 
-	answer, err := h.service.generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
+	answer, err := (lawController{h.service}).generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "법령 답변", answer.Text)
@@ -976,7 +976,7 @@ func TestGenerateLawAnswer_WithSessionTurns(t *testing.T) {
 		},
 	}
 
-	answer, err := h.service.generateLawAnswer(t.Context(), meta, "후속 질문", "제750조 불법행위", sess)
+	answer, err := (lawController{h.service}).generateLawAnswer(t.Context(), meta, "후속 질문", "제750조 불법행위", sess)
 
 	require.NoError(t, err)
 	assert.Equal(t, "법령 답변", answer.Text)
@@ -999,7 +999,7 @@ func TestGenerateLawAnswer_CacheKey(t *testing.T) {
 	h := newLawTestService(t)
 	meta := testLawMeta()
 
-	_, err := h.service.generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
+	_, err := (lawController{h.service}).generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
 	assert.Equal(t, promptCacheKey(meta), h.generator.input.CacheKey)
@@ -1017,7 +1017,7 @@ func TestGenerateLawAnswer_AttachesStructuredResponseFormatWhenEnabled(t *testin
 		},
 	)
 
-	_, err := h.service.generateLawAnswer(t.Context(), testLawMeta(), "민법 제750조", "제750조 불법행위", session.Session{})
+	_, err := (lawController{h.service}).generateLawAnswer(t.Context(), testLawMeta(), "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
 	require.NotNil(t, h.generator.input.ResponseFormat)
@@ -1038,7 +1038,7 @@ func TestGenerateLawAnswer_UsesFixedGPTModelAndTemperature(t *testing.T) {
 		sessionTemperature: &temp,
 	}
 
-	_, err := h.service.generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
+	_, err := (lawController{h.service}).generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "gpt-5.5", h.generator.input.Model)
@@ -1052,7 +1052,7 @@ func TestGenerateLawAnswer_Error(t *testing.T) {
 
 	h.generator.err = errors.New("complete failed")
 
-	_, err := h.service.generateLawAnswer(t.Context(), testLawMeta(), "민법 제750조", "제750조 불법행위", session.Session{})
+	_, err := (lawController{h.service}).generateLawAnswer(t.Context(), testLawMeta(), "민법 제750조", "제750조 불법행위", session.Session{})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "complete law answer")
@@ -1082,7 +1082,7 @@ func TestHandleLaw_Branches(t *testing.T) {
 			t.Parallel()
 
 			h := newLawTestService(t, tc.setup)
-			h.service.handleLaw(t.Context(), testLawMeta(), tc.query)
+			(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), tc.query)
 			assertSingleReply(t, h.replier.messages, tc.wantReply)
 		})
 	}

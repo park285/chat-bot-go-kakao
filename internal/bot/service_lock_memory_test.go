@@ -1,0 +1,297 @@
+package bot
+
+import (
+	"testing"
+	"time"
+
+	"github.com/park285/iris-client-go/iris/webhook"
+)
+
+func TestWithDefaultOptions(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultOptions(&Options{})
+
+	if got.CaptureTimeout != 20*time.Second {
+		t.Fatalf("CaptureTimeout = %v, want %v", got.CaptureTimeout, 20*time.Second)
+	}
+
+	if got.GenerationTimeout != 45*time.Second {
+		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
+	}
+
+	if got.ImageGenerationTimeout != 45*time.Second {
+		t.Fatalf("ImageGenerationTimeout = %v, want %v", got.ImageGenerationTimeout, 45*time.Second)
+	}
+
+	if got.LawKeywordExtractionTimeout != 45*time.Second {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", got.LawKeywordExtractionTimeout, 45*time.Second)
+	}
+
+	if got.SessionAppendTimeout != 3*time.Second {
+		t.Fatalf("SessionAppendTimeout = %v, want %v", got.SessionAppendTimeout, 3*time.Second)
+	}
+
+	if got.CaptureWorkers != 4 {
+		t.Fatalf("CaptureWorkers = %d, want %d", got.CaptureWorkers, 4)
+	}
+
+	if got.CaptureQueueSize != 256 {
+		t.Fatalf("CaptureQueueSize = %d, want %d", got.CaptureQueueSize, 256)
+	}
+
+	if got.DrawWorkers != 2 {
+		t.Fatalf("DrawWorkers = %d, want %d", got.DrawWorkers, 2)
+	}
+
+	if got.DrawQueueSize != 32 {
+		t.Fatalf("DrawQueueSize = %d, want %d", got.DrawQueueSize, 32)
+	}
+
+	if got.CaptureRateBurst != 1 {
+		t.Fatalf("CaptureRateBurst = %d, want %d", got.CaptureRateBurst, 1)
+	}
+}
+
+func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
+	t.Parallel()
+
+	// blockingGenerator는 started 채널에 신호를 보낸 뒤 unblock 채널이 닫힐 때까지 대기
+	started := make(chan struct{})
+	unblock := make(chan struct{})
+	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+
+	// goroutine에서 첫 번째 질문 처리 시작 (blocking)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		handleIrisMessage(t.Context(), svc, &webhook.Message{
+			Msg:  "!질문 first",
+			Room: "room-1",
+			JSON: &webhook.MessageJSON{UserID: "user-1"},
+		})
+	}()
+
+	// 첫 번째 질문이 generator에 도달할 때까지 대기
+	<-started
+
+	// 같은 유저의 두 번째 질문 → "처리 중" 응답
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문 second",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{UserID: "user-1"},
+	})
+
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
+	}
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
+
+	// 첫 번째 질문 완료
+	close(unblock)
+	<-done
+
+	// 락 해제 후 같은 유저의 새 질문 정상 처리 확인
+	if gen.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1", gen.calls)
+	}
+}
+
+func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	unblock := make(chan struct{})
+	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		handleIrisMessage(t.Context(), svc, &webhook.Message{
+			Msg:  "!질문 first",
+			Room: "room-1",
+			JSON: &webhook.MessageJSON{UserID: "user-1"},
+		})
+	}()
+
+	<-started
+
+	// 다른 유저의 질문 → 락 없이 정상 처리
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문 concurrent",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{UserID: "user-2"},
+	})
+
+	if metrics.alreadyProcessing != 0 {
+		t.Fatalf("alreadyProcessing = %d, want 0", metrics.alreadyProcessing)
+	}
+
+	// user-2는 blockingGenerator가 아닌 새 호출이므로 started/unblock 채널 재사용 안됨
+	// blockingGenerator의 calls는 2 (user-1 + user-2 각 1회)
+	if gen.calls != 2 {
+		t.Fatalf("generator.calls = %d, want 2", gen.calls)
+	}
+
+	close(unblock)
+	<-done
+}
+
+func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	unblock := make(chan struct{})
+	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+
+	thread1 := "thread-1"
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		handleIrisMessage(t.Context(), svc, &webhook.Message{
+			Msg:  "!질문 first",
+			Room: "room-1",
+			JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &thread1},
+		})
+	}()
+
+	<-started
+
+	// 같은 유저라도 room+thread가 다르면 ask lock에 걸리지 않아야 한다.
+	thread2 := "thread-2"
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문 second",
+		Room: "room-2",
+		JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &thread2},
+	})
+
+	if metrics.alreadyProcessing != 0 {
+		t.Fatalf("alreadyProcessing = %d, want 0", metrics.alreadyProcessing)
+	}
+
+	if gen.calls != 2 {
+		t.Fatalf("generator.calls = %d, want 2", gen.calls)
+	}
+
+	close(unblock)
+	<-done
+}
+
+func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		initialEnabled bool
+		command        string
+		wantSetEnabled bool
+		wantMessage    string
+	}{
+		{
+			name:           "off disables memory",
+			initialEnabled: true,
+			command:        "!리셋 메모리끄기",
+			wantSetEnabled: false,
+			wantMessage:    "memory_disabled",
+		},
+		{
+			name:           "on enables memory",
+			initialEnabled: false,
+			command:        "!리셋 메모리켜기",
+			wantSetEnabled: true,
+			wantMessage:    "memory_enabled",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			memClient := &stubMemoryContextClient{memoryEnabled: tc.initialEnabled}
+			replier := &stubReplier{}
+			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+			if memClient.setCalls != 1 {
+				t.Fatalf("setCalls = %d, want 1", memClient.setCalls)
+			}
+
+			if memClient.setEnabled != tc.wantSetEnabled {
+				t.Fatalf("setEnabled = %v, want %v", memClient.setEnabled, tc.wantSetEnabled)
+			}
+
+			if len(replier.messages) != 1 || replier.messages[0] != tc.wantMessage {
+				t.Fatalf("messages = %#v, want [%s]", replier.messages, tc.wantMessage)
+			}
+		})
+	}
+}
+
+func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.setCalls != 0 {
+		t.Fatalf("setCalls = %d, want 0 (already disabled)", memClient.setCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_already_disabled" {
+		t.Fatalf("messages = %#v, want [memory_already_disabled]", replier.messages)
+	}
+}
+
+func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabled: false}
+	publisher := &stubPublisher{}
+	replier := &stubReplier{}
+	generator := &stubGenerator{reply: "answer"}
+	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if memClient.loadCalls != 0 {
+		t.Fatalf("loadCalls = %d, want 0 (memory disabled)", memClient.loadCalls)
+	}
+
+	if got := publisher.requestCount(); got != 0 {
+		t.Fatalf("capture requests = %d, want 0 (memory disabled)", got)
+	}
+
+	if generator.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1 (should still generate answer)", generator.calls)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("replier.messages = %#v, want 1 message", replier.messages)
+	}
+}

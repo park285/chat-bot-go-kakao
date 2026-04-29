@@ -229,7 +229,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsage(t *testing.T
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	svc.handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, ParsedCommand{Prompt: "이 사진 뭐야?"})
+	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, ParsedCommand{Prompt: "이 사진 뭐야?"})
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
@@ -766,7 +766,8 @@ func TestHandleIncomingReferencedImage_WithImageCommandVisionSuccess(t *testing.
 	}
 }
 
-func TestHandleIncomingThreadAskDoesNotUseObservedRootImage(t *testing.T) {
+//nolint:funlen // 원글 이미지 저장과 thread 질문 처리 전체 흐름을 한 테스트에서 검증한다.
+func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	t.Parallel()
 
 	const promptText = "해당이미지를 분석해줘"
@@ -781,9 +782,11 @@ func TestHandleIncomingThreadAskDoesNotUseObservedRootImage(t *testing.T) {
 	defer server.Close()
 
 	sessions := &stubSessionStore{session: testPromptSession()}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
+	publisher := &stubPublisher{}
 	replier := &stubReplier{}
 	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	imageMsg := newTestOpenChatImageMessage(server.URL, "user-1", "image-chat-log-1")
@@ -809,15 +812,25 @@ func TestHandleIncomingThreadAskDoesNotUseObservedRootImage(t *testing.T) {
 		Text:        "!질문 " + promptText,
 	})
 
-	assertSingleReply(t, replier.messages, "unused")
+	assertSingleReply(t, replier.messages, testVisionAnswer)
 
-	if imageGen.calls != 0 {
-		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
+	if imageGen.calls != 1 {
+		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
 	}
 
-	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != "unused" {
+	if string(imageGen.data) != "thread-root-image" {
+		t.Fatalf("imageGen.data = %q, want thread-root-image", string(imageGen.data))
+	}
+
+	if imageGen.mimeType != "image/png" {
+		t.Fatalf("imageGen.mimeType = %q, want image/png", imageGen.mimeType)
+	}
+
+	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testVisionAnswer {
 		t.Fatalf("appended state = %#v", sessions)
 	}
+
+	waitForPublisherRequests(t, publisher, 1)
 }
 
 func TestHandleIncomingImage_WithQuestionCommandUsesActiveSession(t *testing.T) {
@@ -926,7 +939,7 @@ func TestHandleIncomingImage_CoordinationKeyUnavailableLogsFailure(t *testing.T)
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	svc.handleIncomingImage(t.Context(), &IncomingMessage{UserID: "user-1"}, "http://example.com/image.jpg")
+	(imageController{svc}).handleIncomingImage(t.Context(), &IncomingMessage{UserID: "user-1"}, "http://example.com/image.jpg")
 
 	assertSingleReply(t, replier.messages, "generation_failed")
 

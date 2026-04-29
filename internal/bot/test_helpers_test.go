@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -91,5 +92,45 @@ func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 
 	if got[3].Role != messageRoleSystem || !strings.Contains(got[3].Content, "memory header") {
 		t.Fatalf("prompt memory block = %#v", got[3])
+	}
+}
+
+type partialServiceForTest struct {
+	catalog              sessionCatalog
+	defaultChatModel     string
+	irisClient           replier
+	memory               memoryContextClient
+	messages             *messageprovider.Provider
+	metadataRepo         sessionMetadataRepo
+	metrics              botMetrics
+	sessions             sessionStore
+	sessionAllowedModels []string
+	sessionMaxListSize   int
+	sessionMaxPinned     int
+	userLocker           userLocker
+}
+
+//nolint:gocritic // 테스트 전용 부분 서비스 값은 리터럴 호출 가독성이 우선이다.
+func newPartialServiceForTest(in partialServiceForTest) *Service {
+	return &Service{
+		serviceCoreDeps: &serviceCoreDeps{
+			sessions:   in.sessions,
+			memory:     in.memory,
+			irisClient: in.irisClient,
+			messages:   in.messages,
+			metrics:    in.metrics,
+		},
+		serviceFeatureDeps: &serviceFeatureDeps{
+			userLocker: in.userLocker,
+		},
+		serviceSessionDeps: &serviceSessionDeps{
+			catalog:              in.catalog,
+			metadataRepo:         in.metadataRepo,
+			sessionMaxListSize:   in.sessionMaxListSize,
+			sessionMaxPinned:     in.sessionMaxPinned,
+			sessionAllowedModels: in.sessionAllowedModels,
+			defaultChatModel:     in.defaultChatModel,
+		},
+		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 }

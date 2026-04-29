@@ -13,7 +13,7 @@ import (
 
 const contextualImagePrompt = "첨부한 이미지를 현재 대화 맥락과 사용자의 최근 요청에 맞춰 분석해 답하세요."
 
-func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s imageController) handleAskImageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -30,20 +30,20 @@ func (s *Service) handleAskImageCommand(ctx context.Context, meta *messageContex
 	})
 }
 
-func (s *Service) handleAskImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s imageController) handleAskImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.usage"), replyPolicy{
 		failureLog: "send image usage message failed",
 	})
 }
 
-func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
 
 	if parsed.Kind == CommandDrawImage || parsed.Kind == CommandDrawImageEdit {
 		meta := messageContextFromIncoming(msg)
-		s.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	}
@@ -81,7 +81,7 @@ func (s *Service) handleIncomingImageCommand(ctx context.Context, msg *IncomingM
 	return true
 }
 
-func (s *Service) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+func (s imageController) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
@@ -90,7 +90,7 @@ func (s *Service) handleIncomingReferencedImageCommand(ctx context.Context, msg 
 
 	switch parsed.Kind {
 	case CommandDrawImage, CommandDrawImageEdit:
-		s.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	case CommandAsk, CommandAskImage:
@@ -125,7 +125,7 @@ func (s *Service) handleIncomingReferencedImageCommand(ctx context.Context, msg 
 	}
 }
 
-func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
+func (s imageController) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
 	meta := messageContextFromIncoming(msg)
 
 	userID := strings.TrimSpace(meta.userID)
@@ -168,7 +168,7 @@ func (s *Service) handleIncomingImage(ctx context.Context, msg *IncomingMessage,
 	}
 
 	if pending.kind == CommandDrawImageEdit {
-		s.handleIncomingDrawImageEdit(ctx, &pending.meta, imageURL, pending.prompt, false)
+		(drawController(s)).handleIncomingDrawImageEdit(ctx, &pending.meta, imageURL, pending.prompt, false)
 
 		return
 	}
@@ -189,7 +189,7 @@ func shouldSkipContextualImageText(msg *IncomingMessage) bool {
 	return parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage
 }
 
-func (s *Service) shouldProcessContextualImage(ctx context.Context, meta *messageContext) bool {
+func (s imageController) shouldProcessContextualImage(ctx context.Context, meta *messageContext) bool {
 	if strings.TrimSpace(meta.observedThreadID) == "" {
 		s.logContextualImageSkipped(meta, "missing_observed_thread")
 
@@ -216,7 +216,7 @@ func (s *Service) shouldProcessContextualImage(ctx context.Context, meta *messag
 	return true
 }
 
-func (s *Service) loadContextualImageSession(ctx context.Context, meta *messageContext) (session.Session, bool) {
+func (s imageController) loadContextualImageSession(ctx context.Context, meta *messageContext) (session.Session, bool) {
 	loadCtx, cancel := s.newDependencyContext(ctx)
 	defer cancel()
 
@@ -254,7 +254,7 @@ func sessionHasPriorUserQuestion(sessionState session.Session) bool {
 	return false
 }
 
-func (s *Service) processImageQuestion(ctx context.Context, meta *messageContext, imageURL, prompt string) {
+func (s imageController) processImageQuestion(ctx context.Context, meta *messageContext, imageURL, prompt string) {
 	userID := strings.TrimSpace(meta.userID)
 	if userID == "" {
 		return
@@ -305,7 +305,7 @@ func (s *Service) processImageQuestion(ctx context.Context, meta *messageContext
 	s.handleImageAnswer(ctx, &pendingImageQuestion{prompt: prompt, meta: *meta}, result)
 }
 
-func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
+func (s imageController) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
 	meta := &pending.meta
 
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageGenerationTimeout+userLockSlack)
@@ -315,7 +315,7 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 
 	defer release()
 
-	s.runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
+	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		answer, err := s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
 			Messages:  messages,
 			ImageData: result.Data,
@@ -329,7 +329,7 @@ func (s *Service) handleImageAnswer(ctx context.Context, pending *pendingImageQu
 	})
 }
 
-func (s *Service) logImageContextFallback(roomID, userID string) {
+func (s imageController) logImageContextFallback(roomID, userID string) {
 	if s.logger == nil {
 		return
 	}
@@ -340,7 +340,7 @@ func (s *Service) logImageContextFallback(roomID, userID string) {
 	)
 }
 
-func (s *Service) logContextualImageSkipped(meta *messageContext, reason string) {
+func (s imageController) logContextualImageSkipped(meta *messageContext, reason string) {
 	if s.logger == nil || meta == nil {
 		return
 	}
@@ -355,7 +355,7 @@ func (s *Service) logContextualImageSkipped(meta *messageContext, reason string)
 	)
 }
 
-func (s *Service) logImageDownloadFailure(userID string, err error, imageURL string) {
+func (s imageController) logImageDownloadFailure(userID string, err error, imageURL string) {
 	if s.logger == nil {
 		return
 	}
@@ -367,7 +367,7 @@ func (s *Service) logImageDownloadFailure(userID string, err error, imageURL str
 	)
 }
 
-func (s *Service) logPendingImageCoordinationFailure(defaultEvent, keyUnavailableEvent string, meta *messageContext, err error) {
+func (s imageController) logPendingImageCoordinationFailure(defaultEvent, keyUnavailableEvent string, meta *messageContext, err error) {
 	if s.logger == nil {
 		return
 	}

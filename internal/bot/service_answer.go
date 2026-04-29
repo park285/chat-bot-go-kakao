@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (s *Service) resolveActiveSession(ctx context.Context, meta *messageContext) error {
+func (s sessionController) resolveActiveSession(ctx context.Context, meta *messageContext) error {
 	if s.catalog == nil {
 		return nil
 	}
@@ -37,7 +37,7 @@ func (s *Service) resolveActiveSession(ctx context.Context, meta *messageContext
 	return nil
 }
 
-func (s *Service) shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
+func (s sessionController) shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
 	if meta == nil {
 		return false
 	}
@@ -56,7 +56,7 @@ func (s *Service) shouldStartNewSessionForIncomingThread(meta *messageContext) b
 	return currentThreadID != activeThreadID
 }
 
-func (s *Service) resolveOrMigrateSession(ctx context.Context, meta *messageContext) (string, error) {
+func (s sessionController) resolveOrMigrateSession(ctx context.Context, meta *messageContext) (string, error) {
 	sessionID, err := s.catalog.GetActiveSession(ctx, meta.roomID, meta.userID)
 	if err != nil && s.logger != nil {
 		s.logger.Warn("get_active_session_failed", slog.Any("error", err))
@@ -74,7 +74,7 @@ func (s *Service) resolveOrMigrateSession(ctx context.Context, meta *messageCont
 	return ref.SessionID, nil
 }
 
-func (s *Service) ensureResolvedSessionMetadata(ctx context.Context, meta *messageContext, sessionID string) {
+func (s sessionController) ensureResolvedSessionMetadata(ctx context.Context, meta *messageContext, sessionID string) {
 	if s.metadataRepo == nil || meta == nil || strings.TrimSpace(sessionID) == "" {
 		return
 	}
@@ -115,7 +115,7 @@ func (s *Service) ensureResolvedSessionMetadata(ctx context.Context, meta *messa
 	})
 }
 
-func (s *Service) loadSessionThreadFromMetadata(ctx context.Context, meta *messageContext, sessionID string) {
+func (s sessionController) loadSessionThreadFromMetadata(ctx context.Context, meta *messageContext, sessionID string) {
 	if s.metadataRepo != nil {
 		metas, metaErr := s.metadataRepo.GetBySessionIDs(ctx, []string{sessionID})
 		if metaErr == nil && len(metas) > 0 {
@@ -130,7 +130,7 @@ func (s *Service) loadSessionThreadFromMetadata(ctx context.Context, meta *messa
 	}
 }
 
-func (s *Service) loadUserChatSettings(ctx context.Context, meta *messageContext) {
+func (s sessionController) loadUserChatSettings(ctx context.Context, meta *messageContext) {
 	if s.memory == nil || meta == nil {
 		return
 	}
@@ -153,7 +153,7 @@ func (s *Service) loadUserChatSettings(ctx context.Context, meta *messageContext
 	}
 }
 
-func (s *Service) handleReset(ctx context.Context, meta *messageContext) {
+func (s sessionController) handleReset(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
 		return
@@ -162,7 +162,7 @@ func (s *Service) handleReset(ctx context.Context, meta *messageContext) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.done"), replyPolicy{failureLog: "send session reset message failed"})
 }
 
-func (s *Service) handleResetMemory(ctx context.Context, meta *messageContext) {
+func (s sessionController) handleResetMemory(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send session reset failure message failed"})
 		return
@@ -190,7 +190,7 @@ func (s *Service) handleResetMemory(ctx context.Context, meta *messageContext) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.reset.memory_done"), replyPolicy{failureLog: "send memory reset message failed"})
 }
 
-func (s *Service) resetSession(ctx context.Context, meta *messageContext) error {
+func (s sessionController) resetSession(ctx context.Context, meta *messageContext) error {
 	keys := meta.sessionKeyArgs()
 	if err := s.sessions.Reset(ctx, keys.roomID, keys.threadID, keys.userID); err != nil {
 		if s.logger != nil {

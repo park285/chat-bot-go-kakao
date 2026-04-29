@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func (s *Service) handleAdmin(ctx context.Context, meta *messageContext, command *AdminCommand) {
+func (s adminController) handleAdmin(ctx context.Context, meta *messageContext, command *AdminCommand) {
 	if command == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.adminInvalidMessage(), replyPolicy{failureLog: "send admin invalid message failed"})
 		return
@@ -46,7 +46,7 @@ func (s *Service) handleAdmin(ctx context.Context, meta *messageContext, command
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: "send admin message failed"})
 }
 
-func (s *Service) executeAdminCommand(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) executeAdminCommand(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
 	handlers := map[AdminAction]func() (string, error){
 		AdminActionUsage:        func() (string, error) { return s.adminUsageMessage(), nil },
 		AdminActionStatus:       func() (string, error) { return s.handleAdminStatus(ctx, principal) },
@@ -87,7 +87,7 @@ func (s *Service) executeAdminCommand(ctx context.Context, principal admin.Princ
 	return message, nil
 }
 
-func (s *Service) handleAdminStatus(ctx context.Context, principal admin.Principal) (string, error) {
+func (s adminController) handleAdminStatus(ctx context.Context, principal admin.Principal) (string, error) {
 	if s.admin == nil || s.admin.dependencyStatus == nil {
 		return s.adminErrorMessage("unavailable"), nil
 	}
@@ -97,7 +97,7 @@ func (s *Service) handleAdminStatus(ctx context.Context, principal admin.Princip
 	return admin.RenderStatusChat(principal, deps, problems, &s.admin.runtime), nil
 }
 
-func (s *Service) handleAdminAudit(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminAudit(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
 	if s.admin == nil || s.admin.audit == nil {
 		return s.adminErrorMessage("unavailable"), nil
 	}
@@ -130,7 +130,7 @@ func (s *Service) handleAdminAudit(ctx context.Context, _ admin.Principal, comma
 	return admin.RenderAuditChat(page), nil
 }
 
-func (s *Service) handleAdminSession(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminSession(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
 	roomID := lookupOption(command.Options, command.Positionals, "roomId", 0)
 	if roomID == "" {
 		return "", fmt.Errorf("%s\n%s", "roomId is required", s.adminInvalidMessage())
@@ -162,7 +162,7 @@ func (s *Service) handleAdminSession(ctx context.Context, _ admin.Principal, com
 	return admin.RenderSessionChat(roomID, threadID, userID, sess, limit, offset, since), nil
 }
 
-func (s *Service) handleAdminSessionReset(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminSessionReset(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -194,7 +194,7 @@ func (s *Service) handleAdminSessionReset(ctx context.Context, principal admin.P
 	return fmt.Sprintf("세션 리셋 완료: room=%s thread=%s user=%s", roomID, threadID, userID), nil
 }
 
-func (s *Service) handleAdminMemoryList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminMemoryList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
 	if s.admin == nil || s.admin.memory == nil {
 		return s.adminErrorMessage("unavailable"), nil
 	}
@@ -228,7 +228,7 @@ func (s *Service) handleAdminMemoryList(ctx context.Context, principal admin.Pri
 	return strings.Join(lines, "\n"), nil
 }
 
-func (s *Service) handleAdminMemoryMigrate(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminMemoryMigrate(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleAdmin) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -252,7 +252,7 @@ func (s *Service) handleAdminMemoryMigrate(ctx context.Context, principal admin.
 	return fmt.Sprintf("메모리 이관 완료: from=%s to=%s processed=%d deleted=%d", result.FromScope, result.ToScope, result.Processed, result.Deleted), nil
 }
 
-func (s *Service) handleAdminDLQList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminDLQList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -281,7 +281,7 @@ func (s *Service) handleAdminDLQList(ctx context.Context, principal admin.Princi
 	return strings.Join(lines, "\n"), nil
 }
 
-func (s *Service) runOperatorIDAction(_ context.Context, principal admin.Principal, command *AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
+func (s adminController) runOperatorIDAction(_ context.Context, principal admin.Principal, command *AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -302,20 +302,20 @@ func (s *Service) runOperatorIDAction(_ context.Context, principal admin.Princip
 	return fmt.Sprintf(successFormat, id), nil
 }
 
-func (s *Service) adminUsageMessage() string {
+func (s adminController) adminUsageMessage() string {
 	return s.adminMessage("usage")
 }
 
-func (s *Service) adminInvalidMessage() string {
+func (s adminController) adminInvalidMessage() string {
 	return s.adminMessage("errors.invalid", messageprovider.P("usage", s.adminUsageMessage()))
 }
 
-func (s *Service) adminErrorMessage(key string) string {
+func (s adminController) adminErrorMessage(key string) string {
 	return s.adminMessage("errors." + key)
 }
 
-func (s *Service) adminMessage(key string, params ...messageprovider.Param) string {
-	if s == nil || s.messages == nil {
+func (s adminController) adminMessage(key string, params ...messageprovider.Param) string {
+	if s.Service == nil || s.messages == nil {
 		return "bot.admin." + key
 	}
 

@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s hangangController) handleHangangCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.hangang == nil {
 		s.sendHangangError(ctx, meta, "hangang reporter is nil")
 
@@ -23,6 +23,6 @@ func (s *Service) handleHangangCommand(ctx context.Context, meta *messageContext
 	})
 }
 
-func (s *Service) sendHangangError(ctx context.Context, meta *messageContext, detail string) {
+func (s hangangController) sendHangangError(ctx context.Context, meta *messageContext, detail string) {
 	s.sendLoggedFailureReply(ctx, meta, "hangang_report_failed", detail, "bot.hangang.error", "send hangang error message failed")
 }

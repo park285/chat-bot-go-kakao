@@ -1,0 +1,204 @@
+package bot
+
+import (
+	"log/slog"
+	"strings"
+	"time"
+
+	"golang.org/x/time/rate"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+)
+
+type serviceCoreDeps struct {
+	sessions   sessionStore
+	memory     memoryContextClient
+	generator  generator
+	irisClient replier
+	guard      promptGuard
+	messages   *messageprovider.Provider
+	prompts    *prompt.Store
+	metrics    botMetrics
+	logger     *slog.Logger
+}
+
+func newServiceCoreDeps(
+	sessions sessionStore,
+	memory memoryContextClient,
+	generator generator,
+	irisClient replier,
+	guard promptGuard,
+	messages *messageprovider.Provider,
+	prompts *prompt.Store,
+	metrics botMetrics,
+	logger *slog.Logger,
+) *serviceCoreDeps {
+	return &serviceCoreDeps{
+		sessions:   sessions,
+		memory:     memory,
+		generator:  generator,
+		irisClient: irisClient,
+		guard:      guard,
+		messages:   messages,
+		prompts:    prompts,
+		metrics:    metrics,
+		logger:     logger,
+	}
+}
+
+type serviceAsyncDeps struct {
+	memoryCapture *MemoryCaptureCoordinator
+	indexPool     captureTaskQueue
+	indexLimiter  *rate.Limiter
+	drawPool      captureTaskQueue
+}
+
+func newServiceAsyncDeps(
+	opts *Options,
+	publisher capturePublisher,
+	pool captureTaskQueue,
+	limiter *rate.Limiter,
+	drawPool captureTaskQueue,
+	logger *slog.Logger,
+	metrics botMetrics,
+) *serviceAsyncDeps {
+	return &serviceAsyncDeps{
+		memoryCapture: newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts.CaptureTimeout, pool, limiter, logger, metrics),
+		indexPool:     pool,
+		indexLimiter:  limiter,
+		drawPool:      drawPool,
+	}
+}
+
+type serviceFeatureDeps struct {
+	imageGen                   ImageGenerator
+	userTemplates              *prompt.UserTemplateStore
+	hangang                    hangangReporter
+	chatAnalytics              chatAnalyticsClient
+	chatSummaryCursors         chatSummaryCursorStore
+	admin                      *adminChatController
+	simSessions                sessionStore
+	simStates                  simStateStore
+	simSerializer              simStateSerializer
+	simCheckpoints             simCheckpointStore
+	simHistory                 simHistoryStore
+	pendingImages              pendingImageRepository
+	observedImages             observedImageRepository
+	drawStates                 drawStateRepository
+	userLocker                 userLocker
+	imageCreator               imageCreator
+	imageReplier               imageReplier
+	profileLookup              profileLookupClient
+	nicknameHistoryStore       NicknameHistoryStore
+	quotaEnforcer              *QuotaEnforcer
+	lawProvider                *lawbot.Provider
+	lawSystemPrompt            string
+	lawStructuredSystemPrompt  string
+	lawKeywordExtractionPrompt string
+	lawNoResultsMsg            string
+	answerRenderer             func(string) string
+	structuredOutputsEnabled   bool
+	structuredOutputSchema     map[string]any
+	structuredOutputLawSchema  map[string]any
+	structuredOutputSimSchema  map[string]any
+	structuredOutputRenderer   structuredOutputRenderer
+	markdownReplier            markdownReplier
+}
+
+func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
+	return &serviceFeatureDeps{
+		imageGen:                   opts.ImageGen,
+		userTemplates:              opts.UserTemplateStore,
+		hangang:                    opts.Hangang,
+		chatAnalytics:              opts.ChatAnalytics,
+		chatSummaryCursors:         opts.ChatSummaryCursorStore,
+		admin:                      newAdminChatController(opts.Admin),
+		simSessions:                opts.SimSessionStore,
+		simStates:                  opts.SimStateStore,
+		simSerializer:              opts.SimStateSerializer,
+		simCheckpoints:             opts.SimCheckpointStore,
+		simHistory:                 opts.SimHistoryStore,
+		pendingImages:              opts.PendingImageStore,
+		observedImages:             opts.ObservedImageStore,
+		drawStates:                 opts.DrawStateStore,
+		userLocker:                 opts.UserLocker,
+		imageCreator:               opts.ImageCreator,
+		imageReplier:               opts.ImageReplier,
+		profileLookup:              opts.ProfileLookup,
+		nicknameHistoryStore:       opts.NicknameHistoryStore,
+		quotaEnforcer:              opts.QuotaEnforcer,
+		lawProvider:                opts.LawProvider,
+		lawSystemPrompt:            opts.LawSystemPrompt,
+		lawStructuredSystemPrompt:  opts.LawStructuredSystemPrompt,
+		lawKeywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+		lawNoResultsMsg:            opts.LawNoResultsMsg,
+		answerRenderer:             opts.AnswerRenderer,
+		structuredOutputsEnabled:   opts.StructuredOutputsEnabled,
+		structuredOutputSchema:     opts.StructuredOutputSchema,
+		structuredOutputLawSchema:  opts.StructuredOutputLawSchema,
+		structuredOutputSimSchema:  opts.StructuredOutputSimSchema,
+		structuredOutputRenderer:   opts.StructuredOutputRenderer,
+		markdownReplier:            opts.MarkdownReplier,
+	}
+}
+
+type serviceSessionDeps struct {
+	catalog               sessionCatalog
+	metadataRepo          sessionMetadataRepo
+	sessionMaxListSize    int
+	sessionMaxPinned      int
+	sessionAllowedModels  []string
+	defaultChatModel      string
+	sessionTemperatureMin float64
+	sessionTemperatureMax float64
+}
+
+func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
+	return &serviceSessionDeps{
+		catalog:               opts.Catalog,
+		metadataRepo:          opts.MetadataRepo,
+		sessionMaxListSize:    defaultSessionMaxListSize(opts.SessionMaxListSize),
+		sessionMaxPinned:      defaultSessionMaxPinned(opts.SessionMaxPinned),
+		sessionAllowedModels:  opts.SessionAllowedModels,
+		defaultChatModel:      strings.TrimSpace(opts.DefaultChatModel),
+		sessionTemperatureMin: opts.SessionTemperatureMin,
+		sessionTemperatureMax: opts.SessionTemperatureMax,
+	}
+}
+
+type serviceRuntimeConfig struct {
+	generationTimeout           time.Duration
+	imageGenerationTimeout      time.Duration
+	streamGen                   streamGenerator
+	streamGenerationTimeout     time.Duration
+	streamNotifyFirstDelay      time.Duration
+	streamNotifySecondDelay     time.Duration
+	sessionAppendTimeout        time.Duration
+	lawKeywordExtractionTimeout time.Duration
+	bannedUserIDs               map[string]struct{}
+	imageQuotaExemptRooms       map[string]struct{}
+	imageQuotaExemptUsers       map[string]struct{}
+	imageThreadGraftReady       bool
+	longTermMemoryEnabled       bool
+}
+
+func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
+	return &serviceRuntimeConfig{
+		generationTimeout:           opts.GenerationTimeout,
+		imageGenerationTimeout:      opts.ImageGenerationTimeout,
+		streamGen:                   resolveStreamGenerator(generator),
+		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
+		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
+		streamNotifySecondDelay:     defaults.PositiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
+		sessionAppendTimeout:        opts.SessionAppendTimeout,
+		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
+		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
+		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageQuotaExemptUsers:       normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
+		imageThreadGraftReady:       opts.ImageThreadGraftReady,
+		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
+	}
+}
