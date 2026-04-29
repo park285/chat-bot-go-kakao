@@ -180,7 +180,7 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 		StreamNotifySecondDelay: time.Hour,
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 2}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 2}, ParsedCommand{})
 
 	assertChatSummaryRecentRequest(t, analytics.recentReqs[0], afterID, threadID)
 	assertChatSummaryMembersRequest(t, analytics.membersChatID)
@@ -214,7 +214,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, ParsedCommand{})
 
 	if analytics.recentReq.AfterID != nil {
 		t.Fatalf("AfterID = %#v, want nil for a requester without a personal cursor", analytics.recentReq.AfterID)
@@ -245,7 +245,7 @@ func TestHandleChatSummaryCommand_RequestsSingle1000MessagePageAfterCursor(t *te
 		LongTermMemoryEnabled:  false,
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
 	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100}, []int{1000})
 	assertChatSummaryReplies(t, replier.messages, "요약 본문")
@@ -275,7 +275,7 @@ func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCurs
 		LongTermMemoryEnabled:  false,
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
 	if len(analytics.recentReqs) != 1 {
 		t.Fatalf("recent requests = %#v, want one 1000-message request", analytics.recentReqs)
@@ -318,7 +318,7 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{
 		roomID:   "18219201472247343",
 		userID:   "9202117570623786224",
 		threadID: "3827480083096971266",
@@ -478,7 +478,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 		CaptureTimeout:         time.Second,
 	})
 
-	svc.handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
 	if len(cursorStore.updates) != 0 {
 		t.Fatalf("cursor updates = %#v, want none", cursorStore.updates)
@@ -512,7 +512,7 @@ func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
 		CaptureTimeout: time.Second,
 	})
 
-	svc.handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
 	if analytics.statsReq.ChatID != 42 || analytics.statsReq.Limit != 10 || analytics.statsReq.Period == nil || *analytics.statsReq.Period != period {
 		t.Fatalf("stats request = %#v, want chat 42 period 7d limit 10", analytics.statsReq)

@@ -14,13 +14,13 @@ const (
 	whoNicknameHistoryTruncatedNote = "\n\n메시지 길이 제한으로 일부 이력을 생략했습니다."
 )
 
-func (s *Service) handleWhoTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s whoController) handleWhoTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.who.usage"), replyPolicy{
 		failureLog: "send who usage message failed",
 	})
 }
 
-func (s *Service) handleWhoCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -68,7 +68,7 @@ func (s *Service) handleWhoCommand(ctx context.Context, meta *messageContext, pa
 	}
 }
 
-func (s *Service) lookupWhoMembers(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameMember, bool) {
+func (s whoController) lookupWhoMembers(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameMember, bool) {
 	members, err := s.profileLookup.ListMembersByNickname(ctx, meta.roomID, targetNickname)
 	if err != nil {
 		s.logWhoLookupFailure(meta, targetNickname, "", err)
@@ -84,7 +84,7 @@ func (s *Service) lookupWhoMembers(ctx context.Context, meta *messageContext, ta
 	return members, true
 }
 
-func (s *Service) lookupWhoHistories(ctx context.Context, meta *messageContext, targetNickname string, members []nicknameMember) ([]nicknameLookupResult, bool) {
+func (s whoController) lookupWhoHistories(ctx context.Context, meta *messageContext, targetNickname string, members []nicknameMember) ([]nicknameLookupResult, bool) {
 	results := make([]nicknameLookupResult, 0, len(members))
 	for i := range members {
 		member := members[i]
@@ -118,7 +118,7 @@ func (s *Service) lookupWhoHistories(ctx context.Context, meta *messageContext, 
 	return results, true
 }
 
-func (s *Service) lookupWhoHistoricalResults(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, bool) {
+func (s whoController) lookupWhoHistoricalResults(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, bool) {
 	results, err := s.lookupNicknameHistoriesByNickname(ctx, meta, targetNickname)
 	if err != nil {
 		s.logWhoLookupFailure(meta, targetNickname, "", err)
@@ -136,7 +136,7 @@ func (s *Service) lookupWhoHistoricalResults(ctx context.Context, meta *messageC
 	return results, true
 }
 
-func (s *Service) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
+func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
 	var storedHistory []NicknameHistoryEntry
 
 	if s.nicknameHistoryStore != nil {
@@ -185,7 +185,7 @@ type nicknameHistoryByNicknameLookup interface {
 }
 
 //nolint:gocognit,nestif // 저장소와 Iris fallback을 모두 합쳐야 하는 조회 조합 경로다.
-func (s *Service) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
+func (s whoController) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
 	var merged []nicknameLookupResult
 
 	var firstErr error
@@ -230,8 +230,8 @@ func (s *Service) lookupNicknameHistoriesByNickname(ctx context.Context, meta *m
 	return merged, nil
 }
 
-func (s *Service) backfillNicknameHistory(ctx context.Context, meta *messageContext, userID string, history []NicknameHistoryEntry) {
-	if s == nil || s.nicknameHistoryStore == nil || len(history) == 0 {
+func (s whoController) backfillNicknameHistory(ctx context.Context, meta *messageContext, userID string, history []NicknameHistoryEntry) {
+	if s.Service == nil || s.nicknameHistoryStore == nil || len(history) == 0 {
 		return
 	}
 
@@ -246,7 +246,7 @@ func (s *Service) backfillNicknameHistory(ctx context.Context, meta *messageCont
 	}
 }
 
-func (s *Service) sendWhoReply(ctx context.Context, meta *messageContext, key, failureLog string) {
+func (s whoController) sendWhoReply(ctx context.Context, meta *messageContext, key, failureLog string) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), replyPolicy{
 		failureLog: failureLog,
 	})
@@ -467,8 +467,8 @@ func truncateWhoNicknameHistoryReply(message string) string {
 	return string(runes[:limit]) + whoNicknameHistoryTruncatedNote
 }
 
-func (s *Service) logWhoLookupFailure(meta *messageContext, targetNickname, targetUserID string, err error) {
-	if s == nil || s.logger == nil {
+func (s whoController) logWhoLookupFailure(meta *messageContext, targetNickname, targetUserID string, err error) {
+	if s.Service == nil || s.logger == nil {
 		return
 	}
 

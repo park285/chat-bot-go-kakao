@@ -1,0 +1,224 @@
+package bot
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	iris "github.com/park285/iris-client-go/iris"
+)
+
+type chatSummaryPageCursor struct {
+	useAfterID  bool
+	afterID     int64
+	useBeforeID bool
+	beforeID    int64
+	lastAfterID int64
+}
+
+type chatSummaryMessageCollector struct {
+	messages  []iris.RecentMessage
+	seen      map[int64]struct{}
+	triggerID int64
+}
+
+//nolint:gocritic // 메시지 목록과 한도 도달 여부를 함께 반환하는 내부 로더다.
+func (s summaryController) loadChatSummaryMessages(ctx context.Context, meta *messageContext, roomID int64, scope chatSummaryScope, cursor int64, hasCursor bool) ([]iris.RecentMessage, bool, error) {
+	pageCursor := newChatSummaryPageCursor(cursor, hasCursor)
+	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.chatLogID))
+
+	for collector.remaining() > 0 {
+		pageLimit := min(chatSummaryPageLimit, collector.remaining())
+
+		recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, pageLimit)
+		if err != nil {
+			return nil, false, fmt.Errorf("build chat summary recent messages request: %w", err)
+		}
+
+		resp, err := s.chatAnalytics.QueryRecentMessages(ctx, recentReq)
+		if err != nil {
+			return nil, false, fmt.Errorf("query recent messages: %w", err)
+		}
+
+		if resp == nil || len(resp.Messages) == 0 {
+			break
+		}
+
+		collector.add(resp.Messages)
+
+		if !pageCursor.advance(resp.Messages) || len(resp.Messages) < pageLimit {
+			break
+		}
+	}
+
+	sortChatSummaryMessages(collector.messages)
+
+	return collector.messages, len(collector.messages) >= chatSummaryLimit, nil
+}
+
+func newChatSummaryPageCursor(cursor int64, hasCursor bool) chatSummaryPageCursor {
+	if !hasCursor {
+		return chatSummaryPageCursor{}
+	}
+
+	return chatSummaryPageCursor{useAfterID: true, afterID: cursor, lastAfterID: cursor}
+}
+
+func (c *chatSummaryPageCursor) advance(messages []iris.RecentMessage) bool {
+	if c.useAfterID {
+		nextAfterID := maxChatSummaryMessageID(messages)
+		if nextAfterID <= c.lastAfterID {
+			return false
+		}
+
+		c.lastAfterID = nextAfterID
+		c.afterID = nextAfterID
+
+		return true
+	}
+
+	nextBeforeID := minChatSummaryMessageID(messages)
+	if nextBeforeID <= 0 || (c.useBeforeID && nextBeforeID >= c.beforeID) {
+		return false
+	}
+
+	c.useBeforeID = true
+	c.beforeID = nextBeforeID
+
+	return true
+}
+
+func newChatSummaryMessageCollector(triggerID int64) *chatSummaryMessageCollector {
+	return &chatSummaryMessageCollector{seen: map[int64]struct{}{}, triggerID: triggerID}
+}
+
+func (c *chatSummaryMessageCollector) remaining() int {
+	return chatSummaryLimit - len(c.messages)
+}
+
+func (c *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
+	for _, msg := range messages {
+		if c.remaining() <= 0 {
+			return
+		}
+
+		if !c.shouldInclude(msg) {
+			continue
+		}
+
+		c.seen[msg.ID] = struct{}{}
+		c.messages = append(c.messages, msg)
+	}
+}
+
+func (c *chatSummaryMessageCollector) shouldInclude(msg iris.RecentMessage) bool {
+	if c.triggerID > 0 && msg.ID == c.triggerID {
+		return false
+	}
+
+	if !isUsefulChatSummaryMessage(msg.Message) {
+		return false
+	}
+
+	_, ok := c.seen[msg.ID]
+
+	return !ok
+}
+
+func buildChatSummaryRecentMessagesRequest(roomID int64, scope chatSummaryScope, cursor chatSummaryPageCursor, limit int) (iris.QueryRecentMessagesRequest, error) {
+	req := iris.QueryRecentMessagesRequest{
+		ChatID: roomID,
+		Limit:  limit,
+	}
+
+	if cursor.useAfterID {
+		afterID := cursor.afterID
+
+		req.AfterID = &afterID
+	}
+
+	if cursor.useBeforeID {
+		beforeID := cursor.beforeID
+
+		req.BeforeID = &beforeID
+	}
+
+	if scope.ThreadID == "" {
+		return req, nil
+	}
+
+	threadID, err := parseSummaryInt64(scope.ThreadID, "thread id")
+	if err != nil {
+		return iris.QueryRecentMessagesRequest{}, fmt.Errorf("parse chat summary thread id: %w", err)
+	}
+
+	req.ThreadID = &threadID
+
+	return req, nil
+}
+
+func sortChatSummaryMessages(messages []iris.RecentMessage) {
+	sort.SliceStable(messages, func(i, j int) bool {
+		return lessChatSummaryMessage(messages[i], messages[j])
+	})
+}
+
+func lessChatSummaryMessage(a, b iris.RecentMessage) bool {
+	if a.ID == b.ID {
+		return a.CreatedAt < b.CreatedAt
+	}
+
+	return a.ID < b.ID
+}
+
+func parseOptionalSummaryInt64(raw string) int64 {
+	value, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return value
+}
+
+func isUsefulChatSummaryMessage(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return false
+	}
+
+	if trimmed == "!요약" || trimmed == "채팅 요약 중..." {
+		return false
+	}
+
+	return !strings.HasPrefix(trimmed, "✅ 채팅 ")
+}
+
+func maxChatSummaryMessageID(messages []iris.RecentMessage) int64 {
+	var maxID int64
+
+	for _, msg := range messages {
+		if msg.ID > maxID {
+			maxID = msg.ID
+		}
+	}
+
+	return maxID
+}
+
+func minChatSummaryMessageID(messages []iris.RecentMessage) int64 {
+	var minID int64
+
+	for _, msg := range messages {
+		if msg.ID <= 0 {
+			continue
+		}
+
+		if minID == 0 || msg.ID < minID {
+			minID = msg.ID
+		}
+	}
+
+	return minID
+}

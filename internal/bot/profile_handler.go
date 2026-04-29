@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-func (s *Service) handleProfileTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s profileController) handleProfileTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.usage"), replyPolicy{
 		failureLog: "send profile usage message failed",
 	})
 }
 
-func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s profileController) handleProfileCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -49,7 +49,7 @@ func (s *Service) handleProfileCommand(ctx context.Context, meta *messageContext
 	s.sendProfileImages(ctx, meta, targetUserID, imageURLs)
 }
 
-func (s *Service) sendProfileImages(ctx context.Context, meta *messageContext, targetUserID string, imageURLs []string) {
+func (s profileController) sendProfileImages(ctx context.Context, meta *messageContext, targetUserID string, imageURLs []string) {
 	replyCtx := replyContext(ctx)
 	profileCount := len(imageURLs)
 
@@ -60,7 +60,7 @@ func (s *Service) sendProfileImages(ctx context.Context, meta *messageContext, t
 	}
 }
 
-func (s *Service) sendProfileImage(
+func (s profileController) sendProfileImage(
 	ctx context.Context,
 	replyCtx context.Context,
 	meta *messageContext,
@@ -89,7 +89,7 @@ func (s *Service) sendProfileImage(
 	return true
 }
 
-func (s *Service) logProfileImageDownloadAttempt(
+func (s profileController) logProfileImageDownloadAttempt(
 	meta *messageContext,
 	targetUserID string,
 	imageURL string,
@@ -108,7 +108,7 @@ func (s *Service) logProfileImageDownloadAttempt(
 	}
 }
 
-func (s *Service) handleProfileImageDownloadFailure(
+func (s profileController) handleProfileImageDownloadFailure(
 	ctx context.Context,
 	meta *messageContext,
 	targetUserID string,
@@ -134,7 +134,7 @@ func (s *Service) handleProfileImageDownloadFailure(
 	})
 }
 
-func (s *Service) logProfileImageDownloadSuccess(
+func (s profileController) logProfileImageDownloadSuccess(
 	meta *messageContext,
 	targetUserID string,
 	result *ImageDownloadResult,
@@ -154,7 +154,7 @@ func (s *Service) logProfileImageDownloadSuccess(
 	}
 }
 
-func (s *Service) handleProfileImageSendFailure(
+func (s profileController) handleProfileImageSendFailure(
 	ctx context.Context,
 	meta *messageContext,
 	targetUserID string,
@@ -178,7 +178,7 @@ func (s *Service) handleProfileImageSendFailure(
 	})
 }
 
-func (s *Service) handleProfileLookupFailure(ctx context.Context, meta *messageContext, targetUserID string, err error) {
+func (s profileController) handleProfileLookupFailure(ctx context.Context, meta *messageContext, targetUserID string, err error) {
 	if s.logger != nil {
 		s.logger.Warn("profile_lookup_failed",
 			slog.String("room", meta.roomID),

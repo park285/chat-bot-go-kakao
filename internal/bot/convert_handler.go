@@ -6,7 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
-func (s *Service) handleConvertTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s convertController) handleConvertTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -19,7 +19,7 @@ func (s *Service) handleConvertTipCommand(ctx context.Context, meta *messageCont
 	})
 }
 
-func (s *Service) handleConvertCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s convertController) handleConvertCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
