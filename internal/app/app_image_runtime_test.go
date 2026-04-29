@@ -238,8 +238,8 @@ func TestIMA2ImageCreatorAdapterAddsVisibleTextContract(t *testing.T) {
 			"Visible text contract",
 			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
 			"protected literal",
-			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
-			"Do not add any other visible text",
+			"Preserve spelling, capitalization, punctuation, line breaks, and language",
+			"Add only allowed visible text",
 			"pseudo-text",
 			"fake writing",
 		})
@@ -275,8 +275,8 @@ func TestIMA2ImageCreatorAdapterAddsVisibleTextContractToEdits(t *testing.T) {
 			"Visible text contract",
 			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
 			"protected literal",
-			"Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace",
-			"Do not add any other visible text",
+			"Preserve spelling, capitalization, punctuation, line breaks, and language",
+			"Add only allowed visible text",
 			"pseudo-text",
 			"fake writing",
 		})

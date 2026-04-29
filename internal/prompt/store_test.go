@@ -322,7 +322,7 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 	assertStaticPromptContract(t, store, "bot.final_output_rules", []string{
 		"- Write the final answer in the same language as the user's latest message.",
 		"- For Korean, default to warm conversational polite speech (-요 style). Use -습니다 style only for formal contexts.",
-		"- Start with the direct answer. No hedging, no restating the question.",
+		"- Start with the direct answer. Skip hedging and question restatement.",
 		"- Prefer short paragraphs. Use lists only when genuinely clearer.",
 		"- If a \"알아두면 좋은 연관 개념\" block is included, make each item a full explanatory sentence.",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
