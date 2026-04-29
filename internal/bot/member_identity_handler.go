@@ -31,8 +31,8 @@ type profileChangeEvent struct {
 	NewProfileImageURL string `json:"newProfileImageUrl"`
 }
 
-func (s *Service) handleMemberIdentityEvent(ctx context.Context, msg *IncomingMessage) bool {
-	if s == nil || msg == nil {
+func (s memberIdentityController) handleMemberIdentityEvent(ctx context.Context, msg *IncomingMessage) bool {
+	if s.Service == nil || msg == nil {
 		return false
 	}
 
@@ -48,7 +48,7 @@ func (s *Service) handleMemberIdentityEvent(ctx context.Context, msg *IncomingMe
 	}
 }
 
-func (s *Service) handleIncomingNicknameChange(ctx context.Context, msg *IncomingMessage) {
+func (s memberIdentityController) handleIncomingNicknameChange(ctx context.Context, msg *IncomingMessage) {
 	meta := messageContextFromIncoming(msg)
 
 	var event nicknameChangeEvent
@@ -104,9 +104,9 @@ func nicknameChangeEventUserID(meta *messageContext, event nicknameChangeEvent) 
 	return strings.TrimSpace(meta.userID)
 }
 
-func (s *Service) saveNicknameChange(ctx context.Context, meta *messageContext, userID string, entry NicknameHistoryEntry) {
+func (s memberIdentityController) saveNicknameChange(ctx context.Context, meta *messageContext, userID string, entry NicknameHistoryEntry) {
 	userID = strings.TrimSpace(userID)
-	if s == nil || s.nicknameHistoryStore == nil || meta == nil || userID == "" {
+	if s.Service == nil || s.nicknameHistoryStore == nil || meta == nil || userID == "" {
 		return
 	}
 
@@ -119,7 +119,7 @@ func (s *Service) saveNicknameChange(ctx context.Context, meta *messageContext, 
 	}
 }
 
-func (s *Service) handleIncomingProfileChange(msg *IncomingMessage) {
+func (s memberIdentityController) handleIncomingProfileChange(msg *IncomingMessage) {
 	meta := messageContextFromIncoming(msg)
 
 	var event profileChangeEvent
@@ -164,8 +164,8 @@ func normalizeEventTimestamp(timestamp int64) int64 {
 	return timestamp
 }
 
-func (s *Service) logMemberIdentityDecodeFailure(meta *messageContext, eventType, raw string) {
-	if s == nil || s.logger == nil {
+func (s memberIdentityController) logMemberIdentityDecodeFailure(meta *messageContext, eventType, raw string) {
+	if s.Service == nil || s.logger == nil {
 		return
 	}
 

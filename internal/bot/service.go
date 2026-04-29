@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -237,268 +236,19 @@ func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 func (noopBotMetrics) ObserveBotAlreadyProcessing()           {}
 
 type Service struct {
-	sessions                sessionStore
-	memory                  memoryContextClient
-	memoryCapture           *MemoryCaptureCoordinator
-	generator               generator
-	imageGen                ImageGenerator
-	irisClient              replier
-	admin                   *adminChatController
-	guard                   promptGuard
-	messages                *messageprovider.Provider
-	prompts                 *prompt.Store
-	userTemplates           *prompt.UserTemplateStore
-	hangang                 hangangReporter
-	chatAnalytics           chatAnalyticsClient
-	chatSummaryCursors      chatSummaryCursorStore
-	metrics                 botMetrics
-	generationTimeout       time.Duration
-	imageGenerationTimeout  time.Duration
-	streamGen               streamGenerator // nil이면 non-streaming fallback
-	streamGenerationTimeout time.Duration   // CLIPROXY_STREAM_TIMEOUT (기본 3분)
-	streamNotifyFirstDelay  time.Duration   // 1차 알림 (기본 10초)
-	streamNotifySecondDelay time.Duration   // 2차 알림 (기본 40초)
-	sessionAppendTimeout    time.Duration
-	indexPool               captureTaskQueue
-	indexLimiter            *rate.Limiter
-	drawPool                captureTaskQueue
-	simSessions             sessionStore
-	simStates               simStateStore
-	simSerializer           simStateSerializer
-	simCheckpoints          simCheckpointStore
-	simHistory              simHistoryStore
-	logger                  *slog.Logger
-	bannedUserIDs           map[string]struct{}
-	imageQuotaExemptRooms   map[string]struct{}
-	imageQuotaExemptUsers   map[string]struct{}
-	imageThreadGraftReady   bool
-	longTermMemoryEnabled   bool
+	*serviceCoreDeps
+	*serviceAsyncDeps
+	*serviceFeatureDeps
+	*serviceSessionDeps
+	*serviceRuntimeConfig
 
-	pendingImages               pendingImageRepository
-	observedImages              observedImageRepository
-	drawStates                  drawStateRepository
-	userLocker                  userLocker
-	imageCreator                imageCreator
-	imageReplier                imageReplier
-	profileLookup               profileLookupClient
-	nicknameHistoryStore        NicknameHistoryStore
-	quotaEnforcer               *QuotaEnforcer
-	downloadImageFn             func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	lawProvider                 *lawbot.Provider
-	lawSystemPrompt             string
-	lawStructuredSystemPrompt   string
-	lawKeywordExtractionPrompt  string
-	lawKeywordExtractionTimeout time.Duration
-	lawNoResultsMsg             string
-	answerRenderer              func(string) string
-	structuredOutputsEnabled    bool
-	structuredOutputSchema      map[string]any
-	structuredOutputLawSchema   map[string]any
-	structuredOutputSimSchema   map[string]any
-	structuredOutputRenderer    structuredOutputRenderer
-	markdownReplier             markdownReplier
-	catalog                     sessionCatalog      // nil이면 세션 관리 비활성화
-	metadataRepo                sessionMetadataRepo // nil이면 메타데이터 비활성화
-	sessionMaxListSize          int                 // 세션 목록 최대 항목 수
-	sessionMaxPinned            int                 // 핀 세션 최대 수 (기본 10)
-	sessionAllowedModels        []string            // 허용 모델 목록 (빈 = 모델 선택 비활성화)
-	defaultChatModel            string              // 시스템 기본 모델
-	sessionTemperatureMin       float64             // 사용자 temperature 하한
-	sessionTemperatureMax       float64             // 사용자 temperature 상한
+	downloadImageFn func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
 }
-
-type Options struct {
-	GenerationTimeout           time.Duration
-	ImageGenerationTimeout      time.Duration
-	SessionAppendTimeout        time.Duration
-	CaptureTimeout              time.Duration
-	CaptureWorkers              int
-	CaptureQueueSize            int
-	DrawWorkers                 int
-	DrawQueueSize               int
-	CaptureRateLimit            float64
-	CaptureRateBurst            int
-	LongTermMemoryEnabled       bool
-	BannedUserIDs               []string
-	ImageQuotaExemptRoomIDs     []string
-	ImageQuotaExemptUserIDs     []string
-	ImageThreadGraftReady       bool
-	SimSessionStore             sessionStore
-	SimStateStore               simStateStore
-	SimStateSerializer          simStateSerializer
-	SimCheckpointStore          simCheckpointStore
-	SimHistoryStore             simHistoryStore
-	Hangang                     hangangReporter
-	ChatAnalytics               chatAnalyticsClient
-	ChatSummaryCursorStore      chatSummaryCursorStore
-	ImageGen                    ImageGenerator
-	ImageCreator                imageCreator
-	ImageReplier                imageReplier
-	ProfileLookup               profileLookupClient
-	NicknameHistoryStore        NicknameHistoryStore
-	PendingImageStore           pendingImageRepository
-	ObservedImageStore          observedImageRepository
-	DrawStateStore              drawStateRepository
-	UserLocker                  userLocker
-	Admin                       *AdminOptions
-	QuotaEnforcer               *QuotaEnforcer
-	LawProvider                 *lawbot.Provider
-	LawSystemPrompt             string
-	LawStructuredSystemPrompt   string
-	LawKeywordExtractionPrompt  string
-	LawKeywordExtractionTimeout time.Duration
-	LawNoResultsMsg             string
-	AnswerRenderer              func(string) string
-	UserTemplateStore           *prompt.UserTemplateStore
-	StructuredOutputsEnabled    bool
-	StructuredOutputSchema      map[string]any
-	StructuredOutputLawSchema   map[string]any
-	StructuredOutputSimSchema   map[string]any
-	StructuredOutputRenderer    structuredOutputRenderer
-	MarkdownReplier             markdownReplier
-	StreamGenerationTimeout     time.Duration
-	StreamNotifyFirstDelay      time.Duration
-	StreamNotifySecondDelay     time.Duration
-	Catalog                     sessionCatalog      // nil이면 세션 관리 비활성화
-	MetadataRepo                sessionMetadataRepo // nil이면 메타데이터 비활성화
-	SessionMaxListSize          int                 // 세션 목록 최대 항목 수 (기본 20)
-	SessionMaxPinned            int                 // 핀 세션 최대 수 (기본 10)
-	SessionAllowedModels        []string            // 허용 모델 목록 (빈 = 모델 선택 비활성화)
-	DefaultChatModel            string              // 시스템 기본 모델
-	SessionTemperatureMin       float64             // 사용자 temperature 하한
-	SessionTemperatureMax       float64             // 사용자 temperature 상한
-}
-
-// sessionCatalog는 세션 인덱스와 활성 포인터를 관리한다.
-//
-//nolint:interfacebloat // 세션 카탈로그는 현재 기능 경계를 그대로 반영한다.
-type sessionCatalog interface {
-	CreateSession(ctx context.Context, roomID, userID, threadID string) (session.SessionRef, error)
-	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
-	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
-	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
-	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
-	MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (session.SessionRef, error)
-	PinSession(ctx context.Context, sessionID string) error
-	UnpinSession(ctx context.Context, sessionID string) error
-}
-
-// sessionMetadataRepo는 세션 메타데이터를 조회한다.
-//
-//nolint:interfacebloat // 세션 메타데이터 저장소는 현재 기능 경계를 그대로 반영한다.
-type sessionMetadataRepo interface {
-	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]session.SessionMetadata, error)
-	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*session.SessionMetadata, error)
-	Upsert(ctx context.Context, meta *session.SessionMetadata) error
-	Delete(ctx context.Context, sessionID string) error
-	SetPinned(ctx context.Context, sessionID string, pinned bool) error
-	CountPinned(ctx context.Context, roomID, userID string) (int, error)
-	NextSeq(ctx context.Context, roomID, userID string) (int, error)
-	ResetTurnCount(ctx context.Context, sessionID string) error
-	IncrementTurnCount(ctx context.Context, sessionID, preview string) error
-	UpdateSummary(ctx context.Context, sessionID, summary string) error
-	UpdateModel(ctx context.Context, sessionID, model string) error
-	UpdateTemperature(ctx context.Context, sessionID string, temperature *float64) error
-}
-
-type messageContext struct {
-	roomID             string
-	threadID           string   // Iris reply용 실제 webhook thread
-	activeSessionID    string   // 세션 연산용 session_id (resolveActiveSession 결과)
-	activeThreadID     string   // 세션의 origin thread (메모리 연속성)
-	sessionModel       string   // 세션별 모델 오버라이드 (빈 = 기본값)
-	sessionTemperature *float64 // 세션별 temperature 오버라이드 (nil = 기본값)
-	threadScope        int
-	observedThreadID   string
-	chatLogID          string
-	roomType           string
-	roomLinkID         string
-	userID             string
-	memoryEnabled      bool
-}
-
-type sessionStoreKeys struct {
-	roomID   string
-	threadID string
-	userID   string
-}
-
-func (m *messageContext) sessionKeyArgs() sessionStoreKeys {
-	if m.activeSessionID != "" {
-		return sessionStoreKeys{roomID: m.activeSessionID}
-	}
-
-	return sessionStoreKeys{
-		roomID:   m.roomID,
-		threadID: m.sessionThreadKey(),
-		userID:   m.userID,
-	}
-}
-
-// captureThreadID는 메모리 캡처에 사용할 thread ID를 반환한다.
-// 세션의 origin thread (activeThreadID)가 있으면 사용, 없으면 webhook thread를 사용한다.
-func (m *messageContext) captureThreadID() string {
-	if m.activeThreadID != "" {
-		return m.activeThreadID
-	}
-
-	return m.sessionThreadKey()
-}
-
-func (m *messageContext) sessionThreadKey() string {
-	if m == nil {
-		return ""
-	}
-
-	return strings.TrimSpace(m.threadID)
-}
-
-type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
 
 type replyPolicy struct {
 	failureLog     string
 	observeSuccess func(botMetrics)
 	observeFailure func(botMetrics)
-}
-
-var commandHandlers = map[CommandKind]commandHandler{
-	CommandAskUsage:          (*Service).handleAskUsageCommand,
-	CommandAsk:               (*Service).handleAskCommand,
-	CommandAskImage:          (*Service).handleAskImageCommand,
-	CommandAskImageTip:       (*Service).handleAskImageTipCommand,
-	CommandDrawImage:         (*Service).handleDrawImageCommand,
-	CommandDrawImageTip:      (*Service).handleDrawImageTipCommand,
-	CommandProfile:           (*Service).handleProfileCommand,
-	CommandProfileTip:        (*Service).handleProfileTipCommand,
-	CommandWho:               (*Service).handleWhoCommand,
-	CommandWhoTip:            (*Service).handleWhoTipCommand,
-	CommandSim:               (*Service).handleSimHelpCommand,
-	CommandSimStart:          (*Service).handleSimStartCommand,
-	CommandSimAction:         (*Service).handleSimActionCommand,
-	CommandSimSave:           (*Service).handleSimSaveCommand,
-	CommandSimResume:         (*Service).handleSimResumeCommand,
-	CommandSimReset:          (*Service).handleSimResetCommand,
-	CommandReset:             (*Service).handleResetCommand,
-	CommandResetMemory:       (*Service).handleResetMemoryCommand,
-	CommandMemoryOff:         (*Service).handleMemoryOffCommand,
-	CommandMemoryOn:          (*Service).handleMemoryOnCommand,
-	CommandHangang:           (*Service).handleHangangCommand,
-	CommandChatSummary:       (*Service).handleChatSummaryCommand,
-	CommandChatVolume:        (*Service).handleChatVolumeCommand,
-	CommandLaw:               (*Service).handleLawCommand,
-	CommandLawTip:            (*Service).handleLawTipCommand,
-	CommandConvert:           (*Service).handleConvertCommand,
-	CommandConvertTip:        (*Service).handleConvertTipCommand,
-	CommandAdmin:             (*Service).handleAdminCommand,
-	CommandSessionList:       (*Service).handleSessionListCommand,
-	CommandSessionLoad:       (*Service).handleSessionLoadCommand,
-	CommandSessionNew:        (*Service).handleSessionNewCommand,
-	CommandSessionDelete:     (*Service).handleSessionDeleteCommand,
-	CommandSessionPin:        (*Service).handleSessionPinCommand,
-	CommandSessionUnpin:      (*Service).handleSessionUnpinCommand,
-	CommandSessionModel:      (*Service).handleSessionModelCommand,
-	CommandSessionModelSet:   (*Service).handleSessionModelSetCommand,
-	CommandSessionModelReset: (*Service).handleSessionModelResetCommand,
 }
 
 func NewService(
@@ -535,22 +285,18 @@ func NewService(
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)
 	drawPool := newDrawPool(opts)
+	coreDeps := newServiceCoreDeps(sessions, memoryService, generator, irisClient, guard, messages, prompts, metricSet, logger)
+	asyncDeps := newServiceAsyncDeps(opts, publisher, pool, limiter, drawPool, logger, metricSet)
+	featureDeps := newServiceFeatureDeps(opts)
+	sessionDeps := newServiceSessionDeps(opts)
+	runtimeConfig := newServiceRuntimeConfig(opts, generator)
 
 	return buildService(
-		sessions,
-		memoryService,
-		publisher,
-		generator,
-		irisClient,
-		guard,
-		messages,
-		prompts,
-		opts,
-		logger,
-		metricSet,
-		limiter,
-		pool,
-		drawPool,
+		coreDeps,
+		asyncDeps,
+		featureDeps,
+		sessionDeps,
+		runtimeConfig,
 	), nil
 }
 
@@ -578,91 +324,20 @@ func validateServiceDependencies(
 	return nil
 }
 
-//nolint:funlen,maintidx // 서비스 와이어링 literal은 의존성 그룹을 한곳에서 드러내는 편이 읽기 쉽다.
 func buildService(
-	sessions sessionStore,
-	memoryService memoryContextClient,
-	publisher capturePublisher,
-	generator generator,
-	irisClient replier,
-	guard promptGuard,
-	messages *messageprovider.Provider,
-	prompts *prompt.Store,
-	opts *Options,
-	logger *slog.Logger,
-	metrics botMetrics,
-	limiter *rate.Limiter,
-	pool captureTaskQueue,
-	drawPool captureTaskQueue,
+	core *serviceCoreDeps,
+	async *serviceAsyncDeps,
+	features *serviceFeatureDeps,
+	sessionDeps *serviceSessionDeps,
+	runtime *serviceRuntimeConfig,
 ) *Service {
 	return &Service{
-		sessions:                    sessions,
-		memory:                      memoryService,
-		generator:                   generator,
-		imageGen:                    opts.ImageGen,
-		irisClient:                  irisClient,
-		admin:                       newAdminChatController(opts.Admin),
-		guard:                       guard,
-		messages:                    messages,
-		prompts:                     prompts,
-		userTemplates:               opts.UserTemplateStore,
-		hangang:                     opts.Hangang,
-		chatAnalytics:               opts.ChatAnalytics,
-		chatSummaryCursors:          opts.ChatSummaryCursorStore,
-		metrics:                     metrics,
-		generationTimeout:           opts.GenerationTimeout,
-		imageGenerationTimeout:      opts.ImageGenerationTimeout,
-		streamGen:                   resolveStreamGenerator(generator),
-		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
-		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
-		streamNotifySecondDelay:     defaults.PositiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
-		sessionAppendTimeout:        opts.SessionAppendTimeout,
-		indexPool:                   pool,
-		indexLimiter:                limiter,
-		drawPool:                    drawPool,
-		simSessions:                 opts.SimSessionStore,
-		simStates:                   opts.SimStateStore,
-		simSerializer:               opts.SimStateSerializer,
-		simCheckpoints:              opts.SimCheckpointStore,
-		simHistory:                  opts.SimHistoryStore,
-		logger:                      logger,
-		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
-		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageQuotaExemptUsers:       normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
-		imageThreadGraftReady:       opts.ImageThreadGraftReady,
-		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
-		pendingImages:               opts.PendingImageStore,
-		observedImages:              opts.ObservedImageStore,
-		drawStates:                  opts.DrawStateStore,
-		userLocker:                  opts.UserLocker,
-		imageCreator:                opts.ImageCreator,
-		imageReplier:                opts.ImageReplier,
-		profileLookup:               opts.ProfileLookup,
-		nicknameHistoryStore:        opts.NicknameHistoryStore,
-		quotaEnforcer:               opts.QuotaEnforcer,
-		downloadImageFn:             downloadImage,
-		lawProvider:                 opts.LawProvider,
-		lawSystemPrompt:             opts.LawSystemPrompt,
-		lawStructuredSystemPrompt:   opts.LawStructuredSystemPrompt,
-		lawKeywordExtractionPrompt:  opts.LawKeywordExtractionPrompt,
-		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
-		lawNoResultsMsg:             opts.LawNoResultsMsg,
-		answerRenderer:              opts.AnswerRenderer,
-		structuredOutputsEnabled:    opts.StructuredOutputsEnabled,
-		structuredOutputSchema:      opts.StructuredOutputSchema,
-		structuredOutputLawSchema:   opts.StructuredOutputLawSchema,
-		structuredOutputSimSchema:   opts.StructuredOutputSimSchema,
-		structuredOutputRenderer:    opts.StructuredOutputRenderer,
-		markdownReplier:             opts.MarkdownReplier,
-		memoryCapture:               newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts.CaptureTimeout, pool, limiter, logger, metrics),
-		catalog:                     opts.Catalog,
-		metadataRepo:                opts.MetadataRepo,
-		sessionMaxListSize:          defaultSessionMaxListSize(opts.SessionMaxListSize),
-		sessionMaxPinned:            defaultSessionMaxPinned(opts.SessionMaxPinned),
-		sessionAllowedModels:        opts.SessionAllowedModels,
-		defaultChatModel:            strings.TrimSpace(opts.DefaultChatModel),
-		sessionTemperatureMin:       opts.SessionTemperatureMin,
-		sessionTemperatureMax:       opts.SessionTemperatureMax,
+		serviceCoreDeps:      core,
+		serviceAsyncDeps:     async,
+		serviceFeatureDeps:   features,
+		serviceSessionDeps:   sessionDeps,
+		serviceRuntimeConfig: runtime,
+		downloadImageFn:      downloadImage,
 	}
 }
 

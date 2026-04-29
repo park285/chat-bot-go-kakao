@@ -1,0 +1,240 @@
+package bot
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/park285/iris-client-go/iris/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+)
+
+func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{session: testPromptSession()}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
+	publisher := &stubPublisher{}
+	generator := &stubGenerator{reply: "answer"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, memoryClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
+	withFixedPromptClock(t, fixedTestPromptTime())
+
+	threadID := " thread-1 "
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+
+	if generator.calls != 1 || len(generator.input.Messages) != 8 {
+		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
+	}
+
+	wantPrefix := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: "system"},
+		{Role: messageRoleSystem, Content: "final output rules"},
+		{Role: messageRoleSystem, Content: "time context 18:11:18"},
+	}
+	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
+	assertPromptContextMemoryBlock(t, generator.input.Messages)
+
+	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
+	if generator.input.CacheKey != wantKey {
+		t.Fatalf("generator cache key = %q, want %q", generator.input.CacheKey, wantKey)
+	}
+
+	if sessions.appendedPrompt != "current prompt" || sessions.appendedAnswer != "answer" || sessions.appendedThread != "thread-1" || sessions.appendedUser != "user-1" {
+		t.Fatalf("appended state = %#v", sessions)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+	waitForPublisherRequests(t, publisher, 1)
+
+	requests := publisher.snapshotRequests()
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" || requests[0].ModelAnswer != "answer" {
+		t.Fatalf("publisher.requests = %#v", requests)
+	}
+}
+
+func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
+	t.Parallel()
+
+	generator := &ctxAwareGenerator{reply: "answer"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1"})
+
+	if generator.calls != 1 || generator.ctxErr != nil {
+		t.Fatalf("generator.calls=%d ctxErr=%v", generator.calls, generator.ctxErr)
+	}
+}
+
+func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
+	t.Parallel()
+
+	usage := cliproxy.TokenUsage{
+		InputTokens:     321,
+		OutputTokens:    45,
+		TotalTokens:     366,
+		CachedInput:     12,
+		ReasoningOutput: 8,
+	}
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "answer", usage: usage}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if sessions.appendedUsage != usage {
+		t.Fatalf("appendedUsage = %#v, want %#v", sessions.appendedUsage, usage)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+}
+
+func TestServiceFinalizeAnswerStoresActualCompletionModel(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	generator := &stubGenerator{reply: "answer", model: "gpt-5.4-mini-actual"}
+	replier := &stubReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+
+	meta := &webhook.MessageJSON{UserID: "user-1"}
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: meta})
+
+	if got := sessions.appendedModel; got != "gpt-5.4-mini-actual" {
+		t.Fatalf("appendedModel = %q, want actual completion model", got)
+	}
+}
+
+func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
+	t.Parallel()
+
+	sessions := &ctxAwareSessionStore{}
+	generator := &ctxAwareGenerator{reply: "answer"}
+	replier := &ctxAwareReplier{}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+
+	if sessions.appendCalls != 1 {
+		t.Fatalf("appendCalls = %d, want 1", sessions.appendCalls)
+	}
+
+	if sessions.appendCtxErr != nil {
+		t.Fatalf("appendCtxErr = %v, want nil", sessions.appendCtxErr)
+	}
+
+	assertSingleReply(t, replier.messages, "answer")
+}
+
+func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{})
+
+	parentCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	appendCtx, appendCancel := svc.newSessionAppendContext(parentCtx)
+	defer appendCancel()
+
+	if err := appendCtx.Err(); err != nil {
+		t.Fatalf("appendCtx.Err() = %v, want nil", err)
+	}
+
+	deadline, ok := appendCtx.Deadline()
+	if !ok {
+		t.Fatal("appendCtx.Deadline() missing")
+	}
+
+	remaining := time.Until(deadline)
+	if remaining <= 0 || remaining > 3200*time.Millisecond {
+		t.Fatalf("session append timeout remaining = %v, want 0 < remaining <= 3.2s", remaining)
+	}
+}
+
+func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+
+	svc.logger = logger
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문   안녕\n주민번호는 1234가 아니고 그냥 테스트야   ",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{UserID: "user-1"},
+	})
+
+	entries := logEntries(t, &buf)
+	if len(entries) == 0 {
+		t.Fatal("expected log entry")
+	}
+
+	entry := entries[0]
+	if entry["msg"] != "bot_message_received" {
+		t.Fatalf("msg = %#v", entry["msg"])
+	}
+
+	if entry["question_received"] != true {
+		t.Fatalf("question_received = %#v", entry["question_received"])
+	}
+
+	expectedHash := hashForLog("안녕\n주민번호는 1234가 아니고 그냥 테스트야")
+	if entry["question_hash"] != expectedHash {
+		t.Fatalf("question_hash = %#v, want %#v", entry["question_hash"], expectedHash)
+	}
+
+	if _, exists := entry["question_text"]; exists {
+		t.Fatalf("question_text should not be logged: %#v", entry["question_text"])
+	}
+
+	if _, exists := entry["incoming_text"]; exists {
+		t.Fatalf("incoming_text should not be logged: %#v", entry["incoming_text"])
+	}
+
+	if _, exists := entry["question_preview"]; exists {
+		t.Fatalf("question_preview should not be logged: %#v", entry["question_preview"])
+	}
+}
+
+func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	svc.logger = logger
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "안녕", Room: "room-1"})
+
+	entries := logEntries(t, &buf)
+	if len(entries) == 0 {
+		t.Fatal("expected log entry")
+	}
+
+	entry := entries[0]
+	if entry["question_received"] != false || entry["command_accepted"] != false {
+		t.Fatalf("entry = %#v", entry)
+	}
+
+	if _, exists := entry["question_hash"]; exists {
+		t.Fatalf("question_hash should be absent: %#v", entry["question_hash"])
+	}
+}
