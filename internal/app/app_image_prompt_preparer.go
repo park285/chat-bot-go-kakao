@@ -178,7 +178,7 @@ func (a *imagePromptPreparingCreator) generateGroundedImagePrompt(ctx context.Co
 			{Role: "user", Content: userPrompt},
 		},
 		AllowWebSearch:  true,
-		Model:           "gpt-5.4-mini",
+		Model:           "gpt-5.5",
 		ReasoningEffort: "low",
 	})
 	if err != nil {
@@ -203,7 +203,7 @@ func (a *imagePromptPreparingCreator) rewriteImagePrompt(ctx context.Context, us
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Model:           "gpt-5.4-mini",
+		Model:           "gpt-5.5",
 		ReasoningEffort: "low",
 	})
 	if err != nil {
@@ -235,7 +235,7 @@ func (a *imagePromptPreparingCreator) shouldGroundImagePrompt(ctx context.Contex
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Model:           "gpt-5.4-mini",
+		Model:           "gpt-5.5",
 		ReasoningEffort: "low",
 		ResponseFormat: &cliproxy.ResponseFormat{
 			Name:   "image_grounding_decision",

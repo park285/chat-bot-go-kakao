@@ -93,16 +93,17 @@ func withVisibleTextContract(promptText string) string {
 
 func hasVisibleTextContract(promptText string) bool {
 	return strings.Contains(promptText, "Visible text contract:\n- Allowed visible text:") &&
-		strings.Contains(promptText, "\n- Visible text is protected literal data.") &&
-		strings.Contains(promptText, "\n- Do not add any other visible text")
+		strings.Contains(promptText, "\n- Visible text is protected literal.") &&
+		strings.Contains(promptText, "\n- Add only allowed visible text")
 }
 
 func visibleTextContract() string {
 	return `Visible text contract:
-- Allowed visible text: only exact visible text explicitly requested by the user in the prompt above; if no visible text is explicitly requested, none.
-- Visible text is protected literal data.
-- Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace allowed visible text.
-- Do not add any other visible text, letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, or fake writing.`
+- Allowed visible text: only exact visible text explicitly requested by the user in the prompt above.
+- For zero visible text, keep the image text-free.
+- Visible text is protected literal.
+- Preserve spelling, capitalization, punctuation, line breaks, and language for allowed visible text.
+- Add only allowed visible text; keep letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out.`
 }
 
 type imageGenerationRefusedError struct {
@@ -133,7 +134,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:       userPrompt,
 		Instructions: instructions,
-		Model:        "gpt-5.4",
+		Model:        "gpt-5.5",
 		Size:         "1024x1024",
 		Quality:      "high",
 		Action:       "generate",
@@ -176,7 +177,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:       req.Prompt,
 		Instructions: instructions,
-		Model:        "gpt-5.4",
+		Model:        "gpt-5.5",
 		Size:         "1024x1024",
 		Quality:      "high",
 		Action:       action,
@@ -185,7 +186,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 			{
 				Data:     append([]byte(nil), req.BaseImage.Data...),
 				MIMEType: req.BaseImage.MIMEType,
-				Detail:   "high",
+				Detail:   "auto",
 			},
 		},
 	})
@@ -205,5 +206,5 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 }
 
 func imageGenerationVisibleTextToolInstruction() string {
-	return "The visible text contract is a hard constraint. Do not alter allowed visible text during prompt revision or optimization. Do not add any other visible text."
+	return "The visible text contract is a hard constraint. Preserve allowed visible text exactly during prompt revision or optimization. Add only allowed visible text; keep other letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out."
 }
