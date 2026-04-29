@@ -4,10 +4,133 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 )
+
+type resolvedTargets struct {
+	primary *beopmang.SearchResult
+	related []beopmang.SearchResult
+}
+
+type targetCollector struct {
+	targets      resolvedTargets
+	seenLawIDs   map[string]struct{}
+	seenFamilies map[string]struct{}
+}
+
+func (p *Provider) resolveTargets(ctx context.Context, plan *RetrievalPlan) (resolvedTargets, error) {
+	collector := newTargetCollector()
+	firstErr := p.collectNamedTargets(ctx, plan, &collector)
+
+	if shouldSupplementTargets(ctx, plan, &collector) {
+		firstErr = firstNonNilError(firstErr, p.collectSearchTargets(ctx, plan.Search, &collector))
+	}
+
+	if collector.targets.primary == nil {
+		if firstErr != nil {
+			return resolvedTargets{}, fmt.Errorf("resolve named targets: %w", firstErr)
+		}
+
+		return resolvedTargets{}, errNoLawResults
+	}
+
+	return collector.targets, nil
+}
+
+func (p *Provider) searchNamedLaw(ctx context.Context, lawName string) (beopmang.SearchResult, bool, error) {
+	matches, err := p.law.Search(ctx, lawName)
+	if err != nil {
+		return beopmang.SearchResult{}, false, fmt.Errorf("search law %q: %w", lawName, err)
+	}
+
+	matches = deduplicateByLawFamily(matches)
+
+	filtered := p.filterAndCap(matches)
+	if len(filtered) == 0 {
+		return beopmang.SearchResult{}, false, nil
+	}
+
+	for _, result := range filtered {
+		if strings.EqualFold(strings.TrimSpace(result.LawName), strings.TrimSpace(lawName)) {
+			return result, true, nil
+		}
+	}
+
+	return filtered[0], true, nil
+}
+
+func (p *Provider) searchTopLaws(ctx context.Context, query string) ([]beopmang.SearchResult, error) {
+	results, err := p.law.Search(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("search law: %w", err)
+	}
+
+	resolverResults := p.resolveByName(ctx, query)
+
+	results = append(results, resolverResults...)
+
+	if p.logger != nil {
+		p.logger.Info("law_search_phase1_done",
+			slog.Int("raw_results", len(results)-len(resolverResults)),
+			slog.Int("resolver_results", len(resolverResults)))
+	}
+
+	results = deduplicateByLawFamily(results)
+
+	filtered := p.filterAndCap(results)
+	if len(filtered) == 0 {
+		return nil, errNoLawResults
+	}
+
+	if p.logger != nil {
+		names := make([]string, len(filtered))
+		for i, result := range filtered {
+			names[i] = result.LawName
+		}
+
+		p.logger.Info("law_search_completed", slog.Any("laws", names))
+	}
+
+	return filtered, nil
+}
+
+func (p *Provider) resolveByName(ctx context.Context, query string) []beopmang.SearchResult {
+	if p.resolver == nil {
+		return nil
+	}
+
+	resolvedNames := p.resolver.Resolve(query)
+
+	if p.logger != nil && len(resolvedNames) > 0 {
+		p.logger.Info("law_resolver_matched", slog.Any("names", resolvedNames))
+	}
+
+	var results []beopmang.SearchResult
+
+	for _, lawName := range resolvedNames {
+		if ctx.Err() != nil {
+			break
+		}
+
+		matches, err := p.law.Search(ctx, lawName)
+		if err != nil {
+			if p.logger != nil {
+				p.logger.Warn("law_resolver_search_failed",
+					slog.String("law_name", lawName),
+					slog.Any("error", err))
+			}
+
+			continue
+		}
+
+		results = append(results, matches...)
+	}
+
+	return results
+}
 
 func newTargetCollector() targetCollector {
 	return targetCollector{

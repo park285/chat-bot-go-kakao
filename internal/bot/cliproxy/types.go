@@ -1,0 +1,87 @@
+package cliproxy
+
+import (
+	"errors"
+)
+
+type FirstTokenFunc func()
+
+const fixedCompletionTemperature = 1.0
+
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type ResponseFormat struct {
+	Name   string
+	Schema map[string]any
+	Strict bool
+}
+
+type CompletionRequest struct {
+	Messages        []Message
+	CacheKey        string
+	AllowWebSearch  bool
+	ReasoningEffort string
+	Model           string
+	Temperature     *float64
+	ResponseFormat  *ResponseFormat
+}
+
+type TokenUsage struct {
+	InputTokens     int
+	OutputTokens    int
+	TotalTokens     int
+	CachedInput     int
+	ReasoningOutput int
+}
+
+type CompletionResult struct {
+	Text  string
+	Usage TokenUsage
+	Model string
+}
+
+type ImageGenerationRequest struct {
+	Prompt        string
+	Instructions  string
+	Model         string
+	Size          string
+	Quality       string
+	Action        string
+	OutputFormat  string
+	InputImages   []ImageGenerationInputImage
+	InputFidelity string
+}
+
+type ImageGenerationInputImage struct {
+	Data     []byte
+	MIMEType string
+	URL      string
+	FileID   string
+	Detail   string
+}
+
+type ImageGenerationResult struct {
+	Text      string
+	ImageData []byte
+	MIMEType  string
+	Model     string
+}
+
+type ImageCompletionRequest struct {
+	Messages  []Message
+	ImageData []byte
+	MIMEType  string
+}
+
+var ErrNoGeneratedImage = errors.New("cliproxy image generation returned no image")
+
+type provider string
+
+const (
+	providerOpenAIResponses         provider = "openai_responses"
+	providerGoogleChatCompletions   provider = "google_chat_completions"
+	providerMoonshotChatCompletions provider = "moonshot_chat_completions"
+)
