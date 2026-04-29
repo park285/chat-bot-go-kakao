@@ -78,30 +78,18 @@ func NewUnavailableQuotaEnforcer(limit int, failOpen bool, logger *slog.Logger) 
 
 func (e *QuotaEnforcer) Limit() int { return e.limit }
 
-// Execute는 쿼터를 선차감(reserve)한 뒤 생성 함수를 실행한다.
-//
-//nolint:gocognit,gocyclo,nestif // 쿼터 정책 분기는 제품 동작을 직접 드러내야 하므로 한 함수에 둔다.
-func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*DrawImageResult, error)) (*DrawImageResult, int, error) {
+// Reserve는 이미지 생성 작업을 시작하기 전에 쿼터를 예약한다.
+func (e *QuotaEnforcer) Reserve(ctx context.Context, userID string) (int, error) {
 	if e == nil {
-		result, err := fn()
-		if err != nil {
-			return nil, -1, fmt.Errorf("image generation: %w", err)
-		}
-
-		return result, -1, nil
+		return -1, nil
 	}
 
 	if e.unavailable || e.repo == nil {
 		if e.failOpen {
-			result, err := fn()
-			if err != nil {
-				return nil, -1, fmt.Errorf("image generation: %w", err)
-			}
-
-			return result, -1, nil
+			return -1, nil
 		}
 
-		return nil, -1, ErrQuotaUnavailable
+		return -1, ErrQuotaUnavailable
 	}
 
 	today := kstToday(e.now())
@@ -115,24 +103,27 @@ func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*
 		}
 
 		if e.failOpen {
-			result, genErr := fn()
-			if genErr != nil {
-				return nil, -1, fmt.Errorf("image generation: %w", genErr)
-			}
-
-			return result, -1, nil
+			return -1, nil
 		}
 
-		return nil, -1, fmt.Errorf("reserve image quota: %w", err)
+		return -1, fmt.Errorf("reserve image quota: %w", err)
 	}
 
 	if !reserved.Allowed {
-		return nil, 0, &QuotaExceededError{Used: reserved.Used, Limit: e.limit}
+		return 0, &QuotaExceededError{Used: reserved.Used, Limit: e.limit}
+	}
+
+	return e.limit - reserved.Used, nil
+}
+
+// Execute는 쿼터를 선차감(reserve)한 뒤 생성 함수를 실행한다.
+func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*DrawImageResult, error)) (*DrawImageResult, int, error) {
+	remaining, err := e.Reserve(ctx, userID)
+	if err != nil {
+		return nil, remaining, fmt.Errorf("reserve image quota: %w", err)
 	}
 
 	result, fnErr := fn()
-	remaining := e.limit - reserved.Used
-
 	if fnErr != nil {
 		return nil, remaining, fmt.Errorf("image generation: %w", fnErr)
 	}

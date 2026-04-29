@@ -40,14 +40,11 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if imageURL := extractImageURL(msg); imageURL != "" {
-		parsed := ParseCommand(msg.Text)
-		if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
-			return
-		}
+	if s.handleIncomingAttachedImage(ctx, msg) {
+		return
+	}
 
-		s.handleIncomingImage(ctx, msg, imageURL)
-
+	if s.handleIncomingReferencedImage(ctx, msg) {
 		return
 	}
 
@@ -58,6 +55,9 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		attrs := []any{
 			slog.String("room", meta.roomID),
 			slog.String("thread_id", meta.threadID),
+			slog.String("session_thread_id", meta.sessionThreadKey()),
+			slog.Int("thread_scope", meta.threadScope),
+			slog.String("room_type", meta.roomType),
 			slog.String("user_id", meta.userID),
 			slog.Bool("command_accepted", parsed.Accepted),
 			slog.String("command_kind", string(parsed.Kind)),
@@ -87,6 +87,29 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	}
 
 	handler(s, ctx, meta, parsed)
+}
+
+func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
+	imageURL := extractImageURL(msg)
+	if imageURL == "" {
+		return false
+	}
+
+	parsed := ParseCommand(msg.Text)
+	if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
+		return true
+	}
+
+	return true
+}
+
+func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
+	imageURL := extractReferencedImageURL(msg)
+	if imageURL == "" {
+		return false
+	}
+
+	return s.handleIncomingReferencedImageCommand(ctx, msg, imageURL, ParseCommand(msg.Text))
 }
 
 func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -336,6 +359,7 @@ func (s *Service) logUserLockFailure(meta *messageContext, scope userLockScope, 
 		slog.String("room", meta.roomID),
 		slog.String("user_id", meta.userID),
 		slog.String("thread_id", meta.threadID),
+		slog.String("session_thread_id", meta.sessionThreadKey()),
 		slog.String("scope", string(scope)),
 		slog.Any("error", err),
 	}
@@ -355,6 +379,7 @@ func (s *Service) rejectAlreadyProcessing(ctx context.Context, meta *messageCont
 			slog.String("room", meta.roomID),
 			slog.String("user_id", meta.userID),
 			slog.String("thread_id", meta.threadID),
+			slog.String("session_thread_id", meta.sessionThreadKey()),
 			slog.String("scope", string(scope)),
 		)
 	}
@@ -383,6 +408,7 @@ func (s *Service) newUserLockReleaseFunc(
 				slog.String("room", meta.roomID),
 				slog.String("user_id", meta.userID),
 				slog.String("thread_id", meta.threadID),
+				slog.String("session_thread_id", meta.sessionThreadKey()),
 				slog.String("key", key),
 				slog.String("scope", string(scope)),
 				slog.Any("error", releaseErr),

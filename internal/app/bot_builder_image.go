@@ -60,6 +60,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 	if in.ValkeyClient != nil {
 		runtime.PendingStore = bot.NewValkeyPendingImageStore(in.ValkeyClient, 0, in.Logger)
+		runtime.ObservedStore = bot.NewValkeyObservedImageStore(in.ValkeyClient, 0, in.Logger)
 		runtime.DrawStateStore = bot.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
 		runtime.UserLocker = bot.NewValkeyUserLocker(in.ValkeyClient)
 	}

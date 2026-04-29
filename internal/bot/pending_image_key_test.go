@@ -44,8 +44,8 @@ func TestPendingImageLookupScopes_PrefixesAndEscapesKeys(t *testing.T) {
 		observedThreadID: "thread/1",
 	})
 
-	if len(keys) != 1 {
-		t.Fatalf("len(keys) = %d, want 1", len(keys))
+	if len(keys) != 2 {
+		t.Fatalf("len(keys) = %d, want thread + anchor scopes", len(keys))
 	}
 
 	got := keys[0]
@@ -106,7 +106,7 @@ func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T)
 func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
 	t.Parallel()
 
-	// open chat thread 시나리오: thread + anchor 두 scope 키가 생성된다.
+	// thread 시나리오: thread + anchor 두 scope 키가 생성된다.
 	// Lua EVAL이 cross-slot 키에 대해 원자적으로 동작하는지 검증한다.
 	// (standalone Valkey에서는 cross-slot 제약이 없다.)
 	server := miniredis.RunT(t)

@@ -275,6 +275,7 @@ type Service struct {
 	longTermMemoryEnabled   bool
 
 	pendingImages               pendingImageRepository
+	observedImages              observedImageRepository
 	drawStates                  drawStateRepository
 	userLocker                  userLocker
 	imageCreator                imageCreator
@@ -336,6 +337,7 @@ type Options struct {
 	ProfileLookup               profileLookupClient
 	NicknameHistoryStore        NicknameHistoryStore
 	PendingImageStore           pendingImageRepository
+	ObservedImageStore          observedImageRepository
 	DrawStateStore              drawStateRepository
 	UserLocker                  userLocker
 	Admin                       *AdminOptions
@@ -401,7 +403,7 @@ type sessionMetadataRepo interface {
 
 type messageContext struct {
 	roomID             string
-	threadID           string   // 원래 webhook thread (reply용)
+	threadID           string   // Iris reply용 실제 webhook thread
 	activeSessionID    string   // 세션 연산용 session_id (resolveActiveSession 결과)
 	activeThreadID     string   // 세션의 origin thread (메모리 연속성)
 	sessionModel       string   // 세션별 모델 오버라이드 (빈 = 기본값)
@@ -428,19 +430,27 @@ func (m *messageContext) sessionKeyArgs() sessionStoreKeys {
 
 	return sessionStoreKeys{
 		roomID:   m.roomID,
-		threadID: m.threadID,
+		threadID: m.sessionThreadKey(),
 		userID:   m.userID,
 	}
 }
 
 // captureThreadID는 메모리 캡처에 사용할 thread ID를 반환한다.
-// 세션의 origin thread (activeThreadID)가 있으면 사용, 없으면 webhook threadID.
+// 세션의 origin thread (activeThreadID)가 있으면 사용, 없으면 webhook thread를 사용한다.
 func (m *messageContext) captureThreadID() string {
 	if m.activeThreadID != "" {
 		return m.activeThreadID
 	}
 
-	return m.threadID
+	return m.sessionThreadKey()
+}
+
+func (m *messageContext) sessionThreadKey() string {
+	if m == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(m.threadID)
 }
 
 type commandHandler func(*Service, context.Context, *messageContext, ParsedCommand)
@@ -457,7 +467,6 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandAskImage:          (*Service).handleAskImageCommand,
 	CommandAskImageTip:       (*Service).handleAskImageTipCommand,
 	CommandDrawImage:         (*Service).handleDrawImageCommand,
-	CommandDrawImageEdit:     (*Service).handleDrawImageEditCommand,
 	CommandDrawImageTip:      (*Service).handleDrawImageTipCommand,
 	CommandProfile:           (*Service).handleProfileCommand,
 	CommandProfileTip:        (*Service).handleProfileTipCommand,
@@ -623,6 +632,7 @@ func buildService(
 		imageThreadGraftReady:       opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
 		pendingImages:               opts.PendingImageStore,
+		observedImages:              opts.ObservedImageStore,
 		drawStates:                  opts.DrawStateStore,
 		userLocker:                  opts.UserLocker,
 		imageCreator:                opts.ImageCreator,
@@ -706,6 +716,10 @@ func withDefaultOptions(opts *Options) *Options {
 
 	if opts.PendingImageStore == nil {
 		opts.PendingImageStore = newInMemoryPendingImageStore()
+	}
+
+	if opts.ObservedImageStore == nil {
+		opts.ObservedImageStore = newInMemoryObservedImageStore()
 	}
 
 	if opts.DrawStateStore == nil {

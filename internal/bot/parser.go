@@ -84,19 +84,6 @@ type parsedAdminArgs struct {
 
 //nolint:gocognit,gocyclo,funlen,maintidx // 명령별 분기 수가 많지만 접두사 기반 파싱 흐름이 가장 읽기 쉽다.
 func ParseCommand(raw string) ParsedCommand {
-	if rest, ok := parseCommandRest(raw, "!그림(수정)"); ok {
-		prompt := strings.TrimSpace(rest)
-		if prompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}
-		}
-
-		return ParsedCommand{
-			Accepted: true,
-			Kind:     CommandDrawImageEdit,
-			Prompt:   prompt,
-		}
-	}
-
 	if rest, ok := parseCommandRest(raw, "!그림"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {
@@ -232,6 +219,10 @@ func parseQuestionCommand(rest string) ParsedCommand {
 }
 
 func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {
+	if parsed, ok := parseQuestionImageGenerationIntent(prompt); ok {
+		return parsed, true
+	}
+
 	if parsed, ok := parseQuestionImagePrefixIntent(prompt); ok {
 		return parsed, true
 	}
@@ -241,6 +232,42 @@ func parseQuestionMediaIntent(prompt string) (ParsedCommand, bool) {
 	}
 
 	return ParsedCommand{}, false
+}
+
+func parseQuestionImageGenerationIntent(prompt string) (ParsedCommand, bool) {
+	rest, ok := parseCommandRest(prompt, "이미지")
+	if !ok {
+		return ParsedCommand{}, false
+	}
+
+	mediaPrompt := strings.TrimSpace(rest)
+	if mediaPrompt == "" || isImageGenerationModelQuestion(mediaPrompt) {
+		return ParsedCommand{}, false
+	}
+
+	drawPrompt, ok := trimImageGenerationRequest(mediaPrompt)
+	if !ok {
+		return ParsedCommand{}, false
+	}
+
+	if drawPrompt == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
+	}
+
+	return ParsedCommand{Accepted: true, Kind: CommandDrawImage, Prompt: drawPrompt}, true
+}
+
+func trimImageGenerationRequest(prompt string) (string, bool) {
+	for _, keyword := range []string{"생성해줘", "생성해 줘", "생성", "만들어줘", "만들어 줘", "그려줘", "그려 줘"} {
+		rest, ok := parseCommandRest(prompt, keyword)
+		if !ok {
+			continue
+		}
+
+		return strings.TrimSpace(rest), true
+	}
+
+	return "", false
 }
 
 func parseQuestionImagePrefixIntent(prompt string) (ParsedCommand, bool) {
@@ -270,15 +297,6 @@ func parseQuestionImageKeywordIntent(prompt, keyword string, skipModelQuestion b
 }
 
 func parseQuestionDrawPrefixIntent(prompt string) (ParsedCommand, bool) {
-	if rest, ok := parseCommandRest(prompt, "그림(수정)"); ok {
-		drawPrompt := strings.TrimSpace(rest)
-		if drawPrompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
-		}
-
-		return ParsedCommand{Accepted: true, Kind: CommandDrawImageEdit, Prompt: drawPrompt}, true
-	}
-
 	for _, keyword := range []string{"그림", "그려줘"} {
 		rest, ok := parseCommandRest(prompt, keyword)
 		if !ok {

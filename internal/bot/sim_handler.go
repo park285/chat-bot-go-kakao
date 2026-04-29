@@ -154,7 +154,7 @@ func (s *Service) handleSimResumeCommand(ctx context.Context, meta *messageConte
 }
 
 func (s *Service) loadSimResumeCheckpoint(ctx context.Context, meta *messageContext) (*simstate.Checkpoint, bool) {
-	checkpoint, ok, err := s.simCheckpoints.LoadCheckpoint(ctx, meta.roomID, meta.threadID, meta.userID)
+	checkpoint, ok, err := s.simCheckpoints.LoadCheckpoint(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_checkpoint_load_failed", slog.Any("error", err))
@@ -175,7 +175,7 @@ func (s *Service) loadSimResumeCheckpoint(ctx context.Context, meta *messageCont
 }
 
 func (s *Service) applySimResumeCheckpoint(ctx context.Context, meta *messageContext, checkpoint *simstate.Checkpoint) bool {
-	previousState, hadPreviousState, err := s.simStates.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	previousState, hadPreviousState, err := s.simStates.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_previous_state_load_failed", slog.Any("error", err))
@@ -210,7 +210,7 @@ func (s *Service) hasActiveSimState(ctx context.Context, meta *messageContext) (
 		return false, nil
 	}
 
-	_, ok, err := s.simStates.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	_, ok, err := s.simStates.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_state_load_failed", slog.Any("error", err))
@@ -240,7 +240,7 @@ func (s *Service) handleSimSaveCommand(ctx context.Context, meta *messageContext
 		return
 	}
 
-	state, ok, err := s.simStates.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	state, ok, err := s.simStates.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_state_load_failed", slog.Any("error", err))
@@ -293,28 +293,28 @@ func (s *Service) handleSimResetCommand(ctx context.Context, meta *messageContex
 	defer release()
 
 	if s.simSessions != nil {
-		if err := s.simSessions.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
+		if err := s.simSessions.Reset(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil {
 			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send sim session reset failure message failed"})
 			return
 		}
 	}
 
 	if s.simStates != nil {
-		if err := s.simStates.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
+		if err := s.simStates.Reset(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil {
 			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send sim state reset failure message failed"})
 			return
 		}
 	}
 
 	if s.simCheckpoints != nil {
-		if err := s.simCheckpoints.ResetCheckpoint(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
+		if err := s.simCheckpoints.ResetCheckpoint(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil {
 			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send sim checkpoint reset failure message failed"})
 			return
 		}
 	}
 
 	if s.simHistory != nil {
-		if err := s.simHistory.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil {
+		if err := s.simHistory.Reset(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil {
 			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.session_reset_failed"), replyPolicy{failureLog: "send sim history reset failure message failed"})
 			return
 		}
@@ -346,7 +346,7 @@ func summarizeSimState(state *simstate.SimState) string {
 }
 
 func (s *Service) loadSimulationSession(ctx context.Context, meta *messageContext) (session.Session, error) {
-	sess, err := s.simSessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	sess, err := s.simSessions.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load sim session: %w", err)
 	}
@@ -375,7 +375,7 @@ func (s *Service) loadSimulationTurnState(ctx context.Context, meta *messageCont
 		return simulationTurnState{}, false
 	}
 
-	state, hasState, err := s.simStates.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+	state, hasState, err := s.simStates.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_state_load_failed", slog.Any("error", err))
@@ -437,7 +437,7 @@ func (s *Service) commitSimulationTurn(
 	appendCtx, appendCancel := s.newSessionAppendContext(ctx)
 	defer appendCancel()
 
-	if err := s.simSessions.AppendTurnPair(appendCtx, meta.roomID, meta.threadID, meta.userID, promptText, turnResult.narrative, cliproxy.TokenUsage{}, ""); err != nil && s.logger != nil {
+	if err := s.simSessions.AppendTurnPair(appendCtx, meta.roomID, meta.sessionThreadKey(), meta.userID, promptText, turnResult.narrative, cliproxy.TokenUsage{}, ""); err != nil && s.logger != nil {
 		s.logger.Warn("sim_session_append_failed", slog.Any("error", err))
 	}
 
@@ -666,7 +666,7 @@ func (s *Service) renderSimCompactionPrompt(ctx context.Context, meta *messageCo
 	sess := session.Session{}
 
 	if s.simSessions != nil {
-		loadedSession, err := s.simSessions.Load(ctx, meta.roomID, meta.threadID, meta.userID)
+		loadedSession, err := s.simSessions.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 		if err != nil {
 			return "", fmt.Errorf("load sim session for compaction: %w", err)
 		}
@@ -738,7 +738,7 @@ func (s *Service) applyCheckpointState(ctx context.Context, meta *messageContext
 			return errors.New("simulation checkpoint store unavailable")
 		}
 
-		if err := s.simCheckpoints.SaveCheckpoint(storeCtx, meta.roomID, meta.threadID, meta.userID, *checkpoint); err != nil {
+		if err := s.simCheckpoints.SaveCheckpoint(storeCtx, meta.roomID, meta.sessionThreadKey(), meta.userID, *checkpoint); err != nil {
 			return fmt.Errorf("save sim checkpoint: %w", err)
 		}
 	}
@@ -747,12 +747,12 @@ func (s *Service) applyCheckpointState(ctx context.Context, meta *messageContext
 		return errors.New("simulation state store unavailable")
 	}
 
-	if err := s.simStates.Save(storeCtx, meta.roomID, meta.threadID, meta.userID, checkpoint.State); err != nil {
+	if err := s.simStates.Save(storeCtx, meta.roomID, meta.sessionThreadKey(), meta.userID, checkpoint.State); err != nil {
 		return fmt.Errorf("save sim checkpoint state: %w", err)
 	}
 
 	if s.simSessions != nil {
-		if err := s.simSessions.Reset(storeCtx, meta.roomID, meta.threadID, meta.userID); err != nil {
+		if err := s.simSessions.Reset(storeCtx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil {
 			s.rollbackLoadedSimState(storeCtx, meta, previousState, hadPreviousState)
 
 			return fmt.Errorf("%w: %w", errSimCheckpointSessionReset, err)
@@ -776,7 +776,7 @@ func (s *Service) loadSimulationHistory(ctx context.Context, meta *messageContex
 		return []simstate.TurnRecord{}, nil
 	}
 
-	records, err := s.simHistory.LoadAll(ctx, meta.roomID, meta.threadID, meta.userID)
+	records, err := s.simHistory.LoadAll(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
 		return nil, fmt.Errorf("load sim history: %w", err)
 	}
@@ -789,7 +789,7 @@ func (s *Service) appendSimulationHistory(ctx context.Context, meta *messageCont
 		return nil
 	}
 
-	if err := s.simHistory.Append(ctx, meta.roomID, meta.threadID, meta.userID, *record); err != nil {
+	if err := s.simHistory.Append(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID, *record); err != nil {
 		return fmt.Errorf("append sim history: %w", err)
 	}
 
@@ -903,7 +903,7 @@ func (s *Service) persistSimulationState(ctx context.Context, meta *messageConte
 		return fmt.Errorf("validate sim state update: %w", err)
 	}
 
-	if err := s.simStates.Save(ctx, meta.roomID, meta.threadID, meta.userID, *state); err != nil {
+	if err := s.simStates.Save(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID, *state); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("sim_state_save_failed", slog.Any("error", err))
 		}
@@ -1278,14 +1278,14 @@ func hydrateSimulationState(prev, next *simstate.SimState) simstate.SimState {
 
 func (s *Service) rollbackLoadedSimState(ctx context.Context, meta *messageContext, previousState *simstate.SimState, hadPreviousState bool) {
 	if hadPreviousState {
-		if err := s.simStates.Save(ctx, meta.roomID, meta.threadID, meta.userID, *previousState); err != nil && s.logger != nil {
+		if err := s.simStates.Save(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID, *previousState); err != nil && s.logger != nil {
 			s.logger.Warn("sim_state_rollback_failed", slog.Any("error", err))
 		}
 
 		return
 	}
 
-	if err := s.simStates.Reset(ctx, meta.roomID, meta.threadID, meta.userID); err != nil && s.logger != nil {
+	if err := s.simStates.Reset(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID); err != nil && s.logger != nil {
 		s.logger.Warn("sim_state_reset_after_failed_load_failed", slog.Any("error", err))
 	}
 }

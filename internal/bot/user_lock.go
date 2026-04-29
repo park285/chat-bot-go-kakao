@@ -65,7 +65,7 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}
 
-	threadID := normalizeUserLockKeyPart(meta.threadID, "thread-root")
+	threadID := normalizeUserLockKeyPart(meta.sessionThreadKey(), "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }

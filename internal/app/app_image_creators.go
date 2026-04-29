@@ -1,0 +1,209 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
+)
+
+// imageCreatorIface mirrors bot.imageCreator for use in the app wiring layer.
+type imageCreatorIface interface {
+	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
+}
+
+type geminiImageCreatorAdapter struct {
+	client *gemini.Client
+}
+
+func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, userPrompt, systemInstruction)
+	if err != nil {
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+type cliproxyImageCreatorAdapter struct {
+	client *cliproxy.Client
+}
+
+type ima2ImageCreatorAdapter struct {
+	client *ima2.Client
+}
+
+func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, withVisibleTextContract(userPrompt))
+	if err != nil {
+		if errors.Is(err, ima2.ErrSafetyRefusal) {
+			return nil, imageGenerationRefusedError{err: err}
+		}
+
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	result, err := a.client.EditImage(ctx, ima2.EditRequest{
+		Prompt:    withVisibleTextContract(req.Prompt),
+		ImageData: append([]byte(nil), req.BaseImage.Data...),
+		MIMEType:  req.BaseImage.MIMEType,
+	})
+	if err != nil {
+		if errors.Is(err, ima2.ErrSafetyRefusal) {
+			return nil, imageGenerationRefusedError{err: err}
+		}
+
+		return nil, fmt.Errorf("generate image edit: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+func withVisibleTextContract(promptText string) string {
+	trimmed := strings.TrimSpace(promptText)
+	if trimmed == "" || hasVisibleTextContract(trimmed) {
+		return trimmed
+	}
+
+	return strings.TrimSpace(trimmed + "\n\n" + visibleTextContract())
+}
+
+func hasVisibleTextContract(promptText string) bool {
+	return strings.Contains(promptText, "Visible text contract:\n- Allowed visible text:") &&
+		strings.Contains(promptText, "\n- Visible text is protected literal data.") &&
+		strings.Contains(promptText, "\n- Do not add any other visible text")
+}
+
+func visibleTextContract() string {
+	return `Visible text contract:
+- Allowed visible text: only exact visible text explicitly requested by the user in the prompt above; if no visible text is explicitly requested, none.
+- Visible text is protected literal data.
+- Do not translate, paraphrase, correct, romanize, abbreviate, summarize, or replace allowed visible text.
+- Do not add any other visible text, letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, or fake writing.`
+}
+
+type imageGenerationRefusedError struct {
+	err error
+}
+
+func (e imageGenerationRefusedError) Error() string {
+	return "generate image: " + e.err.Error()
+}
+
+func (e imageGenerationRefusedError) Unwrap() error {
+	return e.err
+}
+
+func (e imageGenerationRefusedError) Is(target error) bool {
+	return target == bot.ErrImageGenerationRefused
+}
+
+func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	instructions := strings.TrimSpace(systemInstruction)
+	if instructions != "" {
+		instructions += "\n\n"
+	}
+
+	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
+	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
+
+	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:       userPrompt,
+		Instructions: instructions,
+		Model:        "gpt-5.4",
+		Size:         "1024x1024",
+		Quality:      "high",
+		Action:       "generate",
+		OutputFormat: "png",
+	})
+	if err != nil {
+		if errors.Is(err, cliproxy.ErrNoGeneratedImage) {
+			return nil, fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)
+		}
+
+		return nil, fmt.Errorf("generate image: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	instructions := strings.TrimSpace(req.SystemInstruction)
+	if instructions != "" {
+		instructions += "\n\n"
+	}
+
+	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
+	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
+
+	action := "edit"
+
+	if req.Refresh {
+		action = "generate"
+	}
+
+	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:       req.Prompt,
+		Instructions: instructions,
+		Model:        "gpt-5.4",
+		Size:         "1024x1024",
+		Quality:      "high",
+		Action:       action,
+		OutputFormat: "png",
+		InputImages: []cliproxy.ImageGenerationInputImage{
+			{
+				Data:     append([]byte(nil), req.BaseImage.Data...),
+				MIMEType: req.BaseImage.MIMEType,
+				Detail:   "high",
+			},
+		},
+	})
+	if err != nil {
+		if errors.Is(err, cliproxy.ErrNoGeneratedImage) {
+			return nil, fmt.Errorf("generate image edit: %w", gemini.ErrNoImagePart)
+		}
+
+		return nil, fmt.Errorf("generate image edit: %w", err)
+	}
+
+	return &bot.DrawImageResult{
+		Text:      result.Text,
+		ImageData: result.ImageData,
+		MIMEType:  result.MIMEType,
+	}, nil
+}
+
+func imageGenerationVisibleTextToolInstruction() string {
+	return "The visible text contract is a hard constraint. Do not alter allowed visible text during prompt revision or optimization. Do not add any other visible text."
+}

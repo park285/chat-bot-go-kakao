@@ -1,93 +1,71 @@
 name: chat-bot-go-kakao
 
+x-logging: &default-logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+x-service-hardening: &service-hardening
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  security_opt: ["no-new-privileges:true"]
+
+x-app-runtime: &app-runtime
+  env_file: [.env]
+  volumes: ["./secrets:/run/secrets:ro"]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  <<: *service-hardening
+  mem_limit: 256m
+  cpus: 1.0
+  logging: *default-logging
+
+x-ready-healthcheck: &ready-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 15s
+
+x-infra-healthcheck: &infra-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 5
+
 services:
   bot:
-    build:
-      context: .
-      target: bot
+    <<: *app-runtime
+    build: {context: ., target: bot}
     image: chat-bot-go-kakao-bot:local
-    env_file:
-      - .env
-    ports:
-      - "127.0.0.1:${BOT_HOST_PORT:-33001}:30001"
+    ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
     environment:
       SERVER_PORT: 30001
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
       MEMORY_SERVICE_BASE_URL: http://memory-service:30002
-    volumes:
-      - ./secrets:/run/secrets:ro
     depends_on:
-      valkey:
-        condition: service_healthy
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 256m
-    cpus: 1.0
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      valkey: {condition: service_healthy}
     healthcheck:
+      <<: *ready-healthcheck
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:30001/ready"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
 
   memory-service:
+    <<: *app-runtime
     profiles: ["memory"]
-    build:
-      context: .
-      target: memory-service
+    build: {context: ., target: memory-service}
     image: chat-bot-go-kakao-memory:local
-    env_file:
-      - .env
     environment:
       SERVER_PORT: 30002
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
-    volumes:
-      - ./secrets:/run/secrets:ro
     depends_on:
-      valkey:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 256m
-    cpus: 1.0
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      valkey: {condition: service_healthy}
+      postgres: {condition: service_healthy}
     healthcheck:
+      <<: *ready-healthcheck
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:30002/ready"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
 
   valkey:
     image: valkey/valkey:9.0.3-alpine
-    ports:
-      - "${VALKEY_HOST_PORT:-6380}:6379"
+    ports: ["${VALKEY_HOST_PORT:-6380}:6379"]
     healthcheck:
+      <<: *infra-healthcheck
       test: ["CMD", "valkey-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
     mem_limit: 128m
     cpus: 0.5
 
@@ -97,15 +75,11 @@ services:
       POSTGRES_DB: chatbot
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    ports: ["${POSTGRES_HOST_PORT:-5432}:5432"]
     healthcheck:
+      <<: *infra-healthcheck
       test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    volumes:
-      - pgdata:/var/lib/postgresql/data
+    volumes: ["pgdata:/var/lib/postgresql/data"]
     mem_limit: 512m
     cpus: 1.0
 

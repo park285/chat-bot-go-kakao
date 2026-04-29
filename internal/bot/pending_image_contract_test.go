@@ -95,6 +95,10 @@ func runPendingImageStoreContract(t *testing.T, newStore func(t *testing.T) pend
 		t.Parallel()
 		assertPendingImageOpenChatAnchorFallback(t, newStore)
 	})
+	t.Run("direct chat anchor fallback", func(t *testing.T) {
+		t.Parallel()
+		assertPendingImageDirectChatAnchorFallback(t, newStore)
+	})
 	t.Run("store rejects invalid coordination meta", func(t *testing.T) {
 		t.Parallel()
 		assertPendingImageStoreRejectsInvalidMeta(t, newStore)
@@ -196,8 +200,21 @@ func assertPendingImageExpiredItemNotReturned(t *testing.T, newStore func(t *tes
 func assertPendingImageOpenChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
 	t.Helper()
 
-	h := newStore(t)
 	commandMeta, imageMeta := openChatAnchorMetaPair()
+	assertPendingImageAnchorFallback(t, newStore, commandMeta, imageMeta, "expected anchor fallback match")
+}
+
+func assertPendingImageDirectChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+	t.Helper()
+
+	commandMeta, imageMeta := directChatAnchorMetaPair()
+	assertPendingImageAnchorFallback(t, newStore, commandMeta, imageMeta, "expected direct chat anchor fallback match")
+}
+
+func assertPendingImageAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness, commandMeta, imageMeta *messageContext, missingMessage string) {
+	t.Helper()
+
+	h := newStore(t)
 
 	if err := h.store.Store(t.Context(), "이 사진 뭐야?", commandMeta); err != nil {
 		t.Fatalf("Store() error = %v", err)
@@ -209,7 +226,7 @@ func assertPendingImageOpenChatAnchorFallback(t *testing.T, newStore func(t *tes
 	}
 
 	if !ok {
-		t.Fatal("expected anchor fallback match")
+		t.Fatal(missingMessage)
 	}
 
 	if got.prompt != "이 사진 뭐야?" {
@@ -354,22 +371,32 @@ func assertPendingImageOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t 
 
 //nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
 func openChatAnchorMetaPair() (*messageContext, *messageContext) {
+	return chatAnchorMetaPair("OD", "open-chat-1")
+}
+
+//nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
+func directChatAnchorMetaPair() (*messageContext, *messageContext) {
+	return chatAnchorMetaPair("DirectChat", "")
+}
+
+//nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
+func chatAnchorMetaPair(roomType, roomLinkID string) (*messageContext, *messageContext) {
 	commandMeta := &messageContext{
 		roomID:      "room-1",
 		userID:      "user-1",
 		chatLogID:   "anchor-1",
 		threadID:    "anchor-1",
 		threadScope: 2,
-		roomType:    "OD",
-		roomLinkID:  "open-chat-1",
+		roomType:    roomType,
+		roomLinkID:  roomLinkID,
 	}
 	imageMeta := &messageContext{
 		roomID:           "room-1",
 		userID:           "user-1",
 		observedThreadID: "anchor-1",
 		chatLogID:        "image-log-1",
-		roomType:         "OD",
-		roomLinkID:       "open-chat-1",
+		roomType:         roomType,
+		roomLinkID:       roomLinkID,
 	}
 
 	return commandMeta, imageMeta

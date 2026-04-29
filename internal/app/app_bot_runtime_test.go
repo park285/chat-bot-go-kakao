@@ -1,0 +1,172 @@
+package app
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+)
+
+func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
+	t.Parallel()
+
+	runtime := buildBotRuntimeForTest(t)
+
+	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil || runtime.MemoryClient == nil {
+		t.Fatalf("runtime = %#v", runtime)
+	}
+}
+
+func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
+	})
+	if err != nil {
+		t.Fatalf("buildBotRuntime() error = %v", err)
+	}
+
+	value := reflect.ValueOf(runtime.Service).Elem()
+
+	if got := time.Duration(value.FieldByName("generationTimeout").Int()); got != setup.cfg.CLIProxyTimeout {
+		t.Fatalf("generationTimeout = %v, want %v", got, setup.cfg.CLIProxyTimeout)
+	}
+
+	if got := time.Duration(value.FieldByName("imageGenerationTimeout").Int()); got != setup.cfg.GeminiVisionTimeout {
+		t.Fatalf("imageGenerationTimeout = %v, want %v", got, setup.cfg.GeminiVisionTimeout)
+	}
+}
+
+func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	setup.cfg.PromptsStructuredOutputs = true
+	setup.cfg.CLIProxyBaseURL = "https://api.moonshot.ai"
+	setup.cfg.CLIProxyAPIKey = "kimi-key"
+	setup.cfg.CLIProxyProvider = "moonshot_chat_completions"
+	setup.cfg.CLIProxyModel = "kimi-k2.6"
+	setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
+	setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
+	setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
+
+	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
+		Cfg:               setup.cfg,
+		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:           observability.NewMetrics(),
+		ValkeyClient:      setup.valkeyClient,
+		SessionStore:      setup.sessionStore,
+		MsgProvider:       setup.msgProvider,
+		PromptStore:       setup.promptStore,
+		UserTemplateStore: setup.userTemplates,
+	})
+	if err != nil {
+		t.Fatalf("buildBotRuntime() error = %v", err)
+	}
+
+	serviceValue := reflect.ValueOf(runtime.Service).Elem()
+	if serviceValue.FieldByName("structuredOutputsEnabled").Bool() {
+		t.Fatal("structuredOutputsEnabled = true, want false for moonshot provider")
+	}
+
+	storeValue := reflect.ValueOf(setup.sessionStore).Elem()
+
+	memoryV2Value := storeValue.FieldByName("memoryV2")
+	if memoryV2Value.IsNil() {
+		t.Fatal("memoryV2 = nil, want initialized runtime")
+	}
+
+	generatorValue := memoryV2Value.Elem().FieldByName("generator")
+	if !generatorValue.IsNil() {
+		t.Fatal("memoryV2.generator != nil, want disabled for moonshot provider")
+	}
+}
+
+func TestBuildSimStores_StateStoreImplementsSerializer(t *testing.T) {
+	t.Helper()
+
+	setup := newBuildBotRuntimeTestSetup(t)
+
+	stores := buildSimStores(&botBuildInput{
+		Cfg:          setup.cfg,
+		ValkeyClient: setup.valkeyClient,
+	})
+
+	if stores.StateStore == nil {
+		t.Fatal("StateStore is nil")
+	}
+
+	type simStateSerializerContract interface {
+		Export(simstate.SimState) (string, error)
+		Import(string) (simstate.SimState, error)
+	}
+
+	var serializer simStateSerializerContract = stores.StateStore
+
+	_ = serializer
+}
+
+func TestNew(t *testing.T) {
+	t.Run("success with injected seams", func(t *testing.T) {
+		valkeyEnv := newTestValkeyClient(t)
+		defer valkeyEnv.cleanup()
+
+		dir := t.TempDir()
+		paths := writeRepoFiles(t, dir)
+		oldCreateValkeyClient := createValkeyClient
+		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
+		oldNewMetrics := newMetrics
+		oldOpenSessionMetadataRepo := openSessionMetadataRepo
+
+		defer func() {
+			createValkeyClient = oldCreateValkeyClient
+			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
+			newMetrics = oldNewMetrics
+			openSessionMetadataRepo = oldOpenSessionMetadataRepo
+		}()
+
+		newMetrics = observability.NewMetrics
+		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
+		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
+		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
+			return builtBotRuntime{
+				Handler:      stubMessageHandler{},
+				IrisClient:   iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
+				MemoryClient: memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}),
+			}, nil
+		}
+
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
+		if err != nil {
+			t.Fatalf("New() error = %v", err)
+		}
+
+		defer func() {
+			if closeErr := app.Close(t.Context()); closeErr != nil {
+				t.Fatalf("app.Close() error = %v", closeErr)
+			}
+		}()
+
+		if app == nil || app.server == nil || app.webhook == nil || app.metrics == nil {
+			t.Fatalf("app = %#v", app)
+		}
+	})
+}

@@ -181,6 +181,55 @@ func TestExtractImageURL(t *testing.T) {
 	}
 }
 
+func TestExtractReferencedImageURL(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range referencedImageURLCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := extractReferencedImageURL(tt.msg)
+			if got != tt.want {
+				t.Errorf("extractReferencedImageURL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func referencedImageURLCases() []struct {
+	name string
+	msg  *IncomingMessage
+	want string
+} {
+	return []struct {
+		name string
+		msg  *IncomingMessage
+		want string
+	}{
+		{name: "nil message", msg: nil, want: ""},
+		{name: "direct image message is not a reference", msg: &IncomingMessage{
+			Type: imageMessageType, Attachment: `{"url":"https://dn-m.talk.kakao.com/image.jpg"}`,
+		}, want: ""},
+		{name: "reply source attachment string", msg: &IncomingMessage{
+			Type:       "26",
+			Attachment: `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
+		}, want: "https://dn-m.talk.kakao.com/source.jpg"},
+		{name: "reply nested source attachment", msg: &IncomingMessage{
+			Type:       "26",
+			Attachment: `{"source":{"type":"photo","attachment":{"url":"https://talk.kakaocdn.net/source.png"}}}`,
+		}, want: "https://talk.kakaocdn.net/source.png"},
+		{name: "reply plain url without image marker is ignored", msg: &IncomingMessage{
+			Type:       "26",
+			Attachment: `{"url":"https://dn-m.talk.kakao.com/not-marked.jpg"}`,
+		}, want: ""},
+		{name: "reply source non-image type is ignored", msg: &IncomingMessage{
+			Type:       "26",
+			Attachment: `{"src_type":1,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
+		}, want: ""},
+		{name: "invalid json", msg: &IncomingMessage{Type: "26", Attachment: "not-json"}, want: ""},
+	}
+}
+
 func TestValidateImageDownloadURL(t *testing.T) {
 	t.Parallel()
 

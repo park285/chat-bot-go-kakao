@@ -451,6 +451,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 			slog.Any("error", err),
 			slog.String("room", meta.roomID),
 			slog.String("thread_id", meta.threadID),
+			slog.String("session_thread_id", meta.sessionThreadKey()),
 			slog.String("user_id", meta.userID),
 			slog.String("failure_class", classifyGenerationError(err)),
 			slog.Duration("generation_timeout", generationTimeout),
@@ -473,6 +474,7 @@ func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind Comma
 	attrs := []any{
 		slog.String("room", meta.roomID),
 		slog.String("thread_id", meta.threadID),
+		slog.String("session_thread_id", meta.sessionThreadKey()),
 		slog.String("user_id", meta.userID),
 		slog.String("command_kind", string(commandKind)),
 		slog.String("stage", stage),
