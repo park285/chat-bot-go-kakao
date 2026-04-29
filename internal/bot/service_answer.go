@@ -46,7 +46,7 @@ func (s *Service) shouldStartNewSessionForIncomingThread(meta *messageContext) b
 		return false
 	}
 
-	currentThreadID := strings.TrimSpace(meta.threadID)
+	currentThreadID := meta.sessionThreadKey()
 	activeThreadID := strings.TrimSpace(meta.activeThreadID)
 
 	if currentThreadID == "" || activeThreadID == "" {
@@ -66,7 +66,7 @@ func (s *Service) resolveOrMigrateSession(ctx context.Context, meta *messageCont
 		return sessionID, nil
 	}
 
-	ref, migrateErr := s.catalog.MigrateLegacySession(ctx, meta.roomID, meta.threadID, meta.userID)
+	ref, migrateErr := s.catalog.MigrateLegacySession(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if migrateErr != nil {
 		return "", fmt.Errorf("migrate legacy session: %w", migrateErr)
 	}
@@ -110,7 +110,7 @@ func (s *Service) ensureResolvedSessionMetadata(ctx context.Context, meta *messa
 		SessionID: sessionID,
 		RoomID:    meta.roomID,
 		UserID:    meta.userID,
-		ThreadID:  meta.threadID,
+		ThreadID:  meta.sessionThreadKey(),
 		Seq:       seq,
 	})
 }
@@ -126,7 +126,7 @@ func (s *Service) loadSessionThreadFromMetadata(ctx context.Context, meta *messa
 	}
 
 	if meta.activeThreadID == "" {
-		meta.activeThreadID = meta.threadID
+		meta.activeThreadID = meta.sessionThreadKey()
 	}
 }
 

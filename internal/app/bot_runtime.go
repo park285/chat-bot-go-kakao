@@ -87,6 +87,7 @@ type imageRuntime struct {
 	ImageCreator   imageCreatorIface
 	QuotaEnforcer  *bot.QuotaEnforcer
 	PendingStore   *bot.ValkeyPendingImageStore
+	ObservedStore  *bot.ValkeyObservedImageStore
 	DrawStateStore *bot.ValkeyDrawStateStore
 	UserLocker     *bot.ValkeyUserLocker
 }

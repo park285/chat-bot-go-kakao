@@ -68,59 +68,6 @@ func (s *Service) handleDrawImageCommand(ctx context.Context, meta *messageConte
 	}
 }
 
-func (s *Service) handleDrawImageEditCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
-	if s.skipThreadedImageIfGraftNotReady(meta) {
-		return
-	}
-
-	userID := strings.TrimSpace(meta.userID)
-	if userID == "" {
-		s.observeIgnoredCommand()
-
-		return
-	}
-
-	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
-			failureLog: "send draw unavailable message failed",
-		})
-
-		return
-	}
-
-	if err := s.guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
-		s.handleGuardFailure(ctx, meta, err)
-
-		return
-	}
-
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	if err := s.pendingImages.StoreWithKind(ctx, parsed.Prompt, CommandDrawImageEdit, meta); err != nil {
-		if s.logger != nil {
-			s.logPendingImageCoordinationFailure("pending_image_store_failed", "pending_image_store_key_unavailable", meta, err)
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
-			failureLog: "send pending draw image edit store failure message failed",
-		})
-
-		return
-	}
-
-	s.metrics.ObserveBotAskAccepted()
-
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), replyPolicy{
-		failureLog: "send draw edit waiting message failed",
-	})
-}
-
 func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, release func()) bool {
 	if s.drawPool == nil {
 		return false
@@ -128,20 +75,36 @@ func (s *Service) enqueueDraw(ctx context.Context, meta *messageContext, promptT
 
 	jobMeta := cloneMessageContext(meta)
 	jobCtx := context.WithoutCancel(ctx)
-	start := make(chan struct{})
+	start := make(chan bool, 1)
+	remaining := -1
 
 	if ok := s.drawPool.TrySubmit(func() {
-		<-start
-		s.runDrawJob(jobCtx, jobMeta, promptText, release)
+		if !<-start {
+			return
+		}
+
+		s.runDrawJob(jobCtx, jobMeta, promptText, remaining, release)
 	}); !ok {
 		return false
 	}
+
+	quotaRemaining, ok := s.reserveDrawQuota(ctx, meta)
+	if !ok {
+		release()
+
+		start <- false
+
+		return true
+	}
+
+	remaining = quotaRemaining
 
 	s.metrics.ObserveBotAskAccepted()
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.accepted"), replyPolicy{
 		failureLog: "send draw accepted message failed",
 	})
-	close(start)
+
+	start <- true
 
 	return true
 }
@@ -157,14 +120,29 @@ func (s *Service) enqueueDrawEdit(ctx context.Context, meta *messageContext, pro
 		MIMEType: baseImage.MIMEType,
 	}
 	jobCtx := context.WithoutCancel(ctx)
-	start := make(chan struct{})
+	start := make(chan bool, 1)
+	remaining := -1
 
 	if ok := s.drawPool.TrySubmit(func() {
-		<-start
-		s.runDrawEditJob(jobCtx, jobMeta, promptText, jobBase, release)
+		if !<-start {
+			return
+		}
+
+		s.runDrawEditJob(jobCtx, jobMeta, promptText, jobBase, remaining, release)
 	}); !ok {
 		return false
 	}
+
+	quotaRemaining, ok := s.reserveDrawQuota(ctx, meta)
+	if !ok {
+		release()
+
+		start <- false
+
+		return true
+	}
+
+	remaining = quotaRemaining
 
 	if observeAccepted {
 		s.metrics.ObserveBotAskAccepted()
@@ -173,12 +151,13 @@ func (s *Service) enqueueDrawEdit(ctx context.Context, meta *messageContext, pro
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), replyPolicy{
 		failureLog: "send draw edit accepted message failed",
 	})
-	close(start)
+
+	start <- true
 
 	return true
 }
 
-func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptText string, release func()) {
+func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptText string, quotaRemaining int, release func()) {
 	defer release()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -190,10 +169,10 @@ func (s *Service) runDrawJob(ctx context.Context, meta *messageContext, promptTe
 		}
 	}()
 
-	s.handleDraw(ctx, meta, promptText)
+	s.handleDraw(ctx, meta, promptText, quotaRemaining)
 }
 
-func (s *Service) runDrawEditJob(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, release func()) {
+func (s *Service) runDrawEditJob(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, quotaRemaining int, release func()) {
 	defer release()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -205,7 +184,7 @@ func (s *Service) runDrawEditJob(ctx context.Context, meta *messageContext, prom
 		}
 	}()
 
-	s.handleDrawEdit(ctx, meta, promptText, baseImage)
+	s.handleDrawEdit(ctx, meta, promptText, baseImage, quotaRemaining)
 }
 
 func cloneMessageContext(meta *messageContext) *messageContext {
@@ -228,18 +207,18 @@ func (s *Service) handleDrawImageTipCommand(ctx context.Context, meta *messageCo
 	})
 }
 
-func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string) {
+func (s *Service) handleDraw(ctx context.Context, meta *messageContext, promptText string, quotaRemaining int) {
 	systemInstruction := s.loadDrawSystemInstruction()
 	request := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 
-	s.handleDrawRequest(ctx, meta, promptText, request)
+	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
 }
 
-func (s *Service) handleDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob) {
+func (s *Service) handleDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, quotaRemaining int) {
 	systemInstruction := s.loadDrawSystemInstruction()
 	request := s.buildUploadedDrawEditRequest(promptText, systemInstruction, baseImage)
 
-	s.handleDrawRequest(ctx, meta, promptText, request)
+	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
 }
 
 func (s *Service) handleIncomingDrawImageEdit(ctx context.Context, meta *messageContext, imageURL, promptText string, observeAccepted bool) {
@@ -330,52 +309,50 @@ func (s *Service) downloadDrawEditBaseImage(ctx context.Context, meta *messageCo
 	}, true
 }
 
-func (s *Service) handleDrawRequest(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest) {
-	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
-	defer cancel()
-
+func (s *Service) reserveDrawQuota(ctx context.Context, meta *messageContext) (int, bool) {
 	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) || s.isImageQuotaExemptUser(meta) {
-		result, err := s.generateDrawImage(genCtx, request)
-		if err != nil {
-			s.handleDrawGenerationError(ctx, meta, err)
-
-			return
-		}
-
-		if s.sendDrawResult(ctx, meta, result) {
-			s.finalizeDraw(ctx, meta, promptText, result, request)
-		}
-
-		return
+		return -1, true
 	}
 
 	var qe *QuotaExceededError
 
-	result, remaining, err := s.quotaEnforcer.Execute(genCtx, meta.userID, func() (*DrawImageResult, error) {
-		return s.generateDrawImage(genCtx, request)
-	})
+	remaining, err := s.quotaEnforcer.Reserve(ctx, meta.userID)
+	if err == nil {
+		return remaining, true
+	}
+
+	if errors.As(err, &qe) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_exceeded",
+			messageprovider.P("Used", qe.Used),
+			messageprovider.P("Limit", qe.Limit),
+		), replyPolicy{
+			failureLog: "send draw quota exceeded message failed",
+		})
+
+		return -1, false
+	}
+
+	if errors.Is(err, ErrQuotaUnavailable) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), replyPolicy{
+			failureLog: "send draw quota unavailable message failed",
+		})
+
+		return -1, false
+	}
+
+	s.handleDrawGenerationError(ctx, meta, err)
+
+	return -1, false
+}
+
+func (s *Service) handleDrawRequest(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, quotaRemaining int) {
+	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
+	defer cancel()
+
+	result, err := s.generateDrawImage(genCtx, request)
 	if err != nil {
-		if errors.As(err, &qe) {
-			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_exceeded",
-				messageprovider.P("Used", qe.Used),
-				messageprovider.P("Limit", qe.Limit),
-			), replyPolicy{
-				failureLog: "send draw quota exceeded message failed",
-			})
-
-			return
-		}
-
-		if errors.Is(err, ErrQuotaUnavailable) {
-			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), replyPolicy{
-				failureLog: "send draw quota unavailable message failed",
-			})
-
-			return
-		}
-
 		s.handleDrawGenerationError(ctx, meta, err)
-		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
+		s.sendDrawQuotaRemainingIfKnown(ctx, meta, quotaRemaining)
 
 		return
 	}
@@ -384,7 +361,7 @@ func (s *Service) handleDrawRequest(ctx context.Context, meta *messageContext, p
 		s.finalizeDraw(ctx, meta, promptText, result, request)
 	}
 
-	s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
+	s.sendDrawQuotaRemainingIfKnown(ctx, meta, quotaRemaining)
 }
 
 func (s *Service) buildDrawGenerationRequest(ctx context.Context, meta *messageContext, promptText, systemInstruction string) drawGenerationRequest {

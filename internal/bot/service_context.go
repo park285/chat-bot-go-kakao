@@ -28,18 +28,27 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		meta.threadScope = msg.ThreadScope
 	}
 
-	if meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == "" {
+	if isEmptyMessageContext(meta) {
 		return meta
 	}
 
-	if meta.threadID == "" && meta.chatLogID != "" && isOpenChat(meta) {
+	normalizeMessageThreadContext(meta)
+
+	return meta
+}
+
+func isEmptyMessageContext(meta *messageContext) bool {
+	return meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == ""
+}
+
+func normalizeMessageThreadContext(meta *messageContext) {
+	if meta.threadID == "" && meta.chatLogID != "" {
 		meta.threadID = meta.chatLogID
+
 		if meta.threadScope == 0 {
 			meta.threadScope = 2
 		}
 	}
-
-	return meta
 }
 
 func replyCommand(meta *messageContext, message string) ReplyCommand {
@@ -56,7 +65,8 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 }
 
 func isOpenChat(meta *messageContext) bool {
-	if strings.EqualFold(strings.TrimSpace(meta.roomType), "OD") {
+	roomType := strings.TrimSpace(meta.roomType)
+	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
 		return true
 	}
 
@@ -207,7 +217,7 @@ func promptCacheKey(meta *messageContext) string {
 
 	parts := []string{
 		strings.TrimSpace(meta.roomID),
-		strings.TrimSpace(meta.threadID),
+		meta.sessionThreadKey(),
 		strings.TrimSpace(meta.userID),
 	}
 

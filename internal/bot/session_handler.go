@@ -76,8 +76,8 @@ func (s *Service) handleSessionLoadCommand(ctx context.Context, meta *messageCon
 }
 
 func resolveLoadedSessionThreadID(meta *messageContext, md *session.SessionMetadata) string {
-	if meta != nil && strings.TrimSpace(meta.threadID) != "" {
-		return strings.TrimSpace(meta.threadID)
+	if meta != nil && meta.sessionThreadKey() != "" {
+		return meta.sessionThreadKey()
 	}
 
 	if md != nil {
@@ -635,6 +635,8 @@ func (s *Service) handleSessionNewCommand(ctx context.Context, meta *messageCont
 
 //nolint:gocritic // seq와 sessionID를 위치 기반 값 경계로 유지한다.
 func (s *Service) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
+	threadID := meta.sessionThreadKey()
+
 	seq, seqErr := s.metadataRepo.NextSeq(ctx, meta.roomID, meta.userID)
 	if seqErr != nil {
 		if s.logger != nil {
@@ -644,7 +646,7 @@ func (s *Service) createAndActivateSessionLocked(ctx context.Context, meta *mess
 		return 0, "", fmt.Errorf("next session sequence: %w", seqErr)
 	}
 
-	ref, createErr := s.catalog.CreateSession(ctx, meta.roomID, meta.userID, meta.threadID)
+	ref, createErr := s.catalog.CreateSession(ctx, meta.roomID, meta.userID, threadID)
 	if createErr != nil {
 		if s.logger != nil {
 			s.logger.Warn("session_new_create_failed", slog.Any("error", createErr))
@@ -657,7 +659,7 @@ func (s *Service) createAndActivateSessionLocked(ctx context.Context, meta *mess
 		SessionID: ref.SessionID,
 		RoomID:    meta.roomID,
 		UserID:    meta.userID,
-		ThreadID:  meta.threadID,
+		ThreadID:  threadID,
 		Seq:       seq,
 	})
 
@@ -666,7 +668,7 @@ func (s *Service) createAndActivateSessionLocked(ctx context.Context, meta *mess
 	}
 
 	meta.activeSessionID = ref.SessionID
-	meta.activeThreadID = meta.threadID
+	meta.activeThreadID = threadID
 	meta.sessionModel = ""
 	meta.sessionTemperature = nil
 
