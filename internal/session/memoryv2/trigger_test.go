@@ -5,48 +5,29 @@ import "testing"
 func TestContextWindowForModel(t *testing.T) {
 	t.Parallel()
 
-	if got := ContextWindowForModel(" gpt-5.3-codex-spark "); got != 272000 {
-		t.Fatalf("ContextWindowForModel(legacy spark) = %d, want 272000", got)
+	tests := []struct {
+		name  string
+		model string
+		want  int
+	}{
+		{name: "legacy spark", model: " gpt-5.3-codex-spark ", want: 272000},
+		{name: "gpt-5.3 codex", model: "gpt-5.3-codex", want: 272000},
+		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
+		{name: "gpt-5.4", model: "gpt-5.4", want: 272000},
+		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
+		{name: "gpt-5.5", model: "gpt-5.5", want: 1050000},
+		{name: "gpt-5.5 snapshot", model: "gpt-5.5-2026-04-23", want: 1050000},
+		{name: "gemini claude opus family", model: "gemini-claude-opus-4-6-thinking", want: 200000},
+		{name: "claude opus family", model: "claude-opus-4-6-thinking", want: 200000},
+		{name: "gemini claude sonnet family", model: "gemini-claude-sonnet-4-6", want: 200000},
+		{name: "claude sonnet family", model: "claude-sonnet-4-5", want: 200000},
+		{name: "unknown", model: "unknown-model", want: DefaultContextWindow},
 	}
 
-	if got := ContextWindowForModel("gpt-5.3-codex"); got != 272000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.3-codex) = %d, want 272000", got)
-	}
-
-	if got := ContextWindowForModel("gpt-5.3"); got != 272000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.3 family) = %d, want 272000", got)
-	}
-
-	if got := ContextWindowForModel("gpt-5.4"); got != 272000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.4) = %d, want 272000", got)
-	}
-
-	if got := ContextWindowForModel("gpt-5.4-mini"); got != 272000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.4-mini) = %d, want 272000", got)
-	}
-
-	if got := ContextWindowForModel("gpt-5.5"); got != 272000 {
-		t.Fatalf("ContextWindowForModel(gpt-5.5) = %d, want 272000", got)
-	}
-
-	if got := ContextWindowForModel("gemini-claude-opus-4-6-thinking"); got != 200000 {
-		t.Fatalf("ContextWindowForModel(gemini claude opus family) = %d, want 200000", got)
-	}
-
-	if got := ContextWindowForModel("claude-opus-4-6-thinking"); got != 200000 {
-		t.Fatalf("ContextWindowForModel(claude opus family) = %d, want 200000", got)
-	}
-
-	if got := ContextWindowForModel("gemini-claude-sonnet-4-6"); got != 200000 {
-		t.Fatalf("ContextWindowForModel(gemini claude sonnet family) = %d, want 200000", got)
-	}
-
-	if got := ContextWindowForModel("claude-sonnet-4-5"); got != 200000 {
-		t.Fatalf("ContextWindowForModel(claude sonnet family) = %d, want 200000", got)
-	}
-
-	if got := ContextWindowForModel("unknown-model"); got != DefaultContextWindow {
-		t.Fatalf("ContextWindowForModel(unknown) = %d, want %d", got, DefaultContextWindow)
+	for _, tt := range tests {
+		if got := ContextWindowForModel(tt.model); got != tt.want {
+			t.Fatalf("ContextWindowForModel(%s) = %d, want %d", tt.name, got, tt.want)
+		}
 	}
 }
 

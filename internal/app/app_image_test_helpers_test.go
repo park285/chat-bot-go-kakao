@@ -418,6 +418,10 @@ func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[str
 		t.Fatalf("input image type = %#v, want input_image", got)
 	}
 
+	if got := imageItem["detail"]; got != "auto" {
+		t.Fatalf("input image detail = %#v, want auto", got)
+	}
+
 	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
 		t.Fatalf("input image url = %#v, want previous image data URL", got)
 	}
@@ -525,8 +529,8 @@ func assertAppPromptContainsNone(t *testing.T, label, value string, unwanted []s
 func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
-	if got := body["model"]; got != "gpt-5.4-mini" {
-		t.Fatalf("model = %#v, want %#v", got, "gpt-5.4-mini")
+	if got := body["model"]; got != "gpt-5.5" {
+		t.Fatalf("model = %#v, want %#v", got, "gpt-5.5")
 	}
 
 	if _, ok := body["tools"]; ok {
@@ -561,8 +565,8 @@ func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wan
 func assertRewriteRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
-	if got := body["model"]; got != "gpt-5.4-mini" {
-		t.Fatalf("model = %#v, want %#v", got, "gpt-5.4-mini")
+	if got := body["model"]; got != "gpt-5.5" {
+		t.Fatalf("model = %#v, want %#v", got, "gpt-5.5")
 	}
 
 	if _, ok := body["tools"]; ok {
@@ -672,8 +676,8 @@ func assertGroundedImageVisibleTextInstructions(t *testing.T, body map[string]an
 
 	assertAppPromptContainsAll(t, "image generation instructions", instructions, []string{
 		"The visible text contract is a hard constraint.",
-		"Do not alter allowed visible text during prompt revision or optimization.",
-		"Do not add any other visible text",
+		"Preserve allowed visible text exactly during prompt revision or optimization.",
+		"Add only allowed visible text",
 	})
 }
 
