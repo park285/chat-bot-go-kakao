@@ -4,28 +4,12 @@ import (
 	"context"
 	"io"
 	"log/slog"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func CollectRuntimeTailCloseErrors(ctx context.Context, traceShutdown func(context.Context) error, logCloser io.Closer, closeValkey func()) []string {
-	var errs []string
-
-	if traceShutdown != nil {
-		if err := traceShutdown(ctx); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-
-	if logCloser != nil {
-		if err := logCloser.Close(); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-
-	if closeValkey != nil {
-		closeValkey()
-	}
-
-	return errs
+	return runtimekit.CollectRuntimeTailCloseErrors(ctx, traceShutdown, logCloser, closeValkey)
 }
 
 func CloseRuntimeOnInitError(ctx context.Context, runtime *RuntimeBootstrap, logger *slog.Logger) {

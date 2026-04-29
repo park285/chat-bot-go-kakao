@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	sharedapp "github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestMemoryConsumerName(t *testing.T) {
@@ -57,9 +57,9 @@ func TestNewMemoryConsumersDisabledWhenLongTermMemoryOff(t *testing.T) {
 func TestReadyIncludesDependencies(t *testing.T) {
 	t.Parallel()
 
-	app := &App{readyCache: sharedapp.NewReadyStatusCache(time.Second)}
+	app := &App{readyCache: runtimekit.NewReadyStatusCache(time.Second)}
 	mux := http.NewServeMux()
-	sharedapp.RegisterHealthRoutes(mux, sharedapp.HealthRoutesOptions{
+	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{
 		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
 			status := app.cachedDependencyStatus(ctx)
 			return status.deps, status.problems
@@ -101,9 +101,9 @@ func TestReadyIncludesDependencies(t *testing.T) {
 func TestMemoryReadyDependenciesOmitUntrackedServices(t *testing.T) {
 	t.Parallel()
 
-	app := &App{readyCache: sharedapp.NewReadyStatusCache(time.Second)}
+	app := &App{readyCache: runtimekit.NewReadyStatusCache(time.Second)}
 	mux := http.NewServeMux()
-	sharedapp.RegisterHealthRoutes(mux, sharedapp.HealthRoutesOptions{
+	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{
 		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
 			status := app.cachedDependencyStatus(ctx)
 			return status.deps, status.problems
