@@ -14,6 +14,10 @@ import (
 )
 
 func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+	if hasCompletionInputImages(req) {
+		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
+	}
+
 	params := c.buildChatCompletionParams(req, false)
 	resolvedModel := c.resolvedModel(req)
 
@@ -42,6 +46,10 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 }
 
 func (c *Client) completeStreamChatCompletions(ctx context.Context, req *CompletionRequest, onFirstToken FirstTokenFunc) (CompletionResult, error) {
+	if hasCompletionInputImages(req) {
+		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
+	}
+
 	params := c.buildChatCompletionParams(req, true)
 	resolvedModel := c.resolvedModel(req)
 
@@ -159,6 +167,10 @@ func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageP
 	}
 
 	return result
+}
+
+func hasCompletionInputImages(req *CompletionRequest) bool {
+	return req != nil && len(req.InputImages) > 0
 }
 
 func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.ChatCompletionNewParams, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
