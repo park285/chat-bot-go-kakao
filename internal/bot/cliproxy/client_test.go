@@ -13,6 +13,7 @@ import (
 const (
 	testResponsesPath         = "/v1/responses"
 	testGeneratedImagePayload = "hello"
+	testImageDetailHigh       = "high"
 )
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
@@ -308,6 +309,75 @@ func assertMessage(t *testing.T, raw any, wantRole, wantContent, label string) {
 	}
 }
 
+func assertCompletionImageInput(t *testing.T, rawInput any) {
+	t.Helper()
+
+	input, ok := rawInput.([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want system and user messages", rawInput)
+	}
+
+	assertMessage(t, input[0], "system", "instructions", "input[0]")
+	assertCompletionImageUserMessage(t, input[1])
+}
+
+func assertCompletionImageUserMessage(t *testing.T, rawMessage any) {
+	t.Helper()
+
+	message, ok := rawMessage.(map[string]any)
+	if !ok {
+		t.Fatalf("input[1] = %#v, want object", rawMessage)
+	}
+
+	if got := message["role"]; got != "user" {
+		t.Fatalf("input[1].role = %#v, want user", got)
+	}
+
+	assertCompletionImageContent(t, message["content"])
+}
+
+func assertCompletionImageContent(t *testing.T, rawContent any) {
+	t.Helper()
+
+	content, ok := rawContent.([]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("input[1].content = %#v, want text and image content", rawContent)
+	}
+
+	assertCompletionImageTextItem(t, content[0])
+	assertCompletionImageItem(t, content[1])
+}
+
+func assertCompletionImageTextItem(t *testing.T, rawItem any) {
+	t.Helper()
+
+	textItem, ok := rawItem.(map[string]any)
+	if !ok || textItem["type"] != "input_text" || textItem["text"] != "describe image" {
+		t.Fatalf("input[1].content[0] = %#v, want input_text describe image", rawItem)
+	}
+}
+
+func assertCompletionImageItem(t *testing.T, rawItem any) {
+	t.Helper()
+
+	imageItem, ok := rawItem.(map[string]any)
+	if !ok {
+		t.Fatalf("input[1].content[1] = %#v, want object", rawItem)
+	}
+
+	if imageItem["type"] != "input_image" {
+		t.Fatalf("input image type = %#v, want input_image", imageItem["type"])
+	}
+
+	if got := imageItem["image_url"]; got != "data:image/png;base64,aW1hZ2U=" {
+		t.Fatalf("input image url = %#v, want data URL", got)
+	}
+
+	if got := imageItem["detail"]; got != testImageDetailHigh {
+		t.Fatalf("input image detail = %#v, want %s", got, testImageDetailHigh)
+	}
+}
+
 func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
@@ -395,8 +465,8 @@ func assertImageGenerationTools(t *testing.T, rawTools any) {
 		t.Fatalf("tools[0].size = %#v, want %#v", got, "1024x1024")
 	}
 
-	if got := tool["quality"]; got != "high" {
-		t.Fatalf("tools[0].quality = %#v, want %#v", got, "high")
+	if got := tool["quality"]; got != testImageDetailHigh {
+		t.Fatalf("tools[0].quality = %#v, want %#v", got, testImageDetailHigh)
 	}
 
 	if got := tool["action"]; got != "generate" {
@@ -464,7 +534,7 @@ func assertImageGenerationEditTool(t *testing.T, rawTools any) {
 		t.Fatalf("tool action = %#v, want edit", got)
 	}
 
-	if got := tool["input_fidelity"]; got != "high" {
+	if got := tool["input_fidelity"]; got != testImageDetailHigh {
 		t.Fatalf("tool input_fidelity = %#v, want high", got)
 	}
 }
