@@ -106,7 +106,8 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 		&bot.Options{
 			GenerationTimeout:           in.Cfg.CLIProxyTimeout,
 			LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
-			ImageGenerationTimeout:      in.Cfg.GeminiVisionTimeout,
+			ImageVisionTimeout:          in.Cfg.ImageVisionTimeout,
+			ImageVisionMinBudget:        in.Cfg.ImageVisionMinBudget,
 			CaptureTimeout:              in.Cfg.IndexingTimeout,
 			CaptureWorkers:              in.Cfg.MemoryIndexWorkers,
 			CaptureQueueSize:            in.Cfg.MemoryIndexQueueSize,
@@ -126,7 +127,6 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			SimHistoryStore:             deps.Sim.HistoryStore,
 			ChatAnalytics:               deps.Boundary.IrisClient,
 			ChatSummaryCursorStore:      buildChatSummaryCursorStore(ctx, in),
-			ImageGen:                    deps.Image.ImageGen,
 			ImageCreator:                deps.Image.ImageCreator,
 			ImageReplier:                deps.Reply.ImageReplier,
 			ProfileLookup:               bot.NewIrisProfileLookup(deps.Boundary.IrisClient),

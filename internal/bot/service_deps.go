@@ -171,7 +171,8 @@ func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 
 type serviceRuntimeConfig struct {
 	generationTimeout           time.Duration
-	imageGenerationTimeout      time.Duration
+	imageVisionTimeout          time.Duration
+	imageVisionMinBudget        time.Duration
 	streamGen                   streamGenerator
 	streamGenerationTimeout     time.Duration
 	streamNotifyFirstDelay      time.Duration
@@ -188,7 +189,8 @@ type serviceRuntimeConfig struct {
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
 	return &serviceRuntimeConfig{
 		generationTimeout:           opts.GenerationTimeout,
-		imageGenerationTimeout:      opts.ImageGenerationTimeout,
+		imageVisionTimeout:          opts.ImageVisionTimeout,
+		imageVisionMinBudget:        opts.ImageVisionMinBudget,
 		streamGen:                   resolveStreamGenerator(generator),
 		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
 		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 
@@ -42,7 +43,7 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		in.Cfg.CLIProxyTemperature,
 		&cliproxy.ClientOptions{
 			Logger:                in.Logger,
-			Timeout:               in.Cfg.CLIProxyTimeout,
+			Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout),
 			DialTimeout:           in.Cfg.CLIProxyDialTimeout,
 			ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
 			IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
@@ -106,6 +107,14 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		ContextClient:   contextClient,
 		HangangReporter: buildHangangReporter(in),
 	}, nil
+}
+
+func cliProxyRequestTimeout(textTimeout, imageTimeout time.Duration) time.Duration {
+	if imageTimeout > textTimeout {
+		return imageTimeout
+	}
+
+	return textTimeout
 }
 
 func buildHangangReporter(in *botBuildInput) *hangang.Reporter {

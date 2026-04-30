@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -63,14 +62,6 @@ func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *In
 		return true
 	}
 
-	if s.imageGen == nil {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
-			failureLog: "send vision unavailable message failed",
-		})
-
-		return true
-	}
-
 	if !s.resolveActiveSessionUnderLock(ctx, meta) {
 		return true
 	}
@@ -100,14 +91,6 @@ func (s imageController) handleIncomingReferencedImageCommand(ctx context.Contex
 
 		if strings.TrimSpace(meta.userID) == "" {
 			s.observeIgnoredCommand()
-
-			return true
-		}
-
-		if s.imageGen == nil {
-			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
-				failureLog: "send vision unavailable message failed",
-			})
 
 			return true
 		}
@@ -260,15 +243,6 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 		return
 	}
 
-	if s.imageGen == nil {
-		s.sendReplyWithPolicy(ctx, meta,
-			s.messages.Get("bot.image.vision_unavailable"),
-			replyPolicy{failureLog: "send vision unavailable message failed"},
-		)
-
-		return
-	}
-
 	if guardErr := s.guard.EnsureSafeFrom(prompt, "user_prompt"); guardErr != nil {
 		s.handleGuardFailure(ctx, meta, guardErr)
 
@@ -308,24 +282,21 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 func (s imageController) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
 	meta := &pending.meta
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageGenerationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageVisionTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
 	defer release()
 
-	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageGenerationTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-		answer, err := s.imageGen.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
-			Messages:  messages,
-			ImageData: result.Data,
-			MIMEType:  result.MIMEType,
+	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		return s.generator.Complete(ctx, &cliproxy.CompletionRequest{
+			Messages:       messages,
+			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
+			CacheKey:       promptCacheKey(meta),
+			AllowWebSearch: true,
+			Model:          meta.sessionModel,
 		})
-		if err != nil {
-			return cliproxy.CompletionResult{}, fmt.Errorf("complete image answer: %w", err)
-		}
-
-		return cliproxy.CompletionResult{Text: answer}, nil
 	})
 }
 
