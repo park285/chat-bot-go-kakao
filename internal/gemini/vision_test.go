@@ -1,14 +1,32 @@
 package gemini
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
+
+type contextErrorModelAPI struct {
+	fakeModelAPI
+
+	err error
+}
+
+func (f *contextErrorModelAPI) GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+	f.recordGenerateCall(model, contents, config)
+
+	if ctx.Err() == nil {
+		return nil, errors.New("context should be expired")
+	}
+
+	return nil, f.err
+}
 
 func assertVisionSystemInstruction(t *testing.T, fake *fakeModelAPI, wantParts []string) {
 	t.Helper()
@@ -185,6 +203,30 @@ func TestCompleteWithImageGenerateError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "gemini vision generate") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
+	}
+}
+
+func TestCompleteWithImageDeadlineExceededWrapsContextError(t *testing.T) {
+	t.Parallel()
+
+	fake := &contextErrorModelAPI{
+		fakeModelAPI: fakeModelAPI{backend: genai.BackendVertexAI},
+		err:          genai.APIError{Code: 499, Message: "The operation was canceled."},
+	}
+	client := testClient(t, fake)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Nanosecond)
+	defer cancel()
+
+	<-ctx.Done()
+
+	_, err := client.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
+		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		ImageData: []byte("image"),
+		MIMEType:  "image/png",
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("CompleteWithImage() error = %v, want errors.Is context.DeadlineExceeded", err)
 	}
 }
 

@@ -25,7 +25,7 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 
 	resp, err := c.imageAPI().GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {
-		return "", fmt.Errorf("gemini vision generate: %w", err)
+		return "", wrapVisionGenerateError(ctx, err) //nolint:wrapcheck // helper wraps SDK error and context cause together for errors.Is.
 	}
 
 	text := extractGenerateContentText(resp)
@@ -34,6 +34,14 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 	}
 
 	return text, nil
+}
+
+func wrapVisionGenerateError(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("gemini vision generate: %w: %w", err, ctxErr)
+	}
+
+	return fmt.Errorf("gemini vision generate: %w", err)
 }
 
 func (c *Client) buildVisionRequest(ctx context.Context, messages []cliproxy.Message, imageData []byte, mimeType string) (*genai.GenerateContentConfig, []*genai.Content, error) {
