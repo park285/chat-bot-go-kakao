@@ -21,6 +21,7 @@ type ResponseFormat struct {
 
 type CompletionRequest struct {
 	Messages        []Message
+	InputImages     []ImageGenerationInputImage
 	CacheKey        string
 	AllowWebSearch  bool
 	ReasoningEffort string

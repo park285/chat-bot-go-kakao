@@ -81,6 +81,40 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeRequestBody(t, r)
+		assertCompleteRequestCommonBody(t, body)
+		assertCompletionImageInput(t, body["input"])
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"image answer","annotations":[]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	got, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{
+			{Role: "system", Content: "instructions"},
+			{Role: "user", Content: "describe image"},
+		},
+		InputImages: []ImageGenerationInputImage{{
+			Data:     []byte("image"),
+			MIMEType: "image/png",
+			Detail:   testImageDetailHigh,
+		}},
+		CacheKey: "cache-key-1",
+	})
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if got.Text != "image answer" {
+		t.Fatalf("Complete().Text = %q, want %q", got.Text, "image answer")
+	}
+}
+
 func TestCompletePerRequestReasoningEffort(t *testing.T) {
 	t.Parallel()
 

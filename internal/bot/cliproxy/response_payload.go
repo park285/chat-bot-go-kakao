@@ -1,8 +1,10 @@
 package cliproxy
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
@@ -23,7 +25,7 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 
 	params := responses.ResponseNewParams{
 		Model:       model,
-		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages)},
+		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages, req.InputImages...)},
 		Temperature: openai.Float(temperature),
 	}
 
@@ -82,7 +84,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	}
 
 	if req != nil {
-		payload["input"] = convertRawMessages(req.Messages)
+		payload["input"] = convertRawMessages(req.Messages, req.InputImages...)
 	}
 
 	c.applyStreamWebSearchPayload(payload, req)
@@ -98,21 +100,104 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	return raw, nil
 }
 
-func convertRawMessages(messages []Message) []map[string]any {
+func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
 	out := make([]map[string]any, 0, len(messages))
-	for _, message := range messages {
-		content := strings.TrimSpace(message.Content)
-		if content == "" {
+	lastUserIndex := lastUserMessageIndex(messages)
+	attachedImages := false
+
+	for i, message := range messages {
+		input := rawMessageInput(message, i == lastUserIndex, inputImages)
+		if !input.ok {
 			continue
 		}
 
-		out = append(out, map[string]any{
-			"role":    strings.ToLower(strings.TrimSpace(message.Role)),
-			"content": content,
-		})
+		attachedImages = attachedImages || input.imagesAttached
+
+		out = append(out, input.item)
+	}
+
+	if len(inputImages) > 0 && !attachedImages {
+		if item, ok := rawImageOnlyMessage(inputImages); ok {
+			out = append(out, item)
+		}
 	}
 
 	return out
+}
+
+type rawMessageInputResult struct {
+	item           map[string]any
+	imagesAttached bool
+	ok             bool
+}
+
+func rawMessageInput(message Message, attachImages bool, inputImages []ImageGenerationInputImage) rawMessageInputResult {
+	content := strings.TrimSpace(message.Content)
+	if content == "" {
+		return rawMessageInputResult{}
+	}
+
+	role := rawMessageRole(message.Role)
+
+	if attachImages {
+		items, attachedImages := rawInputContentWithImages(content, inputImages)
+		if attachedImages {
+			return rawMessageInputResult{
+				item:           map[string]any{"role": role, "content": items},
+				imagesAttached: true,
+				ok:             true,
+			}
+		}
+	}
+
+	return rawMessageInputResult{
+		item: map[string]any{"role": role, "content": content},
+		ok:   true,
+	}
+}
+
+func rawMessageRole(role string) string {
+	normalized := strings.ToLower(strings.TrimSpace(role))
+	if normalized == "" {
+		return "user"
+	}
+
+	return normalized
+}
+
+func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
+	items := []map[string]any{{
+		"type": "input_text",
+		"text": content,
+	}}
+	attachedImages := false
+
+	for _, inputImage := range inputImages {
+		item, ok := imageGenerationInputImageContent(&inputImage)
+		if ok {
+			items = append(items, item)
+			attachedImages = true
+		}
+	}
+
+	return items, attachedImages
+}
+
+func rawImageOnlyMessage(inputImages []ImageGenerationInputImage) (map[string]any, bool) {
+	items := make([]map[string]any, 0, len(inputImages))
+
+	for _, inputImage := range inputImages {
+		item, ok := imageGenerationInputImageContent(&inputImage)
+		if ok {
+			items = append(items, item)
+		}
+	}
+
+	if len(items) == 0 {
+		return nil, false
+	}
+
+	return map[string]any{"role": "user", "content": items}, true
 }
 
 func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
@@ -165,18 +250,113 @@ func (c *Client) applyStreamCacheKeyPayload(payload map[string]any, req *Complet
 	}
 }
 
-func convertMessages(messages []Message) responses.ResponseInputParam {
+func convertMessages(messages []Message, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {
 	result := make(responses.ResponseInputParam, 0, len(messages))
-	for _, message := range messages {
+	lastUserIndex := lastUserMessageIndex(messages)
+	attachedImages := false
+
+	for i, message := range messages {
 		content := strings.TrimSpace(message.Content)
 		if content == "" {
 			continue
 		}
 
-		result = append(result, responses.ResponseInputItemParamOfMessage(content, responseRole(message.Role)))
+		role := responseRole(message.Role)
+
+		if i == lastUserIndex && len(inputImages) > 0 {
+			item, ok := responseMessageWithImages(content, role, inputImages)
+			if ok {
+				result = append(result, item)
+				attachedImages = true
+
+				continue
+			}
+		}
+
+		result = append(result, responses.ResponseInputItemParamOfMessage(content, role))
+	}
+
+	if len(inputImages) > 0 && !attachedImages {
+		item, ok := responseMessageWithImages("", responses.EasyInputMessageRoleUser, inputImages)
+		if ok {
+			result = append(result, item)
+		}
 	}
 
 	return result
+}
+
+func lastUserMessageIndex(messages []Message) int {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if strings.TrimSpace(messages[i].Content) == "" {
+			continue
+		}
+
+		if responseRole(messages[i].Role) == responses.EasyInputMessageRoleUser {
+			return i
+		}
+	}
+
+	return -1
+}
+
+func responseMessageWithImages(content string, role responses.EasyInputMessageRole, inputImages []ImageGenerationInputImage) (responses.ResponseInputItemUnionParam, bool) {
+	items := make(responses.ResponseInputMessageContentListParam, 0, len(inputImages)+1)
+
+	if trimmed := strings.TrimSpace(content); trimmed != "" {
+		items = append(items, responses.ResponseInputContentParamOfInputText(trimmed))
+	}
+
+	for _, inputImage := range inputImages {
+		item, ok := responseInputImageContent(&inputImage)
+		if ok {
+			items = append(items, item)
+		}
+	}
+
+	if len(items) == 0 {
+		return responses.ResponseInputItemUnionParam{}, false
+	}
+
+	return responses.ResponseInputItemParamOfMessage(items, role), true
+}
+
+func responseInputImageContent(input *ImageGenerationInputImage) (responses.ResponseInputContentUnionParam, bool) {
+	if input == nil {
+		return responses.ResponseInputContentUnionParam{}, false
+	}
+
+	detail := responses.ResponseInputImageDetail(strings.TrimSpace(input.Detail))
+	if detail == "" {
+		detail = responses.ResponseInputImageDetailAuto
+	}
+
+	item := responses.ResponseInputContentParamOfInputImage(detail)
+
+	if fileID := strings.TrimSpace(input.FileID); fileID != "" {
+		item.OfInputImage.FileID = openai.String(fileID)
+
+		return item, true
+	}
+
+	if imageURL := strings.TrimSpace(input.URL); imageURL != "" {
+		item.OfInputImage.ImageURL = openai.String(imageURL)
+
+		return item, true
+	}
+
+	if len(input.Data) == 0 {
+		return responses.ResponseInputContentUnionParam{}, false
+	}
+
+	mimeType := strings.TrimSpace(input.MIMEType)
+	if mimeType == "" {
+		mimeType = http.DetectContentType(input.Data)
+	}
+
+	item.OfInputImage.ImageURL = openai.String("data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(input.Data))
+
+	return item, true
 }
 
 func responseRole(role string) responses.EasyInputMessageRole {
