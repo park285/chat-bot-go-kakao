@@ -9,7 +9,8 @@ import (
 
 type Options struct {
 	GenerationTimeout           time.Duration
-	ImageGenerationTimeout      time.Duration
+	ImageVisionTimeout          time.Duration
+	ImageVisionMinBudget        time.Duration
 	SessionAppendTimeout        time.Duration
 	CaptureTimeout              time.Duration
 	CaptureWorkers              int

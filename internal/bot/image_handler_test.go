@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	testVisionAnswer          = "vision answer"
+	testImageAnswer           = "vision answer"
 	testImageQuestionCommand  = "!질문 이 사진 뭐야?"
 	testPromptQuestionCommand = "!질문 prompt"
 )
@@ -44,14 +44,14 @@ func (s *stubImageGenerator) CompleteWithImage(_ context.Context, req cliproxy.I
 	return s.reply, s.err
 }
 
-type blockingImageGenerator struct {
+type blockingImageAnswerGenerator struct {
 	calls   int
 	ctxErr  error
 	done    chan struct{}
 	started chan struct{}
 }
 
-func (g *blockingImageGenerator) CompleteWithImage(ctx context.Context, _ cliproxy.ImageCompletionRequest) (string, error) {
+func (g *blockingImageAnswerGenerator) Complete(ctx context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	g.calls++
 
 	if g.started != nil {
@@ -69,7 +69,7 @@ func (g *blockingImageGenerator) CompleteWithImage(ctx context.Context, _ clipro
 		close(g.done)
 	}
 
-	return "", fmt.Errorf("wait for image generation context: %w", ctx.Err())
+	return cliproxy.CompletionResult{}, fmt.Errorf("wait for image generation context: %w", ctx.Err())
 }
 
 func newTestImageMessage(serverURL, userID string) *IncomingMessage {
@@ -121,11 +121,38 @@ func referencedImageAttachment(imageURL string) string {
 func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
-	svc := newTestService(t, sessions, memoryClient, publisher, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, Options{CaptureTimeout: 50 * time.Millisecond})
+	return newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, &stubGenerator{reply: "unused"}, imageGen, metrics)
+}
+
+func newTestImageServiceWithGenerator(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, gen generator, imageGen ImageGenerator, metrics botMetrics) *Service {
+	t.Helper()
+
+	svc := newTestService(t, sessions, memoryClient, publisher, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: 50 * time.Millisecond})
 
 	svc.imageGen = imageGen
 
 	return svc
+}
+
+func assertImageCompletionInput(t *testing.T, gen *stubGenerator, wantData, wantMIMEType string) {
+	t.Helper()
+
+	if gen.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1", gen.calls)
+	}
+
+	if len(gen.input.InputImages) != 1 {
+		t.Fatalf("len(generator.input.InputImages) = %d, want 1", len(gen.input.InputImages))
+	}
+
+	image := gen.input.InputImages[0]
+	if string(image.Data) != wantData {
+		t.Fatalf("generator.input.InputImages[0].Data = %q, want %q", string(image.Data), wantData)
+	}
+
+	if image.MIMEType != wantMIMEType {
+		t.Fatalf("generator.input.InputImages[0].MIMEType = %q, want %q", image.MIMEType, wantMIMEType)
+	}
 }
 
 func mustStorePendingImage(t *testing.T, svc *Service, prompt string, meta *messageContext) {
@@ -239,7 +266,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsage(t *testing.T
 	}
 }
 
-func TestHandleAskImageCommand_VisionUnavailable_RespondsImmediately(t *testing.T) {
+func TestHandleAskImageCommand_WithoutAttachedImageRespondsImmediately(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -259,7 +286,7 @@ func TestHandleAskImageCommand_VisionUnavailable_RespondsImmediately(t *testing.
 	}
 }
 
-func TestHandleAskImageCommand_VisionUnavailable_DoesNotStorePending(t *testing.T) {
+func TestHandleAskImageCommand_WithoutAttachedImageDoesNotStorePending(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -297,8 +324,9 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	mustStorePendingImage(t, svc, promptText, &messageContext{roomID: "room-1", userID: "user-1"})
@@ -351,7 +379,7 @@ func TestHandleIncomingImage_WithoutCommandSkipsConversationContext(t *testing.T
 	}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, sessions, &stubMemoryContextClient{memoryEnabled: true}, publisher, replier, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
@@ -396,7 +424,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithoutThread(t *
 		},
 	}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, captureTestUserID))
@@ -427,7 +455,7 @@ func TestHandleIncomingImage_WithoutThreadDoesNotLogInfoSkip(t *testing.T) {
 	var logs bytes.Buffer
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	svc.logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -463,7 +491,7 @@ func TestHandleIncomingImage_WithoutCommandSkipsConversationContextWithNonComman
 		},
 	}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	msg := newTestImageMessage(server.URL, captureTestUserID)
@@ -504,7 +532,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithNonImageComma
 		},
 	}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	msg := newTestImageMessage(server.URL, captureTestUserID)
@@ -538,7 +566,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithoutPriorUserQ
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	msg := newTestImageMessage(server.URL, captureTestUserID)
@@ -609,7 +637,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	answerReplier := &stubReplier{}
-	answerImageGen := &stubImageGenerator{reply: testVisionAnswer}
+	answerImageGen := &stubImageGenerator{reply: testImageAnswer}
 	answerSvc := newTestService(
 		t,
 		sessions,
@@ -656,7 +684,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingImage_WithQuestionCommandVisionSuccess(t *testing.T) {
+func TestHandleIncomingImage_WithQuestionCommandMainGeneratorSuccess(t *testing.T) {
 	t.Parallel()
 
 	const promptText = "이 사진 설명해줘"
@@ -674,8 +702,9 @@ func TestHandleIncomingImage_WithQuestionCommandVisionSuccess(t *testing.T) {
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	msg := newTestImageMessage(server.URL, "user-1")
@@ -684,33 +713,27 @@ func TestHandleIncomingImage_WithQuestionCommandVisionSuccess(t *testing.T) {
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, testVisionAnswer)
+	assertSingleReply(t, replier.messages, testImageAnswer)
 
-	if imageGen.calls != 1 {
-		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 
-	if string(imageGen.data) != "image-bytes" {
-		t.Fatalf("imageGen.data = %q, want image-bytes", string(imageGen.data))
-	}
-
-	if imageGen.mimeType != "image/jpeg" {
-		t.Fatalf("imageGen.mimeType = %q, want image/jpeg", imageGen.mimeType)
-	}
-
-	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testVisionAnswer {
+	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testImageAnswer {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != promptText || requests[0].Answer != testVisionAnswer {
+	if requests[0].Prompt != promptText || requests[0].Answer != testImageAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
 
-func TestHandleIncomingReferencedImage_WithImageCommandVisionSuccess(t *testing.T) {
+func TestHandleIncomingReferencedImage_WithImageCommandMainGeneratorSuccess(t *testing.T) {
 	t.Parallel()
 
 	const promptText = "이 문제 풀이를 설명해줘"
@@ -728,8 +751,9 @@ func TestHandleIncomingReferencedImage_WithImageCommandVisionSuccess(t *testing.
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
@@ -740,33 +764,26 @@ func TestHandleIncomingReferencedImage_WithImageCommandVisionSuccess(t *testing.
 		Text:       "!이미지 " + promptText,
 	})
 
-	assertSingleReply(t, replier.messages, testVisionAnswer)
+	assertSingleReply(t, replier.messages, testImageAnswer)
 
-	if imageGen.calls != 1 {
-		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	assertImageCompletionInput(t, mainGen, "referenced-image", "image/jpeg")
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 
-	if string(imageGen.data) != "referenced-image" {
-		t.Fatalf("imageGen.data = %q, want referenced-image", string(imageGen.data))
-	}
-
-	if imageGen.mimeType != "image/jpeg" {
-		t.Fatalf("imageGen.mimeType = %q, want image/jpeg", imageGen.mimeType)
-	}
-
-	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testVisionAnswer {
+	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testImageAnswer {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != promptText || requests[0].Answer != testVisionAnswer {
+	if requests[0].Prompt != promptText || requests[0].Answer != testImageAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
 
-//nolint:funlen // 원글 이미지 저장과 thread 질문 처리 전체 흐름을 한 테스트에서 검증한다.
 func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	t.Parallel()
 
@@ -785,8 +802,9 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, memoryClient, publisher, replier, imageGen, nil)
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	imageMsg := newTestOpenChatImageMessage(server.URL, "user-1", "image-chat-log-1")
@@ -812,21 +830,15 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 		Text:        "!질문 " + promptText,
 	})
 
-	assertSingleReply(t, replier.messages, testVisionAnswer)
+	assertSingleReply(t, replier.messages, testImageAnswer)
 
-	if imageGen.calls != 1 {
-		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	assertImageCompletionInput(t, mainGen, "thread-root-image", "image/png")
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 
-	if string(imageGen.data) != "thread-root-image" {
-		t.Fatalf("imageGen.data = %q, want thread-root-image", string(imageGen.data))
-	}
-
-	if imageGen.mimeType != "image/png" {
-		t.Fatalf("imageGen.mimeType = %q, want image/png", imageGen.mimeType)
-	}
-
-	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testVisionAnswer {
+	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testImageAnswer {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 
@@ -849,8 +861,9 @@ func TestHandleIncomingImage_WithQuestionCommandUsesActiveSession(t *testing.T) 
 
 	sessions := &stubSessionStore{session: testPromptSession()}
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
-	svc := newTestImageService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, imageGen, nil)
 
 	svc.catalog = &stubCatalogForResolve{activeSessionID: "SID-IMAGE"}
 	svc.metadataRepo = &stubMetadataRepoForResolve{
@@ -865,13 +878,19 @@ func TestHandleIncomingImage_WithQuestionCommandUsesActiveSession(t *testing.T) 
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, testVisionAnswer)
+	assertSingleReply(t, replier.messages, testImageAnswer)
+
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
+
+	if imageGen.calls != 0 {
+		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
+	}
 
 	if !sessions.appendManaged || sessions.appendSession != "SID-IMAGE" {
 		t.Fatalf("appendManaged=%v appendSession=%q, want managed SID-IMAGE", sessions.appendManaged, sessions.appendSession)
 	}
 
-	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testVisionAnswer {
+	if sessions.appendedPrompt != promptText || sessions.appendedAnswer != testImageAnswer {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 }
@@ -890,7 +909,7 @@ func TestHandleIncomingImage_WithQuestionCommandBannedUserIgnored(t *testing.T) 
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, Options{
 		CaptureTimeout: time.Second,
 		BannedUserIDs:  []string{"banned-user"},
@@ -909,23 +928,34 @@ func TestHandleIncomingImage_WithQuestionCommandBannedUserIgnored(t *testing.T) 
 	}
 }
 
-func TestHandleIncomingImage_WithQuestionCommandVisionUnavailableDoesNotAccept(t *testing.T) {
+func TestHandleIncomingImage_WithQuestionCommandUsesMainGeneratorWhenImageGenNil(t *testing.T) {
 	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, metrics)
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, metrics)
 
-	msg := newTestImageMessage("https://example.com", "user-1")
+	msg := newTestImageMessage(server.URL, "user-1")
 
 	msg.Text = "!질문 이미지 이 사진 설명해줘"
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, "vision_unavailable")
+	assertSingleReply(t, replier.messages, testImageAnswer)
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
 
-	if metrics.askAccepted != 0 {
-		t.Fatalf("askAccepted = %d, want 0", metrics.askAccepted)
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
 	}
 }
 
@@ -935,7 +965,7 @@ func TestHandleIncomingImage_CoordinationKeyUnavailableLogsFailure(t *testing.T)
 	var buf bytes.Buffer
 
 	replier := &stubReplier{}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: testVisionAnswer}, nil)
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: testImageAnswer}, nil)
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
@@ -973,7 +1003,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotTakeOpenChatRootAnchorPending(
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	mustStorePendingImage(t, svc, promptText, &messageContext{
@@ -1022,7 +1052,7 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	mustStorePendingImage(t, svc, "이 사진 뭐야?", &messageContext{
@@ -1058,7 +1088,7 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 	}
 }
 
-func TestHandleIncomingImage_VisionNil(t *testing.T) {
+func TestHandleIncomingImage_UsesMainGeneratorWhenImageGenNil(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1071,15 +1101,17 @@ func TestHandleIncomingImage_VisionNil(t *testing.T) {
 	defer server.Close()
 
 	replier := &stubReplier{}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
 	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, "vision_unavailable")
+	assertSingleReply(t, replier.messages, testImageAnswer)
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
 }
 
-func TestHandleIncomingImage_VisionNilSkipsDownload(t *testing.T) {
+func TestHandleIncomingImage_ImageGenNilStillDownloadsForMainGenerator(t *testing.T) {
 	t.Parallel()
 
 	downloadAttempted := false
@@ -1096,19 +1128,21 @@ func TestHandleIncomingImage_VisionNilSkipsDownload(t *testing.T) {
 	defer server.Close()
 
 	replier := &stubReplier{}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
 	msg := newTestImageMessageWithText(server.URL, "user-1", testPromptQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, "vision_unavailable")
+	assertSingleReply(t, replier.messages, testImageAnswer)
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
 
-	if downloadAttempted {
-		t.Fatal("download should not be attempted when imageGen is nil")
+	if !downloadAttempted {
+		t.Fatal("download should be attempted for main generator image input")
 	}
 }
 
-func TestHandleIncomingImage_UsesDedicatedImageGenerationTimeout(t *testing.T) {
+func TestHandleIncomingImage_UsesDedicatedImageVisionTimeout(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1121,28 +1155,61 @@ func TestHandleIncomingImage_UsesDedicatedImageGenerationTimeout(t *testing.T) {
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &blockingImageGenerator{done: make(chan struct{}), started: make(chan struct{}, 1)}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+	mainGen := &blockingImageAnswerGenerator{done: make(chan struct{}), started: make(chan struct{}, 1)}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
 
 	svc.generationTimeout = time.Second
-	svc.imageGenerationTimeout = 40 * time.Millisecond
+	svc.imageVisionTimeout = 40 * time.Millisecond
 
 	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
 	select {
-	case <-imageGen.done:
+	case <-mainGen.done:
 	case <-time.After(time.Second):
 		t.Fatal("image generator did not observe context cancellation")
 	}
 
-	if imageGen.calls != 1 {
-		t.Fatalf("imageGen.calls = %d, want 1", imageGen.calls)
+	if mainGen.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1", mainGen.calls)
 	}
 
-	if !errors.Is(imageGen.ctxErr, context.DeadlineExceeded) {
-		t.Fatalf("imageGen.ctxErr = %v, want %v", imageGen.ctxErr, context.DeadlineExceeded)
+	if !errors.Is(mainGen.ctxErr, context.DeadlineExceeded) {
+		t.Fatalf("generator.ctxErr = %v, want %v", mainGen.ctxErr, context.DeadlineExceeded)
+	}
+
+	assertSingleReply(t, replier.messages, "generation_failed")
+}
+
+func TestHandleIncomingImage_SkipsImageAnswerWhenRequestBudgetInsufficient(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
+
+	svc.imageVisionTimeout = 90 * time.Second
+	svc.imageVisionMinBudget = 30 * time.Second
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+
+	svc.HandleIncoming(ctx, msg)
+
+	if mainGen.calls != 0 {
+		t.Fatalf("generator.calls = %d, want 0 when request budget is insufficient", mainGen.calls)
 	}
 
 	assertSingleReply(t, replier.messages, "generation_failed")
@@ -1186,7 +1253,7 @@ func TestHandleIncomingImage_UnsafePromptSkipsDownload(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingImage_VisionError(t *testing.T) {
+func TestHandleIncomingImage_GeneratorError(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1199,8 +1266,8 @@ func TestHandleIncomingImage_VisionError(t *testing.T) {
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{err: errors.New("boom")}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
+	mainGen := &stubGenerator{err: errors.New("boom")}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
 	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
@@ -1222,7 +1289,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	imageGen := &stubImageGenerator{reply: testVisionAnswer}
+	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	locker := newInMemoryUserLocker()
 	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeImage), time.Second)
 	t.Cleanup(func() {

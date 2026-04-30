@@ -382,6 +382,7 @@ func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRe
 
 	copied := cliproxy.CompletionRequest{
 		Messages:        append([]cliproxy.Message(nil), input.Messages...),
+		InputImages:     cloneInputImages(input.InputImages),
 		CacheKey:        input.CacheKey,
 		AllowWebSearch:  input.AllowWebSearch,
 		ReasoningEffort: input.ReasoningEffort,
@@ -416,6 +417,27 @@ func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRe
 		Usage: s.usage,
 		Model: s.model,
 	}, s.err
+}
+
+func cloneInputImages(input []cliproxy.ImageGenerationInputImage) []cliproxy.ImageGenerationInputImage {
+	if len(input) == 0 {
+		return nil
+	}
+
+	cloned := make([]cliproxy.ImageGenerationInputImage, 0, len(input))
+	for i := range input {
+		copied := cliproxy.ImageGenerationInputImage{
+			Data:     append([]byte(nil), input[i].Data...),
+			MIMEType: input[i].MIMEType,
+			URL:      input[i].URL,
+			FileID:   input[i].FileID,
+			Detail:   input[i].Detail,
+		}
+
+		cloned = append(cloned, copied)
+	}
+
+	return cloned
 }
 
 func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseFormat {

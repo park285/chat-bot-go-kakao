@@ -196,6 +196,8 @@ func hashForLog(value string) string {
 
 func classifyGenerationError(err error) string {
 	switch {
+	case errors.Is(err, errInsufficientImageVisionBudget):
+		return "insufficient_generation_budget"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline_exceeded"
 	case errors.Is(err, context.Canceled):

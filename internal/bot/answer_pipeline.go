@@ -18,6 +18,7 @@ func (p answerPipeline) run(
 	generate generateFunc,
 ) {
 	s := answerController{p.svc}
+	pipelineStartedAt := time.Now()
 
 	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
@@ -41,7 +42,7 @@ func (p answerPipeline) run(
 		return
 	}
 
-	answerResult, err := s.generateAnswer(ctx, meta, promptText, commandKind, generationTimeout, messages, generate)
+	answerResult, err := s.generateAnswer(ctx, meta, promptText, commandKind, generationTimeout, time.Since(pipelineStartedAt), messages, generate)
 	if err != nil {
 		return
 	}

@@ -83,7 +83,6 @@ type replyRuntime struct {
 }
 
 type imageRuntime struct {
-	ImageGen       bot.ImageGenerator
 	ImageCreator   imageCreatorIface
 	QuotaEnforcer  *bot.QuotaEnforcer
 	PendingStore   *bot.ValkeyPendingImageStore

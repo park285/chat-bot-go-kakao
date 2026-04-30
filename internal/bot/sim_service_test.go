@@ -113,6 +113,7 @@ func (g *deadlineRecordingGenerator) Complete(ctx context.Context, req *cliproxy
 
 	copied := cliproxy.CompletionRequest{
 		Messages:        append([]cliproxy.Message(nil), req.Messages...),
+		InputImages:     cloneInputImages(req.InputImages),
 		CacheKey:        req.CacheKey,
 		AllowWebSearch:  req.AllowWebSearch,
 		ReasoningEffort: req.ReasoningEffort,
