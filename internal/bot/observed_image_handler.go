@@ -29,20 +29,21 @@ func (s observedImageController) handleIncomingObservedImageCommand(ctx context.
 			return true
 		}
 
-		if s.imageGen == nil {
-			s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.vision_unavailable"), replyPolicy{
-				failureLog: "send vision unavailable message failed",
-			})
-
-			return true
-		}
-
 		if !s.resolveActiveSessionUnderLock(ctx, meta) {
 			return true
 		}
 
 		s.metrics.ObserveBotAskAccepted()
 		(imageController(s)).processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+
+		return true
+	case CommandDrawImage:
+		imageURL, ok := s.observedImageURL(ctx, meta)
+		if !ok {
+			return false
+		}
+
+		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	default:
