@@ -215,7 +215,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
 }
 
-func TestHandleIncomingThreadDrawCommandDoesNotUseObservedRootImage(t *testing.T) {
+func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	t.Parallel()
 
 	server := newStaticImageServer(t, "image/jpeg", "observed-problem")
@@ -265,11 +265,13 @@ func TestHandleIncomingThreadDrawCommandDoesNotUseObservedRootImage(t *testing.T
 
 	waitForImageReply(t, imgReplier)
 
-	assertSingleReply(t, replier.messages, "draw_accepted")
-	assert.Equal(t, 1, imgCreator.calls)
-	assert.Equal(t, 0, imgCreator.editCalls)
-	require.Len(t, imgCreator.prompts, 1)
-	assert.Equal(t, "이 문제 풀이를 설명하는 만화를 그려줘", imgCreator.prompts[0])
+	assertSingleReply(t, replier.messages, "draw_edit_accepted")
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Equal(t, 1, imgCreator.editCalls)
+	require.Len(t, imgCreator.editRequests, 1)
+	assert.Equal(t, "이 문제 풀이를 설명하는 만화를 그려줘", imgCreator.editRequests[0].Prompt)
+	assert.Equal(t, "observed-problem", string(imgCreator.editRequests[0].BaseImage.Data))
+	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, "image-chat-log-1", imgReplier.commands[0].ThreadID)
 	assert.Equal(t, 3, imgReplier.commands[0].ThreadScope)
