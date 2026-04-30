@@ -160,7 +160,8 @@ type Config struct {
 	CLIProxyResponseHeaderTimeout time.Duration
 	CLIProxyIdleConnTimeout       time.Duration
 	GeminiTimeout                 time.Duration
-	GeminiVisionTimeout           time.Duration
+	ImageVisionTimeout            time.Duration
+	ImageVisionMinBudget          time.Duration
 
 	MessagesPath         string
 	PromptsPath          string

@@ -28,7 +28,7 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 	}
 }
 
-func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
+func TestBuildBotRuntime_UsesDedicatedImageVisionTimeout(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
@@ -51,8 +51,24 @@ func TestBuildBotRuntime_UsesDedicatedGeminiVisionTimeout(t *testing.T) {
 		t.Fatalf("generationTimeout = %v, want %v", got, setup.cfg.CLIProxyTimeout)
 	}
 
-	if got := time.Duration(value.FieldByName("imageGenerationTimeout").Int()); got != setup.cfg.GeminiVisionTimeout {
-		t.Fatalf("imageGenerationTimeout = %v, want %v", got, setup.cfg.GeminiVisionTimeout)
+	if got := time.Duration(value.FieldByName("imageVisionTimeout").Int()); got != setup.cfg.ImageVisionTimeout {
+		t.Fatalf("imageVisionTimeout = %v, want %v", got, setup.cfg.ImageVisionTimeout)
+	}
+
+	if got := time.Duration(value.FieldByName("imageVisionMinBudget").Int()); got != setup.cfg.ImageVisionMinBudget {
+		t.Fatalf("imageVisionMinBudget = %v, want %v", got, setup.cfg.ImageVisionMinBudget)
+	}
+}
+
+func TestCLIProxyRequestTimeoutUsesLongerImageBudgetWithoutChangingTextGenerationTimeout(t *testing.T) {
+	t.Parallel()
+
+	if got := cliProxyRequestTimeout(60*time.Second, 90*time.Second); got != 90*time.Second {
+		t.Fatalf("cliProxyRequestTimeout() = %v, want 90s", got)
+	}
+
+	if got := cliProxyRequestTimeout(120*time.Second, 90*time.Second); got != 120*time.Second {
+		t.Fatalf("cliProxyRequestTimeout() = %v, want 120s", got)
 	}
 }
 

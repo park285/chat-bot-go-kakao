@@ -20,8 +20,12 @@ func TestWithDefaultOptions(t *testing.T) {
 		t.Fatalf("GenerationTimeout = %v, want %v", got.GenerationTimeout, 45*time.Second)
 	}
 
-	if got.ImageGenerationTimeout != 45*time.Second {
-		t.Fatalf("ImageGenerationTimeout = %v, want %v", got.ImageGenerationTimeout, 45*time.Second)
+	if got.ImageVisionTimeout != 90*time.Second {
+		t.Fatalf("ImageVisionTimeout = %v, want %v", got.ImageVisionTimeout, 90*time.Second)
+	}
+
+	if got.ImageVisionMinBudget != 30*time.Second {
+		t.Fatalf("ImageVisionMinBudget = %v, want %v", got.ImageVisionMinBudget, 30*time.Second)
 	}
 
 	if got.LawKeywordExtractionTimeout != 45*time.Second {

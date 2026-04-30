@@ -33,15 +33,6 @@ var defaultImageBackends = []string{
 func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
 
-	if in.Cfg.GCPProject != "" && (in.Cfg.GeminiVisionModel != "" || in.Cfg.GeminiImageGenModel != "") {
-		geminiClient, err := buildGeminiClient(ctx, in.Cfg, in.PromptStore, in.Logger)
-		if err != nil {
-			in.Logger.Warn("gemini_vision_client_init_failed", slog.Any("error", err))
-		} else {
-			runtime.ImageGen = geminiClient
-		}
-	}
-
 	creators := buildConfiguredImageCreators(ctx, in, cliProxyClient)
 
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
+
+var errInsufficientImageVisionBudget = errors.New("insufficient image vision budget")
 
 func (s answerController) executeGenerate(
 	ctx context.Context,
@@ -42,23 +45,48 @@ func (s answerController) generateAnswer(
 	promptText string,
 	commandKind CommandKind,
 	generationTimeout time.Duration,
+	elapsedBeforeGeneration time.Duration,
 	messages []cliproxy.Message,
 	generate generateFunc,
 ) (cliproxy.CompletionResult, error) {
+	if err := s.ensureGenerationRequestBudget(ctx, commandKind); err != nil {
+		attrs := []any{
+			slog.Duration("generation_timeout", generationTimeout),
+			slog.String("generation_kind", generationKindForLog(commandKind)),
+			slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
+			slog.Any("error", err),
+		}
+
+		attrs = appendImageVisionBudgetAttrs(s.Service, commandKind, attrs)
+		attrs = appendRequestTimeoutRemainingAs(ctx, attrs, "request_timeout_remaining_at_generation_start")
+		s.logAnswerPipelineStage(meta, commandKind, "generation_skipped", attrs)
+
+		s.handleGenerationError(ctx, meta, promptText, generationTimeout, err)
+
+		return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+	}
+
 	generationCtx, cancel := s.newGenerationContext(ctx, generationTimeout)
 	defer cancel()
 
 	generateStartedAt := time.Now()
 
-	s.logAnswerPipelineStage(meta, commandKind, "generation_started", []any{
+	attrs := []any{
 		slog.Duration("generation_timeout", generationTimeout),
-	})
+		slog.String("generation_kind", generationKindForLog(commandKind)),
+		slog.Duration("elapsed_before_generation", elapsedBeforeGeneration),
+	}
+
+	attrs = appendImageVisionBudgetAttrs(s.Service, commandKind, attrs)
+	attrs = appendRequestTimeoutRemainingAs(ctx, attrs, "request_timeout_remaining_at_generation_start")
+	s.logAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
 
 	answer, err := s.executeGenerate(generationCtx, messages, generate)
 	if err != nil {
 		s.logAnswerPipelineStage(meta, commandKind, "generation_failed", []any{
 			slog.Duration("elapsed", time.Since(generateStartedAt)),
 			slog.Any("error", err),
+			slog.Any("generation_ctx_err", generationCtx.Err()),
 		})
 
 		s.handleGenerationError(ctx, meta, promptText, generationTimeout, err)
@@ -78,6 +106,39 @@ func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duratio
 	return withDetachedTimeout(ctx, timeout)
 }
 
+func (s answerController) ensureGenerationRequestBudget(ctx context.Context, commandKind CommandKind) error {
+	if commandKind != CommandAskImage || s.imageVisionMinBudget <= 0 {
+		return nil
+	}
+
+	remaining, ok := requestTimeoutRemaining(ctx)
+	if !ok {
+		return nil
+	}
+
+	if remaining >= s.imageVisionMinBudget {
+		return nil
+	}
+
+	return fmt.Errorf("%w: remaining=%s min=%s", errInsufficientImageVisionBudget, remaining, s.imageVisionMinBudget)
+}
+
+func generationKindForLog(commandKind CommandKind) string {
+	if commandKind == CommandAskImage {
+		return "image"
+	}
+
+	return "text"
+}
+
+func appendImageVisionBudgetAttrs(s *Service, commandKind CommandKind, attrs []any) []any {
+	if s == nil || commandKind != CommandAskImage {
+		return attrs
+	}
+
+	return append(attrs, slog.Duration("min_image_vision_budget", s.imageVisionMinBudget))
+}
+
 func (s *Service) handleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error) {
 	s.metrics.ObserveBotGenerationFailure()
 
@@ -95,6 +156,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 		}
 
 		attrs = appendRequestTimeoutRemaining(ctx, attrs)
+		attrs = appendContextErr(ctx, attrs, "request_ctx_err")
 		s.logger.Error("generation_failed", attrs...)
 	}
 
@@ -102,14 +164,39 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 }
 
 func appendRequestTimeoutRemaining(ctx context.Context, attrs []any) []any {
+	return appendRequestTimeoutRemainingAs(ctx, attrs, "request_timeout_remaining")
+}
+
+func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key string) []any {
 	if ctx == nil {
 		return attrs
 	}
 
-	deadline, ok := ctx.Deadline()
+	remaining, ok := requestTimeoutRemaining(ctx)
 	if !ok {
 		return attrs
 	}
 
-	return append(attrs, slog.Duration("request_timeout_remaining", time.Until(deadline)))
+	return append(attrs, slog.Duration(key, remaining))
+}
+
+func requestTimeoutRemaining(ctx context.Context) (time.Duration, bool) {
+	if ctx == nil {
+		return 0, false
+	}
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 0, false
+	}
+
+	return time.Until(deadline), true
+}
+
+func appendContextErr(ctx context.Context, attrs []any, key string) []any {
+	if ctx == nil || ctx.Err() == nil {
+		return attrs
+	}
+
+	return append(attrs, slog.String(key, ctx.Err().Error()))
 }

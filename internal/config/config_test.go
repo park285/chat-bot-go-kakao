@@ -88,7 +88,8 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
 		"CLIPROXY_STREAM_TIMEOUT":                 "4m",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT":          "12s",
-		"GEMINI_VISION_TIMEOUT":                   "35s",
+		"IMAGE_VISION_TIMEOUT":                    "35s",
+		"IMAGE_VISION_MIN_BUDGET":                 "25s",
 		"CLIPROXY_DIAL_TIMEOUT":                   "4s",
 		"CLIPROXY_RESPONSE_HEADER_TIMEOUT":        "6s",
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
@@ -452,8 +453,12 @@ func assertLoadedCLIProxyTimeoutConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 4*time.Minute)
 	}
 
-	if cfg.GeminiVisionTimeout != 35*time.Second {
-		t.Fatalf("GeminiVisionTimeout = %v, want %v", cfg.GeminiVisionTimeout, 35*time.Second)
+	if cfg.ImageVisionTimeout != 35*time.Second {
+		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 35*time.Second)
+	}
+
+	if cfg.ImageVisionMinBudget != 25*time.Second {
+		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 25*time.Second)
 	}
 
 	if cfg.StreamNotifyFirstDelay != 12*time.Second {
@@ -740,6 +745,8 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.StreamNotifyFirstDelay = 10 * time.Second
 	cfg.StreamNotifySecondDelay = 40 * time.Second
 	cfg.LawKeywordExtractionTimeout = 45 * time.Second
+	cfg.ImageVisionTimeout = 90 * time.Second
+	cfg.ImageVisionMinBudget = 30 * time.Second
 	cfg.CLIProxyDialTimeout = 3 * time.Second
 	cfg.CLIProxyResponseHeaderTimeout = 5 * time.Second
 	cfg.CLIProxyIdleConnTimeout = 90 * time.Second

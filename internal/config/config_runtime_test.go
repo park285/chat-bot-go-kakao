@@ -124,8 +124,29 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) 
 		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
 	}
 
-	if cfg.GeminiVisionTimeout != 45*time.Second {
-		t.Fatalf("GeminiVisionTimeout = %v, want %v", cfg.GeminiVisionTimeout, 45*time.Second)
+	if cfg.ImageVisionTimeout != 90*time.Second {
+		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 90*time.Second)
+	}
+
+	if cfg.ImageVisionMinBudget != 30*time.Second {
+		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 30*time.Second)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfig_ImageVisionTimeoutLoadsCurrentNames(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("IMAGE_VISION_TIMEOUT", "88s")
+	t.Setenv("IMAGE_VISION_MIN_BUDGET", "33s")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.ImageVisionTimeout != 88*time.Second {
+		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 88*time.Second)
+	}
+
+	if cfg.ImageVisionMinBudget != 33*time.Second {
+		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 33*time.Second)
 	}
 }
 
