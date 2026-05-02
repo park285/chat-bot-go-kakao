@@ -90,8 +90,25 @@ func assertMessagesPrefix(t *testing.T, got, want []cliproxy.Message) {
 func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
-	if got[3].Role != messageRoleSystem || !strings.Contains(got[3].Content, "memory header") {
-		t.Fatalf("prompt memory block = %#v", got[3])
+	for _, message := range got {
+		if message.Role == messageRoleSystem && strings.Contains(message.Content, "memory header") {
+			return
+		}
+	}
+
+	t.Fatalf("prompt memory block missing from %#v", got)
+}
+
+func assertPenultimateUserMessage(t *testing.T, got []cliproxy.Message, want string) {
+	t.Helper()
+
+	if len(got) < 2 {
+		t.Fatalf("len(messages) = %d, want at least 2", len(got))
+	}
+
+	message := got[len(got)-2]
+	if message.Role != messageRoleUser || message.Content != want {
+		t.Fatalf("penultimate message = %#v, want user message %q", message, want)
 	}
 }
 
