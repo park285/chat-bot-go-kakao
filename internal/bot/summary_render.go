@@ -109,11 +109,17 @@ func chatSummaryScopeFromMeta(meta *messageContext) chatSummaryScope {
 		return chatSummaryScope{}
 	}
 
-	return normalizeChatSummaryScope(chatSummaryScope{
+	scope := chatSummaryScope{
 		RoomID:   strings.TrimSpace(meta.roomID),
 		UserID:   strings.TrimSpace(meta.userID),
-		ThreadID: strings.TrimSpace(meta.observedThreadID),
-	})
+		ThreadID: "",
+	}
+
+	if meta.threadScope > 1 {
+		scope.ThreadID = strings.TrimSpace(meta.observedThreadID)
+	}
+
+	return normalizeChatSummaryScope(scope)
 }
 
 func normalizeChatSummaryScope(scope chatSummaryScope) chatSummaryScope {
@@ -128,7 +134,7 @@ func buildChatSummarySourceMessages(messages []iris.RecentMessage, nicknames map
 	out := make([]chatSummarySourceMessage, 0, len(messages))
 	for _, msg := range messages {
 		out = append(out, chatSummarySourceMessage{
-			ID:        msg.ID,
+			ID:        msg.SequenceID,
 			UserID:    msg.UserID,
 			Speaker:   chatSummarySpeaker(msg.UserID, nicknames),
 			Message:   strings.TrimSpace(msg.Message),

@@ -68,13 +68,14 @@ type QueryRecentMessagesRequest struct {
 }
 
 type RecentMessage struct {
-    ID        int64  `json:"id"`
-    ChatID    int64  `json:"chatId"`
-    UserID    int64  `json:"userId"`
-    Message   string `json:"message"`
-    Type      int    `json:"type"`
-    CreatedAt int64  `json:"createdAt"`
-    ThreadID  *int64 `json:"threadId,omitempty"`
+    SequenceID int64  `json:"sequenceId"`
+    ChatLogID  string `json:"chatLogId,omitempty"`
+    ChatID     int64  `json:"chatId"`
+    UserID     int64  `json:"userId"`
+    Message    string `json:"message"`
+    Type       int    `json:"type"`
+    CreatedAt  int64  `json:"createdAt"`
+    ThreadID   *int64 `json:"threadId,omitempty"`
 }
 ```
 
@@ -129,7 +130,7 @@ Additional live check on 2026-04-27 against `100.100.1.5:3000` using the remote 
 requested limit: 100 -> returned messages: 100
 requested limit: 300 -> returned messages: 300
 requested limit: 1000 -> returned messages: 300
-afterId request after the oldest returned id -> status 200, returned only ids greater than afterId in ascending order
+afterId request after the oldest returned sequenceId -> status 200, returned only sequenceIds greater than afterId in ascending order
 ```
 
 Conclusion for 1000-message summaries: direct Iris change is required for a single `limit=1000` call; until that Iris build is deployed, live KR Iris will still return 300 per request.
@@ -248,7 +249,7 @@ user_id
 thread_id when present
 ```
 
-The cursor value should be the maximum summarized `RecentMessage.ID`.
+The cursor value should be the maximum summarized `RecentMessage.SequenceID`.
 
 If the cursor update fails after a successful final reply, log a warning and leave the old cursor. Repeating a summary is safer than losing unsummarized chat coverage.
 
