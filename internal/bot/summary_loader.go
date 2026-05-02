@@ -108,13 +108,13 @@ func (c *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 			continue
 		}
 
-		c.seen[msg.ID] = struct{}{}
+		c.seen[msg.SequenceID] = struct{}{}
 		c.messages = append(c.messages, msg)
 	}
 }
 
 func (c *chatSummaryMessageCollector) shouldInclude(msg iris.RecentMessage) bool {
-	if c.triggerID > 0 && msg.ID == c.triggerID {
+	if c.triggerID > 0 && msg.SequenceID == c.triggerID {
 		return false
 	}
 
@@ -122,7 +122,7 @@ func (c *chatSummaryMessageCollector) shouldInclude(msg iris.RecentMessage) bool
 		return false
 	}
 
-	_, ok := c.seen[msg.ID]
+	_, ok := c.seen[msg.SequenceID]
 
 	return !ok
 }
@@ -166,11 +166,11 @@ func sortChatSummaryMessages(messages []iris.RecentMessage) {
 }
 
 func lessChatSummaryMessage(a, b iris.RecentMessage) bool {
-	if a.ID == b.ID {
+	if a.SequenceID == b.SequenceID {
 		return a.CreatedAt < b.CreatedAt
 	}
 
-	return a.ID < b.ID
+	return a.SequenceID < b.SequenceID
 }
 
 func parseOptionalSummaryInt64(raw string) int64 {
@@ -199,8 +199,8 @@ func maxChatSummaryMessageID(messages []iris.RecentMessage) int64 {
 	var maxID int64
 
 	for _, msg := range messages {
-		if msg.ID > maxID {
-			maxID = msg.ID
+		if msg.SequenceID > maxID {
+			maxID = msg.SequenceID
 		}
 	}
 
@@ -211,12 +211,12 @@ func minChatSummaryMessageID(messages []iris.RecentMessage) int64 {
 	var minID int64
 
 	for _, msg := range messages {
-		if msg.ID <= 0 {
+		if msg.SequenceID <= 0 {
 			continue
 		}
 
-		if minID == 0 || msg.ID < minID {
-			minID = msg.ID
+		if minID == 0 || msg.SequenceID < minID {
+			minID = msg.SequenceID
 		}
 	}
 

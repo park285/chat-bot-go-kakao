@@ -150,8 +150,8 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 		recentResp: &iris.RecentMessagesResponse{
 			ChatID: 42,
 			Messages: []iris.RecentMessage{
-				{ID: 101, ChatID: 42, UserID: 10, Message: "첫 번째 이야기", Type: 1, CreatedAt: 1001, ThreadID: &threadID},
-				{ID: 102, ChatID: 42, UserID: 20, Message: "두 번째 이야기", Type: 1, CreatedAt: 1002, ThreadID: &threadID},
+				{SequenceID: 101, ChatID: 42, UserID: 10, Message: "첫 번째 이야기", Type: 1, CreatedAt: 1001, ThreadID: &threadID},
+				{SequenceID: 102, ChatID: 42, UserID: 20, Message: "두 번째 이야기", Type: 1, CreatedAt: 1002, ThreadID: &threadID},
 			},
 		},
 		membersResp: &iris.MemberListResponse{
@@ -189,6 +189,75 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1", ThreadID: "9001"}, 102)
 }
 
+func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T) {
+	t.Parallel()
+
+	afterID := int64(100)
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			ChatID: 42,
+			Messages: []iris.RecentMessage{
+				{SequenceID: 101, ChatID: 42, UserID: 10, Message: "방 전체 요약 대상", Type: 1, CreatedAt: 1001},
+			},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{
+		values: map[chatSummaryScope]int64{
+			{RoomID: "42", UserID: "user-1"}: afterID,
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+	})
+
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
+
+	if analytics.recentReq.AfterID == nil || *analytics.recentReq.AfterID != afterID {
+		t.Fatalf("AfterID = %#v, want room cursor %d", analytics.recentReq.AfterID, afterID)
+	}
+
+	if analytics.recentReq.ThreadID != nil {
+		t.Fatalf("ThreadID = %#v, want nil for threadScope=1 room summary", analytics.recentReq.ThreadID)
+	}
+
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 101)
+}
+
+func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
+	t.Parallel()
+
+	const sessionModel = "gemini-3.1-pro-preview"
+
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			ChatID: 42,
+			Messages: []iris.RecentMessage{
+				{SequenceID: 101, ChatID: 42, UserID: 10, Message: "모델 설정 대상 요약", Type: 1, CreatedAt: 1001},
+			},
+		},
+	}
+	generator := &stubGenerator{reply: "요약 본문"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+	})
+
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", sessionModel: sessionModel}, ParsedCommand{})
+
+	if generator.input.Model != sessionModel {
+		t.Fatalf("summary generation model = %q, want %q", generator.input.Model, sessionModel)
+	}
+}
+
 func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 	t.Parallel()
 
@@ -196,7 +265,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 		recentResp: &iris.RecentMessagesResponse{
 			ChatID: 42,
 			Messages: []iris.RecentMessage{
-				{ID: 101, ChatID: 42, UserID: 10, Message: "개인별 커서 대상", Type: 1, CreatedAt: 1001},
+				{SequenceID: 101, ChatID: 42, UserID: 10, Message: "개인별 커서 대상", Type: 1, CreatedAt: 1001},
 			},
 		},
 	}
@@ -297,13 +366,13 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 			ChatID: 18219201472247343,
 			Messages: []iris.RecentMessage{
 				{
-					ID:        1001,
-					ChatID:    18219201472247343,
-					UserID:    9202117570623786224,
-					Message:   "요약 대상",
-					Type:      1,
-					CreatedAt: 1001,
-					ThreadID:  &threadID,
+					SequenceID: 1001,
+					ChatID:     18219201472247343,
+					UserID:     9202117570623786224,
+					Message:    "요약 대상",
+					Type:       1,
+					CreatedAt:  1001,
+					ThreadID:   &threadID,
 				},
 			},
 		},
@@ -410,12 +479,12 @@ func makeChatSummaryMessagesRange(firstID, lastID int64, descending bool) []iris
 
 func makeChatSummaryMessage(id int64) iris.RecentMessage {
 	return iris.RecentMessage{
-		ID:        id,
-		ChatID:    42,
-		UserID:    10,
-		Message:   "요약 대상",
-		Type:      1,
-		CreatedAt: id,
+		SequenceID: id,
+		ChatID:     42,
+		UserID:     10,
+		Message:    "요약 대상",
+		Type:       1,
+		CreatedAt:  id,
 	}
 }
 
@@ -466,7 +535,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 	analytics := &stubChatAnalyticsClient{
 		recentResp: &iris.RecentMessagesResponse{
 			ChatID:   42,
-			Messages: []iris.RecentMessage{{ID: 101, ChatID: 42, UserID: 10, Message: "요약 대상", Type: 1, CreatedAt: 1001}},
+			Messages: []iris.RecentMessage{{SequenceID: 101, ChatID: 42, UserID: 10, Message: "요약 대상", Type: 1, CreatedAt: 1001}},
 		},
 	}
 	cursorStore := &stubChatSummaryCursorStore{}
