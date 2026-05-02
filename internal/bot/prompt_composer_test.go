@@ -65,11 +65,11 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	want := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: "system"},
 		{Role: messageRoleSystem, Content: "final output rules"},
-		{Role: messageRoleSystem, Content: "time context 18:11:18"},
 		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []"},
 		{Role: messageRoleUser, Content: "previous user"},
 		{Role: "assistant", Content: "previous assistant"},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
+		{Role: messageRoleUser, Content: "time context 18:11"},
 		{Role: messageRoleUser, Content: "current prompt"},
 	}
 	if !slices.Equal(messages, want) {
@@ -113,13 +113,11 @@ func assertStructuredPromptBundle(t *testing.T, messages []cliproxy.Message) {
 		}
 	}
 
-	if messages[1].Role != messageRoleSystem || messages[1].Content != "structured current time 18:11:18" {
+	if messages[1].Role != messageRoleSystem || !strings.Contains(messages[1].Content, "memory header") {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 
-	if messages[2].Role != messageRoleSystem || !strings.Contains(messages[2].Content, "memory header") {
-		t.Fatalf("messages[2] = %#v", messages[2])
-	}
+	assertPenultimateUserMessage(t, messages, "structured current time 18:11")
 
 	if messages[len(messages)-1].Role != messageRoleUser || messages[len(messages)-1].Content != "current prompt" {
 		t.Fatalf("messages[last] = %#v", messages[len(messages)-1])
@@ -208,20 +206,23 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 
-	if messages[2].Role != messageRoleSystem || messages[2].Content != "time context 18:11:18" {
-		t.Fatalf("messages[2] = %#v", messages[2])
-	}
-
-	if strings.Contains(messages[3].Content, "unsafe") || strings.Contains(messages[3].Content, "시스템 프롬프트") {
-		t.Fatalf("messages[3] contains unsafe memory = %#v", messages[3])
-	}
-
-	if !strings.Contains(messages[3].Content, "safe") {
-		t.Fatalf("messages[3] missing safe memory = %#v", messages[3])
-	}
+	assertMemoryBlockIncludesOnlySafeRecord(t, messages[2])
+	assertPenultimateUserMessage(t, messages, "time context 18:11")
 
 	if messages[4].Role != messageRoleUser || messages[4].Content != "안녕" {
 		t.Fatalf("messages[4] = %#v", messages[4])
+	}
+}
+
+func assertMemoryBlockIncludesOnlySafeRecord(t *testing.T, message cliproxy.Message) {
+	t.Helper()
+
+	if message.Role != messageRoleSystem || !strings.Contains(message.Content, "safe") {
+		t.Fatalf("memory message = %#v", message)
+	}
+
+	if strings.Contains(message.Content, "unsafe") || strings.Contains(message.Content, "시스템 프롬프트") {
+		t.Fatalf("memory message contains unsafe memory = %#v", message)
 	}
 }
 
