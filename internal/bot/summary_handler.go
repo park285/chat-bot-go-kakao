@@ -84,7 +84,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 	nicknames := s.loadChatSummaryNicknames(ctx, meta, roomID)
 	sourceMessages := buildChatSummarySourceMessages(messages, nicknames)
 
-	summary, err := s.generateChatSummary(ctx, scope, sourceMessages)
+	summary, err := s.generateChatSummary(ctx, scope, sourceMessages, meta.sessionModel)
 	if err != nil {
 		return fmt.Errorf("generate chat summary answer: %w", err)
 	}

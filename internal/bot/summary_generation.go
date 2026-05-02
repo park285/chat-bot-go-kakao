@@ -17,7 +17,7 @@ func summaryPromptThreadID(threadID string) string {
 	return strings.TrimSpace(threadID)
 }
 
-func (s summaryController) generateChatSummary(ctx context.Context, scope chatSummaryScope, messages []chatSummarySourceMessage) (string, error) {
+func (s summaryController) generateChatSummary(ctx context.Context, scope chatSummaryScope, messages []chatSummarySourceMessage, model string) (string, error) {
 	systemPrompt, err := s.prompts.Static("chat_summary.system")
 	if err != nil {
 		return "", fmt.Errorf("load chat summary system prompt: %w", err)
@@ -42,6 +42,7 @@ func (s summaryController) generateChatSummary(ctx context.Context, scope chatSu
 			{Role: "user", Content: userPrompt},
 		},
 		CacheKey: chatSummaryCacheKey(scope, messages),
+		Model:    strings.TrimSpace(model),
 	})
 	if err != nil {
 		s.metrics.ObserveBotGenerationFailure()

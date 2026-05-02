@@ -33,10 +33,10 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	wantPrefix := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: "system"},
 		{Role: messageRoleSystem, Content: "final output rules"},
-		{Role: messageRoleSystem, Content: "time context 18:11:18"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
+	assertPenultimateUserMessage(t, generator.input.Messages, "time context 18:11")
 
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {

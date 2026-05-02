@@ -28,8 +28,9 @@ var (
 )
 
 const (
-	messageRoleSystem = "system"
-	messageRoleUser   = "user"
+	messageRoleSystem       = "system"
+	messageRoleUser         = "user"
+	promptTimeContextLayout = "15:04"
 )
 
 type promptValidationError struct {
@@ -109,15 +110,6 @@ func (c *promptComposer) buildMessages(
 
 	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)})
 
-	timeContext, err := c.prompts.Render("bot.time_context", map[string]string{
-		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("render bot time context: %w", err)
-	}
-
-	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
-
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
 		return nil, fmt.Errorf("append answer guidance: %w", err)
@@ -129,6 +121,13 @@ func (c *promptComposer) buildMessages(
 	}
 
 	messages = append(messages, sessionTurnMessages(sess)...)
+
+	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
+	if err != nil {
+		return nil, fmt.Errorf("build bot time context message: %w", err)
+	}
+
+	messages = append(messages, timeContext)
 
 	userMessage, err := c.buildAskUserMessage(promptText)
 	if err != nil {
@@ -153,15 +152,6 @@ func (c *promptComposer) buildStructuredMessages(
 
 	messages := []cliproxy.Message{{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)}}
 
-	timeContext, err := c.prompts.Render("bot.structured.time_context", map[string]string{
-		"currentTime": currentTimeInKSTNow().Format(time.TimeOnly),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("render bot structured time context: %w", err)
-	}
-
-	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)})
-
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
 		return nil, fmt.Errorf("append answer guidance: %w", err)
@@ -174,6 +164,13 @@ func (c *promptComposer) buildStructuredMessages(
 
 	messages = append(messages, sessionTurnMessages(sess)...)
 
+	timeContext, err := c.buildTimeContextUserMessage("bot.structured.time_context")
+	if err != nil {
+		return nil, fmt.Errorf("build bot structured time context message: %w", err)
+	}
+
+	messages = append(messages, timeContext)
+
 	userMessage, err := c.buildAskUserMessage(promptText)
 	if err != nil {
 		return nil, fmt.Errorf("build ask user message: %w", err)
@@ -182,6 +179,17 @@ func (c *promptComposer) buildStructuredMessages(
 	messages = append(messages, userMessage)
 
 	return messages, nil
+}
+
+func (c *promptComposer) buildTimeContextUserMessage(key string) (cliproxy.Message, error) {
+	timeContext, err := c.prompts.Render(key, map[string]string{
+		"currentTime": currentTimeInKSTNow().Format(promptTimeContextLayout),
+	})
+	if err != nil {
+		return cliproxy.Message{}, fmt.Errorf("render %s: %w", key, err)
+	}
+
+	return cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)}, nil
 }
 
 func (c *promptComposer) buildAskUserMessage(promptText string) (cliproxy.Message, error) {
