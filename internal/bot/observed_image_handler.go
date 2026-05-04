@@ -38,17 +38,28 @@ func (s observedImageController) handleIncomingObservedImageCommand(ctx context.
 
 		return true
 	case CommandDrawImage:
-		imageURL, ok := s.observedImageURL(ctx, meta)
-		if !ok {
-			return false
-		}
-
-		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
-
-		return true
+		return s.handleObservedDrawImageCommand(ctx, meta, parsed)
 	default:
 		return false
 	}
+}
+
+func (s observedImageController) handleObservedDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) bool {
+	imageURL, ok := s.observedImageURL(ctx, meta)
+	if !ok {
+		return false
+	}
+
+	draw := drawController(s)
+	if _, hasState := draw.loadPreviousDrawState(ctx, meta, parsed.Prompt); hasState {
+		draw.handleDrawImageCommand(ctx, meta, parsed)
+
+		return true
+	}
+
+	draw.handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+
+	return true
 }
 
 func (s observedImageController) rememberObservedImage(ctx context.Context, meta *messageContext, imageURL string) {

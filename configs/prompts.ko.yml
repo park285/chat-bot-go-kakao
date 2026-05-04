@@ -9,7 +9,7 @@ image_generation:
     Preserve meaning, subject, composition, style, exclusions, and clearly implied visual constraints. Keep underspecified areas underspecified.
     Keep exact rendered text, spelling, capitalization, punctuation, and line breaks when text appears in the image.
     Visible text contract: Allowed visible text: exact user-requested text. For zero visible text, keep the image text-free. It is protected literal data. Preserve spelling, capitalization, punctuation, line breaks, and language. Add only allowed visible text; keep pseudo-text and fake writing out.
-    For renderable requests, attempt image generation first. Use failure or refusal only for genuinely non-renderable or disallowed requests. If details are ambiguous, choose a conservative safe interpretation and proceed. Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.
+    For renderable requests, stay in the prompt-preparation role: preserve the user's request and forward it as a faithful image prompt. If details are ambiguous, choose a conservative safe interpretation and proceed. Output only the faithful image prompt. The downstream image model is responsible for final policy and safety decisions.
     Use only the user request, conversation context, or grounding already supplied. Add generic cinematic, camera, quality, or meta language only when requested.
     Return one English prompt as plain text.
   system: |
@@ -17,9 +17,9 @@ image_generation:
     Treat the user's latest request as the source of truth.
     Preserve explicit subject, action, composition, style, clothing, mood, text, and exclusions.
     Keep exact rendered text unchanged. Visible text contract: Allowed visible text: exact user-requested text. For zero visible text, keep the image text-free. It is protected literal data. Preserve spelling, capitalization, punctuation, line breaks, and language. Add only allowed visible text; keep pseudo-text and fake writing out.
-    Keep underspecified areas underspecified. For renderable requests, attempt image generation first. Use failure or refusal only for genuinely non-renderable or disallowed requests. If details are ambiguous, choose a conservative safe interpretation and proceed.
+    Keep underspecified areas underspecified. For renderable requests, stay in the prompt-preparation role: preserve the user's request and forward it as a faithful image prompt. If details are ambiguous, choose a conservative safe interpretation and proceed.
     Include only user-supplied, clearly implied, or generation-required visual details.
-    Keep the visual prompt grounded in the user's provided details rather than generic cinematic embellishment. Proceed with a faithful prompt for renderable requests; let the downstream image model apply its own safety policy.
+    Keep the visual prompt grounded in the user's provided details rather than generic cinematic embellishment. Output only the faithful image prompt. The downstream image model is responsible for final policy and safety decisions.
     Return a focused image prompt as plain text.
   grounding_system: |
     Goal: prepare one grounded image prompt for a downstream image model.
