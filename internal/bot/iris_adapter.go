@@ -14,13 +14,17 @@ import (
 
 type irisReplyClient interface {
 	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
+	SendMessageAccepted(ctx context.Context, room, message string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 	SendImage(ctx context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 	SendMarkdown(ctx context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
+	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
 }
 
 type irisReplySender struct {
-	client irisReplyClient
-	retry  irisReplyRetryPolicy
+	client       irisReplyClient
+	retry        irisReplyRetryPolicy
+	pollInterval time.Duration
+	pollTimeout  time.Duration
 }
 
 type irisReplyRetryPolicy struct {
@@ -36,7 +40,12 @@ type irisMessageHandlerAdapter struct {
 
 //nolint:revive // 생성자는 구체 sender에 추가 메서드를 노출해야 한다.
 func NewIrisReplySender(c irisReplyClient) *irisReplySender {
-	return &irisReplySender{client: c, retry: defaultIrisReplyRetryPolicy()}
+	return &irisReplySender{
+		client:       c,
+		retry:        defaultIrisReplyRetryPolicy(),
+		pollInterval: defaultImageReplyPollInterval,
+		pollTimeout:  defaultImageReplyPollTimeout,
+	}
 }
 
 func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
@@ -44,19 +53,7 @@ func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 }
 
 func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) error {
-	if a == nil || a.client == nil {
-		return nil
-	}
-
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
-
-	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		if err := a.client.SendMessage(attemptCtx, command.RoomID, command.Message, opts...); err != nil {
-			return fmt.Errorf("send iris message attempt: %w", err)
-		}
-
-		return nil
-	}); err != nil {
+	if err := a.sendReplyCommand(ctx, command.RoomID, command.Message, command.ThreadID, command.ThreadScope, "message"); err != nil {
 		return fmt.Errorf("send iris reply command: %w", err)
 	}
 
@@ -91,21 +88,88 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 }
 
 func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error {
+	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, command.ThreadID, command.ThreadScope, "markdown"); err != nil {
+		return fmt.Errorf("send iris markdown reply: %w", err)
+	}
+
+	return nil
+}
+
+func (a *irisReplySender) sendReplyCommand(
+	ctx context.Context,
+	room string,
+	message string,
+	threadID string,
+	threadScope int,
+	replyKind string,
+) error {
 	if a == nil || a.client == nil {
 		return nil
 	}
 
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	opts := buildIrisSendOptions(threadID, threadScope)
+	send := a.client.SendMessageAccepted
 
+	if replyKind == "markdown" {
+		send = a.client.SendMarkdown
+	}
+
+	err := a.sendConfirmedTextReply(ctx, room, message, replyKind, opts, send)
+	if err != nil {
+		return fmt.Errorf("send reply command: %w", err)
+	}
+
+	return nil
+}
+
+func (a *irisReplySender) sendConfirmedTextReply(
+	ctx context.Context,
+	room string,
+	message string,
+	replyKind string,
+	opts []iris.SendOption,
+	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
+) error {
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		_, err := a.client.SendMarkdown(attemptCtx, command.RoomID, command.Markdown, opts...)
+		accepted, err := send(attemptCtx, room, message, opts...)
 		if err != nil {
-			return fmt.Errorf("send iris markdown attempt: %w", err)
+			return fmt.Errorf("send iris %s attempt: %w", replyKind, err)
+		}
+
+		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKind); err != nil {
+			return fmt.Errorf("confirm iris %s attempt: %w", replyKind, err)
 		}
 
 		return nil
 	}); err != nil {
-		return fmt.Errorf("send iris markdown reply: %w", err)
+		return fmt.Errorf("send confirmed iris %s reply: %w", replyKind, err)
+	}
+
+	return nil
+}
+
+func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
+	normalizeReplyAcceptedResponse(accepted)
+
+	if accepted == nil {
+		return nil
+	}
+
+	if !accepted.Success {
+		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
+	}
+
+	if !shouldPollReplyStatus(accepted.Delivery) {
+		return nil
+	}
+
+	requestID := strings.TrimSpace(accepted.RequestID)
+	if requestID == "" {
+		return fmt.Errorf("confirm iris %s delivery: missing request_id", replyKind)
+	}
+
+	if err := waitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
+		return fmt.Errorf("confirm iris %s delivery: %w", replyKind, err)
 	}
 
 	return nil
