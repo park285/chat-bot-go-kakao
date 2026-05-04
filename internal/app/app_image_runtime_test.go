@@ -124,13 +124,13 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *testing.T) {
+func TestBuildImageRuntime_UsesPreparedPromptForIMA2Primary(t *testing.T) {
 	t.Parallel()
 
-	promptServer := newUnexpectedImagePromptPreparationServer(t)
+	promptServer := newCLIProxyImagePromptOnlyServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", false)
+	ima2Server := newIMA2ImageServerForAppTest(t, "minimal blue cube product render", false)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -172,7 +172,12 @@ func TestBuildImageRuntime_UsesIMA2AheadOfCLIProxyWithoutPromptPreparation(t *te
 func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 	t.Parallel()
 
-	promptServer := newUnexpectedImagePromptPreparationServer(t)
+	promptServer := newSequentialImageServer(t, preparedImageServerSteps(
+		"dense korean letter",
+		"dense korean letter",
+		false,
+		assertRewriteRequestBody,
+	)[:2])
 	defer promptServer.Close()
 
 	ima2Server := newIMA2ImageServerWithRequestCheck(t, func(t *testing.T, body map[string]any) {
@@ -466,7 +471,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 	promptServer := newCLIProxyImageTestServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", true)
+	ima2Server := newIMA2ImageServerForAppTest(t, "minimal blue cube product render", true)
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
@@ -549,7 +554,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t 
 	promptServer := newCLIProxyImageTestServer(t)
 	defer promptServer.Close()
 
-	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
+	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "minimal blue cube product render")
 	defer ima2Server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)

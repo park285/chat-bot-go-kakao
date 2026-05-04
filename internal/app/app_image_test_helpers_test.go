@@ -122,14 +122,6 @@ func newCLIProxyImagePromptOnlyServer(t *testing.T) *httptest.Server {
 	return newSequentialImageServer(t, steps[:2])
 }
 
-func newUnexpectedImagePromptPreparationServer(t *testing.T) *httptest.Server {
-	t.Helper()
-
-	return httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		t.Fatal("CLIProxy prompt preparation server was called, want no call for ima2 primary")
-	}))
-}
-
 func newIMA2ImageServerForAppTest(t *testing.T, wantPrompt string, fail bool) *httptest.Server {
 	t.Helper()
 

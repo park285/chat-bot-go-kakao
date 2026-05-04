@@ -277,6 +277,69 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	assert.Equal(t, 3, imgReplier.commands[0].ThreadScope)
 }
 
+func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoot(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "observed-root")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("first-edit"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	rootMessage := newTestOpenChatImageMessage(server.URL, "user-1", "image-chat-log-1")
+
+	rootMessage.Text = "사진"
+	svc.HandleIncoming(t.Context(), rootMessage)
+
+	svc.HandleIncoming(t.Context(), newTestOpenChatThreadDrawMessage(
+		"!그림 배경을 밤하늘로 바꿔줘",
+		"first-edit-chat-log",
+	))
+
+	waitForImageReply(t, imgReplier)
+
+	imgCreator.result = &DrawImageResult{ImageData: []byte("second-edit"), MIMEType: "image/png"}
+
+	svc.HandleIncoming(t.Context(), newTestOpenChatThreadDrawMessage(
+		"!그림 표정을 더 밝게 수정해줘",
+		"second-edit-chat-log",
+	))
+
+	waitForImageReply(t, imgReplier)
+
+	require.Len(t, imgCreator.editRequests, 2)
+	assert.Equal(t, "observed-root", string(imgCreator.editRequests[0].BaseImage.Data))
+	assert.Equal(t, "first-edit", string(imgCreator.editRequests[1].BaseImage.Data))
+}
+
+func newTestOpenChatThreadDrawMessage(text, chatLogID string) *IncomingMessage {
+	return &IncomingMessage{
+		Text:        text,
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   chatLogID,
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
+		ThreadID:    "image-chat-log-1",
+		ThreadScope: 3,
+		Type:        "1",
+	}
+}
+
 func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 	t.Parallel()
 
