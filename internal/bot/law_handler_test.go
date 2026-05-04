@@ -431,7 +431,7 @@ func TestHandleLaw_StructuredOutputsUseResponseFormatAndRender(t *testing.T) {
 
 	require.NotNil(t, h.generator.input.ResponseFormat)
 	assert.Equal(t, "law_response", h.generator.input.ResponseFormat.Name)
-	assertSingleReply(t, h.replier.messages, "[KST 18:11:18]\n\n### 관련 법령\n민법 제750조 설명입니다. (근거: 민법 제750조)")
+	assertSingleReply(t, h.replier.messages, "### 관련 법령\n민법 제750조 설명입니다. (근거: 민법 제750조)")
 }
 
 func TestHandleLaw_StructuredOutputsPreserveGroundingInStoredAnswer(t *testing.T) {
