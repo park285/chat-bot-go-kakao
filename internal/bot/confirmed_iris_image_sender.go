@@ -23,6 +23,10 @@ type ConfirmedIrisImageReplySender struct {
 	pollTimeout  time.Duration
 }
 
+type irisReplyStatusGetter interface {
+	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
+}
+
 func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *ConfirmedIrisImageReplySender {
 	if logger == nil {
 		logger = slog.Default()
@@ -72,22 +76,33 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return nil
 	}
 
-	if err := s.waitForDelivery(ctx, requestID); err != nil {
+	if err := waitForIrisReplyDelivery(ctx, s.sender, s.pollInterval, s.pollTimeout, requestID, "image"); err != nil {
 		return fmt.Errorf("confirm iris image delivery: %w", err)
 	}
 
 	return nil
 }
 
-func (s *ConfirmedIrisImageReplySender) waitForDelivery(ctx context.Context, requestID string) error {
-	pollCtx, cancel := withOptionalTimeout(ctx, s.pollTimeout)
+func waitForIrisReplyDelivery(
+	ctx context.Context,
+	statusGetter irisReplyStatusGetter,
+	pollInterval time.Duration,
+	pollTimeout time.Duration,
+	requestID string,
+	replyKind string,
+) error {
+	if statusGetter == nil {
+		return fmt.Errorf("get iris %s reply status: status getter is nil", replyKind)
+	}
+
+	pollCtx, cancel := withOptionalTimeout(ctx, pollTimeout)
 	defer cancel()
 
-	ticker := time.NewTicker(s.pollInterval)
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
 	for {
-		status, err := s.sender.GetReplyStatus(pollCtx, requestID)
+		status, err := statusGetter.GetReplyStatus(pollCtx, requestID)
 		if err != nil {
 			return fmt.Errorf("get iris reply status: %w", err)
 		}
@@ -101,12 +116,12 @@ func (s *ConfirmedIrisImageReplySender) waitForDelivery(ctx context.Context, req
 		}
 
 		if !isPendingReplyState(status.State) {
-			return fmt.Errorf("iris image delivery failed: state=%s detail=%s", strings.TrimSpace(status.State), replyStatusDetail(status))
+			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, strings.TrimSpace(status.State), replyStatusDetail(status))
 		}
 
 		select {
 		case <-pollCtx.Done():
-			return fmt.Errorf("wait for iris image delivery: %w", pollCtx.Err())
+			return fmt.Errorf("wait for iris %s delivery: %w", replyKind, pollCtx.Err())
 		case <-ticker.C:
 		}
 	}

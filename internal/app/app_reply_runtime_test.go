@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,13 +19,29 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 	var called bool
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
+		switch r.URL.Path {
+		case iris.PathReply:
+			called = true
 
-		if r.URL.Path != iris.PathReply {
-			t.Fatalf("path = %q, want %q", r.URL.Path, iris.PathReply)
+			if err := json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+				Success:   true,
+				Delivery:  "queued",
+				RequestID: "reply-1",
+				Room:      "room-1",
+				Type:      "text",
+			}); err != nil {
+				t.Fatalf("Encode(reply accepted) error = %v", err)
+			}
+		case iris.PathReplyStatus + "/reply-1":
+			if err := json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+				RequestID: "reply-1",
+				State:     "handoff_completed",
+			}); err != nil {
+				t.Fatalf("Encode(reply status) error = %v", err)
+			}
+		default:
+			t.Fatalf("path = %q, want %q or reply status", r.URL.Path, iris.PathReply)
 		}
-
-		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
 
