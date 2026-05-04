@@ -104,7 +104,7 @@ func (c *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 			return
 		}
 
-		if !c.shouldInclude(msg) {
+		if !c.shouldInclude(&msg) {
 			continue
 		}
 
@@ -113,7 +113,7 @@ func (c *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 	}
 }
 
-func (c *chatSummaryMessageCollector) shouldInclude(msg iris.RecentMessage) bool {
+func (c *chatSummaryMessageCollector) shouldInclude(msg *iris.RecentMessage) bool {
 	if c.triggerID > 0 && msg.SequenceID == c.triggerID {
 		return false
 	}
@@ -161,11 +161,11 @@ func buildChatSummaryRecentMessagesRequest(roomID int64, scope chatSummaryScope,
 
 func sortChatSummaryMessages(messages []iris.RecentMessage) {
 	sort.SliceStable(messages, func(i, j int) bool {
-		return lessChatSummaryMessage(messages[i], messages[j])
+		return lessChatSummaryMessage(&messages[i], &messages[j])
 	})
 }
 
-func lessChatSummaryMessage(a, b iris.RecentMessage) bool {
+func lessChatSummaryMessage(a, b *iris.RecentMessage) bool {
 	if a.SequenceID == b.SequenceID {
 		return a.CreatedAt < b.CreatedAt
 	}

@@ -22,12 +22,14 @@ import (
 type fakeIrisClient struct {
 	sentMessages     []fakeSentMessage
 	sentImages       []fakeSentImage
+	statusRequests   []string
 	sendErr          error
 	sendMessageErrs  []error
 	sendMarkdownErrs []error
 	sendImageErrs    []error
 	sendAccepted     *iris.ReplyAcceptedResponse
 	status           *iris.ReplyStatusSnapshot
+	statuses         []*iris.ReplyStatusSnapshot
 	statusErr        error
 }
 
@@ -59,6 +61,15 @@ func (f *fakeIrisClient) SendMessage(_ context.Context, room, message string, op
 	return nil
 }
 
+func (f *fakeIrisClient) SendMessageAccepted(_ context.Context, room, message string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	accepted, err := f.sendAcceptedMessage(room, message, f.nextSendMessageErr, "message", opts...)
+	if err != nil {
+		return nil, fmt.Errorf("send fake iris message accepted: %w", err)
+	}
+
+	return accepted, nil
+}
+
 func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	f.sentImages = append(f.sentImages, fakeSentImage{room: room, imageData: append([]byte(nil), imageData...), opts: opts})
 
@@ -70,10 +81,25 @@ func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []b
 }
 
 func (f *fakeIrisClient) SendMarkdown(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: markdown, opts: opts})
+	accepted, err := f.sendAcceptedMessage(room, markdown, f.nextSendMarkdownErr, "markdown", opts...)
+	if err != nil {
+		return nil, fmt.Errorf("send fake iris markdown accepted: %w", err)
+	}
 
-	if err := f.nextSendMarkdownErr(); err != nil {
-		return nil, fmt.Errorf("send fake iris markdown: %w", err)
+	return accepted, nil
+}
+
+func (f *fakeIrisClient) sendAcceptedMessage(
+	room string,
+	message string,
+	nextErr func() error,
+	replyKind string,
+	opts ...iris.SendOption,
+) (*iris.ReplyAcceptedResponse, error) {
+	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: message, opts: opts})
+
+	if err := nextErr(); err != nil {
+		return nil, fmt.Errorf("send fake iris %s: %w", replyKind, err)
 	}
 
 	return f.sendAccepted, nil
@@ -115,9 +141,20 @@ func (f *fakeIrisClient) nextSendImageErr() error {
 	return err
 }
 
-func (f *fakeIrisClient) GetReplyStatus(_ context.Context, _ string) (*iris.ReplyStatusSnapshot, error) {
+func (f *fakeIrisClient) GetReplyStatus(_ context.Context, requestID string) (*iris.ReplyStatusSnapshot, error) {
+	f.statusRequests = append(f.statusRequests, requestID)
+
 	if f.statusErr != nil {
 		return nil, f.statusErr
+	}
+
+	if len(f.statuses) > 0 {
+		status := f.statuses[0]
+		if len(f.statuses) > 1 {
+			f.statuses = f.statuses[1:]
+		}
+
+		return status, nil
 	}
 
 	return f.status, nil
@@ -205,6 +242,63 @@ func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, assert.AnError)
 	require.Len(t, fake.sentMessages, 1)
+}
+
+func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeIrisClient{
+		sendAccepted: &iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "queued",
+			RequestID: "req-text",
+			Room:      "room-1",
+			Type:      "text",
+		},
+		statuses: []*iris.ReplyStatusSnapshot{
+			{RequestID: "req-text", State: "sending"},
+			{RequestID: "req-text", State: "handoff_completed"},
+		},
+	}
+	sender := NewIrisReplySender(fake)
+
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
+
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"req-text", "req-text"}, fake.statusRequests)
+}
+
+func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
+	t.Parallel()
+
+	detail := "platform callback returned failure"
+	fake := &fakeIrisClient{
+		sendAccepted: &iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "queued",
+			RequestID: "req-text",
+			Room:      "room-1",
+			Type:      "text",
+		},
+		status: &iris.ReplyStatusSnapshot{
+			RequestID: "req-text",
+			State:     "failed",
+			Detail:    &detail,
+		},
+	}
+	sender := NewIrisReplySender(fake)
+
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
+
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+
+	require.Error(t, err)
+	require.ErrorContains(t, err, "platform callback returned failure")
+	require.Equal(t, []string{"req-text"}, fake.statusRequests)
 }
 
 func transientReplyConnectionRefusedErr() error {
