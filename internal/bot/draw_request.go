@@ -39,28 +39,13 @@ func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *me
 		systemInstruction: systemInstruction,
 	}
 
-	if s.drawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
+	state, ok := s.loadPreviousDrawState(ctx, meta, promptText)
+	if !ok {
 		return request
 	}
 
-	stateCtx, cancel := s.newDependencyContext(ctx)
-	defer cancel()
-
-	state, ok, err := s.drawStates.Get(stateCtx, meta)
-	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.roomID))
-		}
-
-		return request
-	}
-
-	if !ok || state == nil || len(state.Image.Data) == 0 {
-		return request
-	}
-
-	editPrompt := promptText
 	refresh := state.EditCount >= drawImageRefreshAfterEdits
+	editPrompt := promptText
 
 	if refresh {
 		editPrompt = s.buildDrawRefreshPrompt(state, promptText)
@@ -85,6 +70,30 @@ func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *me
 	}
 
 	return request
+}
+
+func (s drawController) loadPreviousDrawState(ctx context.Context, meta *messageContext, promptText string) (*drawImageState, bool) {
+	if s.drawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
+		return nil, false
+	}
+
+	stateCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
+	state, ok, err := s.drawStates.Get(stateCtx, meta)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+		}
+
+		return nil, false
+	}
+
+	if !ok || state == nil || len(state.Image.Data) == 0 {
+		return nil, false
+	}
+
+	return state, true
 }
 
 func (s drawController) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {

@@ -204,36 +204,10 @@ func wrapPreparedImageCreators(creators []imageCreatorIface, cliProxyClient *cli
 		return creators
 	}
 
-	wrapped := make([]imageCreatorIface, 0, len(creators))
+	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
+	chained := chainImageCreators(creators, primaryTimeout, minFallback, logger)
 
-	for i := 0; i < len(creators); {
-		if isIMA2ImageCreator(creators[i]) {
-			wrapped = append(wrapped, creators[i])
-			i++
-
-			continue
-		}
-
-		end := i + 1
-		for end < len(creators) && !isIMA2ImageCreator(creators[end]) {
-			end++
-		}
-
-		segment := creators[i:end]
-		segmentPrimaryTimeout, segmentMinFallback := imageCreatorTimeouts(segment)
-		segmentCreator := chainImageCreators(segment, segmentPrimaryTimeout, segmentMinFallback, logger)
-
-		wrapped = append(wrapped, wrapPreparedImageCreator(segmentCreator, cliProxyClient, prompts, logger))
-		i = end
-	}
-
-	return wrapped
-}
-
-func isIMA2ImageCreator(creator imageCreatorIface) bool {
-	_, ok := creator.(*ima2ImageCreatorAdapter)
-
-	return ok
+	return []imageCreatorIface{wrapPreparedImageCreator(chained, cliProxyClient, prompts, logger)}
 }
 
 func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback time.Duration, logger *slog.Logger) imageCreatorIface {
