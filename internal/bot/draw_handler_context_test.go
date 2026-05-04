@@ -322,6 +322,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 	waitForImageReply(t, imgReplier)
 
 	require.Len(t, imgCreator.editRequests, 2)
+	assert.Equal(t, []string{"draw_edit_accepted", "draw_edit_accepted"}, replier.messages)
 	assert.Equal(t, "observed-root", string(imgCreator.editRequests[0].BaseImage.Data))
 	assert.Equal(t, "first-edit", string(imgCreator.editRequests[1].BaseImage.Data))
 }

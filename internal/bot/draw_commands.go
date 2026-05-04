@@ -42,7 +42,8 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 		return
 	}
 
-	if !s.enqueueDraw(ctx, meta, parsed.Prompt, release) {
+	acceptedMessageKey := s.drawAcceptedMessageKey(ctx, meta, parsed.Prompt)
+	if !s.enqueueDraw(ctx, meta, parsed.Prompt, acceptedMessageKey, release) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
 			failureLog: "send draw queue full message failed",
@@ -52,7 +53,15 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 	}
 }
 
-func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, release func()) bool {
+func (s drawController) drawAcceptedMessageKey(ctx context.Context, meta *messageContext, promptText string) string {
+	if _, ok := s.loadPreviousDrawState(ctx, meta, promptText); ok {
+		return "bot.draw.edit_accepted"
+	}
+
+	return "bot.draw.accepted"
+}
+
+func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, promptText, acceptedMessageKey string, release func()) bool {
 	if s.drawPool == nil {
 		return false
 	}
@@ -84,7 +93,7 @@ func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, p
 	remaining = quotaRemaining
 
 	s.metrics.ObserveBotAskAccepted()
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.accepted"), replyPolicy{
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), replyPolicy{
 		failureLog: "send draw accepted message failed",
 	})
 
