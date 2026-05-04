@@ -502,8 +502,9 @@ func assertStructuredTimeContextPrompt(t *testing.T, store *Store, key string) {
 	t.Helper()
 
 	assertStaticPromptContract(t, store, key, []string{
-		"Keep the timestamp out of answer_body.",
+		"Private",
 	}, []string{
+		"Keep the timestamp out",
 		"Do not include the timestamp itself in answer_body.",
 	})
 }
@@ -591,8 +592,8 @@ func TestRepositoryBotTimeContextPromptExists(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"The authoritative current server time in KST is 18:11:18.",
-		"If you include a first-line timestamp, use exactly [KST 18:11:18].",
+		"Private KST time context: 18:11:18.",
+		"The final answer starts with user-facing answer text.",
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("bot.time_context missing %q", want)

@@ -90,7 +90,7 @@ func TestRenderOmitsNotApplicableSearchStatusAndEmptySections(t *testing.T) {
 		t.Fatalf("Render() error = %v", err)
 	}
 
-	want := "[KST 18:11:18]\n\nBody only."
+	want := "Body only."
 	if got != want {
 		t.Fatalf("Render() = %q, want %q", got, want)
 	}

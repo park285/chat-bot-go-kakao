@@ -66,12 +66,8 @@ func loadRendererConfig(path string) (RendererConfig, error) {
 		config.FallbackLocale = "en"
 	}
 
-	if strings.TrimSpace(config.TimestampFormat) == "" {
-		config.TimestampFormat = "[KST {currentTime}]"
-	}
-
 	if len(config.SectionOrder) == 0 {
-		config.SectionOrder = []string{"timestamp", "search_status", "answer_body", "related_concepts", "sources"}
+		config.SectionOrder = []string{"search_status", "answer_body", "related_concepts", "sources"}
 	}
 
 	return config, nil
