@@ -237,7 +237,7 @@ func TestServiceSimCommandUsesStructuredOutputsOnlyForNarrative(t *testing.T) {
 	require.NotNil(t, generator.inputs[0].ResponseFormat)
 	assert.Equal(t, "sim_response", generator.inputs[0].ResponseFormat.Name)
 	assert.Nil(t, generator.inputs[1].ResponseFormat)
-	assertSingleReply(t, replier.messages, "[KST 18:11:18]\n\n시뮬레이션 서사입니다.")
+	assertSingleReply(t, replier.messages, "시뮬레이션 서사입니다.")
 }
 
 func TestServiceSimCommandFallsBackToParsedNarrativeWhenStructuredRenderFails(t *testing.T) {
