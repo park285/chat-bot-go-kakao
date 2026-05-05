@@ -364,6 +364,49 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenIrisClampsPageLimit(t 
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
 }
 
+func TestHandleChatSummaryCommand_RecoversLegacyChatLogCursor(t *testing.T) {
+	t.Parallel()
+
+	legacyCursor := int64(999001)
+	recoveredCursor := int64(102)
+	probeMessages := makeChatSummaryMessagesDescending(101, 105)
+
+	probeMessages[3].ChatLogID = "999001"
+
+	analytics := &stubChatAnalyticsClient{
+		recentResps: []*iris.RecentMessagesResponse{
+			{ChatID: 42, Messages: nil},
+			{ChatID: 42, Messages: probeMessages},
+			{ChatID: 42, Messages: makeChatSummaryMessages(103, 105)},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{
+		values: map[chatSummaryScope]int64{
+			{RoomID: "42", UserID: "user-1"}: legacyCursor,
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+	})
+
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+
+	assertChatSummaryPagedAfterRequests(t, []iris.QueryRecentMessagesRequest{analytics.recentReqs[0]}, []int64{legacyCursor}, []int{1000})
+
+	if analytics.recentReqs[1].AfterID != nil || analytics.recentReqs[1].BeforeID != nil || analytics.recentReqs[1].Limit != 1000 {
+		t.Fatalf("recovery probe request = %#v, want latest page limit 1000", analytics.recentReqs[1])
+	}
+
+	assertChatSummaryPagedAfterRequests(t, []iris.QueryRecentMessagesRequest{analytics.recentReqs[2]}, []int64{recoveredCursor}, []int{1000})
+	assertChatSummaryReplies(t, replier.messages, "요약 본문")
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 105)
+}
+
 func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCursor(t *testing.T) {
 	t.Parallel()
 
