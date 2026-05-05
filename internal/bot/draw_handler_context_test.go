@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
@@ -404,4 +406,91 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 	require.True(t, snapshot.getHasDeadline)
 	assert.Positive(t, time.Until(snapshot.getDeadline))
 	assert.LessOrEqual(t, time.Until(snapshot.getDeadline), 10*time.Second)
+}
+
+func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *testing.T) {
+	t.Parallel()
+
+	stateStore := &contextRecordingDrawStateStore{
+		getOK: true,
+		getState: &drawImageState{
+			Prompt:    "잠자는 캐릭터와 인형",
+			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: "image/png"},
+			EditCount: 1,
+		},
+	}
+	sessions := &stubSessionStore{session: session.Session{
+		Turns: []session.Turn{
+			{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
+			{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+		},
+	}}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          &stubImageCreator{},
+		ImageReplier:          &stubImageReplier{},
+		ImageThreadGraftReady: true,
+		DrawStateStore:        stateStore,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	meta := &messageContext{
+		roomID:      "room-1",
+		userID:      "user-1",
+		threadID:    "thread-1",
+		threadScope: 2,
+	}
+
+	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
+
+	require.NotNil(t, request.edit)
+	assert.Contains(t, request.edit.Prompt, "Conversation context")
+	assert.Contains(t, request.edit.Prompt, "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.edit.Prompt, "Latest image request")
+	assert.Contains(t, request.edit.Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
+	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
+	assert.Equal(t, "image/png", request.edit.BaseImage.MIMEType)
+}
+
+func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{session: session.Session{
+		Turns: []session.Turn{
+			{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
+			{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+		},
+	}}
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   &stubImageCreator{},
+		ImageReplier:   &stubImageReplier{},
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	meta := &messageContext{
+		roomID:      "room-1",
+		userID:      "user-1",
+		threadID:    "thread-1",
+		threadScope: 2,
+	}
+
+	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
+
+	require.Nil(t, request.edit)
+	assert.Contains(t, request.prompt, "Conversation context")
+	assert.Contains(t, request.prompt, "캐릭터는 은색 머리와 청록색 코트를 입는다.")
+	assert.Contains(t, request.prompt, "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.prompt, "Latest image request")
+	assert.Contains(t, request.prompt, "그 캐릭터를 전신 일러스트로 그려줘")
+	assert.Equal(t, "thread-1", sessions.loadThread)
+	assert.Equal(t, "user-1", sessions.loadUser)
 }

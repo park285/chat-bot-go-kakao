@@ -59,8 +59,8 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
-	// ask 락: activeSessionID가 있으면 session 기반, 없으면 thread 기반 (레거시 호환)
-	if scope == userLockScopeAsk && meta.activeSessionID != "" {
+	// 세션에 답변을 쓰는 락: activeSessionID가 있으면 session 기반, 없으면 thread 기반 (레거시 호환)
+	if isSessionAnswerLockScope(scope) && meta.activeSessionID != "" {
 		sessionPart := escapeUserLockKeyPart(meta.activeSessionID)
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}
@@ -68,6 +68,10 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 	threadID := normalizeUserLockKeyPart(meta.sessionThreadKey(), "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
+}
+
+func isSessionAnswerLockScope(scope userLockScope) bool {
+	return scope == userLockScopeAsk || scope == userLockScopeImage
 }
 
 func normalizeUserLockKeyPart(raw, fallback string) string {

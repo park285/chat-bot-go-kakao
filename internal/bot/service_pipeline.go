@@ -43,20 +43,33 @@ func (s answerController) handleAsk(ctx context.Context, meta *messageContext, p
 				return s.generator.Complete(ctx, &req)
 			}
 
-			doneCh := make(chan struct{})
-
-			go s.runStreamNotifiers(ctx, meta, doneCh)
-
-			answer, err := s.streamGen.CompleteStream(ctx, &req, nil)
-
-			close(doneCh)
-
+			answer, err := s.runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
+				return s.streamGen.CompleteStream(ctx, &req, nil)
+			})
 			if err != nil {
 				return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)
 			}
 
 			return answer, nil
 		})
+}
+
+func (s answerController) runWithProgressNotifiers(
+	ctx context.Context,
+	meta *messageContext,
+	generate func() (cliproxy.CompletionResult, error),
+) (cliproxy.CompletionResult, error) {
+	doneCh := make(chan struct{})
+
+	go s.runStreamNotifiers(ctx, meta, doneCh)
+	defer close(doneCh)
+
+	answer, err := generate()
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("progress-notified generation: %w", err)
+	}
+
+	return answer, nil
 }
 
 func (s answerController) runStreamNotifiers(ctx context.Context, meta *messageContext, doneCh <-chan struct{}) {
