@@ -66,12 +66,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 
 	scope := chatSummaryScopeFromMeta(meta)
 
-	cursor, hasCursor, err := s.chatSummaryCursors.Load(ctx, scope)
-	if err != nil {
-		return fmt.Errorf("load chat summary cursor: %w", err)
-	}
-
-	messages, hitLimit, err := s.loadChatSummaryMessages(ctx, meta, roomID, scope, cursor, hasCursor)
+	messages, hitLimit, err := s.loadChatSummaryMessages(ctx, meta, roomID, scope)
 	if err != nil {
 		return fmt.Errorf("load chat summary messages: %w", err)
 	}

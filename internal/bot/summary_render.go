@@ -45,7 +45,7 @@ func renderChatSummaryReply(count int, summary string, hasMore bool) string {
 	b.WriteString(strings.TrimSpace(summary))
 
 	if hasMore {
-		b.WriteString("\n\n남은 미요약 채팅이 있을 수 있습니다. 다음 !요약에서 이어서 처리합니다.")
+		b.WriteString("\n\n채팅이 1000건을 초과할 수 있어 최신 1000건까지만 요약했습니다.")
 	}
 
 	b.WriteString("\n\n")
