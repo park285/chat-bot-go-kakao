@@ -28,6 +28,7 @@ type chatSummaryMessageCollector struct {
 func (s summaryController) loadChatSummaryMessages(ctx context.Context, meta *messageContext, roomID int64, scope chatSummaryScope, cursor int64, hasCursor bool) ([]iris.RecentMessage, bool, error) {
 	pageCursor := newChatSummaryPageCursor(cursor, hasCursor)
 	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.chatLogID))
+	recoveredCursor := false
 
 	for collector.remaining() > 0 {
 		pageLimit := min(chatSummaryPageLimit, collector.remaining())
@@ -42,13 +43,12 @@ func (s summaryController) loadChatSummaryMessages(ctx context.Context, meta *me
 			return nil, false, fmt.Errorf("query recent messages: %w", err)
 		}
 
-		if resp == nil || len(resp.Messages) == 0 {
-			break
+		shouldContinue, err := s.consumeChatSummaryPage(ctx, roomID, scope, resp, collector, &pageCursor, &recoveredCursor, pageLimit)
+		if err != nil {
+			return nil, false, fmt.Errorf("consume chat summary page: %w", err)
 		}
 
-		collector.add(resp.Messages)
-
-		if !pageCursor.advance(resp.Messages) {
+		if !shouldContinue {
 			break
 		}
 	}
@@ -56,6 +56,88 @@ func (s summaryController) loadChatSummaryMessages(ctx context.Context, meta *me
 	sortChatSummaryMessages(collector.messages)
 
 	return collector.messages, len(collector.messages) >= chatSummaryLimit, nil
+}
+
+func (s summaryController) consumeChatSummaryPage(
+	ctx context.Context,
+	roomID int64,
+	scope chatSummaryScope,
+	resp *iris.RecentMessagesResponse,
+	collector *chatSummaryMessageCollector,
+	pageCursor *chatSummaryPageCursor,
+	recoveredCursor *bool,
+	pageLimit int,
+) (bool, error) {
+	if hasChatSummaryMessages(resp) {
+		collector.add(resp.Messages)
+
+		return pageCursor.advance(resp.Messages), nil
+	}
+
+	nextCursor, ok, err := s.recoverChatSummaryEmptyPage(ctx, roomID, scope, *pageCursor, *recoveredCursor, pageLimit)
+	if err != nil {
+		return false, fmt.Errorf("recover chat summary cursor: %w", err)
+	}
+
+	if !ok {
+		return false, nil
+	}
+
+	*pageCursor = nextCursor
+	*recoveredCursor = true
+
+	return true, nil
+}
+
+func (s summaryController) recoverChatSummaryEmptyPage(
+	ctx context.Context,
+	roomID int64,
+	scope chatSummaryScope,
+	cursor chatSummaryPageCursor,
+	alreadyRecovered bool,
+	limit int,
+) (chatSummaryPageCursor, bool, error) {
+	if !cursor.useAfterID || alreadyRecovered {
+		return chatSummaryPageCursor{}, false, nil
+	}
+
+	nextCursor, ok, err := s.recoverChatSummaryCursor(ctx, roomID, scope, cursor.afterID, limit)
+	if err != nil {
+		return chatSummaryPageCursor{}, false, fmt.Errorf("recover chat summary cursor: %w", err)
+	}
+
+	return nextCursor, ok, nil
+}
+
+func (s summaryController) recoverChatSummaryCursor(ctx context.Context, roomID int64, scope chatSummaryScope, cursor int64, limit int) (chatSummaryPageCursor, bool, error) {
+	probeReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, chatSummaryPageCursor{}, limit)
+	if err != nil {
+		return chatSummaryPageCursor{}, false, fmt.Errorf("build chat summary cursor recovery request: %w", err)
+	}
+
+	resp, err := s.chatAnalytics.QueryRecentMessages(ctx, probeReq)
+	if err != nil {
+		return chatSummaryPageCursor{}, false, fmt.Errorf("query recent messages for cursor recovery: %w", err)
+	}
+
+	if resp == nil || len(resp.Messages) == 0 {
+		return chatSummaryPageCursor{}, false, nil
+	}
+
+	if recovered, ok := recoverChatSummaryLegacyChatLogCursor(cursor, resp.Messages); ok {
+		return newChatSummaryPageCursor(recovered, true), true, nil
+	}
+
+	latestID := maxChatSummaryMessageID(resp.Messages)
+	if latestID > 0 && cursor > latestID {
+		return chatSummaryPageCursor{}, true, nil
+	}
+
+	return chatSummaryPageCursor{}, false, nil
+}
+
+func hasChatSummaryMessages(resp *iris.RecentMessagesResponse) bool {
+	return resp != nil && len(resp.Messages) > 0
 }
 
 func newChatSummaryPageCursor(cursor int64, hasCursor bool) chatSummaryPageCursor {
@@ -92,6 +174,18 @@ func (c *chatSummaryPageCursor) advance(messages []iris.RecentMessage) bool {
 
 func newChatSummaryMessageCollector(triggerID int64) *chatSummaryMessageCollector {
 	return &chatSummaryMessageCollector{seen: map[int64]struct{}{}, triggerID: triggerID}
+}
+
+func recoverChatSummaryLegacyChatLogCursor(cursor int64, messages []iris.RecentMessage) (int64, bool) {
+	legacyChatLogID := strconv.FormatInt(cursor, 10)
+
+	for _, msg := range messages {
+		if msg.SequenceID > 0 && strings.TrimSpace(msg.ChatLogID) == legacyChatLogID {
+			return msg.SequenceID, true
+		}
+	}
+
+	return 0, false
 }
 
 func (c *chatSummaryMessageCollector) remaining() int {
