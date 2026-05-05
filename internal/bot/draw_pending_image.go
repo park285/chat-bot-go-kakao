@@ -9,6 +9,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
+type drawEditPromptSnapshot struct {
+	prompt            string
+	systemInstruction string
+}
+
 func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *messageContext, imageURL, promptText string, observeAccepted bool) {
 	if s.rejectIfBanned(meta) {
 		return
@@ -39,21 +44,28 @@ func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *m
 		return
 	}
 
+	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+		return
+	}
+
+	snapshot, ok := s.buildDrawEditPromptSnapshot(ctx, meta, promptText)
+	if !ok {
+		return
+	}
+
 	baseImage, ok := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
 	if !ok {
 		return
 	}
 
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
+	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
 	release, locked := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !locked {
 		return
 	}
 
-	if !s.enqueueDrawEdit(ctx, meta, promptText, baseImage, release, observeAccepted) {
+	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
 			failureLog: "send draw queue full message failed",
@@ -61,6 +73,20 @@ func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *m
 
 		return
 	}
+}
+
+func (s drawController) buildDrawEditPromptSnapshot(ctx context.Context, meta *messageContext, promptText string) (drawEditPromptSnapshot, bool) {
+	release, ok := s.acquireDrawSnapshotLock(ctx, meta)
+	if !ok {
+		return drawEditPromptSnapshot{}, false
+	}
+
+	defer release()
+
+	return drawEditPromptSnapshot{
+		prompt:            s.buildDrawPromptWithSessionContext(ctx, meta, promptText),
+		systemInstruction: s.loadDrawSystemInstruction(),
+	}, true
 }
 
 func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *messageContext, imageURL string) (DrawImageBlob, bool) {

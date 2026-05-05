@@ -5,6 +5,14 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+const (
+	drawSessionContextMaxMessages  = 8
+	drawSessionContextMaxRunes     = 2000
+	drawSessionContextLineMaxRunes = 500
 )
 
 type drawGenerationRequest struct {
@@ -40,15 +48,19 @@ func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *me
 	}
 
 	state, ok := s.loadPreviousDrawState(ctx, meta, promptText)
+	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
+
 	if !ok {
+		request.prompt = latestPrompt
+
 		return request
 	}
 
 	refresh := state.EditCount >= drawImageRefreshAfterEdits
-	editPrompt := promptText
+	editPrompt := latestPrompt
 
 	if refresh {
-		editPrompt = s.buildDrawRefreshPrompt(state, promptText)
+		editPrompt = s.buildDrawRefreshPrompt(state, latestPrompt)
 	}
 
 	request.previousState = state
@@ -113,6 +125,102 @@ func (s drawController) buildUploadedDrawEditRequest(promptText, systemInstructi
 		systemInstruction: systemInstruction,
 		edit:              edit,
 	}
+}
+
+func cloneDrawGenerationRequest(request drawGenerationRequest) drawGenerationRequest {
+	cloned := request
+
+	if request.edit != nil {
+		edit := *request.edit
+
+		edit.BaseImage.Data = append([]byte(nil), request.edit.BaseImage.Data...)
+		cloned.edit = &edit
+	}
+
+	if request.previousState != nil {
+		state := *request.previousState
+
+		state.Image.Data = append([]byte(nil), request.previousState.Image.Data...)
+		cloned.previousState = &state
+	}
+
+	return cloned
+}
+
+func (s drawController) buildDrawPromptWithSessionContext(ctx context.Context, meta *messageContext, promptText string) string {
+	promptText = strings.TrimSpace(promptText)
+	if promptText == "" || meta == nil || isNilDependency(s.sessions) {
+		return promptText
+	}
+
+	loadCtx, cancel := s.newDependencyContext(ctx)
+	defer cancel()
+
+	keys := meta.sessionKeyArgs()
+
+	sess, err := s.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+		}
+
+		return promptText
+	}
+
+	contextText := s.renderDrawSessionContext(sess)
+	if contextText == "" {
+		return promptText
+	}
+
+	return strings.TrimSpace(fmt.Sprintf("Conversation context for resolving references in the latest image request:\n%s\n\nLatest image request:\n%s", contextText, promptText))
+}
+
+func (s drawController) renderDrawSessionContext(sess session.Session) string {
+	messages := sessionTurnMessages(sess)
+	if len(messages) == 0 {
+		return ""
+	}
+
+	if len(messages) > drawSessionContextMaxMessages {
+		messages = messages[len(messages)-drawSessionContextMaxMessages:]
+	}
+
+	lines := make([]string, 0, len(messages))
+	for _, message := range messages {
+		role := strings.TrimSpace(message.Role)
+		content := strings.TrimSpace(message.Content)
+
+		if role == "" || content == "" {
+			continue
+		}
+
+		if err := s.guard.EnsureSafeFrom(content, "session_context"); err != nil {
+			if s.logger != nil {
+				s.logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
+			}
+
+			continue
+		}
+
+		lines = append(lines, "- "+role+": "+truncateDrawContextText(content, drawSessionContextLineMaxRunes))
+	}
+
+	return truncateDrawContextText(strings.Join(lines, "\n"), drawSessionContextMaxRunes)
+}
+
+func truncateDrawContextText(text string, maxRunes int) string {
+	text = strings.TrimSpace(text)
+
+	if maxRunes <= 0 {
+		return ""
+	}
+
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
+		return text
+	}
+
+	return strings.TrimSpace(string(runes[:maxRunes]))
 }
 
 func (s drawController) loadDrawSystemInstruction() string {

@@ -72,6 +72,21 @@ func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
 	}
 }
 
+func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
+	meta := &messageContext{
+		roomID:          "room1",
+		threadID:        "thread1",
+		userID:          "user1",
+		activeSessionID: "SID123",
+	}
+	got := userLockKey(meta, userLockScopeImage)
+
+	want := "bot:lock:image:room1:SID123:user1"
+	if got != want {
+		t.Fatalf("userLockKey(image+session) = %q, want %q", got, want)
+	}
+}
+
 func TestUserLockKey_AskLegacy(t *testing.T) {
 	meta := &messageContext{roomID: "room1", threadID: "thread1", userID: "user1"}
 	got := userLockKey(meta, userLockScopeAsk)

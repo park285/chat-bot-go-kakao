@@ -282,7 +282,7 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 func (s imageController) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
 	meta := &pending.meta
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageVisionTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageLockTimeout())
 	if !ok {
 		return
 	}
@@ -290,12 +290,16 @@ func (s imageController) handleImageAnswer(ctx context.Context, pending *pending
 	defer release()
 
 	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-		return s.generator.Complete(ctx, &cliproxy.CompletionRequest{
+		req := cliproxy.CompletionRequest{
 			Messages:       messages,
 			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
 			CacheKey:       promptCacheKey(meta),
 			AllowWebSearch: true,
 			Model:          meta.sessionModel,
+		}
+
+		return (answerController(s)).runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
+			return s.generator.Complete(ctx, &req)
 		})
 	})
 }

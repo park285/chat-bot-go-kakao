@@ -37,13 +37,23 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 		return
 	}
 
+	releaseAsk, ok := s.acquireDrawSnapshotLock(ctx, meta)
+	if !ok {
+		return
+	}
+
+	systemInstruction := s.loadDrawSystemInstruction()
+	request := s.buildDrawGenerationRequest(ctx, meta, parsed.Prompt, systemInstruction)
+
+	releaseAsk()
+
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !ok {
 		return
 	}
 
-	acceptedMessageKey := s.drawAcceptedMessageKey(ctx, meta, parsed.Prompt)
-	if !s.enqueueDraw(ctx, meta, parsed.Prompt, acceptedMessageKey, release) {
+	acceptedMessageKey := drawAcceptedMessageKey(request)
+	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
 			failureLog: "send draw queue full message failed",
@@ -53,20 +63,21 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 	}
 }
 
-func (s drawController) drawAcceptedMessageKey(ctx context.Context, meta *messageContext, promptText string) string {
-	if _, ok := s.loadPreviousDrawState(ctx, meta, promptText); ok {
+func drawAcceptedMessageKey(request drawGenerationRequest) string {
+	if request.edit != nil {
 		return "bot.draw.edit_accepted"
 	}
 
 	return "bot.draw.accepted"
 }
 
-func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, promptText, acceptedMessageKey string, release func()) bool {
+func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
 	if s.drawPool == nil {
 		return false
 	}
 
 	jobMeta := cloneMessageContext(meta)
+	jobRequest := cloneDrawGenerationRequest(request)
 	jobCtx := context.WithoutCancel(ctx)
 	start := make(chan bool, 1)
 	remaining := -1
@@ -76,7 +87,7 @@ func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, p
 			return
 		}
 
-		s.runDrawJob(jobCtx, jobMeta, promptText, remaining, release)
+		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
 		return false
 	}
@@ -102,16 +113,13 @@ func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, p
 	return true
 }
 
-func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, release func(), observeAccepted bool) bool {
+func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
 	if s.drawPool == nil {
 		return false
 	}
 
 	jobMeta := cloneMessageContext(meta)
-	jobBase := DrawImageBlob{
-		Data:     append([]byte(nil), baseImage.Data...),
-		MIMEType: baseImage.MIMEType,
-	}
+	jobRequest := cloneDrawGenerationRequest(request)
 	jobCtx := context.WithoutCancel(ctx)
 	start := make(chan bool, 1)
 	remaining := -1
@@ -121,7 +129,7 @@ func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContex
 			return
 		}
 
-		s.runDrawEditJob(jobCtx, jobMeta, promptText, jobBase, remaining, release)
+		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
 		return false
 	}
@@ -158,4 +166,23 @@ func (s drawController) handleDrawImageTipCommand(ctx context.Context, meta *mes
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), replyPolicy{
 		failureLog: "send draw usage message failed",
 	})
+}
+
+func (s drawController) acquireDrawSnapshotLock(ctx context.Context, meta *messageContext) (func(), bool) {
+	releaseAsk, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.askLockTimeout())
+	if !ok {
+		return nil, false
+	}
+
+	releaseImage, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageLockTimeout())
+	if !ok {
+		releaseAsk()
+
+		return nil, false
+	}
+
+	return func() {
+		releaseImage()
+		releaseAsk()
+	}, true
 }

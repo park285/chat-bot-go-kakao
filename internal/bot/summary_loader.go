@@ -48,7 +48,7 @@ func (s summaryController) loadChatSummaryMessages(ctx context.Context, meta *me
 
 		collector.add(resp.Messages)
 
-		if !pageCursor.advance(resp.Messages) || len(resp.Messages) < pageLimit {
+		if !pageCursor.advance(resp.Messages) {
 			break
 		}
 	}
@@ -149,10 +149,7 @@ func buildChatSummaryRecentMessagesRequest(roomID int64, scope chatSummaryScope,
 		return req, nil
 	}
 
-	threadID, err := parseSummaryInt64(scope.ThreadID, "thread id")
-	if err != nil {
-		return iris.QueryRecentMessagesRequest{}, fmt.Errorf("parse chat summary thread id: %w", err)
-	}
+	threadID := strings.TrimSpace(scope.ThreadID)
 
 	req.ThreadID = &threadID
 

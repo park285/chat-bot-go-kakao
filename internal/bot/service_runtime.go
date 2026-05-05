@@ -160,12 +160,7 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 		return
 	}
 
-	lockTimeout := s.generationTimeout
-	if s.streamGen != nil {
-		lockTimeout = s.streamGenerationTimeout
-	}
-
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, lockTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.askLockTimeout())
 	if !ok {
 		return
 	}
@@ -174,6 +169,19 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 
 	s.metrics.ObserveBotAskAccepted()
 	(answerController(s)).handleAsk(ctx, meta, parsed.Prompt)
+}
+
+func (s *Service) askLockTimeout() time.Duration {
+	lockTimeout := s.generationTimeout
+	if s.streamGen != nil {
+		lockTimeout = s.streamGenerationTimeout
+	}
+
+	return lockTimeout + userLockSlack
+}
+
+func (s *Service) imageLockTimeout() time.Duration {
+	return s.imageVisionTimeout + userLockSlack
 }
 
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {

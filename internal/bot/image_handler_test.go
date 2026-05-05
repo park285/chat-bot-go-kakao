@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -124,14 +125,35 @@ func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient 
 	return newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, &stubGenerator{reply: "unused"}, imageGen, metrics)
 }
 
-func newTestImageServiceWithGenerator(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, gen generator, imageGen ImageGenerator, metrics botMetrics) *Service {
+func newTestImageServiceWithGenerator(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replySender replier, gen generator, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
-	svc := newTestService(t, sessions, memoryClient, publisher, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: 50 * time.Millisecond})
+	svc := newTestService(t, sessions, memoryClient, publisher, gen, replySender, allowGuard{}, metrics, Options{CaptureTimeout: 50 * time.Millisecond})
 
 	svc.imageGen = imageGen
 
 	return svc
+}
+
+type concurrentImageNotifyReplier struct {
+	mu       sync.Mutex
+	messages []string
+}
+
+func (r *concurrentImageNotifyReplier) SendReply(_ context.Context, command ReplyCommand) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.messages = append(r.messages, command.Message)
+
+	return nil
+}
+
+func (r *concurrentImageNotifyReplier) snapshotMessages() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]string(nil), r.messages...)
 }
 
 func assertImageCompletionInput(t *testing.T, gen *stubGenerator, wantData, wantMIMEType string) {
@@ -730,6 +752,43 @@ func TestHandleIncomingImage_WithQuestionCommandMainGeneratorSuccess(t *testing.
 	requests := publisher.snapshotRequests()
 	if requests[0].Prompt != promptText || requests[0].Answer != testImageAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
+	}
+}
+
+func TestHandleIncomingImage_WithQuestionCommandSendsProgressNotifyWhileGenerating(t *testing.T) {
+	t.Parallel()
+
+	const promptText = "이 사진 설명해줘"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &concurrentImageNotifyReplier{}
+	mainGen := &stubStreamGenerator{answer: testImageAnswer, delay: 40 * time.Millisecond}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
+
+	svc.streamNotifyFirstDelay = 10 * time.Millisecond
+	svc.streamNotifySecondDelay = time.Second
+
+	msg := newTestImageMessage(server.URL, "user-1")
+
+	msg.Text = "!질문 " + promptText
+
+	svc.HandleIncoming(t.Context(), msg)
+
+	messages := replier.snapshotMessages()
+	if len(messages) != 2 || messages[0] != "notify_progress" || messages[1] != testImageAnswer {
+		t.Fatalf("messages = %#v, want progress notify followed by image answer", messages)
+	}
+
+	if len(mainGen.input.InputImages) != 1 {
+		t.Fatalf("len(generator.input.InputImages) = %d, want 1", len(mainGen.input.InputImages))
 	}
 }
 
