@@ -139,12 +139,26 @@ func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
 	}
 }
 
-func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(t *testing.T) {
+func TestRenderChatSummaryReplyUsesLatestLimitNotice(t *testing.T) {
+	t.Parallel()
+
+	got := renderChatSummaryReply(1000, "요약 본문", true)
+
+	if !strings.Contains(got, "최신 1000건까지만 요약했습니다.") {
+		t.Fatalf("renderChatSummaryReply() = %q, want latest-limit notice", got)
+	}
+
+	if strings.Contains(got, "다음 !요약에서 이어서 처리") {
+		t.Fatalf("renderChatSummaryReply() = %q, want no continuation notice", got)
+	}
+}
+
+func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *testing.T) {
 	t.Parallel()
 
 	alice := "Alice"
 	bob := "Bob"
-	afterID := int64(100)
+	storedCursor := int64(100)
 	threadID := "thread-alpha"
 	analytics := &stubChatAnalyticsClient{
 		recentResp: &iris.RecentMessagesResponse{
@@ -164,7 +178,7 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1", ThreadID: "thread-alpha"}: afterID,
+			{RoomID: "42", UserID: "user-1", ThreadID: "thread-alpha"}: storedCursor,
 		},
 	}
 	generator := &stubGenerator{reply: "주제별 요약 본문"}
@@ -182,7 +196,7 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "thread-alpha", observedThreadID: "thread-alpha", threadScope: 2}, ParsedCommand{})
 
-	assertChatSummaryRecentRequest(t, analytics.recentReqs[0], afterID, threadID)
+	assertChatSummaryLatestRequest(t, analytics.recentReqs[0], threadID)
 	assertChatSummaryMembersRequest(t, analytics.membersChatID)
 	assertChatSummaryGenerationInput(t, generator)
 	assertChatSummaryReplies(t, replier.messages, "주제별 요약 본문")
@@ -192,7 +206,7 @@ func TestHandleChatSummaryCommand_UsesUserCursorThreadAndUpdatesAfterFinalReply(
 func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T) {
 	t.Parallel()
 
-	afterID := int64(100)
+	storedCursor := int64(100)
 	analytics := &stubChatAnalyticsClient{
 		recentResp: &iris.RecentMessagesResponse{
 			ChatID: 42,
@@ -203,7 +217,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: afterID,
+			{RoomID: "42", UserID: "user-1"}: storedCursor,
 		},
 	}
 	replier := &stubReplier{}
@@ -218,8 +232,8 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
 
 	firstReq := analytics.recentReqs[0]
-	if firstReq.AfterID == nil || *firstReq.AfterID != afterID {
-		t.Fatalf("first request AfterID = %#v, want room cursor %d", firstReq.AfterID, afterID)
+	if firstReq.AfterID != nil || firstReq.BeforeID != nil {
+		t.Fatalf("first request = %#v, want latest page without cursor", firstReq)
 	}
 
 	if firstReq.ThreadID != nil {
@@ -286,19 +300,20 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, ParsedCommand{})
 
-	if analytics.recentReq.AfterID != nil {
-		t.Fatalf("AfterID = %#v, want nil for a requester without a personal cursor", analytics.recentReq.AfterID)
+	firstReq := analytics.recentReqs[0]
+	if firstReq.AfterID != nil || firstReq.BeforeID != nil {
+		t.Fatalf("request = %#v, want latest page without another user's cursor", firstReq)
 	}
 
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "requester"}, 101)
 }
 
-func TestHandleChatSummaryCommand_RequestsSingle1000MessagePageAfterCursor(t *testing.T) {
+func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithStoredCursor(t *testing.T) {
 	t.Parallel()
 
 	analytics := &stubChatAnalyticsClient{
 		recentResps: []*iris.RecentMessagesResponse{
-			{ChatID: 42, Messages: makeChatSummaryMessages(101, 1100)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(101, 1100)},
 		},
 	}
 	cursorStore := &stubChatSummaryCursorStore{
@@ -317,7 +332,7 @@ func TestHandleChatSummaryCommand_RequestsSingle1000MessagePageAfterCursor(t *te
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
-	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100}, []int{1000})
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0}, []int{1000})
 	assertChatSummaryReplies(t, replier.messages, "요약 본문")
 
 	if !strings.Contains(replier.messages[1], "✅ 채팅 1000건의 요약 완료") {
@@ -327,15 +342,15 @@ func TestHandleChatSummaryCommand_RequestsSingle1000MessagePageAfterCursor(t *te
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
 }
 
-func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenIrisClampsPageLimit(t *testing.T) {
+func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenStoredCursorAndIrisClampsPageLimit(t *testing.T) {
 	t.Parallel()
 
 	analytics := &stubChatAnalyticsClient{
 		recentResps: []*iris.RecentMessagesResponse{
-			{ChatID: 42, Messages: makeChatSummaryMessages(101, 400)},
-			{ChatID: 42, Messages: makeChatSummaryMessages(401, 700)},
-			{ChatID: 42, Messages: makeChatSummaryMessages(701, 1000)},
-			{ChatID: 42, Messages: makeChatSummaryMessages(1001, 1100)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(801, 1100)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(501, 800)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(201, 500)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(101, 200)},
 		},
 	}
 	cursorStore := &stubChatSummaryCursorStore{
@@ -354,7 +369,7 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenIrisClampsPageLimit(t 
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
-	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 400, 700, 1000}, []int{1000, 700, 400, 100})
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 801, 501, 201}, []int{1000, 700, 400, 100})
 	assertChatSummaryReplies(t, replier.messages, "요약 본문")
 
 	if !strings.Contains(replier.messages[1], "✅ 채팅 1000건의 요약 완료") {
@@ -364,20 +379,13 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenIrisClampsPageLimit(t 
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
 }
 
-func TestHandleChatSummaryCommand_RecoversLegacyChatLogCursor(t *testing.T) {
+func TestHandleChatSummaryCommand_IgnoresLegacyChatLogCursorForLatestWindow(t *testing.T) {
 	t.Parallel()
 
 	legacyCursor := int64(999001)
-	recoveredCursor := int64(102)
-	probeMessages := makeChatSummaryMessagesDescending(101, 105)
-
-	probeMessages[3].ChatLogID = "999001"
-
 	analytics := &stubChatAnalyticsClient{
 		recentResps: []*iris.RecentMessagesResponse{
-			{ChatID: 42, Messages: nil},
-			{ChatID: 42, Messages: probeMessages},
-			{ChatID: 42, Messages: makeChatSummaryMessages(103, 105)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(101, 1100)},
 		},
 	}
 	cursorStore := &stubChatSummaryCursorStore{
@@ -396,15 +404,9 @@ func TestHandleChatSummaryCommand_RecoversLegacyChatLogCursor(t *testing.T) {
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
 
-	assertChatSummaryPagedAfterRequests(t, []iris.QueryRecentMessagesRequest{analytics.recentReqs[0]}, []int64{legacyCursor}, []int{1000})
-
-	if analytics.recentReqs[1].AfterID != nil || analytics.recentReqs[1].BeforeID != nil || analytics.recentReqs[1].Limit != 1000 {
-		t.Fatalf("recovery probe request = %#v, want latest page limit 1000", analytics.recentReqs[1])
-	}
-
-	assertChatSummaryPagedAfterRequests(t, []iris.QueryRecentMessagesRequest{analytics.recentReqs[2]}, []int64{recoveredCursor}, []int{1000})
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0}, []int{1000})
 	assertChatSummaryReplies(t, replier.messages, "요약 본문")
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 105)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
 }
 
 func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCursor(t *testing.T) {
@@ -513,17 +515,28 @@ func assertChatSummaryPagedBeforeRequests(t *testing.T, reqs []iris.QueryRecentM
 		t.Fatalf("recent requests = %#v, want %d requests", reqs, len(beforeIDs))
 	}
 
+	expected := make([]chatSummaryExpectedBeforeRequest, 0, len(beforeIDs))
+	for i := range beforeIDs {
+		expected = append(expected, chatSummaryExpectedBeforeRequest{beforeID: beforeIDs[i], limit: limits[i]})
+	}
+
 	for i, req := range reqs {
-		if req.ChatID != 42 || req.Limit != limits[i] {
-			t.Fatalf("request %d = %#v, want chat 42 limit %d", i, req, limits[i])
+		want := expected[i]
+		if req.ChatID != 42 || req.Limit != want.limit {
+			t.Fatalf("request %d = %#v, want chat 42 limit %d", i, req, want.limit)
 		}
 
-		assertChatSummaryBeforeID(t, i, req.BeforeID, beforeIDs[i])
+		assertChatSummaryBeforeID(t, i, req.BeforeID, want.beforeID)
 
 		if req.AfterID != nil {
 			t.Fatalf("request %d AfterID = %#v, want nil", i, req.AfterID)
 		}
 	}
+}
+
+type chatSummaryExpectedBeforeRequest struct {
+	beforeID int64
+	limit    int
 }
 
 func assertChatSummaryBeforeID(t *testing.T, index int, got *int64, want int64) {
@@ -542,57 +555,24 @@ func assertChatSummaryBeforeID(t *testing.T, index int, got *int64, want int64) 
 	}
 }
 
-func assertChatSummaryRecentRequest(t *testing.T, req iris.QueryRecentMessagesRequest, afterID int64, threadID string) {
+func assertChatSummaryLatestRequest(t *testing.T, req iris.QueryRecentMessagesRequest, threadID string) {
 	t.Helper()
 
 	if req.ChatID != 42 || req.Limit != 1000 {
 		t.Fatalf("recent request = %#v, want chat 42 limit 1000", req)
 	}
 
-	if req.AfterID == nil || *req.AfterID != afterID {
-		t.Fatalf("AfterID = %#v, want %d", req.AfterID, afterID)
+	if req.AfterID != nil || req.BeforeID != nil {
+		t.Fatalf("recent request = %#v, want latest page without cursor", req)
 	}
 
-	if req.ThreadID == nil || *req.ThreadID != threadID {
+	if threadID == "" && req.ThreadID != nil {
+		t.Fatalf("ThreadID = %#v, want nil", req.ThreadID)
+	}
+
+	if threadID != "" && (req.ThreadID == nil || *req.ThreadID != threadID) {
 		t.Fatalf("ThreadID = %#v, want %s", req.ThreadID, threadID)
 	}
-}
-
-func assertChatSummaryPagedAfterRequests(t *testing.T, reqs []iris.QueryRecentMessagesRequest, afterIDs []int64, limits []int) {
-	t.Helper()
-
-	if len(reqs) != len(afterIDs) || len(reqs) != len(limits) {
-		t.Fatalf("recent requests = %#v, want %d requests", reqs, len(afterIDs))
-	}
-
-	expected := make([]chatSummaryExpectedAfterRequest, 0, len(afterIDs))
-	for i := range afterIDs {
-		expected = append(expected, chatSummaryExpectedAfterRequest{afterID: afterIDs[i], limit: limits[i]})
-	}
-
-	for i, req := range reqs {
-		want := expected[i]
-		if req.ChatID != 42 || req.Limit != want.limit {
-			t.Fatalf("request %d = %#v, want chat 42 limit %d", i, req, want.limit)
-		}
-
-		if req.AfterID == nil || *req.AfterID != want.afterID {
-			t.Fatalf("request %d AfterID = %#v, want %d", i, req.AfterID, want.afterID)
-		}
-
-		if req.BeforeID != nil {
-			t.Fatalf("request %d BeforeID = %#v, want nil", i, req.BeforeID)
-		}
-	}
-}
-
-type chatSummaryExpectedAfterRequest struct {
-	afterID int64
-	limit   int
-}
-
-func makeChatSummaryMessages(firstID, lastID int64) []iris.RecentMessage {
-	return makeChatSummaryMessagesRange(firstID, lastID, false)
 }
 
 func makeChatSummaryMessagesDescending(firstID, lastID int64) []iris.RecentMessage {
