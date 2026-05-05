@@ -17,15 +17,14 @@ No secret values are recorded here.
 
 The initial live check found the deployed Iris endpoint capped `recent-messages` at 100 and the published SDK tag `v0.11.1` lacked cursor fields.
 
-Follow-up work changed the local Iris/SDK contract for `!요약`:
+Follow-up work changed the release Iris/SDK contract for `!요약`:
 
-- Iris worktree and the deployed KR endpoint support cursor fields (`afterId`, `beforeId`, `threadId`).
+- Iris native runtime supports cursor fields (`afterId`, `beforeId`, `threadId`).
 - Live KR Iris observed before rollout clamps each `recent-messages` request to 300 rows.
-- The Iris `recent-messages-pagination` worktree was updated to raise `RECENT_MESSAGES_MAX_LIMIT` to 1000.
+- The Iris native runtime source raises `RECENT_MESSAGES_LIMIT_MAX` and `RECENT_MESSAGES_MAX_LIMIT` to 1000.
 - `chat-bot-go-kakao` requests up to 1000 messages per summary command.
-- `QueryRecentMessagesRequest` in local `iris-client-go` includes `afterId`, `beforeId`, and `threadId`.
-- `chat-bot-go-kakao` builds against the local SDK through `/home/kapu/gemini/go.work`.
-- Builds outside this shared workspace still need an updated published SDK tag or an explicit module replacement.
+- Published `iris-client-go v0.12.1` includes `afterId`, `beforeId`, and string `threadId`.
+- `chat-bot-go-kakao` builds against the published GitHub SDK tag, not the local `iris-client-go` worktree.
 
 ## Live Access Result
 
@@ -64,7 +63,7 @@ type QueryRecentMessagesRequest struct {
     Limit    int    `json:"limit,omitempty"`
     AfterID  *int64 `json:"afterId,omitempty"`
     BeforeID *int64 `json:"beforeId,omitempty"`
-    ThreadID *int64 `json:"threadId,omitempty"`
+    ThreadID *string `json:"threadId,omitempty"`
 }
 
 type RecentMessage struct {
@@ -75,39 +74,34 @@ type RecentMessage struct {
     Message    string `json:"message"`
     Type       int    `json:"type"`
     CreatedAt  int64  `json:"createdAt"`
-    ThreadID   *int64 `json:"threadId,omitempty"`
+    ThreadID   *string `json:"threadId,omitempty"`
 }
 ```
 
 Server source:
 
-- canonical main source: `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
-- pagination worktree used for the cursor-capable contract: `/home/kapu/.config/superpowers/worktrees/Iris/recent-messages-pagination/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
-- storage implementation: `app/src/main/java/party/qwer/iris/storage/ThreadQueries.kt`
-- service implementation: `app/src/main/java/party/qwer/iris/ThreadListingService.kt`
+- canonical main source: `/home/kapu/gemini/Iris/native/iris-runtime/src/http/routes/query.rs`
+- storage/read model implementation: `/home/kapu/gemini/Iris/native/iris-runtime/src/query/read_model/threads.rs`
+- response model implementation: `/home/kapu/gemini/Iris/native/iris-runtime/src/query/read_model/models.rs`
+- service implementation: `/home/kapu/gemini/Iris/native/iris-runtime/src/query/service.rs`
 
 Observed server query behavior:
 
 ```sql
-SELECT id, chat_id, user_id, message, type, created_at, thread_id, v
+SELECT _id, id, chat_id, user_id, COALESCE(message, ''), v, type, created_at, thread_id
 FROM chat_logs
-WHERE chat_id = ?
-ORDER BY created_at DESC
+WHERE chat_id = ? [AND _id > ? | AND _id < ?] [AND thread_id = ?]
+ORDER BY _id ASC|DESC
 LIMIT ?
 ```
 
 Important constraints:
 
-```kotlin
-// original main snapshot
-private const val RECENT_MESSAGES_MAX_LIMIT = 100
+```rust
+const RECENT_MESSAGES_LIMIT_MAX: usize = 1000;
+const RECENT_MESSAGES_MAX_LIMIT: usize = 1000;
 
-// cursor-capable live behavior observed on 2026-04-27 before the 1000-limit patch
-private const val RECENT_MESSAGES_MAX_LIMIT = 300
-
-// local Iris patch for 1000-message summaries
-private const val RECENT_MESSAGES_MAX_LIMIT = 1000
-val safeLimit = limit.coerceIn(1, RECENT_MESSAGES_MAX_LIMIT)
+let safe_limit = limit.clamp(1, RECENT_MESSAGES_MAX_LIMIT);
 ```
 
 Live check result for `limit=300`:
@@ -198,10 +192,10 @@ type StatsResponse struct {
 
 Server source:
 
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/http/QueryRoutes.kt`
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/RoomStatisticsService.kt`
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/storage/RoomStatsQueries.kt`
-- `/home/kapu/gemini/Iris/app/src/main/java/party/qwer/iris/PeriodSpecParser.kt`
+- `/home/kapu/gemini/Iris/native/iris-runtime/src/http/routes/query.rs`
+- `/home/kapu/gemini/Iris/native/iris-runtime/src/http/routes/common.rs`
+- `/home/kapu/gemini/Iris/native/iris-runtime/src/query/read_model/stats.rs`
+- `/home/kapu/gemini/Iris/native/iris-runtime/src/query/service.rs`
 
 Observed behavior:
 
@@ -261,9 +255,9 @@ The user requirement is:
 Summarize the unsummarized scope, maximum 1000 messages.
 ```
 
-The local Iris and SDK worktrees now satisfy this contract for chatbotgo development:
+The release Iris source and published SDK now satisfy this contract for chatbotgo development:
 
-1. Iris source accepts 1000-message source reads after the `RECENT_MESSAGES_MAX_LIMIT` patch.
+1. Iris source accepts 1000-message source reads with cursor and string `threadId` support.
 2. The SDK sends `afterId`, `beforeId`, and `threadId` for continuation when needed.
 3. The bot requests up to 1000 messages and scopes cursors by room, user, and thread.
 
@@ -272,7 +266,7 @@ Recommended upstream shape:
 ```json
 {
   "chatId": 18219201472247343,
-  "threadId": 3826731584158650368,
+  "threadId": "3826731584158650368",
   "afterId": 3826000000000000000,
   "limit": 1000
 }
@@ -300,7 +294,7 @@ Recommended response remains close to `RecentMessagesResponse`, optionally addin
 
 ## Implementation Decision
 
-Implement the chatbot command against the updated local SDK contract. Release builds should publish or tag the SDK change before removing the shared `go.work` dependency.
+Implement the chatbot command against the published `iris-client-go v0.12.1` SDK contract. The shared `go.work` file no longer includes the local `iris-client-go` worktree, so release builds resolve the GitHub tag.
 
 ## Endpoint/Auth Notes
 

@@ -12,7 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func (s drawController) runDrawJob(ctx context.Context, meta *messageContext, promptText string, quotaRemaining int, release func()) {
+func (s drawController) runDrawJob(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, quotaRemaining int, release func()) {
 	defer release()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -24,22 +24,7 @@ func (s drawController) runDrawJob(ctx context.Context, meta *messageContext, pr
 		}
 	}()
 
-	s.handleDraw(ctx, meta, promptText, quotaRemaining)
-}
-
-func (s drawController) runDrawEditJob(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, quotaRemaining int, release func()) {
-	defer release()
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			if s.logger != nil {
-				s.logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.roomID))
-			}
-
-			s.sendDrawFailureReply(ctx, meta)
-		}
-	}()
-
-	s.handleDrawEdit(ctx, meta, promptText, baseImage, quotaRemaining)
+	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
 }
 
 func cloneMessageContext(meta *messageContext) *messageContext {
@@ -50,20 +35,6 @@ func cloneMessageContext(meta *messageContext) *messageContext {
 	cloned := *meta
 
 	return &cloned
-}
-
-func (s drawController) handleDraw(ctx context.Context, meta *messageContext, promptText string, quotaRemaining int) {
-	systemInstruction := s.loadDrawSystemInstruction()
-	request := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
-
-	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
-}
-
-func (s drawController) handleDrawEdit(ctx context.Context, meta *messageContext, promptText string, baseImage DrawImageBlob, quotaRemaining int) {
-	systemInstruction := s.loadDrawSystemInstruction()
-	request := s.buildUploadedDrawEditRequest(promptText, systemInstruction, baseImage)
-
-	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
 }
 
 func (s drawController) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {

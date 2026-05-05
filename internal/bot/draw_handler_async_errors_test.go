@@ -327,6 +327,148 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
 }
 
+func TestHandleDrawImage_RejectedWhileAskInSameRoomThreadProcessing(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	unblock := make(chan struct{})
+	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	imgCreator := newBlockingImageCreator(&DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	})
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+
+	opts := Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, opts)
+	t.Cleanup(func() {
+		imgCreator.Release()
+
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	done := make(chan struct{})
+
+	go func() {
+		svc.HandleIncoming(t.Context(), &IncomingMessage{
+			Text: "!질문 캐릭터 설정을 만들어줘", RoomID: "room-1", UserID: "user-1",
+			ThreadID: "thread-1", ThreadScope: 2,
+		})
+		close(done)
+	}()
+
+	<-started
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 그 캐릭터를 그려줘", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	})
+
+	assert.Equal(t, []string{"already_processing"}, replier.messages)
+	assert.Equal(t, 1, metrics.alreadyProcessing)
+	assert.Empty(t, imgReplier.commands)
+
+	close(unblock)
+	<-done
+}
+
+func TestHandleDrawImage_RejectedWhileImageQuestionInSameRoomThreadProcessing(t *testing.T) {
+	t.Parallel()
+
+	locker := newInMemoryUserLocker()
+	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"}
+	handle := locker.mustAcquireForTest(t.Context(), userLockKey(meta, userLockScopeImage), time.Second)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+		UserLocker:            locker,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 그 사진 내용으로 그려줘", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1", ThreadScope: 2,
+	})
+
+	assert.Equal(t, []string{"already_processing"}, replier.messages)
+	assert.Equal(t, 1, metrics.alreadyProcessing)
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Empty(t, imgReplier.commands)
+}
+
+func TestHandleDrawImage_RejectedWhileImageQuestionInSameActiveSessionProcessing(t *testing.T) {
+	t.Parallel()
+
+	const sessionID = "SID-IMAGE"
+
+	locker := newInMemoryUserLocker()
+	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "other-thread", activeSessionID: sessionID}
+	handle := locker.mustAcquireForTest(t.Context(), userLockKey(meta, userLockScopeImage), time.Second)
+	t.Cleanup(func() {
+		if err := handle.Release(t.Context()); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+	})
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("img"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+		UserLocker:            locker,
+	})
+
+	svc.catalog = &stubCatalogForResolve{activeSessionID: sessionID}
+
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text: "!그림 그 사진 내용으로 그려줘", RoomID: "room-1", UserID: "user-1",
+		ThreadID: "thread-1",
+	})
+
+	assert.Equal(t, []string{"already_processing"}, replier.messages)
+	assert.Equal(t, 1, metrics.alreadyProcessing)
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Empty(t, imgReplier.commands)
+}
+
 func TestHandleDrawImage_DuplicateSameRoomThreadUserAlreadyProcessingWhileDrawRuns(t *testing.T) {
 	t.Parallel()
 
