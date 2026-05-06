@@ -395,8 +395,9 @@ func assertMentionReplyCommand(t *testing.T, command ReplyCommand, wantRoom, wan
 		t.Fatalf("mention room = %q, want %q", command.RoomID, wantRoom)
 	}
 
-	if command.Message != "@"+wantNickname {
-		t.Fatalf("mention message = %q, want %q", command.Message, "@"+wantNickname)
+	wantMessage := "@" + wantNickname + " "
+	if command.Message != wantMessage {
+		t.Fatalf("mention message = %q, want %q", command.Message, wantMessage)
 	}
 
 	if command.Mention == nil {
