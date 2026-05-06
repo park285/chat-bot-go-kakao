@@ -442,12 +442,11 @@ func assertConfirmedImageReplyMultipart(t *testing.T, w http.ResponseWriter, r *
 		return false
 	}
 
-	metadata, ok := assertConfirmedImageReplyMetadata(t, w, r)
-	if !ok {
+	if _, ok := assertConfirmedImageReplyMetadata(t, w, r); !ok {
 		return false
 	}
 
-	return assertConfirmedImageReplyImage(t, w, r, metadata)
+	return assertConfirmedImageReplyImage(t, w, r)
 }
 
 func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *http.Request) (iris.ReplyRequest, bool) {
@@ -479,7 +478,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 	return req, true
 }
 
-func assertConfirmedImageReplyImage(t *testing.T, w http.ResponseWriter, r *http.Request, _ iris.ReplyRequest) bool {
+func assertConfirmedImageReplyImage(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()
 
 	file, _, err := r.FormFile("image")
