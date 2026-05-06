@@ -53,7 +53,15 @@ func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 }
 
 func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) error {
-	if err := a.sendReplyCommand(ctx, command.RoomID, command.Message, command.ThreadID, command.ThreadScope, "message"); err != nil {
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	if command.Mention != nil {
+		opts = append(opts, iris.WithMention(iris.ReplyMention{
+			UserID:   command.Mention.UserID,
+			Nickname: strings.TrimSpace(command.Mention.Nickname),
+		}))
+	}
+
+	if err := a.sendReplyCommand(ctx, command.RoomID, command.Message, opts, "message"); err != nil {
 		return fmt.Errorf("send iris reply command: %w", err)
 	}
 
@@ -88,7 +96,8 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 }
 
 func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error {
-	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, command.ThreadID, command.ThreadScope, "markdown"); err != nil {
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, opts, "markdown"); err != nil {
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
 
@@ -99,15 +108,13 @@ func (a *irisReplySender) sendReplyCommand(
 	ctx context.Context,
 	room string,
 	message string,
-	threadID string,
-	threadScope int,
+	opts []iris.SendOption,
 	replyKind string,
 ) error {
 	if a == nil || a.client == nil {
 		return nil
 	}
 
-	opts := buildIrisSendOptions(threadID, threadScope)
 	send := a.client.SendMessageAccepted
 
 	if replyKind == "markdown" {
@@ -292,6 +299,10 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 
 	incoming.Text = msg.Msg
 	incoming.RoomID = msg.Room
+
+	if msg.Sender != nil {
+		incoming.SenderName = strings.TrimSpace(*msg.Sender)
+	}
 
 	if msg.JSON == nil {
 		return incoming

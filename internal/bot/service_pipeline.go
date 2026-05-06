@@ -250,6 +250,10 @@ func (s answerController) composeAnswerMessages(
 func (s answerController) sendAnswerAndLog(ctx context.Context, meta *messageContext, commandKind CommandKind, answer string) bool {
 	sendStartedAt := time.Now()
 
+	if shouldMentionGeneratedAnswer(commandKind) {
+		s.sendResponseMention(ctx, meta, "send answer mention failed")
+	}
+
 	if !s.sendAnswer(ctx, meta, answer) {
 		s.logAnswerPipelineStage(meta, commandKind, "reply_failed", []any{
 			slog.Duration("elapsed", time.Since(sendStartedAt)),
@@ -263,6 +267,10 @@ func (s answerController) sendAnswerAndLog(ctx context.Context, meta *messageCon
 	})
 
 	return true
+}
+
+func shouldMentionGeneratedAnswer(commandKind CommandKind) bool {
+	return commandKind == CommandAsk || commandKind == CommandAskImage
 }
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {

@@ -52,6 +52,22 @@ func (s *Service) sendMarkdownReplyWithPolicy(ctx context.Context, meta *message
 	return s.applyReplyPolicy(s.sendMarkdownReply(ctx, meta, markdown), meta, policy)
 }
 
+func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext, failureLog string) {
+	if s == nil || s.irisClient == nil {
+		return
+	}
+
+	cmd, ok := mentionReplyCommand(meta)
+	if !ok {
+		return
+	}
+
+	replyCtx := replyContext(ctx)
+	if err := s.irisClient.SendReply(replyCtx, cmd); err != nil && s.logger != nil {
+		s.logger.Warn(failureLog, slog.Any("error", err), slog.String("room", meta.roomID))
+	}
+}
+
 func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {
 	if err == nil {
 		if policy.observeSuccess != nil {
