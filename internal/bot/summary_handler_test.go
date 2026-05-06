@@ -129,7 +129,7 @@ func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
 	t.Parallel()
 
 	summary := "🎮 게임 플레이 성향 이야기\n참가자들이 게임 플레이 성향을 이야기했습니다."
-	got := renderChatSummaryReply(32, "\n"+summary+"\n", false)
+	got := renderChatSummaryReply(32, "\n"+summary+"\n")
 	want := "✅ 채팅 32건의 요약 완료\n\n════════════════════\n\n\n" +
 		summary +
 		"\n\n════════════════════"
@@ -139,13 +139,13 @@ func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
 	}
 }
 
-func TestRenderChatSummaryReplyUsesLatestLimitNotice(t *testing.T) {
+func TestRenderChatSummaryReplyOmitsLatestLimitNotice(t *testing.T) {
 	t.Parallel()
 
-	got := renderChatSummaryReply(1000, "요약 본문", true)
+	got := renderChatSummaryReply(1000, "요약 본문")
 
-	if !strings.Contains(got, "최신 1000건까지만 요약했습니다.") {
-		t.Fatalf("renderChatSummaryReply() = %q, want latest-limit notice", got)
+	if strings.Contains(got, "최신 1000건까지만 요약했습니다.") || strings.Contains(got, "1000건을 초과할 수 있어") {
+		t.Fatalf("renderChatSummaryReply() = %q, want no latest-limit notice", got)
 	}
 
 	if strings.Contains(got, "다음 !요약에서 이어서 처리") {

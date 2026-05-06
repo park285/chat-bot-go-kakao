@@ -66,7 +66,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 
 	scope := chatSummaryScopeFromMeta(meta)
 
-	messages, hitLimit, err := s.loadChatSummaryMessages(ctx, meta, roomID, scope)
+	messages, _, err := s.loadChatSummaryMessages(ctx, meta, roomID, scope)
 	if err != nil {
 		return fmt.Errorf("load chat summary messages: %w", err)
 	}
@@ -89,7 +89,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 		return nil
 	}
 
-	finalReply := renderChatSummaryReply(len(sourceMessages), summary, hitLimit)
+	finalReply := renderChatSummaryReply(len(sourceMessages), summary)
 	if !s.sendReplyWithPolicy(ctx, meta, finalReply, replyPolicy{failureLog: "send chat summary final failed"}) {
 		return nil
 	}

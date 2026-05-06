@@ -35,7 +35,7 @@ func parseSummaryInt64(raw, label string) (int64, error) {
 	return value, nil
 }
 
-func renderChatSummaryReply(count int, summary string, hasMore bool) string {
+func renderChatSummaryReply(count int, summary string) string {
 	var b strings.Builder
 	b.WriteString("✅ 채팅 ")
 	b.WriteString(strconv.Itoa(count))
@@ -43,10 +43,6 @@ func renderChatSummaryReply(count int, summary string, hasMore bool) string {
 	b.WriteString(chatSummarySeparator)
 	b.WriteString("\n\n\n")
 	b.WriteString(strings.TrimSpace(summary))
-
-	if hasMore {
-		b.WriteString("\n\n채팅이 1000건을 초과할 수 있어 최신 1000건까지만 요약했습니다.")
-	}
 
 	b.WriteString("\n\n")
 	b.WriteString(chatSummarySeparator)
