@@ -291,6 +291,137 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	}
 }
 
+func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "answer body"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		CaptureTimeout: time.Second,
+	})
+
+	sender := testMentionNickname
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:    "!질문 테스트",
+		Room:   "room-1",
+		Sender: &sender,
+		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
+	})
+
+	if got, want := replier.messages, []string{testMentionMessage, "answer body"}; !equalStringSlices(got, want) {
+		t.Fatalf("messages = %#v, want %#v", got, want)
+	}
+
+	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+
+	if replier.commands[1].Mention != nil {
+		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
+	}
+}
+
+func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "answer body"}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		CaptureTimeout: time.Second,
+	})
+
+	sender := testMentionNickname
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:    "!질문 테스트",
+		Room:   "room-1",
+		Sender: &sender,
+		JSON:   &webhook.MessageJSON{UserID: "user-1"},
+	})
+
+	assertSingleReply(t, replier.messages, "answer body")
+
+	if replier.commands[0].Mention != nil {
+		t.Fatalf("answer command mention = %+v, want nil", replier.commands[0].Mention)
+	}
+}
+
+func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
+	t.Parallel()
+
+	generator := &stubGenerator{reply: "answer body"}
+	replier := &mentionFailingReplier{mentionErr: errors.New("mention failed")}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		CaptureTimeout: time.Second,
+	})
+
+	sender := testMentionNickname
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:    "!질문 테스트",
+		Room:   "room-1",
+		Sender: &sender,
+		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
+	})
+
+	if got, want := replier.messages, []string{testMentionMessage, "answer body"}; !equalStringSlices(got, want) {
+		t.Fatalf("messages = %#v, want %#v", got, want)
+	}
+
+	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+
+	if replier.commands[1].Mention != nil {
+		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
+	}
+}
+
+type mentionFailingReplier struct {
+	commands   []ReplyCommand
+	messages   []string
+	mentionErr error
+}
+
+func (r *mentionFailingReplier) SendReply(_ context.Context, command ReplyCommand) error {
+	r.commands = append(r.commands, command)
+	r.messages = append(r.messages, command.Message)
+
+	if command.Mention != nil {
+		return r.mentionErr
+	}
+
+	return nil
+}
+
+func assertMentionReplyCommand(t *testing.T, command ReplyCommand, wantRoom, wantNickname string, wantUserID int64) {
+	t.Helper()
+
+	if command.RoomID != wantRoom {
+		t.Fatalf("mention room = %q, want %q", command.RoomID, wantRoom)
+	}
+
+	if command.Message != "@"+wantNickname {
+		t.Fatalf("mention message = %q, want %q", command.Message, "@"+wantNickname)
+	}
+
+	if command.Mention == nil {
+		t.Fatal("mention command target = nil")
+	}
+
+	if command.Mention.UserID != wantUserID || command.Mention.Nickname != wantNickname {
+		t.Fatalf("mention target = %+v, want user %d nickname %q", command.Mention, wantUserID, wantNickname)
+	}
+}
+
+func equalStringSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+
+	return true
+}
+
 func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 	t.Parallel()
 

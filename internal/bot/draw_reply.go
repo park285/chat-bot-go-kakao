@@ -80,6 +80,8 @@ func (s drawController) sendDrawResult(ctx context.Context, meta *messageContext
 func (s drawController) sendDrawImage(ctx context.Context, meta *messageContext, imageData []byte) bool {
 	replyCtx := replyContext(ctx)
 
+	s.sendResponseMention(ctx, meta, "send draw mention failed")
+
 	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.logger != nil {
 			s.logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.roomID))

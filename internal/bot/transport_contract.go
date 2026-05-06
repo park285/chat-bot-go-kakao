@@ -4,6 +4,7 @@ type IncomingMessage struct {
 	Text        string
 	RoomID      string
 	UserID      string
+	SenderName  string
 	ChatLogID   string
 	RoomType    string
 	RoomLinkID  string
@@ -13,11 +14,17 @@ type IncomingMessage struct {
 	Attachment  string
 }
 
+type MentionTarget struct {
+	UserID   int64
+	Nickname string
+}
+
 type ReplyCommand struct {
 	RoomID      string
 	Message     string
 	ThreadID    string
 	ThreadScope int
+	Mention     *MentionTarget
 }
 
 type ImageReplyCommand struct {

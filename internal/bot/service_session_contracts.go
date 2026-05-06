@@ -52,6 +52,7 @@ type messageContext struct {
 	roomType           string
 	roomLinkID         string
 	userID             string
+	senderName         string
 	memoryEnabled      bool
 }
 
