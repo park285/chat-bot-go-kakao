@@ -72,7 +72,7 @@ func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
 		return ReplyCommand{}, false
 	}
 
-	cmd := replyCommand(meta, "@"+target.Nickname)
+	cmd := replyCommand(meta, "@"+target.Nickname+" ")
 
 	cmd.Mention = target
 
