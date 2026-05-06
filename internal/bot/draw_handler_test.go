@@ -297,6 +297,31 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
 }
 
+func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
+	t.Parallel()
+
+	imageData := []byte("fake-png-data")
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		Text: "고양이 이미지", ImageData: imageData, MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
+		Text: "!그림 cat", RoomID: "room-1", UserID: testMentionUserID, SenderName: testMentionNickname,
+	})
+
+	if got, want := replier.messages, []string{"draw_accepted", testMentionMessage}; !equalStringSlices(got, want) {
+		t.Fatalf("messages = %#v, want %#v", got, want)
+	}
+
+	assertMentionReplyCommand(t, replier.commands[1], "room-1", testMentionNickname, testMentionUserIDInt)
+
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
+}
+
 type quotaExemptDrawCase struct {
 	roomID  string
 	userID  string

@@ -755,6 +755,44 @@ func TestHandleIncomingImage_WithQuestionCommandMainGeneratorSuccess(t *testing.
 	}
 }
 
+func TestHandleIncomingImage_WithQuestionCommandSendsMentionBeforeAnswer(t *testing.T) {
+	t.Parallel()
+
+	const promptText = "이 사진 설명해줘"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+
+		if _, err := w.Write([]byte("image-bytes")); err != nil {
+			t.Fatalf("w.Write() error = %v", err)
+		}
+	}))
+	defer server.Close()
+
+	replier := &stubReplier{}
+	mainGen := &stubGenerator{reply: testImageAnswer}
+	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
+
+	msg := newTestImageMessage(server.URL, testMentionUserID)
+
+	msg.SenderName = testMentionNickname
+	msg.Text = "!질문 " + promptText
+
+	svc.HandleIncoming(t.Context(), msg)
+
+	if got, want := replier.messages, []string{testMentionMessage, testImageAnswer}; !equalStringSlices(got, want) {
+		t.Fatalf("messages = %#v, want %#v", got, want)
+	}
+
+	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+
+	if replier.commands[1].Mention != nil {
+		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
+	}
+
+	assertImageCompletionInput(t, mainGen, "image-bytes", "image/jpeg")
+}
+
 func TestHandleIncomingImage_WithQuestionCommandSendsProgressNotifyWhileGenerating(t *testing.T) {
 	t.Parallel()
 

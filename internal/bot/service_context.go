@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +23,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		roomLinkID:       strings.TrimSpace(msg.RoomLinkID),
 		threadID:         strings.TrimSpace(msg.ThreadID),
 		observedThreadID: strings.TrimSpace(msg.ThreadID),
+		senderName:       strings.TrimSpace(msg.SenderName),
 	}
 
 	if msg.ThreadScope > 0 {
@@ -62,6 +64,39 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 		ThreadID:    meta.threadID,
 		ThreadScope: meta.threadScope,
 	}
+}
+
+func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
+	target, ok := mentionTargetFromContext(meta)
+	if !ok {
+		return ReplyCommand{}, false
+	}
+
+	cmd := replyCommand(meta, "@"+target.Nickname)
+
+	cmd.Mention = target
+
+	return cmd, true
+}
+
+func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
+	if meta == nil {
+		return nil, false
+	}
+
+	userIDText := strings.TrimSpace(meta.userID)
+	nickname := strings.TrimSpace(meta.senderName)
+
+	if userIDText == "" || nickname == "" {
+		return nil, false
+	}
+
+	userID, err := strconv.ParseInt(userIDText, 10, 64)
+	if err != nil || userID <= 0 {
+		return nil, false
+	}
+
+	return &MentionTarget{UserID: userID, Nickname: nickname}, true
 }
 
 func isOpenChat(meta *messageContext) bool {
