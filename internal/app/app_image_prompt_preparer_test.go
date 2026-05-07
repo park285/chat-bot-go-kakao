@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -71,6 +72,52 @@ func TestImagePromptPreparingCreator_GenerateImageEditDoesNotMutateRequest(t *te
 	}
 }
 
+func TestImagePromptPreparingCreator_GenerateImageEditGroundsPromptThroughPrimaryEditor(t *testing.T) {
+	t.Parallel()
+
+	server := newGroundedImageServerForPrompt(t, "손오공 얼굴을 더 밝게 바꿔줘", "grounded edit prompt")
+	defer server.Close()
+
+	inner := &capturingImageEditor{}
+	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
+	req := &bot.DrawImageEditRequest{
+		Prompt:            "손오공 얼굴을 더 밝게 바꿔줘",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
+		PreviousPrompt:    "손오공 캐릭터 전신 일러스트",
+		FallbackPrompt:    "Previous:\n손오공 캐릭터 전신 일러스트\n\nEdit:\n손오공 얼굴을 더 밝게 바꿔줘",
+	}
+
+	result, err := creator.GenerateImageEdit(t.Context(), req)
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("GenerateImageEdit() result = %#v, want image data", result)
+	}
+
+	if inner.calls != 0 {
+		t.Fatalf("fallback GenerateImage calls = %d, want 0", inner.calls)
+	}
+
+	if inner.editCalls != 1 {
+		t.Fatalf("primary editCalls = %d, want 1", inner.editCalls)
+	}
+
+	if inner.editRequest == nil {
+		t.Fatal("primary edit request = nil, want grounded edit request")
+	}
+
+	if inner.editRequest.Prompt != "grounded edit prompt" {
+		t.Fatalf("primary edit prompt = %q, want grounded edit prompt", inner.editRequest.Prompt)
+	}
+
+	if string(inner.editRequest.BaseImage.Data) != "base-image" || inner.editRequest.BaseImage.MIMEType != appTestPNGMediaType {
+		t.Fatalf("primary edit base image = (%q, %q), want original reference image", string(inner.editRequest.BaseImage.Data), inner.editRequest.BaseImage.MIMEType)
+	}
+}
+
 func TestImagePromptPreparingCreator_GenerateImageEditUpdatesFallbackPromptAfterPreparation(t *testing.T) {
 	t.Parallel()
 
@@ -104,7 +151,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditUpdatesFallbackPromptAfter
 	}
 }
 
-func TestImagePromptPreparingCreator_GenerateImageEditFallbackUsesPreparedFallbackPrompt(t *testing.T) {
+func TestImagePromptPreparingCreator_GenerateImageEditWithoutEditorDoesNotGenerateFallback(t *testing.T) {
 	t.Parallel()
 
 	server := newUngroundedImageServer(t)
@@ -120,20 +167,12 @@ func TestImagePromptPreparingCreator_GenerateImageEditFallbackUsesPreparedFallba
 		FallbackPrompt:    "stale raw fallback 푸른 유리 큐브",
 	}
 
-	if _, err := creator.GenerateImageEdit(t.Context(), req); err != nil {
-		t.Fatalf("GenerateImageEdit() error = %v", err)
+	if _, err := creator.GenerateImageEdit(t.Context(), req); !errors.Is(err, bot.ErrImageEditUnsupported) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageEditUnsupported", err)
 	}
 
-	if inner.calls != 1 {
-		t.Fatalf("fallback calls = %d, want 1", inner.calls)
-	}
-
-	if strings.Contains(inner.prompt, "푸른 유리 큐브") {
-		t.Fatalf("fallback prompt = %q, want stale raw prompt removed", inner.prompt)
-	}
-
-	if !strings.Contains(inner.prompt, "translucent blue glass cube") {
-		t.Fatalf("fallback prompt = %q, want prepared prompt", inner.prompt)
+	if inner.calls != 0 {
+		t.Fatalf("fallback calls = %d, want 0", inner.calls)
 	}
 }
 
@@ -178,9 +217,15 @@ func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Serv
 func newGroundedCharacterImageServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
+	return newGroundedImageServerForPrompt(t, "손오공 캐릭터 전신 일러스트", "grounded prompt")
+}
+
+func newGroundedImageServerForPrompt(t *testing.T, originalPrompt, preparedPrompt string) *httptest.Server {
+	t.Helper()
+
 	return newSequentialImageServer(t, preparedImageServerSteps(
-		"손오공 캐릭터 전신 일러스트",
-		"grounded prompt",
+		originalPrompt,
+		preparedPrompt,
 		true,
 		assertGroundingRequestBody,
 	))

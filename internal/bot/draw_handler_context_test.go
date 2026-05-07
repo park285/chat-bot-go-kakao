@@ -217,6 +217,54 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
 }
 
+func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReferenceImage(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "referenced-openchat-image")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("edited-openchat-image"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:       "!그림 배경을 밤하늘로 바꿔줘",
+		RoomID:     "room-1",
+		UserID:     "user-1",
+		ChatLogID:  "reply-chat-log-1",
+		RoomType:   "OM",
+		RoomLinkID: "open-chat-1",
+		Type:       "26",
+		Attachment: referencedImageAttachment(server.URL + "/openchat.jpg"),
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	assertSingleReply(t, replier.messages, "draw_edit_accepted")
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Equal(t, 1, imgCreator.editCalls)
+	require.Len(t, imgCreator.editRequests, 1)
+	assert.Equal(t, "배경을 밤하늘로 바꿔줘", imgCreator.editRequests[0].Prompt)
+	assert.Equal(t, "referenced-openchat-image", string(imgCreator.editRequests[0].BaseImage.Data))
+	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "reply-chat-log-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
+}
+
 func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	t.Parallel()
 
@@ -273,6 +321,56 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	require.Len(t, imgCreator.editRequests, 1)
 	assert.Equal(t, "이 문제 풀이를 설명하는 만화를 그려줘", imgCreator.editRequests[0].Prompt)
 	assert.Equal(t, "observed-problem", string(imgCreator.editRequests[0].BaseImage.Data))
+	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
+	require.Len(t, imgReplier.commands, 1)
+	assert.Equal(t, "image-chat-log-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, 3, imgReplier.commands[0].ThreadScope)
+}
+
+func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T) {
+	t.Parallel()
+
+	server := newStaticImageServer(t, "image/jpeg", "thread-source-image")
+	defer server.Close()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("thread-edit"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout:        50 * time.Millisecond,
+		ImageCreator:          imgCreator,
+		ImageReplier:          imgReplier,
+		ImageThreadGraftReady: true,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:        "!그림 배경만 밤하늘로 수정해줘",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "ask-chat-log-1",
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
+		ThreadID:    "image-chat-log-1",
+		ThreadScope: 3,
+		Type:        "1",
+		Attachment:  referencedImageAttachment(server.URL + "/source.jpg"),
+	})
+
+	waitForImageReply(t, imgReplier)
+
+	assertSingleReply(t, replier.messages, "draw_edit_accepted")
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Equal(t, 1, imgCreator.editCalls)
+	require.Len(t, imgCreator.editRequests, 1)
+	assert.Equal(t, "배경만 밤하늘로 수정해줘", imgCreator.editRequests[0].Prompt)
+	assert.Equal(t, "thread-source-image", string(imgCreator.editRequests[0].BaseImage.Data))
 	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, "image-chat-log-1", imgReplier.commands[0].ThreadID)
@@ -359,6 +457,38 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "draw_accepted")
 	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_EditPromptWithoutReferenceWaitsForImage(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("generated"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{}
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		CaptureTimeout: 50 * time.Millisecond,
+		ImageCreator:   imgCreator,
+		ImageReplier:   imgReplier,
+	})
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!그림 배경을 밤하늘로 바꿔줘",
+		RoomID: "room-1",
+		UserID: "user-1",
+	})
+
+	assertSingleReply(t, replier.messages, "draw_edit_waiting")
+	assert.Equal(t, 0, imgCreator.calls)
+	assert.Equal(t, 0, imgCreator.editCalls)
+	assert.Empty(t, imgReplier.commands)
 }
 
 func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditToken(t *testing.T) {

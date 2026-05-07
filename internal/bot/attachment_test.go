@@ -218,6 +218,18 @@ func referencedImageURLCases() []struct {
 			Type:       "26",
 			Attachment: `{"source":{"type":"photo","attachment":{"url":"https://talk.kakaocdn.net/source.png"}}}`,
 		}, want: "https://talk.kakaocdn.net/source.png"},
+		{name: "open chat thread source attachment string", msg: &IncomingMessage{
+			Type:        "1",
+			ThreadID:    "source-chat-log-1",
+			ThreadScope: 3,
+			Attachment:  `{"src_type":"2","src_logId":"source-chat-log-1","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
+		}, want: "https://dn-m.talk.kakao.com/source.jpg"},
+		{name: "thread source attachment without thread scope is ignored", msg: &IncomingMessage{
+			Type:        "1",
+			ThreadID:    "source-chat-log-1",
+			ThreadScope: 1,
+			Attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
+		}, want: ""},
 		{name: "reply plain url without image marker is ignored", msg: &IncomingMessage{
 			Type:       "26",
 			Attachment: `{"url":"https://dn-m.talk.kakao.com/not-marked.jpg"}`,

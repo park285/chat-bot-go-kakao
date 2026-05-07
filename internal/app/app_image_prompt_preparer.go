@@ -52,6 +52,13 @@ func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req
 		return nil, errors.New("image edit request is nil")
 	}
 
+	editor, ok := a.inner.(interface {
+		GenerateImageEdit(context.Context, *bot.DrawImageEditRequest) (*bot.DrawImageResult, error)
+	})
+	if !ok {
+		return nil, bot.ErrImageEditUnsupported
+	}
+
 	finalPrompt, prepResult := a.resolvePreparedImagePrompt(ctx, req.Prompt)
 	a.logImagePromptPreparationResult(prepResult)
 
@@ -59,18 +66,6 @@ func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req
 
 	editReq.Prompt = finalPrompt
 	editReq.FallbackPrompt = a.preparedDrawEditFallbackPrompt(&editReq)
-
-	editor, ok := a.inner.(interface {
-		GenerateImageEdit(context.Context, *bot.DrawImageEditRequest) (*bot.DrawImageResult, error)
-	})
-	if !ok {
-		result, err := a.inner.GenerateImage(ctx, botDrawEditFallbackPrompt(&editReq), editReq.SystemInstruction)
-		if err != nil {
-			return nil, fmt.Errorf("generate image edit fallback with prepared prompt: %w", err)
-		}
-
-		return result, nil
-	}
 
 	imageResult, err := editor.GenerateImageEdit(ctx, &editReq)
 	if err != nil {
