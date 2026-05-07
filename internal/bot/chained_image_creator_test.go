@@ -38,6 +38,28 @@ func (c *controllableImageCreator) GenerateImage(ctx context.Context, _, _ strin
 	return c.result, nil
 }
 
+type controllableImageEditor struct {
+	controllableImageCreator
+
+	editResult *DrawImageResult
+	editErr    error
+	editCalls  int
+}
+
+func (c *controllableImageEditor) GenerateImageEdit(_ context.Context, _ *DrawImageEditRequest) (*DrawImageResult, error) {
+	c.editCalls++
+
+	if c.editErr != nil {
+		return nil, c.editErr
+	}
+
+	if c.editResult != nil {
+		return c.editResult, nil
+	}
+
+	return c.result, nil
+}
+
 func noopLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -57,6 +79,9 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("timeout budget insufficient fallback skipped", testChainedInsufficientBudget)
 	t.Run("zero primary timeout uses parent context budget", testChainedZeroPrimaryTimeoutUsesParentBudget)
 	t.Run("nil fallback returns primary error", testChainedNilFallback)
+	t.Run("edit unsupported primary uses fallback editor", testChainedEditUnsupportedPrimaryUsesFallbackEditor)
+	t.Run("edit fallback unsupported preserves primary edit error", testChainedEditFallbackUnsupportedPreservesPrimaryError)
+	t.Run("edit unsupported chain does not generate fallback", testChainedEditUnsupportedDoesNotGenerateFallback)
 }
 
 func testChainedPrimarySuccess(t *testing.T) {
@@ -282,5 +307,98 @@ func testChainedNilFallback(t *testing.T) {
 
 	if !errors.Is(err, primaryErr) {
 		t.Errorf("expected primary error %v, got %v", primaryErr, err)
+	}
+}
+
+func testChainedEditUnsupportedPrimaryUsesFallbackEditor(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{result: newTestResult()}
+	fallback := &controllableImageEditor{editResult: newTestResult()}
+	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
+
+	got, err := chain.GenerateImageEdit(t.Context(), &DrawImageEditRequest{
+		Prompt:    "edit",
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if got == nil {
+		t.Fatal("expected result, got nil")
+	}
+
+	if primary.calls != 0 {
+		t.Errorf("primary.calls = %d, want 0", primary.calls)
+	}
+
+	if fallback.editCalls != 1 {
+		t.Errorf("fallback.editCalls = %d, want 1", fallback.editCalls)
+	}
+
+	if fallback.calls != 0 {
+		t.Errorf("fallback.calls = %d, want 0", fallback.calls)
+	}
+}
+
+func testChainedEditFallbackUnsupportedPreservesPrimaryError(t *testing.T) {
+	t.Helper()
+
+	primaryErr := errors.New("primary edit failed")
+	primary := &controllableImageEditor{editErr: primaryErr}
+	fallback := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
+
+	_, err := chain.GenerateImageEdit(t.Context(), &DrawImageEditRequest{
+		Prompt:    "edit",
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+	})
+	if !errors.Is(err, primaryErr) {
+		t.Fatalf("GenerateImageEdit() error = %v, want primary edit error", err)
+	}
+
+	if fallback.calls != 0 {
+		t.Errorf("fallback.calls = %d, want 0", fallback.calls)
+	}
+}
+
+func testChainedEditUnsupportedDoesNotGenerateFallback(t *testing.T) {
+	t.Helper()
+
+	primary := &controllableImageCreator{result: newTestResult()}
+	chain := NewChainedImageCreator(primary, nil, time.Second, 100*time.Millisecond, noopLogger())
+
+	_, err := chain.GenerateImageEdit(t.Context(), &DrawImageEditRequest{
+		Prompt:    "edit",
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+	})
+	if !errors.Is(err, ErrImageEditUnsupported) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageEditUnsupported", err)
+	}
+
+	if primary.calls != 0 {
+		t.Errorf("primary.calls = %d, want 0", primary.calls)
+	}
+}
+
+func TestDrawControllerGenerateDrawImage_EditRequestRequiresEditor(t *testing.T) {
+	t.Parallel()
+
+	creator := &controllableImageCreator{result: newTestResult()}
+	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{imageCreator: creator}}
+
+	_, err := (drawController{svc}).generateDrawImage(t.Context(), drawGenerationRequest{
+		edit: &DrawImageEditRequest{
+			Prompt:    "edit",
+			BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+		},
+	})
+	if !errors.Is(err, ErrImageEditUnsupported) {
+		t.Fatalf("generateDrawImage() error = %v, want ErrImageEditUnsupported", err)
+	}
+
+	if creator.calls != 0 {
+		t.Fatalf("creator.calls = %d, want 0", creator.calls)
 	}
 }

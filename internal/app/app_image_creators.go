@@ -160,36 +160,11 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		return nil, errors.New("image edit request is nil")
 	}
 
-	instructions := strings.TrimSpace(req.SystemInstruction)
-	if instructions != "" {
-		instructions += "\n\n"
+	result, err := a.generateImageEdit(ctx, req, "high")
+	if err != nil && isUnsupportedInputFidelityModelError(err) {
+		result, err = a.generateImageEdit(ctx, req, "")
 	}
 
-	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
-	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
-
-	action := "edit"
-
-	if req.Refresh {
-		action = "generate"
-	}
-
-	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
-		Prompt:       req.Prompt,
-		Instructions: instructions,
-		Model:        "gpt-5.5",
-		Size:         "1024x1024",
-		Quality:      "high",
-		Action:       action,
-		OutputFormat: "png",
-		InputImages: []cliproxy.ImageGenerationInputImage{
-			{
-				Data:     append([]byte(nil), req.BaseImage.Data...),
-				MIMEType: req.BaseImage.MIMEType,
-				Detail:   "auto",
-			},
-		},
-	})
 	if err != nil {
 		if errors.Is(err, cliproxy.ErrNoGeneratedImage) {
 			return nil, fmt.Errorf("generate image edit: %w", gemini.ErrNoImagePart)
@@ -203,6 +178,50 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		ImageData: result.ImageData,
 		MIMEType:  result.MIMEType,
 	}, nil
+}
+
+func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest, inputFidelity string) (*cliproxy.ImageGenerationResult, error) {
+	instructions := strings.TrimSpace(req.SystemInstruction)
+	if instructions != "" {
+		instructions += "\n\n"
+	}
+
+	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
+	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
+
+	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:        req.Prompt,
+		Instructions:  instructions,
+		Model:         "gpt-5.5",
+		Size:          "1024x1024",
+		Quality:       "high",
+		Action:        "edit",
+		OutputFormat:  "png",
+		InputFidelity: inputFidelity,
+		InputImages: []cliproxy.ImageGenerationInputImage{
+			{
+				Data:     append([]byte(nil), req.BaseImage.Data...),
+				MIMEType: req.BaseImage.MIMEType,
+				Detail:   "auto",
+			},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("generate cliproxy image edit: %w", err)
+	}
+
+	return result, nil
+}
+
+func isUnsupportedInputFidelityModelError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	message := err.Error()
+
+	return strings.Contains(message, "invalid_input_fidelity_model") ||
+		strings.Contains(message, "does not support the 'input_fidelity' parameter")
 }
 
 func imageGenerationVisibleTextToolInstruction() string {

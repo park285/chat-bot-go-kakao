@@ -14,6 +14,8 @@ import (
 
 var ErrImageGenerationRefused = errors.New("image generation refused")
 
+var ErrImageEditUnsupported = errors.New("image edit unsupported")
+
 type chainedImageCreator struct {
 	primary        imageCreator
 	fallback       imageCreator
@@ -93,7 +95,6 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 	return result, nil
 }
 
-//nolint:gocognit // fallback routing is intentionally explicit to preserve error handling per branch.
 func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error) {
 	if c.primaryOff.Load() && c.fallback != nil {
 		result, err := generateImageEditWithCreator(ctx, c.fallback, req)
@@ -105,23 +106,12 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 	}
 
 	if primaryEditor, ok := c.primary.(imageEditor); ok {
-		result, err := primaryEditor.GenerateImageEdit(ctx, req)
-		if err == nil {
-			return result, nil
+		result, err := c.generateImageEditWithPrimaryEditor(ctx, primaryEditor, req)
+		if err != nil {
+			return nil, fmt.Errorf("generate image edit with primary editor: %w", err)
 		}
 
-		if !c.shouldFallback(ctx, err) || c.fallback == nil {
-			return nil, fmt.Errorf("generate image edit with primary: %w", err)
-		}
-
-		c.logEditFallback(ctx, err, true)
-
-		fallbackResult, fallbackErr := generateImageEditWithCreator(ctx, c.fallback, req)
-		if fallbackErr != nil {
-			return nil, fmt.Errorf("generate image edit with fallback: %w", fallbackErr)
-		}
-
-		return fallbackResult, nil
+		return result, nil
 	}
 
 	if c.fallback != nil {
@@ -135,12 +125,31 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 		return result, nil
 	}
 
-	result, err := c.primary.GenerateImage(ctx, drawEditFallbackPrompt(req), req.SystemInstruction)
-	if err != nil {
-		return nil, fmt.Errorf("generate image edit fallback with primary: %w", err)
+	return nil, ErrImageEditUnsupported
+}
+
+func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor imageEditor, req *DrawImageEditRequest) (*DrawImageResult, error) {
+	result, err := primaryEditor.GenerateImageEdit(ctx, req)
+	if err == nil {
+		return result, nil
 	}
 
-	return result, nil
+	if !c.shouldFallback(ctx, err) || c.fallback == nil {
+		return nil, fmt.Errorf("generate image edit with primary: %w", err)
+	}
+
+	c.logEditFallback(ctx, err, true)
+
+	fallbackResult, fallbackErr := generateImageEditWithCreator(ctx, c.fallback, req)
+	if fallbackErr != nil {
+		if errors.Is(fallbackErr, ErrImageEditUnsupported) {
+			return nil, fmt.Errorf("generate image edit with primary: %w", err)
+		}
+
+		return nil, fmt.Errorf("generate image edit with fallback: %w", fallbackErr)
+	}
+
+	return fallbackResult, nil
 }
 
 func generateImageEditWithCreator(ctx context.Context, creator imageCreator, req *DrawImageEditRequest) (*DrawImageResult, error) {
@@ -153,12 +162,7 @@ func generateImageEditWithCreator(ctx context.Context, creator imageCreator, req
 		return result, nil
 	}
 
-	result, err := creator.GenerateImage(ctx, drawEditFallbackPrompt(req), req.SystemInstruction)
-	if err != nil {
-		return nil, fmt.Errorf("generate image edit fallback: %w", err)
-	}
-
-	return result, nil
+	return nil, ErrImageEditUnsupported
 }
 
 func (c *chainedImageCreator) logEditFallback(ctx context.Context, err error, attempted bool) {

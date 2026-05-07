@@ -74,7 +74,7 @@ func extractImageURL(msg *IncomingMessage) string {
 
 // extractReferencedImageURL은 답장(type 26) attachment에 포함된 원본 이미지 URL을 추출한다.
 func extractReferencedImageURL(msg *IncomingMessage) string {
-	if msg == nil || strings.TrimSpace(msg.Type) != replyMessageType {
+	if !mayContainReferencedImageAttachment(msg) {
 		return ""
 	}
 
@@ -89,6 +89,18 @@ func extractReferencedImageURL(msg *IncomingMessage) string {
 	}
 
 	return strings.TrimSpace(referencedImageURLFromMap(payload, false, 0))
+}
+
+func mayContainReferencedImageAttachment(msg *IncomingMessage) bool {
+	if msg == nil {
+		return false
+	}
+
+	if strings.TrimSpace(msg.Type) == replyMessageType {
+		return true
+	}
+
+	return msg.ThreadScope > 1 && strings.TrimSpace(msg.ThreadID) != ""
 }
 
 func referencedImageURLFromMap(payload map[string]any, inheritedImage bool, depth int) string {
