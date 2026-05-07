@@ -87,6 +87,8 @@ github.com/park285/iris-client-go v0.12.2 h1:1Bb06sA4SBYBBBpXd4Q8qSKN5A3TuH7yqjh
 github.com/park285/iris-client-go v0.12.2/go.mod h1:LBcqi9eYTEsHhyUrqs90y1KOmzH1Z3nB8inSbms/rCQ=
 github.com/park285/iris-client-go v0.12.3 h1:xgqUyFDJgXicAYE9kaXvKVWFNG3xMQi1TJQWIuUeLEc=
 github.com/park285/iris-client-go v0.12.3/go.mod h1:LBcqi9eYTEsHhyUrqs90y1KOmzH1Z3nB8inSbms/rCQ=
+github.com/park285/iris-client-go v0.12.4-0.20260507123445-4b17b9888743 h1:xsoCTBs3Ki876FwhQgwzirmR2a/Lb/Teki+3mE2r9eg=
+github.com/park285/iris-client-go v0.12.4-0.20260507123445-4b17b9888743/go.mod h1:LBcqi9eYTEsHhyUrqs90y1KOmzH1Z3nB8inSbms/rCQ=
 github.com/pborman/getopt v0.0.0-20170112200414-7148bc3a4c30/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pgvector/pgvector-go v0.3.0 h1:Ij+Yt78R//uYqs3Zk35evZFvr+G0blW0OUN+Q2D1RWc=
 github.com/pgvector/pgvector-go v0.3.0/go.mod h1:duFy+PXWfW7QQd5ibqutBO4GxLsUZ9RVXhFZGIBsWSA=
