@@ -381,7 +381,7 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 	)
 }
 
-func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[string]any) {
+func assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage(t *testing.T, body map[string]any) {
 	t.Helper()
 
 	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
@@ -390,8 +390,8 @@ func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[str
 		t.Fatalf("tool action = %#v, want edit", got)
 	}
 
-	if _, exists := tool["input_fidelity"]; exists {
-		t.Fatalf("tool input_fidelity = %#v, want omitted for current image tool model", tool["input_fidelity"])
+	if got := tool["input_fidelity"]; got != "high" {
+		t.Fatalf("tool input_fidelity = %#v, want high", got)
 	}
 
 	message := singleObjectFromArray(t, body["input"], "input", "single user message")
@@ -417,6 +417,69 @@ func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[str
 	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
 		t.Fatalf("input image url = %#v, want previous image data URL", got)
 	}
+}
+
+func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	assertCLIProxyImageEditPayloadHasReferenceImage(t, body)
+
+	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
+	if _, exists := tool["input_fidelity"]; exists {
+		t.Fatalf("tool input_fidelity = %#v, want omitted", tool["input_fidelity"])
+	}
+}
+
+func assertCLIProxyImageEditPayloadHasReferenceImage(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
+
+	if got := tool["action"]; got != "edit" {
+		t.Fatalf("tool action = %#v, want edit", got)
+	}
+
+	message := singleObjectFromArray(t, body["input"], "input", "single user message")
+
+	content, ok := message["content"].([]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("content = %#v, want text and input image", message["content"])
+	}
+
+	imageItem, ok := content[1].(map[string]any)
+	if !ok {
+		t.Fatalf("content[1] = %#v, want input image object", content[1])
+	}
+
+	if got := imageItem["type"]; got != "input_image" {
+		t.Fatalf("input image type = %#v, want input_image", got)
+	}
+
+	if got := imageItem["detail"]; got != "auto" {
+		t.Fatalf("input image detail = %#v, want auto", got)
+	}
+
+	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
+		t.Fatalf("input image url = %#v, want previous image data URL", got)
+	}
+}
+
+func newCLIProxyImageEditPayloadServer(t *testing.T, assertBody func(*testing.T, map[string]any)) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" {
+			t.Fatalf("path = %q, want /v1/responses", r.URL.Path)
+		}
+
+		var body map[string]any
+		if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("Decode(request body) error = %v", err)
+		}
+
+		assertBody(t, body)
+		writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+	}))
 }
 
 func singleObjectFromArray(t *testing.T, raw any, field, want string) map[string]any {

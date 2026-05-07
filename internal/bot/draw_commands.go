@@ -47,6 +47,14 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 
 	releaseAsk()
 
+	if request.edit == nil && isDrawEditPrompt(parsed.Prompt) {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), replyPolicy{
+			failureLog: "send draw edit waiting message failed",
+		})
+
+		return
+	}
+
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
 	if !ok {
 		return

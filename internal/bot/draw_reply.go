@@ -49,12 +49,7 @@ func (s drawController) generateDrawImage(ctx context.Context, request drawGener
 
 	editor, ok := s.imageCreator.(imageEditor)
 	if !ok {
-		result, err := s.imageCreator.GenerateImage(ctx, drawEditFallbackPrompt(request.edit), request.systemInstruction)
-		if err != nil {
-			return nil, fmt.Errorf("generate image edit fallback: %w", err)
-		}
-
-		return result, nil
+		return nil, ErrImageEditUnsupported
 	}
 
 	result, err := editor.GenerateImageEdit(ctx, request.edit)

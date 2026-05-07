@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
@@ -427,22 +425,10 @@ func TestIMA2ImageCreatorAdapterGenerateImageEditMapsSafetyRefusal(t *testing.T)
 	}
 }
 
-func TestCLIProxyImageCreatorEditOmitsInputFidelity(t *testing.T) {
+func TestCLIProxyImageCreatorEditUsesHighFidelityReferenceImage(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want /v1/responses", r.URL.Path)
-		}
-
-		var body map[string]any
-		if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("Decode(request body) error = %v", err)
-		}
-
-		assertCLIProxyImageEditPayloadOmitsInputFidelity(t, body)
-		writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
-	}))
+	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage)
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{
@@ -462,6 +448,85 @@ func TestCLIProxyImageCreatorEditOmitsInputFidelity(t *testing.T) {
 
 	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
+	}
+}
+
+func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
+	t.Parallel()
+
+	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage)
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "proxy-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+	adapter := &cliproxyImageCreatorAdapter{client: client}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:            "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+		Refresh:           true,
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
+		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
+	}
+}
+
+func TestCLIProxyImageCreatorEditRetriesWithoutInputFidelityWhenModelRejects(t *testing.T) {
+	t.Parallel()
+
+	server := newSequentialImageServer(t, []imageServerStep{
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage(t, body)
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+
+				if _, err := w.Write([]byte(`{"error":{"message":"The model 'gpt-image-2' does not support the 'input_fidelity' parameter.","type":"image_generation_user_error","param":"tools","code":"invalid_input_fidelity_model"}}`)); err != nil {
+					t.Fatalf("Write(response body) error = %v", err)
+				}
+			},
+		},
+		{
+			check: func(t *testing.T, body map[string]any) {
+				t.Helper()
+				assertCLIProxyImageEditPayloadOmitsInputFidelity(t, body)
+			},
+			respond: func(t *testing.T, w http.ResponseWriter) {
+				t.Helper()
+				writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+			},
+		},
+	})
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "proxy-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+	adapter := &cliproxyImageCreatorAdapter{client: client}
+
+	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:            "인형을 더 많이 추가해줘",
+		SystemInstruction: "draw safely",
+		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v", err)
+	}
+
+	if result == nil || string(result.ImageData) != "hello" {
+		t.Fatalf("GenerateImageEdit() result = %#v, want retry image data", result)
 	}
 }
 
