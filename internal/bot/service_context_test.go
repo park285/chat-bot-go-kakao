@@ -206,22 +206,26 @@ func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
 	}
 }
 
-func TestIncomingMessageFromIrisUsesEventPayloadForMemberIdentity(t *testing.T) {
+func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *testing.T) {
 	t.Parallel()
 
-	payload := `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉"}`
+	payload := `{"type":"member_nickname_updated","sourceLogId":165595,"chatId":18219201472247343,"userId":1234567890,"previousDisplayName":"이전닉","currentDisplayName":"변경닉","createdAtMs":1711545600000}`
 	incoming := incomingMessageFromIris(&webhook.Message{
-		Msg:  `{"type":"nickname_change"}`,
+		Msg:  ``,
 		Room: "room-1",
 		JSON: &webhook.MessageJSON{
 			UserID:       "1234567890",
-			Type:         memberIdentityEventNicknameChange,
+			Type:         "",
 			EventPayload: json.RawMessage(payload),
 		},
 	})
 
 	if incoming.Text != payload {
 		t.Fatalf("Text = %q, want event payload", incoming.Text)
+	}
+
+	if incoming.Type != memberNicknameUpdatedEventType {
+		t.Fatalf("Type = %q, want %q", incoming.Type, memberNicknameUpdatedEventType)
 	}
 }
 

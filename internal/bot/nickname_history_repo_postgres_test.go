@@ -56,3 +56,60 @@ func TestPostgresNicknameHistoryStore_SaveAndList(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresNicknameHistoryStore_SaveNicknameUpdateIsIdempotentByRoomAndSourceLog(t *testing.T) {
+	db := testDB(t)
+	ctx := t.Context()
+
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
+			t.Errorf("drop nickname_history: %v", err)
+		}
+	})
+
+	if err := MigrateNicknameHistorySchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := NewPostgresNicknameHistoryStore(db)
+	event := NicknameUpdateRecord{
+		ChatID:              captureTestRoomID,
+		UserID:              "user-1",
+		PreviousDisplayName: "카푸치노",
+		CurrentDisplayName:  "카푸카푸",
+		SourceLogID:         165595,
+		CreatedAtMs:         time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).UnixMilli(),
+	}
+
+	inserted, err := store.SaveNicknameUpdate(ctx, &event)
+	if err != nil {
+		t.Fatalf("SaveNicknameUpdate(first) error = %v", err)
+	}
+
+	if !inserted {
+		t.Fatal("SaveNicknameUpdate(first) inserted = false, want true")
+	}
+
+	inserted, err = store.SaveNicknameUpdate(ctx, &event)
+	if err != nil {
+		t.Fatalf("SaveNicknameUpdate(duplicate) error = %v", err)
+	}
+
+	if inserted {
+		t.Fatal("SaveNicknameUpdate(duplicate) inserted = true, want false")
+	}
+
+	got, err := store.ListNicknameHistory(ctx, captureTestRoomID, "user-1", 0)
+	if err != nil {
+		t.Fatalf("ListNicknameHistory() error = %v", err)
+	}
+
+	if len(got) != 1 {
+		t.Fatalf("ListNicknameHistory() = %#v, want one row", got)
+	}
+
+	if got[0].OldNickname != "카푸치노" || got[0].NewNickname != "카푸카푸" {
+		t.Fatalf("ListNicknameHistory()[0] = %#v, want saved display names", got[0])
+	}
+}

@@ -238,3 +238,50 @@ func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
 		t.Fatalf("question_hash should be absent: %#v", entry["question_hash"])
 	}
 }
+
+func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
+	t.Parallel()
+
+	var infoBuf bytes.Buffer
+
+	infoLogger := slog.New(slog.NewJSONHandler(&infoBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	infoSvc.logger = infoLogger
+
+	infoSvc.HandleIncoming(t.Context(), &IncomingMessage{
+		Type:   imageMessageType,
+		RoomID: "room-1",
+		UserID: "user-1",
+	})
+
+	if entries := logEntries(t, &infoBuf); len(entries) != 0 {
+		t.Fatalf("plain image should not log at info: %#v", entries)
+	}
+
+	var debugBuf bytes.Buffer
+
+	debugLogger := slog.New(slog.NewJSONHandler(&debugBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
+	debugSvc.logger = debugLogger
+
+	debugSvc.HandleIncoming(t.Context(), &IncomingMessage{
+		Type:   imageMessageType,
+		RoomID: "room-1",
+		UserID: "user-1",
+	})
+
+	entries := logEntries(t, &debugBuf)
+	if len(entries) == 0 {
+		t.Fatal("expected debug log entry")
+	}
+
+	if entries[0]["msg"] != "bot_message_received" {
+		t.Fatalf("msg = %#v", entries[0]["msg"])
+	}
+
+	if entries[0]["level"] != "DEBUG" {
+		t.Fatalf("level = %#v, want DEBUG", entries[0]["level"])
+	}
+}

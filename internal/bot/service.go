@@ -243,6 +243,7 @@ type Service struct {
 	*serviceRuntimeConfig
 
 	downloadImageFn func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	nicknameEvents  *nicknameEventDeduper
 }
 
 type replyPolicy struct {
@@ -338,6 +339,7 @@ func buildService(
 		serviceSessionDeps:   sessionDeps,
 		serviceRuntimeConfig: runtime,
 		downloadImageFn:      downloadImage,
+		nicknameEvents:       newNicknameEventDeduper(),
 	}
 }
 

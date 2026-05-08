@@ -91,7 +91,7 @@ func (s drawController) buildDrawEditPromptSnapshot(ctx context.Context, meta *m
 
 func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *messageContext, imageURL string) (DrawImageBlob, bool) {
 	if s.logger != nil {
-		s.logger.Info("image_download_attempt",
+		s.logger.Debug("image_download_attempt",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", meta.userID),
 			slog.String("image_url", imageURL),
@@ -109,7 +109,7 @@ func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *mes
 	}
 
 	if s.logger != nil {
-		s.logger.Info("image_download_success",
+		s.logger.Debug("image_download_success",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", meta.userID),
 			slog.Int("size_bytes", len(result.Data)),
