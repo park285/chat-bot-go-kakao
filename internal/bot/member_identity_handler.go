@@ -5,30 +5,37 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	iris "github.com/park285/iris-client-go/iris"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 const (
-	memberIdentityEventNicknameChange = "nickname_change"
-	memberIdentityEventProfileChange  = "profile_change"
+	memberNicknameUpdatedEventType   = "member_nickname_updated"
+	memberIdentityEventProfileChange = "profile_change"
 )
 
 var nicknameHistoryTimeZone = time.FixedZone("KST", 9*60*60)
 
-type nicknameChangeEvent struct {
-	OldNickname string `json:"oldNickname"`
-	NewNickname string `json:"newNickname"`
-	UserID      int64  `json:"userId"`
-	Timestamp   int64  `json:"timestamp"`
-}
+type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
 
 type profileChangeEvent struct {
 	Nickname           string `json:"nickname"`
 	OldProfileImageURL string `json:"oldProfileImageUrl"`
 	NewProfileImageURL string `json:"newProfileImageUrl"`
+}
+
+type nicknameEventDeduper struct {
+	mu   sync.Mutex
+	seen map[string]struct{}
+}
+
+func newNicknameEventDeduper() *nicknameEventDeduper {
+	return &nicknameEventDeduper{seen: make(map[string]struct{})}
 }
 
 func (s memberIdentityController) handleMemberIdentityEvent(ctx context.Context, msg *IncomingMessage) bool {
@@ -37,8 +44,8 @@ func (s memberIdentityController) handleMemberIdentityEvent(ctx context.Context,
 	}
 
 	switch strings.TrimSpace(msg.Type) {
-	case memberIdentityEventNicknameChange:
-		s.handleIncomingNicknameChange(ctx, msg)
+	case memberNicknameUpdatedEventType:
+		s.handleMemberNicknameUpdated(ctx, msg)
 		return true
 	case memberIdentityEventProfileChange:
 		s.handleIncomingProfileChange(msg)
@@ -48,43 +55,56 @@ func (s memberIdentityController) handleMemberIdentityEvent(ctx context.Context,
 	}
 }
 
-func (s memberIdentityController) handleIncomingNicknameChange(ctx context.Context, msg *IncomingMessage) {
+func (s memberIdentityController) handleMemberNicknameUpdated(ctx context.Context, msg *IncomingMessage) {
 	meta := messageContextFromIncoming(msg)
 
-	var event nicknameChangeEvent
+	var event memberNicknameUpdatedEvent
 	if !decodeMemberIdentityEvent(msg.Text, &event) {
-		s.logMemberIdentityDecodeFailure(meta, memberIdentityEventNicknameChange, msg.Text)
+		s.logMemberIdentityDecodeFailure(meta, memberNicknameUpdatedEventType, msg.Text)
 		return
 	}
 
-	oldNickname := strings.TrimSpace(event.OldNickname)
-	newNickname := strings.TrimSpace(event.NewNickname)
+	previousDisplayName := strings.TrimSpace(event.PreviousDisplayName)
+	currentDisplayName := strings.TrimSpace(event.CurrentDisplayName)
 
-	if newNickname == "" || oldNickname == newNickname {
+	if event.ChatID <= 0 || event.SourceLogID <= 0 || event.UserID <= 0 || currentDisplayName == "" || previousDisplayName == currentDisplayName {
 		return
 	}
 
-	targetUserID := nicknameChangeEventUserID(meta, event)
+	if !s.markNicknameEventUnseen(event.ChatID, event.SourceLogID) {
+		return
+	}
+
+	targetUserID := strconv.FormatInt(event.UserID, 10)
+	roomID := strconv.FormatInt(event.ChatID, 10)
+
+	meta.roomID = roomID
 
 	if s.logger != nil {
 		s.logger.Info(
-			"member_identity_nickname_change_received",
+			"member_nickname_updated_received",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", targetUserID),
-			slog.String("old_nickname", oldNickname),
-			slog.String("new_nickname", newNickname),
+			slog.Int64("source_log_id", event.SourceLogID),
+			slog.String("previous_display_name", previousDisplayName),
+			slog.String("current_display_name", currentDisplayName),
 		)
 	}
 
-	s.saveNicknameChange(ctx, meta, targetUserID, NicknameHistoryEntry{
-		OldNickname: oldNickname,
-		NewNickname: newNickname,
-		Timestamp:   event.Timestamp,
-	})
+	if !s.saveNicknameUpdate(ctx, &NicknameUpdateRecord{
+		ChatID:              roomID,
+		UserID:              targetUserID,
+		PreviousDisplayName: previousDisplayName,
+		CurrentDisplayName:  currentDisplayName,
+		SourceLogID:         event.SourceLogID,
+		CreatedAtMs:         event.CreatedAtMs,
+	}) {
+		return
+	}
 
 	message := s.messages.Get("bot.profile.nickname_changed",
-		messageprovider.P("OldNickname", oldNickname),
-		messageprovider.P("NewNickname", newNickname),
+		messageprovider.P("OldNickname", previousDisplayName),
+		messageprovider.P("NewNickname", currentDisplayName),
 	)
 
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{
@@ -92,31 +112,63 @@ func (s memberIdentityController) handleIncomingNicknameChange(ctx context.Conte
 	})
 }
 
-func nicknameChangeEventUserID(meta *messageContext, event nicknameChangeEvent) string {
-	if event.UserID > 0 {
-		return strconv.FormatInt(event.UserID, 10)
+func (s memberIdentityController) markNicknameEventUnseen(chatID, sourceLogID int64) bool {
+	if s.Service == nil || s.nicknameEvents == nil {
+		return true
 	}
 
-	if meta == nil {
-		return ""
+	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
+
+	s.nicknameEvents.mu.Lock()
+	defer s.nicknameEvents.mu.Unlock()
+
+	if _, ok := s.nicknameEvents.seen[key]; ok {
+		return false
 	}
 
-	return strings.TrimSpace(meta.userID)
+	s.nicknameEvents.seen[key] = struct{}{}
+
+	return true
 }
 
-func (s memberIdentityController) saveNicknameChange(ctx context.Context, meta *messageContext, userID string, entry NicknameHistoryEntry) {
-	userID = strings.TrimSpace(userID)
-	if s.Service == nil || s.nicknameHistoryStore == nil || meta == nil || userID == "" {
+func (s memberIdentityController) saveNicknameUpdate(ctx context.Context, event *NicknameUpdateRecord) bool {
+	if s.Service == nil || s.nicknameHistoryStore == nil || event == nil {
+		return true
+	}
+
+	if store, ok := s.nicknameHistoryStore.(nicknameUpdateStore); ok {
+		inserted, err := store.SaveNicknameUpdate(ctx, event)
+		if err != nil {
+			s.logNicknameHistorySaveFailure(event, err)
+			return true
+		}
+
+		return inserted
+	}
+
+	err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, event.ChatID, event.UserID, NicknameHistoryEntry{
+		OldNickname: event.PreviousDisplayName,
+		NewNickname: event.CurrentDisplayName,
+		Timestamp:   normalizeEventTimestamp(event.CreatedAtMs),
+	})
+	if err != nil {
+		s.logNicknameHistorySaveFailure(event, err)
+	}
+
+	return true
+}
+
+func (s memberIdentityController) logNicknameHistorySaveFailure(event *NicknameUpdateRecord, err error) {
+	if s.Service == nil || s.logger == nil || event == nil {
 		return
 	}
 
-	if err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, meta.roomID, userID, entry); err != nil && s.logger != nil {
-		s.logger.Warn("nickname_history_save_failed",
-			slog.String("room", meta.roomID),
-			slog.String("user_id", userID),
-			slog.Any("error", err),
-		)
-	}
+	s.logger.Warn("nickname_history_save_failed",
+		slog.String("room", event.ChatID),
+		slog.String("user_id", event.UserID),
+		slog.Int64("source_log_id", event.SourceLogID),
+		slog.Any("error", err),
+	)
 }
 
 func (s memberIdentityController) handleIncomingProfileChange(msg *IncomingMessage) {

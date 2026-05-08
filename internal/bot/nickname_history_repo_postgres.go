@@ -20,6 +20,18 @@ CREATE TABLE IF NOT EXISTS nickname_history (
     PRIMARY KEY (room_id, user_id, event_ts, old_nickname, new_nickname)
 );
 
+ALTER TABLE nickname_history
+    ADD COLUMN IF NOT EXISTS previous_display_name TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE nickname_history
+    ADD COLUMN IF NOT EXISTS current_display_name TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE nickname_history
+    ADD COLUMN IF NOT EXISTS source_log_id BIGINT;
+
+ALTER TABLE nickname_history
+    ADD COLUMN IF NOT EXISTS created_at_ms BIGINT NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_nickname_history_user_changed
     ON nickname_history (room_id, user_id, changed_at DESC);
 
@@ -28,6 +40,10 @@ CREATE INDEX IF NOT EXISTS idx_nickname_history_old_nickname
 
 CREATE INDEX IF NOT EXISTS idx_nickname_history_new_nickname
     ON nickname_history (room_id, new_nickname);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nickname_history_room_source_log
+    ON nickname_history (room_id, source_log_id)
+    WHERE source_log_id IS NOT NULL;
 `
 
 type PostgresNicknameHistoryStore struct {
@@ -81,6 +97,48 @@ func (s *PostgresNicknameHistoryStore) SaveNicknameHistory(ctx context.Context, 
 	return nil
 }
 
+func (s *PostgresNicknameHistoryStore) SaveNicknameUpdate(ctx context.Context, event *NicknameUpdateRecord) (bool, error) {
+	if s == nil || s.db == nil {
+		return true, nil
+	}
+
+	if event == nil {
+		return false, nil
+	}
+
+	roomID := strings.TrimSpace(event.ChatID)
+	userID := strings.TrimSpace(event.UserID)
+	previousDisplayName := strings.TrimSpace(event.PreviousDisplayName)
+
+	currentDisplayName := strings.TrimSpace(event.CurrentDisplayName)
+	if roomID == "" || userID == "" || event.SourceLogID <= 0 || currentDisplayName == "" {
+		return false, nil
+	}
+
+	eventTS := normalizeEventTimestamp(event.CreatedAtMs)
+	changedAt := time.Unix(eventTS, 0).UTC()
+
+	result, err := s.db.ExecContext(ctx,
+		`INSERT INTO nickname_history (
+             room_id, user_id, old_nickname, new_nickname, event_ts, changed_at,
+             previous_display_name, current_display_name, source_log_id, created_at_ms
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $3, $4, $7, $8)
+         ON CONFLICT (room_id, source_log_id) WHERE source_log_id IS NOT NULL DO NOTHING`,
+		roomID, userID, previousDisplayName, currentDisplayName, eventTS, changedAt, event.SourceLogID, event.CreatedAtMs,
+	)
+	if err != nil {
+		return false, fmt.Errorf("insert nickname_history update: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return true, fmt.Errorf("read nickname_history rows affected: %w", err)
+	}
+
+	return rowsAffected > 0, nil
+}
+
 func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
 	if s == nil || s.db == nil {
 		return nil, nil
@@ -93,7 +151,9 @@ func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, 
 		return nil, nil
 	}
 
-	query := `SELECT old_nickname, new_nickname, event_ts
+	query := `SELECT COALESCE(NULLIF(previous_display_name, ''), old_nickname),
+                     COALESCE(NULLIF(current_display_name, ''), new_nickname),
+                     event_ts
               FROM nickname_history
              WHERE room_id = $1 AND user_id = $2
              ORDER BY changed_at DESC, event_ts DESC`
@@ -149,9 +209,15 @@ func (s *PostgresNicknameHistoryStore) listNicknameHistoriesByNickname(ctx conte
                   SELECT DISTINCT user_id
                     FROM nickname_history
                    WHERE room_id = $1
-                     AND (old_nickname = $2 OR new_nickname = $2)
+                     AND (
+                         old_nickname = $2 OR new_nickname = $2 OR
+                         previous_display_name = $2 OR current_display_name = $2
+                     )
               )
-              SELECT h.user_id, h.old_nickname, h.new_nickname, h.event_ts
+              SELECT h.user_id,
+                     COALESCE(NULLIF(h.previous_display_name, ''), h.old_nickname),
+                     COALESCE(NULLIF(h.current_display_name, ''), h.new_nickname),
+                     h.event_ts
                 FROM nickname_history h
                 JOIN matched_users mu ON mu.user_id = h.user_id
                WHERE h.room_id = $1

@@ -30,6 +30,10 @@ type NicknameHistoryStore interface {
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 }
 
+type nicknameUpdateStore interface {
+	SaveNicknameUpdate(ctx context.Context, event *NicknameUpdateRecord) (bool, error)
+}
+
 type irisRoomClient interface {
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
 	GetRoomInfo(ctx context.Context, chatID int64) (*iris.RoomInfoResponse, error)
@@ -44,6 +48,15 @@ type NicknameHistoryEntry struct {
 	OldNickname string
 	NewNickname string
 	Timestamp   int64
+}
+
+type NicknameUpdateRecord struct {
+	ChatID              string
+	UserID              string
+	PreviousDisplayName string
+	CurrentDisplayName  string
+	SourceLogID         int64
+	CreatedAtMs         int64
 }
 
 type nicknameMember struct {
@@ -240,7 +253,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	history := make([]NicknameHistoryEntry, 0, len(records))
 	for i := range records {
 		record := records[i]
-		if record.EventType != memberIdentityEventNicknameChange {
+		if record.EventType != memberNicknameUpdatedEventType {
 			continue
 		}
 
@@ -285,7 +298,7 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 
 	for i := range records {
 		record := records[i]
-		if record.EventType != memberIdentityEventNicknameChange {
+		if record.EventType != memberNicknameUpdatedEventType {
 			continue
 		}
 
@@ -327,7 +340,7 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 }
 
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
-	var payload iris.NicknameChangeEvent
+	var payload memberNicknameUpdatedEvent
 	if err := jsonx.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		return 0, NicknameHistoryEntry{}, false
 	}
@@ -341,13 +354,10 @@ func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, Nic
 		return 0, NicknameHistoryEntry{}, false
 	}
 
-	entry := NicknameHistoryEntry{Timestamp: payload.Timestamp}
-	if payload.OldNickname != nil {
-		entry.OldNickname = strings.TrimSpace(*payload.OldNickname)
-	}
-
-	if payload.NewNickname != nil {
-		entry.NewNickname = strings.TrimSpace(*payload.NewNickname)
+	entry := NicknameHistoryEntry{
+		OldNickname: strings.TrimSpace(payload.PreviousDisplayName),
+		NewNickname: strings.TrimSpace(payload.CurrentDisplayName),
+		Timestamp:   normalizeEventTimestamp(payload.CreatedAtMs),
 	}
 
 	if strings.TrimSpace(entry.OldNickname) == "" && strings.TrimSpace(entry.NewNickname) == "" {

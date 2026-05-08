@@ -84,7 +84,7 @@ func (s *stubNicknameHistoryStore) ListNicknameHistory(_ context.Context, _, _ s
 	return append([]NicknameHistoryEntry(nil), s.history...), s.listErr
 }
 
-func TestHandleIncomingNicknameChangeSendsHistoryNotification(t *testing.T) {
+func TestHandleMemberNicknameUpdatedSendsHistoryNotification(t *testing.T) {
 	t.Parallel()
 
 	generator := &stubGenerator{reply: "unused"}
@@ -104,11 +104,11 @@ func TestHandleIncomingNicknameChangeSendsHistoryNotification(t *testing.T) {
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  fmt.Sprintf(`{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"우는 라이언","newNickname":"우는라이언","timestamp":%d}`, currentChangedAt),
+		Msg:  fmt.Sprintf(`{"type":"member_nickname_updated","sourceLogId":165595,"chatId":18219201472247343,"userId":1234567890,"previousDisplayName":"우는 라이언","currentDisplayName":"우는라이언","createdAtMs":%d}`, currentChangedAt*1000),
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID: "1234567890",
-			Type:   memberIdentityEventNicknameChange,
+			Type:   memberNicknameUpdatedEventType,
 		},
 	})
 
@@ -122,7 +122,7 @@ func TestHandleIncomingNicknameChangeSendsHistoryNotification(t *testing.T) {
 		t.Fatalf("nickname history lookup calls = %d, want 0", lookup.histCalls)
 	}
 
-	if store.saveCalls != 1 || store.savedRoomID != captureTestRoomID || store.savedUserID != "1234567890" {
+	if store.saveCalls != 1 || store.savedRoomID != "18219201472247343" || store.savedUserID != "1234567890" {
 		t.Fatalf("saved nickname history = calls:%d room:%q user:%q", store.saveCalls, store.savedRoomID, store.savedUserID)
 	}
 
@@ -131,7 +131,7 @@ func TestHandleIncomingNicknameChangeSendsHistoryNotification(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingNicknameChangeSavesPayloadUserID(t *testing.T) {
+func TestHandleMemberNicknameUpdatedUsesPayloadTypeAndIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -140,13 +140,22 @@ func TestHandleIncomingNicknameChangeSavesPayloadUserID(t *testing.T) {
 		NicknameHistoryStore: store,
 	})
 
-	payload := `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉","timestamp":1711545600}`
+	payload := `{"type":"member_nickname_updated","sourceLogId":165595,"chatId":18219201472247343,"userId":1234567890,"previousDisplayName":"이전닉","currentDisplayName":"변경닉","createdAtMs":1711545600000}`
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  `{"type":"nickname_change"}`,
+		Msg:  ``,
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID:       "0",
-			Type:         memberIdentityEventNicknameChange,
+			Type:         "",
+			EventPayload: json.RawMessage(payload),
+		},
+	})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  ``,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			UserID:       "0",
+			Type:         "",
 			EventPayload: json.RawMessage(payload),
 		},
 	})
@@ -154,6 +163,33 @@ func TestHandleIncomingNicknameChangeSavesPayloadUserID(t *testing.T) {
 	if store.saveCalls != 1 || store.savedUserID != "1234567890" {
 		t.Fatalf("saved nickname history = calls:%d user:%q, want user %q", store.saveCalls, store.savedUserID, "1234567890")
 	}
+
+	assertSingleReply(t, replier.messages, "닉네임이 변경되었어요!\n이전 닉네임: 이전닉\n현재 닉네임: 변경닉")
+}
+
+func TestLegacyNicknameChangeDoesNotUseSemanticEventPath(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	store := &stubNicknameHistoryStore{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		NicknameHistoryStore: store,
+	})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  `{"chatId":18219201472247343,"userId":1234567890,"oldNickname":"이전닉","newNickname":"변경닉","timestamp":1711545600}`,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			UserID: "1234567890",
+			Type:   "nickname_change",
+		},
+	})
+
+	if store.saveCalls != 0 {
+		t.Fatalf("store.saveCalls = %d, want 0", store.saveCalls)
+	}
+
+	assertNoReplies(t, replier.messages)
 }
 
 func TestFormatNicknameHistoryTimestampSupportsMillisecondEpoch(t *testing.T) {

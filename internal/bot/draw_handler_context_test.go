@@ -3,6 +3,7 @@ package bot
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -456,6 +457,33 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 	})
 
 	assertSingleReply(t, replier.messages, "draw_accepted")
+	require.Len(t, imgReplier.commands, 1)
+}
+
+func TestHandleDrawImage_LongEnglishGraphicSpecWithEditWordsGenerates(t *testing.T) {
+	t.Parallel()
+
+	imgCreator := &stubImageCreator{result: &DrawImageResult{
+		ImageData: []byte("generated"), MIMEType: "image/png",
+	}}
+	replier := &stubReplier{}
+	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
+
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
+		Text: strings.TrimSpace(`!그림
+Scene: A precise, high-fidelity 2D flat graphic design of a computer system error screen interface, composed in a wide 16:9 aspect ratio.
+
+Background: A completely flat, solid, untextured background. The background color is exactly "Dark Blue".
+
+Typography and Layout: All text is rendered in a clean, modern, flat sans-serif font. It should add a top section, change the spacing for readability, and remove decorative texture.`),
+		RoomID: "room-1",
+		UserID: "user-1",
+	})
+
+	assertSingleReply(t, replier.messages, "draw_accepted")
+	assert.Equal(t, 1, imgCreator.calls)
+	assert.Equal(t, 0, imgCreator.editCalls)
 	require.Len(t, imgReplier.commands, 1)
 }
 

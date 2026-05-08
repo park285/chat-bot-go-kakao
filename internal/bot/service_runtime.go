@@ -51,29 +51,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 	parsed := ParseCommand(msg.Text)
 	meta := messageContextFromIncoming(msg)
 
-	if s.logger != nil {
-		attrs := []any{
-			slog.String("room", meta.roomID),
-			slog.String("thread_id", meta.threadID),
-			slog.String("session_thread_id", meta.sessionThreadKey()),
-			slog.Int("thread_scope", meta.threadScope),
-			slog.String("room_type", meta.roomType),
-			slog.String("user_id", meta.userID),
-			slog.Bool("command_accepted", parsed.Accepted),
-			slog.String("command_kind", string(parsed.Kind)),
-			slog.Bool("question_received", parsed.Kind == CommandAsk),
-			slog.Int("incoming_length", utf8.RuneCountInString(strings.TrimSpace(msg.Text))),
-		}
-		if parsed.Kind == CommandAsk {
-			attrs = append(
-				attrs,
-				slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(parsed.Prompt))),
-				slog.String("question_hash", hashForLog(parsed.Prompt)),
-			)
-		}
-
-		s.logger.Info("bot_message_received", attrs...)
-	}
+	logIncomingMessage(s.logger, msg, meta, parsed)
 
 	if !parsed.Accepted {
 		s.observeIgnoredCommand()
@@ -88,6 +66,48 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		s.observeIgnoredCommand()
 		return
 	}
+}
+
+func isPlainImageMessage(msg *IncomingMessage, parsed ParsedCommand) bool {
+	if msg == nil || parsed.Accepted {
+		return false
+	}
+
+	return strings.TrimSpace(msg.Type) == imageMessageType
+}
+
+func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed ParsedCommand) {
+	if logger == nil {
+		return
+	}
+
+	attrs := []any{
+		slog.String("room", meta.roomID),
+		slog.String("thread_id", meta.threadID),
+		slog.String("session_thread_id", meta.sessionThreadKey()),
+		slog.Int("thread_scope", meta.threadScope),
+		slog.String("room_type", meta.roomType),
+		slog.String("user_id", meta.userID),
+		slog.Bool("command_accepted", parsed.Accepted),
+		slog.String("command_kind", string(parsed.Kind)),
+		slog.Bool("question_received", parsed.Kind == CommandAsk),
+		slog.Int("incoming_length", utf8.RuneCountInString(strings.TrimSpace(msg.Text))),
+	}
+	if parsed.Kind == CommandAsk {
+		attrs = append(
+			attrs,
+			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(parsed.Prompt))),
+			slog.String("question_hash", hashForLog(parsed.Prompt)),
+		)
+	}
+
+	if isPlainImageMessage(msg, parsed) {
+		logger.Debug("bot_message_received", attrs...)
+
+		return
+	}
+
+	logger.Info("bot_message_received", attrs...)
 }
 
 func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
