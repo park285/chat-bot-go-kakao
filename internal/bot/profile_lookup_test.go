@@ -378,13 +378,13 @@ func newTestIrisProfileLookup() (string, profileLookupClient) {
 	return profileURL, lookup
 }
 
-func nicknameChangeRoomEvent(id, userID int64, oldNickname, newNickname string, timestamp int64) iris.RoomEventRecord {
+func nicknameChangeRoomEvent(id, userID int64, previousDisplayName, currentDisplayName string, timestamp int64) iris.RoomEventRecord {
 	return iris.RoomEventRecord{
 		ID:        id,
 		ChatID:    18478615493603057,
-		EventType: memberIdentityEventNicknameChange,
+		EventType: memberNicknameUpdatedEventType,
 		UserID:    userID,
-		Payload:   `{"oldNickname":"` + oldNickname + `","newNickname":"` + newNickname + `","timestamp":` + strconv.FormatInt(timestamp, 10) + `}`,
+		Payload:   `{"type":"member_nickname_updated","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"` + previousDisplayName + `","currentDisplayName":"` + currentDisplayName + `","createdAtMs":` + strconv.FormatInt(timestamp*1000, 10) + `}`,
 		CreatedAt: timestamp,
 	}
 }

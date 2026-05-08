@@ -10,6 +10,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/iris/webhook"
+
+	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type irisReplyClient interface {
@@ -328,22 +330,46 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 
-	if payloadText := memberIdentityEventPayloadText(msg.JSON); payloadText != "" {
+	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
+		incoming.Type = payloadType
+	}
+
+	if payloadText := semanticEventPayloadText(msg.JSON); payloadText != "" {
 		incoming.Text = payloadText
 	}
 
 	return incoming
 }
 
-func memberIdentityEventPayloadText(msg *webhook.MessageJSON) string {
+func semanticEventPayloadText(msg *webhook.MessageJSON) string {
 	if msg == nil {
 		return ""
 	}
 
 	switch strings.TrimSpace(msg.Type) {
-	case memberIdentityEventNicknameChange, memberIdentityEventProfileChange:
+	case memberNicknameUpdatedEventType, memberIdentityEventProfileChange:
 		return strings.TrimSpace(string(msg.EventPayload))
 	default:
+		if eventPayloadType(msg.EventPayload) == memberNicknameUpdatedEventType {
+			return strings.TrimSpace(string(msg.EventPayload))
+		}
+
 		return ""
 	}
+}
+
+func eventPayloadType(raw []byte) string {
+	rawText := strings.TrimSpace(string(raw))
+	if rawText == "" {
+		return ""
+	}
+
+	var payload struct {
+		Type string `json:"type"`
+	}
+	if err := jsonx.Unmarshal([]byte(rawText), &payload); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload.Type)
 }

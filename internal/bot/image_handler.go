@@ -250,7 +250,7 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 	}
 
 	if s.logger != nil {
-		s.logger.Info("image_download_attempt",
+		s.logger.Debug("image_download_attempt",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", userID),
 			slog.String("image_url", imageURL),
@@ -268,7 +268,7 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 	}
 
 	if s.logger != nil {
-		s.logger.Info("image_download_success",
+		s.logger.Debug("image_download_success",
 			slog.String("room", meta.roomID),
 			slog.String("user_id", userID),
 			slog.Int("size_bytes", len(result.Data)),

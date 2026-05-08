@@ -11,7 +11,7 @@ require (
 	github.com/mtibben/confusables v0.0.0-20210201002637-9d1b0723b659
 	github.com/oklog/ulid/v2 v2.1.1
 	github.com/openai/openai-go/v3 v3.34.0
-	github.com/park285/iris-client-go v0.12.4-0.20260507123445-4b17b9888743
+	github.com/park285/iris-client-go v0.12.4-0.20260508082205-a0f11778a6e5
 	github.com/pgvector/pgvector-go v0.3.0
 	github.com/stretchr/testify v1.11.1
 	github.com/valkey-io/valkey-go v1.0.74
