@@ -15,7 +15,7 @@ Phase 5  Iris HTTP/3 webhook config/target parsing 추가
 Phase 6  Iris HTTP/3 webhook client actor 구현
 Phase 7  Iris HTTP/3 control API server 구현
 Phase 8  runtime config/cert/UDP 배포 준비
-Phase 9  smoke test, traffic flip, rollback
+Phase 9  smoke test, traffic flip, HTTP/3 recovery
 Phase 10 관측, soak, h2c 축소
 ```
 
@@ -31,4 +31,3 @@ Phase 10 관측, soak, h2c 축소
 ```
 
 ---
-

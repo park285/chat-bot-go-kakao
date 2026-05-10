@@ -85,12 +85,12 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 	}
 }
 
-func TestApplyBotHTTPTransportEnvConfigDefaultsToH2C(t *testing.T) {
+func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
 	cfg := &Config{ServerPort: 30001}
 
 	applyBotHTTPTransportEnvConfig(cfg)
 
-	if got, want := cfg.HTTPTransports, []string{"h2c"}; len(got) != len(want) || got[0] != want[0] {
+	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
 	}
 
@@ -113,6 +113,10 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.IrisH3ServerName != "iris.internal" {
 		t.Fatalf("IrisH3ServerName = %q", cfg.IrisH3ServerName)
+	}
+
+	if cfg.IrisTransport != "h3" {
+		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
 	}
 }
 

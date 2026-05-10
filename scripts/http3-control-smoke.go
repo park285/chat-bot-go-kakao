@@ -3,12 +3,10 @@
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -39,7 +37,9 @@ func main() {
 		MinVersion: tls.VersionTLS13,
 		RootCAs:    roots,
 		ServerName: serverName,
-	}, Dial: dialHTTP3UDP4}
+	}, QUICConfig: &quic.Config{
+		InitialPacketSize: 1200,
+	}}
 	defer func() { _ = transport.Close() }()
 
 	client := &http.Client{
@@ -60,44 +60,6 @@ func main() {
 		fatalf("GET /ready status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	fmt.Printf("HTTP/3 /ready ok: status=%d body=%s\n", resp.StatusCode, strings.TrimSpace(string(body)))
-}
-
-func dialHTTP3UDP4(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
-	udpAddr, err := net.ResolveUDPAddr("udp4", addr)
-	if err != nil {
-		return nil, err
-	}
-
-	packetConn, err := net.ListenUDP("udp4", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	conn, err := quic.Dial(ctx, packetConnNoOOB{PacketConn: packetConn}, udpAddr, tlsCfg, cfg)
-	if err != nil {
-		_ = packetConn.Close()
-		return nil, err
-	}
-
-	return conn, nil
-}
-
-type packetConnNoOOB struct {
-	net.PacketConn
-}
-
-func (c packetConnNoOOB) SetReadBuffer(bytes int) error {
-	if conn, ok := c.PacketConn.(interface{ SetReadBuffer(int) error }); ok {
-		return conn.SetReadBuffer(bytes)
-	}
-	return nil
-}
-
-func (c packetConnNoOOB) SetWriteBuffer(bytes int) error {
-	if conn, ok := c.PacketConn.(interface{ SetWriteBuffer(int) error }); ok {
-		return conn.SetWriteBuffer(bytes)
-	}
-	return nil
 }
 
 func fatalf(format string, args ...any) {

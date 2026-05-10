@@ -40,17 +40,21 @@ IRIS_BASE_URL=https://iris.internal:3001
 IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
 ```
 
-## Rollback Env
+## Recovery Env
+
+Do not roll production traffic back to h2c. Recover by redeploying the previous
+known-good HTTP/3 artifacts and keeping the H3 env contract intact.
 
 ```env
-IRIS_WEBHOOK_TRANSPORT=h2c
-IRIS_WEBHOOK_CHATBOTGO=http://100.100.1.3:31001/webhook/iris
-IRIS_WEBHOOK_TRANSPORT_SECURITY_MODE=PRIVATE_OVERLAY_HTTP_ALLOWED
-IRIS_TRANSPORT=h2c
-IRIS_BASE_URL=http://iris.internal:3000
+IRIS_WEBHOOK_TRANSPORT=h3
+IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
+IRIS_WEBHOOK_TRANSPORT_SECURITY_MODE=tls_required
+IRIS_TRANSPORT=h3
+IRIS_BASE_URL=https://iris.internal:3001
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
 ```
 
-Restart only after env rollback has been rendered:
+Restart only after the H3 env has been rendered:
 
 ```bash
 ./scripts/chatbotgo-redeploy.sh

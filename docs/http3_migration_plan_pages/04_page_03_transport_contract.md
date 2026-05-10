@@ -8,7 +8,7 @@
 ### 3.1 chatbotgo inbound server 설정
 
 ```env
-CHATBOTGO_HTTP_TRANSPORTS=h2c,h3
+CHATBOTGO_HTTP_TRANSPORTS=h3
 CHATBOTGO_H2C_ADDR=:31001
 CHATBOTGO_H3_ADDR=:31001
 CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/h3.crt
@@ -23,13 +23,12 @@ CHATBOTGO_H3_QLOG_DIR=
 ### 3.2 Iris → chatbotgo webhook 설정
 
 ```env
-IRIS_WEBHOOK_TRANSPORT=h2c|h3
-IRIS_WEBHOOK_CHATBOTGO=http://100.100.1.3:31001/webhook/iris
-IRIS_WEBHOOK_CHATBOTGO_H3=https://chatbotgo.internal:31001/webhook/iris
+IRIS_WEBHOOK_TRANSPORT=h3
+IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
 IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/chatbotgo-ca.pem
 IRIS_WEBHOOK_H3_SERVER_NAME=
 IRIS_WEBHOOK_H3_INSECURE_SKIP_VERIFY=0
-IRIS_WEBHOOK_TRANSPORT_SECURITY_MODE=private_overlay_http_allowed|tls_required
+IRIS_WEBHOOK_TRANSPORT_SECURITY_MODE=tls_required
 IRIS_H3_MULTIPLEXING_ENABLED=on
 ```
 
@@ -38,9 +37,8 @@ IRIS_H3_MULTIPLEXING_ENABLED=on
 ### 3.3 chatbotgo → Iris client 설정
 
 ```env
-IRIS_TRANSPORT=h2c|h3|http1
-IRIS_BASE_URL=http://iris.internal:3000      # h2c일 때
-IRIS_BASE_URL=https://iris.internal:3001     # h3일 때
+IRIS_TRANSPORT=h3
+IRIS_BASE_URL=https://iris.internal:3001
 IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
 IRIS_H3_SERVER_NAME=
 IRIS_H3_INSECURE_SKIP_VERIFY=0
@@ -49,9 +47,7 @@ IRIS_H3_INSECURE_SKIP_VERIFY=0
 ### 3.4 Iris control API server 설정
 
 ```env
-IRIS_HTTP_TRANSPORTS=h2c,h3
-IRIS_H2C_BIND_HOST=0.0.0.0
-IRIS_H2C_PORT=3000
+IRIS_HTTP_TRANSPORTS=h3
 IRIS_H3_BIND_HOST=0.0.0.0
 IRIS_H3_PORT=3001
 IRIS_H3_CERT_FILE=/run/iris/h3.crt
@@ -60,4 +56,3 @@ IRIS_H3_CLIENT_CA_FILE=
 ```
 
 ---
-

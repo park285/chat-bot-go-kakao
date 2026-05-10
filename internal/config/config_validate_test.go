@@ -28,10 +28,49 @@ func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {
 	cfg := newValidConfig()
 	cfg.HTTPTransports = []string{"h2c", "h3"}
 	cfg.H3Addr = ":31001"
+	cfg.H3CertFile = ""
+	cfg.H3KeyFile = ""
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled",
 		"CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled",
+	)
+}
+
+func TestConfigH3AliasesRequireCertAndKey(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.HTTPTransports = []string{"http/3", "quic"}
+	cfg.H3Addr = ":31001"
+	cfg.H3CertFile = ""
+	cfg.H3KeyFile = ""
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled",
+		"CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled",
+	)
+}
+
+func TestConfigHTTPTransportsRejectUnsupportedValue(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.HTTPTransports = []string{"h2c", "htp3"}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: htp3",
+	)
+}
+
+func TestConfigHTTPTransportsRejectClientOnlyTransportValue(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.HTTPTransports = []string{"http2"}
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: http2",
 	)
 }
 
@@ -320,6 +359,24 @@ func TestIrisTransportH3RequiresHTTPSBaseURL(t *testing.T) {
 	)
 }
 
+func TestIrisTransportH3AliasesRequireHTTPSBaseURL(t *testing.T) {
+	t.Parallel()
+
+	for _, transport := range []string{"http3", "http/3", "quic"} {
+		t.Run(transport, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := newValidSplitBotConfig()
+			cfg.IrisTransport = transport
+			cfg.IrisBaseURL = "http://iris.example:31001"
+
+			assertErrorContainsAll(t, cfg.ValidateBot(),
+				"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://...",
+			)
+		})
+	}
+}
+
 func TestIrisTransportH2CRequiresHTTPBaseURL(t *testing.T) {
 	t.Parallel()
 
@@ -330,6 +387,24 @@ func TestIrisTransportH2CRequiresHTTPBaseURL(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://...",
 	)
+}
+
+func TestIrisTransportHTTP2RequiresHTTPSBaseURL(t *testing.T) {
+	t.Parallel()
+
+	for _, transport := range []string{"http2", "h2"} {
+		t.Run(transport, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := newValidSplitBotConfig()
+			cfg.IrisTransport = transport
+			cfg.IrisBaseURL = "http://iris.example:3000"
+
+			assertErrorContainsAll(t, cfg.ValidateBot(),
+				"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://...",
+			)
+		})
+	}
 }
 
 func TestIrisTransportRejectsUnsupportedValue(t *testing.T) {

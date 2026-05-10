@@ -28,6 +28,12 @@ func (c *Config) validateBotSpecific() []string {
 func (c *Config) validateBotHTTPTransports() []string {
 	var problems []string
 
+	for _, rawTransport := range c.HTTPTransports {
+		if _, ok := normalizeServerHTTPTransport(rawTransport); !ok {
+			problems = append(problems, fmt.Sprintf("unsupported CHATBOTGO_HTTP_TRANSPORTS value: %s", rawTransport))
+		}
+	}
+
 	if c.HTTPTransportEnabled("h3") {
 		problems = appendRequiredString(problems, strings.TrimSpace(c.H3Addr), "CHATBOTGO_H3_ADDR is required when h3 transport is enabled")
 		problems = appendRequiredString(problems, strings.TrimSpace(c.H3CertFile), "CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled")
@@ -38,22 +44,53 @@ func (c *Config) validateBotHTTPTransports() []string {
 }
 
 func (c *Config) HTTPTransportEnabled(name string) bool {
-	target := strings.TrimSpace(strings.ToLower(name))
-	if target == "" {
+	target, ok := normalizeServerHTTPTransport(name)
+	if !ok || target == "" {
 		return false
 	}
 
 	if len(c.HTTPTransports) == 0 {
-		return target == "h2c"
+		return target == "h3"
 	}
 
 	for _, transport := range c.HTTPTransports {
-		if strings.TrimSpace(strings.ToLower(transport)) == target {
+		candidate, ok := normalizeServerHTTPTransport(transport)
+		if ok && candidate == target {
 			return true
 		}
 	}
 
 	return false
+}
+
+func normalizeServerHTTPTransport(raw string) (string, bool) {
+	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
+	case "":
+		return "", true
+	case "h2c":
+		return "h2c", true
+	case "h3", "http3", "http/3", "quic":
+		return "h3", true
+	default:
+		return transport, false
+	}
+}
+
+func normalizeHTTPTransport(raw string) (string, bool) {
+	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
+	case "":
+		return "", true
+	case "h3", "http3", "http/3", "quic":
+		return "h3", true
+	case "h2c":
+		return "h2c", true
+	case "h2", "http2":
+		return "http2", true
+	case "http1", "http", "http/1.1":
+		return "http1", true
+	default:
+		return transport, false
+	}
 }
 
 func (c *Config) validateBotImageBackends() []string {
@@ -158,7 +195,7 @@ func (c *Config) validateBotIris() []string {
 }
 
 func validateIrisTransport(rawTransport, rawBaseURL string) []string {
-	transport := strings.TrimSpace(strings.ToLower(rawTransport))
+	transport, ok := normalizeHTTPTransport(rawTransport)
 	baseURL := strings.TrimSpace(rawBaseURL)
 	if baseURL == "" {
 		return nil
@@ -169,16 +206,24 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		return nil
 	}
 
+	if !ok {
+		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
+	}
+
 	switch transport {
-	case "h3", "http3":
+	case "h3":
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
 		}
-	case "h2c", "http2":
+	case "h2c":
 		if parsed.Scheme != "http" {
 			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
 		}
-	case "", "http1", "http", "http/1.1":
+	case "http2":
+		if parsed.Scheme != "https" {
+			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
+		}
+	case "", "http1":
 		return nil
 	default:
 		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}

@@ -1,7 +1,7 @@
 # Iris ↔ chat-bot-go-kakao HTTP/3 전환 재작성 계획서
 
 > Page 13/18 · 원문 라인 1253-1344
-> 이전: [11. Phase 7 — Iris HTTP/3 control API server 구현](12_phase_07_iris_h3_control_api_server.md) | [인덱스](00_index.md) | 다음: [13. Phase 9 — smoke test, 전환, rollback](14_phase_09_smoke_cutover_rollback.md)
+> 이전: [11. Phase 7 — Iris HTTP/3 control API server 구현](12_phase_07_iris_h3_control_api_server.md) | [인덱스](00_index.md) | 다음: [13. Phase 9 — smoke test, 전환, recovery](14_phase_09_smoke_cutover_rollback.md)
 
 ## 12. Phase 8 — runtime config, 인증서, 배포 스크립트
 
@@ -25,14 +25,13 @@ OpenBao policy/template files if used
 --- a/configs/iris/iris.env
 +++ b/configs/iris/iris.env
 @@
- IRIS_WEBHOOK_TRANSPORT=h2c
- IRIS_WEBHOOK_CHATBOTGO=http://100.100.1.3:31001/webhook/iris
-+IRIS_WEBHOOK_CHATBOTGO_H3=https://chatbotgo.internal:31001/webhook/iris
+ IRIS_WEBHOOK_TRANSPORT=h3
+ IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
 +IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/chatbotgo-ca.pem
 +IRIS_WEBHOOK_H3_INSECURE_SKIP_VERIFY=0
 +IRIS_H3_MULTIPLEXING_ENABLED=on
 +
-+IRIS_HTTP_TRANSPORTS=h2c,h3
++IRIS_HTTP_TRANSPORTS=h3
 +IRIS_H3_BIND_HOST=0.0.0.0
 +IRIS_H3_PORT=3001
 +IRIS_H3_CERT_FILE=/run/iris/h3.crt
@@ -45,15 +44,15 @@ OpenBao policy/template files if used
 --- a/.env.example
 +++ b/.env.example
 @@
-+CHATBOTGO_HTTP_TRANSPORTS=h2c,h3
++CHATBOTGO_HTTP_TRANSPORTS=h3
 +CHATBOTGO_H3_ADDR=:31001
 +CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/h3.crt
 +CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/h3.key
 +CHATBOTGO_H3_CLIENT_CA_FILE=
 +CHATBOTGO_H3_REQUIRE_WEBHOOK=0
 +
-+IRIS_TRANSPORT=h2c
-+IRIS_BASE_URL=http://iris.internal:3000
++IRIS_TRANSPORT=h3
++IRIS_BASE_URL=https://iris.internal:3001
 +IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
 +IRIS_H3_INSECURE_SKIP_VERIFY=0
 ```
@@ -110,7 +109,7 @@ NAT 경유 시 keepalive 동작
 ### 적용 내역
 
 - Iris runtime env template에 H3 side-by-side 배포 변수를 추가했습니다.
-- Iris runtime은 `IRIS_HTTP_TRANSPORTS=h2c,h3` 또는 `IRIS_H3_ENABLED=true`일 때 기존 h2c TCP server와 H3 UDP server를 함께 띄우도록 보강했습니다.
+- Iris runtime은 `IRIS_HTTP_TRANSPORTS=h3` 기본값에서 H3 UDP server만 띄우도록 보강했습니다.
 - H3 bind host/port는 `IRIS_H3_BIND_HOST`, `IRIS_H3_PORT`를 사용하고, cert/key/client CA는 `/run/iris/...` 경로 변수를 사용합니다.
 - chatbotgo `.env.example`에 `IRIS_TRANSPORT=h3` 전환 시 `https://` base URL과 CA 파일이 필요하다는 주석을 추가했습니다.
 - `apply-arm-iris-runtime.sh`가 H3 활성화 시 필수 H3 runtime env 변수가 빠진 배포를 거부하도록 검증을 추가했습니다.

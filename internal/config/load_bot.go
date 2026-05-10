@@ -19,7 +19,7 @@ func applyBotRuntimeEnvConfig(cfg *Config) {
 }
 
 func applyBotHTTPTransportEnvConfig(cfg *Config) {
-	cfg.HTTPTransports = envListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h2c")
+	cfg.HTTPTransports = envListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
 	cfg.H2CAddr = env("CHATBOTGO_H2C_ADDR", fmt.Sprintf(":%d", cfg.ServerPort))
 	cfg.H3Addr = env("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CERT_FILE"))
@@ -31,7 +31,7 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 
 func applyBotIrisEnvConfig(cfg *Config) {
 	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
-	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
+	cfg.IrisTransport = env("IRIS_TRANSPORT", "h3")
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisH3CACertFile = strings.TrimSpace(os.Getenv("IRIS_H3_CA_CERT_FILE"))
 	cfg.IrisH3ServerName = strings.TrimSpace(os.Getenv("IRIS_H3_SERVER_NAME"))

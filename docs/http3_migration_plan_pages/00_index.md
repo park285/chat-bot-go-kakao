@@ -26,7 +26,7 @@
 | 11 | [11_phase_06_iris_h3_webhook_client_actor.md](11_phase_06_iris_h3_webhook_client_actor.md) | 10. Phase 6 — Iris runtime HTTP/3 webhook client actor 구현 | 929-1120 |
 | 12 | [12_phase_07_iris_h3_control_api_server.md](12_phase_07_iris_h3_control_api_server.md) | 11. Phase 7 — Iris HTTP/3 control API server 구현 | 1121-1252 |
 | 13 | [13_phase_08_runtime_config_certificates_deploy.md](13_phase_08_runtime_config_certificates_deploy.md) | 12. Phase 8 — runtime config, 인증서, 배포 스크립트 | 1253-1344 |
-| 14 | [14_phase_09_smoke_cutover_rollback.md](14_phase_09_smoke_cutover_rollback.md) | 13. Phase 9 — smoke test, 전환, rollback | 1345-1424 |
+| 14 | [14_phase_09_smoke_cutover_rollback.md](14_phase_09_smoke_cutover_rollback.md) | 13. Phase 9 — smoke test, 전환, recovery | 1345-1424 |
 | 15 | [15_phase_10_observability_soak_h2c_reduction.md](15_phase_10_observability_soak_h2c_reduction.md) | 14. Phase 10 — 관측, soak, h2c 축소 | 1425-1472 |
 | 16 | [16_execution_order_summary.md](16_execution_order_summary.md) | 15. 전체 실행 순서 요약 | 1473-1501 |
 | 17 | [17_llm_task_prompt_template.md](17_llm_task_prompt_template.md) | 16. LLM 작업 지시 템플릿 | 1502-1533 |
@@ -58,7 +58,7 @@
 ### 묶음 D — 배포, 검증, 축소
 
 - [12. Phase 8 — runtime config, 인증서, 배포 스크립트](13_phase_08_runtime_config_certificates_deploy.md)
-- [13. Phase 9 — smoke test, 전환, rollback](14_phase_09_smoke_cutover_rollback.md)
+- [13. Phase 9 — smoke test, 전환, recovery](14_phase_09_smoke_cutover_rollback.md)
 - [14. Phase 10 — 관측, soak, h2c 축소](15_phase_10_observability_soak_h2c_reduction.md)
 - [15. 전체 실행 순서 요약](16_execution_order_summary.md)
 - [16. LLM 작업 지시 템플릿](17_llm_task_prompt_template.md)

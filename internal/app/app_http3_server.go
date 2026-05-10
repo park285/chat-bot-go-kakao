@@ -40,16 +40,17 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server,
 		tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
 
+	quicCfg := &quic.Config{
+		InitialPacketSize: 1200,
+		KeepAlivePeriod:   10 * time.Second,
+		MaxIdleTimeout:    60 * time.Second,
+	}
+
 	return &http3.Server{
-		Addr:      cfg.H3Addr,
-		Handler:   handler,
-		TLSConfig: tlsCfg,
-		QUICConfig: &quic.Config{
-			KeepAlivePeriod:         10 * time.Second,
-			MaxIdleTimeout:          60 * time.Second,
-			InitialPacketSize:       1200,
-			DisablePathMTUDiscovery: true,
-		},
+		Addr:           cfg.H3Addr,
+		Handler:        handler,
+		TLSConfig:      http3.ConfigureTLSConfig(tlsCfg),
+		QUICConfig:     quicCfg,
 		MaxHeaderBytes: http.DefaultMaxHeaderBytes,
 	}, nil
 }

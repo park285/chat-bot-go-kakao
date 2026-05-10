@@ -49,7 +49,7 @@ chat-bot-go-kakao/.env.example
 --- a/internal/config/load_bot.go
 +++ b/internal/config/load_bot.go
 @@
-+cfg.HTTPTransports = parseCSVEnv("CHATBOTGO_HTTP_TRANSPORTS", "h2c")
++cfg.HTTPTransports = parseCSVEnv("CHATBOTGO_HTTP_TRANSPORTS", "h3")
 +cfg.H2CAddr = getEnv("CHATBOTGO_H2C_ADDR", fmt.Sprintf(":%d", cfg.Port))
 +cfg.H3Addr = getEnv("CHATBOTGO_H3_ADDR", ":31001")
 +cfg.H3CertFile = os.Getenv("CHATBOTGO_H3_CERT_FILE")
@@ -218,8 +218,8 @@ TestRequireH3WebhookAllowsHTTP3WhenEnabled
 
 ### 수용 기준
 
-- h2c-only 설정은 기존처럼 동작합니다.
-- h2c,h3 설정은 TCP h2c와 UDP h3를 동시에 실행합니다.
+- h3-only 설정이 운영 기본값으로 동작합니다.
+- h2c는 legacy local debugging에서 명시 설정한 경우에만 동작합니다.
 - private key 내용은 로그에 찍히지 않습니다.
 - `ListenAndServeTLS`를 사용하지 않습니다.
 
@@ -241,7 +241,7 @@ TestRequireH3WebhookAllowsHTTP3WhenEnabled
 
 - `internal/config`에 `CHATBOTGO_HTTP_TRANSPORTS`, `CHATBOTGO_H2C_ADDR`, `CHATBOTGO_H3_*` 설정 로드와 h3 cert/key 필수 검증을 추가했습니다.
 - `internal/app`에 quic-go `http3.Server` 생성 경로를 추가하고, h3 활성화 시 인증서를 직접 로드한 `TLSConfig`로 `ListenAndServe()`를 호출하도록 연결했습니다.
-- 기존 h2c 서버는 기본값 `CHATBOTGO_HTTP_TRANSPORTS=h2c`에서 계속 동작하며, `h2c,h3` 설정에서는 기존 h2c 서버와 h3 서버를 함께 구성합니다.
+- 운영 기본값은 `CHATBOTGO_HTTP_TRANSPORTS=h3`이며, h2c 서버는 legacy local debugging에서 명시 설정한 경우에만 구성합니다.
 - `CHATBOTGO_H3_REQUIRE_WEBHOOK=true`일 때 webhook endpoint만 HTTP/3를 요구하도록 guard를 추가했습니다.
 - `.env.example`에 HTTP/3 side-by-side 설정 예시를 추가했습니다.
 

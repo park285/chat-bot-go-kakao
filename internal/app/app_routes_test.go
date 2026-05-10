@@ -29,7 +29,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	cancel()
 
 	app := &App{
-		cfg:    &config.Config{ServerPort: 0, HTTPShutdownTimeout: 20 * time.Millisecond},
+		cfg:    &config.Config{ServerPort: 0, HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond},
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		server: &http.Server{Addr: "127.0.0.1:0", Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
 	}

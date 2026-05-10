@@ -1,7 +1,7 @@
 # Iris ↔ chat-bot-go-kakao HTTP/3 전환 재작성 계획서
 
 > Page 15/18 · 원문 라인 1425-1472
-> 이전: [13. Phase 9 — smoke test, 전환, rollback](14_phase_09_smoke_cutover_rollback.md) | [인덱스](00_index.md) | 다음: [15. 전체 실행 순서 요약](16_execution_order_summary.md)
+> 이전: [13. Phase 9 — smoke test, 전환, recovery](14_phase_09_smoke_cutover_rollback.md) | [인덱스](00_index.md) | 다음: [15. 전체 실행 순서 요약](16_execution_order_summary.md)
 
 ## 14. Phase 10 — 관측, soak, h2c 축소
 
@@ -44,7 +44,7 @@ qlog에는 timing과 connection 정보가 포함될 수 있으므로 장기 보�
 7일 이상 h3 webhook error rate가 h2c 대비 같거나 낮음
 h3 control/reply path smoke와 live traffic 모두 안정
 UDP firewall/NAT issue 없음
-rollback 훈련 완료
+HTTP/3 recovery 훈련 완료
 인증서 자동 갱신/렌더링 검증 완료
 운영자가 h2c 제거 승인
 ```

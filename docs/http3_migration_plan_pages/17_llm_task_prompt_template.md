@@ -30,8 +30,7 @@
 완료 기준:
 - 모든 검증 명령 통과
 - 새 config가 .env.example에 문서화됨
-- rollback 경로가 유지됨
+- h2c rollback 없이 HTTP/3 recovery 경로가 유지됨
 ```
 
 ---
-
