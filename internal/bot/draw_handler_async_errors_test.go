@@ -119,11 +119,13 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
+	stateStore := newInMemoryDrawStateStore()
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
 		ImageThreadGraftReady: true,
+		DrawStateStore:        stateStore,
 	})
 
 	defer func() {
@@ -137,6 +139,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	})
 
 	waitForImageReply(t, imgReplier)
+	waitForDrawState(t, stateStore, &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"})
 
 	imgCreator.result = &DrawImageResult{Text: "수정 완료", ImageData: []byte("edited-image"), MIMEType: "image/png"}
 
@@ -161,6 +164,15 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	if string(editReq.BaseImage.Data) != "first-image" || editReq.BaseImage.MIMEType != "image/png" {
 		t.Fatalf("base image = (%q, %q), want previous generated image", string(editReq.BaseImage.Data), editReq.BaseImage.MIMEType)
 	}
+}
+
+func waitForDrawState(t *testing.T, store drawStateRepository, meta *messageContext) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		state, ok, err := store.Get(t.Context(), meta)
+		return err == nil && ok && state != nil && len(state.Image.Data) > 0
+	}, time.Second, 10*time.Millisecond, "draw state was not stored")
 }
 
 func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {

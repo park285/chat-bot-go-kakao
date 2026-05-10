@@ -3,6 +3,7 @@
 .env.chatbotgo.memory
 .env*.bak*
 .env.local
+spaceship.env
 secrets/
 out/
 .codex/

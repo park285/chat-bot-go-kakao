@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -24,6 +25,7 @@ type App struct {
 	logger         *slog.Logger
 	logCloser      io.Closer
 	server         *http.Server
+	h3Server       *http3.Server
 	webhook        *iris.WebhookHandler
 	botCloser      interface{ Close() error }
 	metrics        *observability.Metrics
@@ -31,13 +33,18 @@ type App struct {
 	startedAt      time.Time
 	sessionStore   appSessionManager
 	readyCache     *ReadyStatusCache
-	irisClient     *iris.H2CClient
+	irisClient     appIrisClient
 	memoryClient   *memoryhttp.Client
 	valkeyClient   valkey.Client
 	quotaDB        *sql.DB
 	metadataPool   *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
 	stopGhostPrune context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
 	ghostPruneDone chan struct{}      // ghost prune goroutine 종료 신호
+}
+
+type appIrisClient interface {
+	Ping(context.Context) bool
+	Close() error
 }
 
 type appSessionManager interface {
@@ -115,7 +122,9 @@ func newApp(
 		metadataPool:  metadataPool,
 	}
 
-	app.server = newBotHTTPServer(cfg, app.routes())
+	if cfg.HTTPTransportEnabled("h2c") {
+		app.server = newBotHTTPServer(cfg, app.routes())
+	}
 
 	return app
 }

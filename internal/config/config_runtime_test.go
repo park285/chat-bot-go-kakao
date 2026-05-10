@@ -38,6 +38,88 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 	}
 }
 
+func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
+	cfg := &Config{ServerPort: 30001}
+
+	t.Setenv("CHATBOTGO_HTTP_TRANSPORTS", "h2c,h3")
+	t.Setenv("CHATBOTGO_H2C_ADDR", ":30001")
+	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
+	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/h3.crt")
+	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/h3.key")
+	t.Setenv("CHATBOTGO_H3_CLIENT_CA_FILE", "/run/chatbotgo/client-ca.crt")
+	t.Setenv("CHATBOTGO_H3_REQUIRE_WEBHOOK", "1")
+	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "/var/log/chatbotgo/qlog")
+
+	applyBotHTTPTransportEnvConfig(cfg)
+
+	if got, want := cfg.HTTPTransports, []string{"h2c", "h3"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
+	}
+
+	if cfg.H2CAddr != ":30001" {
+		t.Fatalf("H2CAddr = %q, want %q", cfg.H2CAddr, ":30001")
+	}
+
+	if cfg.H3Addr != ":31001" {
+		t.Fatalf("H3Addr = %q, want %q", cfg.H3Addr, ":31001")
+	}
+
+	if cfg.H3CertFile != "/run/chatbotgo/h3.crt" {
+		t.Fatalf("H3CertFile = %q", cfg.H3CertFile)
+	}
+
+	if cfg.H3KeyFile != "/run/chatbotgo/h3.key" {
+		t.Fatalf("H3KeyFile = %q", cfg.H3KeyFile)
+	}
+
+	if cfg.H3ClientCAFile != "/run/chatbotgo/client-ca.crt" {
+		t.Fatalf("H3ClientCAFile = %q", cfg.H3ClientCAFile)
+	}
+
+	if !cfg.H3RequireWebhook {
+		t.Fatal("H3RequireWebhook = false, want true")
+	}
+
+	if cfg.H3QlogDir != "/var/log/chatbotgo/qlog" {
+		t.Fatalf("H3QlogDir = %q", cfg.H3QlogDir)
+	}
+}
+
+func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
+	cfg := &Config{ServerPort: 30001}
+
+	applyBotHTTPTransportEnvConfig(cfg)
+
+	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
+		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
+	}
+
+	if cfg.H2CAddr != ":30001" {
+		t.Fatalf("H2CAddr = %q, want %q", cfg.H2CAddr, ":30001")
+	}
+}
+
+func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("IRIS_H3_CA_CERT_FILE", "/run/iris/h3-ca.crt")
+	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
+
+	applyBotIrisEnvConfig(cfg)
+
+	if cfg.IrisH3CACertFile != "/run/iris/h3-ca.crt" {
+		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
+	}
+
+	if cfg.IrisH3ServerName != "iris.internal" {
+		t.Fatalf("IrisH3ServerName = %q", cfg.IrisH3ServerName)
+	}
+
+	if cfg.IrisTransport != "h3" {
+		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
+	}
+}
+
 func TestApplySharedPromptAndGuardEnvConfigLoadsStructuredOutputAssetPaths(t *testing.T) {
 	cfg := &Config{}
 

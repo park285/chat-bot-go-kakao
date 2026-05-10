@@ -1,0 +1,114 @@
+{
+  "source": "http3_migration_plan_rewritten_ko.md",
+  "title": "Iris ↔ chat-bot-go-kakao HTTP/3 전환 재작성 계획서",
+  "pages": [
+    {
+      "page": 1,
+      "filename": "01_page_00_document_purpose.md",
+      "heading": "0. 문서 목적",
+      "lines": "3-18"
+    },
+    {
+      "page": 2,
+      "filename": "02_page_01_critical_review.md",
+      "heading": "1. 기존 계획서에 대한 비판적 분석",
+      "lines": "19-48"
+    },
+    {
+      "page": 3,
+      "filename": "03_page_02_architecture.md",
+      "heading": "2. 재정의된 아키텍처",
+      "lines": "49-110"
+    },
+    {
+      "page": 4,
+      "filename": "04_page_03_transport_contract.md",
+      "heading": "3. Transport contract",
+      "lines": "111-168"
+    },
+    {
+      "page": 5,
+      "filename": "05_phase_00_version_compatibility_and_lockfile.md",
+      "heading": "4. Phase 0 — 버전 호환성 확정과 lockfile 정리",
+      "lines": "169-264"
+    },
+    {
+      "page": 6,
+      "filename": "06_phase_01_chatbotgo_h3_webhook_server.md",
+      "heading": "5. Phase 1 — chatbotgo HTTP/3 webhook server 추가",
+      "lines": "265-486"
+    },
+    {
+      "page": 7,
+      "filename": "07_phase_02_go_only_e2e.md",
+      "heading": "6. Phase 2 — chatbotgo HTTP/3 server의 Go-only E2E 검증",
+      "lines": "487-580"
+    },
+    {
+      "page": 8,
+      "filename": "08_phase_03_iris_client_go_h3_transport.md",
+      "heading": "7. Phase 3 — iris-client-go HTTP/3 transport 추가",
+      "lines": "581-737"
+    },
+    {
+      "page": 9,
+      "filename": "09_phase_04_chatbotgo_sdk_wiring.md",
+      "heading": "8. Phase 4 — chatbotgo에서 iris-client-go HTTP/3 설정 연결",
+      "lines": "738-815"
+    },
+    {
+      "page": 10,
+      "filename": "10_phase_05_iris_h3_webhook_target_parsing.md",
+      "heading": "9. Phase 5 — Iris runtime HTTP/3 webhook config와 target parsing 추가",
+      "lines": "816-928"
+    },
+    {
+      "page": 11,
+      "filename": "11_phase_06_iris_h3_webhook_client_actor.md",
+      "heading": "10. Phase 6 — Iris runtime HTTP/3 webhook client actor 구현",
+      "lines": "929-1120"
+    },
+    {
+      "page": 12,
+      "filename": "12_phase_07_iris_h3_control_api_server.md",
+      "heading": "11. Phase 7 — Iris HTTP/3 control API server 구현",
+      "lines": "1121-1252"
+    },
+    {
+      "page": 13,
+      "filename": "13_phase_08_runtime_config_certificates_deploy.md",
+      "heading": "12. Phase 8 — runtime config, 인증서, 배포 스크립트",
+      "lines": "1253-1344"
+    },
+    {
+      "page": 14,
+      "filename": "14_phase_09_smoke_cutover_rollback.md",
+      "heading": "13. Phase 9 — smoke test, 전환, recovery",
+      "lines": "1345-1424"
+    },
+    {
+      "page": 15,
+      "filename": "15_phase_10_observability_soak_h2c_reduction.md",
+      "heading": "14. Phase 10 — 관측, soak, h2c 축소",
+      "lines": "1425-1472"
+    },
+    {
+      "page": 16,
+      "filename": "16_execution_order_summary.md",
+      "heading": "15. 전체 실행 순서 요약",
+      "lines": "1473-1501"
+    },
+    {
+      "page": 17,
+      "filename": "17_llm_task_prompt_template.md",
+      "heading": "16. LLM 작업 지시 템플릿",
+      "lines": "1502-1533"
+    },
+    {
+      "page": 18,
+      "filename": "18_key_cautions.md",
+      "heading": "17. 핵심 주의사항",
+      "lines": "1534-1541"
+    }
+  ]
+}

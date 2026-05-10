@@ -29,13 +29,45 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	cancel()
 
 	app := &App{
-		cfg:    &config.Config{ServerPort: 0, HTTPShutdownTimeout: 20 * time.Millisecond},
+		cfg:    &config.Config{ServerPort: 0, HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond},
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		server: &http.Server{Addr: "127.0.0.1:0", Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
 	}
 	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
+}
+
+func TestAppShutdownClosesIrisClient(t *testing.T) {
+	t.Parallel()
+
+	irisClient := &trackingAppIrisClient{}
+	app := &App{
+		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
+		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		irisClient: irisClient,
+	}
+
+	if err := app.Close(t.Context()); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if !irisClient.closed.Load() {
+		t.Fatal("iris client was not closed")
+	}
+}
+
+type trackingAppIrisClient struct {
+	closed atomic.Bool
+}
+
+func (c *trackingAppIrisClient) Ping(context.Context) bool {
+	return true
+}
+
+func (c *trackingAppIrisClient) Close() error {
+	c.closed.Store(true)
+	return nil
 }
 
 func TestRoutesHealthAndMetrics(t *testing.T) {

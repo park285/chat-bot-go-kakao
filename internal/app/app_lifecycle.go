@@ -10,18 +10,42 @@ import (
 )
 
 func (a *App) Run(ctx context.Context) error {
-	errCh := make(chan error, 1)
-
-	go func() {
-		a.logger.Info("bot_server_started", slog.Int("port", a.cfg.ServerPort))
-
-		if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-			return
+	if a.cfg.HTTPTransportEnabled("h3") {
+		h3Server, err := newBotHTTP3Server(a.cfg, a.routes())
+		if err != nil {
+			return err
 		}
 
-		errCh <- nil
-	}()
+		a.h3Server = h3Server
+	}
+
+	errCh := make(chan error, 2)
+
+	if a.server != nil {
+		go func() {
+			a.logger.Info("bot_server_started", slog.String("addr", a.server.Addr))
+
+			if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+				return
+			}
+
+			errCh <- nil
+		}()
+	}
+
+	if a.h3Server != nil {
+		go func() {
+			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
+
+			if err := a.h3Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+				return
+			}
+
+			errCh <- nil
+		}()
+	}
 
 	select {
 	case <-ctx.Done():
@@ -84,8 +108,16 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 		steps = append(steps, a.botCloser.Close)
 	}
 
+	if a.irisClient != nil {
+		steps = append(steps, a.irisClient.Close)
+	}
+
 	if a.server != nil {
 		steps = append(steps, func() error { return a.shutdownHTTPServer(ctx) })
+	}
+
+	if a.h3Server != nil {
+		steps = append(steps, func() error { return a.shutdownHTTP3Server(ctx) })
 	}
 
 	if a.quotaDB != nil {
@@ -105,6 +137,14 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 func (a *App) shutdownHTTPServer(ctx context.Context) error {
 	if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shutdown http server: %w", err)
+	}
+
+	return nil
+}
+
+func (a *App) shutdownHTTP3Server(ctx context.Context) error {
+	if err := a.h3Server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown h3 server: %w", err)
 	}
 
 	return nil
