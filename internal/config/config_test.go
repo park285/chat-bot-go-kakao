@@ -67,7 +67,10 @@ func loadAdminEnvValues() map[string]string {
 func loadRuntimeEnvValues() map[string]string {
 	//nolint:gosec // 테스트용 webhook/API 토큰 fixture다.
 	return map[string]string{
-		"IRIS_BASE_URL":                           "http://iris.example",
+		"IRIS_BASE_URL":                           "https://iris.example",
+		"IRIS_TRANSPORT":                          "h3",
+		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/h3.crt",
+		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/h3.key",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
 		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
 		"IRIS_BOT_TOKEN":                          "test-bot-token",
@@ -391,8 +394,8 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
 	}
 
-	if cfg.IrisBaseURL != "http://iris.example" {
-		t.Fatalf("IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "http://iris.example")
+	if cfg.IrisBaseURL != "https://iris.example" {
+		t.Fatalf("IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "https://iris.example")
 	}
 
 	if !cfg.IrisRequireHTTP2 {
@@ -722,7 +725,12 @@ func applyValidObservabilityRuntimeConfig(cfg *Config) {
 }
 
 func applyValidIrisRuntimeConfig(cfg *Config) {
-	cfg.IrisBaseURL = "http://iris.example"
+	cfg.IrisBaseURL = "https://iris.example"
+	cfg.IrisTransport = "h3"
+	cfg.HTTPTransports = []string{"h3"}
+	cfg.H3Addr = ":31001"
+	cfg.H3CertFile = "/run/chatbotgo/h3.crt"
+	cfg.H3KeyFile = "/run/chatbotgo/h3.key"
 	cfg.IrisWebhookToken = "test-webhook-token"
 	cfg.IrisBotToken = "test-bot-token"
 	cfg.IrisMaxIdleConns = 10

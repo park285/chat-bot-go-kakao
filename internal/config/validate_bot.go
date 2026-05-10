@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -11,6 +12,7 @@ import (
 func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
+	problems = append(problems, c.validateBotHTTPTransports()...)
 	problems = append(problems, c.validateBotIris()...)
 	problems = append(problems, c.validateBotImageBackends()...)
 	problems = append(problems, c.validateBotImageQuota()...)
@@ -21,6 +23,74 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotCaptureProducer()...)
 
 	return problems
+}
+
+func (c *Config) validateBotHTTPTransports() []string {
+	var problems []string
+
+	for _, rawTransport := range c.HTTPTransports {
+		if _, ok := normalizeServerHTTPTransport(rawTransport); !ok {
+			problems = append(problems, fmt.Sprintf("unsupported CHATBOTGO_HTTP_TRANSPORTS value: %s", rawTransport))
+		}
+	}
+
+	if c.HTTPTransportEnabled("h3") {
+		problems = appendRequiredString(problems, strings.TrimSpace(c.H3Addr), "CHATBOTGO_H3_ADDR is required when h3 transport is enabled")
+		problems = appendRequiredString(problems, strings.TrimSpace(c.H3CertFile), "CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled")
+		problems = appendRequiredString(problems, strings.TrimSpace(c.H3KeyFile), "CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled")
+	}
+
+	return problems
+}
+
+func (c *Config) HTTPTransportEnabled(name string) bool {
+	target, ok := normalizeServerHTTPTransport(name)
+	if !ok || target == "" {
+		return false
+	}
+
+	if len(c.HTTPTransports) == 0 {
+		return target == "h3"
+	}
+
+	for _, transport := range c.HTTPTransports {
+		candidate, ok := normalizeServerHTTPTransport(transport)
+		if ok && candidate == target {
+			return true
+		}
+	}
+
+	return false
+}
+
+func normalizeServerHTTPTransport(raw string) (string, bool) {
+	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
+	case "":
+		return "", true
+	case "h2c":
+		return "h2c", true
+	case "h3", "http3", "http/3", "quic":
+		return "h3", true
+	default:
+		return transport, false
+	}
+}
+
+func normalizeHTTPTransport(raw string) (string, bool) {
+	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
+	case "":
+		return "", true
+	case "h3", "http3", "http/3", "quic":
+		return "h3", true
+	case "h2c":
+		return "h2c", true
+	case "h2", "http2":
+		return "http2", true
+	case "http1", "http", "http/1.1":
+		return "http1", true
+	default:
+		return transport, false
+	}
 }
 
 func (c *Config) validateBotImageBackends() []string {
@@ -110,6 +180,7 @@ func (c *Config) validateBotIris() []string {
 	problems = appendRequiredString(problems, c.IrisWebhookToken, "IRIS_WEBHOOK_TOKEN is required")
 	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
 	problems = appendOptionalURL(problems, c.IrisBaseURL, "IRIS_BASE_URL must be a valid URL when set")
+	problems = append(problems, validateIrisTransport(c.IrisTransport, c.IrisBaseURL)...)
 
 	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")
 
@@ -121,6 +192,44 @@ func (c *Config) validateBotIris() []string {
 	problems = appendPositiveDuration(problems, int64(c.IrisIdleConnTimeout), "IRIS_IDLE_CONN_TIMEOUT must be > 0")
 
 	return problems
+}
+
+func validateIrisTransport(rawTransport, rawBaseURL string) []string {
+	transport, ok := normalizeHTTPTransport(rawTransport)
+	baseURL := strings.TrimSpace(rawBaseURL)
+	if baseURL == "" {
+		return nil
+	}
+
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return nil
+	}
+
+	if !ok {
+		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
+	}
+
+	switch transport {
+	case "h3":
+		if parsed.Scheme != "https" {
+			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
+		}
+	case "h2c":
+		if parsed.Scheme != "http" {
+			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
+		}
+	case "http2":
+		if parsed.Scheme != "https" {
+			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
+		}
+	case "", "http1":
+		return nil
+	default:
+		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
+	}
+
+	return nil
 }
 
 func (c *Config) validateBotCLIProxy() []string {

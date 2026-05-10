@@ -1,12 +1,14 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"time"
 )
 
 func applyBotRuntimeEnvConfig(cfg *Config) {
+	applyBotHTTPTransportEnvConfig(cfg)
 	applyBotIrisEnvConfig(cfg)
 	applyBotImageEnvConfig(cfg)
 	applyBotCLIProxyEnvConfig(cfg)
@@ -16,10 +18,23 @@ func applyBotRuntimeEnvConfig(cfg *Config) {
 	applyBotClientTimeoutEnvConfig(cfg)
 }
 
+func applyBotHTTPTransportEnvConfig(cfg *Config) {
+	cfg.HTTPTransports = envListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
+	cfg.H2CAddr = env("CHATBOTGO_H2C_ADDR", fmt.Sprintf(":%d", cfg.ServerPort))
+	cfg.H3Addr = env("CHATBOTGO_H3_ADDR", ":31001")
+	cfg.H3CertFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CERT_FILE"))
+	cfg.H3KeyFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_KEY_FILE"))
+	cfg.H3ClientCAFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CLIENT_CA_FILE"))
+	cfg.H3RequireWebhook = envBool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
+	cfg.H3QlogDir = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_QLOG_DIR"))
+}
+
 func applyBotIrisEnvConfig(cfg *Config) {
 	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
-	cfg.IrisTransport = env("IRIS_TRANSPORT", "h2c")
+	cfg.IrisTransport = env("IRIS_TRANSPORT", "h3")
 	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
+	cfg.IrisH3CACertFile = strings.TrimSpace(os.Getenv("IRIS_H3_CA_CERT_FILE"))
+	cfg.IrisH3ServerName = strings.TrimSpace(os.Getenv("IRIS_H3_SERVER_NAME"))
 	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
 	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")

@@ -66,6 +66,8 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 		iris.WithBotToken(botToken),
 		iris.WithLogger(in.Logger),
 		iris.WithTransport(in.Cfg.IrisTransport),
+		iris.WithH3CACertFile(in.Cfg.IrisH3CACertFile),
+		iris.WithH3ServerName(in.Cfg.IrisH3ServerName),
 		iris.WithTimeout(in.Cfg.IrisClientTimeout),
 		iris.WithDialTimeout(in.Cfg.IrisDialTimeout),
 		iris.WithResponseHeaderTimeout(in.Cfg.IrisResponseHeaderTimeout),

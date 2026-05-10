@@ -16,7 +16,7 @@ import (
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(iris.PathWebhook, a.webhook)
+	mux.Handle(iris.PathWebhook, a.requireH3Webhook(a.webhook))
 
 	if a.metrics != nil && (a.cfg == nil || a.cfg.MetricsPublicEnabled) {
 		mux.Handle("/metrics", a.metrics.Handler())
@@ -55,6 +55,17 @@ func (a *App) routes() http.Handler {
 			}
 		}),
 	)
+}
+
+func (a *App) requireH3Webhook(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.cfg != nil && a.cfg.H3RequireWebhook && r.ProtoMajor != 3 {
+			http.Error(w, "HTTP/3 webhook is required", http.StatusUpgradeRequired)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
