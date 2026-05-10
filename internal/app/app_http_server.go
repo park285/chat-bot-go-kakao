@@ -11,8 +11,13 @@ import (
 )
 
 func newBotHTTPServer(cfg *config.Config, handler http.Handler) *http.Server {
+	addr := cfg.H2CAddr
+	if addr == "" {
+		addr = fmt.Sprintf(":%d", cfg.ServerPort)
+	}
+
 	return &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.ServerPort),
+		Addr:              addr,
 		Handler:           h2c.NewHandler(handler, &http2.Server{}),
 		ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTPReadTimeout,
