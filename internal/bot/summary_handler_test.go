@@ -10,6 +10,12 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 )
 
+const (
+	chatSummaryTestThreadID = "thread-alpha"
+	chatSummaryTestReply    = "요약 본문"
+	chatSummaryUnusedReply  = "unused"
+)
+
 type stubChatAnalyticsClient struct {
 	recentReq   iris.QueryRecentMessagesRequest
 	recentReqs  []iris.QueryRecentMessagesRequest
@@ -58,6 +64,18 @@ func cloneQueryRecentMessagesRequest(req iris.QueryRecentMessagesRequest) iris.Q
 		beforeID := *req.BeforeID
 
 		req.BeforeID = &beforeID
+	}
+
+	if req.SinceCreatedAt != nil {
+		sinceCreatedAt := *req.SinceCreatedAt
+
+		req.SinceCreatedAt = &sinceCreatedAt
+	}
+
+	if req.UntilCreatedAt != nil {
+		untilCreatedAt := *req.UntilCreatedAt
+
+		req.UntilCreatedAt = &untilCreatedAt
 	}
 
 	if req.ThreadID != nil {
@@ -142,7 +160,7 @@ func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
 func TestRenderChatSummaryReplyOmitsLatestLimitNotice(t *testing.T) {
 	t.Parallel()
 
-	got := renderChatSummaryReply(1000, "요약 본문")
+	got := renderChatSummaryReply(1000, chatSummaryTestReply)
 
 	if strings.Contains(got, "최신 1000건까지만 요약했습니다.") || strings.Contains(got, "1000건을 초과할 수 있어") {
 		t.Fatalf("renderChatSummaryReply() = %q, want no latest-limit notice", got)
@@ -159,7 +177,7 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 	alice := "Alice"
 	bob := "Bob"
 	storedCursor := int64(100)
-	threadID := "thread-alpha"
+	threadID := chatSummaryTestThreadID
 	analytics := &stubChatAnalyticsClient{
 		recentResp: &iris.RecentMessagesResponse{
 			ChatID: 42,
@@ -178,7 +196,7 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1", ThreadID: "thread-alpha"}: storedCursor,
+			{RoomID: "42", UserID: captureTestUserID, ThreadID: chatSummaryTestThreadID}: storedCursor,
 		},
 	}
 	generator := &stubGenerator{reply: "주제별 요약 본문"}
@@ -194,13 +212,13 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 		StreamNotifySecondDelay: time.Hour,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "thread-alpha", observedThreadID: "thread-alpha", threadScope: 2}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: chatSummaryTestThreadID, observedThreadID: chatSummaryTestThreadID, threadScope: 2}, ParsedCommand{})
 
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], storedCursor, threadID)
 	assertChatSummaryMembersRequest(t, analytics.membersChatID)
 	assertChatSummaryGenerationInput(t, generator)
 	assertChatSummaryReplies(t, replier.messages, "주제별 요약 본문")
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1", ThreadID: "thread-alpha"}, 102)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID, ThreadID: chatSummaryTestThreadID}, 102)
 }
 
 func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T) {
@@ -217,11 +235,11 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: storedCursor,
+			{RoomID: "42", UserID: captureTestUserID}: storedCursor,
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -229,7 +247,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
 
 	firstReq := analytics.recentReqs[0]
 	if firstReq.AfterID == nil || *firstReq.AfterID != storedCursor || firstReq.BeforeID != nil {
@@ -240,7 +258,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 		t.Fatalf("first request ThreadID = %#v, want nil for threadScope=1 room summary", firstReq.ThreadID)
 	}
 
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 101)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 101)
 }
 
 func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
@@ -256,7 +274,7 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 			},
 		},
 	}
-	generator := &stubGenerator{reply: "요약 본문"}
+	generator := &stubGenerator{reply: chatSummaryTestReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
@@ -266,7 +284,7 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1", sessionModel: sessionModel}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, sessionModel: sessionModel}, ParsedCommand{})
 
 	if generator.input.Model != sessionModel {
 		t.Fatalf("summary generation model = %q, want %q", generator.input.Model, sessionModel)
@@ -290,7 +308,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -308,7 +326,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "requester"}, 101)
 }
 
-func TestHandleChatSummaryCommand_RequestsSingleAfterCursor1000MessagePageWithStoredCursor(t *testing.T) {
+func TestHandleChatSummaryCommand_ProbesAfterCursorContinuationWhenPageIsFull(t *testing.T) {
 	t.Parallel()
 
 	analytics := &stubChatAnalyticsClient{
@@ -318,11 +336,11 @@ func TestHandleChatSummaryCommand_RequestsSingleAfterCursor1000MessagePageWithSt
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: 100,
+			{RoomID: "42", UserID: captureTestUserID}: 100,
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -330,16 +348,94 @@ func TestHandleChatSummaryCommand_RequestsSingleAfterCursor1000MessagePageWithSt
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
-	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100}, []int{1000})
-	assertChatSummaryReplies(t, replier.messages, "요약 본문")
+	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100}, []int{1000, 1000})
+	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
 
 	if !strings.Contains(replier.messages[1], "✅ 채팅 1000건의 요약 완료") {
 		t.Fatalf("final reply = %q, want 1000 summarized messages", replier.messages[1])
 	}
 
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
+}
+
+func TestHandleChatSummaryCommand_ContinuesAfterCursorBeyond1000WithinTwoDays(t *testing.T) {
+	t.Parallel()
+
+	analytics := &stubChatAnalyticsClient{
+		recentResps: []*iris.RecentMessagesResponse{
+			{ChatID: 42, Messages: makeChatSummaryMessagesRange(101, 1100, false)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesRange(1101, 1600, false)},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{
+		values: map[chatSummaryScope]int64{
+			{RoomID: "42", UserID: captureTestUserID}: 100,
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+	})
+
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100, 1600}, []int{1000, 1000, 1000})
+	assertChatSummaryNoTimeWindow(t, analytics.recentReqs[0])
+	assertChatSummaryTimeWindow(t, analytics.recentReqs[1], 101, 101+chatSummaryWindow)
+	assertChatSummaryTimeWindow(t, analytics.recentReqs[2], 101, 101+chatSummaryWindow)
+	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
+
+	if !strings.Contains(replier.messages[1], "✅ 채팅 1500건의 요약 완료") {
+		t.Fatalf("final reply = %q, want 1500 summarized messages", replier.messages[1])
+	}
+
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1600)
+}
+
+func TestHandleChatSummaryCommand_StopsAfterCursorAtTwoDayWindow(t *testing.T) {
+	t.Parallel()
+
+	const baseCreatedAt = 1_800_000_000
+
+	analytics := &stubChatAnalyticsClient{
+		recentResps: []*iris.RecentMessagesResponse{
+			{ChatID: 42, Messages: makeChatSummaryMessagesRangeWithCreatedAtStep(101, 1100, false, baseCreatedAt, 60)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesRangeWithCreatedAtStep(1101, 2100, false, baseCreatedAt+1000*60, 60)},
+			{ChatID: 42, Messages: makeChatSummaryMessagesRangeWithCreatedAtStep(2101, 3100, false, baseCreatedAt+2000*60, 60)},
+		},
+	}
+	cursorStore := &stubChatSummaryCursorStore{
+		values: map[chatSummaryScope]int64{
+			{RoomID: "42", UserID: captureTestUserID}: 100,
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		CaptureTimeout:         time.Second,
+		LongTermMemoryEnabled:  false,
+	})
+
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100, 2100}, []int{1000, 1000, 1000})
+	assertChatSummaryNoTimeWindow(t, analytics.recentReqs[0])
+	assertChatSummaryTimeWindow(t, analytics.recentReqs[1], baseCreatedAt, baseCreatedAt+chatSummaryWindow)
+	assertChatSummaryTimeWindow(t, analytics.recentReqs[2], baseCreatedAt, baseCreatedAt+chatSummaryWindow)
+
+	if !strings.Contains(replier.messages[1], "✅ 채팅 2881건의 요약 완료") {
+		t.Fatalf("final reply = %q, want 2881 summarized messages inside two-day window", replier.messages[1])
+	}
+
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 2981)
 }
 
 func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenStoredCursorAndIrisClampsPageLimit(t *testing.T) {
@@ -355,11 +451,11 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenStoredCursorAndIrisCla
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: 100,
+			{RoomID: "42", UserID: captureTestUserID}: 100,
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -367,16 +463,16 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenStoredCursorAndIrisCla
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
-	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 400, 700, 1000}, []int{1000, 700, 400, 100})
-	assertChatSummaryReplies(t, replier.messages, "요약 본문")
+	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 400, 700, 1000, 1100}, []int{1000, 1000, 1000, 1000, 1000})
+	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
 
 	if !strings.Contains(replier.messages[1], "✅ 채팅 1000건의 요약 완료") {
 		t.Fatalf("final reply = %q, want 1000 summarized messages", replier.messages[1])
 	}
 
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
 }
 
 func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAheadOfLatest(t *testing.T) {
@@ -392,11 +488,11 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: legacyCursor,
+			{RoomID: "42", UserID: captureTestUserID}: legacyCursor,
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -404,13 +500,13 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], legacyCursor, "")
 	assertChatSummaryLatestProbeRequest(t, analytics.recentReqs[1], "")
-	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs[2:], []int64{0}, []int{1000})
-	assertChatSummaryReplies(t, replier.messages, "요약 본문")
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs[2:], []int64{0, 101}, []int{1000, 1000})
+	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
 }
 
 func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t *testing.T) {
@@ -425,10 +521,10 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 	}
 	cursorStore := &stubChatSummaryCursorStore{
 		values: map[chatSummaryScope]int64{
-			{RoomID: "42", UserID: "user-1"}: storedCursor,
+			{RoomID: "42", UserID: captureTestUserID}: storedCursor,
 		},
 	}
-	generator := &stubGenerator{reply: "요약 본문"}
+	generator := &stubGenerator{reply: chatSummaryTestReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
@@ -438,7 +534,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], storedCursor, "")
 	assertChatSummaryLatestProbeRequest(t, analytics.recentReqs[1], "")
@@ -456,7 +552,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 	}
 }
 
-func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCursor(t *testing.T) {
+func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIsFull(t *testing.T) {
 	t.Parallel()
 
 	analytics := &stubChatAnalyticsClient{
@@ -466,7 +562,7 @@ func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCurs
 	}
 	cursorStore := &stubChatSummaryCursorStore{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -474,15 +570,11 @@ func TestHandleChatSummaryCommand_RequestsSingleLatest1000MessagePageWithoutCurs
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
-	if len(analytics.recentReqs) != 1 {
-		t.Fatalf("recent requests = %#v, want one 1000-message request", analytics.recentReqs)
-	}
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 101}, []int{1000, 1000})
 
-	assertChatSummaryLatestRequest(t, analytics.recentReqs[0], "")
-
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
 }
 
 func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPageLimit(t *testing.T) {
@@ -498,7 +590,7 @@ func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPage
 	}
 	cursorStore := &stubChatSummaryCursorStore{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "요약 본문"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
 		GenerationTimeout:      time.Second,
@@ -506,10 +598,10 @@ func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPage
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
-	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 801, 501, 201}, []int{1000, 700, 400, 100})
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: "user-1"}, 1100)
+	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 801, 501, 201, 101}, []int{1000, 1000, 1000, 1000, 1000})
+	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
 }
 
 func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
@@ -532,7 +624,7 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 			},
 		},
 	}
-	generator := &stubGenerator{reply: "요약 본문"}
+	generator := &stubGenerator{reply: chatSummaryTestReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
@@ -607,6 +699,26 @@ func assertChatSummaryPagedAfterRequests(t *testing.T, reqs []iris.QueryRecentMe
 	}
 }
 
+func assertChatSummaryNoTimeWindow(t *testing.T, req iris.QueryRecentMessagesRequest) {
+	t.Helper()
+
+	if req.SinceCreatedAt != nil || req.UntilCreatedAt != nil {
+		t.Fatalf("recent request = %#v, want no createdAt window", req)
+	}
+}
+
+func assertChatSummaryTimeWindow(t *testing.T, req iris.QueryRecentMessagesRequest, sinceCreatedAt, untilCreatedAt int64) {
+	t.Helper()
+
+	if req.SinceCreatedAt == nil || *req.SinceCreatedAt != sinceCreatedAt {
+		t.Fatalf("SinceCreatedAt = %#v, want %d", req.SinceCreatedAt, sinceCreatedAt)
+	}
+
+	if req.UntilCreatedAt == nil || *req.UntilCreatedAt != untilCreatedAt {
+		t.Fatalf("UntilCreatedAt = %#v, want %d", req.UntilCreatedAt, untilCreatedAt)
+	}
+}
+
 type chatSummaryExpectedAfterRequest struct {
 	afterID int64
 	limit   int
@@ -631,12 +743,6 @@ func assertChatSummaryBeforeID(t *testing.T, index int, got *int64, want int64) 
 	if got == nil || *got != want {
 		t.Fatalf("request %d BeforeID = %#v, want %d", index, got, want)
 	}
-}
-
-func assertChatSummaryLatestRequest(t *testing.T, req iris.QueryRecentMessagesRequest, threadID string) {
-	t.Helper()
-
-	assertChatSummaryLatestRequestWithLimit(t, req, threadID, 1000)
 }
 
 func assertChatSummaryLatestProbeRequest(t *testing.T, req iris.QueryRecentMessagesRequest, threadID string) {
@@ -711,6 +817,21 @@ func makeChatSummaryMessagesRange(firstID, lastID int64, descending bool) []iris
 	return out
 }
 
+func makeChatSummaryMessagesRangeWithCreatedAtStep(firstID, lastID int64, descending bool, firstCreatedAt, step int64) []iris.RecentMessage {
+	messages := makeChatSummaryMessagesRange(firstID, lastID, descending)
+	if len(messages) == 0 {
+		return nil
+	}
+
+	for i := range messages {
+		offset := messages[i].SequenceID - firstID
+
+		messages[i].CreatedAt = firstCreatedAt + offset*step
+	}
+
+	return messages
+}
+
 func makeChatSummaryMessage(id int64) iris.RecentMessage {
 	return iris.RecentMessage{
 		SequenceID: id,
@@ -781,7 +902,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 		CaptureTimeout:         time.Second,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
 	if len(cursorStore.updates) != 0 {
 		t.Fatalf("cursor updates = %#v, want none", cursorStore.updates)
@@ -810,12 +931,12 @@ func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
 		},
 	}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:  analytics,
 		CaptureTimeout: time.Second,
 	})
 
-	(summaryController{svc}).handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: "user-1"}, ParsedCommand{})
+	(summaryController{svc}).handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
 	if analytics.statsReq.ChatID != 42 || analytics.statsReq.Limit != 10 || analytics.statsReq.Period == nil || *analytics.statsReq.Period != period {
 		t.Fatalf("stats request = %#v, want chat 42 period 7d limit 10", analytics.statsReq)
