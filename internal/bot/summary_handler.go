@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	chatSummaryLimit     = 1000
 	chatSummaryPageLimit = 1000
+	chatSummaryWindow    = 48 * 60 * 60
 	chatSummarySeparator = "════════════════════"
 )
 
@@ -46,6 +46,7 @@ func (s summaryController) handleChatSummaryCommand(ctx context.Context, meta *m
 
 	if s.chatAnalytics == nil {
 		s.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+
 		return
 	}
 
@@ -73,6 +74,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 
 	if len(messages) == 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.chat_summary.empty"), replyPolicy{failureLog: "send empty chat summary message failed"})
+
 		return nil
 	}
 
@@ -86,6 +88,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 
 	if err := validateGeneratedAnswer(summary); err != nil {
 		s.handleAnswerBlocked(ctx, meta, err)
+
 		return nil
 	}
 
@@ -116,12 +119,14 @@ func (s summaryController) handleChatVolumeCommand(ctx context.Context, meta *me
 
 	if s.chatAnalytics == nil {
 		s.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+
 		return
 	}
 
 	roomID, err := parseSummaryInt64(meta.roomID, "room id")
 	if err != nil {
 		s.sendChatAnalyticsError(ctx, meta, err.Error())
+
 		return
 	}
 
@@ -130,6 +135,7 @@ func (s summaryController) handleChatVolumeCommand(ctx context.Context, meta *me
 	resp, err := s.chatAnalytics.QueryMemberStats(ctx, iris.QueryMemberStatsRequest{ChatID: roomID, Period: &period, Limit: 10})
 	if err != nil {
 		s.sendChatAnalyticsError(ctx, meta, fmt.Sprintf("query member stats: %v", err))
+
 		return
 	}
 
