@@ -6,7 +6,7 @@ services:
       context: .
       target: bot
     image: chat-bot-go-kakao-chatbotgo-bot:local
-    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
+    user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
     restart: unless-stopped
     env_file:
       - .env
@@ -16,16 +16,19 @@ services:
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
-      GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
-      GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
+    depends_on:
+      memory-service:
+        condition: service_healthy
     ports:
-      - "31001:31001"
+      - "100.100.1.3:31001:31001"
+      - "127.0.0.1:31001:31001"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      - "vnic-kapu-iris-seoul-fk:100.100.1.5"
+      - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
-      - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
     networks:
       - default
       - infra
@@ -43,12 +46,11 @@ services:
         max-file: "5"
 
   memory-service:
-    profiles: ["memory"]
     build:
       context: .
       target: memory-service
     image: chat-bot-go-kakao-chatbotgo-memory:local
-    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1000}"
+    user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
     restart: unless-stopped
     env_file:
       - .env
@@ -59,12 +61,9 @@ services:
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
       LOG_DIR: /app/logs
       LOG_FILE: memory-service-chatbotgo.log
-      GOOGLE_APPLICATION_CREDENTIALS: /app/.config/gcloud/application_default_credentials.json
-      GCP_PROJECT: project-8be48f1e-3c5e-4f0a-ae3
     volumes:
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
-      - ${HOME}/.config/gcloud/application_default_credentials.json:/app/.config/gcloud/application_default_credentials.json:ro
     networks:
       - default
       - infra

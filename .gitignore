@@ -1,8 +1,10 @@
 .env
 .env.chatbotgo
 .env.chatbotgo.memory
+.env*.bak*
 .env.local
 secrets/
+out/
 .codex/
 .claude/
 .runlogs/
