@@ -2,8 +2,6 @@ module github.com/kapu/chat-bot-go-kakao
 
 go 1.26.3
 
-replace github.com/park285/iris-client-go => ../iris-client-go
-
 require (
 	github.com/alicebob/miniredis/v2 v2.37.0
 	github.com/bytedance/sonic v1.15.1
