@@ -28,9 +28,12 @@ type chatSummaryPageCursor struct {
 }
 
 type chatSummaryMessageCollector struct {
-	messages  []iris.RecentMessage
-	seen      map[int64]struct{}
-	triggerID int64
+	messages    []iris.RecentMessage
+	seen        map[int64]struct{}
+	triggerID   int64
+	windowStart int64
+	windowEnd   int64
+	windowSet   bool
 }
 
 //nolint:gocritic // 메시지 목록과 한도 도달 여부를 함께 반환하는 내부 로더다.
@@ -94,13 +97,13 @@ func (s summaryController) initialChatSummaryPageCursor(ctx context.Context, sco
 func (s summaryController) loadChatSummaryMessagesFromCursor(ctx context.Context, meta *messageContext, roomID int64, scope chatSummaryScope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
 	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.chatLogID))
 
-	for collector.remaining() > 0 {
-		pageLimit := min(chatSummaryPageLimit, collector.remaining())
-
-		recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, pageLimit)
+	for {
+		recentReq, err := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
 		if err != nil {
 			return nil, false, fmt.Errorf("build chat summary recent messages request: %w", err)
 		}
+
+		recentReq = collector.applyWindowToRequest(recentReq)
 
 		resp, err := s.chatAnalytics.QueryRecentMessages(ctx, recentReq)
 		if err != nil {
@@ -111,9 +114,10 @@ func (s summaryController) loadChatSummaryMessagesFromCursor(ctx context.Context
 			break
 		}
 
+		collector.observePage(resp.Messages, pageCursor.mode)
 		collector.add(resp.Messages)
 
-		if collector.remaining() <= 0 {
+		if collector.shouldStopAfterPage(resp.Messages, pageCursor.mode) {
 			break
 		}
 
@@ -124,7 +128,7 @@ func (s summaryController) loadChatSummaryMessagesFromCursor(ctx context.Context
 
 	sortChatSummaryMessages(collector.messages)
 
-	return collector.messages, len(collector.messages) >= chatSummaryLimit, nil
+	return collector.messages, false, nil
 }
 
 func (s summaryController) shouldFallbackChatSummaryCursorToLatest(ctx context.Context, roomID int64, scope chatSummaryScope, storedCursor int64) (bool, error) {
@@ -185,16 +189,8 @@ func newChatSummaryMessageCollector(triggerID int64) *chatSummaryMessageCollecto
 	return &chatSummaryMessageCollector{seen: map[int64]struct{}{}, triggerID: triggerID}
 }
 
-func (c *chatSummaryMessageCollector) remaining() int {
-	return chatSummaryLimit - len(c.messages)
-}
-
 func (c *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 	for _, msg := range messages {
-		if c.remaining() <= 0 {
-			return
-		}
-
 		if !c.shouldInclude(&msg) {
 			continue
 		}
@@ -209,6 +205,10 @@ func (c *chatSummaryMessageCollector) shouldInclude(msg *iris.RecentMessage) boo
 		return false
 	}
 
+	if !c.isWithinWindow(msg.CreatedAt) {
+		return false
+	}
+
 	if !isUsefulChatSummaryMessage(msg.Message) {
 		return false
 	}
@@ -216,6 +216,78 @@ func (c *chatSummaryMessageCollector) shouldInclude(msg *iris.RecentMessage) boo
 	_, ok := c.seen[msg.SequenceID]
 
 	return !ok
+}
+
+func (c *chatSummaryMessageCollector) observePage(messages []iris.RecentMessage, mode chatSummaryPageMode) {
+	if c == nil || c.windowSet {
+		return
+	}
+
+	switch mode {
+	case chatSummaryPageModeAfter:
+		start := minChatSummaryCreatedAt(messages)
+		if start <= 0 {
+			return
+		}
+
+		c.windowStart = start
+		c.windowEnd = start + chatSummaryWindow
+		c.windowSet = true
+	case chatSummaryPageModeLatest, chatSummaryPageModeBefore:
+		end := maxChatSummaryCreatedAt(messages)
+		if end <= 0 {
+			return
+		}
+
+		c.windowEnd = end
+		c.windowStart = end - chatSummaryWindow
+		c.windowSet = true
+	}
+}
+
+func (c *chatSummaryMessageCollector) shouldStopAfterPage(messages []iris.RecentMessage, mode chatSummaryPageMode) bool {
+	if c == nil || !c.windowSet {
+		return false
+	}
+
+	switch mode {
+	case chatSummaryPageModeAfter:
+		return maxChatSummaryCreatedAt(messages) > c.windowEnd
+	case chatSummaryPageModeLatest, chatSummaryPageModeBefore:
+		oldest := minChatSummaryCreatedAt(messages)
+
+		return oldest > 0 && oldest < c.windowStart
+	default:
+		return true
+	}
+}
+
+func (c *chatSummaryMessageCollector) isWithinWindow(createdAt int64) bool {
+	if c == nil || !c.windowSet || createdAt <= 0 {
+		return true
+	}
+
+	return createdAt >= c.windowStart && createdAt <= c.windowEnd
+}
+
+func (c *chatSummaryMessageCollector) applyWindowToRequest(req iris.QueryRecentMessagesRequest) iris.QueryRecentMessagesRequest {
+	if c == nil || !c.windowSet {
+		return req
+	}
+
+	if c.windowStart > 0 {
+		sinceCreatedAt := c.windowStart
+
+		req.SinceCreatedAt = &sinceCreatedAt
+	}
+
+	if c.windowEnd > 0 {
+		untilCreatedAt := c.windowEnd
+
+		req.UntilCreatedAt = &untilCreatedAt
+	}
+
+	return req
 }
 
 func buildChatSummaryRecentMessagesRequest(roomID int64, scope chatSummaryScope, cursor chatSummaryPageCursor, limit int) (iris.QueryRecentMessagesRequest, error) {
@@ -308,4 +380,32 @@ func minChatSummaryMessageID(messages []iris.RecentMessage) int64 {
 	}
 
 	return minID
+}
+
+func maxChatSummaryCreatedAt(messages []iris.RecentMessage) int64 {
+	var maxCreatedAt int64
+
+	for _, msg := range messages {
+		if msg.CreatedAt > maxCreatedAt {
+			maxCreatedAt = msg.CreatedAt
+		}
+	}
+
+	return maxCreatedAt
+}
+
+func minChatSummaryCreatedAt(messages []iris.RecentMessage) int64 {
+	var minCreatedAt int64
+
+	for _, msg := range messages {
+		if msg.CreatedAt <= 0 {
+			continue
+		}
+
+		if minCreatedAt == 0 || msg.CreatedAt < minCreatedAt {
+			minCreatedAt = msg.CreatedAt
+		}
+	}
+
+	return minCreatedAt
 }
