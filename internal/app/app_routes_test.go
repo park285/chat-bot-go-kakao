@@ -38,6 +38,38 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	}
 }
 
+func TestAppShutdownClosesIrisClient(t *testing.T) {
+	t.Parallel()
+
+	irisClient := &trackingAppIrisClient{}
+	app := &App{
+		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
+		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		irisClient: irisClient,
+	}
+
+	if err := app.Close(t.Context()); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if !irisClient.closed.Load() {
+		t.Fatal("iris client was not closed")
+	}
+}
+
+type trackingAppIrisClient struct {
+	closed atomic.Bool
+}
+
+func (c *trackingAppIrisClient) Ping(context.Context) bool {
+	return true
+}
+
+func (c *trackingAppIrisClient) Close() error {
+	c.closed.Store(true)
+	return nil
+}
+
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 

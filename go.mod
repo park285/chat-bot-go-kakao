@@ -2,6 +2,8 @@ module github.com/kapu/chat-bot-go-kakao
 
 go 1.26.3
 
+replace github.com/park285/iris-client-go => ../iris-client-go
+
 require (
 	github.com/alicebob/miniredis/v2 v2.37.0
 	github.com/bytedance/sonic v1.15.1
@@ -13,6 +15,7 @@ require (
 	github.com/openai/openai-go/v3 v3.34.0
 	github.com/park285/iris-client-go v0.12.4-0.20260510035250-474fde5ab049
 	github.com/pgvector/pgvector-go v0.3.0
+	github.com/quic-go/quic-go v0.59.0
 	github.com/stretchr/testify v1.11.1
 	github.com/valkey-io/valkey-go v1.0.74
 	github.com/ymw0407/jamo v1.0.0
@@ -53,6 +56,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
+	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.2.1 // indirect

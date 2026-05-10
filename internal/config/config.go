@@ -49,6 +49,8 @@ type Config struct {
 	IrisBaseURL             string
 	IrisTransport           string
 	IrisRequireHTTP2        bool
+	IrisH3CACertFile        string
+	IrisH3ServerName        string
 	IrisMaxIdleConns        int
 	IrisMaxIdleConnsPerHost int
 	IrisWebhookToken        string
@@ -139,6 +141,15 @@ type Config struct {
 	WebhookDedupTTL       time.Duration
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64
+
+	HTTPTransports   []string
+	H2CAddr          string
+	H3Addr           string
+	H3CertFile       string
+	H3KeyFile        string
+	H3ClientCAFile   string
+	H3RequireWebhook bool
+	H3QlogDir        string
 
 	HTTPReadHeaderTimeout time.Duration
 	HTTPReadTimeout       time.Duration

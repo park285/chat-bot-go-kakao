@@ -72,6 +72,30 @@ func TestCLIProxyRequestTimeoutUsesLongerImageBudgetWithoutChangingTextGeneratio
 	}
 }
 
+func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
+	setup := newBuildBotRuntimeTestSetup(t)
+	certFile, _, _ := writeLocalhostTestCert(t)
+	setup.cfg.IrisBaseURL = "https://iris.example:31001"
+	setup.cfg.IrisTransport = "h3"
+	setup.cfg.IrisH3CACertFile = certFile
+	setup.cfg.IrisH3ServerName = "iris.example"
+
+	clients, err := buildBoundaryClients(&botBuildInput{
+		Cfg:          setup.cfg,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:      observability.NewMetrics(),
+		ValkeyClient: setup.valkeyClient,
+	})
+	if err != nil {
+		t.Fatalf("buildBoundaryClients() error = %v", err)
+	}
+	t.Cleanup(func() { _ = clients.IrisClient.Close() })
+
+	if clients.IrisClient.InitError() != nil {
+		t.Fatalf("IrisClient.InitError() = %v", clients.IrisClient.InitError())
+	}
+}
+
 func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
 

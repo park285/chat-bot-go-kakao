@@ -22,6 +22,33 @@ func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 	)
 }
 
+func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.HTTPTransports = []string{"h2c", "h3"}
+	cfg.H3Addr = ":31001"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"CHATBOTGO_H3_CERT_FILE is required when h3 transport is enabled",
+		"CHATBOTGO_H3_KEY_FILE is required when h3 transport is enabled",
+	)
+}
+
+func TestConfigH2COnlyDoesNotRequireH3Cert(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+	cfg.HTTPTransports = []string{"h2c"}
+	cfg.H3Addr = ""
+	cfg.H3CertFile = ""
+	cfg.H3KeyFile = ""
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
+}
+
 func TestValidateRejectsAmbiguousGPT55ConvenienceAliases(t *testing.T) {
 	t.Parallel()
 
@@ -278,6 +305,42 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"IRIS_BASE_URL must be a valid URL when set",
+	)
+}
+
+func TestIrisTransportH3RequiresHTTPSBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisTransport = "h3"
+	cfg.IrisBaseURL = "http://iris.example:31001"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://...",
+	)
+}
+
+func TestIrisTransportH2CRequiresHTTPBaseURL(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisTransport = "h2c"
+	cfg.IrisBaseURL = "https://iris.example:3000"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://...",
+	)
+}
+
+func TestIrisTransportRejectsUnsupportedValue(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+	cfg.IrisTransport = "ftp"
+	cfg.IrisBaseURL = "http://iris.example"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"unsupported IRIS_TRANSPORT: ftp",
 	)
 }
 
