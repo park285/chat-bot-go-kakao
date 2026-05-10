@@ -45,8 +45,10 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server,
 		Handler:   handler,
 		TLSConfig: tlsCfg,
 		QUICConfig: &quic.Config{
-			KeepAlivePeriod: 10 * time.Second,
-			MaxIdleTimeout:  60 * time.Second,
+			KeepAlivePeriod:         10 * time.Second,
+			MaxIdleTimeout:          60 * time.Second,
+			InitialPacketSize:       1200,
+			DisablePathMTUDiscovery: true,
 		},
 		MaxHeaderBytes: http.DefaultMaxHeaderBytes,
 	}, nil

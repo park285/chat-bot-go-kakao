@@ -44,6 +44,12 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 	if server.QUICConfig == nil {
 		t.Fatal("QUICConfig = nil")
 	}
+	if server.QUICConfig.InitialPacketSize != 1200 {
+		t.Fatalf("InitialPacketSize = %d, want 1200", server.QUICConfig.InitialPacketSize)
+	}
+	if !server.QUICConfig.DisablePathMTUDiscovery {
+		t.Fatal("DisablePathMTUDiscovery = false, want true")
+	}
 }
 
 func TestNewBotHTTP3ServerLoadsClientCAWhenConfigured(t *testing.T) {
