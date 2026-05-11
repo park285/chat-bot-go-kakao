@@ -5,6 +5,7 @@ type IncomingMessage struct {
 	RoomID      string
 	UserID      string
 	SenderName  string
+	Mentions    []IncomingMentionTarget
 	ChatLogID   string
 	RoomType    string
 	RoomLinkID  string
@@ -12,6 +13,13 @@ type IncomingMessage struct {
 	ThreadScope int
 	Type        string
 	Attachment  string
+}
+
+type IncomingMentionTarget struct {
+	UserID   string
+	Nickname string
+	At       []int
+	Len      int
 }
 
 type MentionTarget struct {

@@ -15,6 +15,11 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		return &messageContext{}
 	}
 
+	mentions := normalizedIncomingMentionTargets(msg.Mentions)
+	if len(mentions) == 0 {
+		mentions = incomingMentionTargetsFromAttachment(msg.Attachment)
+	}
+
 	meta := &messageContext{
 		roomID:           strings.TrimSpace(msg.RoomID),
 		userID:           strings.TrimSpace(msg.UserID),
@@ -24,6 +29,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		threadID:         strings.TrimSpace(msg.ThreadID),
 		observedThreadID: strings.TrimSpace(msg.ThreadID),
 		senderName:       strings.TrimSpace(msg.SenderName),
+		mentions:         mentions,
 	}
 
 	if msg.ThreadScope > 0 {

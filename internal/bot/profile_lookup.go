@@ -21,6 +21,7 @@ var (
 type profileLookupClient interface {
 	LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error)
 	ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]nicknameMember, error)
+	ListMembersByUserID(ctx context.Context, roomID string, userIDs []string) ([]nicknameMember, error)
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 	listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error)
 }
@@ -226,6 +227,48 @@ func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, n
 		matches = append(matches, nicknameMember{
 			UserID:   strconv.FormatInt(member.UserID, 10),
 			Nickname: strings.TrimSpace(*member.Nickname),
+		})
+	}
+
+	return matches, nil
+}
+
+func (l *irisProfileLookup) ListMembersByUserID(ctx context.Context, roomID string, userIDs []string) ([]nicknameMember, error) {
+	chatID, err := l.parseChatID(roomID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve chat id for user member lookup: %w", err)
+	}
+
+	targets := normalizeStringSet(userIDs)
+	if len(targets) == 0 {
+		return nil, nil
+	}
+
+	members, err := l.client.GetMembers(ctx, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("get room members: %w", err)
+	}
+
+	if members == nil {
+		return nil, nil
+	}
+
+	matches := make([]nicknameMember, 0, len(targets))
+	for i := range members.Members {
+		member := members.Members[i]
+		userID := strconv.FormatInt(member.UserID, 10)
+		if _, ok := targets[userID]; !ok {
+			continue
+		}
+
+		nickname := ""
+		if member.Nickname != nil {
+			nickname = strings.TrimSpace(*member.Nickname)
+		}
+
+		matches = append(matches, nicknameMember{
+			UserID:   userID,
+			Nickname: nickname,
 		})
 	}
 

@@ -329,6 +329,10 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
+	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
+	if len(incoming.Mentions) == 0 {
+		incoming.Mentions = incomingMentionTargetsFromAttachment(msg.JSON.Attachment)
+	}
 
 	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
 		incoming.Type = payloadType
@@ -339,6 +343,29 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	}
 
 	return incoming
+}
+
+func incomingMentionTargetsFromWebhookMentions(mentions []webhook.WebhookMention) []IncomingMentionTarget {
+	if len(mentions) == 0 {
+		return nil
+	}
+
+	targets := make([]IncomingMentionTarget, 0, len(mentions))
+	for _, mention := range mentions {
+		userID := strings.TrimSpace(mention.UserID)
+		if userID == "" {
+			continue
+		}
+
+		targets = append(targets, IncomingMentionTarget{
+			UserID:   userID,
+			Nickname: strings.TrimSpace(mention.Nickname),
+			At:       append([]int(nil), mention.At...),
+			Len:      mention.Len,
+		})
+	}
+
+	return targets
 }
 
 func semanticEventPayloadText(msg *webhook.MessageJSON) string {
