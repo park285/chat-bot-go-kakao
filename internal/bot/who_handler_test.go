@@ -100,11 +100,11 @@ func TestHandleWhoCommandRendersMissingOldNicknamePlaceholder(t *testing.T) {
 	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 1건 · 최신순\n\n1. 260425 19:16\n   (이전 없음) → 고슴도치")
 }
 
-func TestHandleWhoCommandMergesStoredAndIrisNicknameHistory(t *testing.T) {
+func TestHandleWhoCommandUsesIrisNicknameHistoryAsSourceOfTruth(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	targetNickname := "병합닉"
+	targetNickname := "기준닉"
 	lookup := &stubProfileLookup{
 		members: []nicknameMember{{UserID: "111", Nickname: targetNickname}},
 		history: []NicknameHistoryEntry{
@@ -127,22 +127,22 @@ func TestHandleWhoCommandMergesStoredAndIrisNicknameHistory(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 병합닉\n총 2건 · 최신순\n\n1. 260424 23:32\n   iris-new → 병합닉\n\n2. 260424 23:31\n   db-old → 병합닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 기준닉\n총 1건 · 최신순\n\n1. 260424 23:32\n   iris-new → 기준닉")
 
-	if store.listCalls != 1 {
-		t.Fatalf("store list calls = %d, want 1", store.listCalls)
+	if store.listCalls != 0 {
+		t.Fatalf("store list calls = %d, want 0", store.listCalls)
 	}
 
 	if lookup.histCalls != 1 {
 		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
 	}
 
-	if store.saveCalls != 1 || store.savedEntries[0] != lookup.history[0] {
-		t.Fatalf("backfilled iris history = calls:%d entries:%#v", store.saveCalls, store.savedEntries)
+	if store.saveCalls != 0 {
+		t.Fatalf("store save calls = %d, want 0", store.saveCalls)
 	}
 }
 
-func TestHandleWhoCommandFallsBackToStoredNicknameHistoryWhenIrisFails(t *testing.T) {
+func TestHandleWhoCommandDoesNotFallbackToStoredNicknameHistoryWhenIrisFails(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -167,10 +167,10 @@ func TestHandleWhoCommandFallsBackToStoredNicknameHistoryWhenIrisFails(t *testin
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 저장된닉\n총 1건 · 최신순\n\n1. 260424 23:31\n   db-old → 저장된닉")
+	assertSingleReply(t, replier.messages, "who_lookup_failed")
 
-	if store.listCalls != 1 {
-		t.Fatalf("store list calls = %d, want 1", store.listCalls)
+	if store.listCalls != 0 {
+		t.Fatalf("store list calls = %d, want 0", store.listCalls)
 	}
 
 	if lookup.histCalls != 1 {
@@ -178,7 +178,7 @@ func TestHandleWhoCommandFallsBackToStoredNicknameHistoryWhenIrisFails(t *testin
 	}
 }
 
-func TestHandleWhoCommandFindsHistoryByPastNicknameWhenCurrentMemberDoesNotMatch(t *testing.T) {
+func TestHandleWhoCommandDoesNotFindHistoryByPastNicknameWhenCurrentMemberDoesNotMatch(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -206,14 +206,14 @@ func TestHandleWhoCommandFindsHistoryByPastNicknameWhenCurrentMemberDoesNotMatch
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 2건 · 최신순\n\n1. 260425 19:02\n   고슴도치\n   → https://고슴도치.com\n\n2. 260425 18:27\n   초기닉 → 고슴도치")
+	assertSingleReply(t, replier.messages, "who_not_found")
 
 	if lookup.histByNicknameCalls != 1 {
 		t.Fatalf("history-by-nickname calls = %d, want 1", lookup.histByNicknameCalls)
 	}
 }
 
-func TestHandleWhoCommandBackfillsStoredNicknameHistory(t *testing.T) {
+func TestHandleWhoCommandDoesNotBackfillStoredNicknameHistory(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -239,20 +239,16 @@ func TestHandleWhoCommandBackfillsStoredNicknameHistory(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 조회닉\n총 1건 · 최신순\n\n1. 260424 23:32\n   처음닉 → 조회닉")
 
-	if store.listCalls != 1 {
-		t.Fatalf("store list calls = %d, want 1", store.listCalls)
+	if store.listCalls != 0 {
+		t.Fatalf("store list calls = %d, want 0", store.listCalls)
 	}
 
 	if lookup.histCalls != 1 {
 		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
 	}
 
-	if store.saveCalls != 1 || store.savedRoomID != "18219201472247343" || store.savedUserID != "111" {
-		t.Fatalf("backfilled nickname history = calls:%d room:%q user:%q", store.saveCalls, store.savedRoomID, store.savedUserID)
-	}
-
-	if len(store.savedEntries) != len(irisHistory) || store.savedEntries[0] != irisHistory[0] {
-		t.Fatalf("backfilled entries = %#v, want %#v", store.savedEntries, irisHistory)
+	if store.saveCalls != 0 {
+		t.Fatalf("store save calls = %d, want 0", store.saveCalls)
 	}
 }
 

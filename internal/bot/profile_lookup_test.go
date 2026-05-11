@@ -362,6 +362,36 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 	}
 }
 
+func TestIrisProfileLookupListNicknameHistoriesByNicknameMatchesOnlyLatestNickname(t *testing.T) {
+	t.Parallel()
+
+	client := &stubIrisRoomClient{
+		events: []iris.RoomEventRecord{
+			nicknameChangeRoomEvent(1, 123, "초기닉", "거쳐간닉", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(2, 123, "거쳐간닉", "현재닉", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+		},
+	}
+	lookup := NewIrisProfileLookup(client)
+
+	past, err := lookup.listNicknameHistoriesByNickname(t.Context(), "18478615493603057", "거쳐간닉", 0)
+	if err != nil {
+		t.Fatalf("listNicknameHistoriesByNickname(past) error = %v", err)
+	}
+
+	if len(past) != 0 {
+		t.Fatalf("listNicknameHistoriesByNickname(past) = %#v, want none", past)
+	}
+
+	current, err := lookup.listNicknameHistoriesByNickname(t.Context(), "18478615493603057", "현재닉", 0)
+	if err != nil {
+		t.Fatalf("listNicknameHistoriesByNickname(current) error = %v", err)
+	}
+
+	if len(current) != 1 || current[0].UserID != "123" {
+		t.Fatalf("listNicknameHistoriesByNickname(current) = %#v, want user 123", current)
+	}
+}
+
 func newTestIrisProfileLookup() (string, profileLookupClient) {
 	nickname := "카푸"
 	profileURL := "https://example.com/profile.png"
