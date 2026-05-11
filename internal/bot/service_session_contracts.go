@@ -53,6 +53,7 @@ type messageContext struct {
 	roomLinkID         string
 	userID             string
 	senderName         string
+	mentions           []IncomingMentionTarget
 	memoryEnabled      bool
 }
 

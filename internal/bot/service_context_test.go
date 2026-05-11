@@ -229,6 +229,28 @@ func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *test
 	}
 }
 
+func TestIncomingMessageFromIrisUsesStructuredMentions(t *testing.T) {
+	t.Parallel()
+
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  "!누구 @카푸치노",
+		Room: "room-1",
+		JSON: &webhook.MessageJSON{
+			UserID: "operator-1",
+			Mentions: []webhook.WebhookMention{
+				{UserID: "8691114094424718810", At: []int{4}, Len: 4},
+			},
+		},
+	})
+
+	if len(incoming.Mentions) != 1 {
+		t.Fatalf("Mentions len = %d, want 1", len(incoming.Mentions))
+	}
+	if incoming.Mentions[0].UserID != "8691114094424718810" || incoming.Mentions[0].Len != 4 {
+		t.Fatalf("Mentions[0] = %#v, want structured mention", incoming.Mentions[0])
+	}
+}
+
 func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 	t.Parallel()
 

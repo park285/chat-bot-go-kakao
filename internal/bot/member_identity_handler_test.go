@@ -19,23 +19,23 @@ type stubProfileLookup struct {
 	history                  []NicknameHistoryEntry
 	histories                map[string][]NicknameHistoryEntry
 	historyResultsByNickname []nicknameLookupResult
+	membersByUserID          []nicknameMember
 	histErr                  error
 	histCalls                int
+	memberByUserIDCalls      int
 	histByNicknameCalls      int
 }
 
 type stubNicknameHistoryStore struct {
-	savedRoomID              string
-	savedUserID              string
-	savedEntry               NicknameHistoryEntry
-	savedEntries             []NicknameHistoryEntry
-	saveCalls                int
-	saveErr                  error
-	history                  []NicknameHistoryEntry
-	historyResultsByNickname []nicknameLookupResult
-	listCalls                int
-	listByNicknameCalls      int
-	listErr                  error
+	savedRoomID  string
+	savedUserID  string
+	savedEntry   NicknameHistoryEntry
+	savedEntries []NicknameHistoryEntry
+	saveCalls    int
+	saveErr      error
+	history      []NicknameHistoryEntry
+	listCalls    int
+	listErr      error
 }
 
 func (s *stubProfileLookup) LookupProfileImages(_ context.Context, _, _ string) ([]string, error) {
@@ -51,6 +51,16 @@ func (s *stubProfileLookup) LookupProfileImages(_ context.Context, _, _ string) 
 }
 
 func (s *stubProfileLookup) ListMembersByNickname(_ context.Context, _, _ string) ([]nicknameMember, error) {
+	return append([]nicknameMember(nil), s.members...), s.memberErr
+}
+
+func (s *stubProfileLookup) ListMembersByUserID(_ context.Context, _ string, _ []string) ([]nicknameMember, error) {
+	s.memberByUserIDCalls++
+
+	if s.membersByUserID != nil {
+		return append([]nicknameMember(nil), s.membersByUserID...), s.memberErr
+	}
+
 	return append([]nicknameMember(nil), s.members...), s.memberErr
 }
 
@@ -84,12 +94,6 @@ func (s *stubNicknameHistoryStore) ListNicknameHistory(_ context.Context, _, _ s
 	s.listCalls++
 
 	return append([]NicknameHistoryEntry(nil), s.history...), s.listErr
-}
-
-func (s *stubNicknameHistoryStore) listNicknameHistoriesByNickname(_ context.Context, _, _ string, _ int) ([]nicknameLookupResult, error) {
-	s.listByNicknameCalls++
-
-	return append([]nicknameLookupResult(nil), s.historyResultsByNickname...), s.listErr
 }
 
 func TestHandleMemberNicknameUpdatedSendsHistoryNotification(t *testing.T) {

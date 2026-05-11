@@ -25,8 +25,8 @@ func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	targetNickname := strings.TrimSpace(parsed.Prompt)
-	if targetNickname == "" {
+	mentions := whoMentionTargets(meta)
+	if len(mentions) == 0 {
 		s.handleWhoTipCommand(ctx, meta, ParsedCommand{})
 
 		return
@@ -38,28 +38,12 @@ func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	members, ok := s.lookupWhoMembers(ctx, meta, targetNickname)
+	results, ok := s.lookupWhoMentionResults(ctx, meta, mentions)
 	if !ok {
 		return
 	}
 
-	var results []nicknameLookupResult
-
-	if len(members) > 0 {
-		results, ok = s.lookupWhoHistories(ctx, meta, targetNickname, members)
-		if !ok {
-			return
-		}
-	}
-
-	if len(results) == 0 {
-		results, ok = s.lookupWhoHistoricalResults(ctx, meta, targetNickname)
-		if !ok {
-			return
-		}
-	}
-
-	for _, message := range renderWhoNicknameHistoryMessages(targetNickname, results) {
+	for _, message := range renderWhoNicknameHistoryMessages(results) {
 		if !s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{
 			failureLog: "send who nickname history message failed",
 		}) {
@@ -68,23 +52,88 @@ func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContex
 	}
 }
 
-func (s whoController) lookupWhoMembers(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameMember, bool) {
-	members, err := s.profileLookup.ListMembersByNickname(ctx, meta.roomID, targetNickname)
+func whoMentionTargets(meta *messageContext) []IncomingMentionTarget {
+	if meta == nil {
+		return nil
+	}
+
+	return normalizedIncomingMentionTargets(meta.mentions)
+}
+
+func (s whoController) lookupWhoMentionResults(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]nicknameLookupResult, bool) {
+	members, ok := s.lookupWhoMentionMembers(ctx, meta, mentions)
+	if !ok {
+		return nil, false
+	}
+
+	results, ok := s.lookupWhoHistories(ctx, meta, members)
+	if !ok {
+		return nil, false
+	}
+
+	return results, true
+}
+
+func (s whoController) lookupWhoMentionMembers(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]nicknameMember, bool) {
+	userIDs := make([]string, 0, len(mentions))
+	fallbackNicknames := make(map[string]string, len(mentions))
+	for i := range mentions {
+		userID := strings.TrimSpace(mentions[i].UserID)
+		if userID == "" {
+			continue
+		}
+
+		userIDs = append(userIDs, userID)
+		if nickname := strings.TrimSpace(mentions[i].Nickname); nickname != "" {
+			fallbackNicknames[userID] = nickname
+		}
+	}
+
+	members, err := s.profileLookup.ListMembersByUserID(ctx, meta.roomID, userIDs)
 	if err != nil {
-		s.logWhoLookupFailure(meta, targetNickname, "", err)
+		s.logWhoLookupFailure(meta, "", strings.Join(userIDs, ","), err)
 		s.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who member lookup failure message failed")
 
 		return nil, false
 	}
 
-	if len(members) == 0 {
-		return nil, true
+	membersByUserID := make(map[string]nicknameMember, len(members))
+	for i := range members {
+		member := members[i]
+		userID := strings.TrimSpace(member.UserID)
+		if userID == "" {
+			continue
+		}
+
+		membersByUserID[userID] = nicknameMember{
+			UserID:   userID,
+			Nickname: strings.TrimSpace(member.Nickname),
+		}
 	}
 
-	return members, true
+	resolved := make([]nicknameMember, 0, len(userIDs))
+	for _, userID := range userIDs {
+		member, ok := membersByUserID[userID]
+		if !ok {
+			member = nicknameMember{UserID: userID}
+		}
+		if member.Nickname == "" {
+			member.Nickname = fallbackNicknames[userID]
+		}
+
+		resolved = append(resolved, member)
+	}
+
+	if len(resolved) == 0 {
+		s.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
+
+		return nil, false
+	}
+
+	return resolved, true
 }
 
-func (s whoController) lookupWhoHistories(ctx context.Context, meta *messageContext, targetNickname string, members []nicknameMember) ([]nicknameLookupResult, bool) {
+func (s whoController) lookupWhoHistories(ctx context.Context, meta *messageContext, members []nicknameMember) ([]nicknameLookupResult, bool) {
 	results := make([]nicknameLookupResult, 0, len(members))
 	for i := range members {
 		member := members[i]
@@ -94,9 +143,9 @@ func (s whoController) lookupWhoHistories(ctx context.Context, meta *messageCont
 			continue
 		}
 
-		history, histErr := s.lookupNicknameHistory(ctx, meta, targetNickname, userID)
+		history, histErr := s.lookupNicknameHistory(ctx, meta, userID)
 		if histErr != nil {
-			s.logWhoLookupFailure(meta, targetNickname, userID, histErr)
+			s.logWhoLookupFailure(meta, strings.TrimSpace(member.Nickname), userID, histErr)
 			s.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who history lookup failure message failed")
 
 			return nil, false
@@ -118,25 +167,7 @@ func (s whoController) lookupWhoHistories(ctx context.Context, meta *messageCont
 	return results, true
 }
 
-func (s whoController) lookupWhoHistoricalResults(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, bool) {
-	results, err := s.lookupNicknameHistoriesByNickname(ctx, meta, targetNickname)
-	if err != nil {
-		s.logWhoLookupFailure(meta, targetNickname, "", err)
-		s.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who history lookup failure message failed")
-
-		return nil, false
-	}
-
-	if len(results) == 0 {
-		s.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
-
-		return nil, false
-	}
-
-	return results, true
-}
-
-func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
+func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageContext, userID string) ([]NicknameHistoryEntry, error) {
 	if s.nicknameHistoryStore != nil {
 		history, err := s.nicknameHistoryStore.ListNicknameHistory(ctx, meta.roomID, userID, 0)
 		if err != nil {
@@ -156,57 +187,6 @@ func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageC
 	return history, nil
 }
 
-type nicknameHistoryByNicknameLookup interface {
-	listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error)
-}
-
-func (s whoController) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
-	if lookup, ok := s.nicknameHistoryStore.(nicknameHistoryByNicknameLookup); ok {
-		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
-		if err != nil {
-			return nil, err
-		}
-
-		if filtered := filterCurrentNicknameLookupResults(results, targetNickname); len(filtered) > 0 {
-			return filtered, nil
-		}
-	}
-
-	if lookup, ok := s.profileLookup.(nicknameHistoryByNicknameLookup); ok {
-		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
-		if err != nil {
-			return nil, err
-		}
-
-		return filterCurrentNicknameLookupResults(results, targetNickname), nil
-	}
-
-	return nil, nil
-}
-
-func filterCurrentNicknameLookupResults(results []nicknameLookupResult, targetNickname string) []nicknameLookupResult {
-	target := strings.TrimSpace(targetNickname)
-	if target == "" || len(results) == 0 {
-		return nil
-	}
-
-	filtered := make([]nicknameLookupResult, 0, len(results))
-	for i := range results {
-		result := results[i]
-		if strings.TrimSpace(latestNicknameFromHistory(result.History)) != target {
-			continue
-		}
-
-		if strings.TrimSpace(result.Nickname) == "" {
-			result.Nickname = target
-		}
-
-		filtered = append(filtered, result)
-	}
-
-	return filtered
-}
-
 func (s whoController) sendWhoReply(ctx context.Context, meta *messageContext, key, failureLog string) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), replyPolicy{
 		failureLog: failureLog,
@@ -219,13 +199,21 @@ type nicknameLookupResult struct {
 	History  []NicknameHistoryEntry
 }
 
-func renderWhoNicknameHistoryMessages(targetNickname string, results []nicknameLookupResult) []string {
+func renderWhoNicknameHistoryMessages(results []nicknameLookupResult) []string {
 	messages := make([]string, 0, len(results))
 	for i := range results {
-		messages = append(messages, renderWhoNicknameHistoryMessage(targetNickname, results[i], i+1, len(results)))
+		messages = append(messages, renderWhoNicknameHistoryMessage(whoResultTargetLabel(results[i]), results[i], i+1, len(results)))
 	}
 
 	return messages
+}
+
+func whoResultTargetLabel(result nicknameLookupResult) string {
+	if nickname := strings.TrimSpace(result.Nickname); nickname != "" {
+		return nickname
+	}
+
+	return "멘션 대상"
 }
 
 func renderWhoNicknameHistoryMessage(targetNickname string, result nicknameLookupResult, index, total int) string {
@@ -241,11 +229,6 @@ func renderWhoNicknameHistoryMessage(targetNickname string, result nicknameLooku
 
 	builder.WriteString("\n대상: ")
 	builder.WriteString(strings.TrimSpace(targetNickname))
-
-	if total > 1 {
-		builder.WriteString("\nUser ID: ")
-		builder.WriteString(strings.TrimSpace(result.UserID))
-	}
 
 	fmt.Fprintf(&builder, "\n총 %d건 · 최신순", len(entries))
 
