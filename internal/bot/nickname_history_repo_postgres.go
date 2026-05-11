@@ -205,14 +205,18 @@ func (s *PostgresNicknameHistoryStore) listNicknameHistoriesByNickname(ctx conte
 		return nil, nil
 	}
 
-	query := `WITH matched_users AS (
-                  SELECT DISTINCT user_id
+	query := `WITH latest_user_nicknames AS (
+                  SELECT DISTINCT ON (user_id)
+                         user_id,
+                         COALESCE(NULLIF(current_display_name, ''), new_nickname) AS current_nickname
                     FROM nickname_history
                    WHERE room_id = $1
-                     AND (
-                         old_nickname = $2 OR new_nickname = $2 OR
-                         previous_display_name = $2 OR current_display_name = $2
-                     )
+                   ORDER BY user_id, changed_at DESC, event_ts DESC
+              ),
+              matched_users AS (
+                  SELECT user_id
+                    FROM latest_user_nicknames
+                   WHERE current_nickname = $2
               )
               SELECT h.user_id,
                      COALESCE(NULLIF(h.previous_display_name, ''), h.old_nickname),

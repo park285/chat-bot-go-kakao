@@ -137,113 +137,52 @@ func (s whoController) lookupWhoHistoricalResults(ctx context.Context, meta *mes
 }
 
 func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
-	var storedHistory []NicknameHistoryEntry
-
-	if s.nicknameHistoryStore != nil {
-		history, err := s.nicknameHistoryStore.ListNicknameHistory(ctx, meta.roomID, userID, 0)
-		if err != nil && s.logger != nil {
-			s.logger.Warn("nickname_history_store_lookup_failed",
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
-				slog.String("target_nickname", strings.TrimSpace(targetNickname)),
-				slog.String("target_user_id", strings.TrimSpace(userID)),
-				slog.Any("error", err),
-			)
-		}
-
-		if err == nil {
-			storedHistory = history
-		}
-	}
-
 	history, err := s.profileLookup.ListNicknameHistory(ctx, meta.roomID, userID, 0)
 	if err != nil {
-		if len(storedHistory) > 0 {
-			if s.logger != nil {
-				s.logger.Warn("nickname_history_iris_lookup_failed_using_store",
-					slog.String("room", meta.roomID),
-					slog.String("user_id", meta.userID),
-					slog.String("target_nickname", strings.TrimSpace(targetNickname)),
-					slog.String("target_user_id", strings.TrimSpace(userID)),
-					slog.Any("error", err),
-				)
-			}
-
-			return storedHistory, nil
-		}
-
 		return nil, fmt.Errorf("lookup iris nickname history: %w", err)
 	}
 
-	s.backfillNicknameHistory(ctx, meta, userID, history)
-
-	return mergeNicknameHistories(storedHistory, history), nil
+	return history, nil
 }
 
 type nicknameHistoryByNicknameLookup interface {
 	listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]nicknameLookupResult, error)
 }
 
-//nolint:gocognit,nestif // 저장소와 Iris fallback을 모두 합쳐야 하는 조회 조합 경로다.
 func (s whoController) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
-	var merged []nicknameLookupResult
-
-	var firstErr error
-
-	if lookup, ok := s.nicknameHistoryStore.(nicknameHistoryByNicknameLookup); ok {
-		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
-		if err != nil {
-			firstErr = err
-
-			if s.logger != nil {
-				s.logger.Warn("nickname_history_store_lookup_by_nickname_failed",
-					slog.String("room", meta.roomID),
-					slog.String("user_id", meta.userID),
-					slog.String("target_nickname", strings.TrimSpace(targetNickname)),
-					slog.Any("error", err),
-				)
-			}
-		} else {
-			merged = mergeNicknameLookupResults(merged, results)
-		}
-	}
-
 	if lookup, ok := s.profileLookup.(nicknameHistoryByNicknameLookup); ok {
 		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
 		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-		} else {
-			for i := range results {
-				s.backfillNicknameHistory(ctx, meta, results[i].UserID, results[i].History)
-			}
-
-			merged = mergeNicknameLookupResults(merged, results)
+			return nil, err
 		}
+
+		return filterCurrentNicknameLookupResults(results, targetNickname), nil
 	}
 
-	if len(merged) == 0 && firstErr != nil {
-		return nil, firstErr
-	}
-
-	return merged, nil
+	return nil, nil
 }
 
-func (s whoController) backfillNicknameHistory(ctx context.Context, meta *messageContext, userID string, history []NicknameHistoryEntry) {
-	if s.Service == nil || s.nicknameHistoryStore == nil || len(history) == 0 {
-		return
+func filterCurrentNicknameLookupResults(results []nicknameLookupResult, targetNickname string) []nicknameLookupResult {
+	target := strings.TrimSpace(targetNickname)
+	if target == "" || len(results) == 0 {
+		return nil
 	}
 
-	for i := range history {
-		if err := s.nicknameHistoryStore.SaveNicknameHistory(ctx, meta.roomID, userID, history[i]); err != nil && s.logger != nil {
-			s.logger.Warn("nickname_history_backfill_failed",
-				slog.String("room", meta.roomID),
-				slog.String("target_user_id", strings.TrimSpace(userID)),
-				slog.Any("error", err),
-			)
+	filtered := make([]nicknameLookupResult, 0, len(results))
+	for i := range results {
+		result := results[i]
+		if strings.TrimSpace(latestNicknameFromHistory(result.History)) != target {
+			continue
 		}
+
+		if strings.TrimSpace(result.Nickname) == "" {
+			result.Nickname = target
+		}
+
+		filtered = append(filtered, result)
 	}
+
+	return filtered
 }
 
 func (s whoController) sendWhoReply(ctx context.Context, meta *messageContext, key, failureLog string) {

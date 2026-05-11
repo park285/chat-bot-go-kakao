@@ -294,7 +294,6 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 	}
 
 	historiesByUserID := make(map[string][]NicknameHistoryEntry)
-	matchedUserIDs := make(map[string]struct{})
 
 	for i := range records {
 		record := records[i]
@@ -311,15 +310,15 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 
 		historiesByUserID[resolvedUserID] = append(historiesByUserID[resolvedUserID], entry)
 
-		if nicknameHistoryEntryMatches(entry, target) {
-			matchedUserIDs[resolvedUserID] = struct{}{}
-		}
 	}
 
-	results := make([]nicknameLookupResult, 0, len(matchedUserIDs))
-	for userID := range matchedUserIDs {
+	results := make([]nicknameLookupResult, 0, len(historiesByUserID))
+	for userID := range historiesByUserID {
 		history := historiesByUserID[userID]
 		sortNicknameHistory(history)
+		if strings.TrimSpace(latestNicknameFromHistory(history)) != target {
+			continue
+		}
 
 		if limits.resultLimit > 0 && len(history) > limits.resultLimit {
 			history = history[:limits.resultLimit]
@@ -365,10 +364,6 @@ func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, Nic
 	}
 
 	return userID, entry, true
-}
-
-func nicknameHistoryEntryMatches(entry NicknameHistoryEntry, target string) bool {
-	return strings.TrimSpace(entry.OldNickname) == target || strings.TrimSpace(entry.NewNickname) == target
 }
 
 func sortNicknameHistory(history []NicknameHistoryEntry) {
