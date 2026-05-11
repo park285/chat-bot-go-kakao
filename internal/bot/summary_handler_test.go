@@ -39,6 +39,7 @@ type stubChatAnalyticsClient struct {
 
 type stubRoomEventRequest struct {
 	chatID int64
+	userID int64
 	limit  int
 	after  int64
 }
@@ -118,6 +119,15 @@ func (s *stubChatAnalyticsClient) QueryMemberStats(_ context.Context, req iris.Q
 
 func (s *stubChatAnalyticsClient) GetRoomEvents(_ context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
 	s.eventReqs = append(s.eventReqs, stubRoomEventRequest{chatID: chatID, limit: limit, after: after})
+	return s.nextRoomEvents()
+}
+
+func (s *stubChatAnalyticsClient) GetRoomUserEvents(_ context.Context, chatID, userID int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
+	s.eventReqs = append(s.eventReqs, stubRoomEventRequest{chatID: chatID, userID: userID, limit: limit, after: after})
+	return s.nextRoomEvents()
+}
+
+func (s *stubChatAnalyticsClient) nextRoomEvents() ([]iris.RoomEventRecord, error) {
 	if s.eventErr != nil {
 		return nil, s.eventErr
 	}
@@ -1030,7 +1040,7 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 		},
 	}, ParsedCommand{Kind: CommandChatStats, Prompt: "@" + targetNickname})
 
-	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
+	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, userID: targetUserID, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("event requests = %#v, want %#v", got, want)
 	}
 

@@ -18,7 +18,7 @@ type chatAnalyticsClient interface {
 	QueryRecentMessages(ctx context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error)
 	QueryMemberStats(ctx context.Context, req iris.QueryMemberStatsRequest) (*iris.StatsResponse, error)
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
-	GetRoomEvents(ctx context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
+	GetRoomUserEvents(ctx context.Context, chatID, userID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 
 type chatSummaryCursorStore interface {
