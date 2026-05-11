@@ -25,15 +25,17 @@ type stubProfileLookup struct {
 }
 
 type stubNicknameHistoryStore struct {
-	savedRoomID  string
-	savedUserID  string
-	savedEntry   NicknameHistoryEntry
-	savedEntries []NicknameHistoryEntry
-	saveCalls    int
-	saveErr      error
-	history      []NicknameHistoryEntry
-	listCalls    int
-	listErr      error
+	savedRoomID              string
+	savedUserID              string
+	savedEntry               NicknameHistoryEntry
+	savedEntries             []NicknameHistoryEntry
+	saveCalls                int
+	saveErr                  error
+	history                  []NicknameHistoryEntry
+	historyResultsByNickname []nicknameLookupResult
+	listCalls                int
+	listByNicknameCalls      int
+	listErr                  error
 }
 
 func (s *stubProfileLookup) LookupProfileImages(_ context.Context, _, _ string) ([]string, error) {
@@ -82,6 +84,12 @@ func (s *stubNicknameHistoryStore) ListNicknameHistory(_ context.Context, _, _ s
 	s.listCalls++
 
 	return append([]NicknameHistoryEntry(nil), s.history...), s.listErr
+}
+
+func (s *stubNicknameHistoryStore) listNicknameHistoriesByNickname(_ context.Context, _, _ string, _ int) ([]nicknameLookupResult, error) {
+	s.listByNicknameCalls++
+
+	return append([]nicknameLookupResult(nil), s.historyResultsByNickname...), s.listErr
 }
 
 func TestHandleMemberNicknameUpdatedSendsHistoryNotification(t *testing.T) {

@@ -191,6 +191,7 @@ func TestParseCommand(t *testing.T) {
 		{name: "rejects profile prefixed word", input: "!프로필조회", accepted: false},
 		{name: "accepts bare who as tip", input: "!누구", accepted: true, kind: CommandWhoTip},
 		{name: "accepts who with nickname", input: "!누구 하지만 3연속 바꾸기는", accepted: true, kind: CommandWho, prompt: "하지만 3연속 바꾸기는"},
+		{name: "accepts who with non-breaking space", input: "!누구\u00a0카푸치노", accepted: true, kind: CommandWho, prompt: "카푸치노"},
 		{name: "rejects who prefixed word", input: "!누구세요", accepted: false},
 		{name: "rejects ask prefixed word", input: "!질문hello", accepted: false},
 		{name: "keeps ask reset as normal question", input: "!질문 reset my session", accepted: true, kind: CommandAsk, prompt: "reset my session"},

@@ -100,7 +100,7 @@ func TestHandleWhoCommandRendersMissingOldNicknamePlaceholder(t *testing.T) {
 	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 고슴도치\n총 1건 · 최신순\n\n1. 260425 19:16\n   (이전 없음) → 고슴도치")
 }
 
-func TestHandleWhoCommandUsesIrisNicknameHistoryAsSourceOfTruth(t *testing.T) {
+func TestHandleWhoCommandUsesStoredNicknameHistoryAsSourceOfTruth(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -127,14 +127,14 @@ func TestHandleWhoCommandUsesIrisNicknameHistoryAsSourceOfTruth(t *testing.T) {
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 기준닉\n총 1건 · 최신순\n\n1. 260424 23:32\n   iris-new → 기준닉")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 기준닉\n총 1건 · 최신순\n\n1. 260424 23:31\n   db-old → 기준닉")
 
-	if store.listCalls != 0 {
-		t.Fatalf("store list calls = %d, want 0", store.listCalls)
+	if store.listCalls != 1 {
+		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
 
-	if lookup.histCalls != 1 {
-		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
+	if lookup.histCalls != 0 {
+		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
 	}
 
 	if store.saveCalls != 0 {
@@ -142,7 +142,7 @@ func TestHandleWhoCommandUsesIrisNicknameHistoryAsSourceOfTruth(t *testing.T) {
 	}
 }
 
-func TestHandleWhoCommandDoesNotFallbackToStoredNicknameHistoryWhenIrisFails(t *testing.T) {
+func TestHandleWhoCommandDoesNotRequireIrisHistoryWhenStoredHistoryExists(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -167,14 +167,48 @@ func TestHandleWhoCommandDoesNotFallbackToStoredNicknameHistoryWhenIrisFails(t *
 		UserID: "operator-1",
 	})
 
-	assertSingleReply(t, replier.messages, "who_lookup_failed")
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 저장된닉\n총 1건 · 최신순\n\n1. 260424 23:31\n   db-old → 저장된닉")
 
-	if store.listCalls != 0 {
-		t.Fatalf("store list calls = %d, want 0", store.listCalls)
+	if store.listCalls != 1 {
+		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
 
-	if lookup.histCalls != 1 {
-		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
+	if lookup.histCalls != 0 {
+		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
+	}
+}
+
+func TestHandleWhoCommandFailsWhenStoredHistoryLookupFails(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := "저장소오류닉"
+	lookup := &stubProfileLookup{
+		members: []nicknameMember{{UserID: "111", Nickname: targetNickname}},
+		history: []NicknameHistoryEntry{
+			{OldNickname: "iris-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 24, 23, 31, 0, 0, nicknameHistoryTimeZone).Unix()},
+		},
+	}
+	store := &stubNicknameHistoryStore{listErr: errors.New("postgres unavailable")}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup:        lookup,
+		NicknameHistoryStore: store,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertSingleReply(t, replier.messages, "who_lookup_failed")
+
+	if store.listCalls != 1 {
+		t.Fatalf("store list calls = %d, want 1", store.listCalls)
+	}
+
+	if lookup.histCalls != 0 {
+		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
 	}
 }
 
@@ -213,6 +247,56 @@ func TestHandleWhoCommandDoesNotFindHistoryByPastNicknameWhenCurrentMemberDoesNo
 	}
 }
 
+func TestHandleWhoCommandUsesStoredHistoryForHistoricalNicknameLookup(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	targetNickname := "현재닉"
+	userID := "111"
+	lookup := &stubProfileLookup{
+		historyResultsByNickname: []nicknameLookupResult{
+			{
+				UserID:   "222",
+				Nickname: targetNickname,
+				History: []NicknameHistoryEntry{
+					{OldNickname: "iris-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 25, 19, 2, 0, 0, nicknameHistoryTimeZone).Unix()},
+				},
+			},
+		},
+	}
+	store := &stubNicknameHistoryStore{
+		historyResultsByNickname: []nicknameLookupResult{
+			{
+				UserID:   userID,
+				Nickname: targetNickname,
+				History: []NicknameHistoryEntry{
+					{OldNickname: "db-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 25, 19, 3, 0, 0, nicknameHistoryTimeZone).Unix()},
+				},
+			},
+		},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup:        lookup,
+		NicknameHistoryStore: store,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:   "!누구 " + targetNickname,
+		RoomID: "18219201472247343",
+		UserID: "operator-1",
+	})
+
+	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 현재닉\n총 1건 · 최신순\n\n1. 260425 19:03\n   db-old → 현재닉")
+
+	if store.listByNicknameCalls != 1 {
+		t.Fatalf("store history-by-nickname calls = %d, want 1", store.listByNicknameCalls)
+	}
+
+	if lookup.histByNicknameCalls != 0 {
+		t.Fatalf("iris history-by-nickname calls = %d, want 0", lookup.histByNicknameCalls)
+	}
+}
+
 func TestHandleWhoCommandDoesNotBackfillStoredNicknameHistory(t *testing.T) {
 	t.Parallel()
 
@@ -239,8 +323,8 @@ func TestHandleWhoCommandDoesNotBackfillStoredNicknameHistory(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 조회닉\n총 1건 · 최신순\n\n1. 260424 23:32\n   처음닉 → 조회닉")
 
-	if store.listCalls != 0 {
-		t.Fatalf("store list calls = %d, want 0", store.listCalls)
+	if store.listCalls != 1 {
+		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
 
 	if lookup.histCalls != 1 {
