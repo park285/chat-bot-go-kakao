@@ -64,7 +64,7 @@ func renderChatStatsHourly(b *strings.Builder, hourly [24]int) {
 				b.WriteByte('\n')
 			}
 		}
-		fmt.Fprintf(b, "%02d시  |  %s  (%s회)", hour, chatStatsBar(count, maxCount), formatChatStatsInt(count))
+		fmt.Fprintf(b, "%02d시  |  %s  (%d회)", hour, chatStatsBar(count, maxCount), count)
 		wrote = true
 		lastGroup = group
 	}
@@ -72,7 +72,7 @@ func renderChatStatsHourly(b *strings.Builder, hourly [24]int) {
 
 func chatStatsHourGroup(hour int) int {
 	switch {
-	case hour <= 2:
+	case hour <= 4:
 		return 0
 	case hour <= 11:
 		return 1
@@ -91,7 +91,7 @@ func renderChatStatsWeekday(b *strings.Builder, weekday [7]int) {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		fmt.Fprintf(b, "%s  |  %s  (%s회)", name, chatStatsBar(weekday[i], maxCount), formatChatStatsInt(weekday[i]))
+		fmt.Fprintf(b, "%s  |  %s  (%d회)", name, chatStatsBar(weekday[i], maxCount), weekday[i])
 	}
 }
 
@@ -205,11 +205,11 @@ func chatStatsBar(count, maxCount int) string {
 
 	totalUnits := chatStatsBarWidth * 8
 	filledUnits := int(math.Round(float64(count) * float64(totalUnits) / float64(maxCount)))
-	if filledUnits == 0 {
-		filledUnits = 1
-	}
 	if filledUnits > totalUnits {
 		filledUnits = totalUnits
+	}
+	if filledUnits <= 0 {
+		return strings.Repeat("　", chatStatsBarWidth)
 	}
 
 	fullBlocks := filledUnits / 8

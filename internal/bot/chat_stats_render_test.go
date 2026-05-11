@@ -60,7 +60,7 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 	for _, want := range []string{
 		"00시  |  █████▏　　　　　　  (155회)",
 		"01시  |  ▋　　　　　　　　　　　  (18회)",
-		"02시  |  ▏　　　　　　　　　　　  (1회)\n\n08시",
+		"02시  |  　　　　　　　　　　　　  (1회)\n\n08시",
 		"11시  |  ██▏　　　　　　　　　  (65회)\n\n12시",
 		"17시  |  ████████▍　　　  (251회)\n\n18시",
 		"월요일  |  ████████████  (602회)",
@@ -77,4 +77,105 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 	if gotBullets := strings.Count(got, "• "); gotBullets != 2 {
 		t.Fatalf("nickname history bullet count = %d, want 2 in %q", gotBullets, got)
 	}
+}
+
+func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) {
+	t.Parallel()
+
+	stats := chatStatsResult{
+		nickname: "계약대상",
+		total: chatStatsPeriodCounters{
+			messageCount: 11615,
+		},
+		hourly: [24]int{
+			0:  1065,
+			1:  1192,
+			2:  506,
+			3:  46,
+			4:  8,
+			6:  1,
+			8:  10,
+			9:  125,
+			10: 204,
+			11: 491,
+			12: 414,
+			13: 577,
+			14: 972,
+			15: 652,
+			16: 373,
+			17: 792,
+			18: 677,
+			19: 422,
+			20: 417,
+			21: 652,
+			22: 1003,
+			23: 1016,
+		},
+		weekday: [7]int{3006, 965, 1773, 1360, 1118, 2038, 1355},
+	}
+
+	if got := sumChatStatsCounts(stats.hourly[:]); got != stats.total.messageCount {
+		t.Fatalf("hourly sum = %d, want total message count %d", got, stats.total.messageCount)
+	}
+	if got := sumChatStatsCounts(stats.weekday[:]); got != stats.total.messageCount {
+		t.Fatalf("weekday sum = %d, want total message count %d", got, stats.total.messageCount)
+	}
+
+	blankBar := strings.Repeat("　", chatStatsBarWidth)
+	wantHourly := strings.Join([]string{
+		"════════ 시간대별 통계 ════════",
+		"",
+		"00시  |  ██████████▊　  (1065회)",
+		"01시  |  ████████████  (1192회)",
+		"02시  |  █████▏　　　　　　  (506회)",
+		"03시  |  ▌　　　　　　　　　　　  (46회)",
+		"04시  |  ▏　　　　　　　　　　　  (8회)",
+		"",
+		"06시  |  " + blankBar + "  (1회)",
+		"08시  |  ▏　　　　　　　　　　　  (10회)",
+		"09시  |  █▎　　　　　　　　　　  (125회)",
+		"10시  |  ██　　　　　　　　　　  (204회)",
+		"11시  |  █████　　　　　　　  (491회)",
+		"",
+		"12시  |  ████▏　　　　　　　  (414회)",
+		"13시  |  █████▊　　　　　　  (577회)",
+		"14시  |  █████████▊　　  (972회)",
+		"15시  |  ██████▋　　　　　  (652회)",
+		"16시  |  ███▊　　　　　　　　  (373회)",
+		"17시  |  ████████　　　　  (792회)",
+		"",
+		"18시  |  ██████▉　　　　　  (677회)",
+		"19시  |  ████▎　　　　　　　  (422회)",
+		"20시  |  ████▎　　　　　　　  (417회)",
+		"21시  |  ██████▋　　　　　  (652회)",
+		"22시  |  ██████████▏　  (1003회)",
+		"23시  |  ██████████▎　  (1016회)",
+	}, "\n")
+	wantWeekday := strings.Join([]string{
+		"════════ 요일별 통계 ════════",
+		"",
+		"일요일  |  ████████████  (3006회)",
+		"월요일  |  ███▉　　　　　　　　  (965회)",
+		"화요일  |  ███████▏　　　　  (1773회)",
+		"수요일  |  █████▍　　　　　　  (1360회)",
+		"목요일  |  ████▌　　　　　　　  (1118회)",
+		"금요일  |  ████████▏　　　  (2038회)",
+		"토요일  |  █████▍　　　　　　  (1355회)",
+	}, "\n")
+
+	got := renderMentionChatStats(stats)
+	for _, want := range []string{wantHourly, wantWeekday} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("rendered stats = %q, want contains %q", got, want)
+		}
+	}
+}
+
+func sumChatStatsCounts(values []int) int {
+	total := 0
+	for _, value := range values {
+		total += value
+	}
+
+	return total
 }

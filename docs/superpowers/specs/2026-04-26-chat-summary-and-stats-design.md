@@ -6,6 +6,7 @@ Add two optionless Kakao room commands:
 
 - `!요약`: summarize the room messages that have not yet been summarized, up to 1000 messages per run.
 - `!채팅량`: show a fixed chat-volume ranking for the current room.
+- `!채팅 @멘션`: show the mentioned member's chat statistics in the current room.
 
 The commands must fit the existing exact-prefix command router and preserve the current `!질문`, image, session, admin, and memory flows.
 
@@ -43,6 +44,8 @@ Fixed final format:
 
 `!채팅량` has no arguments. It returns a fixed recent 7-day Top 10 ranking for the room, sorted by descending message count.
 
+`!채팅 @멘션` returns one mentioned member's current-room statistics. The reply has fixed sections for general stats, hourly stats, weekday stats, and nickname history.
+
 ## Scope Rules
 
 `!요약` tracks progress by room and thread scope:
@@ -61,6 +64,17 @@ The cursor key should include room ID, user ID, and thread ID when the incoming 
 - limit: 10
 - no user-facing options or subcommands
 
+`!채팅 @멘션` is fixed:
+
+- user scope: the first normalized Kakao mention target only.
+- room scope: the current room only.
+- source scope: all retained Iris room events for `(roomId, mentioned userId)`, fetched from cursor `after=0` until the final short page.
+- count scope: chat-message events only. Nickname-update and other non-message events are ignored.
+- total/hourly/weekday scope: the same counted message set. The hourly sum and weekday sum must equal total chat count.
+- today scope: the counted message set whose `createdAt` falls on the current KST calendar day.
+- chart count rendering: hourly and weekday chart counts are ungrouped decimal numbers, and very small non-zero bars may render as an empty-width bar when the normalized bar unit rounds to zero.
+- nickname-history scope: the current room and mentioned user only, loaded from the nickname history store or Iris profile lookup fallback.
+
 ## Data Sources
 
 Use the allowlisted Iris query APIs through the updated local `iris-client-go`:
@@ -68,6 +82,7 @@ Use the allowlisted Iris query APIs through the updated local `iris-client-go`:
 - `QueryRecentMessages` for recent room messages.
 - `QueryMemberStats` for member message-count ranking.
 - `GetMembers` for nickname enrichment when available.
+- `GetRoomUserEvents` for mention-target chat statistics. The SDK sends `userId` to Iris so the bot does not have to scan the entire room history for one member.
 
 Add a small local Postgres store for summary cursors. The cursor records the latest summarized message ID per summary scope.
 
@@ -119,6 +134,9 @@ Follow test-first implementation:
   - cursor updates only after successful final reply
   - generation failure does not update cursor
   - chat ranking renders Top 10 in descending order
+  - mention chat stats fetch current-room user events until the terminal page
+  - mention chat stats hourly and weekday sections share the same total-message scope
+  - mention chat stats chart rendering preserves the fixed template and ungrouped chart counts
 - App wiring tests where practical.
 
 Run focused Go tests for touched packages, then the standard repository gate if the working tree allows it:
