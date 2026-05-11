@@ -7,7 +7,15 @@ run:
   relative-path-mode: gomod
 
 linters:
-  default: standard
+  default: none
+  enable:
+    - errcheck
+    - gocritic
+    - govet
+    - ineffassign
+    - staticcheck
+    - unconvert
+    - unused
 
 issues:
   max-issues-per-linter: 0

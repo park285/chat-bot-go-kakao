@@ -34,6 +34,12 @@ main() {
   log_step "running go vet ./..."
   go vet ./...
 
+  log_step "running modern Go syntax gate"
+  ./scripts/check-modern-go.sh
+
+  log_step "running golangci-lint fmt --diff"
+  golangci-lint fmt --diff
+
   log_step "running go test -race ./internal/bot/..."
   go test -race ./internal/bot/...
 
