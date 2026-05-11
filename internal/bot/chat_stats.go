@@ -103,7 +103,7 @@ func (s summaryController) buildMentionChatStats(
 	targetUserID int64,
 	target IncomingMentionTarget,
 ) (chatStatsResult, error) {
-	records, err := s.loadChatStatsRoomEvents(ctx, roomID)
+	records, err := s.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
 	if err != nil {
 		return chatStatsResult{}, err
 	}
@@ -121,12 +121,12 @@ func (s summaryController) buildMentionChatStats(
 	return stats, nil
 }
 
-func (s summaryController) loadChatStatsRoomEvents(ctx context.Context, roomID int64) ([]iris.RoomEventRecord, error) {
+func (s summaryController) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, error) {
 	records := make([]iris.RoomEventRecord, 0)
 	after := int64(0)
 
 	for {
-		page, err := s.chatAnalytics.GetRoomEvents(ctx, roomID, chatStatsEventPageLimit, after)
+		page, err := s.chatAnalytics.GetRoomUserEvents(ctx, roomID, targetUserID, chatStatsEventPageLimit, after)
 		if err != nil {
 			return nil, fmt.Errorf("get room events after %d: %w", after, err)
 		}
