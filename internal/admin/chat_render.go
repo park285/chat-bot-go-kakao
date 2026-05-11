@@ -2,7 +2,7 @@ package admin
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,7 +87,7 @@ func RenderSessionChat(roomID, threadID, userID string, sess session.Session, li
 
 func sortedStrings(items []string) []string {
 	cloned := append([]string(nil), items...)
-	sort.Strings(cloned)
+	slices.Sort(cloned)
 
 	return cloned
 }

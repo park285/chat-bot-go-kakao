@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -112,7 +112,7 @@ func findRulepackFiles(dir string) []string {
 		return nil
 	}
 
-	sort.Strings(files)
+	slices.Sort(files)
 
 	return files
 }
