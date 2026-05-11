@@ -5,12 +5,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 cd "$ROOT_DIR"
 
-git config core.hooksPath githooks
+git config core.hooksPath docs/githooks
 
 chmod +x \
-  githooks/pre-commit \
+  docs/githooks/pre-commit \
   scripts/build-go-binaries.sh \
   scripts/pre-commit-go-checks.sh \
+  scripts/check-modern-go.sh \
   scripts/install-githooks.sh \
   scripts/chatbotgo-redeploy.sh
 
