@@ -1,12 +1,13 @@
 package hangang
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -213,19 +214,23 @@ func closeResponseBody(body io.Closer) error {
 }
 
 func sortStations(stations []StationTemp) {
-	sort.Slice(stations, func(i, j int) bool {
-		leftRank, leftKnown := stationOrder[stations[i].Name]
-		rightRank, rightKnown := stationOrder[stations[j].Name]
+	slices.SortFunc(stations, func(left, right StationTemp) int {
+		leftRank, leftKnown := stationOrder[left.Name]
+		rightRank, rightKnown := stationOrder[right.Name]
 
 		if leftKnown && rightKnown {
-			return leftRank < rightRank
+			return cmp.Compare(leftRank, rightRank)
 		}
 
 		if leftKnown != rightKnown {
-			return leftKnown
+			if leftKnown {
+				return -1
+			}
+
+			return 1
 		}
 
-		return stations[i].Name < stations[j].Name
+		return cmp.Compare(left.Name, right.Name)
 	})
 }
 

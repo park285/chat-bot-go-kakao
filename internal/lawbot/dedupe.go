@@ -1,7 +1,8 @@
 package lawbot
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
@@ -82,8 +83,8 @@ func deduplicateByLawFamily(results []beopmang.SearchResult) []beopmang.SearchRe
 		sorted = append(sorted, entryValue)
 	}
 
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].idx < sorted[j].idx
+	slices.SortFunc(sorted, func(left, right entry) int {
+		return cmp.Compare(left.idx, right.idx)
 	})
 
 	deduped := make([]beopmang.SearchResult, 0, len(sorted))

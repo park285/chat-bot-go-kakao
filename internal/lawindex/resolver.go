@@ -1,7 +1,7 @@
 package lawindex
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -242,9 +242,7 @@ func (r *Resolver) resolveAliasPrefixes(words []string, skipWords map[string]str
 		}
 	}
 
-	sort.Slice(bestMatches, func(i, j int) bool {
-		return compareAliasMatch(bestMatches[i], bestMatches[j]) < 0
-	})
+	slices.SortFunc(bestMatches, compareAliasMatch)
 
 	var slugs []string
 

@@ -12,7 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"sort"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -72,7 +72,7 @@ func main() {
 	latencies := make([]time.Duration, 0, concurrency*128)
 
 	var wg sync.WaitGroup
-	for i := 0; i < concurrency; i++ {
+	for range concurrency {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -129,7 +129,7 @@ func main() {
 	wg.Wait()
 
 	latMu.Lock()
-	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	slices.Sort(latencies)
 	summary := latencySummary(latencies)
 	latMu.Unlock()
 

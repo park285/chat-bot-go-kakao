@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strconv"
 	"time"
 
@@ -106,7 +106,7 @@ func (c *Consumer) atomicRequeue(ctx context.Context, dlqEntryID string, task *C
 		keys = append(keys, k)
 	}
 
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	for _, k := range keys {
 		args = append(args, k, fields[k])
