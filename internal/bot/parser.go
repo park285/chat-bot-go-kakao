@@ -107,6 +107,10 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!채팅"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandChatStats, Prompt: strings.TrimSpace(rest)}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!법령"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {

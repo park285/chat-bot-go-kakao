@@ -27,6 +27,7 @@ const (
 	CommandHangang           CommandKind = "hangang"
 	CommandChatSummary       CommandKind = "chat_summary"
 	CommandChatVolume        CommandKind = "chat_volume"
+	CommandChatStats         CommandKind = "chat_stats"
 	CommandLaw               CommandKind = "law"
 	CommandLawTip            CommandKind = "law_tip"
 	CommandConvert           CommandKind = "convert"

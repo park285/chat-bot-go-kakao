@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,16 @@ type stubChatAnalyticsClient struct {
 	statsReq  iris.QueryMemberStatsRequest
 	statsResp *iris.StatsResponse
 	statsErr  error
+
+	eventReqs  []stubRoomEventRequest
+	eventResps [][]iris.RoomEventRecord
+	eventErr   error
+}
+
+type stubRoomEventRequest struct {
+	chatID int64
+	limit  int
+	after  int64
 }
 
 func (s *stubChatAnalyticsClient) QueryRecentMessages(_ context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
@@ -103,6 +114,22 @@ func (s *stubChatAnalyticsClient) QueryMemberStats(_ context.Context, req iris.Q
 	}
 
 	return s.statsResp, nil
+}
+
+func (s *stubChatAnalyticsClient) GetRoomEvents(_ context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
+	s.eventReqs = append(s.eventReqs, stubRoomEventRequest{chatID: chatID, limit: limit, after: after})
+	if s.eventErr != nil {
+		return nil, s.eventErr
+	}
+
+	if len(s.eventResps) == 0 {
+		return nil, nil
+	}
+
+	resp := s.eventResps[0]
+	s.eventResps = s.eventResps[1:]
+
+	return append([]iris.RoomEventRecord(nil), resp...), nil
 }
 
 type stubChatSummaryCursorStore struct {
@@ -950,5 +977,120 @@ func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
 		if !strings.Contains(replier.messages[0], want) {
 			t.Fatalf("reply = %q, want %q", replier.messages[0], want)
 		}
+	}
+}
+
+func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().In(chatStatsTimeZone)
+	todayMorning := time.Date(now.Year(), now.Month(), now.Day(), 9, 10, 0, 0, chatStatsTimeZone)
+	todayEvening := time.Date(now.Year(), now.Month(), now.Day(), 18, 20, 0, 0, chatStatsTimeZone)
+	previous := todayMorning.AddDate(0, 0, -2)
+	targetUserID := int64(123456789)
+	targetNickname := "밝은하늘을보라"
+
+	analytics := &stubChatAnalyticsClient{
+		eventResps: [][]iris.RoomEventRecord{
+			{
+				chatStatsTestEvent(1, targetUserID, todayMorning, "0", "안녕하세요", ""),
+				chatStatsTestEvent(5, targetUserID, todayMorning, "1", "텍스트", `{"ignored":"for text"}`),
+				{
+					ID:        6,
+					ChatID:    42,
+					EventType: memberNicknameUpdatedEventType,
+					UserID:    targetUserID,
+					Payload:   `{"type":"member_nickname_updated","previousDisplayName":"초보","currentDisplayName":"밝은하늘을보라"}`,
+					CreatedAt: todayMorning.UnixMilli(),
+				},
+				chatStatsTestEvent(2, 999, todayMorning, "0", "다른 사람", ""),
+				chatStatsTestEvent(3, targetUserID, todayEvening, "12", "", `{"name":"memo.txt"}`),
+				chatStatsTestEvent(7, targetUserID, todayEvening, "26", "답장", `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`),
+				chatStatsTestEvent(4, targetUserID, previous, "0", "지난 기록", ""),
+			},
+		},
+	}
+	store := &stubNicknameHistoryStore{
+		history: []NicknameHistoryEntry{
+			{OldNickname: "초보", NewNickname: targetNickname, Timestamp: todayMorning.Unix()},
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:        analytics,
+		NicknameHistoryStore: store,
+		CaptureTimeout:       time.Second,
+	})
+
+	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{
+		roomID: "42",
+		userID: captureTestUserID,
+		mentions: []IncomingMentionTarget{
+			{UserID: "123456789", Nickname: targetNickname},
+		},
+	}, ParsedCommand{Kind: CommandChatStats, Prompt: "@" + targetNickname})
+
+	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
+		t.Fatalf("event requests = %#v, want %#v", got, want)
+	}
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want one stats reply", replier.messages)
+	}
+
+	reply := replier.messages[0]
+	for _, want := range []string{
+		"📊 밝은하늘을보라님의 채팅 통계 📊",
+		"💬 채팅: 4회",
+		"🅰️ 글자: 10자",
+		"📁 파일: 1개",
+		"💬 총 채팅: 5회",
+		"🔤 누적 글자: 15자",
+		"🅰️ 평균 글자: 3.0자",
+		"09시",
+		"18시",
+		"요일별 통계",
+		"닉네임 이력",
+		"초보",
+		targetNickname,
+	} {
+		if !strings.Contains(reply, want) {
+			t.Fatalf("reply = %q, want contains %q", reply, want)
+		}
+	}
+}
+
+func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
+	t.Parallel()
+
+	analytics := &stubChatAnalyticsClient{}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:  analytics,
+		CaptureTimeout: time.Second,
+	})
+
+	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{Kind: CommandChatStats})
+
+	if len(analytics.eventReqs) != 0 {
+		t.Fatalf("event requests = %#v, want none without mention", analytics.eventReqs)
+	}
+
+	assertSingleReply(t, replier.messages, "사용법: !채팅 @닉네임")
+}
+
+func chatStatsTestEvent(id, userID int64, at time.Time, eventType, text, attachment string) iris.RoomEventRecord {
+	payload := `{"text":"` + text + `","type":"` + eventType + `","attachment":null}`
+	if attachment != "" {
+		payload = `{"text":"` + text + `","type":"` + eventType + `","attachment":` + strconv.Quote(attachment) + `}`
+	}
+
+	return iris.RoomEventRecord{
+		ID:        id,
+		ChatID:    42,
+		EventType: eventType,
+		UserID:    userID,
+		Payload:   payload,
+		CreatedAt: at.UnixMilli(),
 	}
 }
