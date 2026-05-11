@@ -3,6 +3,7 @@ package bot
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func isPositiveIntegerArg(raw string) bool {
@@ -29,7 +30,8 @@ func parseCommandRest(raw, command string) (string, bool) {
 		return "", true
 	}
 
-	if next := rune(raw[len(command)]); !unicode.IsSpace(next) {
+	next, _ := utf8.DecodeRuneInString(raw[len(command):])
+	if !unicode.IsSpace(next) {
 		return "", false
 	}
 

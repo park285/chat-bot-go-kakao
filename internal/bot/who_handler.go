@@ -137,6 +137,17 @@ func (s whoController) lookupWhoHistoricalResults(ctx context.Context, meta *mes
 }
 
 func (s whoController) lookupNicknameHistory(ctx context.Context, meta *messageContext, targetNickname, userID string) ([]NicknameHistoryEntry, error) {
+	if s.nicknameHistoryStore != nil {
+		history, err := s.nicknameHistoryStore.ListNicknameHistory(ctx, meta.roomID, userID, 0)
+		if err != nil {
+			return nil, fmt.Errorf("lookup stored nickname history: %w", err)
+		}
+
+		if len(history) > 0 {
+			return history, nil
+		}
+	}
+
 	history, err := s.profileLookup.ListNicknameHistory(ctx, meta.roomID, userID, 0)
 	if err != nil {
 		return nil, fmt.Errorf("lookup iris nickname history: %w", err)
@@ -150,6 +161,17 @@ type nicknameHistoryByNicknameLookup interface {
 }
 
 func (s whoController) lookupNicknameHistoriesByNickname(ctx context.Context, meta *messageContext, targetNickname string) ([]nicknameLookupResult, error) {
+	if lookup, ok := s.nicknameHistoryStore.(nicknameHistoryByNicknameLookup); ok {
+		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
+		if err != nil {
+			return nil, err
+		}
+
+		if filtered := filterCurrentNicknameLookupResults(results, targetNickname); len(filtered) > 0 {
+			return filtered, nil
+		}
+	}
+
 	if lookup, ok := s.profileLookup.(nicknameHistoryByNicknameLookup); ok {
 		results, err := lookup.listNicknameHistoriesByNickname(ctx, meta.roomID, targetNickname, 0)
 		if err != nil {
