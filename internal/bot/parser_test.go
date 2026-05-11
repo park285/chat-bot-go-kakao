@@ -191,7 +191,6 @@ func TestParseCommand(t *testing.T) {
 		{name: "rejects profile prefixed word", input: "!프로필조회", accepted: false},
 		{name: "accepts bare who as tip", input: "!누구", accepted: true, kind: CommandWhoTip},
 		{name: "accepts who with nickname", input: "!누구 하지만 3연속 바꾸기는", accepted: true, kind: CommandWho, prompt: "하지만 3연속 바꾸기는"},
-		{name: "accepts who with non-breaking space", input: "!누구\u00a0카푸치노", accepted: true, kind: CommandWho, prompt: "카푸치노"},
 		{name: "rejects who prefixed word", input: "!누구세요", accepted: false},
 		{name: "rejects ask prefixed word", input: "!질문hello", accepted: false},
 		{name: "keeps ask reset as normal question", input: "!질문 reset my session", accepted: true, kind: CommandAsk, prompt: "reset my session"},
@@ -251,6 +250,41 @@ func TestParseCommand(t *testing.T) {
 			t.Parallel()
 
 			assertParsedCommand(t, ParseCommand(tc.input), tc.accepted, tc.kind, tc.prompt, tc.admin)
+		})
+	}
+}
+
+func TestParseCommand_WhoUnicodeWhitespace(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		separator string
+	}{
+		{name: "space", separator: " "},
+		{name: "tab", separator: "\t"},
+		{name: "newline", separator: "\n"},
+		{name: "carriage return newline", separator: "\r\n"},
+		{name: "non-breaking space", separator: "\u00a0"},
+		{name: "ogham space mark", separator: "\u1680"},
+		{name: "en quad", separator: "\u2000"},
+		{name: "em space", separator: "\u2003"},
+		{name: "narrow non-breaking space", separator: "\u202f"},
+		{name: "medium mathematical space", separator: "\u205f"},
+		{name: "ideographic space", separator: "\u3000"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name+" with prompt", func(t *testing.T) {
+			t.Parallel()
+
+			assertParsedCommand(t, ParseCommand("!누구"+tc.separator+"카푸치노"), true, CommandWho, "카푸치노", nil)
+		})
+
+		t.Run(tc.name+" only", func(t *testing.T) {
+			t.Parallel()
+
+			assertParsedCommand(t, ParseCommand("!누구"+tc.separator), true, CommandWhoTip, "", nil)
 		})
 	}
 }
