@@ -12,12 +12,14 @@ import (
 	"testing"
 	"time"
 
+	iris "github.com/park285/iris-client-go/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	iris "github.com/park285/iris-client-go/iris"
 )
 
 type liveHandler struct {
