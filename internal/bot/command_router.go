@@ -93,6 +93,9 @@ var commandHandlers = map[CommandKind]commandHandler{
 	CommandChatVolume: func(s *Service, ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 		(summaryController{s}).handleChatVolumeCommand(ctx, meta, parsed)
 	},
+	CommandChatStats: func(s *Service, ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+		(summaryController{s}).handleChatStatsCommand(ctx, meta, parsed)
+	},
 	CommandLaw: func(s *Service, ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 		(lawController{s}).handleLawCommand(ctx, meta, parsed)
 	},
