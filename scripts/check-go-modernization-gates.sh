@@ -16,6 +16,7 @@ EXCLUDES=(
 )
 
 fail=0
+RULES_OUTPUT="$(go run ./cmd/modern-go-grep-rules)"
 
 check_absent() {
   local desc="$1"
@@ -47,12 +48,22 @@ check_absent() {
   rm -f "$raw" "$filtered"
 }
 
-check_absent 'io/ioutil must not be used' -e 'io/ioutil' -- '*.go'
-check_absent 'GOEXPERIMENT=greenteagc must be removed on Go 1.26' \
-  -e 'GOEXPERIMENT=greenteagc' \
-  -e 'greenteagc' \
-  -- '*.go' '*.sh' '*.yml' '*.yaml' '.env*' 'Dockerfile*' '**/Dockerfile*' 'docker-compose*.yml'
-check_absent 'hostport fmt.Sprintf pattern must be removed' -e 'fmt.Sprintf("%s:%d"' -- '*.go'
-check_absent 'addr colon detection must be removed' -e 'strings.Contains(addr, ":")' -- '*.go'
+while IFS=$'\t' read -r desc patterns globs; do
+  [[ -n "$desc" ]] || continue
+
+  grep_args=()
+  IFS=$'\x1f' read -r -a pattern_list <<< "$patterns"
+  for pattern in "${pattern_list[@]}"; do
+    grep_args+=(-e "$pattern")
+  done
+  grep_args+=(--)
+
+  IFS=$'\x1f' read -r -a glob_list <<< "$globs"
+  for glob in "${glob_list[@]}"; do
+    grep_args+=("$glob")
+  done
+
+  check_absent "$desc" "${grep_args[@]}"
+done <<< "$RULES_OUTPUT"
 
 exit "$fail"

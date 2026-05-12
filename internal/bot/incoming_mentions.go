@@ -115,6 +115,12 @@ func incomingMentionPromptName(prompt string, target IncomingMentionTarget, targ
 		return ""
 	}
 
+	for _, at := range target.At {
+		if name := mentionTextNameAt(runes, at, target.Len); name != "" {
+			return name
+		}
+	}
+
 	return mentionTextNameByOrdinal(runes, targetIndex, target.Len)
 }
 

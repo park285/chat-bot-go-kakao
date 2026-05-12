@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-limit="${GO_FILE_SIZE_LIMIT:-500}"
-test_limit="${GO_TEST_FILE_SIZE_LIMIT:-1500}"
+limit="${GO_FILE_SIZE_LIMIT:-400}"
+test_limit="${GO_TEST_FILE_SIZE_LIMIT:-400}"
 status=0
 
 while IFS= read -r -d '' file; do

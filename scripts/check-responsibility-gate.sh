@@ -13,8 +13,8 @@ import sys
 from collections import Counter, defaultdict
 
 ROOT = Path('.')
-PROD_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_FILE_LIMIT', '500'))
-TEST_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_TEST_FILE_LIMIT', '1500'))
+PROD_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_FILE_LIMIT', '400'))
+TEST_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_TEST_FILE_LIMIT', '400'))
 FUNC_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_FUNCS_PER_FILE_LIMIT', '40'))
 METHOD_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_METHODS_PER_TYPE_LIMIT', '40'))
 STRUCT_FIELD_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_STRUCT_FIELDS_LIMIT', '45'))
