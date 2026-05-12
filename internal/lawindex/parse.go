@@ -98,13 +98,17 @@ func parseMasterScanner(scanner *bufio.Scanner) (map[string]DocInfo, error) {
 			continue
 		}
 
-		switch {
-		case strings.HasPrefix(line, "# "):
-			state.start(strings.TrimSpace(strings.TrimPrefix(line, "# ")))
-		case strings.HasPrefix(line, "m:"):
-			state.setMinistry(strings.TrimPrefix(line, "m:"))
-		case strings.HasPrefix(line, "d:"):
-			state.addDoc(strings.TrimPrefix(line, "d:"))
+		if rest, ok := strings.CutPrefix(line, "# "); ok {
+			state.start(strings.TrimSpace(rest))
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "m:"); ok {
+			state.setMinistry(rest)
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "d:"); ok {
+			state.addDoc(rest)
+			continue
 		}
 	}
 
@@ -147,15 +151,16 @@ func parseAliasScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 			continue
 		}
 
-		switch {
-		case strings.HasPrefix(line, "# "):
-			currentSlug = strings.TrimSpace(strings.TrimPrefix(line, "# "))
-		case strings.HasPrefix(line, "q:"):
+		if rest, ok := strings.CutPrefix(line, "# "); ok {
+			currentSlug = strings.TrimSpace(rest)
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "q:"); ok {
 			if currentSlug == "" {
 				continue
 			}
 
-			terms := splitPipeValues(strings.TrimPrefix(line, "q:"))
+			terms := splitPipeValues(rest)
 
 			for _, term := range terms {
 				result[term] = append(result[term], currentSlug)
@@ -203,10 +208,15 @@ func parseRouteScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 		switch {
 		case strings.HasPrefix(line, "# "):
 			pendingSignals = nil
-		case strings.HasPrefix(line, "s:"):
-			pendingSignals = splitPipeValues(strings.TrimPrefix(line, "s:"))
-		case strings.HasPrefix(line, "q:"):
-			pendingSignals = flushSignals(result, pendingSignals, line)
+		default:
+			if rest, ok := strings.CutPrefix(line, "s:"); ok {
+				pendingSignals = splitPipeValues(rest)
+				continue
+			}
+			if rest, ok := strings.CutPrefix(line, "q:"); ok {
+				pendingSignals = flushSignals(result, pendingSignals, rest)
+				continue
+			}
 		}
 	}
 
@@ -258,7 +268,7 @@ func (s *masterDocState) addDoc(raw string) {
 		return
 	}
 
-	parts := strings.Split(raw, "|")
+	parts := strings.SplitN(raw, "|", 3)
 	if len(parts) < 2 {
 		return
 	}
@@ -309,12 +319,12 @@ func isRouteMetaLine(line string) bool {
 
 // flushSignals는 보류 중인 시그널을 q: 라인의 slug와 매핑하여 result에 기록한다.
 // 기록 후 pendingSignals를 nil로 초기화하여 반환한다.
-func flushSignals(result map[string][]string, pending []string, qLine string) []string {
+func flushSignals(result map[string][]string, pending []string, qLineRest string) []string {
 	if len(pending) == 0 {
 		return nil
 	}
 
-	slugs := splitPipeValues(strings.TrimPrefix(qLine, "q:"))
+	slugs := splitPipeValues(qLineRest)
 
 	for _, signal := range pending {
 		result[signal] = append(result[signal], slugs...)

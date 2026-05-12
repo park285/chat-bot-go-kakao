@@ -1,10 +1,11 @@
 package bot
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -25,7 +26,7 @@ func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	mentions := whoMentionTargets(meta)
+	mentions := whoMentionTargets(meta, parsed.Prompt)
 	if len(mentions) == 0 {
 		s.handleWhoTipCommand(ctx, meta, ParsedCommand{})
 
@@ -52,12 +53,12 @@ func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContex
 	}
 }
 
-func whoMentionTargets(meta *messageContext) []IncomingMentionTarget {
+func whoMentionTargets(meta *messageContext, prompt string) []IncomingMentionTarget {
 	if meta == nil {
 		return nil
 	}
 
-	return normalizedIncomingMentionTargets(meta.mentions)
+	return incomingMentionTargetsWithPromptNames(prompt, meta.mentions)
 }
 
 func (s whoController) lookupWhoMentionResults(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]nicknameLookupResult, bool) {
@@ -117,8 +118,8 @@ func (s whoController) lookupWhoMentionMembers(ctx context.Context, meta *messag
 		if !ok {
 			member = nicknameMember{UserID: userID}
 		}
-		if member.Nickname == "" {
-			member.Nickname = fallbackNicknames[userID]
+		if fallbackNickname := fallbackNicknames[userID]; fallbackNickname != "" {
+			member.Nickname = fallbackNickname
 		}
 
 		resolved = append(resolved, member)
@@ -290,8 +291,8 @@ func shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay string) bool {
 
 func buildFullNicknameHistoryEntries(history []NicknameHistoryEntry) []NicknameHistoryEntry {
 	normalized := append([]NicknameHistoryEntry(nil), history...)
-	sort.SliceStable(normalized, func(i, j int) bool {
-		return normalizeEventTimestamp(normalized[i].Timestamp) > normalizeEventTimestamp(normalized[j].Timestamp)
+	slices.SortStableFunc(normalized, func(a, b NicknameHistoryEntry) int {
+		return cmp.Compare(normalizeEventTimestamp(b.Timestamp), normalizeEventTimestamp(a.Timestamp))
 	})
 
 	entries := make([]NicknameHistoryEntry, 0, len(normalized))
@@ -335,8 +336,8 @@ func mergeNicknameHistories(histories ...[]NicknameHistoryEntry) []NicknameHisto
 		}
 	}
 
-	sort.SliceStable(merged, func(i, j int) bool {
-		return normalizeEventTimestamp(merged[i].Timestamp) > normalizeEventTimestamp(merged[j].Timestamp)
+	slices.SortStableFunc(merged, func(a, b NicknameHistoryEntry) int {
+		return cmp.Compare(normalizeEventTimestamp(b.Timestamp), normalizeEventTimestamp(a.Timestamp))
 	})
 
 	return merged
@@ -375,8 +376,8 @@ func mergeNicknameLookupResults(resultSets ...[]nicknameLookupResult) []nickname
 		}
 	}
 
-	sort.SliceStable(merged, func(i, j int) bool {
-		return latestLookupResultTimestamp(merged[i].History) > latestLookupResultTimestamp(merged[j].History)
+	slices.SortStableFunc(merged, func(a, b nicknameLookupResult) int {
+		return cmp.Compare(latestLookupResultTimestamp(b.History), latestLookupResultTimestamp(a.History))
 	})
 
 	return merged

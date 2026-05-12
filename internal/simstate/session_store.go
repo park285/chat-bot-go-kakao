@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -47,9 +48,9 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 	}
 
 	turns := make([]session.Turn, 0, len(values))
-	for i := len(values) - 1; i >= 0; i-- {
+	for _, value := range slices.Backward(values) {
 		var turn session.Turn
-		if err := jsonx.Unmarshal([]byte(values[i]), &turn); err != nil {
+		if err := jsonx.Unmarshal([]byte(value), &turn); err != nil {
 			return session.Session{}, fmt.Errorf("decode simulation session turn: %w", err)
 		}
 

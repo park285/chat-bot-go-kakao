@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -65,8 +66,7 @@ func canUseLawFollowUp(sess session.Session, query string) bool {
 func hasGroundedLawTurn(sess session.Session) bool {
 	assistantTurns := 0
 
-	for idx := len(sess.Turns) - 1; idx >= 0; idx-- {
-		turn := sess.Turns[idx]
+	for _, turn := range slices.Backward(sess.Turns) {
 		if !strings.EqualFold(strings.TrimSpace(turn.Role), "assistant") {
 			continue
 		}

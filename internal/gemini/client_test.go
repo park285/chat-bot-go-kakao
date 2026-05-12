@@ -597,6 +597,7 @@ func TestBuildMemoryExtractionConfig(t *testing.T) {
 	cfg := buildMemoryExtractionConfig("extract system")
 	if cfg == nil {
 		t.Fatal("buildMemoryExtractionConfig() = nil")
+		return
 	}
 
 	if cfg.ResponseMIMEType != "application/json" {

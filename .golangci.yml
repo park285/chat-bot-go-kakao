@@ -10,12 +10,17 @@ linters:
   default: none
   enable:
     - errcheck
+    - exptostd
     - gocritic
     - govet
     - ineffassign
+    - intrange
+    - copyloopvar
+    - modernize
     - staticcheck
     - unconvert
     - unused
+    - usestdlibvars
 
 issues:
   max-issues-per-linter: 0

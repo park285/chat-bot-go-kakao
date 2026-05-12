@@ -22,9 +22,9 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 		return nil, errors.New("valkey url missing host")
 	}
 
-	addr := u.Host
-	if !strings.Contains(addr, ":") {
-		addr += ":6379"
+	addr, serverName, err := valkeyAddressAndServerName(u.Host)
+	if err != nil {
+		return nil, err
 	}
 
 	db := 0
@@ -39,12 +39,7 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 	var tlsConfig *tls.Config
 
 	if strings.EqualFold(u.Scheme, "rediss") {
-		host, _, splitErr := net.SplitHostPort(addr)
-		if splitErr != nil {
-			host = addr
-		}
-
-		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
 	}
 
 	opts := valkey.ClientOption{InitAddress: []string{addr}, DisableCache: disableCache, SelectDB: db, TLSConfig: tlsConfig}
@@ -63,4 +58,22 @@ func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 	}
 
 	return vc, nil
+}
+
+func valkeyAddressAndServerName(host string) (string, string, error) {
+	hostName, port, err := net.SplitHostPort(host)
+	if err == nil {
+		return net.JoinHostPort(hostName, port), hostName, nil
+	}
+
+	if !strings.Contains(err.Error(), "missing port in address") {
+		return "", "", fmt.Errorf("parse valkey address: %w", err)
+	}
+
+	hostName = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	if hostName == "" {
+		return "", "", errors.New("valkey url missing host")
+	}
+
+	return net.JoinHostPort(hostName, "6379"), hostName, nil
 }

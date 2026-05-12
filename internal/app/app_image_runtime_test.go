@@ -111,6 +111,7 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+		return
 	}
 
 	if result.MIMEType != appTestPNGMediaType {
@@ -156,6 +157,7 @@ func TestBuildImageRuntime_UsesPreparedPromptForIMA2Primary(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+		return
 	}
 
 	if result.MIMEType != appTestPNGMediaType {
@@ -209,6 +211,7 @@ func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+		return
 	}
 }
 
@@ -564,6 +567,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+		return
 	}
 
 	if result.MIMEType != appTestPNGMediaType {

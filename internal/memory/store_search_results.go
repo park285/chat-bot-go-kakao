@@ -1,7 +1,8 @@
 package memory
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 )
 
@@ -21,8 +22,8 @@ func buildSearchResults(rows []searchRow, resolvedOpts SearchOptions) []SearchRe
 	}
 
 	if !useProjectedFinalScore {
-		sort.SliceStable(results, func(i, j int) bool {
-			return results[i].Score > results[j].Score
+		slices.SortStableFunc(results, func(a, b SearchResult) int {
+			return cmp.Compare(b.Score, a.Score)
 		})
 	}
 

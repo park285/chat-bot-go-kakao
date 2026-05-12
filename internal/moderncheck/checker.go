@@ -93,6 +93,12 @@ func CheckFile(path string) ([]Violation, error) {
 		if importPath == "io/ioutil" {
 			violations = appendViolation(violations, fset, path, spec.Pos(), "io/ioutil", "use os or io package replacements", allows)
 		}
+		switch importPath {
+		case "crypto/dsa":
+			violations = appendViolation(violations, fset, path, spec.Pos(), "crypto/dsa", "do not add new DSA usage", allows)
+		case "crypto/elliptic":
+			violations = appendViolation(violations, fset, path, spec.Pos(), "crypto/elliptic", "use crypto/ecdh for ECDH use cases", allows)
+		}
 	}
 
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -106,9 +112,40 @@ func CheckFile(path string) ([]Violation, error) {
 				switch n.Sel.Name {
 				case "Slice":
 					violations = appendViolation(violations, fset, path, n.Pos(), "sort.Slice", "use slices.SortFunc or slices.Sort when possible", allows)
+				case "SliceStable":
+					violations = appendViolation(violations, fset, path, n.Pos(), "sort.SliceStable", "use slices.SortStableFunc when possible", allows)
 				case "Strings":
 					violations = appendViolation(violations, fset, path, n.Pos(), "sort.Strings", "use slices.Sort", allows)
+				case "Ints":
+					violations = appendViolation(violations, fset, path, n.Pos(), "sort.Ints", "use slices.Sort", allows)
+				case "Float64s":
+					violations = appendViolation(violations, fset, path, n.Pos(), "sort.Float64s", "use slices.Sort", allows)
 				}
+			}
+			if ident, ok := n.X.(*ast.Ident); ok && ident.Name == "runtime" && n.Sel.Name == "SetFinalizer" {
+				violations = appendViolation(violations, fset, path, n.Pos(), "runtime.SetFinalizer", "use runtime.AddCleanup for new cleanup hooks when possible", allows)
+			}
+			if ident, ok := n.X.(*ast.Ident); ok && ident.Name == "rand" && n.Sel.Name == "Read" {
+				violations = appendViolation(violations, fset, path, n.Pos(), "math/rand.Read", "use crypto/rand.Read for random bytes", allows)
+			}
+			if ident, ok := n.X.(*ast.Ident); ok && ident.Name == "parser" && n.Sel.Name == "ParseDir" {
+				violations = appendViolation(violations, fset, path, n.Pos(), "go/parser.ParseDir", "parse packages explicitly with go/packages or parser.ParseFile", allows)
+			}
+			if ident, ok := n.X.(*ast.Ident); ok && ident.Name == "ast" {
+				switch n.Sel.Name {
+				case "FilterPackage", "PackageExports", "MergePackageFiles":
+					violations = appendViolation(violations, fset, path, n.Pos(), "go/ast-legacy", "avoid legacy go/ast package helpers in new code", allows)
+				}
+			}
+			if ident, ok := n.X.(*ast.Ident); ok && ident.Name == "cipher" {
+				switch n.Sel.Name {
+				case "NewCFBEncrypter", "NewCFBDecrypter", "NewOFB":
+					violations = appendViolation(violations, fset, path, n.Pos(), "crypto/cipher-legacy-stream", "avoid deprecated unauthenticated stream modes", allows)
+				}
+			}
+		case *ast.CallExpr:
+			if isFmtSprintfHostPort(n) {
+				violations = appendViolation(violations, fset, path, n.Pos(), "fmt.Sprintf-hostport", "use net.JoinHostPort for host:port addresses", allows)
 			}
 		}
 
@@ -116,6 +153,30 @@ func CheckFile(path string) ([]Violation, error) {
 	})
 
 	return violations, nil
+}
+
+func isFmtSprintfHostPort(call *ast.CallExpr) bool {
+	if len(call.Args) == 0 {
+		return false
+	}
+
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "Sprintf" {
+		return false
+	}
+
+	ident, ok := selector.X.(*ast.Ident)
+	if !ok || ident.Name != "fmt" {
+		return false
+	}
+
+	lit, ok := call.Args[0].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+
+	format, err := strconv.Unquote(lit.Value)
+	return err == nil && format == "%s:%d"
 }
 
 func appendViolation(violations []Violation, fset *token.FileSet, path string, pos token.Pos, rule, message string, allows map[int][]string) []Violation {

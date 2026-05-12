@@ -3,6 +3,7 @@ package plaintext
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -83,9 +84,9 @@ func shouldInsertKakaoZwsp(content string, nextChar rune) bool {
 
 func lastVisibleMarkdownRune(text string) rune {
 	runes := []rune(text)
-	for index := len(runes) - 1; index >= 0; index-- {
-		if runes[index] != '\u200b' {
-			return runes[index]
+	for _, r := range slices.Backward(runes) {
+		if r != '\u200b' {
+			return r
 		}
 	}
 

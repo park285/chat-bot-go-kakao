@@ -3,6 +3,7 @@ package admin
 import (
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -57,17 +58,13 @@ func decodeAuditCursor(raw string) (int, error) {
 	}
 
 	text := string(decoded)
-	if !strings.HasPrefix(text, auditCursorPrefix) {
+	offsetText, ok := strings.CutPrefix(text, auditCursorPrefix)
+	if !ok || offsetText == "" {
 		return 0, errInvalidAuditCursor
 	}
 
-	offsetText := strings.TrimPrefix(text, auditCursorPrefix)
-	if offsetText == "" {
-		return 0, errInvalidAuditCursor
-	}
-
-	var offset int
-	if _, err := fmt.Sscanf(offsetText, "%d", &offset); err != nil || offset < 0 {
+	offset, err := strconv.Atoi(offsetText)
+	if err != nil || offset < 0 {
 		return 0, errInvalidAuditCursor
 	}
 

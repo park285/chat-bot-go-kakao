@@ -3,7 +3,7 @@ package moderncheck
 import (
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 )
 
@@ -12,13 +12,28 @@ func TestCheckDirReportsForbiddenModernGoPatterns(t *testing.T) {
 	writeFile(t, dir, "legacy.go", `package fixture
 
 import (
+	"crypto/cipher"
+	"crypto/dsa"
+	"crypto/elliptic"
+	"fmt"
 	"io/ioutil"
+	"math/rand"
+	"runtime"
 	"sort"
 )
 
 func legacy(values []string) interface{} {
 	sort.Strings(values)
 	sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
+	sort.SliceStable(values, func(i, j int) bool { return values[i] < values[j] })
+	sort.Ints([]int{2, 1})
+	sort.Float64s([]float64{2, 1})
+	_ = fmt.Sprintf("%s:%d", "localhost", 6379)
+	runtime.SetFinalizer(&values, func(*[]string) {})
+	_, _ = elliptic.GenerateKey(elliptic.P256(), nil)
+	_ = dsa.Parameters{}
+	_ = rand.Read
+	_ = cipher.NewOFB
 	_, _ = ioutil.ReadFile("x")
 	return values
 }
@@ -30,9 +45,23 @@ func legacy(values []string) interface{} {
 	}
 
 	got := violationRules(violations)
-	want := []string{"interface{}", "io/ioutil", "sort.Slice", "sort.Strings"}
+	want := []string{
+		"crypto/cipher-legacy-stream",
+		"crypto/dsa",
+		"crypto/elliptic",
+		"fmt.Sprintf-hostport",
+		"interface{}",
+		"io/ioutil",
+		"math/rand.Read",
+		"runtime.SetFinalizer",
+		"sort.Float64s",
+		"sort.Ints",
+		"sort.Slice",
+		"sort.SliceStable",
+		"sort.Strings",
+	}
 	for _, rule := range want {
-		if !contains(got, rule) {
+		if !slices.Contains(got, rule) {
 			t.Fatalf("violations = %v, want rule %q", got, rule)
 		}
 	}
@@ -75,14 +104,4 @@ func violationRules(violations []Violation) []string {
 	}
 
 	return rules
-}
-
-func contains(values []string, target string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, target) {
-			return true
-		}
-	}
-
-	return false
 }

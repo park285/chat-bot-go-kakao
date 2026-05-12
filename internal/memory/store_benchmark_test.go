@@ -2,7 +2,8 @@
 package memory
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -68,15 +69,15 @@ func benchmarkSearchRows(count int, now time.Time, opts SearchOptions, includeFi
 	}
 
 	if includeFinalScore {
-		sort.SliceStable(rows, func(i, j int) bool {
-			left := derefFloat64(rows[i].FinalScore)
-			right := derefFloat64(rows[j].FinalScore)
+		slices.SortStableFunc(rows, func(a, b searchRow) int {
+			left := derefFloat64(a.FinalScore)
+			right := derefFloat64(b.FinalScore)
 
 			if left == right {
-				return rows[i].ID < rows[j].ID
+				return cmp.Compare(a.ID, b.ID)
 			}
 
-			return left > right
+			return cmp.Compare(right, left)
 		})
 	}
 

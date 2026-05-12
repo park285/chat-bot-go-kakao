@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -223,8 +224,7 @@ func (s imageController) loadContextualImageSession(ctx context.Context, meta *m
 }
 
 func sessionHasPriorUserQuestion(sessionState session.Session) bool {
-	for i := len(sessionState.Turns) - 1; i >= 0; i-- {
-		turn := sessionState.Turns[i]
+	for _, turn := range slices.Backward(sessionState.Turns) {
 		if strings.TrimSpace(turn.Content) == "" {
 			continue
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -36,12 +37,16 @@ type chatStatsResult struct {
 }
 
 type chatStatsEventPayload struct {
-	Text       string          `json:"text"`
-	Type       json.RawMessage `json:"type"`
-	Attachment *string         `json:"attachment"`
+	Text           string          `json:"text"`
+	Type           json.RawMessage `json:"type"`
+	Attachment     *string         `json:"attachment"`
+	CreatedAt      json.RawMessage `json:"createdAt"`
+	CreatedAtMs    json.RawMessage `json:"createdAtMs"`
+	CreatedAtSnake json.RawMessage `json:"created_at"`
+	Timestamp      json.RawMessage `json:"timestamp"`
 }
 
-func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -52,7 +57,7 @@ func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *mes
 		return
 	}
 
-	target, ok := chatStatsMentionTarget(meta)
+	target, ok := chatStatsMentionTarget(meta, parsed.Prompt)
 	if !ok {
 		s.sendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, replyPolicy{failureLog: "send chat stats usage failed"})
 
@@ -83,12 +88,12 @@ func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *mes
 	s.sendReplyWithPolicy(ctx, meta, renderMentionChatStats(stats), replyPolicy{failureLog: "send chat stats reply failed"})
 }
 
-func chatStatsMentionTarget(meta *messageContext) (IncomingMentionTarget, bool) {
+func chatStatsMentionTarget(meta *messageContext, prompt string) (IncomingMentionTarget, bool) {
 	if meta == nil {
 		return IncomingMentionTarget{}, false
 	}
 
-	mentions := normalizedIncomingMentionTargets(meta.mentions)
+	mentions := incomingMentionTargetsWithPromptNames(prompt, meta.mentions)
 	if len(mentions) == 0 {
 		return IncomingMentionTarget{}, false
 	}
@@ -160,7 +165,7 @@ func summarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 			continue
 		}
 
-		eventTime := chatStatsEventTime(record.CreatedAt)
+		eventTime := chatStatsEventTime(record, payload)
 		charCount := utf8.RuneCountInString(strings.TrimSpace(payload.Text))
 		fileCount := 0
 		if chatStatsIsFileEvent(eventType, payload.Attachment) {
@@ -215,12 +220,70 @@ func chatStatsRawString(raw json.RawMessage) string {
 	return ""
 }
 
-func chatStatsEventTime(createdAt int64) time.Time {
-	if createdAt > 1_000_000_000_000 {
-		return time.UnixMilli(createdAt).In(chatStatsTimeZone)
+func chatStatsEventTime(record iris.RoomEventRecord, payload chatStatsEventPayload) time.Time {
+	if timestamp, ok := chatStatsPayloadTimestamp(payload); ok {
+		return chatStatsUnixTime(timestamp)
+	}
+	if record.CreatedAtMs != 0 {
+		return chatStatsUnixTime(record.CreatedAtMs)
 	}
 
-	return time.Unix(createdAt, 0).In(chatStatsTimeZone)
+	return chatStatsUnixTime(record.CreatedAt)
+}
+
+func chatStatsPayloadTimestamp(payload chatStatsEventPayload) (int64, bool) {
+	for _, raw := range []json.RawMessage{
+		payload.CreatedAt,
+		payload.CreatedAtMs,
+		payload.CreatedAtSnake,
+		payload.Timestamp,
+	} {
+		if value, ok := chatStatsRawInt64(raw); ok {
+			return value, true
+		}
+	}
+
+	return 0, false
+}
+
+func chatStatsRawInt64(raw json.RawMessage) (int64, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
+
+	var value int64
+	if err := json.Unmarshal(raw, &value); err == nil {
+		return value, true
+	}
+
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		parsed, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+		if err == nil {
+			return parsed, true
+		}
+	}
+
+	return 0, false
+}
+
+func chatStatsUnixTime(timestamp int64) time.Time {
+	absTimestamp := timestamp
+	if absTimestamp < 0 {
+		absTimestamp = -absTimestamp
+	}
+
+	switch {
+	case absTimestamp >= 100_000_000_000_000_000:
+		return time.Unix(0, timestamp).In(chatStatsTimeZone)
+	case absTimestamp >= 100_000_000_000_000:
+		return time.UnixMicro(timestamp).In(chatStatsTimeZone)
+	case absTimestamp >= 100_000_000_000:
+		return time.UnixMilli(timestamp).In(chatStatsTimeZone)
+	default:
+		return time.Unix(timestamp, 0).In(chatStatsTimeZone)
+	}
 }
 
 func sameChatStatsDay(left, right time.Time) bool {
