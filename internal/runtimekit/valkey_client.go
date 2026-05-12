@@ -12,7 +12,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
+func NewValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {
 		return nil, fmt.Errorf("parse valkey url: %w", err)
