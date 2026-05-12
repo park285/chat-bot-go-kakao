@@ -1,9 +1,10 @@
 package bot
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -110,8 +111,8 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 		})
 	}
 
-	sort.SliceStable(results, func(i, j int) bool {
-		return latestNicknameHistoryTimestamp(results[i].History) > latestNicknameHistoryTimestamp(results[j].History)
+	slices.SortStableFunc(results, func(a, b nicknameLookupResult) int {
+		return cmp.Compare(latestNicknameHistoryTimestamp(b.History), latestNicknameHistoryTimestamp(a.History))
 	})
 
 	return results, nil
@@ -146,8 +147,8 @@ func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, Nic
 }
 
 func sortNicknameHistory(history []NicknameHistoryEntry) {
-	sort.SliceStable(history, func(i, j int) bool {
-		return normalizeEventTimestamp(history[i].Timestamp) > normalizeEventTimestamp(history[j].Timestamp)
+	slices.SortStableFunc(history, func(a, b NicknameHistoryEntry) int {
+		return cmp.Compare(normalizeEventTimestamp(b.Timestamp), normalizeEventTimestamp(a.Timestamp))
 	})
 }
 

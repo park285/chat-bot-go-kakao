@@ -378,6 +378,7 @@ func TestNewConsumerAllowsOmittedOptions(t *testing.T) {
 	consumer := NewConsumer(client, stubProcessor{})
 	if consumer == nil {
 		t.Fatal("NewConsumer() = nil, want consumer")
+		return
 	}
 
 	if consumer.block != time.Second {

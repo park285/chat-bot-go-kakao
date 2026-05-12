@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
@@ -287,12 +288,12 @@ func convertMessages(messages []Message, inputImages ...ImageGenerationInputImag
 }
 
 func lastUserMessageIndex(messages []Message) int {
-	for i := len(messages) - 1; i >= 0; i-- {
-		if strings.TrimSpace(messages[i].Content) == "" {
+	for i, message := range slices.Backward(messages) {
+		if strings.TrimSpace(message.Content) == "" {
 			continue
 		}
 
-		if responseRole(messages[i].Role) == responses.EasyInputMessageRoleUser {
+		if responseRole(message.Role) == responses.EasyInputMessageRoleUser {
 			return i
 		}
 	}

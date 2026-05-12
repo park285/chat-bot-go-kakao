@@ -231,6 +231,7 @@ func testNewServiceDefaults(t *testing.T) {
 	service := NewService(nil, nil, &Options{}, nil)
 	if service == nil {
 		t.Fatal("NewService() = nil")
+		return
 	}
 
 	if service.contextLimit != 1 {

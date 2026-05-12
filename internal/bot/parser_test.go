@@ -30,6 +30,7 @@ func assertAdminCommand(t *testing.T, got, want *AdminCommand) {
 
 	if got == nil {
 		t.Fatal("admin = nil, want non-nil")
+		return
 	}
 
 	if got.Action != want.Action {

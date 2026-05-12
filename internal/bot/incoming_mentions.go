@@ -93,3 +93,69 @@ func normalizedIncomingMentionTargets(targets []IncomingMentionTarget) []Incomin
 
 	return out
 }
+
+func incomingMentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget {
+	normalized := normalizedIncomingMentionTargets(targets)
+	if len(normalized) == 0 {
+		return nil
+	}
+
+	for i := range normalized {
+		if name := incomingMentionPromptName(prompt, normalized[i], i); name != "" {
+			normalized[i].Nickname = name
+		}
+	}
+
+	return normalized
+}
+
+func incomingMentionPromptName(prompt string, target IncomingMentionTarget, targetIndex int) string {
+	runes := []rune(prompt)
+	if len(runes) == 0 || target.Len <= 0 {
+		return ""
+	}
+
+	return mentionTextNameByOrdinal(runes, targetIndex, target.Len)
+}
+
+func mentionTextNameByOrdinal(runes []rune, ordinal, length int) string {
+	if ordinal < 0 {
+		return ""
+	}
+
+	seen := 0
+	for i, r := range runes {
+		if r != '@' {
+			continue
+		}
+		if seen == ordinal {
+			return mentionTextNameAt(runes, i, length)
+		}
+		seen++
+	}
+
+	return ""
+}
+
+func mentionTextNameAt(runes []rune, at, length int) string {
+	if at < 0 || at >= len(runes) || length <= 0 {
+		return ""
+	}
+
+	var start int
+	switch {
+	case runes[at] == '@':
+		start = at + 1
+	case at > 0 && runes[at-1] == '@':
+		start = at
+	default:
+		return ""
+	}
+
+	end := start + length
+	if start < 0 || start >= len(runes) || end > len(runes) {
+		return ""
+	}
+
+	return strings.TrimSpace(string(runes[start:end]))
+}

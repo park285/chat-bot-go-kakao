@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -319,8 +319,15 @@ func buildChatSummaryRecentMessagesRequest(roomID int64, scope chatSummaryScope,
 }
 
 func sortChatSummaryMessages(messages []iris.RecentMessage) {
-	sort.SliceStable(messages, func(i, j int) bool {
-		return lessChatSummaryMessage(&messages[i], &messages[j])
+	slices.SortStableFunc(messages, func(a, b iris.RecentMessage) int {
+		switch {
+		case lessChatSummaryMessage(&a, &b):
+			return -1
+		case lessChatSummaryMessage(&b, &a):
+			return 1
+		default:
+			return 0
+		}
 	})
 }
 

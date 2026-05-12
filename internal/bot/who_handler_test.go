@@ -73,6 +73,42 @@ func TestHandleWhoCommandUsesAttachmentMentionUserIDAndResolvedMemberNickname(t 
 	}
 }
 
+func TestHandleWhoCommandPrefersTextMentionNameForTargetLabel(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	textMentionName := "텍스트 표시명"
+	resolvedNickname := "조회된 닉네임"
+	userID := "7028243593573494382"
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		ProfileLookup: &stubProfileLookup{
+			membersByUserID: []nicknameMember{{UserID: userID, Nickname: resolvedNickname}},
+			histories: map[string][]NicknameHistoryEntry{
+				userID: {
+					{OldNickname: "이전", NewNickname: resolvedNickname, Timestamp: time.Date(2026, time.May, 11, 17, 8, 47, 0, nicknameHistoryTimeZone).Unix()},
+				},
+			},
+		},
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:       "!누구 @" + textMentionName + " 뒤쪽 텍스트",
+		RoomID:     "18219201472247343",
+		UserID:     "operator-1",
+		Attachment: `{"mentions":[{"user_id":7028243593573494382,"at":[1],"len":7}]}`,
+	})
+
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want one who reply", replier.messages)
+	}
+	if !strings.Contains(replier.messages[0], "대상: "+textMentionName) {
+		t.Fatalf("reply = %q, want text mention name label %q", replier.messages[0], textMentionName)
+	}
+	if strings.Contains(replier.messages[0], "대상: "+resolvedNickname) {
+		t.Fatalf("reply label used resolved nickname instead of text mention name: %q", replier.messages[0])
+	}
+}
+
 func TestHandleWhoCommandShowsUsageWithoutMention(t *testing.T) {
 	t.Parallel()
 

@@ -1070,6 +1070,111 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 	}
 }
 
+func TestHandleChatStatsCommandUsesAttachmentMentionUserIDAndTextMentionName(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().In(chatStatsTimeZone)
+	targetUserID := int64(123456789)
+	textMentionName := "텍스트 표시명"
+	storedNickname := "저장된 닉네임"
+	analytics := &stubChatAnalyticsClient{
+		eventResps: [][]iris.RoomEventRecord{{
+			chatStatsTestEvent(1, targetUserID, now, "0", "안녕하세요", ""),
+		}},
+	}
+	store := &stubNicknameHistoryStore{
+		history: []NicknameHistoryEntry{
+			{OldNickname: "이전", NewNickname: storedNickname, Timestamp: now.Add(-time.Hour).Unix()},
+		},
+	}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
+		ChatAnalytics:        analytics,
+		NicknameHistoryStore: store,
+		CaptureTimeout:       time.Second,
+	})
+
+	svc.HandleIncoming(t.Context(), &IncomingMessage{
+		Text:       "!채팅 @" + textMentionName + " 뒤쪽 텍스트",
+		RoomID:     "42",
+		UserID:     captureTestUserID,
+		Attachment: `{"mentions":[{"user_id":123456789,"at":[1],"len":7}]}`,
+	})
+
+	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, userID: targetUserID, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
+		t.Fatalf("event requests = %#v, want %#v", got, want)
+	}
+	if len(replier.messages) != 1 {
+		t.Fatalf("messages = %#v, want one stats reply", replier.messages)
+	}
+	reply := replier.messages[0]
+	if !strings.Contains(reply, "📊 "+textMentionName+"님의 채팅 통계 📊") {
+		t.Fatalf("reply = %q, want text mention name %q in title", reply, textMentionName)
+	}
+	if strings.Contains(reply, "📊 "+storedNickname+"님의 채팅 통계 📊") {
+		t.Fatalf("reply title used stored nickname instead of text mention name: %q", reply)
+	}
+}
+
+func TestSummarizeChatStatsEventsUsesPayloadCreatedAtBeforeRecordCreatedAt(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.May, 12, 20, 0, 0, 0, chatStatsTimeZone)
+	actualMessageTime := time.Date(2026, time.May, 12, 18, 20, 0, 0, chatStatsTimeZone)
+	ingestTime := time.Date(2026, time.May, 7, 9, 10, 0, 0, chatStatsTimeZone)
+	targetUserID := int64(123456789)
+	records := []iris.RoomEventRecord{{
+		ID:        1,
+		ChatID:    42,
+		EventType: "0",
+		UserID:    targetUserID,
+		Payload:   `{"text":"오늘 메시지","type":"0","attachment":null,"createdAt":` + strconv.FormatInt(actualMessageTime.UnixMilli(), 10) + `}`,
+		CreatedAt: ingestTime.UnixMilli(),
+	}}
+
+	stats := summarizeChatStatsEvents(records, targetUserID, now)
+
+	if stats.today.messageCount != 1 {
+		t.Fatalf("today.messageCount = %d, want payload-createdAt message counted today", stats.today.messageCount)
+	}
+	if stats.hourly[18] != 1 || stats.hourly[9] != 0 {
+		t.Fatalf("hourly[18]=%d hourly[9]=%d, want payload time instead of record createdAt", stats.hourly[18], stats.hourly[9])
+	}
+	if stats.weekday[int(time.Tuesday)] != 1 || stats.weekday[int(time.Thursday)] != 0 {
+		t.Fatalf("weekday Tuesday=%d Thursday=%d, want payload date instead of record createdAt", stats.weekday[int(time.Tuesday)], stats.weekday[int(time.Thursday)])
+	}
+}
+
+func TestSummarizeChatStatsEventsUsesRecordCreatedAtMsBeforeLegacyCreatedAt(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.May, 12, 20, 0, 0, 0, chatStatsTimeZone)
+	actualMessageTime := time.Date(2026, time.May, 12, 18, 20, 0, 0, chatStatsTimeZone)
+	legacyZeroTime := int64(0)
+	targetUserID := int64(123456789)
+	records := []iris.RoomEventRecord{{
+		ID:          1,
+		ChatID:      42,
+		EventType:   "1",
+		UserID:      targetUserID,
+		Payload:     `{"text":"오늘 메시지","type":"1","attachment":null}`,
+		CreatedAt:   legacyZeroTime,
+		CreatedAtMs: actualMessageTime.UnixMilli(),
+	}}
+
+	stats := summarizeChatStatsEvents(records, targetUserID, now)
+
+	if stats.today.messageCount != 1 {
+		t.Fatalf("today.messageCount = %d, want createdAtMs message counted today", stats.today.messageCount)
+	}
+	if stats.hourly[18] != 1 || stats.hourly[9] != 0 {
+		t.Fatalf("hourly[18]=%d hourly[9]=%d, want createdAtMs instead of legacy zero CreatedAt", stats.hourly[18], stats.hourly[9])
+	}
+	if stats.weekday[int(time.Tuesday)] != 1 || stats.weekday[int(time.Thursday)] != 0 {
+		t.Fatalf("weekday Tuesday=%d Thursday=%d, want createdAtMs date instead of Unix epoch", stats.weekday[int(time.Tuesday)], stats.weekday[int(time.Thursday)])
+	}
+}
+
 func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
 	t.Parallel()
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/genai"
@@ -100,8 +101,7 @@ func (c *Client) appendImageToLastUser(ctx context.Context, contents *[]*genai.C
 		return fmt.Errorf("build vision image part: %w", err)
 	}
 
-	for i := len(*contents) - 1; i >= 0; i-- {
-		content := (*contents)[i]
+	for _, content := range slices.Backward(*contents) {
 		if content == nil || content.Role != "user" {
 			continue
 		}

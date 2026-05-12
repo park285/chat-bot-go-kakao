@@ -1,9 +1,10 @@
 package bot
 
 import (
+	"cmp"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -177,8 +178,8 @@ func appendChatStatsHistoryGroup(groups []chatStatsNicknameHistoryGroup, group c
 }
 
 func sortNicknameHistoryAscending(history []NicknameHistoryEntry) {
-	sort.SliceStable(history, func(i, j int) bool {
-		return normalizeEventTimestamp(history[i].Timestamp) < normalizeEventTimestamp(history[j].Timestamp)
+	slices.SortStableFunc(history, func(a, b NicknameHistoryEntry) int {
+		return cmp.Compare(normalizeEventTimestamp(a.Timestamp), normalizeEventTimestamp(b.Timestamp))
 	})
 }
 
@@ -205,9 +206,7 @@ func chatStatsBar(count, maxCount int) string {
 
 	totalUnits := chatStatsBarWidth * 8
 	filledUnits := int(math.Round(float64(count) * float64(totalUnits) / float64(maxCount)))
-	if filledUnits > totalUnits {
-		filledUnits = totalUnits
-	}
+	filledUnits = min(filledUnits, totalUnits)
 	if filledUnits <= 0 {
 		return strings.Repeat("　", chatStatsBarWidth)
 	}

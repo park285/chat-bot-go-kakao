@@ -1,7 +1,8 @@
 package bot
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,9 +14,9 @@ func renderChatVolumeReply(resp *iris.StatsResponse) string {
 		return "최근 7일 채팅량 Top 10\n\n집계된 채팅이 없습니다."
 	}
 
-	members := append([]iris.MemberStats(nil), resp.TopMembers...)
-	sort.SliceStable(members, func(i, j int) bool {
-		return members[i].MessageCount > members[j].MessageCount
+	members := slices.Clone(resp.TopMembers)
+	slices.SortStableFunc(members, func(a, b iris.MemberStats) int {
+		return cmp.Compare(b.MessageCount, a.MessageCount)
 	})
 
 	if len(members) > 10 {
