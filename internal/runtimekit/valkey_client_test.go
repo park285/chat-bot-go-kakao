@@ -1,6 +1,18 @@
 package runtimekit
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestNewValkeyClientRejectsInvalidURL(t *testing.T) {
+	t.Parallel()
+
+	_, err := NewValkeyClient("://bad", true)
+	if err == nil || !strings.Contains(err.Error(), "parse valkey url") {
+		t.Fatalf("NewValkeyClient() error = %v", err)
+	}
+}
 
 func TestValkeyAddressAndServerName(t *testing.T) {
 	t.Parallel()

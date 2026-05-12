@@ -87,7 +87,7 @@ func createBootstrapValkeyClient(ctx context.Context, logger *slog.Logger, rawUR
 	for {
 		attempt++
 
-		client, err := newValkeyClient(rawURL, disableCache)
+		client, err := NewValkeyClient(rawURL, disableCache)
 		if err == nil {
 			pingErr := pingValkeyClient(ctx, client)
 			if pingErr == nil {
