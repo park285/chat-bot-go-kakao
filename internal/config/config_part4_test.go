@@ -1,0 +1,154 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func applyInvalidMemoryValidationFields(cfg *Config) {
+	cfg.GeminiEmbeddingModel = "text-embedding"
+	cfg.MemoryScoreFreshnessWeight = -0.1
+	cfg.MemoryFreshnessHalfLife = 0
+	cfg.MemorySearchCandidateMultiplier = 0
+	cfg.MemoryHNSWEFSearch = 0
+	cfg.MemoryHNSWIterativeScan = "random"
+	cfg.MemoryIndexWorkers = 0
+	cfg.MemoryIndexQueueSize = -1
+	cfg.MemoryIndexRateBurst = 0
+}
+
+func clearCaptureConsumerSettings(cfg *Config) {
+	cfg.MemoryCaptureDLQStreamKey = ""
+	cfg.MemoryCaptureConsumerGroup = ""
+	cfg.MemoryCaptureConsumerCount = 0
+	cfg.MemoryCaptureMaxRetries = 0
+	cfg.MemoryCaptureClaimIdle = 0
+}
+
+func writeStructuredOutputSchemaFixtureDir(t *testing.T, files map[string]string) string {
+	t.Helper()
+
+	dir := filepath.Join(t.TempDir(), "schemas")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", dir, err)
+	}
+
+	for name, content := range files {
+		path := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("WriteFile(%q) error = %v", path, err)
+		}
+	}
+
+	return dir
+}
+
+func writeStructuredOutputFixtureFile(t *testing.T, name, content string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q) error = %v", path, err)
+	}
+
+	return path
+}
+
+func invalidateCaptureProducerSettings(cfg *Config) {
+	cfg.IndexingTimeout = 0
+	cfg.MemoryIndexWorkers = 0
+	cfg.MemoryIndexQueueSize = -1
+	cfg.MemoryIndexRateLimit = -1
+	cfg.MemoryIndexRateBurst = 0
+}
+
+func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
+	return newRuntimeBoundaryTestCase(
+		"bot keeps memory runtime fields untouched",
+		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"},
+		applyBotRuntimeEnvConfig,
+		map[string]string{
+			"CLIPROXY_API_KEY":        "proxy-key",
+			"MESSAGES_PATH":           "messages.bot.yml",
+			"MEMORY_SERVICE_BASE_URL": "http://memory.example",
+		},
+		runtimeFieldExpectations("bot-mutated"),
+		runtimeFieldExpectations("bot-untouched"),
+	)
+}
+
+func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
+	return newRuntimeBoundaryTestCase(
+		"memory keeps bot runtime fields untouched",
+		&Config{CLIProxyAPIKey: "keep-proxy", MessagesPath: "keep-messages"},
+		applyMemoryRuntimeEnvConfig,
+		map[string]string{
+			"GEMINI_APIKEY":         "gemini-key",
+			"GCP_PROJECT":           "test-project",
+			"GCP_LOCATION":          "us-central1",
+			"DATABASE_URL":          "postgres://localhost/chatbot",
+			"MEMORY_INDEX_LOCATION": "global",
+			"MEMORY_INDEX_MODEL":    "gemini-3.1-flash-lite-preview",
+		},
+		runtimeFieldExpectations("memory-mutated"),
+		runtimeFieldExpectations("memory-untouched"),
+	)
+}
+
+func runtimeFieldExpectations(kind string) []stringFieldExpectation {
+	switch kind {
+	case "bot-mutated":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "CLIProxyAPIKey", want: "proxy-key"},
+			stringFieldSpec{label: "MessagesPath", want: "messages.bot.yml"},
+			stringFieldSpec{label: "MemoryServiceBaseURL", want: "http://memory.example"},
+		)
+	case "bot-untouched":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "DatabaseURL", want: "keep-db"},
+			stringFieldSpec{label: "GeminiAPIKey", want: "keep-gemini"},
+			stringFieldSpec{label: "GCPProject", want: "keep-project"},
+			stringFieldSpec{label: "GCPLocation", want: "keep-location"},
+		)
+	case "memory-mutated":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
+			stringFieldSpec{label: "GCPProject", want: "test-project"},
+			stringFieldSpec{label: "GCPLocation", want: "us-central1"},
+			stringFieldSpec{label: "GCPIndexLocation", want: "global"},
+			stringFieldSpec{label: "DatabaseURL", want: "postgres://localhost/chatbot"},
+			stringFieldSpec{label: "GeminiIndexModel", want: "gemini-3.1-flash-lite-preview"},
+		)
+	case "memory-untouched":
+		return newStringFieldExpectations(
+			stringFieldSpec{label: "CLIProxyAPIKey", want: "keep-proxy"},
+			stringFieldSpec{label: "MessagesPath", want: "keep-messages"},
+		)
+	default:
+		panic("unknown runtime field expectation kind: " + kind)
+	}
+}
+
+func assertRuntimeEnvLeavesUntouched(
+	t *testing.T,
+	cfg *Config,
+	apply func(*Config),
+	env map[string]string,
+	mutated []stringFieldExpectation,
+	untouched []stringFieldExpectation,
+) {
+	t.Helper()
+
+	runApplyRuntimeEnvConfigTest(
+		t,
+		cfg,
+		apply,
+		envSetter(env),
+		func(t *testing.T, cfg *Config) {
+			t.Helper()
+			assertStringFields(t, cfg, mutated)
+		},
+		untouched,
+	)
+}

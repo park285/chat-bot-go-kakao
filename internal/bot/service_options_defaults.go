@@ -1,0 +1,124 @@
+package bot
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
+)
+
+func withDefaultOptions(opts *Options) *Options {
+	if opts == nil {
+		opts = &Options{}
+	}
+
+	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
+	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.ImageVisionTimeout = defaults.PositiveDuration(opts.ImageVisionTimeout, 90*time.Second)
+	opts.ImageVisionMinBudget = defaults.PositiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
+	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
+	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
+	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
+	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
+	opts.DrawWorkers = defaults.PositiveInt(opts.DrawWorkers, 2)
+	opts.DrawQueueSize = defaults.PositiveInt(opts.DrawQueueSize, 32)
+	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
+
+	if opts.PendingImageStore == nil {
+		opts.PendingImageStore = newInMemoryPendingImageStore()
+	}
+
+	if opts.ObservedImageStore == nil {
+		opts.ObservedImageStore = newInMemoryObservedImageStore()
+	}
+
+	if opts.DrawStateStore == nil {
+		opts.DrawStateStore = newInMemoryDrawStateStore()
+	}
+
+	if opts.ChatSummaryCursorStore == nil {
+		opts.ChatSummaryCursorStore = newInMemoryChatSummaryCursorStore()
+	}
+
+	if opts.UserLocker == nil {
+		opts.UserLocker = newInMemoryUserLocker()
+	}
+
+	if opts.AnswerRenderer == nil {
+		opts.AnswerRenderer = func(input string) string { return input }
+	}
+
+	return opts
+}
+
+func validateServiceOptions(opts *Options) error {
+	if opts == nil {
+		return nil
+	}
+
+	if err := validateUserFacingModelAliases(normalizeAllowedModels(opts.SessionAllowedModels)); err != nil {
+		return fmt.Errorf("validate session allowed models: %w", err)
+	}
+
+	if !opts.StructuredOutputsEnabled {
+		return nil
+	}
+
+	if len(opts.StructuredOutputSchema) == 0 {
+		return errors.New("structured output schema is required when structured outputs are enabled")
+	}
+
+	if len(opts.StructuredOutputLawSchema) == 0 {
+		return errors.New("structured output law schema is required when structured outputs are enabled")
+	}
+
+	if len(opts.StructuredOutputSimSchema) == 0 {
+		return errors.New("structured output sim schema is required when structured outputs are enabled")
+	}
+
+	if opts.StructuredOutputRenderer == nil {
+		return errors.New("structured output renderer is required when structured outputs are enabled")
+	}
+
+	return nil
+}
+
+func normalizeAllowedModels(models []string) []string {
+	seen := make(map[string]struct{}, len(models))
+	out := make([]string, 0, len(models))
+
+	for _, model := range models {
+		trimmed := strings.TrimSpace(model)
+		if trimmed == "" {
+			continue
+		}
+
+		key := strings.ToLower(trimmed)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+
+		seen[key] = struct{}{}
+
+		out = append(out, trimmed)
+	}
+
+	return out
+}
+
+func isNilDependency(value any) bool {
+	if value == nil {
+		return true
+	}
+
+	rv := reflect.ValueOf(value)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}

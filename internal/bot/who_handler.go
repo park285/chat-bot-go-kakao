@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -266,15 +265,6 @@ func formatNicknameHistoryTransition(oldNickname, newNickname string) string {
 	return "\n   " + oldDisplay + " → " + newDisplay
 }
 
-func nicknameHistoryDisplayValue(value, placeholder string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return placeholder
-	}
-
-	return trimmed
-}
-
 func shouldSplitNicknameHistoryTransition(oldDisplay, newDisplay string) bool {
 	if strings.ContainsAny(oldDisplay, "\r\n") || strings.ContainsAny(newDisplay, "\r\n") {
 		return true
@@ -381,47 +371,4 @@ func mergeNicknameLookupResults(resultSets ...[]nicknameLookupResult) []nickname
 	})
 
 	return merged
-}
-
-func latestLookupResultTimestamp(history []NicknameHistoryEntry) int64 {
-	var latest int64
-
-	for i := range history {
-		if ts := normalizeEventTimestamp(history[i].Timestamp); ts > latest {
-			latest = ts
-		}
-	}
-
-	return latest
-}
-
-func truncateWhoNicknameHistoryReply(message string) string {
-	if utf8.RuneCountInString(message) <= maxWhoNicknameHistoryReplyRunes {
-		return message
-	}
-
-	runes := []rune(message)
-
-	noteRunes := []rune(whoNicknameHistoryTruncatedNote)
-	if len(noteRunes) >= maxWhoNicknameHistoryReplyRunes {
-		return string(noteRunes[:maxWhoNicknameHistoryReplyRunes])
-	}
-
-	limit := maxWhoNicknameHistoryReplyRunes - len(noteRunes)
-
-	return string(runes[:limit]) + whoNicknameHistoryTruncatedNote
-}
-
-func (s whoController) logWhoLookupFailure(meta *messageContext, targetNickname, targetUserID string, err error) {
-	if s.Service == nil || s.logger == nil {
-		return
-	}
-
-	s.logger.Warn("who_nickname_history_lookup_failed",
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
-		slog.String("target_nickname", strings.TrimSpace(targetNickname)),
-		slog.String("target_user_id", strings.TrimSpace(targetUserID)),
-		slog.Any("error", err),
-	)
 }
