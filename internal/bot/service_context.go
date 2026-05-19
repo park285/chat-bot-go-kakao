@@ -65,11 +65,32 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 	}
 
 	return ReplyCommand{
-		RoomID:      meta.roomID,
-		Message:     message,
-		ThreadID:    meta.threadID,
-		ThreadScope: meta.threadScope,
+		RoomID:          meta.roomID,
+		Message:         message,
+		ClientRequestID: replyClientRequestID(meta, "reply", message),
+		ThreadID:        meta.threadID,
+		ThreadScope:     meta.threadScope,
 	}
+}
+
+func replyClientRequestID(meta *messageContext, kind, payload string) string {
+	if meta == nil {
+		return ""
+	}
+
+	chatLogID := strings.TrimSpace(meta.chatLogID)
+	if chatLogID == "" {
+		return ""
+	}
+
+	parts := []string{
+		"chatbotgo",
+		truncatedHash(chatLogID),
+		strings.TrimSpace(kind),
+		truncatedHash(payload),
+	}
+
+	return strings.Join(parts, ":")
 }
 
 func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {

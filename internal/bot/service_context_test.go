@@ -189,6 +189,29 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	}
 }
 
+func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T) {
+	t.Parallel()
+
+	meta := &messageContext{
+		roomID:    "room-1",
+		chatLogID: "3796822474849894401",
+	}
+
+	first := replyCommand(meta, "answer")
+	second := replyCommand(meta, "answer")
+	changed := replyCommand(meta, "different answer")
+
+	if first.ClientRequestID == "" {
+		t.Fatal("ClientRequestID is empty, want deterministic id")
+	}
+	if first.ClientRequestID != second.ClientRequestID {
+		t.Fatalf("ClientRequestID = %q then %q, want stable id", first.ClientRequestID, second.ClientRequestID)
+	}
+	if first.ClientRequestID == changed.ClientRequestID {
+		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
+	}
+}
+
 func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
 	t.Parallel()
 

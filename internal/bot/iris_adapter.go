@@ -53,7 +53,7 @@ func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
 }
 
 func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) error {
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 	if command.Mention != nil {
 		opts = append(opts, iris.WithMention(iris.ReplyMention{
 			UserID:   command.Mention.UserID,
@@ -79,7 +79,7 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 		return nil
 	}
 
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		_, err := client.SendImage(attemptCtx, command.RoomID, command.ImageData, opts...)
@@ -96,7 +96,7 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 }
 
 func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error {
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, opts, "markdown"); err != nil {
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
@@ -267,8 +267,12 @@ func isTransientIrisReplyTransportError(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
-func buildIrisSendOptions(threadID string, threadScope int) []iris.SendOption {
+func buildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
+
+	if trimmedClientRequestID := strings.TrimSpace(clientRequestID); trimmedClientRequestID != "" {
+		opts = append(opts, iris.WithClientRequestID(trimmedClientRequestID))
+	}
 
 	if trimmedThreadID := strings.TrimSpace(threadID); trimmedThreadID != "" {
 		opts = append(opts, iris.WithThreadID(trimmedThreadID))

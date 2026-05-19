@@ -2,6 +2,8 @@ package bot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -173,9 +175,15 @@ func imageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand
 	}
 
 	return ImageReplyCommand{
-		RoomID:      meta.roomID,
-		ImageData:   append([]byte(nil), imageData...),
-		ThreadID:    meta.threadID,
-		ThreadScope: meta.threadScope,
+		RoomID:          meta.roomID,
+		ImageData:       append([]byte(nil), imageData...),
+		ClientRequestID: imageReplyClientRequestID(meta, imageData),
+		ThreadID:        meta.threadID,
+		ThreadScope:     meta.threadScope,
 	}
+}
+
+func imageReplyClientRequestID(meta *messageContext, imageData []byte) string {
+	sum := sha256.Sum256(imageData)
+	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }
