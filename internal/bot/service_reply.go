@@ -118,6 +118,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, m
 
 	if meta != nil {
 		cmd.RoomID = meta.roomID
+		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", markdown)
 		cmd.ThreadID = meta.threadID
 		cmd.ThreadScope = meta.threadScope
 	}

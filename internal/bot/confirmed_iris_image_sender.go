@@ -49,7 +49,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return errors.New("confirmed iris image sender sender is nil")
 	}
 
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope)
+	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 
 	accepted, err := s.sender.SendImage(ctx, command.RoomID, command.ImageData, opts...)
 	if err != nil {

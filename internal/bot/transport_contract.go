@@ -28,23 +28,26 @@ type MentionTarget struct {
 }
 
 type ReplyCommand struct {
-	RoomID      string
-	Message     string
-	ThreadID    string
-	ThreadScope int
-	Mention     *MentionTarget
+	RoomID          string
+	Message         string
+	ClientRequestID string
+	ThreadID        string
+	ThreadScope     int
+	Mention         *MentionTarget
 }
 
 type ImageReplyCommand struct {
-	RoomID      string
-	ImageData   []byte
-	ThreadID    string
-	ThreadScope int
+	RoomID          string
+	ImageData       []byte
+	ClientRequestID string
+	ThreadID        string
+	ThreadScope     int
 }
 
 type MarkdownReplyCommand struct {
-	RoomID      string
-	Markdown    string
-	ThreadID    string
-	ThreadScope int
+	RoomID          string
+	Markdown        string
+	ClientRequestID string
+	ThreadID        string
+	ThreadScope     int
 }

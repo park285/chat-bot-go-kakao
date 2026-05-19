@@ -2,8 +2,10 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"syscall"
 	"testing"
 	"time"
@@ -204,6 +206,38 @@ func TestSendImageReply_Error(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
+	t.Parallel()
+
+	var got struct {
+		ClientRequestID string `json:"clientRequestId"`
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, iris.PathReply, r.URL.Path)
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&got))
+		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "sent",
+			RequestID: "req-1",
+			Room:      "room-1",
+			Type:      "text",
+		}))
+	}))
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	sender := NewIrisReplySender(client)
+
+	err := sender.SendReply(t.Context(), ReplyCommand{
+		RoomID:          "room-1",
+		Message:         "hello",
+		ClientRequestID: "chatbotgo:log-42:reply-v1",
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "chatbotgo:log-42:reply-v1", got.ClientRequestID)
+}
+
 func TestIrisReplySender_RetriesConnectionRefused(t *testing.T) {
 	t.Parallel()
 
@@ -358,13 +392,5 @@ type confirmedImageReplyServerState struct {
 func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()
 
-	if !assertConfirmedImageReplyHeaders(t, w, r) {
-		return false
-	}
-
-	if !assertConfirmedImageReplyMultipart(t, w, r) {
-		return false
-	}
-
-	return true
+	return assertConfirmedImageReplyHeaders(t, w, r) && assertConfirmedImageReplyMultipart(t, w, r)
 }
