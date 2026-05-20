@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 func (s simController) handleSimHelpCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -32,27 +33,32 @@ func (s simController) handleSimStartCommand(ctx context.Context, meta *messageC
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, commandLockTimeout(s.Service, s.generationTimeout))
 	if !ok {
 		return
 	}
-
-	defer release()
 
 	s.metrics.ObserveBotAskAccepted()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim start failure message failed"})
 		return
 	}
 
 	if hasState {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.start.exists"), replyPolicy{failureLog: "send sim start exists message failed"})
 		return
 	}
 
-	s.runSimulationPipeline(ctx, meta, "", CommandSimStart)
+	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		s.runSimulationPipeline(jobCtx, jobMeta, "", CommandSimStart)
+	}) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim start queue full message failed"})
+	}
 }
 
 func (s simController) handleSimActionCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
@@ -60,27 +66,32 @@ func (s simController) handleSimActionCommand(ctx context.Context, meta *message
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, commandLockTimeout(s.Service, s.generationTimeout))
 	if !ok {
 		return
 	}
-
-	defer release()
 
 	s.metrics.ObserveBotAskAccepted()
 
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim action preflight failure message failed"})
 		return
 	}
 
 	if !hasState {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.start.guide_no_active"), replyPolicy{failureLog: "send sim start guide message failed"})
 		return
 	}
 
-	s.runSimulationPipeline(ctx, meta, parsed.Prompt, CommandSimAction)
+	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		s.runSimulationPipeline(jobCtx, jobMeta, parsed.Prompt, CommandSimAction)
+	}) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim action queue full message failed"})
+	}
 }
 
 func (s simController) handleSimResumeCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
@@ -88,7 +99,7 @@ func (s simController) handleSimResumeCommand(ctx context.Context, meta *message
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, commandLockTimeout(s.Service, s.generationTimeout))
 	if !ok {
 		return
 	}
@@ -123,14 +134,13 @@ func (s simController) handleSimSaveCommand(ctx context.Context, meta *messageCo
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, commandLockTimeout(s.Service, s.generationTimeout))
 	if !ok {
 		return
 	}
 
-	defer release()
-
 	if s.simStates == nil || s.simCheckpoints == nil {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim save unavailable message failed"})
 
 		return
@@ -138,6 +148,7 @@ func (s simController) handleSimSaveCommand(ctx context.Context, meta *messageCo
 
 	state, ok, err := s.simStates.Load(ctx, meta.roomID, meta.sessionThreadKey(), meta.userID)
 	if err != nil {
+		release()
 		if s.logger != nil {
 			s.logger.Warn("sim_state_load_failed", slog.Any("error", err))
 		}
@@ -148,11 +159,21 @@ func (s simController) handleSimSaveCommand(ctx context.Context, meta *messageCo
 	}
 
 	if !ok {
+		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.save.empty"), replyPolicy{failureLog: "send sim save empty message failed"})
 
 		return
 	}
 
+	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		s.runSimSaveCompaction(jobCtx, jobMeta, state)
+	}) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim save queue full message failed"})
+	}
+}
+
+func (s simController) runSimSaveCompaction(ctx context.Context, meta *messageContext, state simstate.SimState) {
 	compactCtx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
 	defer cancel()
 

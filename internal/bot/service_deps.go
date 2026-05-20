@@ -3,6 +3,7 @@ package bot
 import (
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -50,10 +51,13 @@ func newServiceCoreDeps(
 }
 
 type serviceAsyncDeps struct {
-	memoryCapture *MemoryCaptureCoordinator
-	indexPool     captureTaskQueue
-	indexLimiter  *rate.Limiter
-	drawPool      captureTaskQueue
+	memoryCapture   *MemoryCaptureCoordinator
+	indexPool       captureTaskQueue
+	indexLimiter    *rate.Limiter
+	commandPool     captureTaskQueue
+	commandJobs     sync.WaitGroup
+	drawPool        captureTaskQueue
+	chatSummaryPool captureTaskQueue
 }
 
 func newServiceAsyncDeps(
@@ -61,15 +65,19 @@ func newServiceAsyncDeps(
 	publisher capturePublisher,
 	pool captureTaskQueue,
 	limiter *rate.Limiter,
+	commandPool captureTaskQueue,
 	drawPool captureTaskQueue,
+	chatSummaryPool captureTaskQueue,
 	logger *slog.Logger,
 	metrics botMetrics,
 ) *serviceAsyncDeps {
 	return &serviceAsyncDeps{
-		memoryCapture: newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts.CaptureTimeout, pool, limiter, logger, metrics),
-		indexPool:     pool,
-		indexLimiter:  limiter,
-		drawPool:      drawPool,
+		memoryCapture:   newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts.CaptureTimeout, pool, limiter, logger, metrics),
+		indexPool:       pool,
+		indexLimiter:    limiter,
+		commandPool:     commandPool,
+		drawPool:        drawPool,
+		chatSummaryPool: chatSummaryPool,
 	}
 }
 
@@ -173,6 +181,8 @@ type serviceRuntimeConfig struct {
 	generationTimeout           time.Duration
 	imageVisionTimeout          time.Duration
 	imageVisionMinBudget        time.Duration
+	commandWorkers              int
+	commandQueueSize            int
 	streamGen                   streamGenerator
 	streamGenerationTimeout     time.Duration
 	streamNotifyFirstDelay      time.Duration
@@ -191,6 +201,8 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		generationTimeout:           opts.GenerationTimeout,
 		imageVisionTimeout:          opts.ImageVisionTimeout,
 		imageVisionMinBudget:        opts.ImageVisionMinBudget,
+		commandWorkers:              opts.CommandWorkers,
+		commandQueueSize:            opts.CommandQueueSize,
 		streamGen:                   resolveStreamGenerator(generator),
 		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
 		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),

@@ -68,16 +68,23 @@ func (s lawController) handleLawCommand(ctx context.Context, meta *messageContex
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.generationTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, commandLockTimeout(s.Service, s.generationTimeout))
 	if !ok {
 		return
 	}
 
-	defer release()
+	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		s.handleLaw(jobCtx, jobMeta, parsed.Prompt)
+	}) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send law queue full message failed",
+		})
+
+		return
+	}
 
 	s.metrics.ObserveBotAskAccepted()
-
-	s.handleLaw(ctx, meta, parsed.Prompt)
 }
 
 func (s lawController) handleLaw(ctx context.Context, meta *messageContext, query string) {

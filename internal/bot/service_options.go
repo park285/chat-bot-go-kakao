@@ -15,6 +15,10 @@ type Options struct {
 	CaptureTimeout              time.Duration
 	CaptureWorkers              int
 	CaptureQueueSize            int
+	CommandWorkers              int
+	CommandQueueSize            int
+	ChatSummaryWorkers          int
+	ChatSummaryQueueSize        int
 	DrawWorkers                 int
 	DrawQueueSize               int
 	CaptureRateLimit            float64

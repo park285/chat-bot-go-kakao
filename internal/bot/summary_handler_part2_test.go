@@ -76,6 +76,60 @@ func assertChatSummaryCursorUpdate(t *testing.T, updates []chatSummaryCursorUpda
 	}
 }
 
+func waitForChatSummaryJobs(t *testing.T, svc *Service) {
+	t.Helper()
+
+	if svc == nil || svc.chatSummaryPool == nil {
+		return
+	}
+
+	svc.chatSummaryPool.StopAndWait()
+	svc.chatSummaryPool = nil
+}
+
+func TestHandleChatSummaryCommandReturnsWhileSummaryJobRuns(t *testing.T) {
+	started := make(chan struct{}, 1)
+	unblock := make(chan struct{})
+	generator := &blockingGenerator{reply: chatSummaryTestReply, started: started, unblock: unblock}
+	replier := &stubReplier{}
+	analytics := &stubChatAnalyticsClient{
+		recentResp: &iris.RecentMessagesResponse{
+			Messages: []iris.RecentMessage{
+				{SequenceID: 101, ChatID: 42, UserID: 10, Message: "요약 대상", Type: 1, CreatedAt: 1001},
+			},
+		},
+	}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		ChatAnalytics: analytics,
+	})
+	defer func() {
+		close(unblock)
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("handleChatSummaryCommand did not return while summary generation was still running")
+	}
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("summary job did not start")
+	}
+
+	assertSingleReply(t, replier.messages, "chat_summary_progress")
+}
+
 func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testing.T) {
 	t.Parallel()
 
@@ -95,6 +149,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	waitForChatSummaryJobs(t, svc)
 
 	if len(cursorStore.updates) != 0 {
 		t.Fatalf("cursor updates = %#v, want none", cursorStore.updates)

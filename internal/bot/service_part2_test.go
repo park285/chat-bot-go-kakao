@@ -201,7 +201,7 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 	}
 
 	incoming := incomingMessageFromIris(msg)
-	svc.HandleIncoming(ctx, &incoming)
+	svc.HandleIncoming(withInlineCommandJobs(ctx), &incoming)
 }
 
 type blockedGuard struct{}

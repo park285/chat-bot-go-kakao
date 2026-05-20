@@ -33,8 +33,9 @@ func (s observedImageController) handleIncomingObservedImageCommand(ctx context.
 			return true
 		}
 
-		s.metrics.ObserveBotAskAccepted()
-		(imageController(s)).processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+		if (imageController(s)).enqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
+			s.metrics.ObserveBotAskAccepted()
+		}
 
 		return true
 	case CommandDrawImage:

@@ -79,6 +79,9 @@ func (s memberIdentityController) handleMemberNicknameUpdated(ctx context.Contex
 	roomID := strconv.FormatInt(event.ChatID, 10)
 
 	meta.roomID = roomID
+	meta.threadID = ""
+	meta.observedThreadID = ""
+	meta.threadScope = 0
 
 	if s.logger != nil {
 		s.logger.Info(

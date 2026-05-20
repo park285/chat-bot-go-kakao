@@ -51,6 +51,8 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: chatSummaryTestThreadID, observedThreadID: chatSummaryTestThreadID, threadScope: 2}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], storedCursor, threadID)
 	assertChatSummaryMembersRequest(t, analytics.membersChatID)
 	assertChatSummaryGenerationInput(t, generator)
@@ -85,6 +87,8 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
+
+	waitForChatSummaryJobs(t, svc)
 
 	firstReq := analytics.recentReqs[0]
 	if firstReq.AfterID == nil || *firstReq.AfterID != storedCursor || firstReq.BeforeID != nil {
@@ -123,6 +127,8 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, sessionModel: sessionModel}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	if generator.input.Model != sessionModel {
 		t.Fatalf("summary generation model = %q, want %q", generator.input.Model, sessionModel)
 	}
@@ -155,6 +161,8 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	firstReq := analytics.recentReqs[0]
 	if firstReq.AfterID != nil || firstReq.BeforeID != nil {
 		t.Fatalf("request = %#v, want latest page without another user's cursor", firstReq)
@@ -186,6 +194,8 @@ func TestHandleChatSummaryCommand_ProbesAfterCursorContinuationWhenPageIsFull(t 
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	waitForChatSummaryJobs(t, svc)
 
 	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100}, []int{1000, 1000})
 	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
@@ -221,6 +231,8 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorBeyond1000WithinTwoDays(t 
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	waitForChatSummaryJobs(t, svc)
 
 	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100, 1600}, []int{1000, 1000, 1000})
 	assertChatSummaryNoTimeWindow(t, analytics.recentReqs[0])
@@ -263,6 +275,8 @@ func TestHandleChatSummaryCommand_StopsAfterCursorAtTwoDayWindow(t *testing.T) {
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 1100, 2100}, []int{1000, 1000, 1000})
 	assertChatSummaryNoTimeWindow(t, analytics.recentReqs[0])
 	assertChatSummaryTimeWindow(t, analytics.recentReqs[1], baseCreatedAt, baseCreatedAt+chatSummaryWindow)
@@ -302,6 +316,8 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenStoredCursorAndIrisCla
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	assertChatSummaryPagedAfterRequests(t, analytics.recentReqs, []int64{100, 400, 700, 1000, 1100}, []int{1000, 1000, 1000, 1000, 1000})
 	assertChatSummaryReplies(t, replier.messages, chatSummaryTestReply)
 
@@ -338,6 +354,8 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	waitForChatSummaryJobs(t, svc)
 
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], legacyCursor, "")
 	assertChatSummaryLatestProbeRequest(t, analytics.recentReqs[1], "")

@@ -51,13 +51,42 @@ func (s summaryController) handleChatSummaryCommand(ctx context.Context, meta *m
 		return
 	}
 
-	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.chat_summary.progress"), replyPolicy{failureLog: "send chat summary progress failed"}) {
+	start, ok := s.enqueueChatSummary(ctx, meta)
+	if !ok {
+		s.sendChatAnalyticsError(ctx, meta, "chat summary queue is full")
 		return
 	}
 
-	if err := s.runChatSummary(ctx, meta); err != nil {
-		s.sendChatAnalyticsError(ctx, meta, err.Error())
+	if !s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.chat_summary.progress"), replyPolicy{failureLog: "send chat summary progress failed"}) {
+		start <- false
+		return
 	}
+
+	start <- true
+}
+
+func (s summaryController) enqueueChatSummary(ctx context.Context, meta *messageContext) (chan<- bool, bool) {
+	if s.chatSummaryPool == nil {
+		return nil, false
+	}
+
+	jobMeta := cloneMessageContext(meta)
+	jobCtx := context.WithoutCancel(ctx)
+	start := make(chan bool, 1)
+
+	if ok := s.chatSummaryPool.TrySubmit(func() {
+		if !<-start {
+			return
+		}
+
+		if err := s.runChatSummary(jobCtx, jobMeta); err != nil {
+			s.sendChatAnalyticsError(jobCtx, jobMeta, err.Error())
+		}
+	}); !ok {
+		return nil, false
+	}
+
+	return start, true
 }
 
 func (s summaryController) runChatSummary(ctx context.Context, meta *messageContext) error {

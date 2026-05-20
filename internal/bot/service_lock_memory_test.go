@@ -44,6 +44,22 @@ func TestWithDefaultOptions(t *testing.T) {
 		t.Fatalf("CaptureQueueSize = %d, want %d", got.CaptureQueueSize, 256)
 	}
 
+	if got.CommandWorkers != 4 {
+		t.Fatalf("CommandWorkers = %d, want %d", got.CommandWorkers, 4)
+	}
+
+	if got.CommandQueueSize != 128 {
+		t.Fatalf("CommandQueueSize = %d, want %d", got.CommandQueueSize, 128)
+	}
+
+	if got.ChatSummaryWorkers != 4 {
+		t.Fatalf("ChatSummaryWorkers = %d, want %d", got.ChatSummaryWorkers, 4)
+	}
+
+	if got.ChatSummaryQueueSize != 64 {
+		t.Fatalf("ChatSummaryQueueSize = %d, want %d", got.ChatSummaryQueueSize, 64)
+	}
+
 	if got.DrawWorkers != 2 {
 		t.Fatalf("DrawWorkers = %d, want %d", got.DrawWorkers, 2)
 	}
@@ -201,6 +217,77 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 
 	close(unblock)
 	<-done
+}
+
+func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{}, 1)
+	unblock := make(chan struct{})
+	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc.inlineCommandJobs = false
+	defer func() {
+		close(unblock)
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+
+		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{Prompt: "hello"})
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("handleAskCommand did not return while answer job was still running")
+	}
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("answer job did not start")
+	}
+}
+
+func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{
+		CaptureTimeout:     time.Second,
+		GenerationTimeout:  10 * time.Millisecond,
+		ImageVisionTimeout: 90 * time.Millisecond,
+		CommandWorkers:     2,
+		CommandQueueSize:   4,
+	})
+
+	want := 4*100*time.Millisecond + userLockSlack
+	if got := commandLockTimeout(svc, 10*time.Millisecond); got != want {
+		t.Fatalf("commandLockTimeout = %v, want %v", got, want)
+	}
+}
+
+func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
+	t.Parallel()
+
+	publisher := &stubPublisher{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc.inlineCommandJobs = false
+
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{Prompt: "hello"})
+
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if got := publisher.requestCount(); got != 1 {
+		t.Fatalf("memory capture requests = %d, want 1", got)
+	}
 }
 
 func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
