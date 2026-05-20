@@ -179,6 +179,43 @@ func TestHandleMemberNicknameUpdatedUsesPayloadTypeAndIsIdempotent(t *testing.T)
 	assertSingleReply(t, replier.messages, "닉네임이 변경되었어요!\n이전 닉네임: 이전닉\n현재 닉네임: 변경닉")
 }
 
+func TestHandleMemberNicknameUpdatedSendsNotificationToRoomRoot(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+		NicknameHistoryStore: &stubNicknameHistoryStore{},
+	})
+
+	threadID := "thread-from-webhook"
+	threadScope := 2
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  `{"type":"member_nickname_updated","sourceLogId":13447,"chatId":18219201472247343,"userId":5011091868391606111,"previousDisplayName":"박스에 들어간 춘식이","currentDisplayName":"새닉","createdAtMs":1711545600000}`,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			UserID:      "5011091868391606111",
+			Type:        memberNicknameUpdatedEventType,
+			ChatLogID:   "13447",
+			ThreadID:    &threadID,
+			ThreadScope: &threadScope,
+		},
+	})
+
+	assertSingleReply(t, replier.messages, "닉네임이 변경되었어요!\n이전 닉네임: 박스에 들어간 춘식이\n현재 닉네임: 새닉")
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("commands = %#v, want single reply command", replier.commands)
+	}
+
+	if got := replier.commands[0].ThreadID; got != "" {
+		t.Fatalf("reply ThreadID = %q, want room root", got)
+	}
+
+	if got := replier.commands[0].ThreadScope; got != 0 {
+		t.Fatalf("reply ThreadScope = %d, want 0 for room root", got)
+	}
+}
+
 func TestLegacyNicknameChangeDoesNotUseSemanticEventPath(t *testing.T) {
 	t.Parallel()
 

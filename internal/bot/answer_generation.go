@@ -186,6 +186,11 @@ func requestTimeoutRemaining(ctx context.Context) (time.Duration, bool) {
 	}
 
 	deadline, ok := ctx.Deadline()
+	if ok {
+		return time.Until(deadline), true
+	}
+
+	deadline, ok = ctx.Value(detachedRequestDeadlineContextKey{}).(time.Time)
 	if !ok {
 		return 0, false
 	}

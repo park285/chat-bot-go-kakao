@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+type detachedRequestDeadlineContextKey struct{}
+
 func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	base := context.WithoutCancel(ctx)
 
@@ -13,4 +15,14 @@ func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Co
 	}
 
 	return context.WithTimeout(base, timeout)
+}
+
+func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context {
+	base := context.WithoutCancel(ctx)
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return base
+	}
+
+	return context.WithValue(base, detachedRequestDeadlineContextKey{}, deadline)
 }

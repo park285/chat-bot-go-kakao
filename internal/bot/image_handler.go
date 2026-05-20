@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -67,8 +66,9 @@ func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *In
 		return true
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-	s.processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+	if s.enqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
+		s.metrics.ObserveBotAskAccepted()
+	}
 
 	return true
 }
@@ -100,8 +100,9 @@ func (s imageController) handleIncomingReferencedImageCommand(ctx context.Contex
 			return true
 		}
 
-		s.metrics.ObserveBotAskAccepted()
-		s.processImageQuestion(ctx, meta, imageURL, parsed.Prompt)
+		if s.enqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
+			s.metrics.ObserveBotAskAccepted()
+		}
 
 		return true
 	default:
@@ -145,8 +146,9 @@ func (s imageController) handleIncomingImage(ctx context.Context, msg *IncomingM
 			return
 		}
 
-		s.metrics.ObserveBotAskAccepted()
-		s.processImageQuestion(ctx, meta, imageURL, contextualImagePrompt)
+		if s.enqueueImageQuestion(ctx, meta, imageURL, contextualImagePrompt) {
+			s.metrics.ObserveBotAskAccepted()
+		}
 
 		return
 	}
@@ -157,7 +159,7 @@ func (s imageController) handleIncomingImage(ctx context.Context, msg *IncomingM
 		return
 	}
 
-	s.processImageQuestion(ctx, &pending.meta, imageURL, pending.prompt)
+	s.enqueueImageQuestion(ctx, &pending.meta, imageURL, pending.prompt)
 }
 
 func shouldSkipContextualImageText(msg *IncomingMessage) bool {
@@ -276,32 +278,7 @@ func (s imageController) processImageQuestion(ctx context.Context, meta *message
 		)
 	}
 
-	s.handleImageAnswer(ctx, &pendingImageQuestion{prompt: prompt, meta: *meta}, result)
-}
-
-func (s imageController) handleImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
-	meta := &pending.meta
-
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageLockTimeout())
-	if !ok {
-		return
-	}
-
-	defer release()
-
-	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-		req := cliproxy.CompletionRequest{
-			Messages:       messages,
-			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
-			CacheKey:       promptCacheKey(meta),
-			AllowWebSearch: true,
-			Model:          meta.sessionModel,
-		}
-
-		return (answerController(s)).runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
-			return s.generator.Complete(ctx, &req)
-		})
-	})
+	s.runImageAnswer(ctx, &pendingImageQuestion{prompt: prompt, meta: *meta}, result)
 }
 
 func (s imageController) logImageContextFallback(roomID, userID string) {

@@ -34,6 +34,8 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	assertChatSummaryAfterRequest(t, analytics.recentReqs[0], storedCursor, "")
 	assertChatSummaryLatestProbeRequest(t, analytics.recentReqs[1], "")
 
@@ -70,6 +72,8 @@ func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIs
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
 
+	waitForChatSummaryJobs(t, svc)
+
 	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 101}, []int{1000, 1000})
 
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
@@ -97,6 +101,8 @@ func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPage
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+
+	waitForChatSummaryJobs(t, svc)
 
 	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 801, 501, 201, 101}, []int{1000, 1000, 1000, 1000, 1000})
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
@@ -137,6 +143,7 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 		userID:   "9202117570623786224",
 		threadID: "3827480083096971266",
 	}, ParsedCommand{})
+	waitForChatSummaryJobs(t, svc)
 
 	if len(generator.input.CacheKey) > 64 {
 		t.Fatalf("summary cache key length = %d, want <= 64 (key=%q)", len(generator.input.CacheKey), generator.input.CacheKey)

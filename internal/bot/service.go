@@ -217,8 +217,16 @@ func newCapturePool(opts *Options) captureTaskQueue {
 	return newCaptureWorkerPool(opts.CaptureWorkers, opts.CaptureQueueSize)
 }
 
+func newCommandPool(opts *Options) captureTaskQueue {
+	return newCaptureWorkerPool(opts.CommandWorkers, opts.CommandQueueSize)
+}
+
 func newDrawPool(opts *Options) captureTaskQueue {
 	return newCaptureWorkerPool(opts.DrawWorkers, opts.DrawQueueSize)
+}
+
+func newChatSummaryPool(opts *Options) captureTaskQueue {
+	return newCaptureWorkerPool(opts.ChatSummaryWorkers, opts.ChatSummaryQueueSize)
 }
 
 func (noopBotMetrics) ObserveBotAskAccepted() {}
@@ -248,8 +256,9 @@ type Service struct {
 	*serviceSessionDeps
 	*serviceRuntimeConfig
 
-	downloadImageFn func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	nicknameEvents  *nicknameEventDeduper
+	downloadImageFn   func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	inlineCommandJobs bool
+	nicknameEvents    *nicknameEventDeduper
 }
 
 type replyPolicy struct {
@@ -291,9 +300,11 @@ func NewService(
 	metricSet := newBotMetrics(metrics)
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)
+	commandPool := newCommandPool(opts)
 	drawPool := newDrawPool(opts)
+	chatSummaryPool := newChatSummaryPool(opts)
 	coreDeps := newServiceCoreDeps(sessions, memoryService, generator, irisClient, guard, messages, prompts, metricSet, logger)
-	asyncDeps := newServiceAsyncDeps(opts, publisher, pool, limiter, drawPool, logger, metricSet)
+	asyncDeps := newServiceAsyncDeps(opts, publisher, pool, limiter, commandPool, drawPool, chatSummaryPool, logger, metricSet)
 	featureDeps := newServiceFeatureDeps(opts)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)

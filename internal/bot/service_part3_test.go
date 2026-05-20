@@ -96,6 +96,7 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
 		return downloadImageWithClient(ctx, imageURL, nil)
 	}
+	svc.inlineCommandJobs = true
 
 	return svc
 }

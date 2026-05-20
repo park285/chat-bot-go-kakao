@@ -16,12 +16,20 @@ func (s *Service) Close() error {
 		return nil
 	}
 
-	if s.indexPool != nil {
-		s.indexPool.StopAndWait()
+	if s.commandPool != nil {
+		s.commandPool.StopAndWait()
 	}
 
 	if s.drawPool != nil {
 		s.drawPool.StopAndWait()
+	}
+
+	if s.chatSummaryPool != nil {
+		s.chatSummaryPool.StopAndWait()
+	}
+
+	if s.indexPool != nil {
+		s.indexPool.StopAndWait()
 	}
 
 	return nil
@@ -185,23 +193,18 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 		return
 	}
 
-	defer release()
-
 	s.metrics.ObserveBotAskAccepted()
-	(answerController(s)).handleAsk(ctx, meta, parsed.Prompt)
-}
 
-func (s *Service) askLockTimeout() time.Duration {
-	lockTimeout := s.generationTimeout
-	if s.streamGen != nil {
-		lockTimeout = s.streamGenerationTimeout
+	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		(answerController(s)).handleAsk(jobCtx, jobMeta, parsed.Prompt)
+	}) {
+		release()
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+			failureLog: "send ask queue full message failed",
+		})
+
+		return
 	}
-
-	return lockTimeout + userLockSlack
-}
-
-func (s *Service) imageLockTimeout() time.Duration {
-	return s.imageVisionTimeout + userLockSlack
 }
 
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
