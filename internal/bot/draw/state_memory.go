@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -20,7 +20,11 @@ func newInMemoryDrawStateStore() *inMemoryDrawStateStore {
 	}
 }
 
-func (s *inMemoryDrawStateStore) Store(_ context.Context, state *drawImageState, meta *messageContext) error {
+func NewInMemoryStateStore() StateRepository {
+	return newInMemoryDrawStateStore()
+}
+
+func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, meta *MessageMeta) error {
 	keys, err := drawStateStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve draw state keys: %w", err)
@@ -53,7 +57,7 @@ func (s *inMemoryDrawStateStore) storeRecordLocked(keys []string, record *drawSt
 }
 
 //nolint:nilnil // bool=false로 미존재를 표현하는 저장소 계약이다.
-func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *messageContext) (*drawImageState, bool, error) {
+func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*ImageState, bool, error) {
 	keys, err := drawStateLookupScopes(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)

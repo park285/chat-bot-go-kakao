@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -21,11 +21,25 @@ type drawGenerationRequest struct {
 	prompt            string
 	systemInstruction string
 	edit              *DrawImageEditRequest
-	previousState     *drawImageState
+	previousState     *ImageState
 }
 
-func (s drawController) handleDrawRequest(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, quotaRemaining int) {
-	genCtx, cancel := s.newGenerationContext(ctx, drawImageTimeout)
+type GenerationRequest = drawGenerationRequest
+
+func NewGenerationRequestForEdit(edit *DrawImageEditRequest) GenerationRequest {
+	return drawGenerationRequest{edit: edit}
+}
+
+func (r drawGenerationRequest) Edit() *DrawImageEditRequest {
+	return r.edit
+}
+
+func (r drawGenerationRequest) Prompt() string {
+	return r.prompt
+}
+
+func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, quotaRemaining int) {
+	genCtx, cancel := s.generationContext(ctx, drawImageTimeout)
 	defer cancel()
 
 	result, err := s.generateDrawImage(genCtx, request)
@@ -43,7 +57,7 @@ func (s drawController) handleDrawRequest(ctx context.Context, meta *messageCont
 	s.sendDrawQuotaRemainingIfKnown(ctx, meta, quotaRemaining)
 }
 
-func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *messageContext, promptText, systemInstruction string) drawGenerationRequest {
+func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) drawGenerationRequest {
 	request := drawGenerationRequest{
 		prompt:            promptText,
 		systemInstruction: systemInstruction,
@@ -86,18 +100,22 @@ func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *me
 	return request
 }
 
-func (s drawController) loadPreviousDrawState(ctx context.Context, meta *messageContext, promptText string) (*drawImageState, bool) {
+func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) GenerationRequest {
+	return s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
+}
+
+func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta, promptText string) (*ImageState, bool) {
 	if s.drawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
 		return nil, false
 	}
 
-	stateCtx, cancel := s.newDependencyContext(ctx)
+	stateCtx, cancel := s.dependencyContext(ctx)
 	defer cancel()
 
 	state, ok, err := s.drawStates.Get(stateCtx, meta)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
 		return nil, false
@@ -110,7 +128,11 @@ func (s drawController) loadPreviousDrawState(ctx context.Context, meta *message
 	return state, true
 }
 
-func (s drawController) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
+func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *MessageMeta, promptText string) (*ImageState, bool) {
+	return s.loadPreviousDrawState(ctx, meta, promptText)
+}
+
+func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
 	edit := &DrawImageEditRequest{
 		Prompt:            promptText,
 		SystemInstruction: systemInstruction,
@@ -149,13 +171,13 @@ func cloneDrawGenerationRequest(request drawGenerationRequest) drawGenerationReq
 	return cloned
 }
 
-func (s drawController) buildDrawPromptWithSessionContext(ctx context.Context, meta *messageContext, promptText string) string {
+func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta *MessageMeta, promptText string) string {
 	promptText = strings.TrimSpace(promptText)
 	if promptText == "" || meta == nil || isNilDependency(s.sessions) {
 		return promptText
 	}
 
-	loadCtx, cancel := s.newDependencyContext(ctx)
+	loadCtx, cancel := s.dependencyContext(ctx)
 	defer cancel()
 
 	keys := meta.sessionKeyArgs()
@@ -163,7 +185,7 @@ func (s drawController) buildDrawPromptWithSessionContext(ctx context.Context, m
 	sess, err := s.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+			s.logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
 		return promptText
@@ -177,7 +199,7 @@ func (s drawController) buildDrawPromptWithSessionContext(ctx context.Context, m
 	return strings.TrimSpace(fmt.Sprintf("Conversation context for resolving references in the latest image request:\n%s\n\nLatest image request:\n%s", contextText, promptText))
 }
 
-func (s drawController) renderDrawSessionContext(sess session.Session) string {
+func (s Controller) renderDrawSessionContext(sess session.Session) string {
 	messages := sessionTurnMessages(sess)
 	if len(messages) == 0 {
 		return ""
@@ -225,7 +247,7 @@ func truncateDrawContextText(text string, maxRunes int) string {
 	return strings.TrimSpace(string(runes[:maxRunes]))
 }
 
-func (s drawController) loadDrawSystemInstruction() string {
+func (s Controller) loadDrawSystemInstruction() string {
 	text, err := s.prompts.Static("image_generation.system")
 	if err != nil {
 		if s.logger != nil {
@@ -312,7 +334,7 @@ func hasDrawPromptWord(words []string, targets ...string) bool {
 	return false
 }
 
-func shouldUsePreviousDrawState(meta *messageContext, prompt string) bool {
+func shouldUsePreviousDrawState(meta *MessageMeta, prompt string) bool {
 	if hasThreadDrawContext(meta) {
 		return true
 	}
@@ -320,27 +342,27 @@ func shouldUsePreviousDrawState(meta *messageContext, prompt string) bool {
 	return isDrawEditPrompt(prompt)
 }
 
-func hasThreadDrawContext(meta *messageContext) bool {
+func hasThreadDrawContext(meta *MessageMeta) bool {
 	if meta == nil {
 		return false
 	}
 
-	if strings.TrimSpace(meta.observedThreadID) != "" {
+	if strings.TrimSpace(meta.ObservedThreadID) != "" {
 		return true
 	}
 
-	if meta.threadScope > 0 && strings.TrimSpace(meta.threadID) != "" {
+	if meta.ThreadScope > 0 && strings.TrimSpace(meta.ThreadID) != "" {
 		return true
 	}
 
-	if isOpenChat(meta) && strings.TrimSpace(meta.chatLogID) != "" {
+	if isOpenChat(meta) && strings.TrimSpace(meta.ChatLogID) != "" {
 		return true
 	}
 
 	return false
 }
 
-func buildDrawRefreshPrompt(state *drawImageState, latestPrompt string) string {
+func buildDrawRefreshPrompt(state *ImageState, latestPrompt string) string {
 	previous := ""
 
 	if state != nil {

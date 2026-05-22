@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -10,9 +10,10 @@ import (
 const (
 	drawImageTimeout           = 10 * time.Minute
 	drawImageRefreshAfterEdits = 4
+	lockSlack                  = 15 * time.Second
 )
 
-func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -22,8 +23,8 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 	}
 
 	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
-			failureLog: "send draw unavailable message failed",
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), ReplyPolicy{
+			FailureLog: "send draw unavailable message failed",
 		})
 
 		return
@@ -50,14 +51,14 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 	releaseAsk()
 
 	if request.edit == nil && isDrawEditPrompt(parsed.Prompt) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), replyPolicy{
-			failureLog: "send draw edit waiting message failed",
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), ReplyPolicy{
+			FailureLog: "send draw edit waiting message failed",
 		})
 
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
+	release, ok := s.userLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
 	if !ok {
 		return
 	}
@@ -65,12 +66,16 @@ func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messag
 	acceptedMessageKey := drawAcceptedMessageKey(request)
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
 		release()
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
-			failureLog: "send draw queue full message failed",
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), ReplyPolicy{
+			FailureLog: "send draw queue full message failed",
 		})
 
 		return
 	}
+}
+
+func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+	s.handleDrawImageCommand(ctx, meta, parsed)
 }
 
 func drawAcceptedMessageKey(request drawGenerationRequest) string {
@@ -81,7 +86,7 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 	return "bot.draw.accepted"
 }
 
-func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
+func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
 	if s.drawPool == nil {
 		return false
 	}
@@ -114,8 +119,8 @@ func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, p
 	remaining = quotaRemaining
 
 	s.metrics.ObserveBotAskAccepted()
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), replyPolicy{
-		failureLog: "send draw accepted message failed",
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), ReplyPolicy{
+		FailureLog: "send draw accepted message failed",
 	})
 
 	start <- true
@@ -123,7 +128,7 @@ func (s drawController) enqueueDraw(ctx context.Context, meta *messageContext, p
 	return true
 }
 
-func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContext, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
+func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
 	if s.drawPool == nil {
 		return false
 	}
@@ -159,8 +164,8 @@ func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContex
 		s.metrics.ObserveBotAskAccepted()
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), replyPolicy{
-		failureLog: "send draw edit accepted message failed",
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), ReplyPolicy{
+		FailureLog: "send draw edit accepted message failed",
 	})
 
 	start <- true
@@ -168,23 +173,27 @@ func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContex
 	return true
 }
 
-func (s drawController) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), replyPolicy{
-		failureLog: "send draw usage message failed",
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), ReplyPolicy{
+		FailureLog: "send draw usage message failed",
 	})
 }
 
-func (s drawController) acquireDrawSnapshotLock(ctx context.Context, meta *messageContext) (func(), bool) {
-	releaseAsk, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.askLockTimeout())
+func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+	s.handleDrawImageTipCommand(ctx, meta, parsed)
+}
+
+func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *MessageMeta) (func(), bool) {
+	releaseAsk, ok := s.userLock(ctx, meta, LockScopeAsk, s.askTimeout())
 	if !ok {
 		return nil, false
 	}
 
-	releaseImage, ok := s.acquireUserLock(ctx, meta, userLockScopeImage, s.imageLockTimeout())
+	releaseImage, ok := s.userLock(ctx, meta, LockScopeImage, s.imageTimeout())
 	if !ok {
 		releaseAsk()
 

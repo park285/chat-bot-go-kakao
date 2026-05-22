@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -9,37 +9,37 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
-func (s drawController) finalizeDraw(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) finalizeDraw(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	s.storeDrawState(ctx, meta, promptText, result, request)
 	s.appendDrawSession(ctx, meta, promptText, result, request)
 }
 
-func (s drawController) storeDrawState(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) storeDrawState(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	if s.drawStates == nil || result == nil || len(result.ImageData) == 0 {
 		return
 	}
 
-	state := &drawImageState{
+	state := &ImageState{
 		Prompt:    nextDrawStatePrompt(promptText, request),
 		Image:     DrawImageBlob{Data: append([]byte(nil), result.ImageData...), MIMEType: result.MIMEType},
 		EditCount: nextDrawEditCount(request),
 	}
 
-	storeCtx, cancel := s.newDependencyContext(ctx)
+	storeCtx, cancel := s.dependencyContext(ctx)
 	defer cancel()
 
 	if err := s.drawStates.Store(storeCtx, state, meta); err != nil && s.logger != nil {
-		s.logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+		s.logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 }
 
-func (s drawController) appendDrawSession(ctx context.Context, meta *messageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
+func (s Controller) appendDrawSession(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
 	answer := drawSessionAnswerText(result, request)
 	if strings.TrimSpace(answer) == "" {
 		return
 	}
 
-	(answerController(s)).finalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
+	s.finalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
 }
 
 func drawEditFallbackPrompt(req *DrawImageEditRequest) string {

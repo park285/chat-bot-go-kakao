@@ -1,11 +1,11 @@
-package bot
+package draw
 
 import (
 	"log/slog"
 	"strings"
 )
 
-func (s drawController) buildDrawRefreshPrompt(state *drawImageState, latestPrompt string) string {
+func (s Controller) buildDrawRefreshPrompt(state *ImageState, latestPrompt string) string {
 	previous := ""
 
 	if state != nil {
@@ -27,7 +27,7 @@ func (s drawController) buildDrawRefreshPrompt(state *drawImageState, latestProm
 	return strings.TrimSpace(rendered)
 }
 
-func (s drawController) buildDrawEditFallbackPrompt(req *DrawImageEditRequest) string {
+func (s Controller) buildDrawEditFallbackPrompt(req *DrawImageEditRequest) string {
 	if req == nil {
 		return ""
 	}

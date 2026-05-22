@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -17,16 +17,16 @@ var ErrImageGenerationRefused = errors.New("image generation refused")
 var ErrImageEditUnsupported = errors.New("image edit unsupported")
 
 type chainedImageCreator struct {
-	primary        imageCreator
-	fallback       imageCreator
+	primary        ImageCreator
+	fallback       ImageCreator
 	primaryTimeout time.Duration
 	minFallback    time.Duration
 	logger         *slog.Logger
 	primaryOff     atomic.Bool
 }
 
-//nolint:revive // Caller uses the imageCreator interface; concrete type is intentional for internal wiring.
-func NewChainedImageCreator(primary, fallback imageCreator, primaryTimeout, minFallback time.Duration, logger *slog.Logger) *chainedImageCreator {
+//nolint:revive // Caller uses the ImageCreator interface; concrete type is intentional for internal wiring.
+func NewChainedImageCreator(primary, fallback ImageCreator, primaryTimeout, minFallback time.Duration, logger *slog.Logger) *chainedImageCreator {
 	return &chainedImageCreator{
 		primary: primary, fallback: fallback,
 		primaryTimeout: primaryTimeout, minFallback: minFallback, logger: logger,
@@ -105,7 +105,7 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 		return result, nil
 	}
 
-	if primaryEditor, ok := c.primary.(imageEditor); ok {
+	if primaryEditor, ok := c.primary.(ImageEditor); ok {
 		result, err := c.generateImageEditWithPrimaryEditor(ctx, primaryEditor, req)
 		if err != nil {
 			return nil, fmt.Errorf("generate image edit with primary editor: %w", err)
@@ -128,7 +128,7 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 	return nil, ErrImageEditUnsupported
 }
 
-func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor imageEditor, req *DrawImageEditRequest) (*DrawImageResult, error) {
+func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor ImageEditor, req *DrawImageEditRequest) (*DrawImageResult, error) {
 	result, err := primaryEditor.GenerateImageEdit(ctx, req)
 	if err == nil {
 		return result, nil
@@ -152,8 +152,8 @@ func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Con
 	return fallbackResult, nil
 }
 
-func generateImageEditWithCreator(ctx context.Context, creator imageCreator, req *DrawImageEditRequest) (*DrawImageResult, error) {
-	if editor, ok := creator.(imageEditor); ok {
+func generateImageEditWithCreator(ctx context.Context, creator ImageCreator, req *DrawImageEditRequest) (*DrawImageResult, error) {
+	if editor, ok := creator.(ImageEditor); ok {
 		result, err := editor.GenerateImageEdit(ctx, req)
 		if err != nil {
 			return nil, fmt.Errorf("generate image edit: %w", err)

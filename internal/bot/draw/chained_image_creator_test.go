@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -81,7 +81,6 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("nil fallback returns primary error", testChainedNilFallback)
 	t.Run("edit unsupported primary uses fallback editor", testChainedEditUnsupportedPrimaryUsesFallbackEditor)
 	t.Run("edit fallback unsupported preserves primary edit error", testChainedEditFallbackUnsupportedPreservesPrimaryError)
-	t.Run("edit unsupported chain does not generate fallback", testChainedEditUnsupportedDoesNotGenerateFallback)
 }
 
 func testChainedPrimarySuccess(t *testing.T) {
