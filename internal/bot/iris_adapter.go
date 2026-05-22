@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"syscall"
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -176,6 +175,10 @@ func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted 
 	}
 
 	if err := waitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
+		if errors.Is(err, iris.ErrPermanent) {
+			return err
+		}
+
 		return fmt.Errorf("confirm iris %s delivery: %w", replyKind, err)
 	}
 
@@ -202,7 +205,7 @@ func (a *irisReplySender) withTransientReplyRetry(ctx context.Context, send func
 			return nil
 		}
 
-		if !isTransientIrisReplyTransportError(err) || attempt == policy.maxAttempts {
+		if !errors.Is(err, iris.ErrRetryable) || attempt == policy.maxAttempts {
 			return fmt.Errorf("send iris reply attempt %d: %w", attempt, err)
 		}
 
@@ -261,10 +264,6 @@ func waitIrisReplyRetryDelay(ctx context.Context, delay time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
-}
-
-func isTransientIrisReplyTransportError(err error) bool {
-	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
 func buildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
