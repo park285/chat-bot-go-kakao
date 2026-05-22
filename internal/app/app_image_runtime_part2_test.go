@@ -11,6 +11,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
@@ -78,7 +79,7 @@ func TestIMA2ImageCreatorAdapterGenerateImageEditMapsSafetyRefusal(t *testing.T)
 		t.Fatalf("GenerateImageEdit() result = %#v, want nil", result)
 	}
 
-	if !errors.Is(err, bot.ErrImageGenerationRefused) {
+	if !errors.Is(err, draw.ErrImageGenerationRefused) {
 		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageGenerationRefused", err)
 	}
 }

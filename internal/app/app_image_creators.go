@@ -8,6 +8,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
@@ -119,7 +120,7 @@ func (e imageGenerationRefusedError) Unwrap() error {
 }
 
 func (e imageGenerationRefusedError) Is(target error) bool {
-	return target == bot.ErrImageGenerationRefused
+	return target == draw.ErrImageGenerationRefused
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {

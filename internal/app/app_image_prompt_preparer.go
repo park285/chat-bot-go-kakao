@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -56,7 +57,7 @@ func (a *imagePromptPreparingCreator) GenerateImageEdit(ctx context.Context, req
 		GenerateImageEdit(context.Context, *bot.DrawImageEditRequest) (*bot.DrawImageResult, error)
 	})
 	if !ok {
-		return nil, bot.ErrImageEditUnsupported
+		return nil, draw.ErrImageEditUnsupported
 	}
 
 	finalPrompt, prepResult := a.resolvePreparedImagePrompt(ctx, req.Prompt)
