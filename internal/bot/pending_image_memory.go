@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type inMemoryPendingImageStore struct {
@@ -21,10 +23,10 @@ func newInMemoryPendingImageStore() *inMemoryPendingImageStore {
 }
 
 func (s *inMemoryPendingImageStore) Store(ctx context.Context, prompt string, meta *messageContext) error {
-	return s.StoreWithKind(ctx, prompt, CommandAskImage, meta) //nolint:wrapcheck // 같은 저장소의 kind 지정 variant로 위임한다.
+	return s.StoreWithKind(ctx, prompt, parse.CommandAskImage, meta) //nolint:wrapcheck // 같은 저장소의 kind 지정 variant로 위임한다.
 }
 
-func (s *inMemoryPendingImageStore) StoreWithKind(_ context.Context, prompt string, kind CommandKind, meta *messageContext) error {
+func (s *inMemoryPendingImageStore) StoreWithKind(_ context.Context, prompt string, kind parse.CommandKind, meta *messageContext) error {
 	keys, err := pendingImageStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve pending image keys: %w", err)

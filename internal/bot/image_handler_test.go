@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -272,7 +273,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsage(t *testing.T
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, ParsedCommand{Prompt: "이 사진 뭐야?"})
+	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, parse.ParsedCommand{Prompt: "이 사진 뭐야?"})
 
 	assertSingleReply(t, replier.messages, "image_usage")
 

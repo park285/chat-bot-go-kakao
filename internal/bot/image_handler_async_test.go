@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
@@ -34,7 +36,7 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 		(imageController{svc}).handleIncomingImageCommand(t.Context(), &IncomingMessage{
 			RoomID: "room-1",
 			UserID: "user-1",
-		}, "https://example.test/image.png", ParsedCommand{Accepted: true, Kind: CommandAsk, Prompt: "what is this"})
+		}, "https://example.test/image.png", parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "what is this"})
 	}()
 
 	select {
@@ -75,7 +77,7 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 	(imageController{svc}).handleIncomingImageCommand(t.Context(), &IncomingMessage{
 		RoomID: "room-1",
 		UserID: "user-1",
-	}, "https://example.test/image.png", ParsedCommand{Accepted: true, Kind: CommandAsk, Prompt: "what is this"})
+	}, "https://example.test/image.png", parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "what is this"})
 
 	select {
 	case <-started:
@@ -83,7 +85,7 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 		t.Fatal("vision job did not start")
 	}
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{Prompt: "second"})
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{Prompt: "second"})
 
 	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)

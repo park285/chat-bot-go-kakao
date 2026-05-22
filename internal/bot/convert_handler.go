@@ -3,10 +3,11 @@ package bot
 import (
 	"context"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
-func (s convertController) handleConvertTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s convertController) handleConvertTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -19,7 +20,7 @@ func (s convertController) handleConvertTipCommand(ctx context.Context, meta *me
 	})
 }
 
-func (s convertController) handleConvertCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s convertController) handleConvertCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}

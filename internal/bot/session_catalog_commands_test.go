@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -29,7 +30,7 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", threadID: "webhook-thread", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "3"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"}
 
 	(sessionController{svc}).handleSessionLoadCommand(t.Context(), meta, parsed)
 
@@ -75,7 +76,7 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", threadID: "new-thread", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "1"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(sessionController{svc}).handleSessionLoadCommand(t.Context(), meta, parsed)
 
@@ -107,7 +108,7 @@ func TestHandleSessionLoadCommand_InvalidNumber(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "abc"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "abc"}
 
 	(sessionController{svc}).handleSessionLoadCommand(t.Context(), meta, parsed)
 
@@ -132,7 +133,7 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "99"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "99"}
 
 	(sessionController{svc}).handleSessionLoadCommand(t.Context(), meta, parsed)
 
@@ -150,7 +151,7 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionLoad, Prompt: "1"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(sessionController{svc}).handleSessionLoadCommand(t.Context(), meta, parsed)
 
@@ -178,7 +179,7 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", threadID: "thread1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionNew}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionNew}
 
 	(sessionController{svc}).handleSessionNewCommand(t.Context(), meta, parsed)
 
@@ -205,7 +206,7 @@ func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
 	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionNewCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionNew})
+	(sessionController{svc}).handleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
 
 	assertSingleReply(t, replier.messages, "session_unavailable")
 }
@@ -231,7 +232,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionDelete, Prompt: "1"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
 	(sessionController{svc}).handleSessionDeleteCommand(t.Context(), meta, parsed)
 
@@ -263,7 +264,7 @@ func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionDelete, Prompt: "2"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "2"}
 
 	(sessionController{svc}).handleSessionDeleteCommand(t.Context(), meta, parsed)
 
@@ -291,7 +292,7 @@ func TestHandleSessionDeleteCommand_NotFound(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionDelete, Prompt: "99"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "99"}
 
 	(sessionController{svc}).handleSessionDeleteCommand(t.Context(), meta, parsed)
 
@@ -311,7 +312,7 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionDelete, Prompt: "abc"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "abc"}
 
 	(sessionController{svc}).handleSessionDeleteCommand(t.Context(), meta, parsed)
 
@@ -347,7 +348,7 @@ func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *test
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionListCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionList})
+	(sessionController{svc}).handleSessionListCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionList})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))

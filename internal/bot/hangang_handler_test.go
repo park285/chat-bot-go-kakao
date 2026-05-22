@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type stubHangangReporter struct {
@@ -62,7 +64,7 @@ func TestHandleHangangCommand(t *testing.T) {
 			)
 
 			meta := &messageContext{roomID: "test-room"}
-			(hangangController{svc}).handleHangangCommand(t.Context(), meta, ParsedCommand{})
+			(hangangController{svc}).handleHangangCommand(t.Context(), meta, parse.ParsedCommand{})
 
 			if len(replier.messages) != 1 {
 				t.Fatalf("reply count = %d, want 1", len(replier.messages))

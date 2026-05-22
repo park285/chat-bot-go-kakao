@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -87,7 +88,7 @@ func hasGroundedLawTurn(sess session.Session) bool {
 
 func (s lawController) lawPromptForAnswer() string {
 	systemPrompt := s.lawSystemPrompt
-	if s.shouldUseStructuredOutputs(CommandLaw) && strings.TrimSpace(s.lawStructuredSystemPrompt) != "" {
+	if s.shouldUseStructuredOutputs(parse.CommandLaw) && strings.TrimSpace(s.lawStructuredSystemPrompt) != "" {
 		systemPrompt = s.lawStructuredSystemPrompt
 	}
 
@@ -135,7 +136,7 @@ func (s lawController) generateLawFollowUpAnswer(ctx context.Context, meta *mess
 		Model:          s.lawCompletionModel(),
 	}
 
-	if format := s.structuredResponseFormat(CommandLaw); format != nil {
+	if format := s.structuredResponseFormat(parse.CommandLaw); format != nil {
 		req.ResponseFormat = format
 	}
 
@@ -186,7 +187,7 @@ func (s lawController) generateLawAnswer(ctx context.Context, meta *messageConte
 		Model:          s.lawCompletionModel(),
 	}
 
-	if format := s.structuredResponseFormat(CommandLaw); format != nil {
+	if format := s.structuredResponseFormat(parse.CommandLaw); format != nil {
 		req.ResponseFormat = format
 	}
 
@@ -199,7 +200,7 @@ func (s lawController) generateLawAnswer(ctx context.Context, meta *messageConte
 }
 
 func (s lawController) ensureLawPromptConfigured(ctx context.Context, meta *messageContext) bool {
-	if s.shouldUseStructuredOutputs(CommandLaw) {
+	if s.shouldUseStructuredOutputs(parse.CommandLaw) {
 		if strings.TrimSpace(s.lawStructuredSystemPrompt) != "" {
 			return true
 		}

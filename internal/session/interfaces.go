@@ -25,7 +25,7 @@ type Pinner interface {
 
 // MetadataRepo는 PostgreSQL 세션 메타데이터 CRUD를 담당한다.
 type MetadataRepo interface {
-	Upsert(ctx context.Context, meta SessionMetadata) error
+	Upsert(ctx context.Context, meta *SessionMetadata) error
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error)
 	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error)
 	Delete(ctx context.Context, sessionID string) error

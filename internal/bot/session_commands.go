@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -15,7 +16,7 @@ import (
 const sessionLockTimeout = 30 * time.Second
 
 // handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
-func (s sessionController) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s sessionController) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
 
@@ -121,7 +122,7 @@ func (s sessionController) loadSessionMetadataBySeq(ctx context.Context, meta *m
 	return md, true
 }
 
-func (s sessionController) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s sessionController) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
 
@@ -224,7 +225,7 @@ func (s sessionController) persistSessionPin(ctx context.Context, meta *messageC
 }
 
 // handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
-func (s sessionController) handleSessionUnpinCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s sessionController) handleSessionUnpinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
 
@@ -273,7 +274,7 @@ func (s sessionController) handleSessionUnpinCommand(ctx context.Context, meta *
 	)
 }
 
-func (s sessionController) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s sessionController) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
 

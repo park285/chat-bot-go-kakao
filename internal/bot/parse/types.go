@@ -1,4 +1,4 @@
-package bot
+package parse
 
 const (
 	CommandUnknown           CommandKind = ""

@@ -3,6 +3,8 @@ package bot
 import (
 	"strings"
 	"unicode"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const compactCasualReply = "대기 중입니다. 궁금한 게 있으면 말씀해 주세요."
@@ -42,8 +44,8 @@ var casualSectionTitles = map[string]struct{}{
 	"verified sources": {},
 }
 
-func shouldUseCompactCasualAnswer(promptText string, commandKind CommandKind) bool {
-	return commandKind == CommandAsk && isCasualSmallTalkPrompt(promptText)
+func shouldUseCompactCasualAnswer(promptText string, commandKind parse.CommandKind) bool {
+	return commandKind == parse.CommandAsk && isCasualSmallTalkPrompt(promptText)
 }
 
 func isCasualSmallTalkPrompt(promptText string) bool {

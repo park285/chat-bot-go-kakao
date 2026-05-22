@@ -3,6 +3,8 @@ package bot
 import (
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleIncoming_ModelSetCommandRoutesThroughParser(t *testing.T) {
@@ -61,7 +63,7 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
@@ -94,7 +96,7 @@ func TestHandleSessionModelCommand_DedupesUserFacingAvailableModels(t *testing.T
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
@@ -149,7 +151,7 @@ func TestHandleSessionModelSetCommand_Success(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
+	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
 	if memoryClient.chatSetCalls == 0 {
 		t.Fatal("SetChatSettings was not called")
@@ -204,7 +206,7 @@ func TestHandleSessionModelSetCommand_NotAllowed(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: "unknown-model"})
+	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: "unknown-model"})
 
 	if memoryClient.chatSetCalls != 0 {
 		t.Fatal("SetChatSettings should not be called for disallowed model")
@@ -227,7 +229,7 @@ func TestHandleSessionModelSetCommand_AcceptsRawGeminiModelName(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
+	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
 	if memoryClient.chatSettings.Model != testGeminiChatModel {
 		t.Fatalf("updatedModel = %q, want %q", memoryClient.chatSettings.Model, testGeminiChatModel)
@@ -248,7 +250,7 @@ func TestHandleSessionModelSetCommand_Disabled(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: testGeminiChatModel})
+	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
 	assertSingleReply(t, replier.messages, "model_disabled")
 }
@@ -268,7 +270,7 @@ func TestHandleSessionModelResetCommand_Success(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelResetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelReset})
+	(sessionController{svc}).handleSessionModelResetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelReset})
 
 	if memoryClient.chatSetCalls == 0 || memoryClient.chatSettings.Model != "" {
 		t.Fatalf("SetChatSettings should clear model, got calls=%d model=%q", memoryClient.chatSetCalls, memoryClient.chatSettings.Model)
@@ -347,7 +349,7 @@ func TestHandleSessionModelCommand_IgnoresDisallowedStoredModel(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))

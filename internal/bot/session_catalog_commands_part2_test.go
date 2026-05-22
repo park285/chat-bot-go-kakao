@@ -3,6 +3,7 @@ package bot
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -98,7 +99,7 @@ func TestHandleSessionPinCommand_Success(t *testing.T) {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	parsed := ParsedCommand{Kind: CommandSessionPin, Prompt: "3"}
+	parsed := parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "3"}
 
 	(sessionController{svc}).handleSessionPinCommand(t.Context(), meta, parsed)
 
@@ -138,7 +139,7 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionPinCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionPin, Prompt: "1"})
+	(sessionController{svc}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 
 	if catalog.pinCalled {
 		t.Fatal("PinSession should not be called for already-pinned session")
@@ -169,7 +170,7 @@ func TestHandleSessionPinCommand_CapReached(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionPinCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionPin, Prompt: "5"})
+	(sessionController{svc}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "5"})
 
 	assertSingleReply(t, replier.messages, "pinned_limit 10")
 }
@@ -194,7 +195,7 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionUnpinCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionUnpin, Prompt: "2"})
+	(sessionController{svc}).handleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "2"})
 
 	if !catalog.unpinCalled {
 		t.Fatal("UnpinSession was not called")

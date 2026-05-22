@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -36,7 +37,7 @@ type lawAnswerResult struct {
 	model       string
 }
 
-func (s lawController) handleLawTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s lawController) handleLawTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -51,7 +52,7 @@ func (s lawController) handleLawTipCommand(ctx context.Context, meta *messageCon
 	})
 }
 
-func (s lawController) handleLawCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s lawController) handleLawCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}

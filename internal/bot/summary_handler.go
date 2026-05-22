@@ -6,6 +6,8 @@ import (
 	"log/slog"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -40,7 +42,7 @@ type chatSummarySourceMessage struct {
 	CreatedAt int64
 }
 
-func (s summaryController) handleChatSummaryCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s summaryController) handleChatSummaryCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -142,7 +144,7 @@ func (s summaryController) runChatSummary(ctx context.Context, meta *messageCont
 	return nil
 }
 
-func (s summaryController) handleChatVolumeCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s summaryController) handleChatVolumeCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}

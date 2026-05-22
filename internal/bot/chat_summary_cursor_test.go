@@ -6,6 +6,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *testing.T) {
@@ -49,7 +51,7 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 		StreamNotifySecondDelay: time.Hour,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: chatSummaryTestThreadID, observedThreadID: chatSummaryTestThreadID, threadScope: 2}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: chatSummaryTestThreadID, observedThreadID: chatSummaryTestThreadID, threadScope: 2}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -86,7 +88,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: "9001", observedThreadID: "9001", threadScope: 1}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, threadID: "9001", observedThreadID: "9001", threadScope: 1}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -125,7 +127,7 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, sessionModel: sessionModel}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID, sessionModel: sessionModel}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -159,7 +161,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: "requester"}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -193,7 +195,7 @@ func TestHandleChatSummaryCommand_ProbesAfterCursorContinuationWhenPageIsFull(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -230,7 +232,7 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorBeyond1000WithinTwoDays(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -273,7 +275,7 @@ func TestHandleChatSummaryCommand_StopsAfterCursorAtTwoDayWindow(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -314,7 +316,7 @@ func TestHandleChatSummaryCommand_ContinuesAfterCursorWhenStoredCursorAndIrisCla
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -353,7 +355,7 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 

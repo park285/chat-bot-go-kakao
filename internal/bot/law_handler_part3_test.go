@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -151,7 +152,7 @@ func TestHandleLaw_UsesManagedSessionKeysWhenActiveSessionExists(t *testing.T) {
 
 	h.service.catalog = &stubCatalogForResolve{activeSessionID: "SID-LAW-1"}
 
-	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, "SID-LAW-1", sess.loadRoom)

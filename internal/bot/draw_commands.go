@@ -3,6 +3,8 @@ package bot
 import (
 	"context"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -10,7 +12,7 @@ const (
 	drawImageRefreshAfterEdits = 4
 )
 
-func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -166,7 +168,7 @@ func (s drawController) enqueueDrawEdit(ctx context.Context, meta *messageContex
 	return true
 }
 
-func (s drawController) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s drawController) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
