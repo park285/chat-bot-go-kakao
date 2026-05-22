@@ -126,15 +126,6 @@ func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
 	return &MentionTarget{UserID: userID, Nickname: nickname}, true
 }
 
-func isOpenChat(meta *messageContext) bool {
-	roomType := strings.TrimSpace(meta.roomType)
-	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
-		return true
-	}
-
-	return strings.TrimSpace(meta.roomLinkID) != ""
-}
-
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
 	return normalizeStringSet(userIDs)
 }

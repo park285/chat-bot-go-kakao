@@ -164,7 +164,7 @@ func waitForDrawState(t *testing.T, store drawStateRepository, meta *messageCont
 	t.Helper()
 
 	require.Eventually(t, func() bool {
-		state, ok, err := store.Get(t.Context(), meta)
+		state, ok, err := store.Get(t.Context(), drawMetaFromMessageContext(meta))
 		return err == nil && ok && state != nil && len(state.Image.Data) > 0
 	}, time.Second, 10*time.Millisecond, "draw state was not stored")
 }
@@ -179,7 +179,7 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 		Prompt:    "previous consolidated prompt",
 		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: "image/png"},
 		EditCount: drawImageRefreshAfterEdits,
-	}, meta); err != nil {
+	}, drawMetaFromMessageContext(meta)); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 

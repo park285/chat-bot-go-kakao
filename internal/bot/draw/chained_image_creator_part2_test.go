@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"errors"
@@ -6,9 +6,7 @@ import (
 	"time"
 )
 
-func testChainedEditUnsupportedDoesNotGenerateFallback(t *testing.T) {
-	t.Helper()
-
+func TestChainedEditUnsupportedDoesNotGenerateFallback(t *testing.T) {
 	primary := &controllableImageCreator{result: newTestResult()}
 	chain := NewChainedImageCreator(primary, nil, time.Second, 100*time.Millisecond, noopLogger())
 
@@ -29,14 +27,12 @@ func TestDrawControllerGenerateDrawImage_EditRequestRequiresEditor(t *testing.T)
 	t.Parallel()
 
 	creator := &controllableImageCreator{result: newTestResult()}
-	svc := &Service{serviceFeatureDeps: &serviceFeatureDeps{imageCreator: creator}}
+	ctrl := NewController(Dependencies{ImageCreator: creator})
 
-	_, err := (drawController{svc}).generateDrawImage(t.Context(), drawGenerationRequest{
-		edit: &DrawImageEditRequest{
-			Prompt:    "edit",
-			BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
-		},
-	})
+	_, err := ctrl.GenerateDrawImage(t.Context(), NewGenerationRequestForEdit(&DrawImageEditRequest{
+		Prompt:    "edit",
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+	}))
 	if !errors.Is(err, ErrImageEditUnsupported) {
 		t.Fatalf("generateDrawImage() error = %v, want ErrImageEditUnsupported", err)
 	}

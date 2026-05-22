@@ -1,5 +1,7 @@
 package bot
 
+import "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+
 type IncomingMessage struct {
 	Text        string
 	RoomID      string
@@ -36,13 +38,7 @@ type ReplyCommand struct {
 	Mention         *MentionTarget
 }
 
-type ImageReplyCommand struct {
-	RoomID          string
-	ImageData       []byte
-	ClientRequestID string
-	ThreadID        string
-	ThreadScope     int
-}
+type ImageReplyCommand = draw.ImageReplyCommand
 
 type MarkdownReplyCommand struct {
 	RoomID          string

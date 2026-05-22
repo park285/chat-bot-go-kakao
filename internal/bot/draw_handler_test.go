@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 type stubImageCreator struct {
@@ -161,7 +163,7 @@ type contextRecordingDrawStateSnapshot struct {
 	getHasDeadline   bool
 }
 
-func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *drawImageState, _ *messageContext) error {
+func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *drawImageState, _ *draw.MessageMeta) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -188,7 +190,7 @@ func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *drawI
 	return nil
 }
 
-func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *messageContext) (*drawImageState, bool, error) {
+func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *draw.MessageMeta) (*drawImageState, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

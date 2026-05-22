@@ -10,6 +10,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -88,38 +89,15 @@ type ImageGenerator interface {
 	CompleteWithImage(ctx context.Context, req cliproxy.ImageCompletionRequest) (string, error)
 }
 
-type DrawImageResult struct {
-	Text      string
-	ImageData []byte
-	MIMEType  string
-}
+type DrawImageResult = draw.DrawImageResult
 
-type DrawImageBlob struct {
-	Data     []byte
-	MIMEType string
-}
+type DrawImageBlob = draw.DrawImageBlob
 
-type DrawImageEditRequest struct {
-	Prompt            string
-	SystemInstruction string
-	BaseImage         DrawImageBlob
-	PreviousPrompt    string
-	FallbackPrompt    string
-	EditCount         int
-	Refresh           bool
-}
+type DrawImageEditRequest = draw.DrawImageEditRequest
 
-type imageCreator interface {
-	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)
-}
+type imageCreator = draw.ImageCreator
 
-type imageEditor interface {
-	GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error)
-}
-
-type imageReplier interface {
-	SendImageReply(ctx context.Context, command ImageReplyCommand) error
-}
+type imageReplier = draw.ReplySender
 
 type markdownReplier interface {
 	SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error
