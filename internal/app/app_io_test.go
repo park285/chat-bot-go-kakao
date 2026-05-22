@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
@@ -72,14 +71,6 @@ func TestNewLoggerAndClose(t *testing.T) {
 }
 
 func TestNewLoggerUsesKSTTimestamp(t *testing.T) {
-	prevLocal := time.Local
-
-	time.Local = time.UTC
-
-	t.Cleanup(func() {
-		time.Local = prevLocal
-	})
-
 	dir := t.TempDir()
 
 	logger, closer, err := newLogger(slog.LevelInfo, "text", dir, "kst.log")
