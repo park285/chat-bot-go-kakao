@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -17,16 +17,16 @@ const (
 
 var ErrDrawStateCoordinationKey = errors.New("draw state coordination key unavailable")
 
-type drawImageState struct {
+type ImageState struct {
 	Prompt    string
 	Image     DrawImageBlob
 	EditCount int
 	StoredAt  time.Time
 }
 
-type drawStateRepository interface {
-	Store(ctx context.Context, state *drawImageState, meta *messageContext) error
-	Get(ctx context.Context, meta *messageContext) (*drawImageState, bool, error)
+type StateRepository interface {
+	Store(ctx context.Context, state *ImageState, meta *MessageMeta) error
+	Get(ctx context.Context, meta *MessageMeta) (*ImageState, bool, error)
 }
 
 type drawStateMeta struct {
@@ -53,9 +53,9 @@ type drawStateRecord struct {
 	StoredAt  time.Time            `json:"storedAt"`
 }
 
-func newDrawStateRecord(state *drawImageState, meta *messageContext, now time.Time) drawStateRecord {
+func newDrawStateRecord(state *ImageState, meta *MessageMeta, now time.Time) drawStateRecord {
 	if state == nil {
-		state = &drawImageState{}
+		state = &ImageState{}
 	}
 
 	return drawStateRecord{
@@ -70,12 +70,12 @@ func newDrawStateRecord(state *drawImageState, meta *messageContext, now time.Ti
 	}
 }
 
-func (r *drawStateRecord) toState() *drawImageState {
+func (r *drawStateRecord) toState() *ImageState {
 	if r == nil {
 		return nil
 	}
 
-	return &drawImageState{
+	return &ImageState{
 		Prompt: r.Prompt,
 		Image: DrawImageBlob{
 			Data:     append([]byte(nil), r.Image.Data...),
@@ -86,24 +86,24 @@ func (r *drawStateRecord) toState() *drawImageState {
 	}
 }
 
-func snapshotDrawStateMeta(meta *messageContext) drawStateMeta {
+func snapshotDrawStateMeta(meta *MessageMeta) drawStateMeta {
 	if meta == nil {
 		return drawStateMeta{}
 	}
 
 	return drawStateMeta{
-		RoomID:           meta.roomID,
-		ThreadID:         meta.threadID,
-		ThreadScope:      meta.threadScope,
-		ObservedThreadID: meta.observedThreadID,
-		ChatLogID:        meta.chatLogID,
-		RoomType:         meta.roomType,
-		RoomLinkID:       meta.roomLinkID,
-		UserID:           meta.userID,
+		RoomID:           meta.RoomID,
+		ThreadID:         meta.ThreadID,
+		ThreadScope:      meta.ThreadScope,
+		ObservedThreadID: meta.ObservedThreadID,
+		ChatLogID:        meta.ChatLogID,
+		RoomType:         meta.RoomType,
+		RoomLinkID:       meta.RoomLinkID,
+		UserID:           meta.UserID,
 	}
 }
 
-func drawStateStoreKeys(meta *messageContext) ([]string, error) {
+func drawStateStoreKeys(meta *MessageMeta) ([]string, error) {
 	keys, err := drawStateScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state store keys: %w", err)
@@ -112,7 +112,7 @@ func drawStateStoreKeys(meta *messageContext) ([]string, error) {
 	return keys, nil
 }
 
-func drawStateLookupScopes(meta *messageContext) ([]string, error) {
+func drawStateLookupScopes(meta *MessageMeta) ([]string, error) {
 	keys, err := drawStateScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state lookup scopes: %w", err)
@@ -121,13 +121,13 @@ func drawStateLookupScopes(meta *messageContext) ([]string, error) {
 	return keys, nil
 }
 
-func drawStateScopes(meta *messageContext) ([]string, error) {
+func drawStateScopes(meta *MessageMeta) ([]string, error) {
 	if meta == nil {
 		return nil, ErrDrawStateCoordinationKey
 	}
 
-	room := strings.TrimSpace(meta.roomID)
-	user := strings.TrimSpace(meta.userID)
+	room := strings.TrimSpace(meta.RoomID)
+	user := strings.TrimSpace(meta.UserID)
 
 	if room == "" || user == "" {
 		return nil, ErrDrawStateCoordinationKey
@@ -140,7 +140,7 @@ func drawStateScopes(meta *messageContext) ([]string, error) {
 		return drawStateKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
 	}
 
-	if tid := strings.TrimSpace(meta.observedThreadID); tid != "" {
+	if tid := strings.TrimSpace(meta.ObservedThreadID); tid != "" {
 		keys := []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}
 
 		if isOpenChat(meta) {
@@ -150,12 +150,12 @@ func drawStateScopes(meta *messageContext) ([]string, error) {
 		return keys, nil
 	}
 
-	if tid := strings.TrimSpace(meta.threadID); tid != "" {
+	if tid := strings.TrimSpace(meta.ThreadID); tid != "" {
 		return []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}, nil
 	}
 
 	if isOpenChat(meta) {
-		if anchor := strings.TrimSpace(meta.chatLogID); anchor != "" {
+		if anchor := strings.TrimSpace(meta.ChatLogID); anchor != "" {
 			return []string{build(pendingScopeAnchor + escapeDrawStateKeyPart(anchor))}, nil
 		}
 	}

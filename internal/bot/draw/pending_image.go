@@ -1,8 +1,7 @@
-package bot
+package draw
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 
@@ -14,7 +13,7 @@ type drawEditPromptSnapshot struct {
 	systemInstruction string
 }
 
-func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *messageContext, imageURL, promptText string, observeAccepted bool) {
+func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, promptText string, observeAccepted bool) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -23,7 +22,7 @@ func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *m
 		return
 	}
 
-	userID := strings.TrimSpace(meta.userID)
+	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		s.observeIgnoredCommand()
 
@@ -31,8 +30,8 @@ func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *m
 	}
 
 	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), replyPolicy{
-			failureLog: "send draw unavailable message failed",
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), ReplyPolicy{
+			FailureLog: "send draw unavailable message failed",
 		})
 
 		return
@@ -60,22 +59,26 @@ func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *m
 
 	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
-	release, locked := s.acquireUserLock(ctx, meta, userLockScopeDraw, drawImageTimeout+userLockSlack)
+	release, locked := s.userLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
 	if !locked {
 		return
 	}
 
 	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
 		release()
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), replyPolicy{
-			failureLog: "send draw queue full message failed",
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), ReplyPolicy{
+			FailureLog: "send draw queue full message failed",
 		})
 
 		return
 	}
 }
 
-func (s drawController) buildDrawEditPromptSnapshot(ctx context.Context, meta *messageContext, promptText string) (drawEditPromptSnapshot, bool) {
+func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, promptText string, observeAccepted bool) {
+	s.handleIncomingDrawImageEdit(ctx, meta, imageURL, promptText, observeAccepted)
+}
+
+func (s Controller) buildDrawEditPromptSnapshot(ctx context.Context, meta *MessageMeta, promptText string) (drawEditPromptSnapshot, bool) {
 	release, ok := s.acquireDrawSnapshotLock(ctx, meta)
 	if !ok {
 		return drawEditPromptSnapshot{}, false
@@ -89,20 +92,20 @@ func (s drawController) buildDrawEditPromptSnapshot(ctx context.Context, meta *m
 	}, true
 }
 
-func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *messageContext, imageURL string) (DrawImageBlob, bool) {
+func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *MessageMeta, imageURL string) (DrawImageBlob, bool) {
 	if s.logger != nil {
 		s.logger.Debug("image_download_attempt",
-			slog.String("room", meta.roomID),
-			slog.String("user_id", meta.userID),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", meta.UserID),
 			slog.String("image_url", imageURL),
 		)
 	}
 
 	result, err := s.downloadImageFn(ctx, imageURL)
 	if err != nil {
-		(imageController(s)).logImageDownloadFailure(meta.userID, err, imageURL)
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.download_failed"), replyPolicy{
-			failureLog: "send draw edit image download failure message failed",
+		s.logImageDownloadFailure(meta.UserID, err, imageURL)
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.download_failed"), ReplyPolicy{
+			FailureLog: "send draw edit image download failure message failed",
 		})
 
 		return DrawImageBlob{}, false
@@ -110,8 +113,8 @@ func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *mes
 
 	if s.logger != nil {
 		s.logger.Debug("image_download_success",
-			slog.String("room", meta.roomID),
-			slog.String("user_id", meta.userID),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", meta.UserID),
 			slog.Int("size_bytes", len(result.Data)),
 			slog.String("mime_type", result.MIMEType),
 		)
@@ -123,32 +126,30 @@ func (s drawController) downloadDrawEditBaseImage(ctx context.Context, meta *mes
 	}, true
 }
 
-func (s drawController) reserveDrawQuota(ctx context.Context, meta *messageContext) (int, bool) {
-	if s.quotaEnforcer == nil || s.isImageQuotaExemptRoom(meta) || s.isImageQuotaExemptUser(meta) {
+func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (int, bool) {
+	if s.reserveQuota == nil || s.isImageQuotaExemptRoom(meta) || s.isImageQuotaExemptUser(meta) {
 		return -1, true
 	}
 
-	var qe *QuotaExceededError
-
-	remaining, err := s.quotaEnforcer.Reserve(ctx, meta.userID)
+	remaining, qe, unavailable, err := s.reserveQuota(ctx, meta.UserID)
 	if err == nil {
 		return remaining, true
 	}
 
-	if errors.As(err, &qe) {
+	if qe != nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_exceeded",
 			messageprovider.P("Used", qe.Used),
 			messageprovider.P("Limit", qe.Limit),
-		), replyPolicy{
-			failureLog: "send draw quota exceeded message failed",
+		), ReplyPolicy{
+			FailureLog: "send draw quota exceeded message failed",
 		})
 
 		return -1, false
 	}
 
-	if errors.Is(err, ErrQuotaUnavailable) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), replyPolicy{
-			failureLog: "send draw quota unavailable message failed",
+	if unavailable {
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), ReplyPolicy{
+			FailureLog: "send draw quota unavailable message failed",
 		})
 
 		return -1, false

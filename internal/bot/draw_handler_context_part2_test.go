@@ -236,10 +236,10 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 
 	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
 
-	require.NotNil(t, request.edit)
-	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.edit.Prompt)
-	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
-	assert.Equal(t, "image/png", request.edit.BaseImage.MIMEType)
+	require.NotNil(t, request.Edit())
+	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.Edit().Prompt)
+	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
+	assert.Equal(t, "image/png", request.Edit().BaseImage.MIMEType)
 
 	snapshot := stateStore.snapshot()
 	assert.Equal(t, 1, snapshot.getCalls)
@@ -288,13 +288,13 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 
 	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
 
-	require.NotNil(t, request.edit)
-	assert.Contains(t, request.edit.Prompt, "Conversation context")
-	assert.Contains(t, request.edit.Prompt, "작은 별 모양 브로치를 단 탐정")
-	assert.Contains(t, request.edit.Prompt, "Latest image request")
-	assert.Contains(t, request.edit.Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
-	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
-	assert.Equal(t, "image/png", request.edit.BaseImage.MIMEType)
+	require.NotNil(t, request.Edit())
+	assert.Contains(t, request.Edit().Prompt, "Conversation context")
+	assert.Contains(t, request.Edit().Prompt, "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.Edit().Prompt, "Latest image request")
+	assert.Contains(t, request.Edit().Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
+	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
+	assert.Equal(t, "image/png", request.Edit().BaseImage.MIMEType)
 }
 
 func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
@@ -326,12 +326,12 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
 
-	require.Nil(t, request.edit)
-	assert.Contains(t, request.prompt, "Conversation context")
-	assert.Contains(t, request.prompt, "캐릭터는 은색 머리와 청록색 코트를 입는다.")
-	assert.Contains(t, request.prompt, "작은 별 모양 브로치를 단 탐정")
-	assert.Contains(t, request.prompt, "Latest image request")
-	assert.Contains(t, request.prompt, "그 캐릭터를 전신 일러스트로 그려줘")
+	require.Nil(t, request.Edit())
+	assert.Contains(t, request.Prompt(), "Conversation context")
+	assert.Contains(t, request.Prompt(), "캐릭터는 은색 머리와 청록색 코트를 입는다.")
+	assert.Contains(t, request.Prompt(), "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.Prompt(), "Latest image request")
+	assert.Contains(t, request.Prompt(), "그 캐릭터를 전신 일러스트로 그려줘")
 	assert.Equal(t, "thread-1", sessions.loadThread)
 	assert.Equal(t, "user-1", sessions.loadUser)
 }

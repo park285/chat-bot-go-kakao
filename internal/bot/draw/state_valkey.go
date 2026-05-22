@@ -1,4 +1,4 @@
-package bot
+package draw
 
 import (
 	"context"
@@ -39,7 +39,7 @@ func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *sl
 	}
 }
 
-func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *drawImageState, meta *messageContext) error {
+func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *MessageMeta) error {
 	keys, err := drawStateStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve draw state keys: %w", err)
@@ -75,7 +75,7 @@ func (s *ValkeyDrawStateStore) storeEncodedRecord(ctx context.Context, keys []st
 }
 
 //nolint:nilnil,revive // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
-func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *messageContext) (*drawImageState, bool, error) {
+func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*ImageState, bool, error) {
 	keys, err := drawStateLookupScopes(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)
