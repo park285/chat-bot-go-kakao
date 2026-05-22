@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -87,7 +88,7 @@ type imageRuntime struct {
 	QuotaEnforcer  *bot.QuotaEnforcer
 	PendingStore   *bot.ValkeyPendingImageStore
 	ObservedStore  *bot.ValkeyObservedImageStore
-	DrawStateStore *bot.ValkeyDrawStateStore
+	DrawStateStore *draw.ValkeyDrawStateStore
 	UserLocker     *bot.ValkeyUserLocker
 }
 
