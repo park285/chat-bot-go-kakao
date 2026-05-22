@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
@@ -167,7 +168,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditWithoutEditorDoesNotGenera
 		FallbackPrompt:    "stale raw fallback 푸른 유리 큐브",
 	}
 
-	if _, err := creator.GenerateImageEdit(t.Context(), req); !errors.Is(err, bot.ErrImageEditUnsupported) {
+	if _, err := creator.GenerateImageEdit(t.Context(), req); !errors.Is(err, draw.ErrImageEditUnsupported) {
 		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageEditUnsupported", err)
 	}
 

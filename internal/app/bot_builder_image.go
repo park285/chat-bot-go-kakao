@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
@@ -52,7 +53,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	if in.ValkeyClient != nil {
 		runtime.PendingStore = bot.NewValkeyPendingImageStore(in.ValkeyClient, 0, in.Logger)
 		runtime.ObservedStore = bot.NewValkeyObservedImageStore(in.ValkeyClient, 0, in.Logger)
-		runtime.DrawStateStore = bot.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
+		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
 		runtime.UserLocker = bot.NewValkeyUserLocker(in.ValkeyClient)
 	}
 
@@ -217,7 +218,7 @@ func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallbac
 
 	chained := creators[len(creators)-1]
 	for i := len(creators) - 2; i >= 0; i-- {
-		chained = bot.NewChainedImageCreator(creators[i], chained, primaryTimeout, minFallback, logger)
+		chained = draw.NewChainedImageCreator(creators[i], chained, primaryTimeout, minFallback, logger)
 	}
 
 	return chained
