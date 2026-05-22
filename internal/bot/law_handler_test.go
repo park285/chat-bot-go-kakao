@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 )
 
@@ -235,7 +236,7 @@ func TestHandleLawTipCommand_Success(t *testing.T) {
 
 	h := newLawTestService(t)
 
-	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
+	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), parse.ParsedCommand{})
 
 	assertSingleReply(t, h.replier.messages, lawUsageTip)
 	assert.Equal(t, 1, h.metrics.askAccepted)
@@ -247,7 +248,7 @@ func TestHandleLawTipCommand_Banned(t *testing.T) {
 
 	h := newLawTestService(t, withLawBannedUser("user-1"))
 
-	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), ParsedCommand{})
+	(lawController{h.service}).handleLawTipCommand(t.Context(), testLawMeta(), parse.ParsedCommand{})
 
 	assertNoReplies(t, h.replier.messages)
 	assert.Equal(t, 1, h.metrics.ignored)
@@ -258,7 +259,7 @@ func TestHandleLawCommand_ProviderNil(t *testing.T) {
 
 	h := newLawTestService(t, withoutLawProvider)
 
-	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -269,7 +270,7 @@ func TestHandleLawCommand_Banned(t *testing.T) {
 
 	h := newLawTestService(t, withLawBannedUser("user-1"))
 
-	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
 
 	assertNoReplies(t, h.replier.messages)
 	assert.Equal(t, 0, h.generator.calls)
@@ -281,7 +282,7 @@ func TestHandleLawCommand_Success(t *testing.T) {
 
 	h := newLawTestService(t)
 
-	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+	(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
 
 	assertSingleReply(t, h.replier.messages, "법령 답변")
 	assert.Equal(t, 1, h.generator.calls)

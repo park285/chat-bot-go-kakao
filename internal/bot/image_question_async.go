@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func (s imageController) enqueueImageQuestion(ctx context.Context, meta *messageContext, imageURL, prompt string) bool {
@@ -41,7 +42,7 @@ func (s imageController) enqueueImageQuestion(ctx context.Context, meta *message
 func (s imageController) runImageAnswer(ctx context.Context, pending *pendingImageQuestion, result *ImageDownloadResult) {
 	meta := &pending.meta
 
-	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
+	(answerController(s)).runAnswerPipeline(ctx, meta, pending.prompt, parse.CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		req := cliproxy.CompletionRequest{
 			Messages:       messages,
 			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},

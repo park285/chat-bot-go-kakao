@@ -5,22 +5,24 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func (s profileController) handleProfileTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s profileController) handleProfileTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.profile.usage"), replyPolicy{
 		failureLog: "send profile usage message failed",
 	})
 }
 
-func (s profileController) handleProfileCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s profileController) handleProfileCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
 
 	targetUserID := strings.TrimSpace(parsed.Prompt)
 	if targetUserID == "" {
-		s.handleProfileTipCommand(ctx, meta, ParsedCommand{})
+		s.handleProfileTipCommand(ctx, meta, parse.ParsedCommand{})
 
 		return
 	}

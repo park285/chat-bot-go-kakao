@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -30,7 +32,7 @@ type chatStatsResult struct {
 	history  []NicknameHistoryEntry
 }
 
-func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}

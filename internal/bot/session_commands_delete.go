@@ -8,10 +8,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (s sessionController) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s sessionController) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.catalog == nil || s.metadataRepo == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session unavailable message failed"})
 

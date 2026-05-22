@@ -3,6 +3,8 @@ package bot
 import (
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleLawCommandReturnsWhileLawJobRuns(t *testing.T) {
@@ -25,7 +27,7 @@ func TestHandleLawCommandReturnsWhileLawJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), ParsedCommand{Prompt: "민법 제750조"})
+		(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
 	}()
 
 	select {

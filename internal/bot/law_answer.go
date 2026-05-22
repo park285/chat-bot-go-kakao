@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -28,7 +29,7 @@ func (s lawController) generateLawFollowUpReply(ctx context.Context, meta *messa
 
 func (s lawController) buildLawAnswerResult(ctx context.Context, meta *messageContext, query string, answer cliproxy.CompletionResult) (lawAnswerResult, bool) {
 	parseModel := resolveStoredModel(answer.Model, meta.sessionModel)
-	output := s.prepareAnswerOutput(meta, query, CommandLaw, parseModel, answer.Text)
+	output := s.prepareAnswerOutput(meta, query, parse.CommandLaw, parseModel, answer.Text)
 
 	output.StorageText = preserveLawGrounding(parseModel, answer.Text, output.StorageText)
 

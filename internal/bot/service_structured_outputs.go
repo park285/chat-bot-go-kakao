@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 )
 
@@ -18,31 +19,31 @@ type answerOutput struct {
 	StorageText string
 }
 
-func (s *Service) shouldUseStructuredOutputs(commandKind CommandKind) bool {
+func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
 	if s == nil || !s.structuredOutputsEnabled {
 		return false
 	}
 
 	switch commandKind {
-	case CommandLaw, CommandSimStart, CommandSimAction:
+	case parse.CommandLaw, parse.CommandSimStart, parse.CommandSimAction:
 		return true
 	default:
 		return false
 	}
 }
 
-func (s *Service) structuredResponseFormat(commandKind CommandKind) *cliproxy.ResponseFormat {
+func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
 	switch commandKind {
-	case CommandLaw:
+	case parse.CommandLaw:
 		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutputLawSchema)
-	case CommandSimStart, CommandSimAction:
+	case parse.CommandSimStart, parse.CommandSimAction:
 		return structuredResponseFormatForSchema(structuredSimResponseFormatName, s.structuredOutputSimSchema)
 	default:
 		return nil
 	}
 }
 
-func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind CommandKind, model, rawAnswer string) answerOutput {
+func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
 	storageText := strings.TrimSpace(rawAnswer)
 	replyText := s.renderAnswerOutput(rawAnswer)
 	compactCasual := shouldUseCompactCasualAnswer(promptText, commandKind)
@@ -101,7 +102,7 @@ func (s *Service) compactCasualAnswerOutput(storageText string) answerOutput {
 	}
 }
 
-func (s *Service) logStructuredOutputFallback(meta *messageContext, commandKind CommandKind, reason string, err error) {
+func (s *Service) logStructuredOutputFallback(meta *messageContext, commandKind parse.CommandKind, reason string, err error) {
 	attrs := []any{slog.String("reason", reason)}
 
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -103,7 +104,7 @@ func runSessionModelCommand(t *testing.T, model string) string {
 	})
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
-	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModel})
+	(sessionController{svc}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("replies = %d, want 1", len(replier.messages))
@@ -139,7 +140,7 @@ func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string)
 
 	meta := &messageContext{roomID: "room1", userID: "user1"}
 
-	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, ParsedCommand{Kind: CommandSessionModelSet, Prompt: input})
+	(sessionController{svc}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: input})
 
 	if memoryClient.chatSettings.Model != want {
 		t.Fatalf("updatedModel = %q, want canonical %q", memoryClient.chatSettings.Model, want)

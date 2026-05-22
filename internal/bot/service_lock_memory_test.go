@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/iris/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestWithDefaultOptions(t *testing.T) {
@@ -239,7 +241,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{Prompt: "hello"})
+		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{Prompt: "hello"})
 	}()
 
 	select {
@@ -279,7 +281,7 @@ func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 	svc.inlineCommandJobs = false
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{Prompt: "hello"})
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{Prompt: "hello"})
 
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)

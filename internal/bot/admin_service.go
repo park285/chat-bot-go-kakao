@@ -6,10 +6,11 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func (s adminController) handleAdmin(ctx context.Context, meta *messageContext, command *AdminCommand) {
+func (s adminController) handleAdmin(ctx context.Context, meta *messageContext, command *parse.AdminCommand) {
 	if command == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.adminInvalidMessage(), replyPolicy{failureLog: "send admin invalid message failed"})
 		return
@@ -46,26 +47,26 @@ func (s adminController) handleAdmin(ctx context.Context, meta *messageContext, 
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: "send admin message failed"})
 }
 
-func (s adminController) executeAdminCommand(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
-	handlers := map[AdminAction]func() (string, error){
-		AdminActionUsage:        func() (string, error) { return s.adminUsageMessage(), nil },
-		AdminActionStatus:       func() (string, error) { return s.handleAdminStatus(ctx, principal) },
-		AdminActionAudit:        func() (string, error) { return s.handleAdminAudit(ctx, principal, command) },
-		AdminActionSession:      func() (string, error) { return s.handleAdminSession(ctx, principal, command) },
-		AdminActionSessionReset: func() (string, error) { return s.handleAdminSessionReset(ctx, principal, command) },
-		AdminActionMemory:       func() (string, error) { return s.handleAdminMemoryList(ctx, principal, command) },
-		AdminActionMemoryDelete: func() (string, error) {
+func (s adminController) executeAdminCommand(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
+	handlers := map[parse.AdminAction]func() (string, error){
+		parse.AdminActionUsage:        func() (string, error) { return s.adminUsageMessage(), nil },
+		parse.AdminActionStatus:       func() (string, error) { return s.handleAdminStatus(ctx, principal) },
+		parse.AdminActionAudit:        func() (string, error) { return s.handleAdminAudit(ctx, principal, command) },
+		parse.AdminActionSession:      func() (string, error) { return s.handleAdminSession(ctx, principal, command) },
+		parse.AdminActionSessionReset: func() (string, error) { return s.handleAdminSessionReset(ctx, principal, command) },
+		parse.AdminActionMemory:       func() (string, error) { return s.handleAdminMemoryList(ctx, principal, command) },
+		parse.AdminActionMemoryDelete: func() (string, error) {
 			return s.runOperatorIDAction(ctx, principal, command,
 				func(id string) error { return s.admin.memory.DeleteMemory(ctx, principal.UserID, id) },
 				"메모리 삭제 실패",
 				"메모리 삭제 완료: id=%s",
 			)
 		},
-		AdminActionMemoryMigrate: func() (string, error) {
+		parse.AdminActionMemoryMigrate: func() (string, error) {
 			return s.handleAdminMemoryMigrate(ctx, principal, command)
 		},
-		AdminActionDLQ: func() (string, error) { return s.handleAdminDLQList(ctx, principal, command) },
-		AdminActionDLQRequeue: func() (string, error) {
+		parse.AdminActionDLQ: func() (string, error) { return s.handleAdminDLQList(ctx, principal, command) },
+		parse.AdminActionDLQRequeue: func() (string, error) {
 			return s.runOperatorIDAction(ctx, principal, command,
 				func(id string) error { return s.admin.memory.RequeueCaptureDLQ(ctx, principal.UserID, id) },
 				"DLQ 재시도 실패",
@@ -97,7 +98,7 @@ func (s adminController) handleAdminStatus(ctx context.Context, principal admin.
 	return admin.RenderStatusChat(principal, deps, problems, &s.admin.runtime), nil
 }
 
-func (s adminController) handleAdminAudit(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminAudit(ctx context.Context, _ admin.Principal, command *parse.AdminCommand) (string, error) {
 	if s.admin == nil || s.admin.audit == nil {
 		return s.adminErrorMessage("unavailable"), nil
 	}
@@ -130,7 +131,7 @@ func (s adminController) handleAdminAudit(ctx context.Context, _ admin.Principal
 	return admin.RenderAuditChat(page), nil
 }
 
-func (s adminController) handleAdminSession(ctx context.Context, _ admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminSession(ctx context.Context, _ admin.Principal, command *parse.AdminCommand) (string, error) {
 	roomID := lookupOption(command.Options, command.Positionals, "roomId", 0)
 	if roomID == "" {
 		return "", fmt.Errorf("%s\n%s", "roomId is required", s.adminInvalidMessage())
@@ -162,7 +163,7 @@ func (s adminController) handleAdminSession(ctx context.Context, _ admin.Princip
 	return admin.RenderSessionChat(roomID, threadID, userID, sess, limit, offset, since), nil
 }
 
-func (s adminController) handleAdminSessionReset(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminSessionReset(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -194,7 +195,7 @@ func (s adminController) handleAdminSessionReset(ctx context.Context, principal 
 	return fmt.Sprintf("세션 리셋 완료: room=%s thread=%s user=%s", roomID, threadID, userID), nil
 }
 
-func (s adminController) handleAdminMemoryList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminMemoryList(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
 	if s.admin == nil || s.admin.memory == nil {
 		return s.adminErrorMessage("unavailable"), nil
 	}
@@ -228,7 +229,7 @@ func (s adminController) handleAdminMemoryList(ctx context.Context, principal ad
 	return strings.Join(lines, "\n"), nil
 }
 
-func (s adminController) handleAdminMemoryMigrate(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminMemoryMigrate(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleAdmin) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -252,7 +253,7 @@ func (s adminController) handleAdminMemoryMigrate(ctx context.Context, principal
 	return fmt.Sprintf("메모리 이관 완료: from=%s to=%s processed=%d deleted=%d", result.FromScope, result.ToScope, result.Processed, result.Deleted), nil
 }
 
-func (s adminController) handleAdminDLQList(ctx context.Context, principal admin.Principal, command *AdminCommand) (string, error) {
+func (s adminController) handleAdminDLQList(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}
@@ -281,7 +282,7 @@ func (s adminController) handleAdminDLQList(ctx context.Context, principal admin
 	return strings.Join(lines, "\n"), nil
 }
 
-func (s adminController) runOperatorIDAction(_ context.Context, principal admin.Principal, command *AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
+func (s adminController) runOperatorIDAction(_ context.Context, principal admin.Principal, command *parse.AdminCommand, action func(id string) error, failureMessage, successFormat string) (string, error) {
 	if !principal.Role.Allows(admin.RoleOperator) {
 		return "", fmt.Errorf("%s", s.adminErrorMessage("forbidden"))
 	}

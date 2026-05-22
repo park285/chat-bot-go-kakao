@@ -4,11 +4,12 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-func (s simController) handleSimHelpCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s simController) handleSimHelpCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -28,7 +29,7 @@ func (s simController) handleSimHelpCommand(ctx context.Context, meta *messageCo
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(key), replyPolicy{failureLog: "send sim help message failed"})
 }
 
-func (s simController) handleSimStartCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s simController) handleSimStartCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -54,14 +55,14 @@ func (s simController) handleSimStartCommand(ctx context.Context, meta *messageC
 	}
 
 	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		s.runSimulationPipeline(jobCtx, jobMeta, "", CommandSimStart)
+		s.runSimulationPipeline(jobCtx, jobMeta, "", parse.CommandSimStart)
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim start queue full message failed"})
 	}
 }
 
-func (s simController) handleSimActionCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s simController) handleSimActionCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -87,14 +88,14 @@ func (s simController) handleSimActionCommand(ctx context.Context, meta *message
 	}
 
 	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		s.runSimulationPipeline(jobCtx, jobMeta, parsed.Prompt, CommandSimAction)
+		s.runSimulationPipeline(jobCtx, jobMeta, parsed.Prompt, parse.CommandSimAction)
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send sim action queue full message failed"})
 	}
 }
 
-func (s simController) handleSimResumeCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s simController) handleSimResumeCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -129,7 +130,7 @@ func (s simController) handleSimResumeCommand(ctx context.Context, meta *message
 	s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: "send sim resume done message failed"})
 }
 
-func (s simController) handleSimSaveCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s simController) handleSimSaveCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -201,7 +202,7 @@ func (s simController) runSimSaveCompaction(ctx context.Context, meta *messageCo
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.sim.save.done"), replyPolicy{failureLog: "send sim save done message failed"})
 }
 
-func (s simController) handleSimResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s simController) handleSimResetCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	release, ok := s.acquireUserLock(ctx, meta, userLockScopeSim, s.generationTimeout+userLockSlack)
 	if !ok {
 		return

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -14,20 +16,20 @@ const (
 	whoNicknameHistoryTruncatedNote = "\n\n메시지 길이 제한으로 일부 이력을 생략했습니다."
 )
 
-func (s whoController) handleWhoTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s whoController) handleWhoTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.who.usage"), replyPolicy{
 		failureLog: "send who usage message failed",
 	})
 }
 
-func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s whoController) handleWhoCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
 
 	mentions := whoMentionTargets(meta, parsed.Prompt)
 	if len(mentions) == 0 {
-		s.handleWhoTipCommand(ctx, meta, ParsedCommand{})
+		s.handleWhoTipCommand(ctx, meta, parse.ParsedCommand{})
 
 		return
 	}

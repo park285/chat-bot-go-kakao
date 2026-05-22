@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -17,7 +18,7 @@ func (s answerController) runAnswerPipeline(
 	ctx context.Context,
 	meta *messageContext,
 	promptText string,
-	commandKind CommandKind,
+	commandKind parse.CommandKind,
 	generationTimeout time.Duration,
 	generate generateFunc,
 ) {
@@ -30,7 +31,7 @@ func (s answerController) handleAsk(ctx context.Context, meta *messageContext, p
 		timeout = s.streamGenerationTimeout
 	}
 
-	s.runAnswerPipeline(ctx, meta, promptText, CommandAsk, timeout,
+	s.runAnswerPipeline(ctx, meta, promptText, parse.CommandAsk, timeout,
 		func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			req := cliproxy.CompletionRequest{
 				Messages:       messages,
@@ -177,7 +178,7 @@ func (s answerController) loadPromptInputs(ctx context.Context, meta *messageCon
 	return sessionState, contextBlock
 }
 
-func (s answerController) resolveMemoryPreference(ctx context.Context, meta *messageContext, commandKind CommandKind) {
+func (s answerController) resolveMemoryPreference(ctx context.Context, meta *messageContext, commandKind parse.CommandKind) {
 	meta.memoryEnabled = false
 
 	if !s.longTermMemoryEnabled {
@@ -215,7 +216,7 @@ func (s answerController) composeAnswerMessages(
 	ctx context.Context,
 	meta *messageContext,
 	promptText string,
-	commandKind CommandKind,
+	commandKind parse.CommandKind,
 	composer *promptComposer,
 ) ([]cliproxy.Message, error) {
 	loadStartedAt := time.Now()
@@ -247,7 +248,7 @@ func (s answerController) composeAnswerMessages(
 	return messages, nil
 }
 
-func (s answerController) sendAnswerAndLog(ctx context.Context, meta *messageContext, commandKind CommandKind, answer string) bool {
+func (s answerController) sendAnswerAndLog(ctx context.Context, meta *messageContext, commandKind parse.CommandKind, answer string) bool {
 	sendStartedAt := time.Now()
 
 	if shouldMentionGeneratedAnswer(commandKind) {
@@ -269,8 +270,8 @@ func (s answerController) sendAnswerAndLog(ctx context.Context, meta *messageCon
 	return true
 }
 
-func shouldMentionGeneratedAnswer(commandKind CommandKind) bool {
-	return commandKind == CommandAsk || commandKind == CommandAskImage
+func shouldMentionGeneratedAnswer(commandKind parse.CommandKind) bool {
+	return commandKind == parse.CommandAsk || commandKind == parse.CommandAskImage
 }
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -298,7 +299,7 @@ func (s answerController) handleComposeError(ctx context.Context, meta *messageC
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send template failure message failed"})
 }
 
-func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind CommandKind, stage string, extra []any) {
+func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any) {
 	if s == nil || s.logger == nil {
 		return
 	}

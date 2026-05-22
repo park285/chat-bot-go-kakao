@@ -5,6 +5,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t *testing.T) {
@@ -32,7 +34,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -70,7 +72,7 @@ func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIs
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -100,7 +102,7 @@ func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPage
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -142,7 +144,7 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 		roomID:   "18219201472247343",
 		userID:   "9202117570623786224",
 		threadID: "3827480083096971266",
-	}, ParsedCommand{})
+	}, parse.ParsedCommand{})
 	waitForChatSummaryJobs(t, svc)
 
 	if len(generator.input.CacheKey) > 64 {

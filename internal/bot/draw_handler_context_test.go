@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestHandleDrawImage_Success_TextAndImage(t *testing.T) {
@@ -96,7 +98,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 	})
 
 	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1", observedThreadID: "thread-1", threadScope: 2}
-	if err := svc.pendingImages.StoreWithKind(t.Context(), "표정을 밝게 바꿔줘", CommandDrawImageEdit, meta); err != nil {
+	if err := svc.pendingImages.StoreWithKind(t.Context(), "표정을 밝게 바꿔줘", parse.CommandDrawImageEdit, meta); err != nil {
 		t.Fatalf("StoreWithKind() error = %v", err)
 	}
 
@@ -121,7 +123,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 	require.NoError(t, err)
 	require.True(t, ok, "pending draw edit should remain unused")
 	require.NotNil(t, pending)
-	assert.Equal(t, CommandDrawImageEdit, pending.kind)
+	assert.Equal(t, parse.CommandDrawImageEdit, pending.kind)
 	assert.Equal(t, "표정을 밝게 바꿔줘", pending.prompt)
 }
 

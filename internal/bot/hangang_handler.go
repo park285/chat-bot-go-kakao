@@ -2,9 +2,11 @@ package bot
 
 import (
 	"context"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func (s hangangController) handleHangangCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s hangangController) handleHangangCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.hangang == nil {
 		s.sendHangangError(ctx, meta, "hangang reporter is nil")
 

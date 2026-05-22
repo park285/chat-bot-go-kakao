@@ -7,6 +7,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type pendingImageStoreHarness struct {
@@ -284,7 +286,7 @@ func assertPendingImageStoreWithKindPreservesDrawEdit(t *testing.T, newStore fun
 	h := newStore(t)
 	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
 
-	if err := h.store.StoreWithKind(t.Context(), "밝게 수정해줘", CommandDrawImageEdit, meta); err != nil {
+	if err := h.store.StoreWithKind(t.Context(), "밝게 수정해줘", parse.CommandDrawImageEdit, meta); err != nil {
 		t.Fatalf("StoreWithKind() error = %v", err)
 	}
 
@@ -297,8 +299,8 @@ func assertPendingImageStoreWithKindPreservesDrawEdit(t *testing.T, newStore fun
 		t.Fatal("expected pending draw edit to be found")
 	}
 
-	if got.kind != CommandDrawImageEdit {
-		t.Fatalf("kind = %q, want %q", got.kind, CommandDrawImageEdit)
+	if got.kind != parse.CommandDrawImageEdit {
+		t.Fatalf("kind = %q, want %q", got.kind, parse.CommandDrawImageEdit)
 	}
 }
 

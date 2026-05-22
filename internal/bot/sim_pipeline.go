@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func (s simController) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string, commandKind CommandKind) {
+func (s simController) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string, commandKind parse.CommandKind) {
 	if err := s.guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
 		s.handleGuardFailure(ctx, meta, err)
 
@@ -62,7 +63,7 @@ func (s simController) loadSimulationSessionForPipeline(ctx context.Context, met
 	return sess, true
 }
 
-func (s simController) generateSimulationNarrative(ctx context.Context, meta *messageContext, turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind CommandKind) (simulationNarrativeResult, bool) {
+func (s simController) generateSimulationNarrative(ctx context.Context, meta *messageContext, turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind parse.CommandKind) (simulationNarrativeResult, bool) {
 	messages, err := s.composeSimulationNarrativeMessages(turnState, sess, normalizedPrompt, commandKind)
 	if err != nil {
 		s.handleSimComposeError(ctx, meta, err)
@@ -98,7 +99,7 @@ func (s simController) generateSimulationNarrative(ctx context.Context, meta *me
 	return result, true
 }
 
-func (s simController) composeSimulationNarrativeMessages(turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind CommandKind) ([]cliproxy.Message, error) {
+func (s simController) composeSimulationNarrativeMessages(turnState *simulationTurnState, sess session.Session, normalizedPrompt string, commandKind parse.CommandKind) ([]cliproxy.Message, error) {
 	composer := newSimPromptComposer(s.prompts, s.guard, s.logger)
 	if s.shouldUseStructuredOutputs(commandKind) {
 		composer = newStructuredSimPromptComposer(s.prompts, s.guard, s.logger)
@@ -112,7 +113,7 @@ func (s simController) composeSimulationNarrativeMessages(turnState *simulationT
 	return messages, nil
 }
 
-func (s simController) processSimulationNarrativeOutput(meta *messageContext, normalizedPrompt string, commandKind CommandKind, model, narrative string) simulationNarrativeResult {
+func (s simController) processSimulationNarrativeOutput(meta *messageContext, normalizedPrompt string, commandKind parse.CommandKind, model, narrative string) simulationNarrativeResult {
 	rawNarrative := narrative
 	renderedNarrative := s.renderAnswerOutput(narrative)
 

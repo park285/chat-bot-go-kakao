@@ -3,6 +3,8 @@ package bot
 import (
 	"context"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type answerPipeline struct {
@@ -13,7 +15,7 @@ func (p answerPipeline) run(
 	ctx context.Context,
 	meta *messageContext,
 	promptText string,
-	commandKind CommandKind,
+	commandKind parse.CommandKind,
 	generationTimeout time.Duration,
 	generate generateFunc,
 ) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
@@ -50,14 +51,14 @@ func NewValkeyPendingImageStore(client valkey.Client, ttl time.Duration, logger 
 }
 
 func (s *ValkeyPendingImageStore) Store(ctx context.Context, prompt string, meta *messageContext) error {
-	if err := s.StoreWithKind(ctx, prompt, CommandAskImage, meta); err != nil {
+	if err := s.StoreWithKind(ctx, prompt, parse.CommandAskImage, meta); err != nil {
 		return fmt.Errorf("store pending image: %w", err)
 	}
 
 	return nil
 }
 
-func (s *ValkeyPendingImageStore) StoreWithKind(ctx context.Context, prompt string, kind CommandKind, meta *messageContext) error {
+func (s *ValkeyPendingImageStore) StoreWithKind(ctx context.Context, prompt string, kind parse.CommandKind, meta *messageContext) error {
 	keys, err := pendingImageStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve pending image keys: %w", err)

@@ -6,15 +6,17 @@ import (
 	"regexp"
 	"runtime"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestCommandRouterCoversDeclaredCommandKinds(t *testing.T) {
 	t.Parallel()
 
 	declared := declaredCommandKindsForTest(t)
-	intentionalNoRouter := map[CommandKind]string{
-		CommandUnknown:       "zero value is rejected before router dispatch",
-		CommandDrawImageEdit: "observed image edit commands are handled before router dispatch",
+	intentionalNoRouter := map[parse.CommandKind]string{
+		parse.CommandUnknown:       "zero value is rejected before router dispatch",
+		parse.CommandDrawImageEdit: "observed image edit commands are handled before router dispatch",
 	}
 
 	for _, kind := range declared {
@@ -34,7 +36,7 @@ func TestCommandRouterCoversDeclaredCommandKinds(t *testing.T) {
 	}
 }
 
-func declaredCommandKindsForTest(t *testing.T) []CommandKind {
+func declaredCommandKindsForTest(t *testing.T) []parse.CommandKind {
 	t.Helper()
 
 	_, filename, _, ok := runtime.Caller(0)
@@ -42,21 +44,21 @@ func declaredCommandKindsForTest(t *testing.T) []CommandKind {
 		t.Fatal("locate command router test")
 	}
 
-	parserTypesPath := filepath.Join(filepath.Dir(filename), "parser_types.go")
-	// #nosec G304 -- 테스트가 고정된 repository-local parser_types.go만 읽는다.
-	data, err := os.ReadFile(parserTypesPath)
+	typesPath := filepath.Join(filepath.Dir(filename), "parse", "types.go")
+	// #nosec G304 -- 테스트가 고정된 repository-local parse/types.go만 읽는다.
+	data, err := os.ReadFile(typesPath)
 	if err != nil {
-		t.Fatalf("read parser_types.go: %v", err)
+		t.Fatalf("read parse/types.go: %v", err)
 	}
 
 	matches := regexp.MustCompile(`(?m)^\s*Command[A-Za-z0-9_]*\s+CommandKind\s*=\s*"([^"]*)"`).FindAllSubmatch(data, -1)
 	if len(matches) == 0 {
-		t.Fatal("no CommandKind declarations found in parser_types.go")
+		t.Fatal("no CommandKind declarations found in parse/types.go")
 	}
 
-	kinds := make([]CommandKind, 0, len(matches))
+	kinds := make([]parse.CommandKind, 0, len(matches))
 	for _, match := range matches {
-		kinds = append(kinds, CommandKind(match[1]))
+		kinds = append(kinds, parse.CommandKind(match[1]))
 	}
 
 	return kinds

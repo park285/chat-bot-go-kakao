@@ -8,6 +8,7 @@ import (
 
 	"github.com/park285/iris-client-go/iris/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
@@ -46,7 +47,7 @@ bot:
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, ParsedCommand{})
+	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "models=gpt-5.5, gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.6 example=gpt-5.5")
 

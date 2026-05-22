@@ -5,15 +5,17 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func (s observedImageController) handleIncomingObservedImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) bool {
+func (s observedImageController) handleIncomingObservedImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
 
 	switch parsed.Kind {
-	case CommandAsk, CommandAskImage:
+	case parse.CommandAsk, parse.CommandAskImage:
 		imageURL, ok := s.observedImageURL(ctx, meta)
 		if !ok {
 			return false
@@ -38,14 +40,14 @@ func (s observedImageController) handleIncomingObservedImageCommand(ctx context.
 		}
 
 		return true
-	case CommandDrawImage:
+	case parse.CommandDrawImage:
 		return s.handleObservedDrawImageCommand(ctx, meta, parsed)
 	default:
 		return false
 	}
 }
 
-func (s observedImageController) handleObservedDrawImageCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) bool {
+func (s observedImageController) handleObservedDrawImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) bool {
 	imageURL, ok := s.observedImageURL(ctx, meta)
 	if !ok {
 		return false

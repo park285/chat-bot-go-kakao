@@ -7,12 +7,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const contextualImagePrompt = "첨부한 이미지를 현재 대화 맥락과 사용자의 최근 요청에 맞춰 분석해 답하세요."
 
-func (s imageController) handleAskImageCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s imageController) handleAskImageCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -29,25 +30,25 @@ func (s imageController) handleAskImageCommand(ctx context.Context, meta *messag
 	})
 }
 
-func (s imageController) handleAskImageTipCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s imageController) handleAskImageTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.usage"), replyPolicy{
 		failureLog: "send image usage message failed",
 	})
 }
 
-func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
 
-	if parsed.Kind == CommandDrawImage || parsed.Kind == CommandDrawImageEdit {
+	if parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit {
 		meta := messageContextFromIncoming(msg)
 		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	}
 
-	if parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage {
+	if parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage {
 		return false
 	}
 
@@ -73,7 +74,7 @@ func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *In
 	return true
 }
 
-func (s imageController) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed ParsedCommand) bool {
+func (s imageController) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed parse.ParsedCommand) bool {
 	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
 		return false
 	}
@@ -81,11 +82,11 @@ func (s imageController) handleIncomingReferencedImageCommand(ctx context.Contex
 	meta := messageContextFromIncoming(msg)
 
 	switch parsed.Kind {
-	case CommandDrawImage, CommandDrawImageEdit:
+	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
 		(drawController(s)).handleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
-	case CommandAsk, CommandAskImage:
+	case parse.CommandAsk, parse.CommandAskImage:
 		if s.rejectIfBanned(meta) {
 			return true
 		}
@@ -153,7 +154,7 @@ func (s imageController) handleIncomingImage(ctx context.Context, msg *IncomingM
 		return
 	}
 
-	if pending.kind == CommandDrawImageEdit {
+	if pending.kind == parse.CommandDrawImageEdit {
 		(drawController(s)).handleIncomingDrawImageEdit(ctx, &pending.meta, imageURL, pending.prompt, false)
 
 		return
@@ -167,12 +168,12 @@ func shouldSkipContextualImageText(msg *IncomingMessage) bool {
 		return false
 	}
 
-	parsed := ParseCommand(msg.Text)
+	parsed := parse.ParseCommand(msg.Text)
 	if !parsed.Accepted {
 		return false
 	}
 
-	return parsed.Kind != CommandAsk && parsed.Kind != CommandAskImage
+	return parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage
 }
 
 func (s imageController) shouldProcessContextualImage(ctx context.Context, meta *messageContext) bool {

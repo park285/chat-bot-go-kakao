@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 var errInsufficientImageVisionBudget = errors.New("insufficient image vision budget")
@@ -43,7 +44,7 @@ func (s answerController) generateAnswer(
 	ctx context.Context,
 	meta *messageContext,
 	promptText string,
-	commandKind CommandKind,
+	commandKind parse.CommandKind,
 	generationTimeout time.Duration,
 	elapsedBeforeGeneration time.Duration,
 	messages []cliproxy.Message,
@@ -106,8 +107,8 @@ func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duratio
 	return withDetachedTimeout(ctx, timeout)
 }
 
-func (s answerController) ensureGenerationRequestBudget(ctx context.Context, commandKind CommandKind) error {
-	if commandKind != CommandAskImage || s.imageVisionMinBudget <= 0 {
+func (s answerController) ensureGenerationRequestBudget(ctx context.Context, commandKind parse.CommandKind) error {
+	if commandKind != parse.CommandAskImage || s.imageVisionMinBudget <= 0 {
 		return nil
 	}
 
@@ -123,16 +124,16 @@ func (s answerController) ensureGenerationRequestBudget(ctx context.Context, com
 	return fmt.Errorf("%w: remaining=%s min=%s", errInsufficientImageVisionBudget, remaining, s.imageVisionMinBudget)
 }
 
-func generationKindForLog(commandKind CommandKind) string {
-	if commandKind == CommandAskImage {
+func generationKindForLog(commandKind parse.CommandKind) string {
+	if commandKind == parse.CommandAskImage {
 		return "image"
 	}
 
 	return "text"
 }
 
-func appendImageVisionBudgetAttrs(s *Service, commandKind CommandKind, attrs []any) []any {
-	if s == nil || commandKind != CommandAskImage {
+func appendImageVisionBudgetAttrs(s *Service, commandKind parse.CommandKind, attrs []any) []any {
+	if s == nil || commandKind != parse.CommandAskImage {
 		return attrs
 	}
 

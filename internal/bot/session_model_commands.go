@@ -6,11 +6,12 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 // handleSessionModelCommand는 !모델 명령을 처리하여 현재 모델과 사용 가능 목록을 표시한다.
-func (s sessionController) handleSessionModelCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s sessionController) handleSessionModelCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.memory == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model unavailable message failed"})
 
@@ -50,7 +51,7 @@ func (s sessionController) handleSessionModelCommand(ctx context.Context, meta *
 }
 
 // handleSessionModelSetCommand는 !모델 [모델명] 명령을 처리한다.
-func (s sessionController) handleSessionModelSetCommand(ctx context.Context, meta *messageContext, parsed ParsedCommand) {
+func (s sessionController) handleSessionModelSetCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.memory == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.session.errors.unavailable"), replyPolicy{failureLog: "send session model unavailable message failed"})
 
@@ -102,7 +103,7 @@ func (s sessionController) handleSessionModelSetCommand(ctx context.Context, met
 }
 
 // handleSessionModelResetCommand는 !모델 리셋 명령을 처리한다.
-func (s sessionController) handleSessionModelResetCommand(ctx context.Context, meta *messageContext, _ ParsedCommand) {
+func (s sessionController) handleSessionModelResetCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	s.handleUserChatSettingsReset(ctx, meta,
 		UserChatSettingsPatch{ClearModel: true},
 		"chat_settings_model_reset_failed",

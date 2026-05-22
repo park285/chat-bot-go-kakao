@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -20,7 +22,7 @@ var ErrPendingImageCoordinationKey = errors.New("pending image coordination key 
 
 type pendingImageQuestion struct {
 	prompt   string
-	kind     CommandKind
+	kind     parse.CommandKind
 	meta     messageContext
 	storedAt time.Time
 }
@@ -37,10 +39,10 @@ type pendingImageMeta struct {
 }
 
 type pendingImageRecord struct {
-	Prompt   string           `json:"prompt"`
-	Kind     CommandKind      `json:"kind,omitempty"`
-	Meta     pendingImageMeta `json:"meta"`
-	StoredAt time.Time        `json:"storedAt"`
+	Prompt   string            `json:"prompt"`
+	Kind     parse.CommandKind `json:"kind,omitempty"`
+	Meta     pendingImageMeta  `json:"meta"`
+	StoredAt time.Time         `json:"storedAt"`
 }
 
 func snapshotPendingImageMeta(meta *messageContext) pendingImageMeta {
@@ -77,7 +79,7 @@ func (m *pendingImageMeta) toMessageContext() messageContext {
 	}
 }
 
-func newPendingImageRecord(prompt string, kind CommandKind, meta *messageContext, now time.Time) pendingImageRecord {
+func newPendingImageRecord(prompt string, kind parse.CommandKind, meta *messageContext, now time.Time) pendingImageRecord {
 	return pendingImageRecord{
 		Prompt:   prompt,
 		Kind:     normalizePendingImageKind(kind),
@@ -99,12 +101,12 @@ func (r *pendingImageRecord) toQuestion() *pendingImageQuestion {
 	}
 }
 
-func normalizePendingImageKind(kind CommandKind) CommandKind {
+func normalizePendingImageKind(kind parse.CommandKind) parse.CommandKind {
 	switch kind {
-	case CommandDrawImageEdit:
-		return CommandDrawImageEdit
+	case parse.CommandDrawImageEdit:
+		return parse.CommandDrawImageEdit
 	default:
-		return CommandAskImage
+		return parse.CommandAskImage
 	}
 }
 
