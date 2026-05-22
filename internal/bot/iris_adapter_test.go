@@ -330,7 +330,11 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 }
 
 func transientReplyConnectionRefusedErr() error {
-	return fmt.Errorf("post /reply: %w", syscall.ECONNREFUSED)
+	return fmt.Errorf("post /reply: %w", &iris.TransportError{
+		Op:  "dial",
+		URL: "/reply",
+		Err: syscall.ECONNREFUSED,
+	})
 }
 
 func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) {
