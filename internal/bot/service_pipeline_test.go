@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/iris/webhook"
+	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )

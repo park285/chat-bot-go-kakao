@@ -8,7 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/iris/webhook"
+	"github.com/park285/iris-client-go/webhook"
 )
 
 type irisReplyClient interface {
