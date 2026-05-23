@@ -15,7 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
 const HeaderServiceAuthorization = "Authorization"
@@ -80,28 +80,28 @@ func newTransport(opt ClientOptions) *http.Transport {
 	}
 }
 
-func (c *Client) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
-	return postInternalJSON[memorytransport.ContextResponse](ctx, c, "/internal/memory/context", input, "memory context")
+func (c *Client) LoadContext(ctx context.Context, input transport.ContextRequest) (transport.ContextResponse, error) {
+	return postInternalJSON[transport.ContextResponse](ctx, c, "/internal/memory/context", input, "memory context")
 }
 
-func (c *Client) ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error) {
-	return postInternalJSON[memorytransport.ResetResponse](ctx, c, "/internal/memory/reset", input, "memory reset")
+func (c *Client) ResetMemory(ctx context.Context, input transport.ResetRequest) (transport.ResetResponse, error) {
+	return postInternalJSON[transport.ResetResponse](ctx, c, "/internal/memory/reset", input, "memory reset")
 }
 
-func (c *Client) GetMemoryPreference(ctx context.Context, input memorytransport.PreferenceRequest) (memorytransport.PreferenceResponse, error) {
-	return postInternalJSON[memorytransport.PreferenceResponse](ctx, c, "/internal/memory/preference/get", input, "memory preference get")
+func (c *Client) GetMemoryPreference(ctx context.Context, input transport.PreferenceRequest) (transport.PreferenceResponse, error) {
+	return postInternalJSON[transport.PreferenceResponse](ctx, c, "/internal/memory/preference/get", input, "memory preference get")
 }
 
-func (c *Client) SetMemoryPreference(ctx context.Context, input memorytransport.SetPreferenceRequest) (memorytransport.PreferenceResponse, error) {
-	return postInternalJSON[memorytransport.PreferenceResponse](ctx, c, "/internal/memory/preference/set", input, "memory preference set")
+func (c *Client) SetMemoryPreference(ctx context.Context, input transport.SetPreferenceRequest) (transport.PreferenceResponse, error) {
+	return postInternalJSON[transport.PreferenceResponse](ctx, c, "/internal/memory/preference/set", input, "memory preference set")
 }
 
-func (c *Client) GetChatSettings(ctx context.Context, input memorytransport.ChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
-	return postInternalJSON[memorytransport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/get", input, "chat settings get")
+func (c *Client) GetChatSettings(ctx context.Context, input transport.ChatSettingsRequest) (transport.ChatSettingsResponse, error) {
+	return postInternalJSON[transport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/get", input, "chat settings get")
 }
 
-func (c *Client) SetChatSettings(ctx context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
-	return postInternalJSON[memorytransport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/set", input, "chat settings set")
+func (c *Client) SetChatSettings(ctx context.Context, input transport.SetChatSettingsRequest) (transport.ChatSettingsResponse, error) {
+	return postInternalJSON[transport.ChatSettingsResponse](ctx, c, "/internal/memory/chat-settings/set", input, "chat settings set")
 }
 
 func postInternalJSON[T any](ctx context.Context, c *Client, path string, input any, label string) (T, error) {
