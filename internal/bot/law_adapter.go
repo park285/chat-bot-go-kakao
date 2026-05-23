@@ -12,9 +12,8 @@ import (
 )
 
 type (
-	lawRouteKind    = law.RouteKind
-	lawRoute        = law.Route
-	lawAnswerResult = law.AnswerResult
+	lawRouteKind = law.RouteKind
+	lawRoute     = law.Route
 )
 
 const (
@@ -24,12 +23,8 @@ const (
 )
 
 var (
-	parseLawRoute               = law.ParseLawRoute
-	canUseLawFollowUp           = law.CanUseLawFollowUp
-	hasGroundedLawTurn          = law.HasGroundedLawTurn
-	containsGroundedLawMaterial = law.ContainsGroundedLawMaterial
-	isExplanatoryLawFollowUp    = law.IsExplanatoryLawFollowUp
-	preserveLawGrounding        = law.PreserveLawGrounding
+	parseLawRoute     = law.ParseLawRoute
+	canUseLawFollowUp = law.CanUseLawFollowUp
 )
 
 func lawMetaFromMessageContext(meta *messageContext) *law.MessageMeta {
@@ -154,7 +149,7 @@ func newLawPackageController(s *Service) law.Controller {
 		},
 		NewDependencyContext: s.newDependencyContext,
 		NewGenerationContext: s.newGenerationContext,
-		PrepareAnswerOutput: func(meta *law.MessageMeta, query string, model, rawAnswer string) law.AnswerOutput {
+		PrepareAnswerOutput: func(meta *law.MessageMeta, query, model, rawAnswer string) law.AnswerOutput {
 			output := s.prepareAnswerOutput(messageContextFromLawMeta(meta), query, parse.CommandLaw, model, rawAnswer)
 
 			return law.AnswerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}

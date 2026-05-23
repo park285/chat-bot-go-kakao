@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	PendingTTL       = 30 * time.Second
-	PendingKeyPrefix = "bot:pending:image:"
+	PendingTTL           = 30 * time.Second
+	PendingKeyPrefix     = "bot:pending:image:"
 	pendingScopeThread   = "thread:"
 	pendingScopeAnchor   = "anchor:"
 	pendingScopeRoomRoot = "room-root"

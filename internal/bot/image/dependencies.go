@@ -3,9 +3,9 @@ package image
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -101,19 +101,19 @@ type Dependencies struct {
 	Draw           DrawBridge
 	Answer         AnswerBridge
 
-	RejectIfBanned              func(meta *MessageMeta) bool
-	ObserveIgnoredCommand       func()
-	SendReplyWithPolicy         func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	RejectIfBanned                func(meta *MessageMeta) bool
+	ObserveIgnoredCommand         func()
+	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
 	ResolveActiveSessionUnderLock func(ctx context.Context, meta *MessageMeta) bool
-	NewDependencyContext        func(ctx context.Context) (context.Context, context.CancelFunc)
-	AcquireUserLock             func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	ImageLockTimeout            func() time.Duration
-	NewJobContext               func(ctx context.Context) context.Context
-	EnqueueCommandJob           func(task func()) bool
-	HandleGuardFailure          func(ctx context.Context, meta *MessageMeta, err error)
-	EnsureSafeFrom              func(input, source string) error
-	DownloadImage               func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	LogImageDownloadFailure     func(userID string, err error, imageURL string)
+	NewDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
+	AcquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	ImageLockTimeout              func() time.Duration
+	NewJobContext                 func(ctx context.Context) context.Context
+	EnqueueCommandJob             func(task func()) bool
+	HandleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
+	EnsureSafeFrom                func(input, source string) error
+	DownloadImage                 func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	LogImageDownloadFailure       func(userID string, err error, imageURL string)
 }
 
 type Controller struct {
@@ -126,44 +126,44 @@ type Controller struct {
 	draw           DrawBridge
 	answer         AnswerBridge
 
-	rejectIfBanned              func(meta *MessageMeta) bool
-	observeIgnoredCommand       func()
-	sendReplyWithPolicy         func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	rejectIfBanned                func(meta *MessageMeta) bool
+	observeIgnoredCommand         func()
+	sendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
 	resolveActiveSessionUnderLock func(ctx context.Context, meta *MessageMeta) bool
-	newDependencyContext        func(ctx context.Context) (context.Context, context.CancelFunc)
-	acquireUserLock             func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	imageLockTimeout            func() time.Duration
-	newJobContext               func(ctx context.Context) context.Context
-	enqueueCommandJob           func(task func()) bool
-	handleGuardFailure          func(ctx context.Context, meta *MessageMeta, err error)
-	ensureSafeFrom              func(input, source string) error
-	downloadImageFn             func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	logImageDownloadFailure     func(userID string, err error, imageURL string)
+	newDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
+	acquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	imageLockTimeout              func() time.Duration
+	newJobContext                 func(ctx context.Context) context.Context
+	enqueueCommandJob             func(task func()) bool
+	handleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
+	ensureSafeFrom                func(input, source string) error
+	downloadImageFn               func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	logImageDownloadFailure       func(userID string, err error, imageURL string)
 }
 
 func NewController(deps Dependencies) Controller {
 	return Controller{
-		pendingImages:               deps.PendingImages,
-		observedImages:              deps.ObservedImages,
-		sessions:                    deps.Sessions,
-		metrics:                     deps.Metrics,
-		messages:                    deps.Messages,
-		logger:                      deps.Logger,
-		draw:                        deps.Draw,
-		answer:                      deps.Answer,
-		rejectIfBanned:              deps.RejectIfBanned,
-		observeIgnoredCommand:       deps.ObserveIgnoredCommand,
-		sendReplyWithPolicy:         deps.SendReplyWithPolicy,
+		pendingImages:                 deps.PendingImages,
+		observedImages:                deps.ObservedImages,
+		sessions:                      deps.Sessions,
+		metrics:                       deps.Metrics,
+		messages:                      deps.Messages,
+		logger:                        deps.Logger,
+		draw:                          deps.Draw,
+		answer:                        deps.Answer,
+		rejectIfBanned:                deps.RejectIfBanned,
+		observeIgnoredCommand:         deps.ObserveIgnoredCommand,
+		sendReplyWithPolicy:           deps.SendReplyWithPolicy,
 		resolveActiveSessionUnderLock: deps.ResolveActiveSessionUnderLock,
-		newDependencyContext:        deps.NewDependencyContext,
-		acquireUserLock:             deps.AcquireUserLock,
-		imageLockTimeout:            deps.ImageLockTimeout,
-		newJobContext:               deps.NewJobContext,
-		enqueueCommandJob:           deps.EnqueueCommandJob,
-		handleGuardFailure:          deps.HandleGuardFailure,
-		ensureSafeFrom:              deps.EnsureSafeFrom,
-		downloadImageFn:             deps.DownloadImage,
-		logImageDownloadFailure:     deps.LogImageDownloadFailure,
+		newDependencyContext:          deps.NewDependencyContext,
+		acquireUserLock:               deps.AcquireUserLock,
+		imageLockTimeout:              deps.ImageLockTimeout,
+		newJobContext:                 deps.NewJobContext,
+		enqueueCommandJob:             deps.EnqueueCommandJob,
+		handleGuardFailure:            deps.HandleGuardFailure,
+		ensureSafeFrom:                deps.EnsureSafeFrom,
+		downloadImageFn:               deps.DownloadImage,
+		logImageDownloadFailure:       deps.LogImageDownloadFailure,
 	}
 }
 
@@ -184,8 +184,7 @@ func (c Controller) lockTimeout() time.Duration {
 }
 
 func sessionHasPriorUserQuestion(sessionState session.Session) bool {
-	for i := len(sessionState.Turns) - 1; i >= 0; i-- {
-		turn := sessionState.Turns[i]
+	for _, turn := range slices.Backward(sessionState.Turns) {
 		if len(turn.Content) == 0 {
 			continue
 		}
@@ -196,12 +195,4 @@ func sessionHasPriorUserQuestion(sessionState session.Session) bool {
 	}
 
 	return false
-}
-
-type completionRequest struct {
-	Messages       []cliproxy.Message
-	InputImages    []cliproxy.ImageGenerationInputImage
-	CacheKey       string
-	AllowWebSearch bool
-	Model          string
 }
