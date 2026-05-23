@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"time"
+
+	"github.com/park285/hololive-bot/shared-go/pkg/backoff"
 )
 
 type failureTarget struct {
@@ -23,10 +24,7 @@ func consumerRetryDelay(consecutiveErrors int) time.Duration {
 		consecutiveErrors = 0
 	}
 
-	base := min(consumerRetryBaseDelay<<uint(consecutiveErrors), consumerRetryMaxDelay)
-	jitter := time.Duration(rand.Int64N(int64(base / 2))) //nolint:gosec // jitter에 암호학적 난수 불필요.
-
-	return base/2 + jitter
+	return backoff.ComputeExponentialBackoffHalfJitter(consecutiveErrors, consumerRetryBaseDelay, consumerRetryMaxDelay)
 }
 
 func (c *Consumer) handleConsumeError(ctx context.Context, consecutiveErrors *int, consumeErr error) error {

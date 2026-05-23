@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math/rand/v2"
 	"time"
 
+	"github.com/park285/hololive-bot/shared-go/pkg/backoff"
 	"google.golang.org/genai"
 )
 
@@ -39,12 +39,7 @@ func retryDelay(attempt int) time.Duration {
 		attempt = 0
 	}
 
-	base := min(retryBaseDelay<<uint(attempt), retryMaxDelay)
-
-	// 50-100% of base로 jitter 적용.
-	jitter := time.Duration(rand.Int64N(int64(base / 2))) //nolint:gosec // jitter에 암호학적 난수 불필요.
-
-	return base/2 + jitter
+	return backoff.ComputeExponentialBackoffHalfJitter(attempt, retryBaseDelay, retryMaxDelay)
 }
 
 // retryingModelAPI는 modelAPI를 감싸 GenerateContent에 자동 재시도를 적용한다.
