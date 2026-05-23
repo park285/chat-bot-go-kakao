@@ -2,6 +2,7 @@
 package plaintext
 
 import (
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 	"regexp"
 	"strings"
 )
@@ -37,8 +38,8 @@ func RenderMarkdown(input string, opts MarkdownOptions) string {
 	text := protectMarkdownWrappedCodeBlocks(input, codeBlocks, opts)
 	text = protectMarkdownCodeBlocks(text, codeBlocks, opts)
 	text = protectMarkdownInlineCode(text, inlineCodes, opts)
-	text = normalizeLooseDisplayMathBlocks(text)
-	text = renderLooseInlineLatexParens(text)
+	text = latex.NormalizeLooseDisplayMathBlocks(text)
+	text = latex.RenderLooseInlineLatexParens(text)
 	text = renderStandaloneLatexBlocks(text)
 	text = renderMarkdownDisplayMath(text)
 	if opts.UseKakaoMarkdown {
