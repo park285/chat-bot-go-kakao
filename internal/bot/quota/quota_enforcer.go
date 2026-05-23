@@ -1,4 +1,4 @@
-package bot
+package quota
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 var kstLoc = time.FixedZone("KST", 9*60*60)
@@ -17,33 +19,33 @@ func kstToday(now time.Time) time.Time {
 }
 
 var (
-	ErrQuotaExceeded    = errors.New("image quota exceeded")
-	ErrQuotaUnavailable = errors.New("image quota unavailable")
+	ErrExceeded    = errors.New("image quota exceeded")
+	ErrUnavailable = errors.New("image quota unavailable")
 )
 
-type QuotaExceededError struct {
+type ExceededError struct {
 	Used  int
 	Limit int
 }
 
-func (e *QuotaExceededError) Error() string {
+func (e *ExceededError) Error() string {
 	return fmt.Sprintf("image quota exceeded: used %d of %d", e.Used, e.Limit)
 }
 
-func (e *QuotaExceededError) Unwrap() error { return ErrQuotaExceeded }
+func (e *ExceededError) Unwrap() error { return ErrExceeded }
 
-type QuotaRepo interface {
-	Reserve(ctx context.Context, userID string, date time.Time, limit int) (QuotaReserveResult, error)
+type Repo interface {
+	Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error)
 	GetUsage(ctx context.Context, userID string, date time.Time) (int, error)
 }
 
-type QuotaReserveResult struct {
+type ReserveResult struct {
 	Allowed bool
 	Used    int
 }
 
-type QuotaEnforcer struct {
-	repo        QuotaRepo
+type Enforcer struct {
+	repo        Repo
 	limit       int
 	now         func() time.Time
 	logger      *slog.Logger
@@ -51,12 +53,12 @@ type QuotaEnforcer struct {
 	unavailable bool
 }
 
-func NewQuotaEnforcer(repo QuotaRepo, limit int, logger *slog.Logger) *QuotaEnforcer {
-	return NewQuotaEnforcerWithPolicy(repo, limit, false, logger)
+func NewEnforcer(repo Repo, limit int, logger *slog.Logger) *Enforcer {
+	return NewEnforcerWithPolicy(repo, limit, false, logger)
 }
 
-func NewQuotaEnforcerWithPolicy(repo QuotaRepo, limit int, failOpen bool, logger *slog.Logger) *QuotaEnforcer {
-	return &QuotaEnforcer{
+func NewEnforcerWithPolicy(repo Repo, limit int, failOpen bool, logger *slog.Logger) *Enforcer {
+	return &Enforcer{
 		repo:        repo,
 		limit:       limit,
 		now:         time.Now,
@@ -66,8 +68,8 @@ func NewQuotaEnforcerWithPolicy(repo QuotaRepo, limit int, failOpen bool, logger
 	}
 }
 
-func NewUnavailableQuotaEnforcer(limit int, failOpen bool, logger *slog.Logger) *QuotaEnforcer {
-	return &QuotaEnforcer{
+func NewUnavailableEnforcer(limit int, failOpen bool, logger *slog.Logger) *Enforcer {
+	return &Enforcer{
 		limit:       limit,
 		now:         time.Now,
 		logger:      logger,
@@ -76,10 +78,9 @@ func NewUnavailableQuotaEnforcer(limit int, failOpen bool, logger *slog.Logger) 
 	}
 }
 
-func (e *QuotaEnforcer) Limit() int { return e.limit }
+func (e *Enforcer) Limit() int { return e.limit }
 
-// Reserve는 이미지 생성 작업을 시작하기 전에 쿼터를 예약한다.
-func (e *QuotaEnforcer) Reserve(ctx context.Context, userID string) (int, error) {
+func (e *Enforcer) Reserve(ctx context.Context, userID string) (int, error) {
 	if e == nil {
 		return -1, nil
 	}
@@ -89,7 +90,7 @@ func (e *QuotaEnforcer) Reserve(ctx context.Context, userID string) (int, error)
 			return -1, nil
 		}
 
-		return -1, ErrQuotaUnavailable
+		return -1, ErrUnavailable
 	}
 
 	today := kstToday(e.now())
@@ -110,14 +111,13 @@ func (e *QuotaEnforcer) Reserve(ctx context.Context, userID string) (int, error)
 	}
 
 	if !reserved.Allowed {
-		return 0, &QuotaExceededError{Used: reserved.Used, Limit: e.limit}
+		return 0, &ExceededError{Used: reserved.Used, Limit: e.limit}
 	}
 
 	return e.limit - reserved.Used, nil
 }
 
-// Execute는 쿼터를 선차감(reserve)한 뒤 생성 함수를 실행한다.
-func (e *QuotaEnforcer) Execute(ctx context.Context, userID string, fn func() (*DrawImageResult, error)) (*DrawImageResult, int, error) {
+func (e *Enforcer) Execute(ctx context.Context, userID string, fn func() (*draw.DrawImageResult, error)) (*draw.DrawImageResult, int, error) {
 	remaining, err := e.Reserve(ctx, userID)
 	if err != nil {
 		return nil, remaining, fmt.Errorf("reserve image quota: %w", err)

@@ -1,4 +1,4 @@
-package bot
+package quota
 
 import (
 	"context"
@@ -39,15 +39,15 @@ func testDB(t *testing.T) *sql.DB {
 }
 
 //nolint:gocyclo // 순차 reserve 계약을 한 테스트에서 확인한다.
-func TestPostgresQuotaRepo_ReserveAndGet(t *testing.T) {
+func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
-	if err := MigrateQuotaSchema(ctx, db); err != nil {
+	if err := MigrateSchema(ctx, db); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	repo := NewPostgresQuotaRepo(db)
+	repo := NewPostgresRepo(db)
 
 	today := kstToday(time.Now())
 
@@ -97,15 +97,15 @@ func TestPostgresQuotaRepo_ReserveAndGet(t *testing.T) {
 	}
 }
 
-func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
+func TestPostgresRepo_ReserveIsAtomic(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
-	if err := MigrateQuotaSchema(ctx, db); err != nil {
+	if err := MigrateSchema(ctx, db); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	repo := NewPostgresQuotaRepo(db)
+	repo := NewPostgresRepo(db)
 
 	const (
 		limit      = 5
@@ -113,7 +113,7 @@ func TestPostgresQuotaRepo_ReserveIsAtomic(t *testing.T) {
 	)
 
 	today := kstToday(time.Now())
-	results := make(chan QuotaReserveResult, totalCalls)
+	results := make(chan ReserveResult, totalCalls)
 	errs := make(chan error, totalCalls)
 
 	var wg sync.WaitGroup

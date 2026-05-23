@@ -1,4 +1,4 @@
-package bot
+package quota
 
 import (
 	"context"
@@ -9,39 +9,39 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
-// stubQuotaRepo은 QuotaRepo 인터페이스의 테스트용 스텁이다.
-type stubQuotaRepo struct {
+type stubRepo struct {
 	usage        int
 	usageErr     error
-	reserve      QuotaReserveResult
+	reserve      ReserveResult
 	reserveErr   error
 	reserveCalls int
 }
 
-func (s *stubQuotaRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int, error) {
+func (s *stubRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int, error) {
 	return s.usage, s.usageErr
 }
 
-func (s *stubQuotaRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (QuotaReserveResult, error) {
+func (s *stubRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (ReserveResult, error) {
 	s.reserveCalls++
 	if s.reserveErr != nil {
-		return QuotaReserveResult{}, s.reserveErr
+		return ReserveResult{}, s.reserveErr
 	}
 
-	if s.reserve != (QuotaReserveResult{}) {
+	if s.reserve != (ReserveResult{}) {
 		return s.reserve, nil
 	}
 
 	if s.usage >= limit {
-		return QuotaReserveResult{Allowed: false, Used: s.usage}, nil
+		return ReserveResult{Allowed: false, Used: s.usage}, nil
 	}
 
-	return QuotaReserveResult{Allowed: true, Used: s.usage + 1}, nil
+	return ReserveResult{Allowed: true, Used: s.usage + 1}, nil
 }
 
-// nullLogger는 테스트용 무음 로거이다.
 func nullLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(nullWriter{}, nil))
 }
@@ -50,14 +50,13 @@ type nullWriter struct{}
 
 func (nullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
-// TestKstToday는 UTC 시각을 KST 날짜로 변환하는 로직을 검증한다.
 func TestKstToday(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name     string
 		inputUTC time.Time
-		wantDate [3]int // year, month, day in KST
+		wantDate [3]int
 	}{
 		{
 			name:     "UTC 23:30 is next day in KST",
@@ -103,24 +102,23 @@ func TestKstToday(t *testing.T) {
 	}
 }
 
-// TestQuotaExceededError는 에러 타입 체인이 올바른지 검증한다.
-func TestQuotaExceededError(t *testing.T) {
+func TestExceededError(t *testing.T) {
 	t.Parallel()
 
-	t.Run("errors.Is matches ErrQuotaExceeded", func(t *testing.T) {
+	t.Run("errors.Is matches ErrExceeded", func(t *testing.T) {
 		t.Parallel()
 
-		err := &QuotaExceededError{Used: 5, Limit: 5}
+		err := &ExceededError{Used: 5, Limit: 5}
 
-		assert.ErrorIs(t, err, ErrQuotaExceeded)
+		assert.ErrorIs(t, err, ErrExceeded)
 	})
 
 	t.Run("errors.As extracts Used and Limit", func(t *testing.T) {
 		t.Parallel()
 
-		original := &QuotaExceededError{Used: 3, Limit: 10}
+		original := &ExceededError{Used: 3, Limit: 10}
 
-		var target *QuotaExceededError
+		var target *ExceededError
 
 		require.ErrorAs(t, original, &target)
 		assert.Equal(t, 3, target.Used)
@@ -130,34 +128,34 @@ func TestQuotaExceededError(t *testing.T) {
 	t.Run("errors.Is via wrapped error", func(t *testing.T) {
 		t.Parallel()
 
-		inner := &QuotaExceededError{Used: 5, Limit: 5}
+		inner := &ExceededError{Used: 5, Limit: 5}
 		wrapped := errors.Join(errors.New("outer"), inner)
 
-		assert.ErrorIs(t, wrapped, ErrQuotaExceeded)
+		assert.ErrorIs(t, wrapped, ErrExceeded)
 	})
 
 	t.Run("Error message format", func(t *testing.T) {
 		t.Parallel()
 
-		err := &QuotaExceededError{Used: 4, Limit: 7}
+		err := &ExceededError{Used: 4, Limit: 7}
 
 		assert.Equal(t, "image quota exceeded: used 4 of 7", err.Error())
 	})
 }
 
-func TestQuotaEnforcerSuccess(t *testing.T) {
+func TestEnforcerSuccess(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 
-	repo := &stubQuotaRepo{usage: 2}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubRepo{usage: 2}
+	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
 	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
 
 		return okResult, nil
@@ -170,19 +168,19 @@ func TestQuotaEnforcerSuccess(t *testing.T) {
 	assert.Equal(t, 1, repo.reserveCalls)
 }
 
-func TestQuotaEnforcerExceeded(t *testing.T) {
+func TestEnforcerExceeded(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 
-	repo := &stubQuotaRepo{usage: 5}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubRepo{usage: 5}
+	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
 	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
 
 		return okResult, nil
@@ -191,9 +189,9 @@ func TestQuotaEnforcerExceeded(t *testing.T) {
 	assert.Nil(t, result)
 	assert.Equal(t, 0, remaining)
 	assert.False(t, fnCalled, "fn must not be called when quota is exceeded")
-	require.ErrorIs(t, err, ErrQuotaExceeded)
+	require.ErrorIs(t, err, ErrExceeded)
 
-	var qe *QuotaExceededError
+	var qe *ExceededError
 
 	require.ErrorAs(t, err, &qe)
 	assert.Equal(t, 5, qe.Used)
@@ -201,40 +199,40 @@ func TestQuotaEnforcerExceeded(t *testing.T) {
 	assert.Equal(t, 1, repo.reserveCalls)
 }
 
-func TestQuotaEnforcerExceededAboveLimit(t *testing.T) {
+func TestEnforcerExceededAboveLimit(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 
-	repo := &stubQuotaRepo{usage: 7}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubRepo{usage: 7}
+	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
 	fnCalled := false
-	_, _, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	_, _, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
 
 		return okResult, nil
 	})
 
 	assert.False(t, fnCalled)
-	assert.ErrorIs(t, err, ErrQuotaExceeded)
+	assert.ErrorIs(t, err, ErrExceeded)
 }
 
-func TestQuotaEnforcerGenerationFails(t *testing.T) {
+func TestEnforcerGenerationFails(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	genErr := errors.New("generation failed")
 
-	repo := &stubQuotaRepo{usage: 1}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubRepo{usage: 1}
+	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		return nil, genErr
 	})
 
@@ -244,21 +242,21 @@ func TestQuotaEnforcerGenerationFails(t *testing.T) {
 	assert.Equal(t, 1, repo.reserveCalls, "reserve must still be called before generation")
 }
 
-func TestQuotaEnforcerReserveError_FailClosed(t *testing.T) {
+func TestEnforcerReserveError_FailClosed(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	dbErr := errors.New("db connection error")
 
-	repo := &stubQuotaRepo{reserveErr: dbErr}
-	e := NewQuotaEnforcer(repo, 5, nullLogger())
+	repo := &stubRepo{reserveErr: dbErr}
+	e := NewEnforcer(repo, 5, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
 	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
-		return &DrawImageResult{Text: "img"}, nil
+		return &draw.DrawImageResult{Text: "img"}, nil
 	})
 
 	assert.Nil(t, result)
@@ -267,20 +265,20 @@ func TestQuotaEnforcerReserveError_FailClosed(t *testing.T) {
 	require.ErrorContains(t, err, "reserve image quota")
 }
 
-func TestQuotaEnforcerReserveError_FailOpen(t *testing.T) {
+func TestEnforcerReserveError_FailOpen(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
 	dbErr := errors.New("db connection error")
 
-	repo := &stubQuotaRepo{reserveErr: dbErr}
-	e := NewQuotaEnforcerWithPolicy(repo, 5, true, nullLogger())
+	repo := &stubRepo{reserveErr: dbErr}
+	e := NewEnforcerWithPolicy(repo, 5, true, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
 	fnCalled := false
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
 
 		return okResult, nil
@@ -292,31 +290,31 @@ func TestQuotaEnforcerReserveError_FailOpen(t *testing.T) {
 	assert.Equal(t, -1, remaining)
 }
 
-func TestQuotaEnforcerUnavailable_FailClosed(t *testing.T) {
+func TestEnforcerUnavailable_FailClosed(t *testing.T) {
 	t.Parallel()
 
-	e := NewUnavailableQuotaEnforcer(5, false, nullLogger())
+	e := NewUnavailableEnforcer(5, false, nullLogger())
 	fnCalled := false
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
-		return &DrawImageResult{Text: "img"}, nil
+		return &draw.DrawImageResult{Text: "img"}, nil
 	})
 
 	assert.Nil(t, result)
 	assert.False(t, fnCalled)
 	assert.Equal(t, -1, remaining)
-	require.ErrorIs(t, err, ErrQuotaUnavailable)
+	require.ErrorIs(t, err, ErrUnavailable)
 }
 
-func TestQuotaEnforcerUnavailable_FailOpen(t *testing.T) {
+func TestEnforcerUnavailable_FailOpen(t *testing.T) {
 	t.Parallel()
 
-	okResult := &DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
-	e := NewUnavailableQuotaEnforcer(5, true, nullLogger())
+	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	e := NewUnavailableEnforcer(5, true, nullLogger())
 	fnCalled := false
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
 		return okResult, nil
 	})
@@ -327,18 +325,18 @@ func TestQuotaEnforcerUnavailable_FailOpen(t *testing.T) {
 	assert.Equal(t, -1, remaining)
 }
 
-func TestQuotaEnforcerReserveError_FailOpen_GenerationFails(t *testing.T) {
+func TestEnforcerReserveError_FailOpen_GenerationFails(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
 	genErr := errors.New("generation failed")
 
-	repo := &stubQuotaRepo{reserveErr: errors.New("db error")}
-	e := NewQuotaEnforcerWithPolicy(repo, 5, true, nullLogger())
+	repo := &stubRepo{reserveErr: errors.New("db error")}
+	e := NewEnforcerWithPolicy(repo, 5, true, nullLogger())
 
 	e.now = func() time.Time { return fixedTime }
 
-	result, remaining, err := e.Execute(t.Context(), "user1", func() (*DrawImageResult, error) {
+	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		return nil, genErr
 	})
 
@@ -347,26 +345,25 @@ func TestQuotaEnforcerReserveError_FailOpen_GenerationFails(t *testing.T) {
 	require.ErrorIs(t, err, genErr)
 }
 
-func TestQuotaEnforcerLimit(t *testing.T) {
+func TestEnforcerLimit(t *testing.T) {
 	t.Parallel()
 
-	e := NewQuotaEnforcer(&stubQuotaRepo{}, 7, nullLogger())
+	e := NewEnforcer(&stubRepo{}, 7, nullLogger())
 
 	assert.Equal(t, 7, e.Limit())
 }
 
-// TestQuotaEnforcer는 Execute 메서드의 각 시나리오를 검증하는 그룹이다.
-func TestQuotaEnforcer(t *testing.T) {
+func TestEnforcer(t *testing.T) {
 	t.Parallel()
 
-	t.Run("success", TestQuotaEnforcerSuccess)
-	t.Run("exceeded at limit", TestQuotaEnforcerExceeded)
-	t.Run("exceeded above limit", TestQuotaEnforcerExceededAboveLimit)
-	t.Run("generation fails", TestQuotaEnforcerGenerationFails)
-	t.Run("reserve error fail closed", TestQuotaEnforcerReserveError_FailClosed)
-	t.Run("reserve error fail open", TestQuotaEnforcerReserveError_FailOpen)
-	t.Run("reserve error fail open generation fails", TestQuotaEnforcerReserveError_FailOpen_GenerationFails)
-	t.Run("unavailable fail closed", TestQuotaEnforcerUnavailable_FailClosed)
-	t.Run("unavailable fail open", TestQuotaEnforcerUnavailable_FailOpen)
-	t.Run("limit accessor", TestQuotaEnforcerLimit)
+	t.Run("success", TestEnforcerSuccess)
+	t.Run("exceeded at limit", TestEnforcerExceeded)
+	t.Run("exceeded above limit", TestEnforcerExceededAboveLimit)
+	t.Run("generation fails", TestEnforcerGenerationFails)
+	t.Run("reserve error fail closed", TestEnforcerReserveError_FailClosed)
+	t.Run("reserve error fail open", TestEnforcerReserveError_FailOpen)
+	t.Run("reserve error fail open generation fails", TestEnforcerReserveError_FailOpen_GenerationFails)
+	t.Run("unavailable fail closed", TestEnforcerUnavailable_FailClosed)
+	t.Run("unavailable fail open", TestEnforcerUnavailable_FailOpen)
+	t.Run("limit accessor", TestEnforcerLimit)
 }
