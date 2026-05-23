@@ -1,0 +1,113 @@
+package chatstats
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+)
+
+const (
+	ChatStatsEventPageLimit = 500
+	ChatStatsBarWidth       = 12
+	chatStatsUsageMessage   = "사용법: !채팅 @닉네임"
+)
+
+var ChatStatsTimeZone = time.FixedZone("KST", 9*60*60)
+
+type ChatStatsPeriodCounters struct {
+	MessageCount int
+	CharCount    int
+	FileCount    int
+}
+
+type ChatStatsResult struct {
+	Nickname string
+	Today    ChatStatsPeriodCounters
+	Total    ChatStatsPeriodCounters
+	Hourly   [24]int
+	Weekday  [7]int
+	History  []NicknameHistoryEntry
+}
+
+func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
+	if c.rejectIfBanned(meta) {
+		return
+	}
+
+	if c.analytics == nil {
+		c.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+
+		return
+	}
+
+	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.mentionTargetsWithPromptNames)
+	if !ok {
+		c.sendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send chat stats usage failed"})
+
+		return
+	}
+
+	roomID, err := parseSummaryInt64(meta.RoomID, "room id")
+	if err != nil {
+		c.sendChatAnalyticsError(ctx, meta, err.Error())
+
+		return
+	}
+
+	targetUserID, err := parseSummaryInt64(target.UserID, "mention user id")
+	if err != nil {
+		c.sendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send chat stats invalid mention failed"})
+
+		return
+	}
+
+	stats, err := c.buildMentionChatStats(ctx, meta, roomID, targetUserID, target)
+	if err != nil {
+		c.sendChatAnalyticsError(ctx, meta, fmt.Sprintf("load chat stats: %v", err))
+
+		return
+	}
+
+	c.sendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send chat stats reply failed"})
+}
+
+func chatStatsMentionTarget(meta *MessageMeta, prompt string, mentionTargetsWithPromptNames func(string, []MentionTarget) []MentionTarget) (MentionTarget, bool) {
+	if meta == nil {
+		return MentionTarget{}, false
+	}
+
+	mentions := mentionTargetsWithPromptNames(prompt, meta.Mentions)
+	if len(mentions) == 0 {
+		return MentionTarget{}, false
+	}
+
+	return mentions[0], true
+}
+
+func (c Controller) buildMentionChatStats(
+	ctx context.Context,
+	meta *MessageMeta,
+	roomID int64,
+	targetUserID int64,
+	target MentionTarget,
+) (ChatStatsResult, error) {
+	records, err := c.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
+	if err != nil {
+		return ChatStatsResult{}, err
+	}
+
+	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(ChatStatsTimeZone))
+	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
+	stats.Nickname = strings.TrimSpace(target.Nickname)
+	if stats.Nickname == "" {
+		stats.Nickname = latestNicknameFromHistory(stats.History)
+	}
+	if stats.Nickname == "" {
+		stats.Nickname = "user:" + strings.TrimSpace(target.UserID)
+	}
+
+	return stats, nil
+}

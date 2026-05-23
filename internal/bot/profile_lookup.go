@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 var (
@@ -42,11 +44,7 @@ type irisProfileLookup struct {
 	client irisRoomClient
 }
 
-type NicknameHistoryEntry struct {
-	OldNickname string
-	NewNickname string
-	Timestamp   int64
-}
+type NicknameHistoryEntry = chatstats.NicknameHistoryEntry
 
 type NicknameUpdateRecord struct {
 	ChatID              string

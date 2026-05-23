@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	iris "github.com/park285/iris-client-go/iris"

@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"encoding/json"
@@ -111,13 +111,13 @@ func chatStatsUnixTime(timestamp int64) time.Time {
 
 	switch {
 	case absTimestamp >= 100_000_000_000_000_000:
-		return time.Unix(0, timestamp).In(chatStatsTimeZone)
+		return time.Unix(0, timestamp).In(ChatStatsTimeZone)
 	case absTimestamp >= 100_000_000_000_000:
-		return time.UnixMicro(timestamp).In(chatStatsTimeZone)
+		return time.UnixMicro(timestamp).In(ChatStatsTimeZone)
 	case absTimestamp >= 100_000_000_000:
-		return time.UnixMilli(timestamp).In(chatStatsTimeZone)
+		return time.UnixMilli(timestamp).In(ChatStatsTimeZone)
 	default:
-		return time.Unix(timestamp, 0).In(chatStatsTimeZone)
+		return time.Unix(timestamp, 0).In(ChatStatsTimeZone)
 	}
 }
 
