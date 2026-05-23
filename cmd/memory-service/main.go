@@ -9,7 +9,7 @@ import (
 	"syscall"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryapp"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/app"
 )
 
 func main() {
