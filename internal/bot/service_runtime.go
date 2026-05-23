@@ -339,10 +339,6 @@ func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *m
 	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory toggle message failed"})
 }
 
-func (s adminController) handleAdminCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.handleAdmin(ctx, meta, parsed.Admin)
-}
-
 func (s *Service) observeIgnoredCommand() {
 	s.metrics.ObserveBotIgnored()
 }
