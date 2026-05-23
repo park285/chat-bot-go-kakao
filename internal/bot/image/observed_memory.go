@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"context"
@@ -7,21 +7,21 @@ import (
 	"time"
 )
 
-type inMemoryObservedImageStore struct {
+type InMemoryObservedStore struct {
 	mu    sync.Mutex
-	items map[string]*observedImageRecord
+	items map[string]*ObservedRecord
 	now   func() time.Time
 }
 
-func newInMemoryObservedImageStore() *inMemoryObservedImageStore {
-	return &inMemoryObservedImageStore{
-		items: make(map[string]*observedImageRecord),
+func NewInMemoryObservedStore() *InMemoryObservedStore {
+	return &InMemoryObservedStore{
+		items: make(map[string]*ObservedRecord),
 		now:   time.Now,
 	}
 }
 
-func (s *inMemoryObservedImageStore) Store(_ context.Context, meta *messageContext, imageURL string) error {
-	key, err := observedImageStoreKey(meta)
+func (s *InMemoryObservedStore) Store(_ context.Context, meta *MessageMeta, imageURL string) error {
+	key, err := ObservedStoreKey(meta)
 	if err != nil {
 		return fmt.Errorf("resolve observed image key: %w", err)
 	}
@@ -31,12 +31,12 @@ func (s *inMemoryObservedImageStore) Store(_ context.Context, meta *messageConte
 
 	now := s.now()
 	for candidate, item := range s.items {
-		if now.Sub(item.StoredAt) > observedImageTTL {
+		if now.Sub(item.StoredAt) > ObservedTTL {
 			delete(s.items, candidate)
 		}
 	}
 
-	record := newObservedImageRecord(imageURL, meta, now)
+	record := NewObservedRecord(imageURL, meta, now)
 
 	s.items[key] = &record
 
@@ -44,8 +44,8 @@ func (s *inMemoryObservedImageStore) Store(_ context.Context, meta *messageConte
 }
 
 //nolint:gocritic // bool=false로 미존재를 표현하는 저장소 계약이다.
-func (s *inMemoryObservedImageStore) Get(_ context.Context, meta *messageContext) (string, bool, error) {
-	key, err := observedImageLookupKey(meta)
+func (s *InMemoryObservedStore) Get(_ context.Context, meta *MessageMeta) (string, bool, error) {
+	key, err := ObservedLookupKey(meta)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve observed image lookup key: %w", err)
 	}
@@ -58,11 +58,15 @@ func (s *inMemoryObservedImageStore) Get(_ context.Context, meta *messageContext
 		return "", false, nil
 	}
 
-	if s.now().Sub(record.StoredAt) > observedImageTTL {
+	if s.now().Sub(record.StoredAt) > ObservedTTL {
 		delete(s.items, key)
 
 		return "", false, nil
 	}
 
 	return record.ImageURL, true, nil
+}
+
+func (s *InMemoryObservedStore) SetNow(fn func() time.Time) {
+	s.now = fn
 }

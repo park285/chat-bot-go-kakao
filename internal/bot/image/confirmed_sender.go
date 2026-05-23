@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"context"
@@ -8,13 +8,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+
 	iris "github.com/park285/iris-client-go/iris"
 )
 
 const (
-	defaultImageReplyPollInterval = 300 * time.Millisecond
-	defaultImageReplyPollTimeout  = 12 * time.Second
+	DefaultImageReplyPollInterval = 300 * time.Millisecond
+	DefaultImageReplyPollTimeout  = 12 * time.Second
 )
+
+type ImageReplyCommand = draw.ImageReplyCommand
 
 type ConfirmedIrisImageReplySender struct {
 	sender       iris.Sender
@@ -35,8 +39,8 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 	return &ConfirmedIrisImageReplySender{
 		sender:       sender,
 		logger:       logger,
-		pollInterval: defaultImageReplyPollInterval,
-		pollTimeout:  defaultImageReplyPollTimeout,
+		pollInterval: DefaultImageReplyPollInterval,
+		pollTimeout:  DefaultImageReplyPollTimeout,
 	}
 }
 
@@ -49,14 +53,14 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return errors.New("confirmed iris image sender sender is nil")
 	}
 
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := BuildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 
 	accepted, err := s.sender.SendImage(ctx, command.RoomID, command.ImageData, opts...)
 	if err != nil {
 		return fmt.Errorf("send confirmed iris image reply: %w", err)
 	}
 
-	normalizeReplyAcceptedResponse(accepted)
+	NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
 		return nil
@@ -66,7 +70,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return fmt.Errorf("send iris image reply not accepted: delivery=%s request_id=%s", accepted.Delivery, accepted.RequestID)
 	}
 
-	if !shouldPollReplyStatus(accepted.Delivery) {
+	if !ShouldPollReplyStatus(accepted.Delivery) {
 		return nil
 	}
 
@@ -76,14 +80,14 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return nil
 	}
 
-	if err := waitForIrisReplyDelivery(ctx, s.sender, s.pollInterval, s.pollTimeout, requestID, "image"); err != nil {
+	if err := WaitForIrisReplyDelivery(ctx, s.sender, s.pollInterval, s.pollTimeout, requestID, "image"); err != nil {
 		return fmt.Errorf("confirm iris image delivery: %w", err)
 	}
 
 	return nil
 }
 
-func waitForIrisReplyDelivery(
+func WaitForIrisReplyDelivery(
 	ctx context.Context,
 	statusGetter irisReplyStatusGetter,
 	pollInterval time.Duration,
@@ -95,7 +99,7 @@ func waitForIrisReplyDelivery(
 		return fmt.Errorf("get iris %s reply status: status getter is nil", replyKind)
 	}
 
-	pollCtx, cancel := withOptionalTimeout(ctx, pollTimeout)
+	pollCtx, cancel := WithOptionalTimeout(ctx, pollTimeout)
 	defer cancel()
 
 	ticker := time.NewTicker(pollInterval)
@@ -111,12 +115,12 @@ func waitForIrisReplyDelivery(
 			return fmt.Errorf("get iris reply status: empty response for %s", requestID)
 		}
 
-		if isDeliveredReplyState(status.State) {
+		if IsDeliveredReplyState(status.State) {
 			return nil
 		}
 
-		if !isPendingReplyState(status.State) {
-			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, strings.TrimSpace(status.State), replyStatusDetail(status))
+		if !IsPendingReplyState(status.State) {
+			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, strings.TrimSpace(status.State), ReplyStatusDetail(status))
 		}
 
 		select {
@@ -127,7 +131,7 @@ func waitForIrisReplyDelivery(
 	}
 }
 
-func withOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+func WithOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if timeout <= 0 {
 		return context.WithCancel(ctx)
 	}
@@ -139,7 +143,7 @@ func withOptionalTimeout(ctx context.Context, timeout time.Duration) (context.Co
 	return context.WithTimeout(ctx, timeout)
 }
 
-func isDeliveredReplyState(state string) bool {
+func IsDeliveredReplyState(state string) bool {
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "delivered", "sent", "success", "succeeded", "completed", "handoff_completed":
 		return true
@@ -148,7 +152,7 @@ func isDeliveredReplyState(state string) bool {
 	}
 }
 
-func isPendingReplyState(state string) bool {
+func IsPendingReplyState(state string) bool {
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "", "pending", "accepted", "queued", "processing", "dispatching", "inflight", "sending", "preparing", "prepared":
 		return true
@@ -157,7 +161,7 @@ func isPendingReplyState(state string) bool {
 	}
 }
 
-func replyStatusDetail(status *iris.ReplyStatusSnapshot) string {
+func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	if status == nil || status.Detail == nil {
 		return ""
 	}
@@ -165,7 +169,7 @@ func replyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	return strings.TrimSpace(*status.Detail)
 }
 
-func shouldPollReplyStatus(delivery string) bool {
+func ShouldPollReplyStatus(delivery string) bool {
 	switch strings.ToLower(strings.TrimSpace(delivery)) {
 	case "async", "queued", "pending", "accepted":
 		return true
@@ -174,7 +178,7 @@ func shouldPollReplyStatus(delivery string) bool {
 	}
 }
 
-func normalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
+func NormalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
 	if accepted == nil {
 		return
 	}
@@ -191,4 +195,30 @@ func normalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
 	if !accepted.Success {
 		accepted.Success = true
 	}
+}
+
+func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
+	var opts []iris.SendOption
+
+	if t := strings.TrimSpace(threadID); t != "" {
+		opts = append(opts, iris.WithThreadID(t))
+
+		if threadScope > 0 {
+			opts = append(opts, iris.WithThreadScope(threadScope))
+		}
+	}
+
+	if c := strings.TrimSpace(clientRequestID); c != "" {
+		opts = append(opts, iris.WithClientRequestID(c))
+	}
+
+	return opts
+}
+
+func (s *ConfirmedIrisImageReplySender) SetPollInterval(d time.Duration) {
+	s.pollInterval = d
+}
+
+func (s *ConfirmedIrisImageReplySender) SetPollTimeout(d time.Duration) {
+	s.pollTimeout = d
 }

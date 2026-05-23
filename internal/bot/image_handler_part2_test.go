@@ -12,6 +12,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -270,8 +271,8 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		redis.Close()
 	})
 
-	askStore := NewValkeyPendingImageStore(client, pendingImageTTL, nil)
-	answerStore := NewValkeyPendingImageStore(client, pendingImageTTL, nil)
+	askStore := NewValkeyPendingImageStore(client, image.PendingTTL, nil)
+	answerStore := NewValkeyPendingImageStore(client, image.PendingTTL, nil)
 
 	askReplier := &stubReplier{}
 	askSvc := newTestService(
@@ -335,7 +336,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		t.Fatalf("publisher.requests = %#v, want empty", requests)
 	}
 
-	if pending, ok, err := answerStore.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}); err != nil {
+	if pending, ok, err := answerStore.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"})); err != nil {
 		t.Fatalf("pending store Take() error = %v", err)
 	} else if ok || pending != nil {
 		t.Fatalf("pending store Take() = (%#v, %v), want (nil, false)", pending, ok)

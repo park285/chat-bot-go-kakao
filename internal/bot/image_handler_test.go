@@ -175,7 +175,7 @@ func assertImageCompletionInput(t *testing.T, gen *stubGenerator, wantData, want
 func mustStorePendingImage(t *testing.T, svc *Service, prompt string, meta *messageContext) {
 	t.Helper()
 
-	if err := svc.pendingImages.Store(t.Context(), prompt, meta); err != nil {
+	if err := svc.pendingImages.Store(t.Context(), prompt, imageMetaFromMessageContext(meta)); err != nil {
 		t.Fatalf("pendingImages.Store() error = %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestHandleQuestionImageCommand_WithoutAttachedImageShowsUsage(t *testing.T)
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -249,7 +249,7 @@ func TestHandleQuestionPhotoReference_RemainsTextQuestion(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "unused")
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -316,7 +316,7 @@ func TestHandleAskImageCommand_WithoutAttachedImageDoesNotStorePending(t *testin
 		Text:   "!이미지 이 사진 뭐야?",
 	})
 
-	if pending, ok, err := svc.pendingImages.Take(t.Context(), meta); err != nil {
+	if pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(meta)); err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	} else if ok || pending != nil {
 		t.Fatalf("pending = %#v ok = %v, want no pending record", pending, ok)
@@ -364,12 +364,12 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 		t.Fatalf("publisher.requests = %#v, want empty", requests)
 	}
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"})
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
 
-	if !ok || pending == nil || pending.prompt != promptText {
+	if !ok || pending == nil || pending.Prompt != promptText {
 		t.Fatalf("pending = %#v ok = %v, want original pending image question", pending, ok)
 	}
 }

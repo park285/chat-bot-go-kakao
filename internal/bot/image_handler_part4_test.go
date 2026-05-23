@@ -104,7 +104,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotTakeOpenChatRootAnchorPending(
 		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 
-	if pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{
+	if pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{
 		roomID:      "room-1",
 		userID:      "user-1",
 		chatLogID:   "anchor-1",
@@ -112,9 +112,9 @@ func TestHandleIncomingImage_WithoutCommandDoesNotTakeOpenChatRootAnchorPending(
 		threadScope: 2,
 		roomType:    "OD",
 		roomLinkID:  "open-chat-1",
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
-	} else if !ok || pending == nil || pending.prompt != promptText {
+	} else if !ok || pending == nil || pending.Prompt != promptText {
 		t.Fatalf("pending = %#v ok = %v, want original anchor pending", pending, ok)
 	}
 }
@@ -153,7 +153,7 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
 	}
 
-	if pending, ok, err := svc.pendingImages.Take(t.Context(), &messageContext{
+	if pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{
 		roomID:      "room-1",
 		userID:      "user-1",
 		chatLogID:   "anchor-1",
@@ -161,9 +161,9 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 		threadScope: 2,
 		roomType:    "OD",
 		roomLinkID:  "open-chat-1",
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
-	} else if !ok || pending == nil || pending.prompt != "이 사진 뭐야?" {
+	} else if !ok || pending == nil || pending.Prompt != "이 사진 뭐야?" {
 		t.Fatalf("pending = %#v ok = %v, want original anchor pending", pending, ok)
 	}
 }

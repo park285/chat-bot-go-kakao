@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-var errPendingImageBackendUnavailable = errors.New("pending image backend unavailable")
+var errPendingBackendUnavailable = errors.New("pending image backend unavailable")
 
-const pendingImageTakeLua = `
+const pendingTakeLua = `
 local val = nil
 for i, key in ipairs(KEYS) do
   local v = redis.call("GET", key)
@@ -30,19 +30,19 @@ end
 return val
 `
 
-type ValkeyPendingImageStore struct {
+type ValkeyPendingStore struct {
 	client valkey.Client
 	ttl    time.Duration
 	logger *slog.Logger
 	now    func() time.Time
 }
 
-func NewValkeyPendingImageStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyPendingImageStore {
+func NewValkeyPendingStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyPendingStore {
 	if ttl <= 0 {
-		ttl = pendingImageTTL
+		ttl = PendingTTL
 	}
 
-	return &ValkeyPendingImageStore{
+	return &ValkeyPendingStore{
 		client: client,
 		ttl:    ttl,
 		logger: logger,
@@ -50,7 +50,7 @@ func NewValkeyPendingImageStore(client valkey.Client, ttl time.Duration, logger 
 	}
 }
 
-func (s *ValkeyPendingImageStore) Store(ctx context.Context, prompt string, meta *messageContext) error {
+func (s *ValkeyPendingStore) Store(ctx context.Context, prompt string, meta *MessageMeta) error {
 	if err := s.StoreWithKind(ctx, prompt, parse.CommandAskImage, meta); err != nil {
 		return fmt.Errorf("store pending image: %w", err)
 	}
@@ -58,17 +58,17 @@ func (s *ValkeyPendingImageStore) Store(ctx context.Context, prompt string, meta
 	return nil
 }
 
-func (s *ValkeyPendingImageStore) StoreWithKind(ctx context.Context, prompt string, kind parse.CommandKind, meta *messageContext) error {
-	keys, err := pendingImageStoreKeys(meta)
+func (s *ValkeyPendingStore) StoreWithKind(ctx context.Context, prompt string, kind parse.CommandKind, meta *MessageMeta) error {
+	keys, err := PendingStoreKeys(meta)
 	if err != nil {
 		return fmt.Errorf("resolve pending image keys: %w", err)
 	}
 
 	if s == nil || s.client == nil {
-		return errPendingImageBackendUnavailable
+		return errPendingBackendUnavailable
 	}
 
-	record := newPendingImageRecord(prompt, kind, meta, s.now())
+	record := NewPendingRecord(prompt, kind, meta, s.now())
 
 	raw, err := jsonx.Marshal(record)
 	if err != nil {
@@ -86,14 +86,14 @@ func (s *ValkeyPendingImageStore) StoreWithKind(ctx context.Context, prompt stri
 }
 
 //nolint:nilnil,revive // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
-func (s *ValkeyPendingImageStore) Take(ctx context.Context, meta *messageContext) (*pendingImageQuestion, bool, error) {
-	keys, err := pendingImageTakeScopes(meta)
+func (s *ValkeyPendingStore) Take(ctx context.Context, meta *MessageMeta) (*PendingQuestion, bool, error) {
+	keys, err := PendingTakeScopes(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve pending image scopes: %w", err)
 	}
 
 	if s == nil || s.client == nil {
-		return nil, false, errPendingImageBackendUnavailable
+		return nil, false, errPendingBackendUnavailable
 	}
 
 	raw, found, evalErr := s.evalTakeScript(ctx, keys)
@@ -105,7 +105,7 @@ func (s *ValkeyPendingImageStore) Take(ctx context.Context, meta *messageContext
 		return nil, false, nil
 	}
 
-	var record pendingImageRecord
+	var record PendingRecord
 	if err := jsonx.Unmarshal([]byte(raw), &record); err != nil {
 		return nil, false, fmt.Errorf("decode pending image record: %w", err)
 	}
@@ -114,15 +114,14 @@ func (s *ValkeyPendingImageStore) Take(ctx context.Context, meta *messageContext
 		return nil, false, nil
 	}
 
-	return record.toQuestion(), true, nil
+	return record.ToQuestion(), true, nil
 }
 
 //nolint:gocritic // 반환값 이름을 붙이면 nonamedreturns 규칙과 충돌하고 가독성이 나빠진다.
-func (s *ValkeyPendingImageStore) evalTakeScript(ctx context.Context, keys []string) (string, bool, error) {
-	// EVAL script numkeys key [key ...]
+func (s *ValkeyPendingStore) evalTakeScript(ctx context.Context, keys []string) (string, bool, error) {
 	args := make([]string, 0, 2+len(keys))
 
-	args = append(args, pendingImageTakeLua, strconv.Itoa(len(keys)))
+	args = append(args, pendingTakeLua, strconv.Itoa(len(keys)))
 	args = append(args, keys...)
 
 	cmd := s.client.B().Arbitrary("EVAL").Args(args...).Build()
@@ -146,4 +145,8 @@ func (s *ValkeyPendingImageStore) evalTakeScript(ctx context.Context, keys []str
 	}
 
 	return raw, true, nil
+}
+
+func (s *ValkeyPendingStore) SetNow(fn func() time.Time) {
+	s.now = fn
 }
