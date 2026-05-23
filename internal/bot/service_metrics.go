@@ -1,0 +1,85 @@
+package bot
+
+type botAskAcceptedObserver interface {
+	ObserveBotAskAccepted()
+}
+
+type botIgnoredObserver interface {
+	ObserveBotIgnored()
+}
+
+type botUsageReplyObserver interface {
+	ObserveBotUsageReply()
+}
+
+type botSafetyBlockedObserver interface {
+	ObserveBotSafetyBlocked()
+}
+
+type botTemplateFailureObserver interface {
+	ObserveBotTemplateFailure()
+}
+
+type botGenerationFailureObserver interface {
+	ObserveBotGenerationFailure()
+}
+
+type botReplyFailureObserver interface {
+	ObserveBotReplyFailure()
+}
+
+type botAnswerReplyObserver interface {
+	ObserveBotAnswerReply()
+}
+
+type botMemoryCaptureEnqueueFailureObserver interface {
+	ObserveBotMemoryCaptureEnqueueFailure()
+}
+
+type botAlreadyProcessingObserver interface {
+	ObserveBotAlreadyProcessing()
+}
+
+//nolint:interfacebloat // Bot metrics are intentionally kept as one explicit contract with a no-op implementation.
+type botMetrics interface {
+	botAskAcceptedObserver
+	botIgnoredObserver
+	botUsageReplyObserver
+	botSafetyBlockedObserver
+	botTemplateFailureObserver
+	botGenerationFailureObserver
+	botReplyFailureObserver
+	botAnswerReplyObserver
+	botMemoryCaptureEnqueueFailureObserver
+	botAlreadyProcessingObserver
+}
+
+type noopBotMetrics struct{}
+
+func newBotMetrics(metrics botMetrics) botMetrics {
+	if metrics == nil {
+		return noopBotMetrics{}
+	}
+
+	return metrics
+}
+
+func (noopBotMetrics) ObserveBotAskAccepted() {}
+
+func (noopBotMetrics) ObserveBotIgnored() {}
+
+func (noopBotMetrics) ObserveBotUsageReply() {}
+
+func (noopBotMetrics) ObserveBotSafetyBlocked() {}
+
+func (noopBotMetrics) ObserveBotTemplateFailure() {}
+
+func (noopBotMetrics) ObserveBotGenerationFailure() {}
+
+func (noopBotMetrics) ObserveBotReplyFailure() {}
+
+func (noopBotMetrics) ObserveBotAnswerReply() {}
+
+func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+
+func (noopBotMetrics) ObserveBotAlreadyProcessing() {}
