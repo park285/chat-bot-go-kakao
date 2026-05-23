@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"strings"
@@ -9,12 +9,12 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-func mustPendingImageStoreKeys(t *testing.T, meta *messageContext) []string {
+func mustPendingStoreKeys(t *testing.T, meta *MessageMeta) []string {
 	t.Helper()
 
-	keys, err := pendingImageStoreKeys(meta)
+	keys, err := PendingStoreKeys(meta)
 	if err != nil {
-		t.Fatalf("pendingImageStoreKeys() error = %v", err)
+		t.Fatalf("PendingStoreKeys() error = %v", err)
 	}
 
 	return keys
@@ -35,13 +35,13 @@ func assertValkeyKeyExists(t *testing.T, client valkey.Client, key string, want 
 	}
 }
 
-func TestPendingImageLookupScopes_PrefixesAndEscapesKeys(t *testing.T) {
+func TestPendingLookupScopes_PrefixesAndEscapesKeys(t *testing.T) {
 	t.Parallel()
 
-	keys := pendingImageLookupScopes(&messageContext{
-		roomID:           "room:1",
-		userID:           "user 1",
-		observedThreadID: "thread/1",
+	keys := PendingLookupScopes(&MessageMeta{
+		RoomID:           "room:1",
+		UserID:           "user 1",
+		ObservedThreadID: "thread/1",
 	})
 
 	if len(keys) != 2 {
@@ -49,8 +49,8 @@ func TestPendingImageLookupScopes_PrefixesAndEscapesKeys(t *testing.T) {
 	}
 
 	got := keys[0]
-	if !strings.HasPrefix(got, pendingImageKeyPrefix) {
-		t.Fatalf("key = %q, want prefix %q", got, pendingImageKeyPrefix)
+	if !strings.HasPrefix(got, PendingKeyPrefix) {
+		t.Fatalf("key = %q, want prefix %q", got, PendingKeyPrefix)
 	}
 
 	for _, raw := range []string{"room:1", "thread/1", "user 1"} {
@@ -66,7 +66,7 @@ func TestPendingImageLookupScopes_PrefixesAndEscapesKeys(t *testing.T) {
 	}
 }
 
-func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T) {
+func TestValkeyPendingStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
@@ -84,17 +84,17 @@ func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T)
 		server.Close()
 	})
 
-	store := NewValkeyPendingImageStore(client, 5*time.Second, nil)
+	store := NewValkeyPendingStore(client, 5*time.Second, nil)
 	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 
-	store.now = func() time.Time { return base }
+	store.SetNow(func() time.Time { return base })
 
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &MessageMeta{RoomID: "room-1", UserID: "user-1"}
 	if err := store.Store(t.Context(), "prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	store.now = func() time.Time { return base.Add(6 * time.Second) }
+	store.SetNow(func() time.Time { return base.Add(6 * time.Second) })
 
 	if got, ok, err := store.Take(t.Context(), meta); err != nil {
 		t.Fatalf("Take() error = %v", err)
@@ -103,12 +103,9 @@ func TestValkeyPendingImageStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T)
 	}
 }
 
-func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
+func TestValkeyPendingStore_LuaAtomicTakeMultiScope(t *testing.T) {
 	t.Parallel()
 
-	// thread 시나리오: thread + anchor 두 scope 키가 생성된다.
-	// Lua EVAL이 cross-slot 키에 대해 원자적으로 동작하는지 검증한다.
-	// (standalone Valkey에서는 cross-slot 제약이 없다.)
 	server := miniredis.RunT(t)
 
 	client, clientErr := valkey.NewClient(valkey.ClientOption{
@@ -124,24 +121,24 @@ func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
 		server.Close()
 	})
 
-	store := NewValkeyPendingImageStore(client, pendingImageTTL, nil)
+	store := NewValkeyPendingStore(client, PendingTTL, nil)
 	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 
-	store.now = func() time.Time { return base }
+	store.SetNow(func() time.Time { return base })
 
-	meta := &messageContext{
-		roomID:           "room:1",
-		userID:           "user 1",
-		observedThreadID: "thread/1",
-		roomType:         "OD",
-		roomLinkID:       "open-chat-1",
+	meta := &MessageMeta{
+		RoomID:           "room:1",
+		UserID:           "user 1",
+		ObservedThreadID: "thread/1",
+		RoomType:         "OD",
+		RoomLinkID:       "open-chat-1",
 	}
 
 	if err := store.Store(t.Context(), "multi-scope prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	storeKeys := mustPendingImageStoreKeys(t, meta)
+	storeKeys := mustPendingStoreKeys(t, meta)
 	if len(storeKeys) < 2 {
 		t.Fatalf("expected >= 2 store keys, got %d", len(storeKeys))
 	}
@@ -150,17 +147,15 @@ func TestValkeyPendingImageStore_LuaAtomicTakeMultiScope(t *testing.T) {
 		assertValkeyKeyExists(t, client, key, true)
 	}
 
-	// Lua atomic Take: 값을 반환하고 모든 키를 삭제해야 한다.
 	got, ok, err := store.Take(t.Context(), meta)
 	if err != nil {
 		t.Fatalf("Take() error = %v", err)
 	}
 
-	if !ok || got.prompt != "multi-scope prompt" {
-		t.Fatalf("Take() = (%v, %q), want (true, %q)", ok, got.prompt, "multi-scope prompt")
+	if !ok || got.Prompt != "multi-scope prompt" {
+		t.Fatalf("Take() = (%v, %q), want (true, %q)", ok, got.Prompt, "multi-scope prompt")
 	}
 
-	// Take 후 모든 키가 삭제되었는지 확인
 	for _, key := range storeKeys {
 		assertValkeyKeyExists(t, client, key, false)
 	}

@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"errors"
@@ -11,37 +11,36 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-type pendingImageStoreHarness struct {
-	store  pendingImageRepository
+const (
+	captureTestRoomID = "room-1"
+	captureTestUserID = "user-1"
+)
+
+type pendingStoreHarness struct {
+	store  PendingRepository
 	setNow func(time.Time)
 	hasKey func(key string) bool
 }
 
-func newInMemoryPendingImageHarness(t *testing.T) pendingImageStoreHarness {
+func newInMemoryPendingHarness(t *testing.T) pendingStoreHarness {
 	t.Helper()
 
-	store := newInMemoryPendingImageStore()
+	store := NewInMemoryPendingStore()
 	now := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 
-	store.now = func() time.Time { return now }
+	store.SetNow(func() time.Time { return now })
 
-	return pendingImageStoreHarness{
+	return pendingStoreHarness{
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+			store.SetNow(func() time.Time { return now })
 		},
-		hasKey: func(key string) bool {
-			store.mu.Lock()
-			defer store.mu.Unlock()
-
-			_, ok := store.items[key]
-
-			return ok
-		},
+		hasKey: store.HasKey,
 	}
 }
 
-func newValkeyPendingImageHarness(t *testing.T) pendingImageStoreHarness {
+func newValkeyPendingHarness(t *testing.T) pendingStoreHarness {
 	t.Helper()
 
 	server := miniredis.RunT(t)
@@ -59,15 +58,16 @@ func newValkeyPendingImageHarness(t *testing.T) pendingImageStoreHarness {
 		server.Close()
 	})
 
-	store := NewValkeyPendingImageStore(client, pendingImageTTL, nil)
+	store := NewValkeyPendingStore(client, PendingTTL, nil)
 	now := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 
-	store.now = func() time.Time { return now }
+	store.SetNow(func() time.Time { return now })
 
-	return pendingImageStoreHarness{
+	return pendingStoreHarness{
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+			store.SetNow(func() time.Time { return now })
 		},
 		hasKey: func(key string) bool {
 			resp := client.Do(t.Context(), client.B().Exists().Key(key).Build())
@@ -78,61 +78,61 @@ func newValkeyPendingImageHarness(t *testing.T) pendingImageStoreHarness {
 	}
 }
 
-func runPendingImageStoreContract(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func runPendingStoreContract(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	t.Run("store and take", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageStoreAndTake(t, newStore)
+		assertPendingStoreAndTake(t, newStore)
 	})
 	t.Run("take consumes once", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageTakeConsumesOnce(t, newStore)
+		assertPendingTakeConsumesOnce(t, newStore)
 	})
 	t.Run("expired item not returned", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageExpiredItemNotReturned(t, newStore)
+		assertPendingExpiredItemNotReturned(t, newStore)
 	})
 	t.Run("open chat anchor fallback", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageOpenChatAnchorFallback(t, newStore)
+		assertPendingOpenChatAnchorFallback(t, newStore)
 	})
 	t.Run("direct chat anchor fallback", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageDirectChatAnchorFallback(t, newStore)
+		assertPendingDirectChatAnchorFallback(t, newStore)
 	})
 	t.Run("store rejects invalid coordination meta", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageStoreRejectsInvalidMeta(t, newStore)
+		assertPendingStoreRejectsInvalidMeta(t, newStore)
 	})
 	t.Run("take rejects invalid coordination meta", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageTakeRejectsInvalidMeta(t, newStore)
+		assertPendingTakeRejectsInvalidMeta(t, newStore)
 	})
 	t.Run("store writes all scoped keys", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageStoreWritesScopedKeys(t, newStore)
+		assertPendingStoreWritesScopedKeys(t, newStore)
 	})
 	t.Run("store with kind preserves draw edit", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageStoreWithKindPreservesDrawEdit(t, newStore)
+		assertPendingStoreWithKindPreservesDrawEdit(t, newStore)
 	})
 	t.Run("take cleans all scope keys", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageTakeCleansScopedKeys(t, newStore)
+		assertPendingTakeCleansScopedKeys(t, newStore)
 	})
 	t.Run("open chat anchor scope cleanup", func(t *testing.T) {
 		t.Parallel()
-		assertPendingImageOpenChatAnchorScopeCleanup(t, newStore)
+		assertPendingOpenChatAnchorScopeCleanup(t, newStore)
 	})
 }
 
-func assertPendingImageStoreAndTake(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingStoreAndTake(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
 
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	if err := h.store.Store(t.Context(), "test prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
@@ -146,21 +146,21 @@ func assertPendingImageStoreAndTake(t *testing.T, newStore func(t *testing.T) pe
 		t.Fatal("expected pending to be found")
 	}
 
-	if got.prompt != "test prompt" {
-		t.Fatalf("prompt = %q, want %q", got.prompt, "test prompt")
+	if got.Prompt != "test prompt" {
+		t.Fatalf("prompt = %q, want %q", got.Prompt, "test prompt")
 	}
 
-	if got.meta.roomID != captureTestRoomID {
-		t.Fatalf("roomID = %q, want %q", got.meta.roomID, captureTestRoomID)
+	if got.Meta.RoomID != captureTestRoomID {
+		t.Fatalf("roomID = %q, want %q", got.Meta.RoomID, captureTestRoomID)
 	}
 }
 
-func assertPendingImageTakeConsumesOnce(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingTakeConsumesOnce(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
 
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	if err := h.store.Store(t.Context(), "prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
@@ -178,11 +178,11 @@ func assertPendingImageTakeConsumesOnce(t *testing.T, newStore func(t *testing.T
 	}
 }
 
-func assertPendingImageExpiredItemNotReturned(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingExpiredItemNotReturned(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 	h.setNow(base)
 
@@ -190,7 +190,7 @@ func assertPendingImageExpiredItemNotReturned(t *testing.T, newStore func(t *tes
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	h.setNow(base.Add(pendingImageTTL + time.Second))
+	h.setNow(base.Add(PendingTTL + time.Second))
 
 	if _, ok, err := h.store.Take(t.Context(), meta); err != nil {
 		t.Fatalf("Take() error = %v", err)
@@ -199,21 +199,21 @@ func assertPendingImageExpiredItemNotReturned(t *testing.T, newStore func(t *tes
 	}
 }
 
-func assertPendingImageOpenChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingOpenChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	commandMeta, imageMeta := openChatAnchorMetaPair()
-	assertPendingImageAnchorFallback(t, newStore, commandMeta, imageMeta, "expected anchor fallback match")
+	assertPendingAnchorFallback(t, newStore, commandMeta, imageMeta, "expected anchor fallback match")
 }
 
-func assertPendingImageDirectChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingDirectChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	commandMeta, imageMeta := directChatAnchorMetaPair()
-	assertPendingImageAnchorFallback(t, newStore, commandMeta, imageMeta, "expected direct chat anchor fallback match")
+	assertPendingAnchorFallback(t, newStore, commandMeta, imageMeta, "expected direct chat anchor fallback match")
 }
 
-func assertPendingImageAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness, commandMeta, imageMeta *messageContext, missingMessage string) {
+func assertPendingAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness, commandMeta, imageMeta *MessageMeta, missingMessage string) {
 	t.Helper()
 
 	h := newStore(t)
@@ -231,46 +231,46 @@ func assertPendingImageAnchorFallback(t *testing.T, newStore func(t *testing.T) 
 		t.Fatal(missingMessage)
 	}
 
-	if got.prompt != "이 사진 뭐야?" {
-		t.Fatalf("prompt = %q, want %q", got.prompt, "이 사진 뭐야?")
+	if got.Prompt != "이 사진 뭐야?" {
+		t.Fatalf("prompt = %q, want %q", got.Prompt, "이 사진 뭐야?")
 	}
 }
 
-func assertPendingImageStoreRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingStoreRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
 
-	err := h.store.Store(t.Context(), "prompt", &messageContext{roomID: captureTestRoomID})
-	if !errors.Is(err, ErrPendingImageCoordinationKey) {
-		t.Fatalf("Store() error = %v, want %v", err, ErrPendingImageCoordinationKey)
+	err := h.store.Store(t.Context(), "prompt", &MessageMeta{RoomID: captureTestRoomID})
+	if !errors.Is(err, ErrPendingCoordinationKey) {
+		t.Fatalf("Store() error = %v, want %v", err, ErrPendingCoordinationKey)
 	}
 }
 
-func assertPendingImageTakeRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingTakeRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
 
-	_, _, err := h.store.Take(t.Context(), &messageContext{roomID: captureTestRoomID})
-	if !errors.Is(err, ErrPendingImageCoordinationKey) {
-		t.Fatalf("Take() error = %v, want %v", err, ErrPendingImageCoordinationKey)
+	_, _, err := h.store.Take(t.Context(), &MessageMeta{RoomID: captureTestRoomID})
+	if !errors.Is(err, ErrPendingCoordinationKey) {
+		t.Fatalf("Take() error = %v, want %v", err, ErrPendingCoordinationKey)
 	}
 }
 
-func assertPendingImageStoreWritesScopedKeys(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingStoreWritesScopedKeys(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if err := h.store.Store(t.Context(), "scoped prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	allKeys, err := pendingImageStoreKeys(meta)
+	allKeys, err := PendingStoreKeys(meta)
 	if err != nil {
-		t.Fatalf("pendingImageStoreKeys() error = %v", err)
+		t.Fatalf("PendingStoreKeys() error = %v", err)
 	}
 
 	for _, key := range allKeys {
@@ -280,11 +280,11 @@ func assertPendingImageStoreWritesScopedKeys(t *testing.T, newStore func(t *test
 	}
 }
 
-func assertPendingImageStoreWithKindPreservesDrawEdit(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingStoreWithKindPreservesDrawEdit(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if err := h.store.StoreWithKind(t.Context(), "밝게 수정해줘", parse.CommandDrawImageEdit, meta); err != nil {
 		t.Fatalf("StoreWithKind() error = %v", err)
@@ -299,24 +299,24 @@ func assertPendingImageStoreWithKindPreservesDrawEdit(t *testing.T, newStore fun
 		t.Fatal("expected pending draw edit to be found")
 	}
 
-	if got.kind != parse.CommandDrawImageEdit {
-		t.Fatalf("kind = %q, want %q", got.kind, parse.CommandDrawImageEdit)
+	if got.Kind != parse.CommandDrawImageEdit {
+		t.Fatalf("kind = %q, want %q", got.Kind, parse.CommandDrawImageEdit)
 	}
 }
 
-func assertPendingImageTakeCleansScopedKeys(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingTakeCleansScopedKeys(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
-	meta := &messageContext{roomID: captureTestRoomID, userID: captureTestUserID}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if err := h.store.Store(t.Context(), "cleanup prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	allStoreKeys, err := pendingImageStoreKeys(meta)
+	allStoreKeys, err := PendingStoreKeys(meta)
 	if err != nil {
-		t.Fatalf("pendingImageStoreKeys() error = %v", err)
+		t.Fatalf("PendingStoreKeys() error = %v", err)
 	}
 
 	for _, key := range allStoreKeys {
@@ -330,8 +330,8 @@ func assertPendingImageTakeCleansScopedKeys(t *testing.T, newStore func(t *testi
 		t.Fatalf("Take() error = %v", takeErr)
 	}
 
-	if !ok || got.prompt != "cleanup prompt" {
-		t.Fatalf("first Take: ok=%v, prompt=%q, want ok=true, prompt=%q", ok, got.prompt, "cleanup prompt")
+	if !ok || got.Prompt != "cleanup prompt" {
+		t.Fatalf("first Take: ok=%v, prompt=%q, want ok=true, prompt=%q", ok, got.Prompt, "cleanup prompt")
 	}
 
 	for _, key := range allStoreKeys {
@@ -341,7 +341,7 @@ func assertPendingImageTakeCleansScopedKeys(t *testing.T, newStore func(t *testi
 	}
 }
 
-func assertPendingImageOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t *testing.T) pendingImageStoreHarness) {
+func assertPendingOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
@@ -360,8 +360,8 @@ func assertPendingImageOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t 
 		t.Fatal("expected open chat anchor take to succeed")
 	}
 
-	if got.prompt != "오픈채팅 롤아웃" {
-		t.Fatalf("prompt = %q, want %q", got.prompt, "오픈채팅 롤아웃")
+	if got.Prompt != "오픈채팅 롤아웃" {
+		t.Fatalf("prompt = %q, want %q", got.Prompt, "오픈채팅 롤아웃")
 	}
 
 	if _, ok, err := h.store.Take(t.Context(), imageMeta); err != nil {
@@ -372,6 +372,16 @@ func assertPendingImageOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t 
 }
 
 //nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
-func openChatAnchorMetaPair() (*messageContext, *messageContext) {
+func openChatAnchorMetaPair() (*MessageMeta, *MessageMeta) {
 	return chatAnchorMetaPair("OD", "open-chat-1")
+}
+
+func TestInMemoryPendingStoreContract(t *testing.T) {
+	t.Parallel()
+	runPendingStoreContract(t, newInMemoryPendingHarness)
+}
+
+func TestValkeyPendingStoreContract(t *testing.T) {
+	t.Parallel()
+	runPendingStoreContract(t, newValkeyPendingHarness)
 }

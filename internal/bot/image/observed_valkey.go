@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"context"
@@ -12,21 +12,21 @@ import (
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
-var errObservedImageBackendUnavailable = errors.New("observed image backend unavailable")
+var errObservedBackendUnavailable = errors.New("observed image backend unavailable")
 
-type ValkeyObservedImageStore struct {
+type ValkeyObservedStore struct {
 	client valkey.Client
 	ttl    time.Duration
 	logger *slog.Logger
 	now    func() time.Time
 }
 
-func NewValkeyObservedImageStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyObservedImageStore {
+func NewValkeyObservedStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyObservedStore {
 	if ttl <= 0 {
-		ttl = observedImageTTL
+		ttl = ObservedTTL
 	}
 
-	return &ValkeyObservedImageStore{
+	return &ValkeyObservedStore{
 		client: client,
 		ttl:    ttl,
 		logger: logger,
@@ -34,17 +34,17 @@ func NewValkeyObservedImageStore(client valkey.Client, ttl time.Duration, logger
 	}
 }
 
-func (s *ValkeyObservedImageStore) Store(ctx context.Context, meta *messageContext, imageURL string) error {
-	key, err := observedImageStoreKey(meta)
+func (s *ValkeyObservedStore) Store(ctx context.Context, meta *MessageMeta, imageURL string) error {
+	key, err := ObservedStoreKey(meta)
 	if err != nil {
 		return fmt.Errorf("resolve observed image key: %w", err)
 	}
 
 	if s == nil || s.client == nil {
-		return errObservedImageBackendUnavailable
+		return errObservedBackendUnavailable
 	}
 
-	record := newObservedImageRecord(imageURL, meta, s.now())
+	record := NewObservedRecord(imageURL, meta, s.now())
 
 	raw, err := jsonx.Marshal(record)
 	if err != nil {
@@ -60,14 +60,14 @@ func (s *ValkeyObservedImageStore) Store(ctx context.Context, meta *messageConte
 }
 
 //nolint:gocritic // bool=false로 미존재를 표현하는 저장소 계약이다.
-func (s *ValkeyObservedImageStore) Get(ctx context.Context, meta *messageContext) (string, bool, error) {
-	key, err := observedImageLookupKey(meta)
+func (s *ValkeyObservedStore) Get(ctx context.Context, meta *MessageMeta) (string, bool, error) {
+	key, err := ObservedLookupKey(meta)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve observed image lookup key: %w", err)
 	}
 
 	if s == nil || s.client == nil {
-		return "", false, errObservedImageBackendUnavailable
+		return "", false, errObservedBackendUnavailable
 	}
 
 	resp := s.client.Do(ctx, s.client.B().Get().Key(key).Build())
@@ -88,7 +88,7 @@ func (s *ValkeyObservedImageStore) Get(ctx context.Context, meta *messageContext
 		return "", false, fmt.Errorf("read observed image record: %w", err)
 	}
 
-	var record observedImageRecord
+	var record ObservedRecord
 	if err := jsonx.Unmarshal([]byte(raw), &record); err != nil {
 		return "", false, fmt.Errorf("decode observed image record: %w", err)
 	}
@@ -98,4 +98,8 @@ func (s *ValkeyObservedImageStore) Get(ctx context.Context, meta *messageContext
 	}
 
 	return record.ImageURL, true, nil
+}
+
+func (s *ValkeyObservedStore) SetNow(fn func() time.Time) {
+	s.now = fn
 }

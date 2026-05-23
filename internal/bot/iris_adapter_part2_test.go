@@ -222,8 +222,8 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = 5 * time.Millisecond
-	sender.pollTimeout = time.Second
+	sender.SetPollInterval(5 * time.Millisecond)
+	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",
@@ -292,8 +292,8 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = 5 * time.Millisecond
-	sender.pollTimeout = time.Second
+	sender.SetPollInterval(5 * time.Millisecond)
+	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",
@@ -344,8 +344,8 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	)
 	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	sender.pollInterval = 5 * time.Millisecond
-	sender.pollTimeout = time.Second
+	sender.SetPollInterval(5 * time.Millisecond)
+	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
 		RoomID:    "room-1",

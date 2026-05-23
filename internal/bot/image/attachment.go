@@ -1,4 +1,4 @@
-package bot
+package image
 
 import (
 	"context"
@@ -14,33 +14,31 @@ import (
 )
 
 const (
-	imageMessageType     = "2"
-	replyMessageType     = "26"
-	maxImageDownloadSize = 20 << 20 // 20 MB (Gemini InlineData 상한)
+	ImageMessageType     = "2"
+	ReplyMessageType     = "26"
+	MaxImageDownloadSize = 20 << 20 // 20 MB (Gemini InlineData 상한)
 )
 
-const imageDownloadTimeout = 15 * time.Second
+const ImageDownloadTimeout = 15 * time.Second
 
 const maxReferencedImageAttachmentDepth = 5
 
-// 이미지 다운로드 신뢰 경계 — SSRF 방어용 센티넬 에러.
 var (
-	errImageDownloadNotHTTPS    = errors.New("image download requires https")
-	errImageDownloadHostDenied  = errors.New("image download host not allowed")
-	errImageDownloadRedirect    = errors.New("image download redirect not allowed")
-	errImageDownloadContentType = errors.New("image download unexpected content type")
+	ErrImageDownloadNotHTTPS    = errors.New("image download requires https")
+	ErrImageDownloadHostDenied  = errors.New("image download host not allowed")
+	ErrImageDownloadRedirect    = errors.New("image download redirect not allowed")
+	ErrImageDownloadContentType = errors.New("image download unexpected content type")
 )
 
-// imageDownloadAllowedSuffixes는 이미지 다운로드를 허용하는 호스트 접미사 목록이다.
-var imageDownloadAllowedSuffixes = []string{
+var ImageDownloadAllowedSuffixes = []string{
 	".kakao.com",
 	".kakaocdn.net",
 }
 
-var imageHTTPClient = &http.Client{
-	Timeout: imageDownloadTimeout,
+var ImageHTTPClient = &http.Client{
+	Timeout: ImageDownloadTimeout,
 	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-		return errImageDownloadRedirect
+		return ErrImageDownloadRedirect
 	},
 }
 
@@ -48,18 +46,12 @@ type imageAttachment struct {
 	URL string `json:"url"`
 }
 
-type ImageDownloadResult struct {
-	Data     []byte
-	MIMEType string
-}
-
-// extractImageURL은 Type "2"(사진) 메시지의 attachment JSON에서 이미지 URL을 추출한다.
-func extractImageURL(msg *IncomingMessage) string {
-	if msg == nil || strings.TrimSpace(msg.Type) != imageMessageType {
+func ExtractImageURL(msgType, attachment string) string {
+	if strings.TrimSpace(msgType) != ImageMessageType {
 		return ""
 	}
 
-	raw := strings.TrimSpace(msg.Attachment)
+	raw := strings.TrimSpace(attachment)
 	if raw == "" {
 		return ""
 	}
@@ -72,13 +64,20 @@ func extractImageURL(msg *IncomingMessage) string {
 	return strings.TrimSpace(att.URL)
 }
 
-// extractReferencedImageURL은 답장(type 26) attachment에 포함된 원본 이미지 URL을 추출한다.
-func extractReferencedImageURL(msg *IncomingMessage) string {
-	if !mayContainReferencedImageAttachment(msg) {
+func MayContainReferencedImageAttachment(msgType, threadID string, threadScope int) bool {
+	if strings.TrimSpace(msgType) == ReplyMessageType {
+		return true
+	}
+
+	return threadScope > 1 && strings.TrimSpace(threadID) != ""
+}
+
+func ExtractReferencedImageURL(msgType, attachment, threadID string, threadScope int) string {
+	if !MayContainReferencedImageAttachment(msgType, threadID, threadScope) {
 		return ""
 	}
 
-	raw := strings.TrimSpace(msg.Attachment)
+	raw := strings.TrimSpace(attachment)
 	if raw == "" {
 		return ""
 	}
@@ -89,18 +88,6 @@ func extractReferencedImageURL(msg *IncomingMessage) string {
 	}
 
 	return strings.TrimSpace(referencedImageURLFromMap(payload, false, 0))
-}
-
-func mayContainReferencedImageAttachment(msg *IncomingMessage) bool {
-	if msg == nil {
-		return false
-	}
-
-	if strings.TrimSpace(msg.Type) == replyMessageType {
-		return true
-	}
-
-	return msg.ThreadScope > 1 && strings.TrimSpace(msg.ThreadID) != ""
 }
 
 func referencedImageURLFromMap(payload map[string]any, inheritedImage bool, depth int) string {
@@ -234,27 +221,25 @@ func referencedImageNestedKeys() []string {
 	}
 }
 
-// validateImageDownloadURL은 URL을 파싱하고 scheme·host 허용 여부를 검증한다.
-func validateImageDownloadURL(rawURL string) (*url.URL, error) {
+func ValidateImageDownloadURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse image url: %w", err)
 	}
 
 	if u.Scheme != "https" {
-		return nil, errImageDownloadNotHTTPS
+		return nil, ErrImageDownloadNotHTTPS
 	}
 
-	if !isAllowedImageHost(u.Hostname()) {
-		return nil, fmt.Errorf("%w: %s", errImageDownloadHostDenied, u.Hostname())
+	if !IsAllowedImageHost(u.Hostname()) {
+		return nil, fmt.Errorf("%w: %s", ErrImageDownloadHostDenied, u.Hostname())
 	}
 
 	return u, nil
 }
 
-// isAllowedImageHost는 호스트가 허용된 접미사와 일치하는지 확인한다.
-func isAllowedImageHost(host string) bool {
-	for _, suffix := range imageDownloadAllowedSuffixes {
+func IsAllowedImageHost(host string) bool {
+	for _, suffix := range ImageDownloadAllowedSuffixes {
 		if host == strings.TrimPrefix(suffix, ".") || strings.HasSuffix(host, suffix) {
 			return true
 		}
@@ -263,13 +248,12 @@ func isAllowedImageHost(host string) bool {
 	return false
 }
 
-// downloadImage는 URL을 검증한 뒤 이미지를 다운로드한다.
-func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-	if _, err := validateImageDownloadURL(imageURL); err != nil {
+func DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+	if _, err := ValidateImageDownloadURL(imageURL); err != nil {
 		return nil, fmt.Errorf("validate image url: %w", err)
 	}
 
-	result, err := downloadImageWithClient(ctx, imageURL, imageHTTPClient)
+	result, err := DownloadImageWithClient(ctx, imageURL, ImageHTTPClient)
 	if err != nil {
 		return nil, fmt.Errorf("download image with default client: %w", err)
 	}
@@ -277,14 +261,14 @@ func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, 
 	return result, nil
 }
 
-func downloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
+func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("create image download request: %w", err)
 	}
 
 	if client == nil {
-		client = imageHTTPClient
+		client = ImageHTTPClient
 	}
 
 	resp, err := client.Do(req)
@@ -298,20 +282,20 @@ func downloadImageWithClient(ctx context.Context, imageURL string, client *http.
 		return nil, fmt.Errorf("download image status %d", resp.StatusCode)
 	}
 
-	reader := io.LimitReader(resp.Body, maxImageDownloadSize+1)
+	reader := io.LimitReader(resp.Body, MaxImageDownloadSize+1)
 
 	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read image body: %w", err)
 	}
 
-	if len(data) > maxImageDownloadSize {
-		return nil, fmt.Errorf("image exceeds %d bytes", maxImageDownloadSize)
+	if len(data) > MaxImageDownloadSize {
+		return nil, fmt.Errorf("image exceeds %d bytes", MaxImageDownloadSize)
 	}
 
 	mimeType := resp.Header.Get("Content-Type")
 	if !strings.HasPrefix(mimeType, "image/") {
-		return nil, fmt.Errorf("%w: %s", errImageDownloadContentType, mimeType)
+		return nil, fmt.Errorf("%w: %s", ErrImageDownloadContentType, mimeType)
 	}
 
 	return &ImageDownloadResult{Data: data, MIMEType: mimeType}, nil
