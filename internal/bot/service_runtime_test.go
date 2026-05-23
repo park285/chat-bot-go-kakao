@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/iris-client-go/iris/webhook"
+	"github.com/park285/iris-client-go/webhook"
 )
 
 func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
