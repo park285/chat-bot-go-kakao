@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	iris "github.com/park285/iris-client-go/iris"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
 
@@ -16,8 +17,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-
-	iris "github.com/park285/iris-client-go/iris"
 )
 
 type App struct {
