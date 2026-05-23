@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
 func BenchmarkLoadContextTransport(b *testing.B) {
@@ -73,8 +73,8 @@ func discardAndCloseRequestBody(body io.ReadCloser) error {
 	return nil
 }
 
-func benchmarkLoadContextRequest() memorytransport.ContextRequest {
-	return memorytransport.ContextRequest{
+func benchmarkLoadContextRequest() transport.ContextRequest {
+	return transport.ContextRequest{
 		RoomID:   "room-1",
 		ThreadID: "12345",
 		UserID:   "user-1",
@@ -125,7 +125,7 @@ func benchmarkLoadContextClients(baseURL string) []loadContextBenchmark {
 	}
 }
 
-func runLoadContextBenchmark(b *testing.B, name string, client *Client, request memorytransport.ContextRequest) {
+func runLoadContextBenchmark(b *testing.B, name string, client *Client, request transport.ContextRequest) {
 	b.Helper()
 
 	b.Run(name, func(b *testing.B) {

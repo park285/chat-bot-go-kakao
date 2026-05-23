@@ -1,4 +1,4 @@
-package memorytransport
+package transport
 
 import "time"
 

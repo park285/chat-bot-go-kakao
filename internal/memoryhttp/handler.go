@@ -9,15 +9,15 @@ import (
 	"unicode/utf8"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
 type ContextLoader interface {
-	LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error)
+	LoadContext(ctx context.Context, input transport.ContextRequest) (transport.ContextResponse, error)
 }
 
 type MemoryResetter interface {
-	ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error)
+	ResetMemory(ctx context.Context, input transport.ResetRequest) (transport.ResetResponse, error)
 }
 
 type PreferenceManager interface {
@@ -26,8 +26,8 @@ type PreferenceManager interface {
 }
 
 type ChatSettingsManager interface {
-	GetChatSettings(ctx context.Context, userID string) (memorytransport.ChatSettingsResponse, error)
-	SetChatSettings(ctx context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error)
+	GetChatSettings(ctx context.Context, userID string) (transport.ChatSettingsResponse, error)
+	SetChatSettings(ctx context.Context, input transport.SetChatSettingsRequest) (transport.ChatSettingsResponse, error)
 }
 
 type Handler struct {
@@ -73,7 +73,7 @@ func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req memorytransport.ContextRequest
+	var req transport.ContextRequest
 	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
@@ -115,7 +115,7 @@ func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req memorytransport.PreferenceRequest
+	var req transport.PreferenceRequest
 	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
@@ -132,7 +132,7 @@ func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, memorytransport.PreferenceResponse{
+	writeJSON(w, http.StatusOK, transport.PreferenceResponse{
 		UserID:        strings.TrimSpace(req.UserID),
 		MemoryEnabled: enabled,
 	})
@@ -149,7 +149,7 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req memorytransport.SetPreferenceRequest
+	var req transport.SetPreferenceRequest
 	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
@@ -167,7 +167,7 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, memorytransport.PreferenceResponse{
+	writeJSON(w, http.StatusOK, transport.PreferenceResponse{
 		UserID:        userID,
 		MemoryEnabled: req.MemoryEnabled,
 	})
@@ -184,7 +184,7 @@ func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req memorytransport.ChatSettingsRequest
+	var req transport.ChatSettingsRequest
 	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
@@ -250,7 +250,7 @@ func serveMemoryAction[Req, Resp any](h *Handler, w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func resetMemoryAction(loader ContextLoader) (memoryAction[memorytransport.ResetRequest, memorytransport.ResetResponse], bool) {
+func resetMemoryAction(loader ContextLoader) (memoryAction[transport.ResetRequest, transport.ResetResponse], bool) {
 	resetter, ok := loader.(MemoryResetter)
 	if !ok {
 		return nil, false
@@ -259,7 +259,7 @@ func resetMemoryAction(loader ContextLoader) (memoryAction[memorytransport.Reset
 	return resetter.ResetMemory, true
 }
 
-func setChatSettingsAction(loader ContextLoader) (memoryAction[memorytransport.SetChatSettingsRequest, memorytransport.ChatSettingsResponse], bool) {
+func setChatSettingsAction(loader ContextLoader) (memoryAction[transport.SetChatSettingsRequest, transport.ChatSettingsResponse], bool) {
 	manager, ok := loader.(ChatSettingsManager)
 	if !ok {
 		return nil, false
@@ -315,7 +315,7 @@ func writeDecodeError(w http.ResponseWriter, status int) {
 	}
 }
 
-func validContextRequest(req *memorytransport.ContextRequest) bool {
+func validContextRequest(req *transport.ContextRequest) bool {
 	if req == nil {
 		return false
 	}
@@ -325,7 +325,7 @@ func validContextRequest(req *memorytransport.ContextRequest) bool {
 		validContextRequired(req.Query, 0)
 }
 
-func validResetRequest(req *memorytransport.ResetRequest) bool {
+func validResetRequest(req *transport.ResetRequest) bool {
 	if req == nil {
 		return false
 	}
@@ -334,19 +334,19 @@ func validResetRequest(req *memorytransport.ResetRequest) bool {
 		validContextOptional(req.UserID, 256)
 }
 
-func validPreferenceRequest(req *memorytransport.PreferenceRequest) bool {
+func validPreferenceRequest(req *transport.PreferenceRequest) bool {
 	return req != nil && validContextRequired(req.UserID, 256)
 }
 
-func validSetPreferenceRequest(req *memorytransport.SetPreferenceRequest) bool {
+func validSetPreferenceRequest(req *transport.SetPreferenceRequest) bool {
 	return req != nil && validContextRequired(req.UserID, 256)
 }
 
-func validChatSettingsRequest(req *memorytransport.ChatSettingsRequest) bool {
+func validChatSettingsRequest(req *transport.ChatSettingsRequest) bool {
 	return req != nil && validContextRequired(req.UserID, 256)
 }
 
-func validSetChatSettingsRequest(req *memorytransport.SetChatSettingsRequest) bool {
+func validSetChatSettingsRequest(req *transport.SetChatSettingsRequest) bool {
 	return req != nil && validContextRequired(req.UserID, 256)
 }
 

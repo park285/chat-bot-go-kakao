@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
 	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
 )
 
 type botMemoryContextClient struct {
@@ -16,7 +16,7 @@ type botMemoryContextClient struct {
 }
 
 func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error) {
-	resp, err := c.client.LoadContext(ctx, memorytransport.ContextRequest{
+	resp, err := c.client.LoadContext(ctx, transport.ContextRequest{
 		RoomID:   roomID,
 		ThreadID: threadID,
 		UserID:   userID,
@@ -33,7 +33,7 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 }
 
 func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID string) error {
-	_, err := c.client.ResetMemory(ctx, memorytransport.ResetRequest{
+	_, err := c.client.ResetMemory(ctx, transport.ResetRequest{
 		RoomID: roomID,
 		UserID: userID,
 	})
@@ -45,7 +45,7 @@ func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID
 }
 
 func (c *botMemoryContextClient) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
-	resp, err := c.client.GetMemoryPreference(ctx, memorytransport.PreferenceRequest{
+	resp, err := c.client.GetMemoryPreference(ctx, transport.PreferenceRequest{
 		UserID: userID,
 	})
 	if err != nil {
@@ -56,7 +56,7 @@ func (c *botMemoryContextClient) IsMemoryEnabled(ctx context.Context, userID str
 }
 
 func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
-	_, err := c.client.SetMemoryPreference(ctx, memorytransport.SetPreferenceRequest{
+	_, err := c.client.SetMemoryPreference(ctx, transport.SetPreferenceRequest{
 		UserID:        userID,
 		MemoryEnabled: enabled,
 	})
@@ -68,7 +68,7 @@ func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID st
 }
 
 func (c *botMemoryContextClient) GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error) {
-	resp, err := c.client.GetChatSettings(ctx, memorytransport.ChatSettingsRequest{
+	resp, err := c.client.GetChatSettings(ctx, transport.ChatSettingsRequest{
 		UserID: userID,
 	})
 	if err != nil {
@@ -82,7 +82,7 @@ func (c *botMemoryContextClient) GetChatSettings(ctx context.Context, userID str
 }
 
 func (c *botMemoryContextClient) SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error) {
-	resp, err := c.client.SetChatSettings(ctx, memorytransport.SetChatSettingsRequest{
+	resp, err := c.client.SetChatSettings(ctx, transport.SetChatSettingsRequest{
 		UserID:           userID,
 		Model:            patch.Model,
 		Temperature:      patch.Temperature,
@@ -223,7 +223,7 @@ func (disabledCapturePublisher) Publish(context.Context, *bot.MemoryCaptureReque
 	return nil
 }
 
-func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
+func mapHits(hits []transport.SearchHit) []bot.MemoryHit {
 	if len(hits) == 0 {
 		return nil
 	}
@@ -236,7 +236,7 @@ func mapHits(hits []memorytransport.SearchHit) []bot.MemoryHit {
 	return out
 }
 
-func mapRecords(records []memorytransport.Record) []bot.MemoryRecord {
+func mapRecords(records []transport.Record) []bot.MemoryRecord {
 	if len(records) == 0 {
 		return nil
 	}

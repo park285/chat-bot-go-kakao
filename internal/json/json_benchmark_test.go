@@ -9,7 +9,7 @@ import (
 	"github.com/park285/iris-client-go/iris/webhook"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -39,7 +39,7 @@ func benchmarkPayloads() []benchmarkPayload {
 
 	return []benchmarkPayload{
 		mustBenchmarkPayload("webhook_request", benchmarkWebhookRequest(), func() any { return &webhook.WebhookRequest{} }),
-		mustBenchmarkPayload("memory_context_response", benchmarkContextResponse(now), func() any { return &memorytransport.ContextResponse{} }),
+		mustBenchmarkPayload("memory_context_response", benchmarkContextResponse(now), func() any { return &transport.ContextResponse{} }),
 		mustBenchmarkPayload("session_history", benchmarkSession(now), func() any { return &session.Session{} }),
 	}
 }
@@ -106,15 +106,15 @@ func benchmarkWebhookRequest() webhook.WebhookRequest {
 	}
 }
 
-func benchmarkContextResponse(now time.Time) memorytransport.ContextResponse {
-	return memorytransport.ContextResponse{
-		Personal: memorytransport.SearchBlock{
-			Hits: []memorytransport.SearchHit{
+func benchmarkContextResponse(now time.Time) transport.ContextResponse {
+	return transport.ContextResponse{
+		Personal: transport.SearchBlock{
+			Hits: []transport.SearchHit{
 				{ID: "mem-1", Score: 0.91},
 				{ID: "mem-2", Score: 0.88},
 				{ID: "mem-3", Score: 0.79},
 			},
-			Records: []memorytransport.Record{
+			Records: []transport.Record{
 				record("mem-1", now, 960),
 				record("mem-2", now.Add(-time.Hour), 1024),
 				record("mem-3", now.Add(-2*time.Hour), 1152),
@@ -143,8 +143,8 @@ func benchmarkSession(now time.Time) session.Session {
 	return session.Session{Turns: turns}
 }
 
-func record(id string, now time.Time, bodyLen int) memorytransport.Record {
-	return memorytransport.Record{
+func record(id string, now time.Time, bodyLen int) transport.Record {
+	return transport.Record{
 		ID:         id,
 		Title:      "memory title " + id,
 		Summary:    repeatedText(bodyLen / 4),

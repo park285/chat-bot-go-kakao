@@ -8,42 +8,42 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/memorytransport"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
 type stubLoader struct {
-	resp          memorytransport.ContextResponse
+	resp          transport.ContextResponse
 	err           error
 	tag           string
-	resetResp     memorytransport.ResetResponse
+	resetResp     transport.ResetResponse
 	resetErr      error
 	resetCalled   int
-	resetReq      memorytransport.ResetRequest
+	resetReq      transport.ResetRequest
 	prefEnabled   bool
 	prefErr       error
 	prefGetCalled int
 	prefSetCalled int
-	prefSetReq    memorytransport.SetPreferenceRequest
-	chatResp      memorytransport.ChatSettingsResponse
+	prefSetReq    transport.SetPreferenceRequest
+	chatResp      transport.ChatSettingsResponse
 	chatErr       error
 	chatGetCalled int
 	chatSetCalled int
-	chatSetReq    memorytransport.SetChatSettingsRequest
+	chatSetReq    transport.SetChatSettingsRequest
 }
 
-func (s *stubLoader) LoadContext(ctx context.Context, input memorytransport.ContextRequest) (memorytransport.ContextResponse, error) {
+func (s *stubLoader) LoadContext(ctx context.Context, input transport.ContextRequest) (transport.ContextResponse, error) {
 	if value, ok := ctx.Value(testContextKey{}).(string); ok {
 		s.tag = value
 	}
 
 	if strings.TrimSpace(input.RoomID) == "" || strings.TrimSpace(input.Query) == "" {
-		return memorytransport.ContextResponse{}, errors.New("bad input")
+		return transport.ContextResponse{}, errors.New("bad input")
 	}
 
 	return s.resp, s.err
 }
 
-func (s *stubLoader) ResetMemory(ctx context.Context, input memorytransport.ResetRequest) (memorytransport.ResetResponse, error) {
+func (s *stubLoader) ResetMemory(ctx context.Context, input transport.ResetRequest) (transport.ResetResponse, error) {
 	if value, ok := ctx.Value(testContextKey{}).(string); ok {
 		s.tag = value
 	}
@@ -53,7 +53,7 @@ func (s *stubLoader) ResetMemory(ctx context.Context, input memorytransport.Rese
 	s.resetReq = input
 
 	if strings.TrimSpace(input.RoomID) == "" {
-		return memorytransport.ResetResponse{}, errors.New("bad input")
+		return transport.ResetResponse{}, errors.New("bad input")
 	}
 
 	return s.resetResp, s.resetErr
@@ -68,24 +68,24 @@ func (s *stubLoader) IsMemoryEnabled(_ context.Context, _ string) (bool, error) 
 func (s *stubLoader) SetMemoryEnabled(_ context.Context, userID string, enabled bool) error {
 	s.prefSetCalled++
 
-	s.prefSetReq = memorytransport.SetPreferenceRequest{UserID: userID, MemoryEnabled: enabled}
+	s.prefSetReq = transport.SetPreferenceRequest{UserID: userID, MemoryEnabled: enabled}
 
 	return s.prefErr
 }
 
-func (s *stubLoader) GetChatSettings(_ context.Context, _ string) (memorytransport.ChatSettingsResponse, error) {
+func (s *stubLoader) GetChatSettings(_ context.Context, _ string) (transport.ChatSettingsResponse, error) {
 	s.chatGetCalled++
 
 	return s.chatResp, s.chatErr
 }
 
-func (s *stubLoader) SetChatSettings(_ context.Context, input memorytransport.SetChatSettingsRequest) (memorytransport.ChatSettingsResponse, error) {
+func (s *stubLoader) SetChatSettings(_ context.Context, input transport.SetChatSettingsRequest) (transport.ChatSettingsResponse, error) {
 	s.chatSetCalled++
 
 	s.chatSetReq = input
 
 	if s.chatErr != nil {
-		return memorytransport.ChatSettingsResponse{}, s.chatErr
+		return transport.ChatSettingsResponse{}, s.chatErr
 	}
 
 	resp := s.chatResp
@@ -192,7 +192,7 @@ func assertHandlerStatusForRequest(t *testing.T, h *Handler, path, body, content
 func TestHandlerReturnsContext(t *testing.T) {
 	t.Parallel()
 
-	loader := &stubLoader{resp: memorytransport.ContextResponse{Personal: memorytransport.SearchBlock{Hits: []memorytransport.SearchHit{{ID: "m1", Score: 0.9}}}}}
+	loader := &stubLoader{resp: transport.ContextResponse{Personal: transport.SearchBlock{Hits: []transport.SearchHit{{ID: "m1", Score: 0.9}}}}}
 	h := NewHandler("secret", loader)
 	ctx := context.WithValue(t.Context(), testContextKey{}, "request-context")
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/internal/memory/context", strings.NewReader(`{"roomId":"room-1","userId":"user-1","query":"hello"}`))
@@ -219,7 +219,7 @@ func TestHandlerResetsMemory(t *testing.T) {
 	t.Parallel()
 
 	loader := &stubLoader{
-		resetResp: memorytransport.ResetResponse{
+		resetResp: transport.ResetResponse{
 			ScopeKey: "user::user-1",
 			Deleted:  3,
 		},
@@ -318,7 +318,7 @@ func TestHandlerGetChatSettings(t *testing.T) {
 	t.Parallel()
 
 	temp := 0.7
-	loader := &stubLoader{chatResp: memorytransport.ChatSettingsResponse{UserID: "user-1", Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}}
+	loader := &stubLoader{chatResp: transport.ChatSettingsResponse{UserID: "user-1", Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}}
 	h := NewHandler("secret", loader)
 	req := newAuthorizedJSONRequest(t, "/internal/memory/chat-settings/get", `{"userId":"user-1"}`)
 
