@@ -121,7 +121,7 @@ type Dependencies struct {
 	EnqueueCommandJob             func(ctx context.Context, meta *MessageMeta, release func(), run func(context.Context, *MessageMeta)) bool
 	NewDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
 	NewGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	PrepareAnswerOutput           func(meta *MessageMeta, query string, model, rawAnswer string) AnswerOutput
+	PrepareAnswerOutput           func(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput
 	ValidateAnswerOutputs         func(output AnswerOutput) error
 	HandleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
 	HandleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
@@ -156,7 +156,7 @@ type Controller struct {
 	enqueueCommandJob             func(ctx context.Context, meta *MessageMeta, release func(), run func(context.Context, *MessageMeta)) bool
 	newDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
 	newGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	prepareAnswerOutput           func(meta *MessageMeta, query string, model, rawAnswer string) AnswerOutput
+	prepareAnswerOutput           func(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput
 	validateAnswerOutputs         func(output AnswerOutput) error
 	handleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
 	handleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
@@ -170,7 +170,7 @@ type Controller struct {
 
 func NewController(deps Dependencies) Controller {
 	return Controller{
-		lawProvider:                    deps.LawProvider,
+		lawProvider:                   deps.LawProvider,
 		lawSystemPrompt:               deps.LawSystemPrompt,
 		lawStructuredSystemPrompt:     deps.LawStructuredSystemPrompt,
 		lawKeywordExtractionPrompt:    deps.LawKeywordExtractionPrompt,

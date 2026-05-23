@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-
 	iris "github.com/park285/iris-client-go/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 const (

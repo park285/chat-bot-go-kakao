@@ -8,12 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-type (
-	imagePendingRepository  = image.PendingRepository
-	imageObservedRepository = image.ObservedRepository
-	imagePendingQuestion    = image.PendingQuestion
-)
-
 var (
 	ErrPendingImageCoordinationKey = image.ErrPendingCoordinationKey
 	ErrObservedImageAnchorKey      = image.ErrObservedAnchorKey
@@ -160,9 +154,7 @@ func newImagePackageController(s *Service) image.Controller {
 			return s.acquireUserLock(ctx, messageContextFromImageMeta(meta), userLockScope(scope), ttl)
 		},
 		ImageLockTimeout: s.imageLockTimeout,
-		NewJobContext: func(ctx context.Context) context.Context {
-			return withoutCancelWithRequestDeadlineValue(ctx)
-		},
+		NewJobContext:    withoutCancelWithRequestDeadlineValue,
 		EnqueueCommandJob: func(task func()) bool {
 			if s.commandPool == nil {
 				return false

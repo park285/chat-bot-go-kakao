@@ -19,7 +19,7 @@ var lawFollowUpCasePattern = regexp.MustCompile(`\d{4}[가-힣]+\d+`)
 type RouteKind int
 
 const (
-	RouteSearch   RouteKind = iota
+	RouteSearch RouteKind = iota
 	RouteFollowUp
 )
 
