@@ -11,6 +11,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -267,17 +268,17 @@ func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }
 var _ botMetrics = (*stubMetrics)(nil)
 
 type stubAdminAudit struct {
-	appended []admin.AuditEntry
-	page     admin.AuditListPage
+	appended []audit.AuditEntry
+	page     audit.AuditListPage
 	err      error
 }
 
-func (s *stubAdminAudit) Append(_ context.Context, entry *admin.AuditEntry) error {
+func (s *stubAdminAudit) Append(_ context.Context, entry *audit.AuditEntry) error {
 	s.appended = append(s.appended, *entry)
 	return s.err
 }
 
-func (s *stubAdminAudit) List(_ context.Context, _ admin.AuditListOptions) (admin.AuditListPage, error) {
+func (s *stubAdminAudit) List(_ context.Context, _ audit.AuditListOptions) (audit.AuditListPage, error) {
 	return s.page, s.err
 }
 

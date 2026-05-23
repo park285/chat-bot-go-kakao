@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -75,7 +76,7 @@ func (h *Handler) handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
 		"status": "ok",
 		"id":     id,
 	})
-	h.recordAudit(r.Context(), r, &AuditEntry{
+	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:   "memory_delete",
 		MemoryID: id,
 	})
@@ -118,7 +119,7 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 		"processed": result.Processed,
 		"deleted":   result.Deleted,
 	})
-	h.recordAudit(r.Context(), r, &AuditEntry{
+	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:    "memory_migrate_scope",
 		RoomID:    req.RoomID,
 		UserID:    req.UserID,

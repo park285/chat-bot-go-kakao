@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -32,7 +34,7 @@ func TestHandlerAuditList(t *testing.T) {
 	t.Parallel()
 
 	audit := &fakeAuditLog{
-		entries: []AuditEntry{
+		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: "2026-03-13T01:00:00Z"},
 			{Action: "memory_migrate_scope", AdminUserID: "admin-1", RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: "user::user-1", CreatedAt: "2026-03-13T01:01:00Z"},
 			{Action: "memory_delete", AdminUserID: "admin-1", MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
@@ -77,7 +79,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 	t.Parallel()
 
 	audit := &fakeAuditLog{
-		entries: []AuditEntry{
+		entries: []audit.AuditEntry{
 			{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: "2026-03-13T01:00:00Z"},
 			{Action: "memory_migrate_scope", AdminUserID: "admin-1", RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: "user::user-1", CreatedAt: "2026-03-13T01:01:00Z"},
 			{Action: "memory_delete", AdminUserID: "admin-1", MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},

@@ -1,4 +1,4 @@
-package admin
+package audit
 
 import (
 	"context"
@@ -14,7 +14,7 @@ func (l *ValkeyAuditLog) pruneExpiredLocked(ctx context.Context) error {
 	}
 
 	if l.client == nil {
-		return errAuditLogUnavailable
+		return ErrAuditLogUnavailable
 	}
 
 	if l.retention <= 0 {
@@ -60,7 +60,7 @@ func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, options normaliz
 	pruneExpired, cutoff := l.auditFilterCutoff()
 	scan := newAuditPageScan(options)
 
-	for start := 0; start < totalValues; start += auditListChunkSize {
+	for start := 0; start < totalValues; start += AuditListChunkSize {
 		if err := l.scanAuditChunkLocked(ctx, start, totalValues, since, pruneExpired, cutoff, &scan); err != nil {
 			return AuditListPage{}, fmt.Errorf("scan admin audit entries chunk: %w", err)
 		}
@@ -72,7 +72,7 @@ func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, options normaliz
 		HasMore:    options.offset+len(scan.items) < scan.totalCount,
 	}
 	if page.HasMore {
-		page.NextCursor = encodeAuditCursor(options.offset + len(scan.items))
+		page.NextCursor = EncodeAuditCursor(options.offset + len(scan.items))
 	}
 
 	return page, nil
@@ -94,7 +94,7 @@ func newAuditPageScan(options normalizedAuditListOptions) auditPageScan {
 }
 
 func (l *ValkeyAuditLog) scanAuditChunkLocked(ctx context.Context, start, totalValues int, since time.Time, pruneExpired bool, cutoff time.Time, scan *auditPageScan) error {
-	stop := min(totalValues-1, start+auditListChunkSize-1)
+	stop := min(totalValues-1, start+AuditListChunkSize-1)
 
 	values, err := l.loadValuesRangeLocked(ctx, start, stop, "load admin audit entries page")
 	if err != nil {

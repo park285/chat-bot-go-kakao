@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
@@ -33,7 +34,7 @@ func (a *App) routes() http.Handler {
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			status := a.dependencyStatus(ctx)
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
-		}, a.sessionStore, nil, admin.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
+		}, a.sessionStore, nil, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
 	}
 
 	RegisterHealthRoutes(mux, HealthRoutesOptions{

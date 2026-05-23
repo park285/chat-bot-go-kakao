@@ -2,6 +2,7 @@ package admin
 
 import (
 	"fmt"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"net/http"
 	"net/url"
 	"strings"
@@ -173,7 +174,7 @@ func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 		"threadId": strings.TrimSpace(req.ThreadID),
 		"userId":   strings.TrimSpace(req.UserID),
 	})
-	h.recordAudit(r.Context(), r, &AuditEntry{
+	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:   "session_reset",
 		RoomID:   req.RoomID,
 		ThreadID: req.ThreadID,

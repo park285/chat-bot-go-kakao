@@ -12,7 +12,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
@@ -31,7 +31,7 @@ type App struct {
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
 	valkeyClient  valkey.Client
-	audit         admin.AuditLogger
+	audit         audit.AuditLogger
 	readyCache    *runtimekit.ReadyStatusCache
 }
 
@@ -85,7 +85,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	sink := newPromptImprovementSink(cfg.PromptImprovementLogPath)
 	consumers := newMemoryConsumers(cfg, logger, valkeyClient, services.personal, sink)
-	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumers: consumers, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL)}
+	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumers: consumers, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: audit.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL)}
 
 	var adminConsumer *queue.Consumer
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -30,7 +31,7 @@ type auditDetailsPreview struct {
 }
 
 func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
-	if h.audit == nil {
+	if h.auditLog == nil {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -46,9 +47,9 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page, err := h.audit.List(r.Context(), options)
+	page, err := h.auditLog.List(r.Context(), options)
 	if err != nil {
-		if errors.Is(err, errInvalidAuditCursor) {
+		if errors.Is(err, audit.ErrInvalidAuditCursor) {
 			writeError(w, http.StatusBadRequest, "cursor is invalid")
 			return
 		}
@@ -74,32 +75,32 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func parseAuditListOptions(r *http.Request) (AuditListOptions, int, error) {
+func parseAuditListOptions(r *http.Request) (audit.AuditListOptions, int, error) {
 	query := r.URL.Query()
 
-	limit, err := parsePositiveIntQuery(query, "limit", 50, auditListMaxLimit, "limit must be a positive integer")
+	limit, err := parsePositiveIntQuery(query, "limit", 50, audit.AuditListMaxLimit, "limit must be a positive integer")
 	if err != nil {
-		return AuditListOptions{}, 0, fmt.Errorf("parse limit query: %w", err)
+		return audit.AuditListOptions{}, 0, fmt.Errorf("parse limit query: %w", err)
 	}
 
 	offset, err := parseNonNegativeIntQuery(query, "offset", 0, "offset must be a non-negative integer")
 	if err != nil {
-		return AuditListOptions{}, 0, fmt.Errorf("parse offset query: %w", err)
+		return audit.AuditListOptions{}, 0, fmt.Errorf("parse offset query: %w", err)
 	}
 
 	since, err := parseRFC3339Query(query, "since", "since must be RFC3339")
 	if err != nil {
-		return AuditListOptions{}, 0, fmt.Errorf("parse since query: %w", err)
+		return audit.AuditListOptions{}, 0, fmt.Errorf("parse since query: %w", err)
 	}
 
 	cursor := strings.TrimSpace(query.Get("cursor"))
 
 	effectiveOffset, err := auditEffectiveOffset(offset, cursor)
 	if err != nil {
-		return AuditListOptions{}, 0, fmt.Errorf("resolve effective offset: %w", err)
+		return audit.AuditListOptions{}, 0, fmt.Errorf("resolve effective offset: %w", err)
 	}
 
-	return AuditListOptions{
+	return audit.AuditListOptions{
 		Limit:  limit,
 		Offset: offset,
 		Since:  since,
@@ -112,7 +113,7 @@ func auditEffectiveOffset(offset int, cursor string) (int, error) {
 		return offset, nil
 	}
 
-	effectiveOffset, err := decodeAuditCursor(cursor)
+	effectiveOffset, err := audit.DecodeAuditCursor(cursor)
 	if err != nil {
 		return 0, errors.New("cursor is invalid")
 	}
@@ -120,18 +121,18 @@ func auditEffectiveOffset(offset int, cursor string) (int, error) {
 	return effectiveOffset, nil
 }
 
-func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *AuditEntry) {
-	if h == nil || h.audit == nil {
+func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *audit.AuditEntry) {
+	if h == nil || h.auditLog == nil {
 		return
 	}
 
 	entry.AdminUserID = strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
-	if err := h.audit.Append(ctx, entry); err != nil {
+	if err := h.auditLog.Append(ctx, entry); err != nil {
 		slog.Warn("append admin audit entry failed", "error", err, "action", entry.Action)
 	}
 }
 
-func sanitizeAuditEntries(entries []AuditEntry) []auditEntryPreview {
+func sanitizeAuditEntries(entries []audit.AuditEntry) []auditEntryPreview {
 	if len(entries) == 0 {
 		return nil
 	}

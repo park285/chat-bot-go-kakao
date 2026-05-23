@@ -1,4 +1,4 @@
-package admin
+package audit
 
 import (
 	"context"
@@ -18,7 +18,7 @@ func NewValkeyAuditLog(client valkey.Client, maxEntries int, retention time.Dura
 
 	return &ValkeyAuditLog{
 		client:     client,
-		key:        defaultAuditLogKey,
+		key:        DefaultAuditLogKey,
 		maxEntries: maxEntries,
 		retention:  retention,
 		now:        func() time.Time { return time.Now().UTC() },
@@ -105,11 +105,11 @@ func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (Au
 
 func (l *ValkeyAuditLog) clientOrError() (valkey.Client, error) {
 	if l == nil {
-		return nil, errAuditLogUnavailable
+		return nil, ErrAuditLogUnavailable
 	}
 
 	if l.client == nil {
-		return nil, errAuditLogUnavailable
+		return nil, ErrAuditLogUnavailable
 	}
 
 	return l.client, nil

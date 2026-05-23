@@ -1,4 +1,4 @@
-package admin
+package audit
 
 import (
 	"encoding/base64"
@@ -15,13 +15,13 @@ func normalizeAuditListOptions(options AuditListOptions) (normalizedAuditListOpt
 		limit = 50
 	}
 
-	if limit > auditListMaxLimit {
-		limit = auditListMaxLimit
+	if limit > AuditListMaxLimit {
+		limit = AuditListMaxLimit
 	}
 
 	offset := options.Offset
 	if strings.TrimSpace(options.Cursor) != "" {
-		parsed, err := decodeAuditCursor(options.Cursor)
+		parsed, err := DecodeAuditCursor(options.Cursor)
 		if err != nil {
 			return normalizedAuditListOptions{}, fmt.Errorf("decode audit cursor: %w", err)
 		}
@@ -36,7 +36,7 @@ func normalizeAuditListOptions(options AuditListOptions) (normalizedAuditListOpt
 	return normalizedAuditListOptions{limit: limit, offset: offset}, nil
 }
 
-func encodeAuditCursor(offset int) string {
+func EncodeAuditCursor(offset int) string {
 	if offset < 0 {
 		offset = 0
 	}
@@ -46,7 +46,7 @@ func encodeAuditCursor(offset int) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
-func decodeAuditCursor(raw string) (int, error) {
+func DecodeAuditCursor(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return 0, nil
@@ -54,18 +54,18 @@ func decodeAuditCursor(raw string) (int, error) {
 
 	decoded, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
-		return 0, errInvalidAuditCursor
+		return 0, ErrInvalidAuditCursor
 	}
 
 	text := string(decoded)
 	offsetText, ok := strings.CutPrefix(text, auditCursorPrefix)
 	if !ok || offsetText == "" {
-		return 0, errInvalidAuditCursor
+		return 0, ErrInvalidAuditCursor
 	}
 
 	offset, err := strconv.Atoi(offsetText)
 	if err != nil || offset < 0 {
-		return 0, errInvalidAuditCursor
+		return 0, ErrInvalidAuditCursor
 	}
 
 	return offset, nil
