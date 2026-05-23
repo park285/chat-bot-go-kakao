@@ -11,14 +11,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
 type adminHandler struct {
 	app      *App
 	auth     *admin.Authorizer
 	guard    promptGuard
-	consumer *memoryqueue.Consumer
+	consumer *queue.Consumer
 }
 
 type promptGuard interface{ EnsureSafe(input string) error }
@@ -37,7 +37,7 @@ type dlqPreview struct {
 	FailedAt      string `json:"failedAt,omitempty"`
 }
 
-func newAdminHandler(app *App, guard promptGuard, consumer *memoryqueue.Consumer) http.Handler {
+func newAdminHandler(app *App, guard promptGuard, consumer *queue.Consumer) http.Handler {
 	if app.cfg == nil || !app.cfg.AdminEnabled {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
 	}
@@ -243,7 +243,7 @@ func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalid
 	return false
 }
 
-func sanitizeDLQItems(items []memoryqueue.DLQItem) []dlqPreview {
+func sanitizeDLQItems(items []queue.DLQItem) []dlqPreview {
 	if len(items) == 0 {
 		return nil
 	}

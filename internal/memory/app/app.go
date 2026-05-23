@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
@@ -26,7 +26,7 @@ type App struct {
 	logCloser     io.Closer
 	server        *http.Server
 	store         *memory.Store
-	consumers     []*memoryqueue.Consumer
+	consumers     []*queue.Consumer
 	metrics       *observability.Metrics
 	traceShutdown func(context.Context) error
 	startedAt     time.Time
@@ -87,7 +87,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	consumers := newMemoryConsumers(cfg, logger, valkeyClient, services.personal, sink)
 	app := &App{cfg: cfg, logger: logger, logCloser: logCloser, store: store, consumers: consumers, metrics: metrics, traceShutdown: traceShutdown, startedAt: time.Now().UTC(), valkeyClient: valkeyClient, audit: admin.NewValkeyAuditLog(valkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention), readyCache: runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL)}
 
-	var adminConsumer *memoryqueue.Consumer
+	var adminConsumer *queue.Consumer
 
 	if len(consumers) > 0 {
 		adminConsumer = consumers[0]

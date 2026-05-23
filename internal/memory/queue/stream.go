@@ -1,5 +1,5 @@
 // Package memoryqueue는 Valkey 스트림 기반 캡처 태스크 큐 헬퍼를 제공한다.
-package memoryqueue
+package queue
 
 import "time"
 

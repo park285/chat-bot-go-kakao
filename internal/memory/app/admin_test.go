@@ -9,7 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
 func TestSanitizeMemoryRecordsHidesRawBody(t *testing.T) {
@@ -36,9 +36,9 @@ func TestSanitizeMemoryRecordsHidesRawBody(t *testing.T) {
 func TestSanitizeDLQItemsHidesRawPromptAndAnswer(t *testing.T) {
 	t.Parallel()
 
-	items := sanitizeDLQItems([]memoryqueue.DLQItem{{
+	items := sanitizeDLQItems([]queue.DLQItem{{
 		ID: "dlq-1",
-		Task: memoryqueue.CaptureTask{
+		Task: queue.CaptureTask{
 			RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
 			Prompt:    strings.Repeat("질문", 100),
 			Answer:    strings.Repeat("답변", 100),
@@ -108,7 +108,7 @@ func TestAdminHandleMigrateRejectsUnsupportedMediaType(t *testing.T) {
 func TestAdminHandleDLQRequeueRejectsTooLargeRequest(t *testing.T) {
 	t.Parallel()
 
-	handler := &adminHandler{app: &App{}, consumer: &memoryqueue.Consumer{}}
+	handler := &adminHandler{app: &App{}, consumer: &queue.Consumer{}}
 	rec := httptest.NewRecorder()
 	body := `{"id":"` + strings.Repeat("a", 70<<10) + `"}`
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/capture-dlq/requeue", strings.NewReader(body))
