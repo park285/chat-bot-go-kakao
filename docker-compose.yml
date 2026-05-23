@@ -9,6 +9,11 @@ x-service-hardening: &service-hardening
   tmpfs: ["/tmp:size=64m"]
   security_opt: ["no-new-privileges:true"]
 
+x-build: &default-build
+  context: .
+  args:
+    MODULES_TOKEN: ${MODULES_TOKEN:-}
+
 x-app-runtime: &app-runtime
   env_file: [.env]
   volumes: ["./secrets:/run/secrets:ro", "./logs:/app/logs"]
@@ -32,7 +37,9 @@ x-infra-healthcheck: &infra-healthcheck
 services:
   bot:
     <<: *app-runtime
-    build: {context: ., target: bot}
+    build:
+      <<: *default-build
+      target: bot
     image: chat-bot-go-kakao-bot:local
     ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
     environment:
@@ -48,7 +55,9 @@ services:
   memory-service:
     <<: *app-runtime
     profiles: ["memory"]
-    build: {context: ., target: memory-service}
+    build:
+      <<: *default-build
+      target: memory-service
     image: chat-bot-go-kakao-memory:local
     environment:
       SERVER_PORT: 30002
