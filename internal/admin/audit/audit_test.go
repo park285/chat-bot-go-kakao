@@ -97,13 +97,13 @@ func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
 
 	log := NewValkeyAuditLog(nil, 10, time.Hour)
 
-	if err := log.Append(t.Context(), &AuditEntry{Action: "session_reset"}); !errors.Is(err, errAuditLogUnavailable) {
-		t.Fatalf("Append() error = %v, want %v", err, errAuditLogUnavailable)
+	if err := log.Append(t.Context(), &AuditEntry{Action: "session_reset"}); !errors.Is(err, ErrAuditLogUnavailable) {
+		t.Fatalf("Append() error = %v, want %v", err, ErrAuditLogUnavailable)
 	}
 
 	page, err := log.List(t.Context(), AuditListOptions{Limit: 10})
-	if !errors.Is(err, errAuditLogUnavailable) {
-		t.Fatalf("List() error = %v, want %v", err, errAuditLogUnavailable)
+	if !errors.Is(err, ErrAuditLogUnavailable) {
+		t.Fatalf("List() error = %v, want %v", err, ErrAuditLogUnavailable)
 	}
 
 	if len(page.Items) != 0 || page.HasMore {
@@ -367,7 +367,7 @@ func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
 	log := NewValkeyAuditLog(client, 10, time.Hour)
 
 	_, err = log.List(t.Context(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
-	if !errors.Is(err, errInvalidAuditCursor) {
-		t.Fatalf("List() error = %v, want %v", err, errInvalidAuditCursor)
+	if !errors.Is(err, ErrInvalidAuditCursor) {
+		t.Fatalf("List() error = %v, want %v", err, ErrInvalidAuditCursor)
 	}
 }
