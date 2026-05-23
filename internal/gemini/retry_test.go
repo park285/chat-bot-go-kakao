@@ -7,7 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,8 +182,8 @@ func TestRetryDelay_StatisticalParityWithLegacy(t *testing.T) {
 		legacy := sampleDurations(samples, func() time.Duration { return legacyRetryDelay(attempt) })
 		actual := sampleDurations(samples, func() time.Duration { return retryDelay(attempt) })
 
-		sort.Slice(legacy, func(i, j int) bool { return legacy[i] < legacy[j] })
-		sort.Slice(actual, func(i, j int) bool { return actual[i] < actual[j] })
+		slices.Sort(legacy)
+		slices.Sort(actual)
 
 		for _, p := range []struct {
 			name string
