@@ -68,9 +68,9 @@ Go 1.26.3 (modulepath rule), `git filter-repo`(옵션 A), prefixed module tag(`s
 
 ## Pre-flight (BLOCKING)
 
-- [ ] **사용자 결정: A/B/C 중 선택**
-- [ ] hololive-bot 내부 `llm-kakao-bots/shared-go` import 사용처 grep — 옵션 B 변경 영향 범위 확정
-- [ ] hololive Phase 2.A·2.B·2.C 활성 PR 존재 여부 + 충돌 평가
+- [x] **사용자 결정: A/B/C 중 선택**
+- [x] hololive-bot 내부 `llm-kakao-bots/shared-go` import 사용처 grep — 옵션 B 변경 영향 범위 확정
+- [x] hololive Phase 2.A·2.B·2.C 활성 PR 존재 여부 + 충돌 평가
 - [ ] cbgk replace directive(local dev용) 임시 추가 가능 여부 결정 (CI는 published version 사용)
 
 ---
@@ -79,7 +79,7 @@ Go 1.26.3 (modulepath rule), `git filter-repo`(옵션 A), prefixed module tag(`s
 
 **Files:** 분석만
 
-- [ ] **Step 1.1: shared-go import 사용처 전수 grep**
+- [x] **Step 1.1: shared-go import 사용처 전수 grep**
 
 ```bash
 cd /home/kapu/work/iris-stack/hololive-bot
@@ -89,7 +89,7 @@ grep -rn "github.com/park285/llm-kakao-bots/shared-go" --include="*.go" --includ
 
 기록: 영향 파일 수, 파일 목록, go.mod에서 require하는 다른 모듈.
 
-- [ ] **Step 1.2: hololive Phase 2 활성 PR 확인**
+- [x] **Step 1.2: hololive Phase 2 활성 PR 확인**
 
 ```bash
 gh -R park285/hololive-bot pr list --state open
@@ -97,7 +97,7 @@ gh -R park285/hololive-bot pr list --state open
 
 Phase 2.A/2.B/2.C가 진행 중인지 확인. 활성 PR이 shared-go import path를 건드린다면 본 plan과 conflict → hold + 조율.
 
-- [ ] **Step 1.3: 영향 범위 평가 → 옵션 재검토**
+- [x] **Step 1.3: 영향 범위 평가 → 옵션 재검토**
 
 영향 파일이 50개 초과면 옵션 A 재검토 권장 (분리 비용 ≦ churn 비용).
 
@@ -107,14 +107,14 @@ Phase 2.A/2.B/2.C가 진행 중인지 확인. 활성 PR이 shared-go import path
 - Modify: `hololive-bot/shared-go/go.mod`
 - Modify: `hololive-bot/**/*.go` (전수 sed)
 
-- [ ] **Step 2.1: module 선언 변경**
+- [x] **Step 2.1: module 선언 변경**
 
 ```diff
 - module github.com/park285/llm-kakao-bots/shared-go
 + module github.com/park285/hololive-bot/shared-go
 ```
 
-- [ ] **Step 2.2: 호출처 import 일괄 변경**
+- [x] **Step 2.2: 호출처 import 일괄 변경**
 
 ```bash
 cd /home/kapu/work/iris-stack/hololive-bot
@@ -123,7 +123,7 @@ find . -name "*.go" -exec sed -i 's|github.com/park285/llm-kakao-bots/shared-go|
 
 수동 review: vendored / generated 파일 제외 확인.
 
-- [ ] **Step 2.3: go.work + 내부 go.mod 정합**
+- [x] **Step 2.3: go.work + 내부 go.mod 정합**
 
 ```bash
 cd /home/kapu/work/iris-stack/hololive-bot
@@ -139,13 +139,13 @@ Expected: 회귀 0.
 **Files:**
 - New tag: `shared-go/v0.0.1`
 
-- [ ] **Step 3.1: 단일 commit**
+- [x] **Step 3.1: 단일 commit**
 
 ```
 refactor(shared-go): align module path with git remote
 ```
 
-- [ ] **Step 3.2: 사용자 명시 승인 후 push + tag**
+- [x] **Step 3.2: 사용자 명시 승인 후 push + tag**
 
 ```bash
 cd /home/kapu/work/iris-stack/hololive-bot
@@ -160,7 +160,7 @@ git push origin shared-go/v0.0.1
 **Files:**
 - Modify: `chat-bot-go-kakao/go.mod`, `go.sum`
 
-- [ ] **Step 4.1: require 추가**
+- [x] **Step 4.1: require 추가**
 
 ```bash
 cd /home/kapu/work/iris-stack/chat-bot-go-kakao
@@ -168,7 +168,9 @@ go get github.com/park285/hololive-bot/shared-go@v0.0.1
 go mod tidy
 ```
 
-- [ ] **Step 4.2: CI 환경 시뮬레이션 (clean checkout)**
+- [x] **Step 4.2: CI 환경 시뮬레이션 (clean checkout)**
+
+> note: 2026-05-23 — `GOPRIVATE='github.com/park285/*' go get github.com/park285/hololive-bot/shared-go@v0.0.1` 성공으로 publish path 자체는 검증됨. `go mod tidy`가 cbgk 실제 import 없음 이유로 require를 제거(CASE B verify-only). cbgk가 실제 require lock하는 시점(Plan C에서 첫 import)에서는 CI/runtime 환경에 `GOPRIVATE=github.com/park285/*` 설정과 `gh auth git-credential` (또는 동등한 git credential helper) 필요.
 
 ```bash
 git clone --depth 1 https://github.com/park285/chat-bot-go-kakao.git /tmp/cbgk-clean
@@ -180,7 +182,17 @@ Expected: hololive-bot 부재 환경에서도 빌드 PASS.
 
 ## Task 5 — Plan C 재개 trigger
 
-- [ ] **Step 5.1:** 본 plan 완료 보고. Plan C Task 2~5(shared-go에 ComputeExponentialBackoffHalfJitter 추가, gemini/memoryqueue 마이그레이션)를 재개 가능 상태로 INDEX에 표시.
+- [x] **Step 5.1:** 본 plan 완료 보고. Plan C Task 2~5(shared-go에 ComputeExponentialBackoffHalfJitter 추가, gemini/memoryqueue 마이그레이션)를 재개 가능 상태로 INDEX에 표시.
+
+---
+
+## 진행 기록
+
+- 2026-05-23: 사용자 결정 — 옵션 B (module path 정합화) 채택.
+- 2026-05-23: hololive-bot 측 sed 일괄 적용 (281 files, 7 go.mod). PR #132 squash-merged → main `444d398f`.
+- 2026-05-23: `shared-go/v0.0.1` annotated tag publish (commit `444d398f`).
+- 2026-05-23: cbgk 측 verify — `go get` PASS (GOPRIVATE 필요), `go mod tidy`가 unused require 제거 (CASE B verify-only). publish path 자체는 동작 확인됨.
+- 2026-05-23: cbgk가 실제 shared-go를 import lock하는 시점은 Plan C 본격 진행에서 처리. 본 시점부터 Plan C 재개 가능.
 
 ---
 
