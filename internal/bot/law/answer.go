@@ -1,0 +1,144 @@
+package law
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
+	answer, err := c.generateLawFollowUpAnswer(ctx, meta, query, sess)
+	if err != nil {
+		c.logger.Error("law_followup_generation_failed", slog.Any("error", err))
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+			FailureLog: "send law followup generation error failed",
+		})
+
+		return AnswerResult{}, false
+	}
+
+	return c.buildLawAnswerResult(ctx, meta, query, answer)
+}
+
+func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult) (AnswerResult, bool) {
+	parseModel := resolveStoredModel(answer.Model, meta.SessionModel)
+	output := c.prepareAnswerOutput(meta, query, parseModel, answer.Text)
+
+	output.StorageText = PreserveLawGrounding(parseModel, answer.Text, output.StorageText)
+
+	if err := c.validateAnswerOutputs(output); err != nil {
+		c.handleAnswerBlocked(ctx, meta, err)
+
+		return AnswerResult{}, false
+	}
+
+	return AnswerResult{
+		ReplyText:   output.ReplyText,
+		StorageText: output.StorageText,
+		RawAnswer:   answer.Text,
+		Usage:       answer.Usage,
+		Model:       resolveStoredModel(answer.Model, meta.SessionModel),
+	}, true
+}
+
+func PreserveLawGrounding(model, rawAnswer, storageText string) string {
+	if ContainsGroundedLawMaterial(storageText) {
+		return storageText
+	}
+
+	parsed, _, err := botresponse.ParseForModel(model, rawAnswer)
+	if err != nil || len(parsed.Sources) == 0 {
+		return storageText
+	}
+
+	titles := make([]string, 0, len(parsed.Sources))
+	for i := range parsed.Sources {
+		title := strings.TrimSpace(parsed.Sources[i].Title)
+		if title == "" {
+			continue
+		}
+
+		titles = append(titles, title)
+	}
+
+	if len(titles) == 0 {
+		return storageText
+	}
+
+	if strings.TrimSpace(storageText) == "" {
+		return "(근거: " + strings.Join(titles, ", ") + ")"
+	}
+
+	return strings.TrimSpace(storageText) + "\n\n(근거: " + strings.Join(titles, ", ") + ")"
+}
+
+func (c Controller) handleLawFollowUp(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
+	return c.generateLawFollowUpReply(ctx, meta, query, sess)
+}
+
+func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (AnswerResult, bool) {
+	answer, err := c.GenerateLawAnswer(ctx, meta, query, lawContext, sess)
+	if err != nil {
+		c.logger.Error("law_generation_failed", slog.Any("error", err))
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+			FailureLog: "send law generation error failed",
+		})
+
+		return AnswerResult{}, false
+	}
+
+	return c.buildLawAnswerResult(ctx, meta, query, answer)
+}
+
+func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {
+	lookupCtx, cancel := c.detachedTimeout(ctx, 0)
+	defer cancel()
+
+	lawContext, err := c.lawProvider.BuildContext(lookupCtx, plan)
+	if err != nil {
+		return "", fmt.Errorf("build law context: %w", err)
+	}
+
+	return lawContext, nil
+}
+
+func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *MessageMeta, originalQuery string, plan *lawbot.RetrievalPlan, sess session.Session) (AnswerResult, bool) {
+	combinedContext, err := c.BuildLawContext(ctx, plan)
+	if err != nil {
+		c.logger.Error("law_context_build_failed", slog.Any("error", err))
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+			FailureLog: "send law error message failed",
+		})
+
+		return AnswerResult{}, false
+	}
+
+	switch {
+	case combinedContext != "":
+		if !c.ensureLawContextAllowed(ctx, meta, combinedContext) {
+			return AnswerResult{}, false
+		}
+
+		return c.generateLawReply(ctx, meta, originalQuery, combinedContext, sess)
+
+	case CanUseLawFollowUp(sess, originalQuery):
+		if c.logger != nil {
+			c.logger.Info("law_search_empty_session_fallback", slog.Int("session_turns", len(sess.Turns)))
+		}
+
+		return c.handleLawFollowUp(ctx, meta, originalQuery, sess)
+
+	default:
+		c.sendReplyWithPolicy(ctx, meta, c.lawNoResultsMsg, ReplyPolicy{
+			FailureLog: "send law no results message failed",
+		})
+
+		return AnswerResult{}, false
+	}
+}
