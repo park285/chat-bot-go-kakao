@@ -30,6 +30,8 @@ coverage.out
 AGENTS.md
 GEMINI.md
 docs/superpowers/
+docs/agent-workflows/
+docs/history/plan-kits/
 docs/IMPLEMENTATION.md
 docs/CODEBASE_CLEANUP_AUDIT_*.md
 docs/BOUNDARY_IO_LIBRARY_REFACTOR_PLAN_*.md
