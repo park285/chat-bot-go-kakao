@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func parseSummaryInt64(raw, label string) (int64, error) {
 	return value, nil
 }
 
-func renderChatSummaryReply(count int, summary string) string {
+func RenderChatSummaryReply(count int, summary string) string {
 	var b strings.Builder
 	b.WriteString("✅ 채팅 ")
 	b.WriteString(strconv.Itoa(count))
@@ -50,11 +50,11 @@ func renderChatSummaryReply(count int, summary string) string {
 	return b.String()
 }
 
-func (s summaryController) loadChatSummaryNicknames(ctx context.Context, meta *messageContext, roomID int64) map[int64]string {
-	members, err := s.chatAnalytics.GetMembers(ctx, roomID)
+func (c Controller) loadChatSummaryNicknames(ctx context.Context, meta *MessageMeta, roomID int64) map[int64]string {
+	members, err := c.analytics.GetMembers(ctx, roomID)
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("chat_summary_member_lookup_failed", slog.Any("error", err), slog.String("room", meta.roomID))
+		if c.logger != nil {
+			c.logger.Warn("chat_summary_member_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
 		return nil
@@ -86,8 +86,8 @@ func chatSummarySpeaker(userID int64, nicknames map[int64]string) string {
 	return "user:" + strconv.FormatInt(userID, 10)
 }
 
-func chatSummaryCacheKey(scope chatSummaryScope, messages []chatSummarySourceMessage) string {
-	scope = normalizeChatSummaryScope(scope)
+func chatSummaryCacheKey(scope Scope, messages []chatSummarySourceMessage) string {
+	scope = NormalizeScope(scope)
 
 	parts := []string{
 		scope.RoomID,
@@ -98,32 +98,6 @@ func chatSummaryCacheKey(scope chatSummaryScope, messages []chatSummarySourceMes
 	}
 
 	return "chat-summary:" + truncatedHash(strings.Join(parts, ":"))
-}
-
-func chatSummaryScopeFromMeta(meta *messageContext) chatSummaryScope {
-	if meta == nil {
-		return chatSummaryScope{}
-	}
-
-	scope := chatSummaryScope{
-		RoomID:   strings.TrimSpace(meta.roomID),
-		UserID:   strings.TrimSpace(meta.userID),
-		ThreadID: "",
-	}
-
-	if meta.threadScope > 1 {
-		scope.ThreadID = strings.TrimSpace(meta.observedThreadID)
-	}
-
-	return normalizeChatSummaryScope(scope)
-}
-
-func normalizeChatSummaryScope(scope chatSummaryScope) chatSummaryScope {
-	return chatSummaryScope{
-		RoomID:   strings.TrimSpace(scope.RoomID),
-		UserID:   strings.TrimSpace(scope.UserID),
-		ThreadID: strings.TrimSpace(scope.ThreadID),
-	}
 }
 
 func buildChatSummarySourceMessages(messages []iris.RecentMessage, nicknames map[int64]string) []chatSummarySourceMessage {

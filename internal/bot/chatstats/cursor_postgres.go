@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"context"
@@ -49,20 +49,19 @@ BEGIN
     END IF;
 END $$;`
 
-type PostgresChatSummaryCursorStore struct {
+type PostgresCursorStore struct {
 	db *sql.DB
 }
 
-func NewPostgresChatSummaryCursorStore(db *sql.DB) *PostgresChatSummaryCursorStore {
+func NewPostgresCursorStore(db *sql.DB) *PostgresCursorStore {
 	if db == nil {
 		return nil
 	}
 
-	return &PostgresChatSummaryCursorStore{db: db}
+	return &PostgresCursorStore{db: db}
 }
 
-// MigrateChatSummaryCursorSchema는 !요약 afterId 커서 테이블 DDL을 실행한다.
-func MigrateChatSummaryCursorSchema(ctx context.Context, db *sql.DB) error {
+func MigrateCursorSchema(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return nil
 	}
@@ -79,12 +78,12 @@ func MigrateChatSummaryCursorSchema(ctx context.Context, db *sql.DB) error {
 }
 
 //nolint:gocritic // 커서 조회는 map lookup처럼 값, 존재 여부, 오류를 함께 반환한다.
-func (s *PostgresChatSummaryCursorStore) Load(ctx context.Context, scope chatSummaryScope) (int64, bool, error) {
+func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, bool, error) {
 	if s == nil || s.db == nil {
 		return 0, false, nil
 	}
 
-	scope = normalizeChatSummaryScope(scope)
+	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" {
 		return 0, false, nil
 	}
@@ -110,12 +109,12 @@ func (s *PostgresChatSummaryCursorStore) Load(ctx context.Context, scope chatSum
 	return cursor, true, nil
 }
 
-func (s *PostgresChatSummaryCursorStore) Store(ctx context.Context, scope chatSummaryScope, cursor int64) error {
+func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int64) error {
 	if s == nil || s.db == nil {
 		return nil
 	}
 
-	scope = normalizeChatSummaryScope(scope)
+	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" || cursor <= 0 {
 		return nil
 	}

@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"cmp"
@@ -16,29 +16,29 @@ type chatStatsNicknameHistoryGroup struct {
 	changes   []NicknameHistoryEntry
 }
 
-func renderMentionChatStats(stats chatStatsResult) string {
+func RenderMentionChatStats(stats ChatStatsResult) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "📊 %s님의 채팅 통계 📊\n\n", stats.nickname)
+	fmt.Fprintf(&b, "📊 %s님의 채팅 통계 📊\n\n", stats.Nickname)
 	b.WriteString("════════ 일반 통계 ════════\n\n")
 	b.WriteString("🔹 오늘 기록\n")
-	fmt.Fprintf(&b, "  💬 채팅: %s회\n", formatChatStatsInt(stats.today.messageCount))
-	fmt.Fprintf(&b, "  🅰️ 글자: %s자\n", formatChatStatsInt(stats.today.charCount))
-	fmt.Fprintf(&b, "  📁 파일: %s개\n\n", formatChatStatsInt(stats.today.fileCount))
+	fmt.Fprintf(&b, "  💬 채팅: %s회\n", formatChatStatsInt(stats.Today.MessageCount))
+	fmt.Fprintf(&b, "  🅰️ 글자: %s자\n", formatChatStatsInt(stats.Today.CharCount))
+	fmt.Fprintf(&b, "  📁 파일: %s개\n\n", formatChatStatsInt(stats.Today.FileCount))
 	b.WriteString("🔹 전체 기록\n")
-	fmt.Fprintf(&b, "  💬 총 채팅: %s회\n", formatChatStatsInt(stats.total.messageCount))
-	fmt.Fprintf(&b, "  🔤 누적 글자: %s자\n", formatChatStatsInt(stats.total.charCount))
-	fmt.Fprintf(&b, "  🅰️ 평균 글자: %.1f자\n", chatStatsAverageChars(stats.total))
-	fmt.Fprintf(&b, "  📁 첨부 파일: %s개\n\n\n", formatChatStatsInt(stats.total.fileCount))
+	fmt.Fprintf(&b, "  💬 총 채팅: %s회\n", formatChatStatsInt(stats.Total.MessageCount))
+	fmt.Fprintf(&b, "  🔤 누적 글자: %s자\n", formatChatStatsInt(stats.Total.CharCount))
+	fmt.Fprintf(&b, "  🅰️ 평균 글자: %.1f자\n", chatStatsAverageChars(stats.Total))
+	fmt.Fprintf(&b, "  📁 첨부 파일: %s개\n\n\n", formatChatStatsInt(stats.Total.FileCount))
 
 	b.WriteString("════════ 시간대별 통계 ════════\n\n")
-	renderChatStatsHourly(&b, stats.hourly)
+	renderChatStatsHourly(&b, stats.Hourly)
 
 	b.WriteString("\n\n════════ 요일별 통계 ════════\n\n")
-	renderChatStatsWeekday(&b, stats.weekday)
+	renderChatStatsWeekday(&b, stats.Weekday)
 
 	b.WriteString("\n\n════════ 닉네임 이력 ════════\n\n")
-	renderChatStatsNicknameHistory(&b, stats.history)
+	renderChatStatsNicknameHistory(&b, stats.History)
 
 	return b.String()
 }
@@ -188,27 +188,27 @@ func chatStatsHistoryTimestamp(timestamp int64) string {
 		return "시간 정보 없음"
 	}
 
-	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(chatStatsTimeZone).Format("2006-01-02 15:04")
+	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(ChatStatsTimeZone).Format("2006-01-02 15:04")
 }
 
-func chatStatsAverageChars(total chatStatsPeriodCounters) float64 {
-	if total.messageCount == 0 {
+func chatStatsAverageChars(total ChatStatsPeriodCounters) float64 {
+	if total.MessageCount == 0 {
 		return 0
 	}
 
-	return float64(total.charCount) / float64(total.messageCount)
+	return float64(total.CharCount) / float64(total.MessageCount)
 }
 
 func chatStatsBar(count, maxCount int) string {
 	if maxCount <= 0 || count <= 0 {
-		return strings.Repeat("　", chatStatsBarWidth)
+		return strings.Repeat("　", ChatStatsBarWidth)
 	}
 
-	totalUnits := chatStatsBarWidth * 8
+	totalUnits := ChatStatsBarWidth * 8
 	filledUnits := int(math.Round(float64(count) * float64(totalUnits) / float64(maxCount)))
 	filledUnits = min(filledUnits, totalUnits)
 	if filledUnits <= 0 {
-		return strings.Repeat("　", chatStatsBarWidth)
+		return strings.Repeat("　", ChatStatsBarWidth)
 	}
 
 	fullBlocks := filledUnits / 8
@@ -224,7 +224,7 @@ func chatStatsBar(count, maxCount int) string {
 		usedCells++
 	}
 
-	return bar + strings.Repeat("　", chatStatsBarWidth-usedCells)
+	return bar + strings.Repeat("　", ChatStatsBarWidth-usedCells)
 }
 
 func maxChatStatsCount(values []int) int {

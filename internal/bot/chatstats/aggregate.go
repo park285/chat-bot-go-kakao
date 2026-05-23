@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"strings"
@@ -8,8 +8,8 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 )
 
-func summarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64, now time.Time) chatStatsResult {
-	var stats chatStatsResult
+func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64, now time.Time) ChatStatsResult {
+	var stats ChatStatsResult
 
 	for i := range records {
 		record := records[i]
@@ -30,12 +30,12 @@ func summarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 			fileCount = 1
 		}
 
-		applyChatStatsCounters(&stats.total, charCount, fileCount)
-		stats.hourly[eventTime.Hour()]++
-		stats.weekday[int(eventTime.Weekday())]++
+		applyChatStatsCounters(&stats.Total, charCount, fileCount)
+		stats.Hourly[eventTime.Hour()]++
+		stats.Weekday[int(eventTime.Weekday())]++
 
 		if sameChatStatsDay(eventTime, now) {
-			applyChatStatsCounters(&stats.today, charCount, fileCount)
+			applyChatStatsCounters(&stats.Today, charCount, fileCount)
 		}
 	}
 
@@ -43,14 +43,14 @@ func summarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 }
 
 func sameChatStatsDay(left, right time.Time) bool {
-	left = left.In(chatStatsTimeZone)
-	right = right.In(chatStatsTimeZone)
+	left = left.In(ChatStatsTimeZone)
+	right = right.In(ChatStatsTimeZone)
 
 	return left.Year() == right.Year() && left.YearDay() == right.YearDay()
 }
 
-func applyChatStatsCounters(counters *chatStatsPeriodCounters, charCount, fileCount int) {
-	counters.messageCount++
-	counters.charCount += charCount
-	counters.fileCount += fileCount
+func applyChatStatsCounters(counters *ChatStatsPeriodCounters, charCount, fileCount int) {
+	counters.MessageCount++
+	counters.CharCount += charCount
+	counters.FileCount += fileCount
 }
