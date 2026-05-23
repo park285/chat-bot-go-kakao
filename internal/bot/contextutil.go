@@ -3,9 +3,11 @@ package bot
 import (
 	"context"
 	"time"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type detachedRequestDeadlineContextKey struct{}
+type detachedRequestDeadlineContextKey = bottypes.DetachedRequestDeadlineContextKey
 
 func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	base := context.WithoutCancel(ctx)

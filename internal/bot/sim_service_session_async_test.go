@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
 )
 
 func TestHandleSimActionCommandReturnsWhileSimulationJobRuns(t *testing.T) {
@@ -42,7 +43,7 @@ func TestHandleSimActionCommandReturnsWhileSimulationJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		(simController{svc}).handleSimActionCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{Prompt: "go north"})
+		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimActionCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "go north"})
 	}()
 
 	select {
@@ -95,7 +96,7 @@ func TestHandleSimSaveCommandReturnsWhileCompactionJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		(simController{svc}).handleSimSaveCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{})
+		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimSaveCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{})
 	}()
 
 	select {

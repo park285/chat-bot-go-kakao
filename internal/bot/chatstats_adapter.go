@@ -29,18 +29,18 @@ func chatstatsMetaFromMessageContext(meta *messageContext) *chatstats.MessageMet
 	}
 
 	m := &chatstats.MessageMeta{
-		RoomID:           meta.roomID,
-		ThreadID:         meta.threadID,
-		UserID:           meta.userID,
-		SenderName:       meta.senderName,
-		ChatLogID:        meta.chatLogID,
-		RoomType:         meta.roomType,
-		RoomLinkID:       meta.roomLinkID,
-		ObservedThreadID: meta.observedThreadID,
-		ThreadScope:      meta.threadScope,
-		Mentions:         chatstatsMentionsFromBot(meta.mentions),
+		RoomID:           meta.RoomID,
+		ThreadID:         meta.ThreadID,
+		UserID:           meta.UserID,
+		SenderName:       meta.SenderName,
+		ChatLogID:        meta.ChatLogID,
+		RoomType:         meta.RoomType,
+		RoomLinkID:       meta.RoomLinkID,
+		ObservedThreadID: meta.ObservedThreadID,
+		ThreadScope:      meta.ThreadScope,
+		Mentions:         chatstatsMentionsFromBot(meta.Mentions),
 	}
-	m.SetSessionModel(meta.sessionModel)
+	m.SetSessionModel(meta.SessionModel)
 
 	return m
 }
@@ -51,17 +51,17 @@ func messageContextFromChatstatsMeta(meta *chatstats.MessageMeta) *messageContex
 	}
 
 	return &messageContext{
-		roomID:           meta.RoomID,
-		threadID:         meta.ThreadID,
-		userID:           meta.UserID,
-		senderName:       meta.SenderName,
-		chatLogID:        meta.ChatLogID,
-		roomType:         meta.RoomType,
-		roomLinkID:       meta.RoomLinkID,
-		observedThreadID: meta.ObservedThreadID,
-		threadScope:      meta.ThreadScope,
-		sessionModel:     meta.SessionModel(),
-		mentions:         botMentionsFromChatstats(meta.Mentions),
+		RoomID:           meta.RoomID,
+		ThreadID:         meta.ThreadID,
+		UserID:           meta.UserID,
+		SenderName:       meta.SenderName,
+		ChatLogID:        meta.ChatLogID,
+		RoomType:         meta.RoomType,
+		RoomLinkID:       meta.RoomLinkID,
+		ObservedThreadID: meta.ObservedThreadID,
+		ThreadScope:      meta.ThreadScope,
+		SessionModel:     meta.SessionModel(),
+		Mentions:         botMentionsFromChatstats(meta.Mentions),
 	}
 }
 

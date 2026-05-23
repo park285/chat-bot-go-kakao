@@ -23,7 +23,7 @@ func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 		t.Fatal("Compose() error = nil, want wrapped validation error")
 	}
 
-	if composer.validationCause(err) == nil {
+	if composer.ValidationCause(err) == nil {
 		t.Fatalf("validationCause(%v) = nil, want wrapped cause", err)
 	}
 }
@@ -33,7 +33,7 @@ func TestPromptComposerValidationCauseIgnoresNonValidationError(t *testing.T) {
 
 	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 
-	if cause := composer.validationCause(errors.New("boom")); cause != nil {
+	if cause := composer.ValidationCause(errors.New("boom")); cause != nil {
 		t.Fatalf("validationCause(non-validation) = %v, want nil", cause)
 	}
 }

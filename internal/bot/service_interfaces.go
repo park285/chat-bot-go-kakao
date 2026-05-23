@@ -6,6 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -27,17 +28,9 @@ type memoryContextClient interface {
 	SetChatSettings(ctx context.Context, userID string, patch UserChatSettingsPatch) (UserChatSettings, error)
 }
 
-type UserChatSettings struct {
-	Model       string
-	Temperature *float64
-}
+type UserChatSettings = bottypes.UserChatSettings
 
-type UserChatSettingsPatch struct {
-	Model            *string
-	Temperature      *float64
-	ClearModel       bool
-	ClearTemperature bool
-}
+type UserChatSettingsPatch = bottypes.UserChatSettingsPatch
 
 type capturePublisher interface {
 	Publish(ctx context.Context, input *MemoryCaptureRequest) error

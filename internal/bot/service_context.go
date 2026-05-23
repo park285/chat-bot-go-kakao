@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 )
 
 func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
@@ -21,19 +23,19 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 	}
 
 	meta := &messageContext{
-		roomID:           strings.TrimSpace(msg.RoomID),
-		userID:           strings.TrimSpace(msg.UserID),
-		chatLogID:        strings.TrimSpace(msg.ChatLogID),
-		roomType:         strings.TrimSpace(msg.RoomType),
-		roomLinkID:       strings.TrimSpace(msg.RoomLinkID),
-		threadID:         strings.TrimSpace(msg.ThreadID),
-		observedThreadID: strings.TrimSpace(msg.ThreadID),
-		senderName:       strings.TrimSpace(msg.SenderName),
-		mentions:         mentions,
+		RoomID:           strings.TrimSpace(msg.RoomID),
+		UserID:           strings.TrimSpace(msg.UserID),
+		ChatLogID:        strings.TrimSpace(msg.ChatLogID),
+		RoomType:         strings.TrimSpace(msg.RoomType),
+		RoomLinkID:       strings.TrimSpace(msg.RoomLinkID),
+		ThreadID:         strings.TrimSpace(msg.ThreadID),
+		ObservedThreadID: strings.TrimSpace(msg.ThreadID),
+		SenderName:       strings.TrimSpace(msg.SenderName),
+		Mentions:         mentions,
 	}
 
 	if msg.ThreadScope > 0 {
-		meta.threadScope = msg.ThreadScope
+		meta.ThreadScope = msg.ThreadScope
 	}
 
 	if isEmptyMessageContext(meta) {
@@ -46,15 +48,15 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 }
 
 func isEmptyMessageContext(meta *messageContext) bool {
-	return meta.chatLogID == "" && meta.threadID == "" && meta.userID == "" && meta.roomID == ""
+	return meta.ChatLogID == "" && meta.ThreadID == "" && meta.UserID == "" && meta.RoomID == ""
 }
 
 func normalizeMessageThreadContext(meta *messageContext) {
-	if meta.threadID == "" && meta.chatLogID != "" {
-		meta.threadID = meta.chatLogID
+	if meta.ThreadID == "" && meta.ChatLogID != "" {
+		meta.ThreadID = meta.ChatLogID
 
-		if meta.threadScope == 0 {
-			meta.threadScope = 2
+		if meta.ThreadScope == 0 {
+			meta.ThreadScope = 2
 		}
 	}
 }
@@ -65,11 +67,11 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 	}
 
 	return ReplyCommand{
-		RoomID:          meta.roomID,
+		RoomID:          meta.RoomID,
 		Message:         message,
 		ClientRequestID: replyClientRequestID(meta, "reply", message),
-		ThreadID:        meta.threadID,
-		ThreadScope:     meta.threadScope,
+		ThreadID:        meta.ThreadID,
+		ThreadScope:     meta.ThreadScope,
 	}
 }
 
@@ -78,7 +80,7 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 		return ""
 	}
 
-	chatLogID := strings.TrimSpace(meta.chatLogID)
+	chatLogID := strings.TrimSpace(meta.ChatLogID)
 	if chatLogID == "" {
 		return ""
 	}
@@ -111,8 +113,8 @@ func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
 		return nil, false
 	}
 
-	userIDText := strings.TrimSpace(meta.userID)
-	nickname := strings.TrimSpace(meta.senderName)
+	userIDText := strings.TrimSpace(meta.UserID)
+	nickname := strings.TrimSpace(meta.SenderName)
 
 	if userIDText == "" || nickname == "" {
 		return nil, false
@@ -161,7 +163,7 @@ func (s *Service) isBannedUser(meta *messageContext) bool {
 		return false
 	}
 
-	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.userID)]
+	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.UserID)]
 
 	return ok
 }
@@ -171,7 +173,7 @@ func (s *Service) isImageQuotaExemptRoom(meta *messageContext) bool {
 		return false
 	}
 
-	_, ok := s.imageQuotaExemptRooms[strings.TrimSpace(meta.roomID)]
+	_, ok := s.imageQuotaExemptRooms[strings.TrimSpace(meta.RoomID)]
 
 	return ok
 }
@@ -181,7 +183,7 @@ func (s *Service) isImageQuotaExemptUser(meta *messageContext) bool {
 		return false
 	}
 
-	_, ok := s.imageQuotaExemptUsers[strings.TrimSpace(meta.userID)]
+	_, ok := s.imageQuotaExemptUsers[strings.TrimSpace(meta.UserID)]
 
 	return ok
 }
@@ -202,15 +204,15 @@ func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
 		return false
 	}
 
-	if meta.threadID == "" {
+	if meta.ThreadID == "" {
 		return false
 	}
 
 	if s.logger != nil {
 		s.logger.Info(
 			"draw_skipped_graft_not_ready",
-			slog.String("room", meta.roomID),
-			slog.String("thread_id", meta.threadID),
+			slog.String("room", meta.RoomID),
+			slog.String("thread_id", meta.ThreadID),
 		)
 	}
 
@@ -224,10 +226,10 @@ func (s *Service) logBannedUser(meta *messageContext) {
 
 	s.logger.Info(
 		"bot_ask_rejected_banned_user",
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
-		slog.String("room_type", meta.roomType),
-		slog.String("room_link_id", meta.roomLinkID),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+		slog.String("room_type", meta.RoomType),
+		slog.String("room_link_id", meta.RoomLinkID),
 	)
 }
 
@@ -249,7 +251,7 @@ func hashForLog(value string) string {
 
 func classifyGenerationError(err error) string {
 	switch {
-	case errors.Is(err, errInsufficientImageVisionBudget):
+	case errors.Is(err, answer.ErrInsufficientImageVisionBudget):
 		return "insufficient_generation_budget"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline_exceeded"
@@ -261,19 +263,19 @@ func classifyGenerationError(err error) string {
 }
 
 func promptCacheKey(meta *messageContext) string {
-	if meta.activeSessionID != "" {
-		parts := []string{meta.activeSessionID}
-		if meta.sessionModel != "" {
-			parts = append(parts, meta.sessionModel)
+	if meta.ActiveSessionID != "" {
+		parts := []string{meta.ActiveSessionID}
+		if meta.SessionModel != "" {
+			parts = append(parts, meta.SessionModel)
 		}
 
 		return "kakao:" + truncatedHash(strings.Join(parts, ":"))
 	}
 
 	parts := []string{
-		strings.TrimSpace(meta.roomID),
-		meta.sessionThreadKey(),
-		strings.TrimSpace(meta.userID),
+		strings.TrimSpace(meta.RoomID),
+		meta.SessionThreadKey(),
+		strings.TrimSpace(meta.UserID),
 	}
 
 	filtered := make([]string, 0, len(parts))

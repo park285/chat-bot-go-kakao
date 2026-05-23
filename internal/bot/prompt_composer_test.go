@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -19,16 +20,11 @@ var fixedPromptClockMu sync.Mutex
 func withFixedPromptClock(t *testing.T, when time.Time) {
 	t.Helper()
 	fixedPromptClockMu.Lock()
-	currentTimeInKSTMu.Lock()
-	prev := currentTimeInKST
 
-	currentTimeInKST = func() time.Time { return when }
-	currentTimeInKSTMu.Unlock()
+	restore := promptcomposer.SetCurrentTimeInKST(func() time.Time { return when })
 
 	t.Cleanup(func() {
-		currentTimeInKSTMu.Lock()
-		currentTimeInKST = prev
-		currentTimeInKSTMu.Unlock()
+		restore()
 		fixedPromptClockMu.Unlock()
 	})
 }
@@ -147,7 +143,7 @@ func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	filteredHits, filteredRecords := composer.filterSafeMemories(
+	filteredHits, filteredRecords := composer.FilterSafeMemories(
 		[]MemoryHit{
 			{ID: "safe", Score: 0.91},
 			{ID: "empty", Score: 0.88},
@@ -282,22 +278,22 @@ func TestSafeMemoryPromptRecords(t *testing.T) {
 	t.Parallel()
 
 	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
-	result := composer.safeMemoryPromptRecords([]MemoryRecord{
+	filteredRecords, safeIDs := composer.SafeMemoryPromptRecords([]MemoryRecord{
 		{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 		{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 		{ID: "empty", Title: "   ", Summary: "   ", Body: "\n\t"},
 	})
 
-	if len(result.filteredRecords) != 1 || result.filteredRecords[0].ID != "safe" {
-		t.Fatalf("safeMemoryPromptRecords() records = %#v, want only safe record", result.filteredRecords)
+	if len(filteredRecords) != 1 || filteredRecords[0].ID != "safe" {
+		t.Fatalf("SafeMemoryPromptRecords() records = %#v, want only safe record", filteredRecords)
 	}
 
-	if len(result.safeIDs) != 1 {
-		t.Fatalf("safeMemoryPromptRecords() safeIDs = %#v, want 1 id", result.safeIDs)
+	if len(safeIDs) != 1 {
+		t.Fatalf("SafeMemoryPromptRecords() safeIDs = %#v, want 1 id", safeIDs)
 	}
 
-	if _, ok := result.safeIDs["safe"]; !ok {
-		t.Fatalf("safeMemoryPromptRecords() safeIDs = %#v, want safe id present", result.safeIDs)
+	if _, ok := safeIDs["safe"]; !ok {
+		t.Fatalf("SafeMemoryPromptRecords() safeIDs = %#v, want safe id present", safeIDs)
 	}
 }
 
@@ -329,10 +325,8 @@ func TestMemoryTemplateData(t *testing.T) {
 		Importance: 0.75,
 		CreatedAt:  time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC),
 	}
-	data := memoryTemplateData(&promptMemoryBlock{
-		itemKey:  "bot.memory.item",
-		itemBody: "bot.memory.item_with_body",
-	}, &record, MemoryHit{ID: "m1", Score: 0.91})
+	block := promptcomposer.NewTestPromptMemoryBlock("bot.memory.item", "bot.memory.item_with_body", nil, nil)
+	data := memoryTemplateData(&block, &record, MemoryHit{ID: "m1", Score: 0.91})
 
 	if data.key != "bot.memory.item_with_body" {
 		t.Fatalf("memoryTemplateData() key = %q, want body template key", data.key)
@@ -359,11 +353,11 @@ func TestPromptContextBlocks(t *testing.T) {
 	}
 
 	block := blocks[0]
-	if block.headerKey != "bot.memory.header" || block.itemKey != "bot.memory.item" || block.itemBody != "bot.memory.item_with_body" {
+	if block.HeaderKey() != "bot.memory.header" || block.ItemKey() != "bot.memory.item" || block.ItemBody() != "bot.memory.item_with_body" {
 		t.Fatalf("memory block descriptor = %#v", block)
 	}
 
-	if len(block.hits) != 1 || len(block.records) != 1 || block.records[0].ID != "m1" {
+	if len(block.Hits()) != 1 || len(block.Records()) != 1 || block.Records()[0].ID != "m1" {
 		t.Fatalf("memory block payload = %#v", block)
 	}
 }

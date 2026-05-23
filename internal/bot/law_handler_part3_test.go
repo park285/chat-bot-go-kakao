@@ -197,11 +197,11 @@ func TestHandleLaw_RoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 
 	temp := 0.6
 	meta := &messageContext{
-		roomID:             "room-1",
-		threadID:           "thread-1",
-		userID:             "user-1",
-		sessionModel:       "gemini-3.1-pro-preview",
-		sessionTemperature: &temp,
+		RoomID:             "room-1",
+		ThreadID:           "thread-1",
+		UserID:             "user-1",
+		SessionModel:       "gemini-3.1-pro-preview",
+		SessionTemperature: &temp,
 	}
 
 	(lawController{h.service}).handleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
@@ -312,11 +312,11 @@ func TestGenerateLawAnswer_UsesFixedGPTModelAndTemperature(t *testing.T) {
 	h := newLawTestService(t)
 	temp := 0.8
 	meta := &messageContext{
-		roomID:             "room-1",
-		threadID:           "thread-1",
-		userID:             "user-1",
-		sessionModel:       "gemini-3.1-pro-preview",
-		sessionTemperature: &temp,
+		RoomID:             "room-1",
+		ThreadID:           "thread-1",
+		UserID:             "user-1",
+		SessionModel:       "gemini-3.1-pro-preview",
+		SessionTemperature: &temp,
 	}
 
 	_, err := (lawController{h.service}).generateLawAnswer(t.Context(), meta, "민법 제750조", "제750조 불법행위", session.Session{})

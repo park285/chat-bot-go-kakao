@@ -133,7 +133,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	})
 
 	waitForImageReply(t, imgReplier)
-	waitForDrawState(t, stateStore, &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"})
+	waitForDrawState(t, stateStore, &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"})
 
 	imgCreator.result = &DrawImageResult{Text: "수정 완료", ImageData: []byte("edited-image"), MIMEType: "image/png"}
 
@@ -173,7 +173,7 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 	t.Parallel()
 
 	stateStore := newInMemoryDrawStateStore()
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
 
 	if err := stateStore.Store(t.Context(), &drawImageState{
 		Prompt:    "previous consolidated prompt",

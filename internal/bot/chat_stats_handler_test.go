@@ -54,9 +54,9 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 	})
 
 	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{
-		roomID: "42",
-		userID: captureTestUserID,
-		mentions: []IncomingMentionTarget{
+		RoomID: "42",
+		UserID: captureTestUserID,
+		Mentions: []IncomingMentionTarget{
 			{UserID: "123456789", Nickname: targetNickname},
 		},
 	}, parse.ParsedCommand{Kind: parse.CommandChatStats, Prompt: "@" + targetNickname})
@@ -206,7 +206,7 @@ func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
 		CaptureTimeout: time.Second,
 	})
 
-	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{Kind: parse.CommandChatStats})
+	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{Kind: parse.CommandChatStats})
 
 	if len(analytics.eventReqs) != 0 {
 		t.Fatalf("event requests = %#v, want none without mention", analytics.eventReqs)

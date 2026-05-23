@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
@@ -63,7 +64,7 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
-	if err := validateUserFacingModelAliases(normalizeAllowedModels(opts.SessionAllowedModels)); err != nil {
+	if err := sessioncmd.ValidateUserFacingModelAliases(normalizeAllowedModels(opts.SessionAllowedModels)); err != nil {
 		return fmt.Errorf("validate session allowed models: %w", err)
 	}
 

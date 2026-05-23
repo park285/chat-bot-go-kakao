@@ -118,7 +118,7 @@ func validateGoalPatchSchema(goal *GoalPatch) error {
 
 func validateFactPatchesSchema(items []PatchItem) error {
 	if err := validatePatchItemViews("fact", len(items), func(i int) patchItemView {
-		return items[i].patchItemView()
+		return patchItemViewFromPatchItem(&items[i])
 	}); err != nil {
 		return fmt.Errorf("validate fact patch items: %w", err)
 	}
@@ -128,7 +128,7 @@ func validateFactPatchesSchema(items []PatchItem) error {
 
 func validateConstraintPatchesSchema(items []PatchItem) error {
 	if err := validatePatchItemViews("constraint", len(items), func(i int) patchItemView {
-		return items[i].patchItemView()
+		return patchItemViewFromPatchItem(&items[i])
 	}); err != nil {
 		return fmt.Errorf("validate constraint patch items: %w", err)
 	}
@@ -138,7 +138,7 @@ func validateConstraintPatchesSchema(items []PatchItem) error {
 
 func validateDecisionPatchesSchema(items []PatchDecision) error {
 	if err := validatePatchItemViews("decision", len(items), func(i int) patchItemView {
-		return items[i].patchItemView()
+		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
 		return fmt.Errorf("validate decision patch items: %w", err)
 	}
@@ -154,7 +154,7 @@ func validateDecisionPatchesSchema(items []PatchDecision) error {
 
 func validateOpenItemPatchesSchema(items []PatchOpenItem) error {
 	if err := validatePatchItemViews("open_item", len(items), func(i int) patchItemView {
-		return items[i].patchItemView()
+		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
 		return fmt.Errorf("validate open item patch items: %w", err)
 	}
@@ -170,7 +170,7 @@ func validateOpenItemPatchesSchema(items []PatchOpenItem) error {
 
 func validateArtifactPatchesSchema(items []PatchArtifact) error {
 	if err := validatePatchItemViews("artifact", len(items), func(i int) patchItemView {
-		return items[i].patchItemView()
+		return patchItemViewFromPatchItem(&items[i].PatchItem)
 	}); err != nil {
 		return fmt.Errorf("validate artifact patch items: %w", err)
 	}
@@ -274,13 +274,15 @@ type patchItemView struct {
 	EvidenceTurnIDs []int64
 }
 
-func (p *PatchItem) patchItemView() patchItemView { return patchItemView(*p) }
-
-func (p *PatchDecision) patchItemView() patchItemView { return p.PatchItem.patchItemView() }
-
-func (p *PatchOpenItem) patchItemView() patchItemView { return p.PatchItem.patchItemView() }
-
-func (p *PatchArtifact) patchItemView() patchItemView { return p.PatchItem.patchItemView() }
+func patchItemViewFromPatchItem(p *PatchItem) patchItemView {
+	return patchItemView{
+		TargetID:        p.TargetID,
+		Text:            p.Text,
+		Status:          p.Status,
+		Priority:        p.Priority,
+		EvidenceTurnIDs: p.EvidenceTurnIDs,
+	}
+}
 
 func validatePatchItem(item *patchItemView, section string) error {
 	if strings.TrimSpace(item.Text) == "" {

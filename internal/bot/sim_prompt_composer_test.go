@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -13,8 +14,8 @@ import (
 func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	composer := newSimPromptComposer(testPrompts(t), allowGuard{}, nil)
-	withFixedPromptClock(t, fixedTestPromptTime())
+	composer := sim.NewSimPromptComposer(testPrompts(t), allowGuard{}, nil)
+	sim.WithFixedPromptClock(t, fixedTestPromptTime())
 
 	state := testSimState()
 
@@ -36,19 +37,19 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 		t.Fatalf("len(messages) = %d, want 7", len(messages))
 	}
 
-	if messages[0].Role != messageRoleSystem || messages[0].Content != "sim system" {
+	if messages[0].Role != sim.MessageRoleSystem || messages[0].Content != "sim system" {
 		t.Fatalf("messages[0] = %#v", messages[0])
 	}
 
-	if messages[1].Role != messageRoleSystem || messages[1].Content != "sim final output rules" {
+	if messages[1].Role != sim.MessageRoleSystem || messages[1].Content != "sim final output rules" {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 
-	if messages[2].Role != messageRoleSystem || messages[2].Content != "sim time context 18:11:18" {
+	if messages[2].Role != sim.MessageRoleSystem || messages[2].Content != "sim time context 18:11:18" {
 		t.Fatalf("messages[2] = %#v", messages[2])
 	}
 
-	if messages[3].Role != messageRoleSystem || !strings.Contains(messages[3].Content, "sim state header") {
+	if messages[3].Role != sim.MessageRoleSystem || !strings.Contains(messages[3].Content, "sim state header") {
 		t.Fatalf("messages[3] = %#v", messages[3])
 	}
 
@@ -62,7 +63,7 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 		t.Fatalf("messages[4:6] = %#v", messages[4:6])
 	}
 
-	if messages[6].Role != messageRoleUser || messages[6].Content != "북쪽 마을로 간다" {
+	if messages[6].Role != sim.MessageRoleUser || messages[6].Content != "북쪽 마을로 간다" {
 		t.Fatalf("messages[6] = %#v", messages[6])
 	}
 }
@@ -70,8 +71,8 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 func TestStructuredSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	composer := newStructuredSimPromptComposer(testPrompts(t), allowGuard{}, nil)
-	withFixedPromptClock(t, fixedTestPromptTime())
+	composer := sim.NewStructuredSimPromptComposer(testPrompts(t), allowGuard{}, nil)
+	sim.WithFixedPromptClock(t, fixedTestPromptTime())
 
 	state := testSimState()
 
@@ -93,11 +94,11 @@ func TestStructuredSimPromptComposerComposeBuildsSimulationPromptBundle(t *testi
 		t.Fatalf("len(messages) = %d, want 6", len(messages))
 	}
 
-	if messages[0].Role != messageRoleSystem || messages[0].Content != "sim structured system" {
+	if messages[0].Role != sim.MessageRoleSystem || messages[0].Content != "sim structured system" {
 		t.Fatalf("messages[0] = %#v", messages[0])
 	}
 
-	if messages[1].Role != messageRoleSystem || messages[1].Content != "sim structured time context 18:11:18" {
+	if messages[1].Role != sim.MessageRoleSystem || messages[1].Content != "sim structured time context 18:11:18" {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 

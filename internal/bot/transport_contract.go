@@ -1,49 +1,19 @@
 package bot
 
-import "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+import (
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 
-type IncomingMessage struct {
-	Text        string
-	RoomID      string
-	UserID      string
-	SenderName  string
-	Mentions    []IncomingMentionTarget
-	ChatLogID   string
-	RoomType    string
-	RoomLinkID  string
-	ThreadID    string
-	ThreadScope int
-	Type        string
-	Attachment  string
-}
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+)
 
-type IncomingMentionTarget struct {
-	UserID   string
-	Nickname string
-	At       []int
-	Len      int
-}
+type IncomingMessage = bottypes.IncomingMessage
 
-type MentionTarget struct {
-	UserID   int64
-	Nickname string
-}
+type IncomingMentionTarget = bottypes.IncomingMentionTarget
 
-type ReplyCommand struct {
-	RoomID          string
-	Message         string
-	ClientRequestID string
-	ThreadID        string
-	ThreadScope     int
-	Mention         *MentionTarget
-}
+type MentionTarget = bottypes.MentionTarget
+
+type ReplyCommand = bottypes.ReplyCommand
 
 type ImageReplyCommand = draw.ImageReplyCommand
 
-type MarkdownReplyCommand struct {
-	RoomID          string
-	Markdown        string
-	ClientRequestID string
-	ThreadID        string
-	ThreadScope     int
-}
+type MarkdownReplyCommand = bottypes.MarkdownReplyCommand

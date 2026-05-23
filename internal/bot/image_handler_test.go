@@ -217,7 +217,7 @@ func TestHandleQuestionImageCommand_WithoutAttachedImageShowsUsage(t *testing.T)
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -249,7 +249,7 @@ func TestHandleQuestionPhotoReference_RemainsTextQuestion(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "unused")
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -273,7 +273,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsage(t *testing.T
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{userID: "user-1"}, parse.ParsedCommand{Prompt: "이 사진 뭐야?"})
+	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{UserID: "user-1"}, parse.ParsedCommand{Prompt: "이 사진 뭐야?"})
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
@@ -308,7 +308,7 @@ func TestHandleAskImageCommand_WithoutAttachedImageDoesNotStorePending(t *testin
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		RoomID: "room-1",
@@ -346,7 +346,7 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	mustStorePendingImage(t, svc, promptText, &messageContext{roomID: "room-1", userID: "user-1"})
+	mustStorePendingImage(t, svc, promptText, &messageContext{RoomID: "room-1", UserID: "user-1"})
 
 	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
 
@@ -364,7 +364,7 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 		t.Fatalf("publisher.requests = %#v, want empty", requests)
 	}
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}

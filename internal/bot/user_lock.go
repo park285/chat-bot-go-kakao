@@ -39,25 +39,25 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 		return ""
 	}
 
-	userID := strings.TrimSpace(meta.userID)
+	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		return ""
 	}
 
 	userID = userlock.EscapeLockKeyPart(userID)
 
-	roomID := userlock.NormalizeLockKeyPart(meta.roomID, "room-root")
+	roomID := userlock.NormalizeLockKeyPart(meta.RoomID, "room-root")
 
 	if scope == userLockScopeSession {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
-	if isSessionAnswerLockScope(scope) && meta.activeSessionID != "" {
-		sessionPart := userlock.EscapeLockKeyPart(meta.activeSessionID)
+	if isSessionAnswerLockScope(scope) && meta.ActiveSessionID != "" {
+		sessionPart := userlock.EscapeLockKeyPart(meta.ActiveSessionID)
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}
 
-	threadID := userlock.NormalizeLockKeyPart(meta.sessionThreadKey(), "thread-root")
+	threadID := userlock.NormalizeLockKeyPart(meta.SessionThreadKey(), "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }

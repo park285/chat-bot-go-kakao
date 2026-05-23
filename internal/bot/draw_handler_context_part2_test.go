@@ -215,10 +215,10 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 	}
 
 	meta := &messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		threadID:    "thread-1",
-		threadScope: 2,
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ThreadID:    "thread-1",
+		ThreadScope: 2,
 	}
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
@@ -280,10 +280,10 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 	})
 
 	meta := &messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		threadID:    "thread-1",
-		threadScope: 2,
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ThreadID:    "thread-1",
+		ThreadScope: 2,
 	}
 
 	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
@@ -318,10 +318,10 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	})
 
 	meta := &messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		threadID:    "thread-1",
-		threadScope: 2,
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ThreadID:    "thread-1",
+		ThreadScope: 2,
 	}
 
 	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")

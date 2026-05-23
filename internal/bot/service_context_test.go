@@ -139,15 +139,15 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 			})
 			meta := messageContextFromIncoming(&incoming)
 
-			if meta.threadID != "3796822474849894401" {
-				t.Fatalf("threadID = %q, want chatLogID fallback", meta.threadID)
+			if meta.ThreadID != "3796822474849894401" {
+				t.Fatalf("threadID = %q, want chatLogID fallback", meta.ThreadID)
 			}
 
-			if meta.threadScope != 2 {
-				t.Fatalf("threadScope = %d, want 2", meta.threadScope)
+			if meta.ThreadScope != 2 {
+				t.Fatalf("threadScope = %d, want 2", meta.ThreadScope)
 			}
 
-			if meta.threadID == "" || meta.threadScope != 2 {
+			if meta.ThreadID == "" || meta.ThreadScope != 2 {
 				t.Fatalf("thread reply context = %#v, want thread fallback", meta)
 			}
 		})
@@ -167,19 +167,19 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	})
 	meta := messageContextFromIncoming(&incoming)
 
-	if meta.threadID != "" {
-		t.Fatalf("threadID = %q, want empty without chatLogID", meta.threadID)
+	if meta.ThreadID != "" {
+		t.Fatalf("threadID = %q, want empty without chatLogID", meta.ThreadID)
 	}
 
-	if meta.threadScope != 0 {
-		t.Fatalf("threadScope = %d, want 0 without thread signal", meta.threadScope)
+	if meta.ThreadScope != 0 {
+		t.Fatalf("threadScope = %d, want 0 without thread signal", meta.ThreadScope)
 	}
 
-	if meta.threadID != "" || meta.threadScope != 0 {
+	if meta.ThreadID != "" || meta.ThreadScope != 0 {
 		t.Fatalf("thread reply context = %#v, want no thread context", meta)
 	}
 
-	if got := meta.sessionThreadKey(); got != "" {
+	if got := meta.SessionThreadKey(); got != "" {
 		t.Fatalf("sessionThreadKey() = %q, want empty without thread signal", got)
 	}
 
@@ -193,8 +193,8 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 	t.Parallel()
 
 	meta := &messageContext{
-		roomID:    "room-1",
-		chatLogID: "3796822474849894401",
+		RoomID:    "room-1",
+		ChatLogID: "3796822474849894401",
 	}
 
 	first := replyCommand(meta, "answer")
@@ -279,9 +279,9 @@ func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 
 	threadID := testThreadID
 	key := promptCacheKey(&messageContext{
-		roomID:   "451788135895779",
-		threadID: threadID,
-		userID:   "267947734",
+		RoomID:   "451788135895779",
+		ThreadID: threadID,
+		UserID:   "267947734",
 	})
 
 	if len(key) > 64 {

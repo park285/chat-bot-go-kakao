@@ -63,7 +63,7 @@ func TestHandleHangangCommand(t *testing.T) {
 				},
 			)
 
-			meta := &messageContext{roomID: "test-room"}
+			meta := &messageContext{RoomID: "test-room"}
 			(hangangController{svc}).handleHangangCommand(t.Context(), meta, parse.ParsedCommand{})
 
 			if len(replier.messages) != 1 {

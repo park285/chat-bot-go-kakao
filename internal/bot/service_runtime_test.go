@@ -217,7 +217,7 @@ func TestAcquireUserLock_Success(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -246,7 +246,7 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -284,7 +284,7 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{roomID: "room-1", userID: ""}
+	meta := &messageContext{RoomID: "room-1", UserID: ""}
 
 	_, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if ok {
@@ -309,7 +309,7 @@ func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{roomID: "room-1", userID: "user-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {

@@ -85,7 +85,7 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 		t.Fatal("vision job did not start")
 	}
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{Prompt: "second"})
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "second"})
 
 	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)

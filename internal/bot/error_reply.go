@@ -9,7 +9,7 @@ func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageConte
 	if s.logger != nil {
 		s.logger.Warn(logKey,
 			slog.String("error", detail),
-			slog.String("room", meta.roomID),
+			slog.String("room", meta.RoomID),
 		)
 	}
 

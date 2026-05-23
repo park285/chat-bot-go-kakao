@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -33,19 +34,19 @@ func lawMetaFromMessageContext(meta *messageContext) *law.MessageMeta {
 	}
 
 	return &law.MessageMeta{
-		RoomID:             meta.roomID,
-		ThreadID:           meta.threadID,
-		ActiveSessionID:    meta.activeSessionID,
-		ActiveThreadID:     meta.activeThreadID,
-		SessionModel:       meta.sessionModel,
-		SessionTemperature: meta.sessionTemperature,
-		ThreadScope:        meta.threadScope,
-		ObservedThreadID:   meta.observedThreadID,
-		ChatLogID:          meta.chatLogID,
-		RoomType:           meta.roomType,
-		RoomLinkID:         meta.roomLinkID,
-		UserID:             meta.userID,
-		SenderName:         meta.senderName,
+		RoomID:             meta.RoomID,
+		ThreadID:           meta.ThreadID,
+		ActiveSessionID:    meta.ActiveSessionID,
+		ActiveThreadID:     meta.ActiveThreadID,
+		SessionModel:       meta.SessionModel,
+		SessionTemperature: meta.SessionTemperature,
+		ThreadScope:        meta.ThreadScope,
+		ObservedThreadID:   meta.ObservedThreadID,
+		ChatLogID:          meta.ChatLogID,
+		RoomType:           meta.RoomType,
+		RoomLinkID:         meta.RoomLinkID,
+		UserID:             meta.UserID,
+		SenderName:         meta.SenderName,
 	}
 }
 
@@ -55,19 +56,19 @@ func messageContextFromLawMeta(meta *law.MessageMeta) *messageContext {
 	}
 
 	return &messageContext{
-		roomID:             meta.RoomID,
-		threadID:           meta.ThreadID,
-		activeSessionID:    meta.ActiveSessionID,
-		activeThreadID:     meta.ActiveThreadID,
-		sessionModel:       meta.SessionModel,
-		sessionTemperature: meta.SessionTemperature,
-		threadScope:        meta.ThreadScope,
-		observedThreadID:   meta.ObservedThreadID,
-		chatLogID:          meta.ChatLogID,
-		roomType:           meta.RoomType,
-		roomLinkID:         meta.RoomLinkID,
-		userID:             meta.UserID,
-		senderName:         meta.SenderName,
+		RoomID:             meta.RoomID,
+		ThreadID:           meta.ThreadID,
+		ActiveSessionID:    meta.ActiveSessionID,
+		ActiveThreadID:     meta.ActiveThreadID,
+		SessionModel:       meta.SessionModel,
+		SessionTemperature: meta.SessionTemperature,
+		ThreadScope:        meta.ThreadScope,
+		ObservedThreadID:   meta.ObservedThreadID,
+		ChatLogID:          meta.ChatLogID,
+		RoomType:           meta.RoomType,
+		RoomLinkID:         meta.RoomLinkID,
+		UserID:             meta.UserID,
+		SenderName:         meta.SenderName,
 	}
 }
 
@@ -164,7 +165,7 @@ func newLawPackageController(s *Service) law.Controller {
 			s.handleGuardFailure(ctx, messageContextFromLawMeta(meta), err)
 		},
 		FinalizeAnswer: func(ctx context.Context, meta *law.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerController{s}).finalizeAnswer(ctx, messageContextFromLawMeta(meta), promptText, answer, modelAnswer, usage, model)
+			(answerpkg.Controller{Deps: s.answerDepsVal()}).FinalizeAnswer(ctx, messageContextFromLawMeta(meta), promptText, answer, modelAnswer, usage, model)
 		},
 		ShouldUseStructuredOutputs: func() bool {
 			return s.shouldUseStructuredOutputs(parse.CommandLaw)

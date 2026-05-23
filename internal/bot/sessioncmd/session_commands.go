@@ -1,0 +1,345 @@
+package sessioncmd
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+const sessionLockTimeout = 30 * time.Second
+
+// handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
+func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+
+		return
+	}
+
+	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
+	if err != nil || seq <= 0 {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session invalid number message failed")
+
+		return
+	}
+
+	// 1. 세션 변경 락 (room:user 단위)
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	if !ok {
+		return
+	}
+
+	defer releaseSession()
+
+	md, ok := s.loadSessionMetadataBySeq(ctx, meta, seq)
+	if !ok {
+		return
+	}
+
+	meta.ActiveSessionID = md.SessionID
+
+	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeAsk, sessionLockTimeout)
+	if !askOK {
+		return
+	}
+
+	defer releaseAsk()
+
+	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, md.SessionID); err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_load_set_active_failed",
+				slog.Any("error", err),
+				slog.String("session_id", md.SessionID),
+			)
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send session load failed message failed")
+
+		return
+	}
+
+	loadedThreadID := resolveLoadedSessionThreadID(meta, md)
+	setLoadedSessionThreadID(meta, loadedThreadID)
+	s.rebindLoadedSessionMetadataBestEffort(ctx, md, loadedThreadID)
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
+		"send session load done message failed",
+	)
+}
+
+func resolveLoadedSessionThreadID(meta *messageContext, md *session.SessionMetadata) string {
+	if meta != nil && meta.SessionThreadKey() != "" {
+		return meta.SessionThreadKey()
+	}
+
+	if md != nil {
+		return strings.TrimSpace(md.ThreadID)
+	}
+
+	return ""
+}
+
+func setLoadedSessionThreadID(meta *messageContext, threadID string) {
+	if threadID != "" {
+		meta.ActiveThreadID = threadID
+	}
+}
+
+func (s Controller) rebindLoadedSessionMetadataBestEffort(ctx context.Context, md *session.SessionMetadata, threadID string) {
+	if s.Deps.MetadataRepo == nil || md == nil || strings.TrimSpace(threadID) == "" {
+		return
+	}
+
+	updated := *md
+
+	updated.ThreadID = threadID
+
+	s.upsertSessionMetadataBestEffort(ctx, &updated)
+}
+
+func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {
+	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
+	if lookupErr != nil {
+		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_load_lookup_failed", slog.Any("error", lookupErr), slog.Int("seq", seq))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+
+		return nil, false
+	}
+
+	return md, true
+}
+
+func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+
+		return
+	}
+
+	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
+	if err != nil || seq <= 0 {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session pin invalid number message failed")
+
+		return
+	}
+
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	if !ok {
+		return
+	}
+
+	defer releaseSession()
+
+	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
+	if lookupErr != nil {
+		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
+		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+
+		return
+	}
+
+	if s.replySessionAlreadyPinned(ctx, meta, seq, md) {
+		return
+	}
+
+	if !s.ensureSessionPinAllowed(ctx, meta) {
+		return
+	}
+
+	if !s.persistSessionPin(ctx, meta, md) {
+		return
+	}
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
+		"send session pin done message failed",
+	)
+}
+
+func (s Controller) replySessionAlreadyPinned(ctx context.Context, meta *messageContext, seq int, md *session.SessionMetadata) bool {
+	if !md.Pinned {
+		return false
+	}
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
+		"send session already pinned message failed",
+	)
+
+	return true
+}
+
+func (s Controller) ensureSessionPinAllowed(ctx context.Context, meta *messageContext) bool {
+	count, countErr := s.Deps.MetadataRepo.CountPinned(ctx, meta.RoomID, meta.UserID)
+	if countErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_count_pinned_failed", slog.Any("error", countErr))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session count pinned error message failed")
+
+		return false
+	}
+
+	if count >= s.Deps.SessionMaxPinned {
+		s.Deps.Runtime.SendSessionReply(ctx, meta,
+			s.Deps.Messages.Get("bot.session.errors.pinned_limit", messageprovider.P("Max", s.Deps.SessionMaxPinned)),
+			"send session pinned limit message failed",
+		)
+
+		return false
+	}
+
+	return true
+}
+
+func (s Controller) persistSessionPin(ctx context.Context, meta *messageContext, md *session.SessionMetadata) bool {
+	if pinErr := s.Deps.Catalog.PinSession(ctx, md.SessionID); pinErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_pin_failed", slog.Any("error", pinErr), slog.String("session_id", md.SessionID))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session pin error message failed")
+
+		return false
+	}
+
+	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, true); metaErr != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
+	}
+
+	return true
+}
+
+// handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
+func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+
+		return
+	}
+
+	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
+	if err != nil || seq <= 0 {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session unpin invalid number message failed")
+
+		return
+	}
+
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	if !ok {
+		return
+	}
+
+	defer releaseSession()
+
+	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
+	if lookupErr != nil {
+		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
+		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+
+		return
+	}
+
+	if err := s.Deps.Catalog.UnpinSession(ctx, md.SessionID); err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_unpin_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
+		}
+
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unpin error message failed")
+
+		return
+	}
+
+	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, false); metaErr != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
+	}
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.unpin_done", messageprovider.P("Seq", seq)),
+		"send session unpin done message failed",
+	)
+}
+
+func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+
+		return
+	}
+
+	// 세션 변경 락 획득
+	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, UserLockScopeSession, sessionLockTimeout)
+	if !ok {
+		return
+	}
+
+	defer releaseSession()
+
+	seq, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
+	if createErr != nil {
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session new create error message failed")
+
+		return
+	}
+
+	s.Deps.Runtime.SendSessionReply(ctx, meta,
+		s.Deps.Messages.Get("bot.session.new_done", messageprovider.P("Seq", seq)),
+		"send session new done message failed",
+	)
+}
+
+//nolint:gocritic // seq와 sessionID를 위치 기반 값 경계로 유지한다.
+func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
+	threadID := meta.SessionThreadKey()
+
+	seq, seqErr := s.Deps.MetadataRepo.NextSeq(ctx, meta.RoomID, meta.UserID)
+	if seqErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_new_seq_failed", slog.Any("error", seqErr))
+		}
+
+		return 0, "", fmt.Errorf("next session sequence: %w", seqErr)
+	}
+
+	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, threadID)
+	if createErr != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_new_create_failed", slog.Any("error", createErr))
+		}
+
+		return 0, "", fmt.Errorf("create session: %w", createErr)
+	}
+
+	s.upsertSessionMetadataBestEffort(ctx, &session.SessionMetadata{
+		SessionID: ref.SessionID,
+		RoomID:    meta.RoomID,
+		UserID:    meta.UserID,
+		ThreadID:  threadID,
+		Seq:       seq,
+	})
+
+	if setErr := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, ref.SessionID); setErr != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_new_set_active_failed", slog.Any("error", setErr))
+	}
+
+	meta.ActiveSessionID = ref.SessionID
+	meta.ActiveThreadID = threadID
+	meta.SessionModel = ""
+	meta.SessionTemperature = nil
+
+	return seq, ref.SessionID, nil
+}

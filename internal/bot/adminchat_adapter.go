@@ -21,8 +21,8 @@ func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMet
 	}
 
 	return &adminchat.MessageMeta{
-		RoomID: meta.roomID,
-		UserID: meta.userID,
+		RoomID: meta.RoomID,
+		UserID: meta.UserID,
 	}
 }
 
@@ -54,8 +54,8 @@ func messageContextFromAdminchatMeta(meta *adminchat.MessageMeta) *messageContex
 	}
 
 	return &messageContext{
-		roomID: meta.RoomID,
-		userID: meta.UserID,
+		RoomID: meta.RoomID,
+		UserID: meta.UserID,
 	}
 }
 
