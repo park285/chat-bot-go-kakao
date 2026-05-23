@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -87,7 +88,7 @@ type serviceFeatureDeps struct {
 	hangang                    hangangReporter
 	chatAnalytics              chatAnalyticsClient
 	chatSummaryCursors         chatSummaryCursorStore
-	admin                      *adminChatController
+	admin                      *adminchat.Chat
 	simSessions                sessionStore
 	simStates                  simStateStore
 	simSerializer              simStateSerializer
@@ -123,7 +124,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		hangang:                    opts.Hangang,
 		chatAnalytics:              opts.ChatAnalytics,
 		chatSummaryCursors:         opts.ChatSummaryCursorStore,
-		admin:                      newAdminChatController(opts.Admin),
+		admin:                      adminchat.NewChat(opts.Admin),
 		simSessions:                opts.SimSessionStore,
 		simStates:                  opts.SimStateStore,
 		simSerializer:              opts.SimStateSerializer,

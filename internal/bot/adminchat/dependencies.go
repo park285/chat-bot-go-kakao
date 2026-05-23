@@ -1,43 +1,55 @@
-package bot
+package adminchat
 
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type adminAuditLogger interface {
+type MessageMeta struct {
+	RoomID string
+	UserID string
+}
+
+type ReplyPolicy struct {
+	FailureLog string
+}
+
+type AuditLogger interface {
 	Append(ctx context.Context, entry *admin.AuditEntry) error
 	List(ctx context.Context, options admin.AuditListOptions) (admin.AuditListPage, error)
 }
 
-type adminMemoryManager interface {
-	ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (AdminMemoryListResult, error)
+type MemoryManager interface {
+	ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (MemoryListResult, error)
 	DeleteMemory(ctx context.Context, adminUserID, id string) error
-	MigrateMemoryScope(ctx context.Context, adminUserID, roomID, userID string) (AdminMemoryMigrationResult, error)
-	ListCaptureDLQ(ctx context.Context, adminUserID string, limit int) ([]AdminDLQItem, error)
+	MigrateMemoryScope(ctx context.Context, adminUserID, roomID, userID string) (MemoryMigrationResult, error)
+	ListCaptureDLQ(ctx context.Context, adminUserID string, limit int) ([]DLQItem, error)
 	RequeueCaptureDLQ(ctx context.Context, adminUserID, id string) error
 }
 
-type AdminMemoryListResult struct {
+type MemoryListResult struct {
 	ScopeKey string
-	Items    []AdminMemoryItem
+	Items    []MemoryItem
 }
 
-type AdminMemoryItem = admin.MemoryPreview
+type MemoryItem = admin.MemoryPreview
 
-type AdminMemoryMigrationResult struct {
+type MemoryMigrationResult struct {
 	FromScope string
 	ToScope   string
 	Processed int
 	Deleted   int64
 }
 
-type AdminDLQItem struct {
+type DLQItem struct {
 	ID            string
 	RoomID        string
 	UserID        string
@@ -51,30 +63,63 @@ type AdminDLQItem struct {
 	FailedAt      string
 }
 
-type AdminOptions struct {
+type SessionStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type Dependencies struct {
+	Chat     *Chat
+	Sessions SessionStore
+	Messages *messageprovider.Provider
+	Logger   *slog.Logger
+
+	SendReplyWithPolicy func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+}
+
+type Controller struct {
+	chat     *Chat
+	sessions SessionStore
+	messages *messageprovider.Provider
+	logger   *slog.Logger
+
+	sendReplyWithPolicy func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+}
+
+func NewController(deps Dependencies) Controller {
+	return Controller{
+		chat:                deps.Chat,
+		sessions:            deps.Sessions,
+		messages:            deps.Messages,
+		logger:              deps.Logger,
+		sendReplyWithPolicy: deps.SendReplyWithPolicy,
+	}
+}
+
+type Options struct {
 	RoomIDs          []string
 	Authorizer       *admin.Authorizer
 	Runtime          admin.RuntimeSummary
 	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
-	Audit            adminAuditLogger
-	Memory           adminMemoryManager
+	Audit            AuditLogger
+	Memory           MemoryManager
 }
 
-type adminChatController struct {
+type Chat struct {
 	rooms            map[string]struct{}
 	authorizer       *admin.Authorizer
 	runtime          admin.RuntimeSummary
 	dependencyStatus func(context.Context) (admin.DependencyStatus, []string)
-	audit            adminAuditLogger
-	memory           adminMemoryManager
+	audit            AuditLogger
+	memory           MemoryManager
 }
 
-func newAdminChatController(opts *AdminOptions) *adminChatController {
+func NewChat(opts *Options) *Chat {
 	if opts == nil {
 		return nil
 	}
 
-	controller := &adminChatController{
+	c := &Chat{
 		rooms:            make(map[string]struct{}, len(opts.RoomIDs)),
 		authorizer:       opts.Authorizer,
 		runtime:          opts.Runtime,
@@ -88,18 +133,18 @@ func newAdminChatController(opts *AdminOptions) *adminChatController {
 			continue
 		}
 
-		controller.rooms[roomID] = struct{}{}
+		c.rooms[roomID] = struct{}{}
 	}
 
-	return controller
+	return c
 }
 
-func (c *adminChatController) enabled() bool {
+func (c *Chat) Enabled() bool {
 	return c != nil && len(c.rooms) > 0 && c.authorizer != nil
 }
 
-func (c *adminChatController) roomAllowed(roomID string) bool {
-	if !c.enabled() {
+func (c *Chat) RoomAllowed(roomID string) bool {
+	if !c.Enabled() {
 		return false
 	}
 
@@ -108,7 +153,7 @@ func (c *adminChatController) roomAllowed(roomID string) bool {
 	return ok
 }
 
-func (c *adminChatController) authorizeUser(userID string, minimum admin.Role) (admin.Principal, int, bool) {
+func (c *Chat) AuthorizeUser(userID string, minimum admin.Role) (admin.Principal, int, bool) {
 	if c == nil {
 		return admin.Principal{}, 0, false
 	}
