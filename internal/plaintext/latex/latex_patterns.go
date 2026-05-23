@@ -1,4 +1,4 @@
-package plaintext
+package latex
 
 import "regexp"
 

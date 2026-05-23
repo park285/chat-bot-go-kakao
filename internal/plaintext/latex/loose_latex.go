@@ -1,5 +1,5 @@
 //nolint:nlreturn,wsl_v5 // 느슨한 LaTeX 보정 스캔은 단계별 조기 continue가 더 읽기 쉽다.
-package plaintext
+package latex
 
 import (
 	"regexp"
@@ -8,7 +8,7 @@ import (
 
 var reLooseLatexCommand = regexp.MustCompile(`\\(?:alpha|beta|gamma|Gamma|delta|Delta|epsilon|theta|Theta|lambda|Lambda|mu|pi|Pi|sigma|Sigma|phi|Phi|omega|Omega|times|cdot|pm|mp|div|neq|leq|geq|le|ge|approx|rightarrow|leftarrow|leftrightarrow|Rightarrow|Leftarrow|Leftrightarrow|infty|partial|nabla|forall|exists|in|notin|subseteq|supseteq|subset|supset|cup|cap|therefore|because|left|right|cdots|ldots|quad|qquad|frac|sqrt|boxed|text|textcolor|operatorname|sum|prod|int|oint|mathbf|mathbb|mathcal|mathfrak|overline|widehat|widetilde|vec|bar|dot|ddot|hat|tilde|begin|end|sin|cos|tan|cot|sec|csc|log|ln|exp)\b`)
 
-func normalizeLooseDisplayMathBlocks(input string) string {
+func NormalizeLooseDisplayMathBlocks(input string) string {
 	lines := strings.Split(input, "\n")
 	output := make([]string, 0, len(lines))
 
@@ -43,7 +43,7 @@ func normalizeLooseDisplayMathBlocks(input string) string {
 	return strings.Join(output, "\n")
 }
 
-func renderLooseInlineLatexParens(input string) string {
+func RenderLooseInlineLatexParens(input string) string {
 	var builder strings.Builder
 
 	for index := 0; index < len(input); {

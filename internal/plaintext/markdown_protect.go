@@ -3,6 +3,7 @@ package plaintext
 
 import (
 	"fmt"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 	"strings"
 )
 
@@ -110,7 +111,7 @@ func protectMarkdownInlineCode(input string, store *markdownPlaceholderStore, op
 
 func renderStandaloneLatexBlocks(input string) string {
 	return reStandaloneLatexBlock.ReplaceAllStringFunc(input, func(match string) string {
-		return RenderLaTeX(match)
+		return latex.RenderLaTeX(match)
 	})
 }
 
@@ -118,14 +119,14 @@ func renderMarkdownDisplayMath(input string) string {
 	return reMarkdownDisplayMath.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownDisplayMath.FindStringSubmatch(match)
 		content := firstNonEmptyString(parts[1], parts[2])
-		return "\n" + RenderLaTeX(content) + "\n"
+		return "\n" + latex.RenderLaTeX(content) + "\n"
 	})
 }
 
 func renderMarkdownInlineMath(input string) string {
 	return reMarkdownInlineMath.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownInlineMath.FindStringSubmatch(match)
-		return RenderLaTeX(firstNonEmptyString(parts[1], parts[2]))
+		return latex.RenderLaTeX(firstNonEmptyString(parts[1], parts[2]))
 	})
 }
 

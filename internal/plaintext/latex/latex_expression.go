@@ -1,5 +1,5 @@
 //nolint:nlreturn,wsl_v5 // 기존 LaTeX 변환 흐름의 compact formatting을 보존한다.
-package plaintext
+package latex
 
 import "strings"
 
