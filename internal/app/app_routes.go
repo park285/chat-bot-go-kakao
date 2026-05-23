@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
 func (a *App) routes() http.Handler {
