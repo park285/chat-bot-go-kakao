@@ -13,7 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
 
@@ -94,7 +94,7 @@ func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 	contextClient := botMemoryContextContract(&botMemoryContextClient{client: memoryClient})
 	publisher := interface {
 		Publish(context.Context, *bot.MemoryCaptureRequest) error
-	}(&capturePublisherAdapter{publisher: memoryqueue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)})
+	}(&capturePublisherAdapter{publisher: queue.NewPublisher(in.ValkeyClient, in.Cfg.MemoryCaptureStreamKey)})
 
 	if !in.Cfg.LongTermMemoryEnabled {
 		publisher = disabledCapturePublisher{}

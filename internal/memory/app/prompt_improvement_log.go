@@ -9,11 +9,11 @@ import (
 	"time"
 
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
 type promptImprovementSink interface {
-	Append(task memoryqueue.CaptureTask) error
+	Append(task queue.CaptureTask) error
 }
 
 type ndjsonPromptImprovementSink struct {
@@ -43,7 +43,7 @@ func newPromptImprovementSink(path string) promptImprovementSink {
 }
 
 //nolint:gocritic // CaptureTask는 호출부 값 시맨틱을 유지한다.
-func (s *ndjsonPromptImprovementSink) Append(task memoryqueue.CaptureTask) error {
+func (s *ndjsonPromptImprovementSink) Append(task queue.CaptureTask) error {
 	if s == nil || strings.TrimSpace(s.path) == "" {
 		return nil
 	}

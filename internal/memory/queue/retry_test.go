@@ -1,4 +1,4 @@
-package memoryqueue
+package queue
 
 import (
 	"fmt"

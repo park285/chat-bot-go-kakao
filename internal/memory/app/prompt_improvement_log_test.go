@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
 func TestNDJSONPromptImprovementSinkAppend(t *testing.T) {
@@ -20,7 +20,7 @@ func TestNDJSONPromptImprovementSinkAppend(t *testing.T) {
 		t.Fatal("newPromptImprovementSink() = nil")
 	}
 
-	err := sink.Append(memoryqueue.CaptureTask{
+	err := sink.Append(queue.CaptureTask{
 		CaptureID:   "capture-1",
 		RoomID:      "room-1",
 		UserID:      "user-1",

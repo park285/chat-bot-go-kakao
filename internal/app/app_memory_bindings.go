@@ -7,8 +7,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
 )
 
 type botMemoryContextClient struct {
@@ -194,11 +194,11 @@ func (c *botAdminMemoryClient) RequeueCaptureDLQ(ctx context.Context, adminUserI
 }
 
 type capturePublisherAdapter struct {
-	publisher *memoryqueue.Publisher
+	publisher *queue.Publisher
 }
 
 func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
-	task := memoryqueue.CaptureTask{}
+	task := queue.CaptureTask{}
 
 	task.CaptureID = input.CaptureID
 	task.RoomID = input.RoomID

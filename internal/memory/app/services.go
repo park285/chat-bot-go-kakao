@@ -12,7 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryqueue"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -111,7 +111,7 @@ func newMemoryServices(cfg *config.Config, logger *slog.Logger, store *memory.St
 	return memoryAppServices{personal: personal}
 }
 
-func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service, sink promptImprovementSink) []*memoryqueue.Consumer {
+func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client, personal *memory.Service, sink promptImprovementSink) []*queue.Consumer {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
@@ -126,9 +126,9 @@ func newMemoryConsumers(cfg *config.Config, logger *slog.Logger, valkeyClient va
 		count = cfg.MemoryCaptureConsumerCount
 	}
 
-	consumers := make([]*memoryqueue.Consumer, 0, count)
+	consumers := make([]*queue.Consumer, 0, count)
 	for i := range count {
-		consumers = append(consumers, memoryqueue.NewConsumer(valkeyClient, &captureProcessor{service: personal, sink: sink}, memoryqueue.ConsumerOptions{
+		consumers = append(consumers, queue.NewConsumer(valkeyClient, &captureProcessor{service: personal, sink: sink}, queue.ConsumerOptions{
 			StreamKey:  cfg.MemoryCaptureStreamKey,
 			DLQKey:     cfg.MemoryCaptureDLQStreamKey,
 			Group:      cfg.MemoryCaptureConsumerGroup,
