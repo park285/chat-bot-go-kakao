@@ -84,7 +84,7 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
 	locker := newInMemoryUserLocker()
-	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
+	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeDraw), drawImageTimeout+userLockSlack)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)

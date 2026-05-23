@@ -212,7 +212,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 	metrics := &stubMetrics{}
 	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	locker := newInMemoryUserLocker()
-	handle := locker.mustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeImage), time.Second)
+	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeImage), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)
