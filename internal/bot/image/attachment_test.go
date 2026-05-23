@@ -215,40 +215,57 @@ func referencedImageURLCases() []struct {
 		threadScope int
 		want        string
 	}{
-		{name: "direct image message is not a reference",
-			msgType: ImageMessageType, attachment: `{"url":"https://dn-m.talk.kakao.com/image.jpg"}`,
-			want: ""},
-		{name: "reply source attachment string",
+		{
+			name:       "direct image message is not a reference",
+			msgType:    ImageMessageType,
+			attachment: `{"url":"https://dn-m.talk.kakao.com/image.jpg"}`,
+			want:       "",
+		},
+		{
+			name:       "reply source attachment string",
 			msgType:    "26",
 			attachment: `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:       "https://dn-m.talk.kakao.com/source.jpg"},
-		{name: "reply nested source attachment",
+			want:       "https://dn-m.talk.kakao.com/source.jpg",
+		},
+		{
+			name:       "reply nested source attachment",
 			msgType:    "26",
 			attachment: `{"source":{"type":"photo","attachment":{"url":"https://talk.kakaocdn.net/source.png"}}}`,
-			want:       "https://talk.kakaocdn.net/source.png"},
-		{name: "open chat thread source attachment string",
+			want:       "https://talk.kakaocdn.net/source.png",
+		},
+		{
+			name:        "open chat thread source attachment string",
 			msgType:     "1",
 			threadID:    "source-chat-log-1",
 			threadScope: 3,
 			attachment:  `{"src_type":"2","src_logId":"source-chat-log-1","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:        "https://dn-m.talk.kakao.com/source.jpg"},
-		{name: "thread source attachment without thread scope is ignored",
+			want:        "https://dn-m.talk.kakao.com/source.jpg",
+		},
+		{
+			name:        "thread source attachment without thread scope is ignored",
 			msgType:     "1",
 			threadID:    "source-chat-log-1",
 			threadScope: 1,
 			attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:        ""},
-		{name: "reply plain url without image marker is ignored",
+			want:        "",
+		},
+		{
+			name:       "reply plain url without image marker is ignored",
 			msgType:    "26",
 			attachment: `{"url":"https://dn-m.talk.kakao.com/not-marked.jpg"}`,
-			want:       ""},
-		{name: "reply source non-image type is ignored",
+			want:       "",
+		},
+		{
+			name:       "reply source non-image type is ignored",
 			msgType:    "26",
 			attachment: `{"src_type":1,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:       ""},
-		{name: "invalid json",
+			want:       "",
+		},
+		{
+			name:    "invalid json",
 			msgType: "26", attachment: "not-json",
-			want: ""},
+			want: "",
+		},
 	}
 }
 
