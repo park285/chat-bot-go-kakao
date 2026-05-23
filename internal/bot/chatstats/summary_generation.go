@@ -1,4 +1,4 @@
-package bot
+package chatstats
 
 import (
 	"context"
@@ -17,13 +17,13 @@ func summaryPromptThreadID(threadID string) string {
 	return strings.TrimSpace(threadID)
 }
 
-func (s summaryController) generateChatSummary(ctx context.Context, scope chatSummaryScope, messages []chatSummarySourceMessage, model string) (string, error) {
-	systemPrompt, err := s.prompts.Static("chat_summary.system")
+func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messages []chatSummarySourceMessage, model string) (string, error) {
+	systemPrompt, err := c.prompts.Static("chat_summary.system")
 	if err != nil {
 		return "", fmt.Errorf("load chat summary system prompt: %w", err)
 	}
 
-	userPrompt, err := s.prompts.Render("chat_summary.user", map[string]string{
+	userPrompt, err := c.prompts.Render("chat_summary.user", map[string]string{
 		"roomId":       scope.RoomID,
 		"threadId":     summaryPromptThreadID(scope.ThreadID),
 		"messageCount": strconv.Itoa(len(messages)),
@@ -33,10 +33,10 @@ func (s summaryController) generateChatSummary(ctx context.Context, scope chatSu
 		return "", fmt.Errorf("render chat summary user prompt: %w", err)
 	}
 
-	generationCtx, cancel := s.newGenerationContext(ctx, s.generationTimeout)
+	generationCtx, cancel := c.newGenerationContext(ctx, c.generationTimeout)
 	defer cancel()
 
-	result, err := s.generator.Complete(generationCtx, &cliproxy.CompletionRequest{
+	result, err := c.generator.Complete(generationCtx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
@@ -45,7 +45,7 @@ func (s summaryController) generateChatSummary(ctx context.Context, scope chatSu
 		Model:    strings.TrimSpace(model),
 	})
 	if err != nil {
-		s.metrics.ObserveBotGenerationFailure()
+		c.metrics.ObserveBotGenerationFailure()
 		return "", fmt.Errorf("generate chat summary: %w", err)
 	}
 

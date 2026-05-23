@@ -155,14 +155,14 @@ func TestSummarizeChatStatsEventsUsesPayloadCreatedAtBeforeRecordCreatedAt(t *te
 
 	stats := summarizeChatStatsEvents(records, targetUserID, now)
 
-	if stats.today.messageCount != 1 {
-		t.Fatalf("today.messageCount = %d, want payload-createdAt message counted today", stats.today.messageCount)
+	if stats.Today.MessageCount != 1 {
+		t.Fatalf("today.MessageCount = %d, want payload-createdAt message counted today", stats.Today.MessageCount)
 	}
-	if stats.hourly[18] != 1 || stats.hourly[9] != 0 {
-		t.Fatalf("hourly[18]=%d hourly[9]=%d, want payload time instead of record createdAt", stats.hourly[18], stats.hourly[9])
+	if stats.Hourly[18] != 1 || stats.Hourly[9] != 0 {
+		t.Fatalf("hourly[18]=%d hourly[9]=%d, want payload time instead of record createdAt", stats.Hourly[18], stats.Hourly[9])
 	}
-	if stats.weekday[int(time.Tuesday)] != 1 || stats.weekday[int(time.Thursday)] != 0 {
-		t.Fatalf("weekday Tuesday=%d Thursday=%d, want payload date instead of record createdAt", stats.weekday[int(time.Tuesday)], stats.weekday[int(time.Thursday)])
+	if stats.Weekday[int(time.Tuesday)] != 1 || stats.Weekday[int(time.Thursday)] != 0 {
+		t.Fatalf("weekday Tuesday=%d Thursday=%d, want payload date instead of record createdAt", stats.Weekday[int(time.Tuesday)], stats.Weekday[int(time.Thursday)])
 	}
 }
 
@@ -185,14 +185,14 @@ func TestSummarizeChatStatsEventsUsesRecordCreatedAtMsBeforeLegacyCreatedAt(t *t
 
 	stats := summarizeChatStatsEvents(records, targetUserID, now)
 
-	if stats.today.messageCount != 1 {
-		t.Fatalf("today.messageCount = %d, want createdAtMs message counted today", stats.today.messageCount)
+	if stats.Today.MessageCount != 1 {
+		t.Fatalf("today.MessageCount = %d, want createdAtMs message counted today", stats.Today.MessageCount)
 	}
-	if stats.hourly[18] != 1 || stats.hourly[9] != 0 {
-		t.Fatalf("hourly[18]=%d hourly[9]=%d, want createdAtMs instead of legacy zero CreatedAt", stats.hourly[18], stats.hourly[9])
+	if stats.Hourly[18] != 1 || stats.Hourly[9] != 0 {
+		t.Fatalf("hourly[18]=%d hourly[9]=%d, want createdAtMs instead of legacy zero CreatedAt", stats.Hourly[18], stats.Hourly[9])
 	}
-	if stats.weekday[int(time.Tuesday)] != 1 || stats.weekday[int(time.Thursday)] != 0 {
-		t.Fatalf("weekday Tuesday=%d Thursday=%d, want createdAtMs date instead of Unix epoch", stats.weekday[int(time.Tuesday)], stats.weekday[int(time.Thursday)])
+	if stats.Weekday[int(time.Tuesday)] != 1 || stats.Weekday[int(time.Thursday)] != 0 {
+		t.Fatalf("weekday Tuesday=%d Thursday=%d, want createdAtMs date instead of Unix epoch", stats.Weekday[int(time.Tuesday)], stats.Weekday[int(time.Thursday)])
 	}
 }
 

@@ -14,17 +14,17 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 	}
 
 	stats := chatStatsResult{
-		nickname: "밝은하늘을보라",
-		today: chatStatsPeriodCounters{
-			messageCount: 34,
-			charCount:    193,
+		Nickname: "밝은하늘을보라",
+		Today: chatStatsPeriodCounters{
+			MessageCount: 34,
+			CharCount:    193,
 		},
-		total: chatStatsPeriodCounters{
-			messageCount: 3037,
-			charCount:    99638,
-			fileCount:    155,
+		Total: chatStatsPeriodCounters{
+			MessageCount: 3037,
+			CharCount:    99638,
+			FileCount:    155,
 		},
-		hourly: [24]int{
+		Hourly: [24]int{
 			0:  155,
 			1:  18,
 			2:  1,
@@ -45,8 +45,8 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 			22: 298,
 			23: 361,
 		},
-		weekday: [7]int{521, 602, 369, 315, 286, 408, 536},
-		history: []NicknameHistoryEntry{
+		Weekday: [7]int{521, 602, 369, 315, 286, 408, 536},
+		History: []NicknameHistoryEntry{
 			{OldNickname: "ty/입문자..", NewNickname: "토실토실 주구", Timestamp: ts(2026, time.February, 22, 17, 51)},
 			{OldNickname: "토실토실 주구", NewNickname: "오늘은왠지구름이내편인것같다", Timestamp: ts(2026, time.February, 28, 22, 37)},
 			{OldNickname: "오늘은왠지구름이내편인것같다", NewNickname: "주구1", Timestamp: ts(2026, time.April, 1, 12, 16)},
@@ -83,11 +83,11 @@ func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) 
 	t.Parallel()
 
 	stats := chatStatsResult{
-		nickname: "계약대상",
-		total: chatStatsPeriodCounters{
-			messageCount: 11615,
+		Nickname: "계약대상",
+		Total: chatStatsPeriodCounters{
+			MessageCount: 11615,
 		},
-		hourly: [24]int{
+		Hourly: [24]int{
 			0:  1065,
 			1:  1192,
 			2:  506,
@@ -111,14 +111,14 @@ func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) 
 			22: 1003,
 			23: 1016,
 		},
-		weekday: [7]int{3006, 965, 1773, 1360, 1118, 2038, 1355},
+		Weekday: [7]int{3006, 965, 1773, 1360, 1118, 2038, 1355},
 	}
 
-	if got := sumChatStatsCounts(stats.hourly[:]); got != stats.total.messageCount {
-		t.Fatalf("hourly sum = %d, want total message count %d", got, stats.total.messageCount)
+	if got := sumChatStatsCounts(stats.Hourly[:]); got != stats.Total.MessageCount {
+		t.Fatalf("hourly sum = %d, want total message count %d", got, stats.Total.MessageCount)
 	}
-	if got := sumChatStatsCounts(stats.weekday[:]); got != stats.total.messageCount {
-		t.Fatalf("weekday sum = %d, want total message count %d", got, stats.total.messageCount)
+	if got := sumChatStatsCounts(stats.Weekday[:]); got != stats.Total.MessageCount {
+		t.Fatalf("weekday sum = %d, want total message count %d", got, stats.Total.MessageCount)
 	}
 
 	blankBar := strings.Repeat("　", chatStatsBarWidth)
