@@ -7,7 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/memoryhttp"
+	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
 func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient) *bot.AdminOptions {
