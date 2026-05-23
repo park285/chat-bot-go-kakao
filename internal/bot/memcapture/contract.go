@@ -1,13 +1,13 @@
-package bot
+package memcapture
 
 import "time"
 
-type MemoryHit struct {
+type Hit struct {
 	ID    string
 	Score float64
 }
 
-type MemoryRecord struct {
+type Record struct {
 	ID         string
 	Title      string
 	Summary    string
@@ -18,12 +18,12 @@ type MemoryRecord struct {
 	UpdatedAt  time.Time
 }
 
-type MemoryContext struct {
-	PersonalHits    []MemoryHit
-	PersonalRecords []MemoryRecord
+type Context struct {
+	PersonalHits    []Hit
+	PersonalRecords []Record
 }
 
-type MemoryCaptureRequest struct {
+type CaptureRequest struct {
 	CaptureID   string
 	RoomID      string
 	UserID      string

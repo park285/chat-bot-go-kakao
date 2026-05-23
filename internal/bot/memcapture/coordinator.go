@@ -1,4 +1,4 @@
-package bot
+package memcapture
 
 import (
 	"context"
@@ -10,34 +10,59 @@ import (
 	"golang.org/x/time/rate"
 )
 
-type MemoryCaptureCoordinator struct {
-	publisher      capturePublisher
-	captureTimeout time.Duration
-	indexPool      captureTaskQueue
-	indexLimiter   *rate.Limiter
-	logger         *slog.Logger
-	metrics        botMetrics
+type Publisher interface {
+	Publish(ctx context.Context, input *CaptureRequest) error
 }
 
-func NewMemoryCaptureCoordinator(
-	publisher capturePublisher,
+type Metrics interface {
+	ObserveBotMemoryCaptureEnqueueFailure()
+}
+
+type TaskQueue interface {
+	TrySubmit(task func()) bool
+	StopAndWait()
+}
+
+type noopMetrics struct{}
+
+func (noopMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+
+func newMetrics(m Metrics) Metrics {
+	if m == nil {
+		return noopMetrics{}
+	}
+
+	return m
+}
+
+type Coordinator struct {
+	publisher      Publisher
+	captureTimeout time.Duration
+	indexPool      TaskQueue
+	indexLimiter   *rate.Limiter
+	logger         *slog.Logger
+	metrics        Metrics
+}
+
+func NewCoordinator(
+	publisher Publisher,
 	captureTimeout time.Duration,
-	indexPool captureTaskQueue,
+	indexPool TaskQueue,
 	indexLimiter *rate.Limiter,
 	logger *slog.Logger,
-	metrics botMetrics,
-) *MemoryCaptureCoordinator {
-	return &MemoryCaptureCoordinator{
+	metrics Metrics,
+) *Coordinator {
+	return &Coordinator{
 		publisher:      publisher,
 		captureTimeout: captureTimeout,
 		indexPool:      indexPool,
 		indexLimiter:   indexLimiter,
 		logger:         logger,
-		metrics:        newBotMetrics(metrics),
+		metrics:        newMetrics(metrics),
 	}
 }
 
-func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
+func (c *Coordinator) publish(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
 	if c == nil || c.publisher == nil {
 		return
 	}
@@ -49,7 +74,7 @@ func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, 
 		return
 	}
 
-	req := MemoryCaptureRequest{
+	req := CaptureRequest{
 		CaptureID:   uuid.NewString(),
 		RoomID:      roomID,
 		UserID:      userID,
@@ -70,7 +95,7 @@ func (c *MemoryCaptureCoordinator) publish(ctx context.Context, roomID, userID, 
 	}
 }
 
-func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
+func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string) {
 	if c == nil {
 		return
 	}
@@ -93,7 +118,7 @@ func (c *MemoryCaptureCoordinator) Enqueue(ctx context.Context, roomID, userID, 
 	c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
 }
 
-func (c *MemoryCaptureCoordinator) waitForPublishAllowance(ctx context.Context, roomID string) error {
+func (c *Coordinator) waitForPublishAllowance(ctx context.Context, roomID string) error {
 	if c.indexLimiter == nil {
 		return nil
 	}
@@ -107,7 +132,7 @@ func (c *MemoryCaptureCoordinator) waitForPublishAllowance(ctx context.Context, 
 	return nil
 }
 
-func (c *MemoryCaptureCoordinator) observePublishFailure(event, roomID string, err error) {
+func (c *Coordinator) observePublishFailure(event, roomID string, err error) {
 	if c.logger != nil {
 		c.logger.Warn(event, slog.Any("error", err), slog.String("room", roomID))
 	}
