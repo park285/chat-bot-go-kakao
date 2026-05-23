@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/client"
+	"github.com/park285/iris-client-go/iris"
 )
 
 func main() {
@@ -28,17 +28,17 @@ func run() error {
 		return fmt.Errorf("IRIS_BASE_URL, IRIS_BOT_TOKEN 필수")
 	}
 
-	opts := []client.ClientOption{
-		client.WithBaseURL(baseURL),
-		client.WithHMACSecret(token),
-		client.WithTransport("h3"),
-		client.WithTimeout(10 * time.Second),
+	opts := []iris.ClientOption{
+		iris.WithBaseURL(baseURL),
+		iris.WithHMACSecret(token),
+		iris.WithTransport("h3"),
+		iris.WithTimeout(10 * time.Second),
 	}
 	if caCertFile != "" {
-		opts = append(opts, client.WithH3CACertFile(caCertFile))
+		opts = append(opts, iris.WithH3CACertFile(caCertFile))
 	}
 
-	c := client.NewH2CClient(baseURL, token, opts...)
+	c := iris.NewH2CClient(baseURL, token, opts...)
 	if err := c.InitError(); err != nil {
 		return fmt.Errorf("init: %w", err)
 	}
@@ -82,7 +82,7 @@ func parseChatIDArg() (int64, error) {
 	return chatID, nil
 }
 
-func runRooms(ctx context.Context, c *client.H2CClient) error {
+func runRooms(ctx context.Context, c *iris.H2CClient) error {
 	rooms, err := c.GetRooms(ctx)
 	if err != nil {
 		return fmt.Errorf("GetRooms: %w", err)
@@ -97,8 +97,8 @@ func runRooms(ctx context.Context, c *client.H2CClient) error {
 	return nil
 }
 
-func runMessages(ctx context.Context, c *client.H2CClient, chatID int64) error {
-	resp, err := c.QueryRecentMessages(ctx, client.QueryRecentMessagesRequest{
+func runMessages(ctx context.Context, c *iris.H2CClient, chatID int64) error {
+	resp, err := c.QueryRecentMessages(ctx, iris.QueryRecentMessagesRequest{
 		ChatID: chatID,
 		Limit:  30,
 	})
@@ -120,8 +120,8 @@ func runMessages(ctx context.Context, c *client.H2CClient, chatID int64) error {
 	return nil
 }
 
-func runRaw(ctx context.Context, c *client.H2CClient, chatID int64) error {
-	resp, err := c.QueryRecentMessages(ctx, client.QueryRecentMessagesRequest{
+func runRaw(ctx context.Context, c *iris.H2CClient, chatID int64) error {
+	resp, err := c.QueryRecentMessages(ctx, iris.QueryRecentMessagesRequest{
 		ChatID: chatID,
 		Limit:  30,
 	})
