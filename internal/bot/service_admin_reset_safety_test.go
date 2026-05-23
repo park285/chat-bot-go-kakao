@@ -9,6 +9,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 )
 
 func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
@@ -212,7 +213,7 @@ func TestServiceAdminAuditListsEntries(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	audit := &stubAdminAudit{page: admin.AuditListPage{Items: []admin.AuditEntry{{Action: "session_reset", AdminUserID: "admin-1", RoomID: "room-1", CreatedAt: "2026-03-13T00:00:00Z"}}, TotalCount: 1}}
+	audit := &stubAdminAudit{page: audit.AuditListPage{Items: []audit.AuditEntry{{Action: "session_reset", AdminUserID: "admin-1", RoomID: "room-1", CreatedAt: "2026-03-13T00:00:00Z"}}, TotalCount: 1}}
 	opts := withAdminOptions(Options{CaptureTimeout: time.Second})
 
 	opts.Admin.Audit = audit

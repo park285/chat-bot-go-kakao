@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
@@ -89,7 +90,7 @@ func (h *adminHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *adminHandler) handleAudit(w http.ResponseWriter, r *http.Request) {
-	page, err := h.app.audit.List(r.Context(), admin.AuditListOptions{Limit: 50})
+	page, err := h.app.audit.List(r.Context(), audit.AuditListOptions{Limit: 50})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin audit list failed"})
 		return
@@ -132,7 +133,7 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": id})
 
-		if err := h.app.audit.Append(r.Context(), &admin.AuditEntry{Action: "memory_delete", MemoryID: id}); err != nil && h.app.logger != nil {
+		if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_delete", MemoryID: id}); err != nil && h.app.logger != nil {
 			h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_delete"))
 		}
 	default:
@@ -162,7 +163,7 @@ func (h *adminHandler) handleMigrate(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "result": result})
 
-	if err := h.app.audit.Append(r.Context(), &admin.AuditEntry{Action: "memory_migrate_scope", RoomID: req.RoomID, UserID: req.UserID, FromScope: result.FromScope, ToScope: result.ToScope}); err != nil && h.app.logger != nil {
+	if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_migrate_scope", RoomID: req.RoomID, UserID: req.UserID, FromScope: result.FromScope, ToScope: result.ToScope}); err != nil && h.app.logger != nil {
 		h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_migrate_scope"))
 	}
 }
@@ -220,7 +221,7 @@ func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) 
 
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": strings.TrimSpace(req.ID)})
 
-	if err := h.app.audit.Append(r.Context(), &admin.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)}); err != nil && h.app.logger != nil {
+	if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)}); err != nil && h.app.logger != nil {
 		h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_capture_dlq_requeue"))
 	}
 }

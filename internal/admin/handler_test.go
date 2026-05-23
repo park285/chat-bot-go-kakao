@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
@@ -31,30 +33,30 @@ type fakeMemoryManager struct {
 }
 
 type fakeAuditLog struct {
-	entries []AuditEntry
+	entries []audit.AuditEntry
 }
 
-func (f *fakeAuditLog) Append(_ context.Context, entry *AuditEntry) error {
+func (f *fakeAuditLog) Append(_ context.Context, entry *audit.AuditEntry) error {
 	f.entries = append(f.entries, *entry)
 	return nil
 }
 
-func (f *fakeAuditLog) List(_ context.Context, options AuditListOptions) (AuditListPage, error) {
+func (f *fakeAuditLog) List(_ context.Context, options audit.AuditListOptions) (audit.AuditListPage, error) {
 	entries, err := filterAuditEntriesSince(f.entries, options.Since)
 	if err != nil {
-		return AuditListPage{}, fmt.Errorf("filter audit entries: %w", err)
+		return audit.AuditListPage{}, fmt.Errorf("filter audit entries: %w", err)
 	}
 
 	offset, err := resolveAuditOffset(options)
 	if err != nil {
-		return AuditListPage{}, fmt.Errorf("resolve audit offset: %w", err)
+		return audit.AuditListPage{}, fmt.Errorf("resolve audit offset: %w", err)
 	}
 
 	return buildFakeAuditListPage(entries, offset, options.Limit), nil
 }
 
-func filterAuditEntriesSince(entries []AuditEntry, since time.Time) ([]AuditEntry, error) {
-	filtered := append([]AuditEntry(nil), entries...)
+func filterAuditEntriesSince(entries []audit.AuditEntry, since time.Time) ([]audit.AuditEntry, error) {
+	filtered := append([]audit.AuditEntry(nil), entries...)
 
 	if since.IsZero() {
 		return filtered, nil
@@ -80,12 +82,12 @@ func filterAuditEntriesSince(entries []AuditEntry, since time.Time) ([]AuditEntr
 	return filtered, nil
 }
 
-func resolveAuditOffset(options AuditListOptions) (int, error) {
+func resolveAuditOffset(options audit.AuditListOptions) (int, error) {
 	if strings.TrimSpace(options.Cursor) == "" {
 		return options.Offset, nil
 	}
 
-	offset, err := decodeAuditCursor(options.Cursor)
+	offset, err := audit.DecodeAuditCursor(options.Cursor)
 	if err != nil {
 		return 0, fmt.Errorf("decode audit cursor: %w", err)
 	}
@@ -93,9 +95,9 @@ func resolveAuditOffset(options AuditListOptions) (int, error) {
 	return offset, nil
 }
 
-func buildFakeAuditListPage(entries []AuditEntry, offset, limit int) AuditListPage {
+func buildFakeAuditListPage(entries []audit.AuditEntry, offset, limit int) audit.AuditListPage {
 	if offset > len(entries) {
-		return AuditListPage{TotalCount: len(entries)}
+		return audit.AuditListPage{TotalCount: len(entries)}
 	}
 
 	if limit <= 0 {
@@ -104,8 +106,8 @@ func buildFakeAuditListPage(entries []AuditEntry, offset, limit int) AuditListPa
 
 	end := min(offset+limit, len(entries))
 
-	return AuditListPage{
-		Items:      append([]AuditEntry(nil), entries[offset:end]...),
+	return audit.AuditListPage{
+		Items:      append([]audit.AuditEntry(nil), entries[offset:end]...),
 		HasMore:    end < len(entries),
 		TotalCount: len(entries),
 		NextCursor: nextAuditCursor(end, len(entries)),

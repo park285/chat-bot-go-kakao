@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -118,7 +119,7 @@ func (c Controller) handleAdminAudit(ctx context.Context, _ admin.Principal, com
 		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
 	}
 
-	page, err := c.chat.audit.List(ctx, admin.AuditListOptions{
+	page, err := c.chat.audit.List(ctx, audit.AuditListOptions{
 		Limit:  limit,
 		Offset: offset,
 		Since:  since,
@@ -128,7 +129,7 @@ func (c Controller) handleAdminAudit(ctx context.Context, _ admin.Principal, com
 		return "", fmt.Errorf("감사 로그 조회 실패: %w", err)
 	}
 
-	return admin.RenderAuditChat(page), nil
+	return audit.RenderAuditChat(page), nil
 }
 
 func (c Controller) handleAdminSession(ctx context.Context, _ admin.Principal, command *parse.AdminCommand) (string, error) {
@@ -181,7 +182,7 @@ func (c Controller) handleAdminSessionReset(ctx context.Context, principal admin
 	}
 
 	if c.chat != nil && c.chat.audit != nil {
-		if err := c.chat.audit.Append(ctx, &admin.AuditEntry{
+		if err := c.chat.audit.Append(ctx, &audit.AuditEntry{
 			Action:      "session_reset",
 			AdminUserID: principal.UserID,
 			RoomID:      roomID,

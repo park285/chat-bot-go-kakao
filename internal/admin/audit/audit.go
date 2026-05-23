@@ -1,4 +1,4 @@
-package admin
+package audit
 
 import (
 	"context"
@@ -10,14 +10,14 @@ import (
 )
 
 const (
-	defaultAuditLogKey = "chatbot:admin:audit"
-	auditListMaxLimit  = 200
-	auditListChunkSize = 64
+	DefaultAuditLogKey = "chatbot:admin:audit"
+	AuditListMaxLimit  = 200
+	AuditListChunkSize = 64
 )
 
 var (
-	errAuditLogUnavailable = errors.New("admin audit log unavailable")
-	errInvalidAuditCursor  = errors.New("invalid admin audit cursor")
+	ErrAuditLogUnavailable = errors.New("admin audit log unavailable")
+	ErrInvalidAuditCursor  = errors.New("invalid admin audit cursor")
 )
 
 type AuditEntry struct {

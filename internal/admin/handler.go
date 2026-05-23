@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
@@ -67,16 +68,16 @@ type Handler struct {
 	build     statusBuilder
 	sessions  SessionManager
 	memory    MemoryManager
-	audit     AuditLogger
+	auditLog  audit.AuditLogger
 }
 
 type adminPrincipalContextKey struct{}
 
-func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger) *Handler {
-	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, audit)
+func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, auditLogger audit.AuditLogger) *Handler {
+	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, auditLogger)
 }
 
-func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, audit AuditLogger) *Handler {
+func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, auditLogger audit.AuditLogger) *Handler {
 	return &Handler{
 		auth:      authorizer,
 		startedAt: startedAt.UTC(),
@@ -84,6 +85,6 @@ func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build
 		build:     build,
 		sessions:  sessions,
 		memory:    memoryManager,
-		audit:     audit,
+		auditLog:  auditLogger,
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -23,8 +24,8 @@ type ReplyPolicy struct {
 }
 
 type AuditLogger interface {
-	Append(ctx context.Context, entry *admin.AuditEntry) error
-	List(ctx context.Context, options admin.AuditListOptions) (admin.AuditListPage, error)
+	Append(ctx context.Context, entry *audit.AuditEntry) error
+	List(ctx context.Context, options audit.AuditListOptions) (audit.AuditListPage, error)
 }
 
 type MemoryManager interface {
