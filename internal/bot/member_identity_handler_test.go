@@ -18,12 +18,10 @@ type stubProfileLookup struct {
 	memberErr                error
 	history                  []NicknameHistoryEntry
 	histories                map[string][]NicknameHistoryEntry
-	historyResultsByNickname []nicknameLookupResult
 	membersByUserID          []nicknameMember
 	histErr                  error
 	histCalls                int
 	memberByUserIDCalls      int
-	histByNicknameCalls      int
 }
 
 type stubNicknameHistoryStore struct {
@@ -71,12 +69,6 @@ func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID str
 	}
 
 	return append([]NicknameHistoryEntry(nil), s.history...), s.histErr
-}
-
-func (s *stubProfileLookup) listNicknameHistoriesByNickname(_ context.Context, _, _ string, _ int) ([]nicknameLookupResult, error) {
-	s.histByNicknameCalls++
-
-	return append([]nicknameLookupResult(nil), s.historyResultsByNickname...), s.histErr
 }
 
 func (s *stubNicknameHistoryStore) SaveNicknameHistory(_ context.Context, roomID, userID string, entry NicknameHistoryEntry) error {

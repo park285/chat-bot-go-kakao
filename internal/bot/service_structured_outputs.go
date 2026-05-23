@@ -4,8 +4,10 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 )
 
@@ -46,7 +48,7 @@ func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *clipr
 func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
 	storageText := strings.TrimSpace(rawAnswer)
 	replyText := s.renderAnswerOutput(rawAnswer)
-	compactCasual := shouldUseCompactCasualAnswer(promptText, commandKind)
+	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutputRenderer == nil {
 		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
@@ -72,7 +74,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 
 	rendered, err := s.structuredOutputRenderer.Render(&parsed, botresponse.RenderContext{
 		Locale:      botresponse.ResolveLocale(promptText),
-		CurrentTime: currentTimeInKSTNow(),
+		CurrentTime: promptcomposer.CurrentTimeInKSTNow(),
 	})
 	if err != nil {
 		s.logStructuredOutputFallback(meta, commandKind, "render_failed", err)
@@ -94,7 +96,7 @@ func (s *Service) finalizePreparedOutput(storageText, replyText string, compactC
 }
 
 func (s *Service) compactCasualAnswerOutput(storageText string) answerOutput {
-	compactText := compactCasualAnswerText(storageText)
+	compactText := answer.CompactCasualAnswerText(storageText)
 
 	return answerOutput{
 		ReplyText:   s.renderAnswerOutput(compactText),
@@ -116,8 +118,8 @@ func (s *Service) logStructuredOutputFallback(meta *messageContext, commandKind 
 	}
 
 	logAttrs := []any{
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
 		slog.String("reason", reason),
 	}
 

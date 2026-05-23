@@ -8,16 +8,16 @@ import (
 func TestUserLockKey_ScopeAndEscaping(t *testing.T) {
 	t.Parallel()
 
-	drawA := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/1", userID: "user 1"}, userLockScopeDraw)
+	drawA := userLockKey(&messageContext{RoomID: "room:1", ThreadID: "thread/1", UserID: "user 1"}, userLockScopeDraw)
 
-	drawB := userLockKey(&messageContext{roomID: "room:2", threadID: "thread/2", userID: "user 1"}, userLockScopeDraw)
+	drawB := userLockKey(&messageContext{RoomID: "room:2", ThreadID: "thread/2", UserID: "user 1"}, userLockScopeDraw)
 	if drawA == drawB {
 		t.Fatalf("draw keys should differ by room/thread: %q vs %q", drawA, drawB)
 	}
 
-	askA := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/1", userID: "user 1"}, userLockScopeAsk)
+	askA := userLockKey(&messageContext{RoomID: "room:1", ThreadID: "thread/1", UserID: "user 1"}, userLockScopeAsk)
 
-	askB := userLockKey(&messageContext{roomID: "room:1", threadID: "thread/2", userID: "user 1"}, userLockScopeAsk)
+	askB := userLockKey(&messageContext{RoomID: "room:1", ThreadID: "thread/2", UserID: "user 1"}, userLockScopeAsk)
 	if askA == askB {
 		t.Fatalf("ask keys should differ by thread: %q vs %q", askA, askB)
 	}

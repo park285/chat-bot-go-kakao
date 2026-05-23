@@ -21,7 +21,7 @@ func newLockedSimMutationService(t *testing.T) (*Service, *stubReplier, *stubSim
 	}
 	simSessions := &stubSessionStore{}
 	locker := newInMemoryUserLocker()
-	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim), time.Second)
+	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{RoomID: "room-1", UserID: "user-1"}, userLockScopeSim), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)

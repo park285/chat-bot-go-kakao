@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -35,19 +36,19 @@ func drawMetaFromMessageContext(meta *messageContext) *draw.MessageMeta {
 	}
 
 	return &draw.MessageMeta{
-		RoomID:             meta.roomID,
-		ThreadID:           meta.threadID,
-		ActiveSessionID:    meta.activeSessionID,
-		ActiveThreadID:     meta.activeThreadID,
-		SessionModel:       meta.sessionModel,
-		SessionTemperature: meta.sessionTemperature,
-		ThreadScope:        meta.threadScope,
-		ObservedThreadID:   meta.observedThreadID,
-		ChatLogID:          meta.chatLogID,
-		RoomType:           meta.roomType,
-		RoomLinkID:         meta.roomLinkID,
-		UserID:             meta.userID,
-		SenderName:         meta.senderName,
+		RoomID:             meta.RoomID,
+		ThreadID:           meta.ThreadID,
+		ActiveSessionID:    meta.ActiveSessionID,
+		ActiveThreadID:     meta.ActiveThreadID,
+		SessionModel:       meta.SessionModel,
+		SessionTemperature: meta.SessionTemperature,
+		ThreadScope:        meta.ThreadScope,
+		ObservedThreadID:   meta.ObservedThreadID,
+		ChatLogID:          meta.ChatLogID,
+		RoomType:           meta.RoomType,
+		RoomLinkID:         meta.RoomLinkID,
+		UserID:             meta.UserID,
+		SenderName:         meta.SenderName,
 	}
 }
 
@@ -57,19 +58,19 @@ func messageContextFromDrawMeta(meta *draw.MessageMeta) *messageContext {
 	}
 
 	return &messageContext{
-		roomID:             meta.RoomID,
-		threadID:           meta.ThreadID,
-		activeSessionID:    meta.ActiveSessionID,
-		activeThreadID:     meta.ActiveThreadID,
-		sessionModel:       meta.SessionModel,
-		sessionTemperature: meta.SessionTemperature,
-		threadScope:        meta.ThreadScope,
-		observedThreadID:   meta.ObservedThreadID,
-		chatLogID:          meta.ChatLogID,
-		roomType:           meta.RoomType,
-		roomLinkID:         meta.RoomLinkID,
-		userID:             meta.UserID,
-		senderName:         meta.SenderName,
+		RoomID:             meta.RoomID,
+		ThreadID:           meta.ThreadID,
+		ActiveSessionID:    meta.ActiveSessionID,
+		ActiveThreadID:     meta.ActiveThreadID,
+		SessionModel:       meta.SessionModel,
+		SessionTemperature: meta.SessionTemperature,
+		ThreadScope:        meta.ThreadScope,
+		ObservedThreadID:   meta.ObservedThreadID,
+		ChatLogID:          meta.ChatLogID,
+		RoomType:           meta.RoomType,
+		RoomLinkID:         meta.RoomLinkID,
+		UserID:             meta.UserID,
+		SenderName:         meta.SenderName,
 	}
 }
 
@@ -97,11 +98,11 @@ func imageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand
 	}
 
 	return ImageReplyCommand{
-		RoomID:          meta.roomID,
+		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		ClientRequestID: imageReplyClientRequestID(meta, imageData),
-		ThreadID:        meta.threadID,
-		ThreadScope:     meta.threadScope,
+		ThreadID:        meta.ThreadID,
+		ThreadScope:     meta.ThreadScope,
 	}
 }
 
@@ -201,7 +202,7 @@ func newDrawPackageController(s *Service) draw.Controller {
 			s.handleGuardFailure(ctx, messageContextFromDrawMeta(meta), err)
 		},
 		FinalizeAnswer: func(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerController{s}).finalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
+			(answerpkg.Controller{Deps: s.answerDepsVal()}).FinalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
 		},
 		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
 			(imageController{s}).logImageDownloadFailure(userID, err, imageURL)

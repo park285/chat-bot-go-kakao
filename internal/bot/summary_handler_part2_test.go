@@ -114,7 +114,7 @@ func TestHandleChatSummaryCommandReturnsWhileSummaryJobRuns(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+		(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 	}()
 
 	select {
@@ -150,7 +150,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 		CaptureTimeout:         time.Second,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 	waitForChatSummaryJobs(t, svc)
 
 	if len(cursorStore.updates) != 0 {
@@ -185,7 +185,7 @@ func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
 		CaptureTimeout: time.Second,
 	})
 
-	(summaryController{svc}).handleChatVolumeCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+	(summaryController{svc}).handleChatVolumeCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 
 	if analytics.statsReq.ChatID != 42 || analytics.statsReq.Limit != 10 || analytics.statsReq.Period == nil || *analytics.statsReq.Period != period {
 		t.Fatalf("stats request = %#v, want chat 42 period 7d limit 10", analytics.statsReq)

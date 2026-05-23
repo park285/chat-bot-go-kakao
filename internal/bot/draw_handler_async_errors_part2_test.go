@@ -66,7 +66,7 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameRoomThreadProcessing(t 
 	t.Parallel()
 
 	locker := newInMemoryUserLocker()
-	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"}
 	handle := locker.MustAcquireForTest(t.Context(), userLockKey(meta, userLockScopeImage), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
@@ -110,7 +110,7 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameActiveSessionProcessing
 	const sessionID = "SID-IMAGE"
 
 	locker := newInMemoryUserLocker()
-	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "other-thread", activeSessionID: sessionID}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "other-thread", ActiveSessionID: sessionID}
 	handle := locker.MustAcquireForTest(t.Context(), userLockKey(meta, userLockScopeImage), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {

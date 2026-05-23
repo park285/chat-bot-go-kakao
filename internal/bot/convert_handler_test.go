@@ -41,7 +41,7 @@ func TestHandleConvertTipCommand(t *testing.T) {
 		Options{CaptureTimeout: time.Second},
 	)
 
-	meta := &messageContext{roomID: "room-1"}
+	meta := &messageContext{RoomID: "room-1"}
 	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, parse.ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "convert_usage")
@@ -67,7 +67,7 @@ func TestHandleConvertTipCommand_Banned(t *testing.T) {
 		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
 	)
 
-	meta := &messageContext{roomID: "room-1", userID: "banned-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "banned-1"}
 	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, parse.ParsedCommand{})
 
 	assertNoReplies(t, replier.messages)
@@ -93,7 +93,7 @@ func TestHandleConvertCommand_Banned(t *testing.T) {
 		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
 	)
 
-	meta := &messageContext{roomID: "room-1", userID: "banned-1"}
+	meta := &messageContext{RoomID: "room-1", UserID: "banned-1"}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목"})
 
 	assertNoReplies(t, replier.messages)
@@ -119,7 +119,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 		Options{CaptureTimeout: time.Second, MarkdownReplier: mdReplier},
 	)
 
-	meta := &messageContext{roomID: "room-1", threadID: "thread-1", threadScope: 2}
+	meta := &messageContext{RoomID: "room-1", ThreadID: "thread-1", ThreadScope: 2}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// 마크다운 리플라이어로 전송되어야 한다.
@@ -160,7 +160,7 @@ func TestHandleConvertCommand_FallsBackToPlainReply(t *testing.T) {
 		Options{CaptureTimeout: time.Second},
 	)
 
-	meta := &messageContext{roomID: "room-1"}
+	meta := &messageContext{RoomID: "room-1"}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// MarkdownReplier가 nil이면 일반 replier로 폴백한다.
@@ -193,7 +193,7 @@ func TestHandleConvertCommand_ComplexMarkdown(t *testing.T) {
 	)
 
 	input := "# 제목\n- **항목 1**\n- 항목 2\n> 인용문\n~~취소선~~"
-	meta := &messageContext{roomID: "room-1"}
+	meta := &messageContext{RoomID: "room-1"}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: input})
 
 	if len(mdReplier.messages) != 1 {

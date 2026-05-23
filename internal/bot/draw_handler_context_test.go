@@ -59,7 +59,7 @@ func TestHandleDrawImageEditCommandSyntax_DoesNotStorePendingImageEdit(t *testin
 	assert.Equal(t, 0, imgCreator.calls)
 	assert.Equal(t, 0, imgCreator.editCalls)
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{roomID: "room-1", userID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
 	require.NoError(t, err)
 	require.False(t, ok, "removed draw edit syntax should not store pending image")
 	require.Nil(t, pending)
@@ -97,7 +97,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 		}
 	})
 
-	meta := &messageContext{roomID: "room-1", userID: "user-1", threadID: "thread-1", observedThreadID: "thread-1", threadScope: 2}
+	meta := &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1", ObservedThreadID: "thread-1", ThreadScope: 2}
 	if err := svc.pendingImages.StoreWithKind(t.Context(), "표정을 밝게 바꿔줘", parse.CommandDrawImageEdit, imageMetaFromMessageContext(meta)); err != nil {
 		t.Fatalf("StoreWithKind() error = %v", err)
 	}

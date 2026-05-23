@@ -78,15 +78,15 @@ func (s memberIdentityController) handleMemberNicknameUpdated(ctx context.Contex
 	targetUserID := strconv.FormatInt(event.UserID, 10)
 	roomID := strconv.FormatInt(event.ChatID, 10)
 
-	meta.roomID = roomID
-	meta.threadID = ""
-	meta.observedThreadID = ""
-	meta.threadScope = 0
+	meta.RoomID = roomID
+	meta.ThreadID = ""
+	meta.ObservedThreadID = ""
+	meta.ThreadScope = 0
 
 	if s.logger != nil {
 		s.logger.Info(
 			"member_nickname_updated_received",
-			slog.String("room", meta.roomID),
+			slog.String("room", meta.RoomID),
 			slog.String("user_id", targetUserID),
 			slog.Int64("source_log_id", event.SourceLogID),
 			slog.String("previous_display_name", previousDisplayName),
@@ -189,8 +189,8 @@ func (s memberIdentityController) handleIncomingProfileChange(msg *IncomingMessa
 
 	s.logger.Info(
 		"member_identity_profile_change_received",
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
 		slog.String("nickname", strings.TrimSpace(event.Nickname)),
 		slog.String("old_profile_image_url", strings.TrimSpace(event.OldProfileImageURL)),
 		slog.String("new_profile_image_url", strings.TrimSpace(event.NewProfileImageURL)),
@@ -226,8 +226,8 @@ func (s memberIdentityController) logMemberIdentityDecodeFailure(meta *messageCo
 
 	s.logger.Warn(
 		"member_identity_event_decode_failed",
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
 		slog.String("event_type", eventType),
 		slog.String("payload_hash", hashForLog(raw)),
 	)

@@ -12,10 +12,10 @@ func (s *Service) logUserLockFailure(meta *messageContext, scope userLockScope, 
 	}
 
 	attrs := []any{
-		slog.String("room", meta.roomID),
-		slog.String("user_id", meta.userID),
-		slog.String("thread_id", meta.threadID),
-		slog.String("session_thread_id", meta.sessionThreadKey()),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+		slog.String("thread_id", meta.ThreadID),
+		slog.String("session_thread_id", meta.SessionThreadKey()),
 		slog.String("scope", string(scope)),
 		slog.Any("error", err),
 	}
@@ -32,10 +32,10 @@ func (s *Service) rejectAlreadyProcessing(ctx context.Context, meta *messageCont
 
 	if s.logger != nil {
 		s.logger.Info("bot_ask_rejected_already_processing",
-			slog.String("room", meta.roomID),
-			slog.String("user_id", meta.userID),
-			slog.String("thread_id", meta.threadID),
-			slog.String("session_thread_id", meta.sessionThreadKey()),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", meta.UserID),
+			slog.String("thread_id", meta.ThreadID),
+			slog.String("session_thread_id", meta.SessionThreadKey()),
 			slog.String("scope", string(scope)),
 		)
 	}
@@ -61,10 +61,10 @@ func (s *Service) newUserLockReleaseFunc(
 
 		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && s.logger != nil {
 			s.logger.Warn("bot_user_lock_release_failed",
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
-				slog.String("thread_id", meta.threadID),
-				slog.String("session_thread_id", meta.sessionThreadKey()),
+				slog.String("room", meta.RoomID),
+				slog.String("user_id", meta.UserID),
+				slog.String("thread_id", meta.ThreadID),
+				slog.String("session_thread_id", meta.SessionThreadKey()),
 				slog.String("key", key),
 				slog.String("scope", string(scope)),
 				slog.Any("error", releaseErr),

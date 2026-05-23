@@ -1,0 +1,114 @@
+package sim
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
+)
+
+type Controller struct {
+	Deps Deps
+}
+
+type Deps struct {
+	Runtime Runtime
+
+	Generator                Generator
+	Guard                    PromptGuard
+	Logger                   *slog.Logger
+	Messages                 *messageprovider.Provider
+	Metrics                  BotMetrics
+	Prompts                  *prompt.Store
+	SimSessions              SessionStore
+	SimStates                SimStateStore
+	SimSerializer            SimStateSerializer
+	SimCheckpoints           SimCheckpointStore
+	SimHistory               SimHistoryStore
+	StructuredOutputRenderer StructuredOutputRenderer
+	GenerationTimeout        time.Duration
+}
+
+type Runtime interface {
+	SendSimReply(ctx context.Context, meta *messageContext, message, failureLog string) bool
+	SendSimAnswer(ctx context.Context, meta *messageContext, answer string) bool
+	RejectIfBanned(meta *messageContext) bool
+	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)
+	HandleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error)
+	HandleGuardFailure(ctx context.Context, meta *messageContext, err error)
+	AcquireUserLock(ctx context.Context, meta *messageContext, scope UserLockScope, ttl time.Duration) (func(), bool)
+	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)
+	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
+	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
+	LogStructuredOutputFallback(meta *messageContext, commandKind parse.CommandKind, reason string, err error)
+	RenderAnswerOutput(answer string) string
+	EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool
+	CommandLockTimeout(jobTimeout time.Duration) time.Duration
+	PromptCacheKey(meta *messageContext) string
+	ValidateGeneratedAnswer(answer string) error
+}
+
+type UserLockScope string
+
+const (
+	UserLockScopeSim UserLockScope = "sim"
+)
+
+type Generator interface {
+	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+}
+
+type PromptGuard interface {
+	EnsureSafeFrom(input, source string) error
+}
+
+type BotMetrics interface {
+	ObserveBotAskAccepted()
+	ObserveBotTemplateFailure()
+}
+
+type SessionStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type SimStateStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (simstate.SimState, bool, error)
+	Save(ctx context.Context, roomID, threadID, userID string, state simstate.SimState) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type SimStateSerializer interface {
+	Export(state simstate.SimState) (string, error)
+	Import(raw string) (simstate.SimState, error)
+}
+
+type SimCheckpointStore interface {
+	LoadCheckpoint(ctx context.Context, roomID, threadID, userID string) (simstate.Checkpoint, bool, error)
+	SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint simstate.Checkpoint) error
+	ResetCheckpoint(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type SimHistoryStore interface {
+	Append(ctx context.Context, roomID, threadID, userID string, record simstate.TurnRecord) error
+	LoadAll(ctx context.Context, roomID, threadID, userID string) ([]simstate.TurnRecord, error)
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type StructuredOutputRenderer interface {
+	Render(resp *botresponse.AssistantResponse, ctx botresponse.RenderContext) (string, error)
+}
+
+type messageContext = bottypes.MessageContext
+
+const userLockSlack = 15 * time.Second

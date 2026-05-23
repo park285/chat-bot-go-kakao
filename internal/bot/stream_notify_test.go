@@ -10,6 +10,8 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 )
 
 type stubStreamGenerator struct {
@@ -73,7 +75,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	doneCh := make(chan struct{})
 	close(doneCh) // 즉시 완료
 
-	(answerController{svc}).runStreamNotifiers(t.Context(), &messageContext{userID: "user-1", roomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -105,7 +107,7 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay, finishAfte
 		close(doneCh)
 	}()
 
-	(answerController{svc}).runStreamNotifiers(t.Context(), &messageContext{userID: "user-1", roomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
 
 	if len(replier.messages) != wantMessages {
 		t.Fatalf("messages = %d, want %d", len(replier.messages), wantMessages)
@@ -125,7 +127,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	cancel() // 즉시 취소
 
 	doneCh := make(chan struct{})
-	(answerController{svc}).runStreamNotifiers(ctx, &messageContext{userID: "user-1", roomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(ctx, &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 

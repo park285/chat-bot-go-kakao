@@ -87,13 +87,13 @@ func TestHandleIncomingImage_WithoutCommandDoesNotTakeOpenChatRootAnchorPending(
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	mustStorePendingImage(t, svc, promptText, &messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		chatLogID:   "anchor-1",
-		threadID:    "anchor-1",
-		threadScope: 2,
-		roomType:    "OD",
-		roomLinkID:  "open-chat-1",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "anchor-1",
+		ThreadID:    "anchor-1",
+		ThreadScope: 2,
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
 	})
 
 	svc.HandleIncoming(t.Context(), newTestOpenChatThreadImageMessage(server.URL, "user-1", "image-log-1", "anchor-1"))
@@ -105,13 +105,13 @@ func TestHandleIncomingImage_WithoutCommandDoesNotTakeOpenChatRootAnchorPending(
 	}
 
 	if pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		chatLogID:   "anchor-1",
-		threadID:    "anchor-1",
-		threadScope: 2,
-		roomType:    "OD",
-		roomLinkID:  "open-chat-1",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "anchor-1",
+		ThreadID:    "anchor-1",
+		ThreadScope: 2,
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
 	})); err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	} else if !ok || pending == nil || pending.Prompt != promptText {
@@ -136,13 +136,13 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, nil)
 
 	mustStorePendingImage(t, svc, "이 사진 뭐야?", &messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		chatLogID:   "anchor-1",
-		threadID:    "anchor-1",
-		threadScope: 2,
-		roomType:    "OD",
-		roomLinkID:  "open-chat-1",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "anchor-1",
+		ThreadID:    "anchor-1",
+		ThreadScope: 2,
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
 	})
 
 	svc.HandleIncoming(t.Context(), newTestOpenChatImageMessage(server.URL, "user-1", "other-root-image"))
@@ -154,13 +154,13 @@ func TestHandleIncomingImage_OpenChatRootImageOutsideAnchorSkipsContextFallback(
 	}
 
 	if pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{
-		roomID:      "room-1",
-		userID:      "user-1",
-		chatLogID:   "anchor-1",
-		threadID:    "anchor-1",
-		threadScope: 2,
-		roomType:    "OD",
-		roomLinkID:  "open-chat-1",
+		RoomID:      "room-1",
+		UserID:      "user-1",
+		ChatLogID:   "anchor-1",
+		ThreadID:    "anchor-1",
+		ThreadScope: 2,
+		RoomType:    "OD",
+		RoomLinkID:  "open-chat-1",
 	})); err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	} else if !ok || pending == nil || pending.Prompt != "이 사진 뭐야?" {

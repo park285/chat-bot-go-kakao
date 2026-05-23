@@ -72,7 +72,7 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 }
 
 func testLawMeta() *messageContext {
-	return &messageContext{roomID: "room-1", threadID: "thread-1", userID: "user-1"}
+	return &messageContext{RoomID: "room-1", ThreadID: "thread-1", UserID: "user-1"}
 }
 
 func withoutLawProvider(h *lawTestService) {

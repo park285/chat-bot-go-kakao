@@ -1,0 +1,119 @@
+package answer
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+)
+
+type Controller struct {
+	Deps Deps
+}
+
+type Deps struct {
+	Runtime Runtime
+
+	Sessions      SessionStore
+	Memory        MemoryContextClient
+	Generator     Generator
+	Guard         PromptGuard
+	Messages      *messageprovider.Provider
+	Prompts       *prompt.Store
+	UserTemplates *prompt.UserTemplateStore
+	Metrics       BotMetrics
+	Logger        *slog.Logger
+
+	MemoryCapture MemoryCaptureCoordinator
+	MetadataRepo  SessionMetadataRepo
+
+	StreamGen               StreamGenerator
+	GenerationTimeout       time.Duration
+	StreamGenerationTimeout time.Duration
+	StreamNotifyFirstDelay  time.Duration
+	StreamNotifySecondDelay time.Duration
+	SessionAppendTimeout    time.Duration
+	ImageVisionMinBudget    time.Duration
+	LongTermMemoryEnabled   bool
+}
+
+type Runtime interface {
+	HandleGuardFailure(ctx context.Context, meta *messageContext, err error)
+	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)
+	HandleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error)
+	SendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, failureLog string) bool
+	SendAnswer(ctx context.Context, meta *messageContext, answer string) bool
+	SendResponseMention(ctx context.Context, meta *messageContext, failureLog string)
+	LogAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any)
+	NewSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc)
+	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
+	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
+	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) AnswerOutput
+	ValidateGeneratedAnswer(answer string) error
+	PromptCacheKey(meta *messageContext) string
+	NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
+	NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
+}
+
+type AnswerOutput struct {
+	ReplyText   string
+	StorageText string
+}
+
+type GenerateFunc func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error)
+
+type Generator interface {
+	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
+}
+
+type StreamGenerator interface {
+	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
+}
+
+type PromptGuard interface {
+	EnsureSafeFrom(input, source string) error
+}
+
+type BotMetrics interface {
+	ObserveBotAskAccepted()
+	ObserveBotTemplateFailure()
+	ObserveBotGenerationFailure()
+	ObserveBotSafetyBlocked()
+}
+
+type SessionStore interface {
+	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
+	AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
+	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type MemoryContextClient interface {
+	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
+	ResetMemory(ctx context.Context, roomID, userID string) error
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+}
+
+type SessionMetadataRepo interface {
+	IncrementTurnCount(ctx context.Context, sessionID, promptText string) error
+}
+
+type MemoryCaptureCoordinator interface {
+	Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string)
+}
+
+type PromptComposer interface {
+	Compose(sess session.Session, memoryHits []memcapture.Hit, memories []memcapture.Record, promptText string) ([]cliproxy.Message, error)
+	ValidationCause(err error) error
+}
+
+type messageContext = bottypes.MessageContext

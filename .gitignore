@@ -8,6 +8,9 @@ secrets/
 out/
 .codex/
 .claude/
+.gocache/
+.tmp/
+iris-query-poc
 .runlogs/
 .tasklists/
 logs/*.log

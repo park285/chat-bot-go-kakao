@@ -1,0 +1,59 @@
+package types
+
+import "strings"
+
+// MessageContext는 수신 메시지에서 추출한 세션/라우팅 컨텍스트이다.
+type MessageContext struct {
+	RoomID             string
+	ThreadID           string   // Iris reply용 실제 webhook thread
+	ActiveSessionID    string   // 세션 연산용 session_id (resolveActiveSession 결과)
+	ActiveThreadID     string   // 세션의 origin thread (메모리 연속성)
+	SessionModel       string   // 세션별 모델 오버라이드 (빈 = 기본값)
+	SessionTemperature *float64 // 세션별 temperature 오버라이드 (nil = 기본값)
+	ThreadScope        int
+	ObservedThreadID   string
+	ChatLogID          string
+	RoomType           string
+	RoomLinkID         string
+	UserID             string
+	SenderName         string
+	Mentions           []IncomingMentionTarget
+	MemoryEnabled      bool
+}
+
+// SessionStoreKeys는 세션 저장소 조회에 사용하는 복합 키이다.
+type SessionStoreKeys struct {
+	RoomID   string
+	ThreadID string
+	UserID   string
+}
+
+func (m *MessageContext) SessionKeyArgs() SessionStoreKeys {
+	if m.ActiveSessionID != "" {
+		return SessionStoreKeys{RoomID: m.ActiveSessionID}
+	}
+
+	return SessionStoreKeys{
+		RoomID:   m.RoomID,
+		ThreadID: m.SessionThreadKey(),
+		UserID:   m.UserID,
+	}
+}
+
+// CaptureThreadID는 메모리 캡처에 사용할 thread ID를 반환한다.
+// 세션의 origin thread (ActiveThreadID)가 있으면 사용, 없으면 webhook thread를 사용한다.
+func (m *MessageContext) CaptureThreadID() string {
+	if m.ActiveThreadID != "" {
+		return m.ActiveThreadID
+	}
+
+	return m.SessionThreadKey()
+}
+
+func (m *MessageContext) SessionThreadKey() string {
+	if m == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(m.ThreadID)
+}

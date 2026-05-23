@@ -34,7 +34,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -72,7 +72,7 @@ func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIs
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -102,7 +102,7 @@ func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPage
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{roomID: "42", userID: captureTestUserID}, parse.ParsedCommand{})
+	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -141,9 +141,9 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 	})
 
 	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{
-		roomID:   "18219201472247343",
-		userID:   "9202117570623786224",
-		threadID: "3827480083096971266",
+		RoomID:   "18219201472247343",
+		UserID:   "9202117570623786224",
+		ThreadID: "3827480083096971266",
 	}, parse.ParsedCommand{})
 	waitForChatSummaryJobs(t, svc)
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
@@ -47,7 +48,7 @@ bot:
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{roomID: "room-1", userID: "user-1"}, parse.ParsedCommand{})
+	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "models=gpt-5.5, gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.6 example=gpt-5.5")
 
@@ -235,8 +236,8 @@ func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
 		t.Fatalf("publisher.requests = %#v, want 1", requests)
 	}
 
-	if requests[0].Answer != compactCasualReply {
-		t.Fatalf("captured storage answer = %q, want %q", requests[0].Answer, compactCasualReply)
+	if requests[0].Answer != answer.CompactCasualReply {
+		t.Fatalf("captured storage answer = %q, want %q", requests[0].Answer, answer.CompactCasualReply)
 	}
 
 	if requests[0].ModelAnswer != rawAnswer {

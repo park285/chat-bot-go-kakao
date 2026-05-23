@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -17,12 +18,8 @@ func TestRenderPromptBlockLines(t *testing.T) {
 
 	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 
-	lines, err := composer.renderPromptBlockLines(&promptMemoryBlock{
-		itemKey:  "bot.memory.item",
-		itemBody: "bot.memory.item_with_body",
-		hits:     testPersonalHits(),
-		records:  testPersonalRecords(),
-	})
+	block := promptcomposer.NewTestPromptMemoryBlock("bot.memory.item", "bot.memory.item_with_body", testPersonalHits(), testPersonalRecords())
+	lines, err := composer.RenderPromptBlockLines(&block)
 	if err != nil {
 		t.Fatalf("renderPromptBlockLines() error = %v", err)
 	}

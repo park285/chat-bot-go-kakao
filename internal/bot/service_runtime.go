@@ -7,7 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -91,12 +93,12 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 	}
 
 	attrs := []any{
-		slog.String("room", meta.roomID),
-		slog.String("thread_id", meta.threadID),
-		slog.String("session_thread_id", meta.sessionThreadKey()),
-		slog.Int("thread_scope", meta.threadScope),
-		slog.String("room_type", meta.roomType),
-		slog.String("user_id", meta.userID),
+		slog.String("room", meta.RoomID),
+		slog.String("thread_id", meta.ThreadID),
+		slog.String("session_thread_id", meta.SessionThreadKey()),
+		slog.Int("thread_scope", meta.ThreadScope),
+		slog.String("room_type", meta.RoomType),
+		slog.String("user_id", meta.UserID),
 		slog.Bool("command_accepted", parsed.Accepted),
 		slog.String("command_kind", string(parsed.Kind)),
 		slog.Bool("question_received", parsed.Kind == parse.CommandAsk),
@@ -163,7 +165,7 @@ func (s askCommandController) handleAskUsageCommand(ctx context.Context, meta *m
 }
 
 func usageModelsText(models []string) string {
-	display := userFacingModelNames(models)
+	display := sessioncmd.UserFacingModelNames(models)
 	if len(display) == 0 {
 		return "모델 선택 비활성화"
 	}
@@ -172,7 +174,7 @@ func usageModelsText(models []string) string {
 }
 
 func usageModelExample(models []string) string {
-	display := userFacingModelNames(models)
+	display := sessioncmd.UserFacingModelNames(models)
 	if len(display) == 0 {
 		return "gpt-5.5"
 	}
@@ -197,7 +199,7 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 	s.metrics.ObserveBotAskAccepted()
 
 	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		(answerController(s)).handleAsk(jobCtx, jobMeta, parsed.Prompt)
+		(answer.Controller{Deps: s.Service.answerDepsVal()}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
@@ -218,7 +220,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 		return false
 	}
 
-	err := (sessionController{s}).resolveActiveSession(ctx, meta)
+	err := (sessioncmd.Controller{Deps: s.sessionCmdDeps()}).ResolveActiveSession(ctx, meta)
 
 	releaseSession()
 
@@ -226,8 +228,8 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 		if s.logger != nil {
 			s.logger.Warn("resolve_active_session_failed",
 				slog.Any("error", err),
-				slog.String("room", meta.roomID),
-				slog.String("user_id", meta.userID),
+				slog.String("room", meta.RoomID),
+				slog.String("user_id", meta.UserID),
 			)
 		}
 
@@ -242,42 +244,12 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 	return true
 }
 
-func (s sessionController) handleResetCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	releaseAsk := s.acquireAskLockForMutation(ctx, meta)
-	if releaseAsk == nil {
-		return
-	}
-
-	defer releaseAsk()
-
-	s.handleReset(ctx, meta)
-}
-
-func (s sessionController) handleResetMemoryCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	releaseAsk := s.acquireAskLockForMutation(ctx, meta)
-	if releaseAsk == nil {
-		return
-	}
-
-	defer releaseAsk()
-
-	s.handleResetMemory(ctx, meta)
-}
-
 func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *messageContext) func() {
-	if meta.activeSessionID == "" {
+	if meta.ActiveSessionID == "" {
 		return func() {}
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, sessionLockTimeout+userLockSlack)
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, sessioncmd.SessionLockTimeout+userLockSlack)
 	if !ok {
 		return nil
 	}
@@ -299,9 +271,9 @@ func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *m
 		return
 	}
 
-	current, err := s.memory.IsMemoryEnabled(ctx, meta.userID)
+	current, err := s.memory.IsMemoryEnabled(ctx, meta.UserID)
 	if err != nil && s.logger != nil {
-		s.logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.userID))
+		s.logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.UserID))
 	}
 
 	if err == nil && current == enable {
@@ -318,9 +290,9 @@ func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *m
 		return
 	}
 
-	if setErr := s.memory.SetMemoryEnabled(ctx, meta.userID, enable); setErr != nil {
+	if setErr := s.memory.SetMemoryEnabled(ctx, meta.UserID, enable); setErr != nil {
 		if s.logger != nil {
-			s.logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.userID))
+			s.logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.UserID))
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.toggle_failed"), replyPolicy{failureLog: "send memory toggle failure message failed"})
