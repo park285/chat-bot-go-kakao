@@ -1,4 +1,4 @@
-package bot
+package quota
 
 import (
 	"context"
@@ -14,19 +14,15 @@ const quotaDDL = `CREATE TABLE IF NOT EXISTS image_quota_usage (
     PRIMARY KEY (user_id, used_date)
 )`
 
-type PostgresQuotaRepo struct {
+type PostgresRepo struct {
 	db *sql.DB
 }
 
-// NewPostgresQuotaRepo는 DDL 실행 없이 PostgresQuotaRepo를 생성한다.
-// 스키마 마이그레이션이 필요하면 MigrateQuotaSchema를 별도로 호출한다.
-func NewPostgresQuotaRepo(db *sql.DB) *PostgresQuotaRepo {
-	return &PostgresQuotaRepo{db: db}
+func NewPostgresRepo(db *sql.DB) *PostgresRepo {
+	return &PostgresRepo{db: db}
 }
 
-// MigrateQuotaSchema는 image_quota_usage 테이블 DDL을 실행한다.
-// 생성자와 분리하여 마이그레이션 시점을 호출부가 결정할 수 있도록 한다.
-func MigrateQuotaSchema(ctx context.Context, db *sql.DB) error {
+func MigrateSchema(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, quotaDDL); err != nil {
 		return fmt.Errorf("migrate image_quota_usage: %w", err)
 	}
@@ -34,7 +30,7 @@ func MigrateQuotaSchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func (r *PostgresQuotaRepo) GetUsage(ctx context.Context, userID string, date time.Time) (int, error) {
+func (r *PostgresRepo) GetUsage(ctx context.Context, userID string, date time.Time) (int, error) {
 	var count int
 
 	err := r.db.QueryRowContext(ctx,
@@ -52,7 +48,7 @@ func (r *PostgresQuotaRepo) GetUsage(ctx context.Context, userID string, date ti
 	return count, nil
 }
 
-func (r *PostgresQuotaRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (QuotaReserveResult, error) {
+func (r *PostgresRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error) {
 	var used int
 
 	err := r.db.QueryRowContext(ctx,
@@ -68,15 +64,15 @@ func (r *PostgresQuotaRepo) Reserve(ctx context.Context, userID string, date tim
 	if err == sql.ErrNoRows {
 		current, getErr := r.GetUsage(ctx, userID, date)
 		if getErr != nil {
-			return QuotaReserveResult{}, fmt.Errorf("load current quota usage after reserve miss: %w", getErr)
+			return ReserveResult{}, fmt.Errorf("load current quota usage after reserve miss: %w", getErr)
 		}
 
-		return QuotaReserveResult{Allowed: false, Used: current}, nil
+		return ReserveResult{Allowed: false, Used: current}, nil
 	}
 
 	if err != nil {
-		return QuotaReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
+		return ReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
 	}
 
-	return QuotaReserveResult{Allowed: true, Used: used}, nil
+	return ReserveResult{Allowed: true, Used: used}, nil
 }
