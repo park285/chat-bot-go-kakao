@@ -1,12 +1,14 @@
 package bot
 
 import (
-	"context"
-	"errors"
-	"net/url"
 	"strings"
-	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
+
+type userLockHandle = userlock.Handle
+
+type userLocker = userlock.Locker
 
 type userLockScope string
 
@@ -15,21 +17,13 @@ const (
 	userLockScopeImage   userLockScope = "image"
 	userLockScopeSim     userLockScope = "sim"
 	userLockScopeDraw    userLockScope = "draw"
-	userLockScopeSession userLockScope = "session" // 세션 변경 직렬화 (room:user 단위)
+	userLockScopeSession userLockScope = "session"
 )
 
 var (
-	ErrUserLockKeyUnavailable     = errors.New("user lock key unavailable")
-	ErrUserLockBackendUnavailable = errors.New("user lock backend unavailable")
+	ErrUserLockKeyUnavailable     = userlock.ErrKeyUnavailable
+	ErrUserLockBackendUnavailable = userlock.ErrBackendUnavailable
 )
-
-type userLockHandle interface {
-	Release(ctx context.Context) error
-}
-
-type userLocker interface {
-	Acquire(ctx context.Context, key string, ttl time.Duration) (userLockHandle, bool, error)
-}
 
 func resolveUserLockKey(meta *messageContext, scope userLockScope) (string, error) {
 	key := userLockKey(meta, scope)
@@ -50,44 +44,24 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 		return ""
 	}
 
-	userID = escapeUserLockKeyPart(userID)
+	userID = userlock.EscapeLockKeyPart(userID)
 
-	roomID := normalizeUserLockKeyPart(meta.roomID, "room-root")
+	roomID := userlock.NormalizeLockKeyPart(meta.roomID, "room-root")
 
-	// 세션 변경 락: room + user 단위 (threadID 불필요)
 	if scope == userLockScopeSession {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 
-	// 세션에 답변을 쓰는 락: activeSessionID가 있으면 session 기반, 없으면 thread 기반 (레거시 호환)
 	if isSessionAnswerLockScope(scope) && meta.activeSessionID != "" {
-		sessionPart := escapeUserLockKeyPart(meta.activeSessionID)
+		sessionPart := userlock.EscapeLockKeyPart(meta.activeSessionID)
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}
 
-	threadID := normalizeUserLockKeyPart(meta.sessionThreadKey(), "thread-root")
+	threadID := userlock.NormalizeLockKeyPart(meta.sessionThreadKey(), "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
 }
 
 func isSessionAnswerLockScope(scope userLockScope) bool {
 	return scope == userLockScopeAsk || scope == userLockScopeImage
-}
-
-func normalizeUserLockKeyPart(raw, fallback string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		trimmed = fallback
-	}
-
-	return escapeUserLockKeyPart(trimmed)
-}
-
-func escapeUserLockKeyPart(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-
-	return url.QueryEscape(trimmed)
 }

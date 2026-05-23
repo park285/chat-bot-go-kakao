@@ -56,7 +56,7 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	locker := newInMemoryUserLocker()
-	handle := locker.mustAcquireForTest(
+	handle := locker.MustAcquireForTest(
 		t.Context(),
 		userLockKey(&messageContext{roomID: "room-1", userID: "user-1"}, userLockScopeSim),
 		time.Second,
