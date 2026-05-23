@@ -8,16 +8,12 @@ import (
 )
 
 type (
-	AdminOptions            = adminchat.Options
-	AdminMemoryListResult   = adminchat.MemoryListResult
-	AdminMemoryItem         = adminchat.MemoryItem
+	AdminOptions               = adminchat.Options
+	AdminMemoryListResult      = adminchat.MemoryListResult
+	AdminMemoryItem            = adminchat.MemoryItem
 	AdminMemoryMigrationResult = adminchat.MemoryMigrationResult
-	AdminDLQItem            = adminchat.DLQItem
+	AdminDLQItem               = adminchat.DLQItem
 )
-
-type adminAuditLogger = adminchat.AuditLogger
-
-type adminMemoryManager = adminchat.MemoryManager
 
 func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMeta {
 	if meta == nil {

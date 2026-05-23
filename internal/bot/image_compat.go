@@ -6,11 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-
-	iris "github.com/park285/iris-client-go/iris"
 )
 
 type ImageDownloadResult = image.ImageDownloadResult
@@ -79,8 +78,6 @@ type irisReplyStatusGetterCompat interface {
 func waitForIrisReplyDelivery(ctx context.Context, statusGetter irisReplyStatusGetterCompat, pollInterval, pollTimeout time.Duration, requestID, replyKind string) error {
 	return image.WaitForIrisReplyDelivery(ctx, statusGetter, pollInterval, pollTimeout, requestID, replyKind)
 }
-
-const pendingImageTTL = image.PendingTTL
 
 func downloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
 	return image.DownloadImageWithClient(ctx, imageURL, client)

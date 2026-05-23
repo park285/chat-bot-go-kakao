@@ -8,9 +8,9 @@ import (
 )
 
 type (
-	chatAnalyticsClient        = chatstats.Analytics
-	chatSummaryCursorStore     = chatstats.CursorStore
-	chatSummaryScope           = chatstats.Scope
+	chatAnalyticsClient            = chatstats.Analytics
+	chatSummaryCursorStore         = chatstats.CursorStore
+	chatSummaryScope               = chatstats.Scope
 	PostgresChatSummaryCursorStore = chatstats.PostgresCursorStore
 )
 
@@ -198,20 +198,7 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 }
 
 func chatstatsHistoryFromBot(history []NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
-	if len(history) == 0 {
-		return nil
-	}
-
-	out := make([]chatstats.NicknameHistoryEntry, len(history))
-	for i, h := range history {
-		out[i] = chatstats.NicknameHistoryEntry{
-			OldNickname: h.OldNickname,
-			NewNickname: h.NewNickname,
-			Timestamp:   h.Timestamp,
-		}
-	}
-
-	return out
+	return history
 }
 
 func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {

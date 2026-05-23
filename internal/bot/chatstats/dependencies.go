@@ -109,12 +109,12 @@ type Dependencies struct {
 	ProfileHistory    ProfileHistoryLookup
 	GenerationTimeout time.Duration
 
-	RejectIfBanned              func(meta *MessageMeta) bool
-	SendReplyWithPolicy         func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	SendChatAnalyticsError      func(ctx context.Context, meta *MessageMeta, detail string)
-	HandleAnswerBlocked         func(ctx context.Context, meta *MessageMeta, err error)
-	ValidateGeneratedAnswer     func(answer string) error
-	NewGenerationContext        func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	RejectIfBanned                func(meta *MessageMeta) bool
+	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	SendChatAnalyticsError        func(ctx context.Context, meta *MessageMeta, detail string)
+	HandleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
+	ValidateGeneratedAnswer       func(answer string) error
+	NewGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	MentionTargetsWithPromptNames func(prompt string, targets []MentionTarget) []MentionTarget
 }
 
@@ -131,12 +131,12 @@ type Controller struct {
 	profileHistory    ProfileHistoryLookup
 	generationTimeout time.Duration
 
-	rejectIfBanned              func(meta *MessageMeta) bool
-	sendReplyWithPolicy         func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	sendChatAnalyticsError      func(ctx context.Context, meta *MessageMeta, detail string)
-	handleAnswerBlocked         func(ctx context.Context, meta *MessageMeta, err error)
-	validateGeneratedAnswer     func(answer string) error
-	newGenerationContext        func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	rejectIfBanned                func(meta *MessageMeta) bool
+	sendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	sendChatAnalyticsError        func(ctx context.Context, meta *MessageMeta, detail string)
+	handleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
+	validateGeneratedAnswer       func(answer string) error
+	newGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	mentionTargetsWithPromptNames func(prompt string, targets []MentionTarget) []MentionTarget
 }
 
