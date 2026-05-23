@@ -10,7 +10,6 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"

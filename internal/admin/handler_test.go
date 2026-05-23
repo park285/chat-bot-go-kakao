@@ -116,7 +116,7 @@ func buildFakeAuditListPage(entries []audit.AuditEntry, offset, limit int) audit
 
 func nextAuditCursor(end, total int) string {
 	if end < total {
-		return encodeAuditCursor(end)
+		return audit.EncodeAuditCursor(end)
 	}
 
 	return ""
