@@ -152,12 +152,12 @@ func TestParseLawRoute(t *testing.T) {
 
 			route := parseLawRoute(tc.raw, originalQuery)
 
-			assert.Equal(t, tc.wantKind, route.kind)
-			assert.Equal(t, tc.wantMode, route.plan.Mode)
-			assert.Equal(t, tc.wantPrimary, route.plan.Primary)
-			assert.Equal(t, tc.wantRelated, route.plan.Related)
-			assert.Equal(t, tc.wantSearch, route.plan.Search)
-			assert.Equal(t, tc.wantCaseMode, route.plan.CaseMode)
+			assert.Equal(t, tc.wantKind, route.Kind)
+			assert.Equal(t, tc.wantMode, route.Plan.Mode)
+			assert.Equal(t, tc.wantPrimary, route.Plan.Primary)
+			assert.Equal(t, tc.wantRelated, route.Plan.Related)
+			assert.Equal(t, tc.wantSearch, route.Plan.Search)
+			assert.Equal(t, tc.wantCaseMode, route.Plan.CaseMode)
 		})
 	}
 }
@@ -169,9 +169,9 @@ func TestRouteLawQuery_NoPrompt(t *testing.T) {
 
 	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "직장에서 부당해고 당했을때", session.Session{})
 
-	assert.Equal(t, lawRouteSearch, route.kind)
-	assert.Equal(t, lawbot.RetrievalModeLawGrep, route.plan.Mode)
-	assert.Equal(t, "직장에서 부당해고 당했을때", route.plan.Search)
+	assert.Equal(t, lawRouteSearch, route.Kind)
+	assert.Equal(t, lawbot.RetrievalModeLawGrep, route.Plan.Mode)
+	assert.Equal(t, "직장에서 부당해고 당했을때", route.Plan.Search)
 	assert.Equal(t, 0, h.generator.calls)
 }
 
@@ -202,11 +202,11 @@ func TestRouteLawQuery_Routes(t *testing.T) {
 
 			route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), tc.query, session.Session{})
 
-			assert.Equal(t, tc.wantKind, route.kind)
-			assert.Equal(t, tc.wantMode, route.plan.Mode)
-			assert.Equal(t, tc.wantSearch, route.plan.Search)
-			assert.Equal(t, tc.wantPrimary, route.plan.Primary)
-			assert.Equal(t, tc.wantCaseMode, route.plan.CaseMode)
+			assert.Equal(t, tc.wantKind, route.Kind)
+			assert.Equal(t, tc.wantMode, route.Plan.Mode)
+			assert.Equal(t, tc.wantSearch, route.Plan.Search)
+			assert.Equal(t, tc.wantPrimary, route.Plan.Primary)
+			assert.Equal(t, tc.wantCaseMode, route.Plan.CaseMode)
 			assert.Equal(t, 1, h.generator.calls)
 		})
 	}
@@ -221,8 +221,8 @@ func TestRouteLawQuery_FallbackOnError(t *testing.T) {
 
 	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "원래 쿼리", session.Session{})
 
-	assert.Equal(t, lawRouteSearch, route.kind)
-	assert.Equal(t, "원래 쿼리", route.plan.Search)
+	assert.Equal(t, lawRouteSearch, route.Kind)
+	assert.Equal(t, "원래 쿼리", route.Plan.Search)
 }
 
 func TestRouteLawQuery_SessionTurnsIncluded(t *testing.T) {
@@ -241,7 +241,7 @@ func TestRouteLawQuery_SessionTurnsIncluded(t *testing.T) {
 
 	route := (lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "후속 질문", sess)
 
-	assert.Equal(t, lawRouteSearch, route.kind)
+	assert.Equal(t, lawRouteSearch, route.Kind)
 	require.Equal(t, 1, h.generator.calls)
 
 	// 메시지 구조: [system: extraction prompt] + [user: 이전 질문] + [assistant: 이전 답변] + [user: 후속 질문]
