@@ -331,7 +331,15 @@ func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, sco
 	}
 
 	if !ok {
-		return s.rejectAlreadyProcessing(ctx, meta, scope)
+		return rejectAlreadyProcessing(
+			ctx,
+			meta,
+			scope,
+			s.logger,
+			s.metrics,
+			s.messages.Get("bot.errors.already_processing"),
+			s.sendReplyWithPolicy,
+		)
 	}
 
 	return s.newUserLockReleaseFunc(ctx, meta, scope, key, handle), true
@@ -344,7 +352,7 @@ func (s *Service) rejectUserLockFailure(
 	key, event string,
 	err error,
 ) (func(), bool) {
-	s.logUserLockFailure(meta, scope, key, event, err)
+	logUserLockFailure(s.logger, meta, scope, key, event, err)
 	s.sendReplyWithPolicy(ctx, meta,
 		s.messages.Get("bot.errors.generation_failed"),
 		replyPolicy{failureLog: "send user-lock failure message failed"},

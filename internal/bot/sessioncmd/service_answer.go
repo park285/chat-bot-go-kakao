@@ -24,7 +24,7 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 	s.loadSessionThreadFromMetadata(ctx, meta, sessionID)
 	s.loadUserChatSettings(ctx, meta)
 
-	if s.shouldStartNewSessionForIncomingThread(meta) {
+	if shouldStartNewSessionForIncomingThread(meta) {
 		_, nextSessionID, createErr := s.createAndActivateSessionLocked(ctx, meta)
 		if createErr != nil {
 			return fmt.Errorf("create session for incoming thread: %w", createErr)
@@ -37,7 +37,7 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 	return nil
 }
 
-func (s Controller) shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
+func shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
 	if meta == nil {
 		return false
 	}
@@ -106,7 +106,7 @@ func (s Controller) ensureResolvedSessionMetadata(ctx context.Context, meta *mes
 		return
 	}
 
-	s.upsertSessionMetadataBestEffort(ctx, &session.SessionMetadata{
+	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &session.SessionMetadata{
 		SessionID: sessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,
@@ -144,7 +144,7 @@ func (s Controller) loadUserChatSettings(ctx context.Context, meta *messageConte
 		return
 	}
 
-	if canonical, ok := s.allowedSessionModel(settings.Model); ok {
+	if canonical, ok := allowedSessionModel(settings.Model, s.Deps.SessionAllowedModels); ok {
 		meta.SessionModel = canonical
 	} else if strings.TrimSpace(settings.Model) != "" && len(s.Deps.SessionAllowedModels) > 0 && s.Deps.Logger != nil {
 		s.Deps.Logger.Warn("chat_settings_model_ignored",

@@ -158,38 +158,38 @@ func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
 	return normalizeStringSet(roomIDs)
 }
 
-func (s *Service) isBannedUser(meta *messageContext) bool {
-	if s == nil || len(s.bannedUserIDs) == 0 {
+func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool {
+	if len(bannedUserIDs) == 0 {
 		return false
 	}
 
-	_, ok := s.bannedUserIDs[strings.TrimSpace(meta.UserID)]
+	_, ok := bannedUserIDs[strings.TrimSpace(meta.UserID)]
 
 	return ok
 }
 
-func (s *Service) isImageQuotaExemptRoom(meta *messageContext) bool {
-	if s == nil || len(s.imageQuotaExemptRooms) == 0 || meta == nil {
+func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *messageContext) bool {
+	if len(imageQuotaExemptRooms) == 0 || meta == nil {
 		return false
 	}
 
-	_, ok := s.imageQuotaExemptRooms[strings.TrimSpace(meta.RoomID)]
+	_, ok := imageQuotaExemptRooms[strings.TrimSpace(meta.RoomID)]
 
 	return ok
 }
 
-func (s *Service) isImageQuotaExemptUser(meta *messageContext) bool {
-	if s == nil || len(s.imageQuotaExemptUsers) == 0 || meta == nil {
+func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *messageContext) bool {
+	if len(imageQuotaExemptUsers) == 0 || meta == nil {
 		return false
 	}
 
-	_, ok := s.imageQuotaExemptUsers[strings.TrimSpace(meta.UserID)]
+	_, ok := imageQuotaExemptUsers[strings.TrimSpace(meta.UserID)]
 
 	return ok
 }
 
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
-	if !s.isBannedUser(meta) {
+	if s == nil || !isBannedUser(s.bannedUserIDs, meta) {
 		return false
 	}
 

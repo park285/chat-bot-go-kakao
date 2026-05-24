@@ -208,10 +208,10 @@ func newDrawPackageController(s *Service) draw.Controller {
 			(imageController{s}).logImageDownloadFailure(userID, err, imageURL)
 		},
 		IsImageQuotaExemptRoom: func(meta *draw.MessageMeta) bool {
-			return s.isImageQuotaExemptRoom(messageContextFromDrawMeta(meta))
+			return isImageQuotaExemptRoom(s.imageQuotaExemptRooms, messageContextFromDrawMeta(meta))
 		},
 		IsImageQuotaExemptUser: func(meta *draw.MessageMeta) bool {
-			return s.isImageQuotaExemptUser(messageContextFromDrawMeta(meta))
+			return isImageQuotaExemptUser(s.imageQuotaExemptUsers, messageContextFromDrawMeta(meta))
 		},
 	})
 }

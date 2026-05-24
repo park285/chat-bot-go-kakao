@@ -56,18 +56,18 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 
 	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
 	if err != nil {
-		s.logStructuredOutputFallback(meta, commandKind, "parse_failed", err)
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
 		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
 	}
 
 	if parseMeta.UsedFallback {
-		s.logStructuredOutputFallback(meta, commandKind, "parse_recovered", nil)
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
 	}
 
 	storageText = strings.TrimSpace(parsed.AnswerBody)
 
 	if compactCasual {
-		return s.compactCasualAnswerOutput(storageText)
+		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)
 	}
 
 	fallbackReply := s.renderAnswerOutput(storageText)
@@ -77,7 +77,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 		CurrentTime: promptcomposer.CurrentTimeInKSTNow(),
 	})
 	if err != nil {
-		s.logStructuredOutputFallback(meta, commandKind, "render_failed", err)
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "render_failed", err)
 		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}
 	}
 
@@ -89,31 +89,40 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 
 func (s *Service) finalizePreparedOutput(storageText, replyText string, compactCasual bool) answerOutput {
 	if compactCasual {
-		return s.compactCasualAnswerOutput(storageText)
+		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)
 	}
 
 	return answerOutput{ReplyText: replyText, StorageText: storageText}
 }
 
-func (s *Service) compactCasualAnswerOutput(storageText string) answerOutput {
+func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answerOutput {
 	compactText := answer.CompactCasualAnswerText(storageText)
 
 	return answerOutput{
-		ReplyText:   s.renderAnswerOutput(compactText),
+		ReplyText:   renderAnswerOutput(compactText),
 		StorageText: compactText,
 	}
 }
 
-func (s *Service) logStructuredOutputFallback(meta *messageContext, commandKind parse.CommandKind, reason string, err error) {
+func logStructuredOutputFallback(
+	logger *slog.Logger,
+	logAnswerPipelineStage func(*messageContext, parse.CommandKind, string, []any),
+	meta *messageContext,
+	commandKind parse.CommandKind,
+	reason string,
+	err error,
+) {
 	attrs := []any{slog.String("reason", reason)}
 
 	if err != nil {
 		attrs = append(attrs, slog.Any("error", err))
 	}
 
-	s.logAnswerPipelineStage(meta, commandKind, "structured_output_fallback", attrs)
+	if logAnswerPipelineStage != nil {
+		logAnswerPipelineStage(meta, commandKind, "structured_output_fallback", attrs)
+	}
 
-	if s.logger == nil {
+	if logger == nil {
 		return
 	}
 
@@ -127,7 +136,7 @@ func (s *Service) logStructuredOutputFallback(meta *messageContext, commandKind 
 		logAttrs = append(logAttrs, slog.Any("error", err))
 	}
 
-	s.logger.Warn("structured_output_fallback", logAttrs...)
+	logger.Warn("structured_output_fallback", logAttrs...)
 }
 
 func structuredResponseFormatForSchema(name string, schema map[string]any) *cliproxy.ResponseFormat {

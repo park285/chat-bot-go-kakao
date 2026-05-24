@@ -80,8 +80,8 @@ func (s Controller) loadSessionListMetadata(ctx context.Context, refs []session.
 	return result
 }
 
-func (s Controller) upsertSessionMetadataBestEffort(ctx context.Context, meta *session.SessionMetadata) {
-	if err := s.Deps.MetadataRepo.Upsert(ctx, meta); err != nil {
+func upsertSessionMetadataBestEffort(ctx context.Context, repo MetadataRepo, meta *session.SessionMetadata) {
+	if err := repo.Upsert(ctx, meta); err != nil {
 		return
 	}
 }
