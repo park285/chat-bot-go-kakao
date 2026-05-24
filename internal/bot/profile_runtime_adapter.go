@@ -9,11 +9,11 @@ import (
 type serviceProfileRuntime struct{ *Service }
 
 func (r serviceProfileRuntime) SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool {
-	return r.Service.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
 func (r serviceProfileRuntime) RejectIfBanned(meta *messageContext) bool {
-	return r.Service.rejectIfBanned(meta)
+	return r.rejectIfBanned(meta)
 }
 
 func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {

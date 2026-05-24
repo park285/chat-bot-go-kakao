@@ -59,16 +59,6 @@ func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context,
 	return withDetachedTimeout(ctx, s.sessionAppendTimeout)
 }
 
-func resolveStoredModel(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-
-	return ""
-}
-
 func validateAnswerOutputs(output answerOutput) error {
 	if err := validateGeneratedAnswer(output.ReplyText); err != nil {
 		return err

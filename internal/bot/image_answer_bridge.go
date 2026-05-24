@@ -11,7 +11,7 @@ import (
 
 func (s imageController) runImageAnswer(ctx context.Context, pending *pendingImageQuestionCompat, result *image.ImageDownloadResult) {
 	meta := &pending.meta
-	ac := answer.Controller{Deps: s.Service.answerDepsVal()}
+	ac := answer.Controller{Deps: s.answerDepsVal()}
 
 	ac.RunAnswerPipeline(ctx, meta, pending.prompt, parse.CommandAskImage, s.imageVisionTimeout, func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
 		req := cliproxy.CompletionRequest{

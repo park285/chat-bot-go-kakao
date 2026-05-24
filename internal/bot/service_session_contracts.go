@@ -40,5 +40,3 @@ type sessionMetadataRepo interface {
 }
 
 type messageContext = bottypes.MessageContext
-
-type sessionStoreKeys = bottypes.SessionStoreKeys

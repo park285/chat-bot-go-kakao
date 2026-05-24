@@ -18,11 +18,11 @@ func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta 
 }
 
 func (r serviceSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
-	return r.Service.resolveActiveSessionUnderLock(ctx, meta)
+	return r.resolveActiveSessionUnderLock(ctx, meta)
 }
 
 func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, meta *messageContext) func() {
-	return r.Service.acquireAskLockForMutation(ctx, meta)
+	return r.acquireAskLockForMutation(ctx, meta)
 }
 
 func (s *Service) sessionCmdDeps() sessioncmd.Deps {
