@@ -85,8 +85,8 @@ github.com/openai/openai-go/v3 v3.34.0 h1:YuFnPyHcclPOYR8dPHeoaCtanDS3pQZ/H0yczc
 github.com/openai/openai-go/v3 v3.34.0/go.mod h1:cdufnVK14cWcT9qA1rRtrXx4FTRsgbDPW7Ia7SS5cZo=
 github.com/park285/hololive-bot/shared-go v0.0.2 h1:Xbg4eq6qqIczBnBPosbiIVDr2P8pb3tsmoH/GPyhPsg=
 github.com/park285/hololive-bot/shared-go v0.0.2/go.mod h1:TjbuV1owGov00uvc9fTNhCLN2y1aqUy1LCyeoV8cJd4=
-github.com/park285/iris-client-go v0.13.0 h1:jBeJ/P53tCELE0yOsD4X88C54FjwTfr/KbmJtZJ0ct0=
-github.com/park285/iris-client-go v0.13.0/go.mod h1:8WPHKe3wSPkLe7C6JpaQ9SkDmbIFU7gQpm1eNaqgnUg=
+github.com/park285/iris-client-go v0.14.0 h1:p/pVINMNm/MJFqO+ulB10eTqGcQW+1ra0Dp/5dKXj30=
+github.com/park285/iris-client-go v0.14.0/go.mod h1:Pi3kqKtQnb8Q0p96crLIERsHTttmGKtZems4jvk75rU=
 github.com/pborman/getopt v0.0.0-20170112200414-7148bc3a4c30/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pgvector/pgvector-go v0.3.0 h1:Ij+Yt78R//uYqs3Zk35evZFvr+G0blW0OUN+Q2D1RWc=
 github.com/pgvector/pgvector-go v0.3.0/go.mod h1:duFy+PXWfW7QQd5ibqutBO4GxLsUZ9RVXhFZGIBsWSA=
