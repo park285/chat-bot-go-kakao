@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/park285/hololive-bot/shared-go/pkg/backoff"
+	"github.com/park285/shared-go/pkg/backoff"
 	"google.golang.org/genai"
 )
 
