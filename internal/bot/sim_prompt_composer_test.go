@@ -2,6 +2,7 @@ package bot
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,12 +11,26 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
+var fixedSimPromptClockMu sync.Mutex
+
+func withFixedSimPromptClock(t *testing.T, when time.Time) {
+	t.Helper()
+	fixedSimPromptClockMu.Lock()
+
+	restore := sim.SetCurrentTimeInKST(func() time.Time { return when })
+
+	t.Cleanup(func() {
+		restore()
+		fixedSimPromptClockMu.Unlock()
+	})
+}
+
 //nolint:gocognit,gocyclo // The assertions deliberately spell out the prompt ordering contract.
 func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 	t.Parallel()
 
 	composer := sim.NewSimPromptComposer(testPrompts(t), allowGuard{}, nil)
-	sim.WithFixedPromptClock(t, fixedTestPromptTime())
+	withFixedSimPromptClock(t, fixedTestPromptTime())
 
 	state := testSimState()
 
@@ -72,7 +87,7 @@ func TestStructuredSimPromptComposerComposeBuildsSimulationPromptBundle(t *testi
 	t.Parallel()
 
 	composer := sim.NewStructuredSimPromptComposer(testPrompts(t), allowGuard{}, nil)
-	sim.WithFixedPromptClock(t, fixedTestPromptTime())
+	withFixedSimPromptClock(t, fixedTestPromptTime())
 
 	state := testSimState()
 

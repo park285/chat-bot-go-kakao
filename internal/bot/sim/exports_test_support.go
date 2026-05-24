@@ -2,8 +2,6 @@ package sim
 
 import (
 	"log/slog"
-	"sync"
-	"testing"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -22,21 +20,15 @@ func NewStructuredSimPromptComposer(prompts *prompt.Store, guard PromptGuard, lo
 	return newStructuredSimPromptComposer(prompts, guard, logger)
 }
 
-var fixedPromptClockMu sync.Mutex
-
-func WithFixedPromptClock(t *testing.T, when time.Time) {
-	t.Helper()
-	fixedPromptClockMu.Lock()
+func SetCurrentTimeInKST(fn func() time.Time) func() {
 	currentTimeInKSTMu.Lock()
 	prev := currentTimeInKST
-
-	currentTimeInKST = func() time.Time { return when }
+	currentTimeInKST = fn
 	currentTimeInKSTMu.Unlock()
 
-	t.Cleanup(func() {
+	return func() {
 		currentTimeInKSTMu.Lock()
 		currentTimeInKST = prev
 		currentTimeInKSTMu.Unlock()
-		fixedPromptClockMu.Unlock()
-	})
+	}
 }

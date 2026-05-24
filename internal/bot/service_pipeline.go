@@ -7,11 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
-
-type generateFunc func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error)
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	timeout := 10 * time.Second
@@ -153,18 +150,3 @@ func appendContextErr(ctx context.Context, attrs []any, key string) []any {
 	return append(attrs, slog.String(key, ctx.Err().Error()))
 }
 
-func appendImageVisionBudgetAttrs(s *Service, commandKind parse.CommandKind, attrs []any) []any {
-	if s == nil || commandKind != parse.CommandAskImage {
-		return attrs
-	}
-
-	return append(attrs, slog.Duration("min_image_vision_budget", s.imageVisionMinBudget))
-}
-
-func appendImageVisionBudgetFromDeps(imageVisionMinBudget time.Duration, commandKind parse.CommandKind, attrs []any) []any {
-	if commandKind != parse.CommandAskImage {
-		return attrs
-	}
-
-	return append(attrs, slog.Duration("min_image_vision_budget", imageVisionMinBudget))
-}
