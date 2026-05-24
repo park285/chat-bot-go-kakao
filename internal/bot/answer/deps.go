@@ -48,7 +48,7 @@ type Runtime interface {
 	HandleGuardFailure(ctx context.Context, meta *messageContext, err error)
 	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error)
-	SendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, failureLog string) bool
+	SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool
 	SendAnswer(ctx context.Context, meta *messageContext, answer string) bool
 	SendResponseMention(ctx context.Context, meta *messageContext, failureLog string)
 	LogAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any)

@@ -3,8 +3,9 @@ package plaintext
 
 import (
 	"fmt"
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 )
 
 type markdownPlaceholderStore struct {

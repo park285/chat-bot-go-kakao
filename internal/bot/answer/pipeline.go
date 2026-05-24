@@ -339,4 +339,3 @@ func (s Controller) handleComposeError(ctx context.Context, meta *messageContext
 
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.template_failed"), "send template failure message failed")
 }
-

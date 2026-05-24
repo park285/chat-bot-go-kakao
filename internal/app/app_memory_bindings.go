@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
+	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )

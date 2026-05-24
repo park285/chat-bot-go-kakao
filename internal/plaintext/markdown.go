@@ -2,9 +2,10 @@
 package plaintext
 
 import (
-	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 	"regexp"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 )
 
 var (

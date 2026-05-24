@@ -2,9 +2,9 @@ package admin
 
 import (
 	"context"
-	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )

@@ -9,9 +9,8 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 type stubStreamGenerator struct {

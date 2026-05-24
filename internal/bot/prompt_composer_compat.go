@@ -17,8 +17,10 @@ type promptValidationError = promptcomposer.ValidationError
 
 type promptMemoryBlock = promptcomposer.PromptMemoryBlock
 
-const messageRoleSystem = promptcomposer.MessageRoleSystem
-const messageRoleUser = promptcomposer.MessageRoleUser
+const (
+	messageRoleSystem = promptcomposer.MessageRoleSystem
+	messageRoleUser   = promptcomposer.MessageRoleUser
+)
 
 func newPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard promptcomposer.Guard, logger *slog.Logger) *promptcomposer.Composer {
 	return promptcomposer.NewComposer(prompts, userTemplates, guard, logger)
