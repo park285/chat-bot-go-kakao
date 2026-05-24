@@ -222,10 +222,10 @@ github.com/openai/openai-go/v3/webhooks
 # github.com/park285/hololive-bot/shared-go v0.0.2
 ## explicit; go 1.26
 github.com/park285/hololive-bot/shared-go/pkg/backoff
-# github.com/park285/iris-client-go v0.13.0
+# github.com/park285/iris-client-go v0.14.0
 ## explicit; go 1.26.2
-github.com/park285/iris-client-go/client
-github.com/park285/iris-client-go/dedup
+github.com/park285/iris-client-go/internal/client
+github.com/park285/iris-client-go/internal/dedup
 github.com/park285/iris-client-go/internal/jsonx
 github.com/park285/iris-client-go/iris
 github.com/park285/iris-client-go/webhook
