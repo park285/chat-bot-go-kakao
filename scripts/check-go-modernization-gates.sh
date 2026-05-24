@@ -16,7 +16,7 @@ EXCLUDES=(
 )
 
 fail=0
-RULES_OUTPUT="$(go run ./cmd/modern-go-grep-rules)"
+RULES_OUTPUT="$(go run ./tools/modern-go-grep-rules)"
 
 check_absent() {
   local desc="$1"
