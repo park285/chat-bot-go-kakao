@@ -5,8 +5,7 @@ services:
     build:
       context: .
       target: bot
-      args:
-        MODULES_TOKEN: ${MODULES_TOKEN:-}
+      args: {}
     image: chat-bot-go-kakao-chatbotgo-bot:local
     user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
     restart: unless-stopped
@@ -54,8 +53,7 @@ services:
     build:
       context: .
       target: memory-service
-      args:
-        MODULES_TOKEN: ${MODULES_TOKEN:-}
+      args: {}
     image: chat-bot-go-kakao-chatbotgo-memory:local
     user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
     restart: unless-stopped

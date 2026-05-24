@@ -1,17 +1,11 @@
 FROM golang:1.26-alpine AS builder
-RUN apk add --no-cache git
-ARG MODULES_TOKEN
-ENV GOPRIVATE=github.com/park285/*
-RUN if [ -n "${MODULES_TOKEN}" ]; then \
-      git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"; \
-    fi
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+COPY vendor/ ./vendor/
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/bot ./cmd/bot
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/memory-migrate ./cmd/memory-migrate
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/memory-service ./cmd/memory-service
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/bot ./cmd/bot
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/memory-migrate ./cmd/memory-migrate
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/memory-service ./cmd/memory-service
 
 FROM alpine:3.23 AS bot
 RUN apk add --no-cache tzdata && \

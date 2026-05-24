@@ -1,0 +1,164 @@
+package client
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type EventStreamClient interface {
+	EventStream(ctx context.Context, lastEventID int64) (<-chan RawSSEEvent, error)
+	EventStreamReconnect(ctx context.Context, lastEventID int64) (<-chan RawSSEEvent, error)
+}
+
+var _ EventStreamClient = (*H2CClient)(nil)
+
+// EventStream은 /events/stream에 SSE 연결을 열고 이벤트 채널을 반환합니다.
+// context가 취소되거나 서버가 연결을 닫으면 채널이 닫힙니다.
+func (c *H2CClient) EventStream(ctx context.Context, lastEventID int64) (<-chan RawSSEEvent, error) {
+	return c.eventStreamOnce(ctx, lastEventID)
+}
+
+// EventStreamReconnect은 /events/stream을 열고, 서버가 닫으면 마지막 수신 id로 재연결합니다.
+// context가 취소되면 반환 채널을 닫습니다.
+func (c *H2CClient) EventStreamReconnect(ctx context.Context, lastEventID int64) (<-chan RawSSEEvent, error) {
+	first, err := c.eventStreamOnce(ctx, lastEventID)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(chan RawSSEEvent, 64)
+	go func() {
+		defer close(out)
+
+		nextLastEventID := drainSSEEvents(ctx, first, out, lastEventID)
+		backoff := 100 * time.Millisecond
+		for ctx.Err() == nil {
+			if !sleepSSEReconnect(ctx, backoff) {
+				return
+			}
+			if backoff < 2*time.Second {
+				backoff *= 2
+			}
+
+			stream, err := c.eventStreamOnce(ctx, nextLastEventID)
+			if err != nil {
+				continue
+			}
+
+			backoff = 100 * time.Millisecond
+			nextLastEventID = drainSSEEvents(ctx, stream, out, nextLastEventID)
+		}
+	}()
+
+	return out, nil
+}
+
+func (c *H2CClient) eventStreamOnce(ctx context.Context, lastEventID int64) (<-chan RawSSEEvent, error) {
+	req, err := c.newSignedRequest(ctx, http.MethodGet, PathEventsStream, nil, SecretRoleBotControl)
+	if err != nil {
+		return nil, fmt.Errorf("event stream: %w", err)
+	}
+
+	if lastEventID > 0 {
+		req.Header.Set("Last-Event-ID", strconv.FormatInt(lastEventID, 10))
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, &TransportError{Op: "event stream", URL: req.URL.String(), Err: err}
+	}
+
+	if resp.StatusCode >= 400 {
+		defer func() { _ = resp.Body.Close() }()
+		return nil, fmt.Errorf("event stream: %w", readErrorResponse(PathEventsStream, resp))
+	}
+
+	ch := make(chan RawSSEEvent, 64)
+	go func() {
+		defer close(ch)
+		defer func() { _ = resp.Body.Close() }()
+		parseSSEStream(ctx, bufio.NewScanner(resp.Body), ch)
+	}()
+
+	return ch, nil
+}
+
+func drainSSEEvents(ctx context.Context, stream <-chan RawSSEEvent, out chan<- RawSSEEvent, lastEventID int64) int64 {
+	nextLastEventID := lastEventID
+	for ev := range stream {
+		if ev.ID > 0 {
+			nextLastEventID = ev.ID
+		}
+		select {
+		case out <- ev:
+		case <-ctx.Done():
+			return nextLastEventID
+		}
+	}
+
+	return nextLastEventID
+}
+
+func sleepSSEReconnect(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func parseSSEStream(ctx context.Context, scanner *bufio.Scanner, ch chan<- RawSSEEvent) {
+	var currentID int64
+	var currentEvent string
+	var dataLines []string
+
+	for scanner.Scan() {
+		line := scanner.Text()
+
+		if line == "" {
+			// 빈 줄 = 이벤트 경계
+			if len(dataLines) > 0 {
+				data := strings.Join(dataLines, "\n")
+				event := RawSSEEvent{
+					ID:    currentID,
+					Event: currentEvent,
+					Data:  json.RawMessage(data),
+				}
+				select {
+				case ch <- event:
+				case <-ctx.Done():
+					return
+				}
+			}
+			currentID = 0
+			currentEvent = ""
+			dataLines = dataLines[:0]
+			continue
+		}
+
+		// SSE 주석 (: 로 시작) 무시
+		if strings.HasPrefix(line, ":") {
+			continue
+		}
+
+		if strings.HasPrefix(line, "id: ") {
+			if id, err := strconv.ParseInt(strings.TrimPrefix(line, "id: "), 10, 64); err == nil {
+				currentID = id
+			}
+		} else if strings.HasPrefix(line, "event: ") {
+			currentEvent = strings.TrimPrefix(line, "event: ")
+		} else if strings.HasPrefix(line, "data: ") {
+			dataLines = append(dataLines, strings.TrimPrefix(line, "data: "))
+		}
+	}
+}
