@@ -14,8 +14,6 @@ type NicknameHistoryEntry = profile.NicknameHistoryEntry
 
 type nicknameMember = profile.NicknameMember
 
-type nicknameLookupResult = profile.NicknameLookupResult
-
 type PostgresNicknameHistoryStore = profile.PostgresNicknameHistoryStore
 
 var (
@@ -24,7 +22,4 @@ var (
 	NewIrisProfileLookup            = profile.NewIrisProfileLookup
 )
 
-var (
-	errProfileLookupUnavailable = profile.ErrProfileLookupUnavailable
-	errProfileImageNotFound     = profile.ErrProfileImageNotFound
-)
+var errProfileImageNotFound = profile.ErrProfileImageNotFound

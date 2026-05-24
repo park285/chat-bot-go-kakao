@@ -11,8 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type promptComposer = promptcomposer.Composer
-
 type promptValidationError = promptcomposer.ValidationError
 
 type promptMemoryBlock = promptcomposer.PromptMemoryBlock
