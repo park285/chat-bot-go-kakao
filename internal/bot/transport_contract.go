@@ -1,9 +1,8 @@
 package bot
 
 import (
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type IncomingMessage = bottypes.IncomingMessage

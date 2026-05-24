@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 )
 
 type auditEntryPreview struct {

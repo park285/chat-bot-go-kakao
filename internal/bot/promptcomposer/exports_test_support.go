@@ -61,8 +61,10 @@ func (c *Composer) SafeMemoryPromptRecords(memories []memcapture.Record) ([]memc
 	return result.filteredRecords, result.safeIDs
 }
 
-const MessageRoleSystem = messageRoleSystem
-const MessageRoleUser = messageRoleUser
+const (
+	MessageRoleSystem = messageRoleSystem
+	MessageRoleUser   = messageRoleUser
+)
 
 func NewTestPromptMemoryBlock(itemKey, itemBody string, hits []memcapture.Hit, records []memcapture.Record) PromptMemoryBlock {
 	return PromptMemoryBlock{
@@ -73,8 +75,8 @@ func NewTestPromptMemoryBlock(itemKey, itemBody string, hits []memcapture.Hit, r
 	}
 }
 
-func (b *PromptMemoryBlock) HeaderKey() string               { return b.headerKey }
-func (b *PromptMemoryBlock) ItemKey() string                 { return b.itemKey }
-func (b *PromptMemoryBlock) ItemBody() string                { return b.itemBody }
-func (b *PromptMemoryBlock) Hits() []memcapture.Hit          { return b.hits }
-func (b *PromptMemoryBlock) Records() []memcapture.Record    { return b.records }
+func (b *PromptMemoryBlock) HeaderKey() string            { return b.headerKey }
+func (b *PromptMemoryBlock) ItemKey() string              { return b.itemKey }
+func (b *PromptMemoryBlock) ItemBody() string             { return b.itemBody }
+func (b *PromptMemoryBlock) Hits() []memcapture.Hit       { return b.hits }
+func (b *PromptMemoryBlock) Records() []memcapture.Record { return b.records }

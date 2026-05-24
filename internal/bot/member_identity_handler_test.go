@@ -11,17 +11,17 @@ import (
 )
 
 type stubProfileLookup struct {
-	imageURL                 string
-	imageURLs                []string
-	imageErr                 error
-	members                  []nicknameMember
-	memberErr                error
-	history                  []NicknameHistoryEntry
-	histories                map[string][]NicknameHistoryEntry
-	membersByUserID          []nicknameMember
-	histErr                  error
-	histCalls                int
-	memberByUserIDCalls      int
+	imageURL            string
+	imageURLs           []string
+	imageErr            error
+	members             []nicknameMember
+	memberErr           error
+	history             []NicknameHistoryEntry
+	histories           map[string][]NicknameHistoryEntry
+	membersByUserID     []nicknameMember
+	histErr             error
+	histCalls           int
+	memberByUserIDCalls int
 }
 
 type stubNicknameHistoryStore struct {

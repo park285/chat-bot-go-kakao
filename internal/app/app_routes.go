@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/http"
+	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
 func (a *App) routes() http.Handler {

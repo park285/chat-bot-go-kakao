@@ -146,9 +146,6 @@ func TestIsRetryable(t *testing.T) {
 	}
 }
 
-
-
-
 func TestRetryingFirstAttemptSuccess(t *testing.T) {
 	t.Parallel()
 

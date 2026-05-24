@@ -31,6 +31,9 @@ main() {
   cd "$ROOT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
+  log_step "running Go file size gate"
+  ./scripts/check-go-file-size.sh
+
   log_step "running go vet ./..."
   go vet ./...
 

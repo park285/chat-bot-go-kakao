@@ -149,4 +149,3 @@ func appendContextErr(ctx context.Context, attrs []any, key string) []any {
 
 	return append(attrs, slog.String(key, ctx.Err().Error()))
 }
-

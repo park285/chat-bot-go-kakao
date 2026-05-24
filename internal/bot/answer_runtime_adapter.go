@@ -25,7 +25,7 @@ func (r serviceAnswerRuntime) HandleGenerationError(ctx context.Context, meta *m
 	r.handleGenerationError(ctx, meta, promptText, generationTimeout, err)
 }
 
-func (r serviceAnswerRuntime) SendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, failureLog string) bool {
+func (r serviceAnswerRuntime) SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool {
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
