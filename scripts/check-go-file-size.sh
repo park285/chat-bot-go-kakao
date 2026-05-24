@@ -18,6 +18,7 @@ while IFS= read -r -d '' file; do
   fi
 done < <(find . -type f -name '*.go' \
   ! -path './.git/*' \
+  ! -path './vendor/*' \
   ! -path './bin/*' \
   ! -path './artifacts/*' \
   ! -path './logs/*' \
