@@ -56,3 +56,4 @@ chatbot_go_kakao_duplicate_refactor_llm_sections_*.tar.gz
 # Agent workflow scratch
 .agents/
 .worktrees/
+vendor/

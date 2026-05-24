@@ -191,6 +191,7 @@ verify_container_binary_matches_host() {
 
   if [[ "$host_hash" != "$container_hash" ]]; then
     echo "[chatbotgo-redeploy] ${name} binary hash differs (host vs container build environment): host=${host_hash} container=${container_hash}" >&2
+    return 1
   fi
 
   echo "[chatbotgo-redeploy] ${name} binary hash verified: ${host_hash}"
