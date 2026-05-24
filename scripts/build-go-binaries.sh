@@ -21,8 +21,8 @@ build_binary() {
   local output="$OUTPUT_DIR/$name"
 
   log_step "building ${pkg} -> ${output}"
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -trimpath -ldflags="-s -w" -o "$output" "$pkg"
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOWORK=off \
+    go build -mod=vendor -trimpath -ldflags="-s -w" -o "$output" "$pkg"
 }
 
 main() {
