@@ -102,7 +102,7 @@ func (s Controller) rebindLoadedSessionMetadataBestEffort(ctx context.Context, m
 
 	updated.ThreadID = threadID
 
-	s.upsertSessionMetadataBestEffort(ctx, &updated)
+	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &updated)
 }
 
 func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {
@@ -151,11 +151,11 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageCo
 		return
 	}
 
-	if s.replySessionAlreadyPinned(ctx, meta, seq, md) {
+	if replySessionAlreadyPinned(ctx, s.Deps.Runtime, s.Deps.Messages, meta, seq, md) {
 		return
 	}
 
-	if !s.ensureSessionPinAllowed(ctx, meta) {
+	if !ensureSessionPinAllowed(ctx, meta, s.Deps.MetadataRepo, s.Deps.Runtime, s.Deps.Messages, s.Deps.Logger, s.Deps.SessionMaxPinned) {
 		return
 	}
 
@@ -169,34 +169,49 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageCo
 	)
 }
 
-func (s Controller) replySessionAlreadyPinned(ctx context.Context, meta *messageContext, seq int, md *session.SessionMetadata) bool {
+func replySessionAlreadyPinned(
+	ctx context.Context,
+	runtime Runtime,
+	messages *messageprovider.Provider,
+	meta *messageContext,
+	seq int,
+	md *session.SessionMetadata,
+) bool {
 	if !md.Pinned {
 		return false
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
-		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
+	runtime.SendSessionReply(ctx, meta,
+		messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
 		"send session already pinned message failed",
 	)
 
 	return true
 }
 
-func (s Controller) ensureSessionPinAllowed(ctx context.Context, meta *messageContext) bool {
-	count, countErr := s.Deps.MetadataRepo.CountPinned(ctx, meta.RoomID, meta.UserID)
+func ensureSessionPinAllowed(
+	ctx context.Context,
+	meta *messageContext,
+	repo MetadataRepo,
+	runtime Runtime,
+	messages *messageprovider.Provider,
+	logger *slog.Logger,
+	maxPinned int,
+) bool {
+	count, countErr := repo.CountPinned(ctx, meta.RoomID, meta.UserID)
 	if countErr != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_count_pinned_failed", slog.Any("error", countErr))
+		if logger != nil {
+			logger.Warn("session_count_pinned_failed", slog.Any("error", countErr))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session count pinned error message failed")
+		runtime.SendSessionReply(ctx, meta, messages.Get("bot.session.errors.unavailable"), "send session count pinned error message failed")
 
 		return false
 	}
 
-	if count >= s.Deps.SessionMaxPinned {
-		s.Deps.Runtime.SendSessionReply(ctx, meta,
-			s.Deps.Messages.Get("bot.session.errors.pinned_limit", messageprovider.P("Max", s.Deps.SessionMaxPinned)),
+	if count >= maxPinned {
+		runtime.SendSessionReply(ctx, meta,
+			messages.Get("bot.session.errors.pinned_limit", messageprovider.P("Max", maxPinned)),
 			"send session pinned limit message failed",
 		)
 
@@ -324,7 +339,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *me
 		return 0, "", fmt.Errorf("create session: %w", createErr)
 	}
 
-	s.upsertSessionMetadataBestEffort(ctx, &session.SessionMetadata{
+	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &session.SessionMetadata{
 		SessionID: ref.SessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,

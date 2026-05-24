@@ -32,7 +32,7 @@ func (s Controller) handleSessionModelCommand(ctx context.Context, meta *message
 		return
 	}
 
-	if canonical, ok := s.allowedSessionModel(settings.Model); ok {
+	if canonical, ok := allowedSessionModel(settings.Model, s.Deps.SessionAllowedModels); ok {
 		model = userFacingModelName(canonical)
 	}
 
@@ -67,7 +67,7 @@ func (s Controller) handleSessionModelSetCommand(ctx context.Context, meta *mess
 
 	modelName := strings.TrimSpace(parsed.Prompt)
 
-	canonical, ok := s.canonicalModel(modelName)
+	canonical, ok := canonicalModel(modelName, s.Deps.SessionAllowedModels)
 	if !ok {
 		s.Deps.Runtime.SendSessionReply(ctx, meta,
 			s.Deps.Messages.Get("bot.session.errors.model_not_allowed",
@@ -180,10 +180,10 @@ func (s Controller) handleUserChatSettingsReset(
 }
 
 // canonicalModel은 허용 목록에서 대소문자 무시 매치되는 정규 이름을 반환한다.
-func (s Controller) canonicalModel(input string) (string, bool) {
+func canonicalModel(input string, allowedModels []string) (string, bool) {
 	normalizedInput := normalizeUserFacingModelName(input)
 
-	for _, allowed := range s.Deps.SessionAllowedModels {
+	for _, allowed := range allowedModels {
 		if strings.EqualFold(allowed, input) {
 			return allowed, true
 		}
@@ -202,13 +202,13 @@ func (s Controller) canonicalModel(input string) (string, bool) {
 	return "", false
 }
 
-func (s Controller) allowedSessionModel(model string) (string, bool) {
+func allowedSessionModel(model string, allowedModels []string) (string, bool) {
 	trimmed := strings.TrimSpace(model)
-	if trimmed == "" || len(s.Deps.SessionAllowedModels) == 0 {
+	if trimmed == "" || len(allowedModels) == 0 {
 		return "", false
 	}
 
-	return s.canonicalModel(trimmed)
+	return canonicalModel(trimmed, allowedModels)
 }
 
 func userFacingModelNames(models []string) []string {

@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-func (s *Service) logUserLockFailure(meta *messageContext, scope userLockScope, key, event string, err error) {
-	if s.logger == nil {
+func logUserLockFailure(logger *slog.Logger, meta *messageContext, scope userLockScope, key, event string, err error) {
+	if logger == nil {
 		return
 	}
 
@@ -24,14 +24,22 @@ func (s *Service) logUserLockFailure(meta *messageContext, scope userLockScope, 
 		attrs = append(attrs, slog.String("key", key))
 	}
 
-	s.logger.Warn(event, attrs...)
+	logger.Warn(event, attrs...)
 }
 
-func (s *Service) rejectAlreadyProcessing(ctx context.Context, meta *messageContext, scope userLockScope) (func(), bool) {
-	s.metrics.ObserveBotAlreadyProcessing()
+func rejectAlreadyProcessing(
+	ctx context.Context,
+	meta *messageContext,
+	scope userLockScope,
+	logger *slog.Logger,
+	metrics botMetrics,
+	message string,
+	sendReplyWithPolicy func(context.Context, *messageContext, string, replyPolicy) bool,
+) (func(), bool) {
+	metrics.ObserveBotAlreadyProcessing()
 
-	if s.logger != nil {
-		s.logger.Info("bot_ask_rejected_already_processing",
+	if logger != nil {
+		logger.Info("bot_ask_rejected_already_processing",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
 			slog.String("thread_id", meta.ThreadID),
@@ -40,8 +48,8 @@ func (s *Service) rejectAlreadyProcessing(ctx context.Context, meta *messageCont
 		)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.errors.already_processing"),
+	sendReplyWithPolicy(ctx, meta,
+		message,
 		replyPolicy{failureLog: "send already-processing message failed"},
 	)
 

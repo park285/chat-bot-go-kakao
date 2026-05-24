@@ -56,7 +56,7 @@ func (r serviceSimRuntime) StructuredResponseFormat(commandKind parse.CommandKin
 }
 
 func (r serviceSimRuntime) LogStructuredOutputFallback(meta *messageContext, commandKind parse.CommandKind, reason string, err error) {
-	r.logStructuredOutputFallback(meta, commandKind, reason, err)
+	logStructuredOutputFallback(r.logger, r.logAnswerPipelineStage, meta, commandKind, reason, err)
 }
 
 func (r serviceSimRuntime) RenderAnswerOutput(answer string) string {
