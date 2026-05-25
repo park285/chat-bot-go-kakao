@@ -8,7 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -129,7 +130,7 @@ func (s *SchemaStore) Load(name string) (map[string]any, error) {
 	}
 
 	var schema map[string]any
-	if err := jsonx.Unmarshal(raw, &schema); err != nil {
+	if err := json.Unmarshal(raw, &schema); err != nil {
 		return nil, fmt.Errorf("unmarshal schema %q: %w", name, err)
 	}
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func TestConvertMessages(t *testing.T) {
@@ -28,7 +28,7 @@ func TestConvertMessages(t *testing.T) {
 	wantBodies := []string{"system-content", "assistant-content", "user-content"}
 
 	for i := range converted {
-		raw, err := jsonx.Marshal(converted[i])
+		raw, err := json.Marshal(converted[i])
 		if err != nil {
 			t.Fatalf("Marshal(converted[%d]) error = %v", i, err)
 		}

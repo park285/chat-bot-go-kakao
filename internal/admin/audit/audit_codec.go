@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func parseAuditCreatedAt(raw string) (time.Time, bool) {
@@ -35,7 +35,7 @@ func includeAuditEntry(value string, since time.Time, pruneExpired bool, cutoff 
 
 func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
 	var entry AuditEntry
-	if err := jsonx.Unmarshal([]byte(value), &entry); err != nil {
+	if err := json.Unmarshal([]byte(value), &entry); err != nil {
 		return AuditEntry{}, time.Time{}, false
 	}
 

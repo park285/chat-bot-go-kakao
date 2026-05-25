@@ -7,9 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var errDrawStateBackendUnavailable = errors.New("draw state backend unavailable")
@@ -51,7 +50,7 @@ func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, met
 
 	record := newDrawStateRecord(state, meta, s.now())
 
-	raw, err := jsonx.Marshal(record)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode draw state record: %w", err)
 	}
@@ -96,7 +95,7 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		}
 
 		var record drawStateRecord
-		if err := jsonx.Unmarshal([]byte(candidate.raw), &record); err != nil {
+		if err := json.Unmarshal([]byte(candidate.raw), &record); err != nil {
 			return nil, false, fmt.Errorf("decode draw state record: %w", err)
 		}
 

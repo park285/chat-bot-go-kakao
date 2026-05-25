@@ -7,8 +7,9 @@ import (
 	"log/slog"
 	"strings"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -28,7 +29,7 @@ func (s Controller) validateSimState(state *simstate.SimState) error {
 		return fmt.Errorf("render sim state block: %w", err)
 	}
 
-	raw, err := jsonx.Marshal(state)
+	raw, err := json.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("marshal sim state: %w", err)
 	}
@@ -113,7 +114,7 @@ func (s Controller) generateSimulationStateUpdate(ctx context.Context, meta *mes
 }
 
 func (s Controller) buildSimStateUpdatePrompt(prev *simstate.SimState, promptText, narrative string) (string, bool) {
-	stateRaw, err := jsonx.Marshal(prev)
+	stateRaw, err := json.Marshal(prev)
 	if err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_update_prev_marshal_failed", slog.Any("error", err))

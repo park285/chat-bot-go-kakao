@@ -5,9 +5,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, valkey.Client) {
@@ -37,7 +36,7 @@ func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, v
 func mustMarshalTurn(t *testing.T, turn any) string {
 	t.Helper()
 
-	raw, err := jsonx.Marshal(turn)
+	raw, err := json.Marshal(turn)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
@@ -56,7 +55,7 @@ func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []Turn {
 	turns := make([]Turn, 0, len(values))
 	for _, value := range values {
 		var turn Turn
-		if err := jsonx.Unmarshal([]byte(value), &turn); err != nil {
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			t.Fatalf("Unmarshal() error = %v", err)
 		}
 

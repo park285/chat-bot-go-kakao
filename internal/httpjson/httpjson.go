@@ -1,4 +1,4 @@
-package json
+package httpjson
 
 import (
 	"errors"
@@ -7,6 +7,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 const DefaultMaxBodyBytes int64 = 64 << 10
@@ -42,7 +44,7 @@ func WriteResponse(w http.ResponseWriter, status int, payload any, logError func
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 
-	if err := NewEncoder(w).Encode(payload); err != nil && logError != nil {
+	if err := json.NewEncoder(w).Encode(payload); err != nil && logError != nil {
 		logError(err)
 	}
 }
@@ -79,7 +81,7 @@ func decodeHTTPRequest(w http.ResponseWriter, r *http.Request, maxBodyBytes int6
 		}
 	}()
 
-	dec := NewDecoder(body)
+	dec := json.NewDecoder(body)
 	if err := dec.Decode(v); err != nil {
 		return decodeHTTPStatus(err), err
 	}

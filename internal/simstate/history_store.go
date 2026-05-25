@@ -6,9 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var errHistoryStoreUnavailable = errors.New("simulation history store unavailable")
@@ -47,7 +46,7 @@ func (s *HistoryStore) Append(ctx context.Context, roomID, threadID, userID stri
 		record.Turn = record.State.Session.Turn
 	}
 
-	raw, err := jsonx.Marshal(record)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode simulation history record: %w", err)
 	}
@@ -100,7 +99,7 @@ func (s *HistoryStore) LoadAll(ctx context.Context, roomID, threadID, userID str
 	records := make([]TurnRecord, 0, len(values))
 	for _, value := range values {
 		var record TurnRecord
-		if err := jsonx.Unmarshal([]byte(value), &record); err != nil {
+		if err := json.Unmarshal([]byte(value), &record); err != nil {
 			return nil, fmt.Errorf("decode simulation history record: %w", err)
 		}
 

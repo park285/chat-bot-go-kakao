@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 type ParseMetadata struct {
@@ -41,7 +41,7 @@ func parseWithProfile(raw string, profile parseProfile) (AssistantResponse, Pars
 		return resp, ParseMetadata{}, nil
 	}
 
-	candidates := jsonx.ExtractObjectCandidates(raw)
+	candidates := extractObjectCandidates(raw)
 	if len(candidates) == 0 {
 		return AssistantResponse{}, ParseMetadata{}, fmt.Errorf("parse response strict json: %w", err)
 	}
@@ -76,7 +76,7 @@ func parseProfileForModel(model string) parseProfile {
 
 func parseStrict(raw string, profile parseProfile) (AssistantResponse, error) {
 	var resp AssistantResponse
-	if err := jsonx.Unmarshal([]byte(raw), &resp); err != nil {
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
 		return AssistantResponse{}, fmt.Errorf("unmarshal assistant response: %w", err)
 	}
 

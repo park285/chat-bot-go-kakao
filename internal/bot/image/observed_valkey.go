@@ -7,9 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var errObservedBackendUnavailable = errors.New("observed image backend unavailable")
@@ -46,7 +45,7 @@ func (s *ValkeyObservedStore) Store(ctx context.Context, meta *MessageMeta, imag
 
 	record := NewObservedRecord(imageURL, meta, s.now())
 
-	raw, err := jsonx.Marshal(record)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode observed image record: %w", err)
 	}
@@ -89,7 +88,7 @@ func (s *ValkeyObservedStore) Get(ctx context.Context, meta *MessageMeta) (strin
 	}
 
 	var record ObservedRecord
-	if err := jsonx.Unmarshal([]byte(raw), &record); err != nil {
+	if err := json.Unmarshal([]byte(raw), &record); err != nil {
 		return "", false, fmt.Errorf("decode observed image record: %w", err)
 	}
 

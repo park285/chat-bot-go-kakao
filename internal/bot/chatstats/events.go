@@ -1,12 +1,12 @@
 package chatstats
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 type chatStatsEventPayload struct {
@@ -47,9 +47,9 @@ func chatStatsRawString(raw json.RawMessage) string {
 		return strings.TrimSpace(text)
 	}
 
-	var number json.Number
-	if err := json.Unmarshal(raw, &number); err == nil {
-		return number.String()
+	unquoted := strings.Trim(trimmed, `"`)
+	if _, err := strconv.ParseFloat(unquoted, 64); err == nil {
+		return unquoted
 	}
 
 	return ""

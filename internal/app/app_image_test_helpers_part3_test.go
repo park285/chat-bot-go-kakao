@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func assertGroundedImageGenerationTool(t *testing.T, body map[string]any) {
@@ -41,7 +41,7 @@ func writeCLIProxyTextResponse(t *testing.T, w http.ResponseWriter, text string)
 
 	w.Header().Set("Content-Type", "application/json")
 
-	encodedText, err := jsonx.Marshal(text)
+	encodedText, err := json.Marshal(text)
 	if err != nil {
 		t.Fatalf("json.Marshal(text) error = %v", err)
 	}

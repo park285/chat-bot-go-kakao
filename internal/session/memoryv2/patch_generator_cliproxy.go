@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 type PromptRenderer interface {
@@ -27,7 +27,7 @@ type CompletionRequest struct {
 
 type StructuredOutput struct {
 	Name   string
-	Schema jsonx.RawMessage
+	Schema json.RawMessage
 	Strict bool
 }
 
@@ -46,7 +46,7 @@ type CLIProxyPatchGenerator struct {
 	prompts PromptRenderer
 	model   string
 	timeout time.Duration
-	schema  jsonx.RawMessage
+	schema  json.RawMessage
 }
 
 func NewCLIProxyPatchGenerator(
@@ -54,14 +54,14 @@ func NewCLIProxyPatchGenerator(
 	prompts PromptRenderer,
 	model string,
 	timeout time.Duration,
-	schema jsonx.RawMessage,
+	schema json.RawMessage,
 ) *CLIProxyPatchGenerator {
 	return &CLIProxyPatchGenerator{
 		client:  client,
 		prompts: prompts,
 		model:   model,
 		timeout: timeout,
-		schema:  append(jsonx.RawMessage(nil), schema...),
+		schema:  append(json.RawMessage(nil), schema...),
 	}
 }
 
@@ -89,7 +89,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		},
 		StructuredOutput: &StructuredOutput{
 			Name:   "session_memory_patch",
-			Schema: append(jsonx.RawMessage(nil), g.schema...),
+			Schema: append(json.RawMessage(nil), g.schema...),
 			Strict: true,
 		},
 		ReasoningEffort: "none",
@@ -104,7 +104,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 	}
 
 	var patch Patch
-	if err := jsonx.Unmarshal([]byte(res.Text), &patch); err != nil {
+	if err := json.Unmarshal([]byte(res.Text), &patch); err != nil {
 		return Patch{}, fmt.Errorf("decode patch response: %w", err)
 	}
 
@@ -173,7 +173,7 @@ func renderPatchPromptData(input PatchGenInput) (map[string]string, error) {
 }
 
 func marshalJSON(value any) (string, error) {
-	raw, err := jsonx.Marshal(value)
+	raw, err := json.Marshal(value)
 	if err != nil {
 		return "", fmt.Errorf("marshal prompt payload: %w", err)
 	}

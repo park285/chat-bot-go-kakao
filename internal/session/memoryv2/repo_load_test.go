@@ -4,9 +4,8 @@ import (
 	"testing"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func TestLoadOrMigrateLegacyRecentRewritesOldestToNewest(t *testing.T) {
@@ -121,7 +120,7 @@ func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
 func mustMarshalState(t *testing.T, state *CanonicalState) string {
 	t.Helper()
 
-	raw, err := jsonx.Marshal(state)
+	raw, err := json.Marshal(state)
 	if err != nil {
 		t.Fatalf("Marshal(state) error = %v", err)
 	}

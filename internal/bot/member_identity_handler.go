@@ -9,8 +9,8 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -105,7 +105,8 @@ func (s memberIdentityController) handleMemberNicknameUpdated(ctx context.Contex
 		return
 	}
 
-	message := s.messages.Get("bot.profile.nickname_changed",
+	message := s.messages.Get(
+		"bot.profile.nickname_changed",
 		messageprovider.P("OldNickname", previousDisplayName),
 		messageprovider.P("NewNickname", currentDisplayName),
 	)
@@ -166,7 +167,8 @@ func (s memberIdentityController) logNicknameHistorySaveFailure(event *NicknameU
 		return
 	}
 
-	s.logger.Warn("nickname_history_save_failed",
+	s.logger.Warn(
+		"nickname_history_save_failed",
 		slog.String("room", event.ChatID),
 		slog.String("user_id", event.UserID),
 		slog.Int64("source_log_id", event.SourceLogID),
@@ -202,7 +204,7 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 		return false
 	}
 
-	return jsonx.Unmarshal([]byte(raw), target) == nil
+	return json.Unmarshal([]byte(raw), target) == nil
 }
 
 func formatNicknameHistoryTimestamp(timestamp int64) string {

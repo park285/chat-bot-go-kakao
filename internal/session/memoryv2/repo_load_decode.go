@@ -6,14 +6,13 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func decodeSnapshot(sid, stateRaw string, metaResp valkey.ValkeyResult, recentValues []string, recentMetaResp valkey.ValkeyResult) (Snapshot, error) {
 	state := CanonicalState{}
-	if err := jsonx.Unmarshal([]byte(stateRaw), &state); err != nil {
+	if err := json.Unmarshal([]byte(stateRaw), &state); err != nil {
 		return Snapshot{}, fmt.Errorf("unmarshal state json: %w", err)
 	}
 
@@ -67,7 +66,7 @@ func decodeRecentTurns(values []string) ([]Turn, error) {
 	turns := make([]Turn, 0, len(values))
 	for _, value := range values {
 		var turn Turn
-		if err := jsonx.Unmarshal([]byte(value), &turn); err != nil {
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			return nil, fmt.Errorf("unmarshal turn: %w", err)
 		}
 
@@ -87,7 +86,7 @@ func decodeLegacyTurns(values []string) ([]legacyTurn, error) {
 	turns := make([]legacyTurn, 0, len(values))
 	for _, value := range values {
 		var turn legacyTurn
-		if err := jsonx.Unmarshal([]byte(value), &turn); err != nil {
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			return nil, fmt.Errorf("unmarshal legacy turn: %w", err)
 		}
 

@@ -2,11 +2,12 @@ package memoryv2
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 type stubPromptRenderer struct{}

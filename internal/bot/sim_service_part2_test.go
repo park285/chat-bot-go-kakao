@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
@@ -94,7 +95,7 @@ func newTestSimStatePtr() *simstate.SimState {
 func mustMarshalSimState(t *testing.T, state *simstate.SimState) string {
 	t.Helper()
 
-	raw, err := jsonx.Marshal(state)
+	raw, err := json.Marshal(state)
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v", err)
 	}

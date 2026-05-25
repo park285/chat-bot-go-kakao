@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func main() {

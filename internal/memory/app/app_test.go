@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
@@ -85,7 +86,7 @@ func TestReadyIncludesDependencies(t *testing.T) {
 			Postgres bool `json:"postgres"`
 		} `json:"dependencies"`
 	}
-	if err := jsonx.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal ready body: %v", err)
 	}
 
@@ -116,7 +117,7 @@ func TestMemoryReadyDependenciesOmitUntrackedServices(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready", http.NoBody))
 
 	var payload map[string]any
-	if err := jsonx.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal ready body: %v", err)
 	}
 

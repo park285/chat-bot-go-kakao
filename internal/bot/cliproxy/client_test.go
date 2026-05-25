@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -48,7 +48,7 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 	t.Helper()
 
 	var body map[string]any
-	if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
 

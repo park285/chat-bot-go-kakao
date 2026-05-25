@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -125,7 +126,7 @@ func newCLIProxyImageEditPayloadServer(t *testing.T, assertBody func(*testing.T,
 		}
 
 		var body map[string]any
-		if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatalf("Decode(request body) error = %v", err)
 		}
 
@@ -206,7 +207,7 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	})
 
 	var body map[string]any
-	if err := jsonx.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
 

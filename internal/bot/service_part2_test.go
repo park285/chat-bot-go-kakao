@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
@@ -92,10 +92,10 @@ func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseForma
 	}
 
 	if input.Schema != nil {
-		raw, err := jsonx.Marshal(input.Schema)
+		raw, err := json.Marshal(input.Schema)
 		if err == nil {
 			var schema map[string]any
-			if unmarshalErr := jsonx.Unmarshal(raw, &schema); unmarshalErr == nil {
+			if unmarshalErr := json.Unmarshal(raw, &schema); unmarshalErr == nil {
 				cloned.Schema = schema
 			}
 		}

@@ -7,9 +7,8 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func (r *ValkeyRepository) normalizeLegacySession(ctx context.Context, client valkey.Client, sid string, recentValues []string) (Snapshot, error) {
@@ -62,7 +61,7 @@ func (r *ValkeyRepository) rewriteNormalizedSession(
 ) error {
 	recentJSON := make([]string, 0, len(recent))
 	for i := range recent {
-		raw, err := jsonx.Marshal(recent[i])
+		raw, err := json.Marshal(recent[i])
 		if err != nil {
 			return fmt.Errorf("marshal normalized turn: %w", err)
 		}
@@ -70,7 +69,7 @@ func (r *ValkeyRepository) rewriteNormalizedSession(
 		recentJSON = append(recentJSON, string(raw))
 	}
 
-	stateJSON, err := jsonx.Marshal(state)
+	stateJSON, err := json.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("marshal normalized state: %w", err)
 	}

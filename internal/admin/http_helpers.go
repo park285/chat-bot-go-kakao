@@ -9,17 +9,17 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
 )
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	jsonx.WriteResponse(w, status, payload, func(err error) {
+	httpjson.WriteResponse(w, status, payload, func(err error) {
 		slog.Error("encode admin json response", "error", err)
 	})
 }
 
 func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
-	status, err := jsonx.DecodeAdminRequest(w, r, target)
+	status, err := httpjson.DecodeAdminRequest(w, r, target)
 	if err == nil {
 		return true
 	}

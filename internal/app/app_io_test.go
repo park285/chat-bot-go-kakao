@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func TestWriteJSON(t *testing.T) {
@@ -27,7 +27,7 @@ func TestWriteJSON(t *testing.T) {
 	}
 
 	var payload map[string]any
-	if err := jsonx.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
 

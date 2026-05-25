@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
@@ -74,7 +74,7 @@ func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req transport.ContextRequest
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
@@ -116,7 +116,7 @@ func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req transport.PreferenceRequest
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
@@ -150,7 +150,7 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req transport.SetPreferenceRequest
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
@@ -185,7 +185,7 @@ func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req transport.ChatSettingsRequest
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
@@ -231,7 +231,7 @@ func serveMemoryAction[Req, Resp any](h *Handler, w http.ResponseWriter, r *http
 	}
 
 	var req Req
-	if status, err := jsonx.DecodeMemoryRequest(w, r, &req); err != nil {
+	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
 		return
 	}
@@ -299,7 +299,7 @@ func authorized(r *http.Request, token string) bool {
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	jsonx.WriteResponse(w, status, payload, func(err error) {
+	httpjson.WriteResponse(w, status, payload, func(err error) {
 		slog.Error("encode memory json response", "error", err)
 	})
 }

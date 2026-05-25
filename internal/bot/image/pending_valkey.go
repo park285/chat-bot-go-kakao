@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var errPendingBackendUnavailable = errors.New("pending image backend unavailable")
@@ -70,7 +70,7 @@ func (s *ValkeyPendingStore) StoreWithKind(ctx context.Context, prompt string, k
 
 	record := NewPendingRecord(prompt, kind, meta, s.now())
 
-	raw, err := jsonx.Marshal(record)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("encode pending image record: %w", err)
 	}
@@ -106,7 +106,7 @@ func (s *ValkeyPendingStore) Take(ctx context.Context, meta *MessageMeta) (*Pend
 	}
 
 	var record PendingRecord
-	if err := jsonx.Unmarshal([]byte(raw), &record); err != nil {
+	if err := json.Unmarshal([]byte(raw), &record); err != nil {
 		return nil, false, fmt.Errorf("decode pending image record: %w", err)
 	}
 
