@@ -138,6 +138,8 @@ type Config struct {
 	WebhookQueueSize      int
 	WebhookEnqueueTimeout time.Duration
 	WebhookHandlerTimeout time.Duration
+	WorkerProfileVersion  int
+	WorkerProfileHash     string
 	WebhookDedupTTL       time.Duration
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64

@@ -177,12 +177,6 @@ func loadMemoryEnvValues() map[string]string {
 		"MEMORY_CAPTURE_CONSUMER_COUNT":          "3",
 		"MEMORY_CAPTURE_MAX_RETRIES":             "5",
 		"MEMORY_CAPTURE_CLAIM_IDLE":              "1m",
-		"WEBHOOK_WORKER_COUNT":                   "16",
-		"WEBHOOK_QUEUE_SIZE":                     "1000",
-		"WEBHOOK_ENQUEUE_TIMEOUT":                "50ms",
-		"WEBHOOK_HANDLER_TIMEOUT":                "30s",
-		"WEBHOOK_DEDUP_TTL":                      "60s",
-		"WEBHOOK_DEDUP_TIMEOUT":                  "200ms",
 		"DATABASE_BOOTSTRAP_ENABLED":             "false",
 		"DATABASE_MAX_OPEN_CONNS":                "30",
 		"DATABASE_MAX_IDLE_CONNS":                "12",
@@ -203,7 +197,6 @@ func loadMemoryEnvValues() map[string]string {
 		"MEMORY_INDEX_QUEUE_SIZE":                "512",
 		"MEMORY_INDEX_RATE_LIMIT":                "3.5",
 		"MEMORY_INDEX_RATE_BURST":                "2",
-		"WEBHOOK_MAX_BODY_BYTES":                 "131072",
 		"MESSAGES_PATH":                          "messages.yml",
 		"PROMPTS_PATH":                           "prompts.yml",
 	}
@@ -225,6 +218,10 @@ func setLoadTestEnv(t *testing.T) {
 	for key, value := range loadTestEnvValues() {
 		t.Setenv(key, value)
 	}
+
+	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
+	t.Setenv("IRIS_BASE_URL", server.URL)
+	t.Setenv("IRIS_TRANSPORT", "http1")
 }
 
 func assertConfigLoad(t *testing.T, cfg *Config) {

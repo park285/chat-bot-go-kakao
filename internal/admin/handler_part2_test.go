@@ -139,6 +139,8 @@ func TestBuildStatusResponse(t *testing.T) {
 		GuardEnabled:         true,
 		WebhookWorkerCount:   4,
 		WebhookQueueSize:     32,
+		WorkerProfileVersion: 1,
+		WorkerProfileHash:    "profile-hash",
 		Session:              config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, TemperatureMax: 1.5},
 		MemoryTopK:           7,
 		MemoryContextLimit:   5,
@@ -152,8 +154,30 @@ func TestBuildStatusResponse(t *testing.T) {
 		t.Fatalf("status = %q, want degraded", resp.Status)
 	}
 
-	if !resp.Dependencies.Valkey || resp.Runtime.SessionMaxTurns != 9 || resp.Runtime.MemoryTopK != 7 || !resp.Runtime.GuardEnabled {
+	if !resp.Dependencies.Valkey || resp.Runtime.SessionMaxTurns != 9 || resp.Runtime.MemoryTopK != 7 || !resp.Runtime.GuardEnabled || resp.Runtime.WorkerProfileHash != "profile-hash" {
 		t.Fatalf("response = %+v", resp)
+	}
+}
+
+func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
+	t.Parallel()
+
+	resp := BuildStatusResponseWithWebhookReceive(&config.Config{}, nil, DependencyStatus{}, nil, &WebhookReceiveSummary{
+		WorkersConfigured: 8,
+		QueueSize:         64,
+		Pending:           3,
+		InFlight:          2,
+		EnqueueRejected:   1,
+		QueueFullCount:    1,
+		HandlerTimeouts:   4,
+	})
+
+	if resp.Runtime.WebhookReceive == nil {
+		t.Fatal("WebhookReceive = nil, want diagnostics")
+	}
+
+	if resp.Runtime.WebhookReceive.Pending != 3 || resp.Runtime.WebhookReceive.InFlight != 2 {
+		t.Fatalf("WebhookReceive = %+v", resp.Runtime.WebhookReceive)
 	}
 }
 

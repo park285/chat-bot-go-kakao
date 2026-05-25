@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,11 +64,15 @@ func invalidateCaptureProducerSettings(cfg *Config) {
 	cfg.MemoryIndexRateBurst = 0
 }
 
+func applyBotRuntimeEnvConfigForBoundaryTest(cfg *Config) {
+	_ = applyBotRuntimeEnvConfig(context.Background(), cfg)
+}
+
 func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"bot keeps memory runtime fields untouched",
 		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"},
-		applyBotRuntimeEnvConfig,
+		applyBotRuntimeEnvConfigForBoundaryTest,
 		map[string]string{
 			"CLIPROXY_API_KEY":        "proxy-key",
 			"MESSAGES_PATH":           "messages.bot.yml",
