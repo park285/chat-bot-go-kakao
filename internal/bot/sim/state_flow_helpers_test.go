@@ -8,7 +8,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -25,19 +24,6 @@ func (g *simTestGuard) EnsureSafeFrom(input, source string) error {
 		return err
 	}
 	return nil
-}
-
-type simTestMetrics struct {
-	accepted         int
-	templateFailures int
-}
-
-func (m *simTestMetrics) ObserveBotAskAccepted() {
-	m.accepted++
-}
-
-func (m *simTestMetrics) ObserveBotTemplateFailure() {
-	m.templateFailures++
 }
 
 type simTestRuntime struct {
@@ -287,34 +273,6 @@ func (s *simTestHistoryStore) Reset(context.Context, string, string, string) err
 	}
 	s.resets++
 	return nil
-}
-
-type simTestSerializer struct {
-	state simstate.SimState
-	err   error
-}
-
-func (s simTestSerializer) Export(simstate.SimState) (string, error) {
-	return "", nil
-}
-
-func (s simTestSerializer) Import(string) (simstate.SimState, error) {
-	if s.err != nil {
-		return simstate.SimState{}, s.err
-	}
-	return s.state, nil
-}
-
-type simTestRenderer struct {
-	rendered string
-	err      error
-}
-
-func (r simTestRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
-	if r.err != nil {
-		return "", r.err
-	}
-	return r.rendered, nil
 }
 
 func simTestPrompts(t *testing.T) *prompt.Store {
