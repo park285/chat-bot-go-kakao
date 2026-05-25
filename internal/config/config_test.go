@@ -388,4 +388,12 @@ func assertLoadedRuntimeConfig(t *testing.T, cfg *Config) {
 	} {
 		check(t, cfg)
 	}
+
+	if cfg.CommandWorkers != 12 {
+		t.Fatalf("CommandWorkers = %d, want 12", cfg.CommandWorkers)
+	}
+
+	if cfg.CommandQueueSize != 150 {
+		t.Fatalf("CommandQueueSize = %d, want 150", cfg.CommandQueueSize)
+	}
 }

@@ -55,6 +55,10 @@ func loadTestWorkerProfileDiagnosticsJSON() string {
 							"dedup_ttl_ms": 60000,
 							"dedup_timeout_ms": 200
 						},
+						"bot_pool": {
+							"workers": 12,
+							"queue_size": 150
+						},
 						"validation": {
 							"min_queue_per_endpoint_multiplier": 4,
 							"require_receive_capacity_for_endpoint_burst": true
