@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GLOBAL_HOOK="$HOME/.git-hooks/commit-msg"
+[[ -x "$GLOBAL_HOOK" ]] && exec "$GLOBAL_HOOK" "$@"
