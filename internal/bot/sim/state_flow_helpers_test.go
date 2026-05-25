@@ -172,7 +172,7 @@ func (s *simTestStateStore) Load(context.Context, string, string, string) (simst
 	return s.state, s.has, nil
 }
 
-func (s *simTestStateStore) Save(_ context.Context, _ string, _ string, _ string, state simstate.SimState) error {
+func (s *simTestStateStore) Save(_ context.Context, _, _, _ string, state simstate.SimState) error {
 	if s.saveErr != nil {
 		return s.saveErr
 	}
@@ -208,7 +208,7 @@ func (s *simTestSessionStore) Load(context.Context, string, string, string) (ses
 	return s.sess, nil
 }
 
-func (s *simTestSessionStore) AppendTurnPair(_ context.Context, _ string, _ string, _ string, prompt, answer string, _ cliproxy.TokenUsage, _ string) error {
+func (s *simTestSessionStore) AppendTurnPair(_ context.Context, _, _, _, prompt, answer string, _ cliproxy.TokenUsage, _ string) error {
 	if s.appendErr != nil {
 		return s.appendErr
 	}
@@ -241,7 +241,7 @@ func (s *simTestCheckpointStore) LoadCheckpoint(context.Context, string, string,
 	return s.checkpoint, s.has, nil
 }
 
-func (s *simTestCheckpointStore) SaveCheckpoint(_ context.Context, _ string, _ string, _ string, checkpoint simstate.Checkpoint) error {
+func (s *simTestCheckpointStore) SaveCheckpoint(_ context.Context, _, _, _ string, checkpoint simstate.Checkpoint) error {
 	if s.saveErr != nil {
 		return s.saveErr
 	}
@@ -266,7 +266,7 @@ type simTestHistoryStore struct {
 	resets    int
 }
 
-func (s *simTestHistoryStore) Append(_ context.Context, _ string, _ string, _ string, record simstate.TurnRecord) error {
+func (s *simTestHistoryStore) Append(_ context.Context, _, _, _ string, record simstate.TurnRecord) error {
 	if s.appendErr != nil {
 		return s.appendErr
 	}
