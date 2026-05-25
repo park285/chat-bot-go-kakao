@@ -13,12 +13,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
-func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler) (*iris.WebhookHandler, error) {
+func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler, taskPool iris.TaskPool) (*iris.WebhookHandler, error) {
 	webhookOptions := []iris.HandlerOption{
 		iris.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
 		iris.WithWebhookLogger(logger),
 		iris.WithContext(ctx),
 		iris.WithMetrics(metrics),
+		iris.WithTaskPool(taskPool),
 		iris.WithWorkerCount(cfg.WebhookWorkerCount),
 		iris.WithQueueSize(cfg.WebhookQueueSize),
 		iris.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),

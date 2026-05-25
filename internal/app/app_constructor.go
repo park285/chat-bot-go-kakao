@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -41,15 +42,21 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
-	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, botRuntime.Handler)
+	webhookTaskPool := workerpool.NewQueued(workerpool.QueuedConfig{
+		Workers:   cfg.WebhookWorkerCount,
+		QueueSize: cfg.WebhookQueueSize,
+	})
+
+	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, botRuntime.Handler, webhookTaskPool)
 	if err != nil {
+		webhookTaskPool.StopAndWait()
 		bundle.closeOnInitFailure(logger)
 		CloseRuntimeOnInitError(ctx, runtime, logger)
 
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, bundle.quotaDB, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, bundle.quotaDB, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger)
 
 	return app, nil
@@ -63,6 +70,7 @@ func newApp(
 	sessionStore appSessionManager,
 	valkeyClient valkey.Client,
 	wh *iris.WebhookHandler,
+	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,
 	memoryClient *memoryhttp.Client,
@@ -71,21 +79,22 @@ func newApp(
 	metadataPool *pgxpool.Pool,
 ) *App {
 	app := &App{
-		cfg:           cfg,
-		logger:        logger,
-		logCloser:     logCloser,
-		webhook:       wh,
-		botCloser:     botCloser,
-		metrics:       metrics,
-		traceShutdown: traceShutdown,
-		startedAt:     time.Now().UTC(),
-		sessionStore:  sessionStore,
-		readyCache:    NewReadyStatusCache(cfg.ReadyCacheTTL),
-		irisClient:    irisClient,
-		memoryClient:  memoryClient,
-		valkeyClient:  valkeyClient,
-		quotaDB:       quotaDB,
-		metadataPool:  metadataPool,
+		cfg:             cfg,
+		logger:          logger,
+		logCloser:       logCloser,
+		webhook:         wh,
+		webhookTaskPool: webhookTaskPool,
+		botCloser:       botCloser,
+		metrics:         metrics,
+		traceShutdown:   traceShutdown,
+		startedAt:       time.Now().UTC(),
+		sessionStore:    sessionStore,
+		readyCache:      NewReadyStatusCache(cfg.ReadyCacheTTL),
+		irisClient:      irisClient,
+		memoryClient:    memoryClient,
+		valkeyClient:    valkeyClient,
+		quotaDB:         quotaDB,
+		metadataPool:    metadataPool,
 	}
 
 	if cfg.HTTPTransportEnabled("h2c") {
