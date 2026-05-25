@@ -10,8 +10,8 @@ require (
 	github.com/mtibben/confusables v0.0.0-20210201002637-9d1b0723b659
 	github.com/oklog/ulid/v2 v2.1.1
 	github.com/openai/openai-go/v3 v3.37.0
-	github.com/park285/iris-client-go v0.14.0
-	github.com/park285/shared-go v1.1.0
+	github.com/park285/iris-client-go v0.15.0
+	github.com/park285/shared-go v1.3.0
 	github.com/pgvector/pgvector-go v0.4.0
 	github.com/quic-go/quic-go v0.59.1
 	github.com/stretchr/testify v1.11.1
