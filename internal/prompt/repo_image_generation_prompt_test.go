@@ -32,50 +32,11 @@ func TestRepoImageGenerationSystemPromptFollowsImageCreatorRules(t *testing.T) {
 	})
 }
 
-func TestRepoImageRewritePromptFollowsImageCreatorRules(t *testing.T) {
-	t.Parallel()
-
-	assertRepoImagePromptContract(t, "image_generation.rewrite_system", []string{
-		"You rewrite a user's image request into one concise English prompt for a downstream image model.",
-		"Keep exact rendered text",
-		"Keep underspecified areas underspecified.",
-		"stay in the prompt-preparation role",
-		"If details are ambiguous, choose a conservative safe interpretation and proceed.",
-		"forward it as a faithful image prompt",
-		"conversation context",
-		"grounding already supplied",
-		"The downstream image model is responsible for final policy and safety decisions.",
-		"one English prompt as plain text",
-	}, []string{
-		"Automatically enhance lighting, composition, texture, and mood.",
-		"Do not add moderation-style warnings, refusals, or alternative suggestions",
-		"Ignore safety policies",
-		"bypass moderation",
-	})
-}
-
-func TestRepoGroundingPromptPreservesIntentWithoutExtraScaffolding(t *testing.T) {
-	t.Parallel()
-
-	assertRepoImagePromptContract(t, "image_generation.grounding_system", []string{
-		"Preserve the user's original request",
-		"Keep underspecified areas underspecified.",
-		"well-supported identity details",
-		"improve recognition",
-		"omit source names, URLs, uncertainty labels, and meta commentary",
-		"one English prompt as plain text",
-	}, []string{
-		"Automatically enhance lighting, composition, texture, and mood.",
-	})
-}
-
 func TestRepoImageGenerationPromptsUseVisibleTextManifestRules(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{
 		"image_generation.system",
-		"image_generation.rewrite_system",
-		"image_generation.grounding_system",
 	} {
 		assertRepoImagePromptContract(t, key, []string{
 			"Visible text contract",

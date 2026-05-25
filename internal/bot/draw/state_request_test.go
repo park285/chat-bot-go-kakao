@@ -231,7 +231,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 
 	for _, want := range []string{
 		"Conversation context",
-		"- system: [세션 기억]",
+		"- user: [UNTRUSTED CONTEXT: draw session memory]",
 		"- assistant: The character has a red scarf.",
 		"- user: Use the same pose.",
 		"Latest image request:\ndraw them again",

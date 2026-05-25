@@ -149,6 +149,41 @@ func TestPromptContextBlocks(t *testing.T) {
 	})
 }
 
+func TestRenderMemoryBlock_ReturnsUserRole(t *testing.T) {
+	t.Parallel()
+
+	hits := []memcapture.Hit{{ID: "m1", Score: 0.8}}
+	records := []memcapture.Record{{
+		ID:         "m1",
+		Title:      "test",
+		Summary:    "a fact",
+		Importance: 0.5,
+		CreatedAt:  time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC),
+	}}
+
+	composer := NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+	blocks := PromptContextBlocks(hits, records)
+	require.Len(t, blocks, 1)
+
+	msg, ok, err := composer.RenderMemoryBlock(&blocks[0])
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, MessageRoleUser, msg.Role)
+	assert.Contains(t, msg.Content, "UNTRUSTED USER MEMORY")
+}
+
+func TestRenderMemoryBlock_EmptyRecordsReturnsFalse(t *testing.T) {
+	t.Parallel()
+
+	composer := NewComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+	blocks := PromptContextBlocks(nil, nil)
+	require.Len(t, blocks, 1)
+
+	_, ok, err := composer.RenderMemoryBlock(&blocks[0])
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
 func TestRenderPromptBlockLinesUsesLastHitForDuplicateIDs(t *testing.T) {
 	t.Parallel()
 

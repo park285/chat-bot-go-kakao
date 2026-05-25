@@ -24,10 +24,10 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 	}
 
 	userPrompt, err := c.prompts.Render("chat_summary.user", map[string]string{
-		"roomId":       scope.RoomID,
-		"threadId":     summaryPromptThreadID(scope.ThreadID),
-		"messageCount": strconv.Itoa(len(messages)),
-		"messages":     renderChatSummaryPromptMessages(messages),
+		"roomId":        scope.RoomID,
+		"threadId":      summaryPromptThreadID(scope.ThreadID),
+		"messageCount":  strconv.Itoa(len(messages)),
+		"messages_json": renderChatSummaryPromptMessagesJSON(messages),
 	})
 	if err != nil {
 		return "", fmt.Errorf("render chat summary user prompt: %w", err)

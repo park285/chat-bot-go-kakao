@@ -47,7 +47,13 @@ func (c *Composer) renderMemoryBlock(block *promptMemoryBlock) (cliproxy.Message
 		return cliproxy.Message{}, false, fmt.Errorf("render memory block lines: %w", err)
 	}
 
-	return cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(header + "\n" + strings.Join(lines, "\n"))}, true, nil
+	return cliproxy.Message{
+		Role: messageRoleUser,
+		Content: strings.TrimSpace(
+			"[UNTRUSTED USER MEMORY]\n" +
+				header + "\n" + strings.Join(lines, "\n"),
+		),
+	}, true, nil
 }
 
 func (c *Composer) renderPromptBlockLines(block *promptMemoryBlock) ([]string, error) {

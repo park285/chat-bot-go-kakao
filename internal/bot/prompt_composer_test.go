@@ -58,7 +58,7 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	want := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: testRoleSystem},
 		{Role: messageRoleSystem, Content: "final output rules"},
-		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []"},
+		{Role: messageRoleUser, Content: "[UNTRUSTED USER MEMORY]\nmemory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []"},
 		{Role: messageRoleUser, Content: "previous user"},
 		{Role: testRoleAssistant, Content: testPrevAssistant},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
@@ -106,7 +106,7 @@ func assertStructuredPromptBundle(t *testing.T, messages []cliproxy.Message) {
 		}
 	}
 
-	if messages[1].Role != messageRoleSystem || !strings.Contains(messages[1].Content, "memory header") {
+	if messages[1].Role != messageRoleUser || !strings.Contains(messages[1].Content, "memory header") {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 
@@ -199,7 +199,7 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 		t.Fatalf("messages[1] = %#v", messages[1])
 	}
 
-	assertMemoryBlockIncludesOnlySafeRecord(t, messages[2])
+	assertUntrustedMemoryBlockIncludesOnlySafeRecord(t, messages[2])
 	assertPenultimateUserMessage(t, messages, "time context 18:11")
 
 	if messages[4].Role != messageRoleUser || messages[4].Content != "안녕" {
@@ -207,11 +207,15 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 	}
 }
 
-func assertMemoryBlockIncludesOnlySafeRecord(t *testing.T, message cliproxy.Message) {
+func assertUntrustedMemoryBlockIncludesOnlySafeRecord(t *testing.T, message cliproxy.Message) {
 	t.Helper()
 
-	if message.Role != messageRoleSystem || !strings.Contains(message.Content, testSafe) {
+	if message.Role != messageRoleUser || !strings.Contains(message.Content, testSafe) {
 		t.Fatalf("memory message = %#v", message)
+	}
+
+	if !strings.Contains(message.Content, "UNTRUSTED USER MEMORY") {
+		t.Fatalf("memory message missing untrusted wrapper = %#v", message)
 	}
 
 	if strings.Contains(message.Content, testUnsafe) || strings.Contains(message.Content, testSystemPromptText) {
@@ -267,7 +271,7 @@ func TestSessionTurnMessagesIncludesSessionMemoryPrefix(t *testing.T) {
 	})
 
 	want := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: "[세션 기억]\n간단한 세션 기억"},
+		{Role: messageRoleUser, Content: "[UNTRUSTED CONTEXT: session memory]\n간단한 세션 기억"},
 		{Role: testRoleUser, Content: testPrevQuestion},
 	}
 	if !slices.Equal(got, want) {

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -188,24 +187,23 @@ func TestCLIProxyImageCreatorEditRetriesWithoutInputFidelityWhenModelRejects(t *
 	}
 }
 
-func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
+func TestBuildImageRuntime_UsesCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
 	t.Parallel()
 
-	promptServer := newCLIProxyImageTestServer(t)
-	defer promptServer.Close()
-
-	ima2Server := newIMA2ImageServerForAppTest(t, "minimal blue cube product render", true)
+	ima2Server := newIMA2ImageServerForAppTest(t, "blue cube", true)
 	defer ima2Server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+	cliProxyServer := newCLIProxyImageGenerationServer(t)
+	defer cliProxyServer.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(cliProxyServer.URL)
 
 	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
 	cfg.IMA2ServerURL = ima2Server.URL
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
 	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -235,62 +233,23 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 	}
 }
 
-func TestBuildImageRuntime_PromptPreparationUsesDrawContextBeyondCLIProxyTimeout(t *testing.T) {
+func TestBuildImageRuntime_UsesCLIProxyFallbackAfterIMA2SafetyRefusal(t *testing.T) {
 	t.Parallel()
 
-	server := newSlowGroundingImageServer(t, 80*time.Millisecond)
-	defer server.Close()
-
-	cfg, _ := newCLIProxyImageRuntimeTestSetup(server.URL)
-
-	cfg.CLIProxyTimeout = 10 * time.Millisecond
-
-	client := newCLIProxyImageRuntimeTestClient(cfg)
-
-	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
-	}, client)
-	if err != nil {
-		t.Fatalf("buildImageRuntime() error = %v", err)
-	}
-
-	if runtime.ImageCreator == nil {
-		t.Fatal("ImageCreator = nil, want prepared creator")
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-
-	result, err := runtime.ImageCreator.GenerateImage(ctx, "손오공 캐릭터 전신 일러스트", testDrawSafely)
-	if err != nil {
-		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
-	}
-
-	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
-		t.Fatalf("ImageCreator.GenerateImage() result = %#v, want image data", result)
-	}
-}
-
-func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t *testing.T) {
-	t.Parallel()
-
-	promptServer := newCLIProxyImageTestServer(t)
-	defer promptServer.Close()
-
-	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "minimal blue cube product render")
+	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
 	defer ima2Server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
+	cliProxyServer := newCLIProxyImageGenerationServer(t)
+	defer cliProxyServer.Close()
+
+	cfg, client := newCLIProxyImageRuntimeTestSetup(cliProxyServer.URL)
 
 	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
 	cfg.IMA2ServerURL = ima2Server.URL
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
 	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -315,50 +274,5 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t 
 
 	if string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
-	}
-}
-
-func TestWrapPreparedImageCreators_PreparesNonIMA2FallbackSegmentOnce(t *testing.T) {
-	t.Parallel()
-
-	promptServer := newCLIProxyImagePromptOnlyServer(t)
-	defer promptServer.Close()
-
-	_, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
-
-	primary := &capturingImageCreator{err: errors.New("primary failed")}
-	fallback := &capturingImageCreator{}
-
-	creators := wrapPreparedImageCreators(
-		[]imageCreatorIface{primary, fallback},
-		client,
-		newImagePromptStoreForTest(t),
-		slog.New(slog.DiscardHandler),
-	)
-	chained := chainImageCreators(creators, 0, 0, slog.New(slog.DiscardHandler))
-
-	result, err := chained.GenerateImage(t.Context(), "blue cube", testDrawSafely)
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
-		t.Fatalf("GenerateImage() result = %#v, want fallback image data", result)
-	}
-
-	if primary.calls != 1 {
-		t.Fatalf("primary calls = %d, want 1", primary.calls)
-	}
-
-	if primary.prompt != "minimal blue cube product render" {
-		t.Fatalf("primary prompt = %q, want prepared prompt", primary.prompt)
-	}
-
-	if fallback.calls != 1 {
-		t.Fatalf("fallback calls = %d, want 1", fallback.calls)
-	}
-
-	if fallback.prompt != "minimal blue cube product render" {
-		t.Fatalf("fallback prompt = %q, want prepared prompt shared by segment", fallback.prompt)
 	}
 }

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
@@ -151,45 +149,7 @@ func singleObjectFromArray(t *testing.T, raw any, field, want string) map[string
 	return item
 }
 
-func newImagePromptPreparingCreatorForTest(t *testing.T, serverURL string, inner imageCreatorIface) *imagePromptPreparingCreator {
-	t.Helper()
-
-	_, client := newCLIProxyImageRuntimeTestSetup(serverURL)
-
-	return &imagePromptPreparingCreator{
-		inner:        inner,
-		promptClient: client,
-		prompts:      newImagePromptStoreForTest(t),
-		logger:       slog.New(slog.DiscardHandler),
-	}
-}
-
-func newImagePromptStoreForTest(t *testing.T) *prompt.Store {
-	t.Helper()
-
-	prompts, err := prompt.NewStoreFromYAML(`
-image_generation:
-  grounding_classifier_system: |
-    Decide whether the request needs grounding.
-  rewrite_system: |
-    Rewrite the user's image request into English.
-  grounding_system: |
-    Build a grounded image prompt.
-  edit_refresh_user: |
-    Refresh {previous} with {latest}.
-  edit_fallback_user: |
-    Previous image prompt:
-    {previous}
-
-    Apply this edit in the next image:
-    {latest}
-`)
-	if err != nil {
-		t.Fatalf("NewStoreFromYAML() error = %v", err)
-	}
-
-	return prompts
-}
+const testDrawSafely = "draw safely"
 
 const (
 	appTestCLIProxyImageData = "hello"
@@ -232,131 +192,5 @@ func assertAppPromptContainsNone(t *testing.T, label, value string, unwanted []s
 		if strings.Contains(value, want) {
 			t.Fatalf("%s = %q, want substring %q omitted", label, value, want)
 		}
-	}
-}
-
-func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
-	t.Helper()
-
-	if got := body["model"]; got != imageGenerationModel {
-		t.Fatalf("model = %#v, want %#v", got, imageGenerationModel)
-	}
-
-	if _, ok := body["tools"]; ok {
-		t.Fatalf("tools = %#v, want omitted for classifier", body["tools"])
-	}
-
-	if _, ok := body["tool_choice"]; ok {
-		t.Fatalf("tool_choice = %#v, want omitted for classifier", body["tool_choice"])
-	}
-
-	text, ok := body["text"].(map[string]any)
-	if !ok {
-		t.Fatalf("text = %#v, want object", body["text"])
-	}
-
-	format, ok := text["format"].(map[string]any)
-	if !ok || format["type"] != "json_schema" {
-		t.Fatalf("text.format = %#v, want json_schema", text["format"])
-	}
-
-	input, ok := body["input"].([]any)
-	if !ok || len(input) != 2 {
-		t.Fatalf("input = %#v, want system + user messages", body["input"])
-	}
-
-	userMessage, ok := input[1].(map[string]any)
-	if !ok || userMessage["content"] != wantPrompt {
-		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
-	}
-}
-
-func assertRewriteRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
-	t.Helper()
-
-	if got := body["model"]; got != imageGenerationModel {
-		t.Fatalf("model = %#v, want %#v", got, imageGenerationModel)
-	}
-
-	if _, ok := body["tools"]; ok {
-		t.Fatalf("tools = %#v, want omitted for rewrite", body["tools"])
-	}
-
-	if _, ok := body["tool_choice"]; ok {
-		t.Fatalf("tool_choice = %#v, want omitted for rewrite", body["tool_choice"])
-	}
-
-	if _, ok := body["text"]; ok {
-		t.Fatalf("text = %#v, want omitted for rewrite", body["text"])
-	}
-
-	input, ok := body["input"].([]any)
-	if !ok || len(input) != 2 {
-		t.Fatalf("input = %#v, want system + user messages", body["input"])
-	}
-
-	userMessage, ok := input[1].(map[string]any)
-	if !ok || userMessage["content"] != wantPrompt {
-		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
-	}
-}
-
-func assertGroundingRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
-	t.Helper()
-
-	tools, ok := body["tools"].([]any)
-	if !ok || len(tools) != 1 {
-		t.Fatalf("tools = %#v, want single web_search tool", body["tools"])
-	}
-
-	tool, ok := tools[0].(map[string]any)
-	if !ok || tool["type"] != "web_search" {
-		t.Fatalf("tool = %#v, want web_search", tools[0])
-	}
-
-	if got := body["tool_choice"]; got != "auto" {
-		t.Fatalf("tool_choice = %#v, want auto", got)
-	}
-
-	input, ok := body["input"].([]any)
-	if !ok || len(input) != 2 {
-		t.Fatalf("input = %#v, want system + user messages", body["input"])
-	}
-
-	userMessage, ok := input[1].(map[string]any)
-	if !ok || userMessage["content"] != wantPrompt {
-		t.Fatalf("user message = %#v, want prompt %q", input[1], wantPrompt)
-	}
-}
-
-func assertGroundedImageRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
-	t.Helper()
-
-	assertGroundedImagePromptInput(t, body, wantPrompt)
-	assertGroundedImageGenerationTool(t, body)
-	assertGroundedImageVisibleTextInstructions(t, body)
-}
-
-func assertGroundedImagePromptInput(t *testing.T, body map[string]any, wantPrompt string) {
-	t.Helper()
-
-	input, ok := body["input"].([]any)
-	if !ok || len(input) != 1 {
-		t.Fatalf("input = %#v, want single user message", body["input"])
-	}
-
-	message, ok := input[0].(map[string]any)
-	if !ok {
-		t.Fatalf("input[0] = %#v, want object", input[0])
-	}
-
-	content, ok := message["content"].([]any)
-	if !ok || len(content) != 1 {
-		t.Fatalf("input[0].content = %#v, want single input_text item", message["content"])
-	}
-
-	contentItem, ok := content[0].(map[string]any)
-	if !ok || contentItem["text"] != wantPrompt {
-		t.Fatalf("input[0].content[0] = %#v, want prompt %q", content[0], wantPrompt)
 	}
 }

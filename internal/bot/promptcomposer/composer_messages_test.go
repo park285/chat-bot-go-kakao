@@ -40,12 +40,13 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 		},
 	})
 
-	assert.Equal(t, []cliproxy.Message{
-		{Role: messageRoleSystem, Content: "[세션 기억]\ncompact session memory"},
-		{Role: messageRoleUser, Content: "previous user"},
-		{Role: messageRoleAssistant, Content: "previous assistant"},
-		{Role: messageRoleUser, Content: "tool output becomes user"},
-	}, got)
+	assert.Len(t, got, 4)
+	assert.Equal(t, messageRoleUser, got[0].Role)
+	assert.Contains(t, got[0].Content, "UNTRUSTED CONTEXT")
+	assert.Contains(t, got[0].Content, "compact session memory")
+	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "previous user"}, got[1])
+	assert.Equal(t, cliproxy.Message{Role: messageRoleAssistant, Content: "previous assistant"}, got[2])
+	assert.Equal(t, cliproxy.Message{Role: messageRoleUser, Content: "tool output becomes user"}, got[3])
 }
 
 func TestSessionTurnMessagesHandlesEmptyInputs(t *testing.T) {

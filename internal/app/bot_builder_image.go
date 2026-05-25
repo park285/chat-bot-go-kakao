@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 const (
@@ -37,10 +36,6 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	creators := buildConfiguredImageCreators(ctx, in, cliProxyClient)
 
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
-
-	promptPreparationClient := buildImagePromptPreparationClient(in, cliProxyClient)
-
-	creators = wrapPreparedImageCreators(creators, promptPreparationClient, in.PromptStore, in.Logger)
 	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
@@ -156,59 +151,6 @@ func buildGeminiVertexImageCreator(ctx context.Context, in *botBuildInput) image
 	fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, in.Cfg.GeminiImageFallbackModel, in.Logger)
 
 	return &geminiImageCreatorAdapter{client: fallbackClient}
-}
-
-func wrapPreparedImageCreator(inner imageCreatorIface, cliProxyClient *cliproxy.Client, prompts *prompt.Store, logger *slog.Logger) imageCreatorIface {
-	if inner == nil || cliProxyClient == nil {
-		return inner
-	}
-
-	return &imagePromptPreparingCreator{
-		inner:        inner,
-		promptClient: cliProxyClient,
-		prompts:      prompts,
-		logger:       logger,
-	}
-}
-
-func buildImagePromptPreparationClient(in *botBuildInput, fallback *cliproxy.Client) *cliproxy.Client {
-	if fallback == nil || in == nil || in.Cfg == nil {
-		return fallback
-	}
-
-	return cliproxy.NewClient(
-		in.Cfg.CLIProxyBaseURL,
-		in.Cfg.CLIProxyAPIKey,
-		in.Cfg.CLIProxyModel,
-		in.Cfg.CLIProxyReasoningEffort,
-		in.Cfg.CLIProxyTemperature,
-		&cliproxy.ClientOptions{
-			Logger:                in.Logger,
-			DisableRequestTimeout: true,
-			DialTimeout:           in.Cfg.CLIProxyDialTimeout,
-			ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
-			IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
-			MaxIdleConns:          in.Cfg.CLIProxyMaxIdleConns,
-			MaxIdleConnsPerHost:   in.Cfg.CLIProxyMaxIdleConnsPerHost,
-			BreakerEnabled:        in.Cfg.CLIProxyBreakerEnabled,
-			BreakerInterval:       in.Cfg.CLIProxyBreakerInterval,
-			BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
-			BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
-			BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
-			Provider:              in.Cfg.CLIProxyProvider,
-		},
-	)
-}
-
-func wrapPreparedImageCreators(creators []imageCreatorIface, cliProxyClient *cliproxy.Client, prompts *prompt.Store, logger *slog.Logger) []imageCreatorIface {
-	if len(creators) == 0 || cliProxyClient == nil {
-		return creators
-	}
-
-	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
-	chained := chainImageCreators(creators, primaryTimeout, minFallback, logger)
-
-	return []imageCreatorIface{wrapPreparedImageCreator(chained, cliProxyClient, prompts, logger)}
 }
 
 func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback time.Duration, logger *slog.Logger) imageCreatorIface {

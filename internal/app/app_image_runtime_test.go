@@ -80,15 +80,14 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageTestServer(t)
+	server := newCLIProxyImageGenerationServer(t)
 	defer server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
 	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -118,63 +117,8 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesPreparedPromptForIMA2Primary(t *testing.T) {
-	t.Parallel()
-
-	promptServer := newCLIProxyImagePromptOnlyServer(t)
-	defer promptServer.Close()
-
-	ima2Server := newIMA2ImageServerForAppTest(t, "minimal blue cube product render", false)
-	defer ima2Server.Close()
-
-	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
-
-	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
-	cfg.IMA2ServerURL = ima2Server.URL
-
-	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
-	}, client)
-	if err != nil {
-		t.Fatalf("buildImageRuntime() error = %v", err)
-	}
-
-	if runtime.ImageCreator == nil {
-		t.Fatal("ImageCreator = nil, want ima2-backed creator")
-	}
-
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
-	if err != nil {
-		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
-	}
-
-	if result == nil {
-		t.Fatal("ImageCreator.GenerateImage() result = nil")
-
-		return
-	}
-
-	if result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
-	}
-
-	if string(result.ImageData) == appTestCLIProxyImageData {
-		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want non-CLIProxy image bytes", string(result.ImageData))
-	}
-}
-
 func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 	t.Parallel()
-
-	promptServer := newSequentialImageServer(t, preparedImageServerSteps(
-		"dense korean letter",
-		"dense korean letter",
-		false,
-		assertRewriteRequestBody,
-	)[:2])
-	defer promptServer.Close()
 
 	ima2Server := newIMA2ImageServerWithRequestCheck(t, func(t *testing.T, body map[string]any) {
 		t.Helper()
@@ -185,17 +129,15 @@ func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 	}, false)
 	defer ima2Server.Close()
 
-	cfg, client := newCLIProxyImageRuntimeTestSetup(promptServer.URL)
-
-	cfg.ImageBackends = []string{config.ImageBackendIMA2, config.ImageBackendCLIProxy}
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+	cfg.ImageBackends = []string{config.ImageBackendIMA2}
 	cfg.IMA2ServerURL = ima2Server.URL
 	cfg.IMA2ImageSize = "1024x1536"
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:         cfg,
-		Logger:      slog.New(slog.DiscardHandler),
-		PromptStore: newImagePromptStoreForTest(t),
-	}, client)
+		Cfg:    cfg,
+		Logger: slog.New(slog.DiscardHandler),
+	}, nil)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
