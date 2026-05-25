@@ -55,7 +55,9 @@ func patchSecurityTextFields(patch *Patch) []string {
 		fields = append(fields, item.Text, item.Owner)
 	}
 
-	for _, item := range patch.UpsertArtifacts {
+	for i := range patch.UpsertArtifacts {
+		item := &patch.UpsertArtifacts[i]
+
 		fields = append(fields, item.Name, item.Kind, item.Value, item.Text)
 	}
 

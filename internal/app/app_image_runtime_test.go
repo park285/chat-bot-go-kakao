@@ -130,6 +130,7 @@ func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 	defer ima2Server.Close()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
 	cfg.ImageBackends = []string{config.ImageBackendIMA2}
 	cfg.IMA2ServerURL = ima2Server.URL
 	cfg.IMA2ImageSize = "1024x1536"
