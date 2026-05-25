@@ -44,7 +44,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	pingAttempts := 0
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), &trackingCloser{}, nil
+		return slog.New(slog.DiscardHandler), &trackingCloser{}, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
@@ -68,9 +68,9 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
+		LogFile:         defaultLogFileName,
 		ValkeyURL:       "redis://valkey:6379/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		OTelServiceName: testServiceName,
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -87,7 +87,6 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	}
 }
 
-//nolint:funlen // 재시도 예산 소진 검증에 필요한 훅이 많다.
 func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T) {
 	oldCreateLogger := createLogger
 	oldSetupTracing := setupTracing
@@ -113,7 +112,7 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	traceClosed := false
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), closer, nil
+		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error {
@@ -135,9 +134,9 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
+		LogFile:         defaultLogFileName,
 		ValkeyURL:       "redis://host.docker.internal:6380/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		OTelServiceName: testServiceName,
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")

@@ -54,7 +54,6 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	return history, nil
 }
 
-//nolint:funlen // Iris 이벤트를 한 번 읽어 사용자별 이력과 매칭 유저를 함께 계산한다.
 func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]NicknameLookupResult, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
@@ -95,6 +94,7 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 	for userID := range historiesByUserID {
 		history := historiesByUserID[userID]
 		sortNicknameHistory(history)
+
 		if strings.TrimSpace(latestNicknameFromHistory(history)) != target {
 			continue
 		}
@@ -123,6 +123,7 @@ type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
 
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
 	var payload memberNicknameUpdatedEvent
+
 	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		return 0, NicknameHistoryEntry{}, false
 	}

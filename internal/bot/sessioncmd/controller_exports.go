@@ -2,6 +2,7 @@ package sessioncmd
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
@@ -13,11 +14,19 @@ func UserFacingModelNames(models []string) []string {
 }
 
 func ValidateUserFacingModelAliases(models []string) error {
-	return validateUserFacingModelAliases(models)
+	if err := validateUserFacingModelAliases(models); err != nil {
+		return fmt.Errorf("validate user facing model aliases: %w", err)
+	}
+
+	return nil
 }
 
 func (s Controller) ResolveActiveSession(ctx context.Context, meta *messageContext) error {
-	return s.resolveActiveSession(ctx, meta)
+	if err := s.resolveActiveSession(ctx, meta); err != nil {
+		return fmt.Errorf("resolve active session: %w", err)
+	}
+
+	return nil
 }
 
 func (s Controller) HandleResetCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {

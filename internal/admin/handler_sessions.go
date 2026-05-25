@@ -41,6 +41,7 @@ type parsedSessionListOptions struct {
 func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
@@ -50,18 +51,21 @@ func (h *Handler) handleSessions(w http.ResponseWriter, r *http.Request) {
 
 	if roomID == "" {
 		writeError(w, http.StatusBadRequest, "roomId is required")
+
 		return
 	}
 
 	options, err := parseSessionListOptions(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+
 		return
 	}
 
 	sess, err := h.sessions.Load(r.Context(), roomID, threadID, userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin session lookup failed")
+
 		return
 	}
 
@@ -107,7 +111,7 @@ func buildSessionTurnPreviews(filtered []session.Turn, offset, limit int) sessio
 
 func sessionListResponse(roomID, threadID, userID string, filtered []session.Turn, turns []sessionTurnPreview, offset, limit, end int, since time.Time) map[string]any {
 	return map[string]any{
-		"status":        "ok",
+		jsonFieldStatus: "ok",
 		"roomId":        roomID,
 		"threadId":      threadID,
 		"userId":        userID,
@@ -150,29 +154,33 @@ func parseSessionListOptions(r *http.Request) (parsedSessionListOptions, error) 
 func (h *Handler) handleSessionReset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
 	var req resetRequest
+
 	if !decodeAdminJSON(w, r, &req, "invalid admin reset request") {
 		return
 	}
 
 	if !validResetRequest(&req) {
 		writeError(w, http.StatusBadRequest, "roomId is required")
+
 		return
 	}
 
 	if err := h.sessions.Reset(r.Context(), req.RoomID, req.ThreadID, req.UserID); err != nil {
 		writeError(w, http.StatusInternalServerError, "admin session reset failed")
+
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":   "ok",
-		"roomId":   strings.TrimSpace(req.RoomID),
-		"threadId": strings.TrimSpace(req.ThreadID),
-		"userId":   strings.TrimSpace(req.UserID),
+		jsonFieldStatus: "ok",
+		"roomId":        strings.TrimSpace(req.RoomID),
+		"threadId":      strings.TrimSpace(req.ThreadID),
+		"userId":        strings.TrimSpace(req.UserID),
 	})
 	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:   "session_reset",

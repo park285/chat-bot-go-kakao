@@ -8,6 +8,17 @@ type FirstTokenFunc func()
 
 const fixedCompletionTemperature = 1.0
 
+const (
+	messageRoleSystem = "system"
+	messageRoleUser   = "user"
+
+	payloadFieldType = "type"
+
+	defaultSize         = "1024x1024"
+	defaultAction       = "generate"
+	defaultOutputFormat = "png"
+)
+
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`

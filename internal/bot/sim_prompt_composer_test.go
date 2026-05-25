@@ -25,7 +25,6 @@ func withFixedSimPromptClock(t *testing.T, when time.Time) {
 	})
 }
 
-//nolint:gocognit,gocyclo // The assertions deliberately spell out the prompt ordering contract.
 func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 	t.Parallel()
 
@@ -38,8 +37,8 @@ func TestSimPromptComposerComposeBuildsSimulationPromptBundle(t *testing.T) {
 		&state,
 		session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이전 행동"},
-				{Role: "assistant", Content: "이전 서사"},
+				{Role: testRoleUser, Content: "이전 행동"},
+				{Role: testRoleAssistant, Content: "이전 서사"},
 			},
 		},
 		"북쪽 마을로 간다",
@@ -95,8 +94,8 @@ func TestStructuredSimPromptComposerComposeBuildsSimulationPromptBundle(t *testi
 		&state,
 		session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이전 행동"},
-				{Role: "assistant", Content: "이전 서사"},
+				{Role: testRoleUser, Content: "이전 행동"},
+				{Role: testRoleAssistant, Content: "이전 서사"},
 			},
 		},
 		"북쪽 마을로 간다",

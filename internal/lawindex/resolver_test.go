@@ -91,51 +91,51 @@ func TestResolve(t *testing.T) {
 
 	index := &Index{
 		Aliases: map[string][]string{
-			"형법":        {"형법"},
-			"민사소송법":     {"민사소송법"},
-			"민사집행법":     {"민사집행법"},
-			"보험업법":      {"보험업법"},
-			"국민건강보험법":   {"국민건강보험법"},
-			"국민연금법":     {"국민연금법"},
-			"근로기준법":     {"근로기준법"},
-			"산업재해보상보험법": {"산업재해보상보험법"},
-			"가정폭력범죄의 처벌 등에 관한 특례법": {"가정폭력범죄의처벌등에관한특례법"},
-			"사기": {"없는슬러그"},
-			"초과": {"형법", "형사소송법", "통신비밀보호법", "민법"},
+			"형법":              {"형법"},
+			testLawCivilProc:  {testLawCivilProc},
+			testLawCivilExec:  {testLawCivilExec},
+			testLawInsurance:  {testLawInsurance},
+			testLawHealthIns:  {testLawHealthIns},
+			testLawPension:    {testLawPension},
+			testLawLabor:      {testLawLabor},
+			testLawIndustrial: {testLawIndustrial},
+			testLawDomestic:   {"가정폭력범죄의처벌등에관한특례법"},
+			"사기":              {"없는슬러그"},
+			"초과":              {"형법", testLawCrimProc, testLawComms, "민법"},
 		},
 		Signals: map[string][]string{
-			"사기":  {"형법", "형사소송법", "통신비밀보호법"},
+			"사기":  {"형법", testLawCrimProc, testLawComms},
 			"추가":  {"민법"},
 			"쟁점":  {"민법"},
-			"소송":  {"민사소송법"},
-			"집행":  {"민사집행법"},
-			"보험":  {"보험업법", "국민건강보험법"},
-			"연금":  {"국민연금법"},
-			"노동":  {"근로기준법"},
-			"산재":  {"산업재해보상보험법"},
-			"공무원": {"국가공무원법", "지방공무원법"},
+			"소송":  {testLawCivilProc},
+			"집행":  {testLawCivilExec},
+			"보험":  {testLawInsurance, testLawHealthIns},
+			"연금":  {testLawPension},
+			"노동":  {testLawLabor},
+			"산재":  {testLawIndustrial},
+			"공무원": {testLawCivilServ, testLawLocalCivServ},
 		},
 		Master: map[string]DocInfo{
-			"형법":        {Name: "형법", Ministry: "법무부"},
-			"민사소송법":     {Name: "민사소송법", Ministry: "법무부"},
-			"민사집행법":     {Name: "민사집행법", Ministry: "법무부"},
-			"보험업법":      {Name: "보험업법", Ministry: "금융위원회"},
-			"국민건강보험법":   {Name: "국민건강보험법", Ministry: "보건복지부"},
-			"국민연금법":     {Name: "국민연금법", Ministry: "보건복지부"},
-			"근로기준법":     {Name: "근로기준법", Ministry: "고용노동부"},
-			"산업재해보상보험법": {Name: "산업재해보상보험법", Ministry: "고용노동부"},
-			"가정폭력범죄의처벌등에관한특례법": {Name: "가정폭력범죄의 처벌 등에 관한 특례법", Ministry: "법무부"},
-			"형사소송법":   {Name: "형사소송법", Ministry: "법무부"},
-			"통신비밀보호법": {Name: "통신비밀보호법", Ministry: "과학기술정보통신부"},
-			"민법":      {Name: "민법", Ministry: "법무부"},
-			"군무원인사법":  {Name: "군무원인사법", Ministry: "국방부"},
+			"형법":              {Name: "형법", Ministry: testMinistry},
+			testLawCivilProc:  {Name: testLawCivilProc, Ministry: testMinistry},
+			testLawCivilExec:  {Name: testLawCivilExec, Ministry: testMinistry},
+			testLawInsurance:  {Name: testLawInsurance, Ministry: "금융위원회"},
+			testLawHealthIns:  {Name: testLawHealthIns, Ministry: "보건복지부"},
+			testLawPension:    {Name: testLawPension, Ministry: "보건복지부"},
+			testLawLabor:      {Name: testLawLabor, Ministry: "고용노동부"},
+			testLawIndustrial: {Name: testLawIndustrial, Ministry: "고용노동부"},
+			"가정폭력범죄의처벌등에관한특례법": {Name: testLawDomestic, Ministry: testMinistry},
+			testLawCrimProc: {Name: testLawCrimProc, Ministry: testMinistry},
+			testLawComms:    {Name: testLawComms, Ministry: "과학기술정보통신부"},
+			"민법":            {Name: "민법", Ministry: testMinistry},
+			testLawMilitary: {Name: testLawMilitary, Ministry: "국방부"},
 			"군무원의구분변경에따른전직임용등에관한특례규정": {Name: "군무원의 구분 변경에 따른 전직임용 등에 관한 특례규정", Ministry: "국방부"},
-			"국가공무원법": {Name: "국가공무원법", Ministry: "인사혁신처"},
-			"지방공무원법": {Name: "지방공무원법", Ministry: "행정안전부"},
+			testLawCivilServ:    {Name: testLawCivilServ, Ministry: "인사혁신처"},
+			testLawLocalCivServ: {Name: testLawLocalCivServ, Ministry: "행정안전부"},
 		},
 	}
 
-	index.Aliases["군무원인사법"] = []string{"군무원인사법"}
+	index.Aliases[testLawMilitary] = []string{testLawMilitary}
 	index.Aliases["군무원의 구분 변경에 따른 전직임용 등에 관한 특례규정"] = []string{"군무원의구분변경에따른전직임용등에관한특례규정"}
 
 	// 특금법: 실제 인덱스와 동일한 alias/master 구조
@@ -156,8 +156,8 @@ func TestResolve(t *testing.T) {
 		},
 		{
 			name:  "alias with spaces",
-			query: "가정폭력범죄의 처벌 등에 관한 특례법",
-			want:  []string{"가정폭력범죄의 처벌 등에 관한 특례법"},
+			query: testLawDomestic,
+			want:  []string{testLawDomestic},
 		},
 		{
 			name:  "partial alias in query",
@@ -167,7 +167,7 @@ func TestResolve(t *testing.T) {
 		{
 			name:  "signal match",
 			query: "사기 피해",
-			want:  []string{"형법", "형사소송법", "통신비밀보호법"},
+			want:  []string{"형법", testLawCrimProc, testLawComms},
 		},
 		{
 			name:  "alias priority over signal",
@@ -197,12 +197,12 @@ func TestResolve(t *testing.T) {
 		{
 			name:  "max 3 results cap",
 			query: "초과",
-			want:  []string{"형법", "형사소송법", "통신비밀보호법"},
+			want:  []string{"형법", testLawCrimProc, testLawComms},
 		},
 		{
 			name:  "generic alias query survives punctuation and suffix trimming",
 			query: `"민사소송법은?"`,
-			want:  []string{"민사소송법"},
+			want:  []string{testLawCivilProc},
 		},
 		{
 			name:  "generic signal query uses normalized token",
@@ -212,27 +212,27 @@ func TestResolve(t *testing.T) {
 		{
 			name:  "generic multi law expansion for procedure domain",
 			query: "소송과 집행 절차",
-			want:  []string{"민사소송법", "민사집행법"},
+			want:  []string{testLawCivilProc, testLawCivilExec},
 		},
 		{
 			name:  "generic multi law expansion for insurance and pension domain",
 			query: "보험과 연금 범위",
-			want:  []string{"보험업법", "국민건강보험법", "국민연금법"},
+			want:  []string{testLawInsurance, testLawHealthIns, testLawPension},
 		},
 		{
 			name:  "generic multi law expansion with punctuation in labor domain",
 			query: `"노동과" 산재 보상은?`,
-			want:  []string{"근로기준법", "산업재해보상보험법"},
+			want:  []string{testLawLabor, testLawIndustrial},
 		},
 		{
 			name:  "natural query expands military and public servant laws",
 			query: "군무원과 공무원 범주 구분",
-			want:  []string{"군무원인사법", "국가공무원법", "지방공무원법"},
+			want:  []string{testLawMilitary, testLawCivilServ, testLawLocalCivServ},
 		},
 		{
 			name:  "punctuated query still resolves normalized tokens",
 			query: `"군무원과도" 공무원에게는?`,
-			want:  []string{"군무원인사법", "국가공무원법", "지방공무원법"},
+			want:  []string{testLawMilitary, testLawCivilServ, testLawLocalCivServ},
 		},
 		{
 			name:  "long law name with trimmed postposition resolves via prefix fallback",
@@ -242,7 +242,7 @@ func TestResolve(t *testing.T) {
 		{
 			name:  "normalized alias enables sliding window match despite postposition trimming",
 			query: "가정폭력범죄의 처벌 등에 관한 특례법 위반 사건",
-			want:  []string{"가정폭력범죄의 처벌 등에 관한 특례법"},
+			want:  []string{testLawDomestic},
 		},
 	}
 

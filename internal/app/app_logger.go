@@ -15,13 +15,15 @@ import (
 
 var logKoreaStandardTime = time.FixedZone("KST", 9*60*60)
 
+const defaultLogFileName = "bot.log"
+
 func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
 		dir = "logs"
 	}
 
 	if strings.TrimSpace(fileName) == "" {
-		fileName = "bot.log"
+		fileName = defaultLogFileName
 	}
 
 	if err := os.MkdirAll(dir, 0o750); err != nil {

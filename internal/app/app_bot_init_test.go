@@ -1,13 +1,14 @@
 package app
 
 import (
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+const testBeopmangURL = "https://api.beopmang.example"
 
 func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
@@ -28,9 +29,9 @@ func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t
 	cfg := newMemoryHTTPTransportConfig(paths)
 
 	cfg.PromptsStructuredOutputs = true
-	cfg.LawBotBeopmangURL = "https://api.beopmang.example"
+	cfg.LawBotBeopmangURL = testBeopmangURL
 
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
 	if err == nil {
 		t.Fatal("prepareBotInit() error = nil, want structured law prompt validation failure")
 	}
@@ -58,9 +59,9 @@ func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.
 
 	cfg := newMemoryHTTPTransportConfig(paths)
 
-	cfg.LawBotBeopmangURL = "https://api.beopmang.example"
+	cfg.LawBotBeopmangURL = testBeopmangURL
 
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
 	if err == nil {
 		t.Fatal("prepareBotInit() error = nil, want law prompt validation failure")
 	}
@@ -80,7 +81,7 @@ func TestPrepareBotInitRequiresSessionMetadataRepo(t *testing.T) {
 
 	cfg := newMemoryHTTPTransportConfig(paths)
 
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), valkeyEnv.client)
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
 	if err == nil {
 		t.Fatal("prepareBotInit() error = nil, want session metadata repo failure")
 	}

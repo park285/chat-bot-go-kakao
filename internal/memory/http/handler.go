@@ -6,10 +6,14 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
+)
+
+const (
+	fieldError  = "error"
+	fieldStatus = "status"
 )
 
 type ContextLoader interface {
@@ -43,6 +47,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	handler := h.handlerForPath(r.URL.Path)
 	if handler == nil {
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
@@ -74,19 +79,23 @@ func (h *Handler) serveContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req transport.ContextRequest
+
 	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
+
 		return
 	}
 
 	if !validContextRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId and query are required"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "roomId and query are required"})
+
 		return
 	}
 
 	resp, err := h.loader.LoadContext(r.Context(), req)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "memory context lookup failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "memory context lookup failed"})
+
 		return
 	}
 
@@ -111,24 +120,29 @@ func (h *Handler) serveGetPreference(w http.ResponseWriter, r *http.Request) {
 
 	pm, ok := h.loader.(PreferenceManager)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference unavailable"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "preference unavailable"})
+
 		return
 	}
 
 	var req transport.PreferenceRequest
+
 	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
+
 		return
 	}
 
 	if !validPreferenceRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "userId is required"})
+
 		return
 	}
 
 	enabled, err := pm.IsMemoryEnabled(r.Context(), strings.TrimSpace(req.UserID))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference lookup failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "preference lookup failed"})
+
 		return
 	}
 
@@ -145,25 +159,30 @@ func (h *Handler) serveSetPreference(w http.ResponseWriter, r *http.Request) {
 
 	pm, ok := h.loader.(PreferenceManager)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference unavailable"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "preference unavailable"})
+
 		return
 	}
 
 	var req transport.SetPreferenceRequest
+
 	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
+
 		return
 	}
 
 	if !validSetPreferenceRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "userId is required"})
+
 		return
 	}
 
 	userID := strings.TrimSpace(req.UserID)
 
 	if err := pm.SetMemoryEnabled(r.Context(), userID, req.MemoryEnabled); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "preference update failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "preference update failed"})
+
 		return
 	}
 
@@ -180,24 +199,29 @@ func (h *Handler) serveGetChatSettings(w http.ResponseWriter, r *http.Request) {
 
 	manager, ok := h.loader.(ChatSettingsManager)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings unavailable"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "chat settings unavailable"})
+
 		return
 	}
 
 	var req transport.ChatSettingsRequest
+
 	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
+
 		return
 	}
 
 	if !validChatSettingsRequest(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "userId is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "userId is required"})
+
 		return
 	}
 
 	resp, err := manager.GetChatSettings(r.Context(), strings.TrimSpace(req.UserID))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "chat settings lookup failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "chat settings lookup failed"})
+
 		return
 	}
 
@@ -226,24 +250,29 @@ func serveMemoryAction[Req, Resp any](h *Handler, w http.ResponseWriter, r *http
 
 	action, ok := factory(h.loader)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": unavailableMessage})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: unavailableMessage})
+
 		return
 	}
 
 	var req Req
+
 	if status, err := httpjson.DecodeMemoryRequest(w, r, &req); err != nil {
 		writeDecodeError(w, status)
+
 		return
 	}
 
 	if !valid(&req) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": invalidMessage})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: invalidMessage})
+
 		return
 	}
 
 	resp, err := action(r.Context(), req)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": failedMessage})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: failedMessage})
+
 		return
 	}
 
@@ -271,11 +300,13 @@ func setChatSettingsAction(loader ContextLoader) (memoryAction[transport.SetChat
 func (h *Handler) acceptPost(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return false
 	}
 
 	if h.token != "" && !authorized(r, h.token) {
 		w.WriteHeader(http.StatusUnauthorized)
+
 		return false
 	}
 
@@ -289,6 +320,7 @@ func authorized(r *http.Request, token string) bool {
 	}
 
 	const prefix = "Bearer "
+
 	if !strings.HasPrefix(auth, prefix) {
 		return false
 	}
@@ -300,18 +332,18 @@ func authorized(r *http.Request, token string) bool {
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	httpjson.WriteResponse(w, status, payload, func(err error) {
-		slog.Error("encode memory json response", "error", err)
+		slog.Error("encode memory json response", fieldError, err)
 	})
 }
 
 func writeDecodeError(w http.ResponseWriter, status int) {
 	switch status {
 	case http.StatusRequestEntityTooLarge:
-		writeJSON(w, status, map[string]any{"status": "error", "error": "request body too large"})
+		writeJSON(w, status, map[string]any{fieldStatus: fieldError, fieldError: "request body too large"})
 	case http.StatusUnsupportedMediaType:
-		writeJSON(w, status, map[string]any{"status": "error", "error": "content type must be application/json"})
+		writeJSON(w, status, map[string]any{fieldStatus: fieldError, fieldError: "content type must be application/json"})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid request"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "invalid request"})
 	}
 }
 
@@ -332,41 +364,4 @@ func validResetRequest(req *transport.ResetRequest) bool {
 
 	return validContextRequired(req.RoomID, 256) &&
 		validContextOptional(req.UserID, 256)
-}
-
-func validPreferenceRequest(req *transport.PreferenceRequest) bool {
-	return req != nil && validContextRequired(req.UserID, 256)
-}
-
-func validSetPreferenceRequest(req *transport.SetPreferenceRequest) bool {
-	return req != nil && validContextRequired(req.UserID, 256)
-}
-
-func validChatSettingsRequest(req *transport.ChatSettingsRequest) bool {
-	return req != nil && validContextRequired(req.UserID, 256)
-}
-
-func validSetChatSettingsRequest(req *transport.SetChatSettingsRequest) bool {
-	return req != nil && validContextRequired(req.UserID, 256)
-}
-
-func validContextRequired(value string, limit int) bool {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return false
-	}
-
-	if limit <= 0 {
-		return true
-	}
-
-	return utf8.RuneCountInString(trimmed) <= limit
-}
-
-func validContextOptional(value string, limit int) bool {
-	if limit <= 0 {
-		return true
-	}
-
-	return utf8.RuneCountInString(strings.TrimSpace(value)) <= limit
 }

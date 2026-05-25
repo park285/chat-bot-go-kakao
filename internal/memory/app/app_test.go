@@ -86,6 +86,7 @@ func TestReadyIncludesDependencies(t *testing.T) {
 			Postgres bool `json:"postgres"`
 		} `json:"dependencies"`
 	}
+
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal ready body: %v", err)
 	}
@@ -117,6 +118,7 @@ func TestMemoryReadyDependenciesOmitUntrackedServices(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready", http.NoBody))
 
 	var payload map[string]any
+
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal ready body: %v", err)
 	}

@@ -19,6 +19,7 @@ func TestRenderPromptBlockLines(t *testing.T) {
 	composer := newPromptComposer(testPrompts(t), nil, allowGuard{}, nil)
 
 	block := promptcomposer.NewTestPromptMemoryBlock("bot.memory.item", "bot.memory.item_with_body", testPersonalHits(), testPersonalRecords())
+
 	lines, err := composer.RenderPromptBlockLines(&block)
 	if err != nil {
 		t.Fatalf("renderPromptBlockLines() error = %v", err)

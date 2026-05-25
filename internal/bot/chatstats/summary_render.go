@@ -37,6 +37,7 @@ func parseSummaryInt64(raw, label string) (int64, error) {
 
 func RenderChatSummaryReply(count int, summary string) string {
 	var b strings.Builder
+
 	b.WriteString("✅ 채팅 ")
 	b.WriteString(strconv.Itoa(count))
 	b.WriteString("건의 요약 완료\n\n")

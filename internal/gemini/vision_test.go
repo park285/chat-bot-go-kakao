@@ -80,7 +80,7 @@ func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wan
 	}
 
 	last := fake.generateContent[len(fake.generateContent)-1]
-	if last == nil || last.Role != "user" {
+	if last == nil || last.Role != messageRoleUser {
 		t.Fatalf("last content = %#v", last)
 	}
 
@@ -116,7 +116,7 @@ func assertVisionLastUserContent(t *testing.T, fake *fakeModelAPI, wantText, wan
 func TestCompleteWithImageSuccess(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeModelAPI{backend: genai.BackendGeminiAPI, uploadResp: &genai.File{URI: "files/vision-image", MIMEType: "image/png"}, generateResp: &genai.GenerateContentResponse{
+	fake := &fakeModelAPI{backend: genai.BackendGeminiAPI, uploadResp: &genai.File{URI: "files/vision-image", MIMEType: mimeImagePNG}, generateResp: &genai.GenerateContentResponse{
 		Candidates: []*genai.Candidate{{
 			Content: &genai.Content{Parts: []*genai.Part{{Text: "vision answer"}}},
 		}},
@@ -125,16 +125,16 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 
 	messages := []cliproxy.Message{
 		{Role: "system", Content: "system prompt"},
-		{Role: "user", Content: "first user"},
+		{Role: messageRoleUser, Content: "first user"},
 		{Role: "assistant", Content: "assistant reply"},
-		{Role: "user", Content: "describe this image"},
+		{Role: messageRoleUser, Content: "describe this image"},
 	}
 	imageData := []byte("png-bytes")
 
 	got, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
 		Messages:  messages,
 		ImageData: imageData,
-		MIMEType:  "image/png",
+		MIMEType:  mimeImagePNG,
 	})
 	if err != nil {
 		t.Fatalf("CompleteWithImage() error = %v", err)
@@ -149,7 +149,7 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 	}
 
 	assertVisionSystemInstruction(t, fake, []string{"system prompt"})
-	assertVisionLastUserContent(t, fake, "describe this image", "image/png")
+	assertVisionLastUserContent(t, fake, "describe this image", mimeImagePNG)
 	assertVisionGoogleSearchEnabled(t, fake)
 	assertVisionThinkingLevel(t, fake, genai.ThinkingLevelLow)
 
@@ -157,7 +157,7 @@ func TestCompleteWithImageSuccess(t *testing.T) {
 		t.Fatalf("uploaded image data = %q, want %q", got, string(imageData))
 	}
 
-	if fake.uploadConfig == nil || fake.uploadConfig.MIMEType != "image/png" {
+	if fake.uploadConfig == nil || fake.uploadConfig.MIMEType != mimeImagePNG {
 		t.Fatalf("upload config = %#v", fake.uploadConfig)
 	}
 }
@@ -176,10 +176,10 @@ func TestCompleteWithImageMultipleSystemMessages(t *testing.T) {
 		Messages: []cliproxy.Message{
 			{Role: "system", Content: "system one"},
 			{Role: "system", Content: "system two"},
-			{Role: "user", Content: "question"},
+			{Role: messageRoleUser, Content: testQuestion},
 		},
 		ImageData: []byte("image"),
-		MIMEType:  "image/jpeg",
+		MIMEType:  mimeImageJPEG,
 	})
 	if err != nil {
 		t.Fatalf("CompleteWithImage() error = %v", err)
@@ -197,9 +197,9 @@ func TestCompleteWithImageGenerateError(t *testing.T) {
 	client := testClient(t, &fakeModelAPI{backend: genai.BackendVertexAI, generateErr: errors.New("generate failed")})
 
 	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
-		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		Messages:  []cliproxy.Message{{Role: messageRoleUser, Content: testQuestion}},
 		ImageData: []byte("image"),
-		MIMEType:  "image/png",
+		MIMEType:  mimeImagePNG,
 	})
 	if err == nil || !strings.Contains(err.Error(), "gemini vision generate") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
@@ -221,9 +221,9 @@ func TestCompleteWithImageDeadlineExceededWrapsContextError(t *testing.T) {
 	<-ctx.Done()
 
 	_, err := client.CompleteWithImage(ctx, cliproxy.ImageCompletionRequest{
-		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		Messages:  []cliproxy.Message{{Role: messageRoleUser, Content: testQuestion}},
 		ImageData: []byte("image"),
-		MIMEType:  "image/png",
+		MIMEType:  mimeImagePNG,
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("CompleteWithImage() error = %v, want errors.Is context.DeadlineExceeded", err)
@@ -236,9 +236,9 @@ func TestCompleteWithImageEmptyResponse(t *testing.T) {
 	client := testClient(t, &fakeModelAPI{backend: genai.BackendVertexAI, generateResp: &genai.GenerateContentResponse{}})
 
 	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
-		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		Messages:  []cliproxy.Message{{Role: messageRoleUser, Content: testQuestion}},
 		ImageData: []byte("image"),
-		MIMEType:  "image/png",
+		MIMEType:  mimeImagePNG,
 	})
 	if err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Fatalf("CompleteWithImage() error = %v", err)
@@ -253,9 +253,9 @@ func TestCompleteWithImageVisionModelEmpty(t *testing.T) {
 	client.visionModel = ""
 
 	_, err := client.CompleteWithImage(t.Context(), cliproxy.ImageCompletionRequest{
-		Messages:  []cliproxy.Message{{Role: "user", Content: "question"}},
+		Messages:  []cliproxy.Message{{Role: messageRoleUser, Content: testQuestion}},
 		ImageData: []byte("image"),
-		MIMEType:  "image/png",
+		MIMEType:  mimeImagePNG,
 	})
 	if err == nil || !strings.Contains(err.Error(), "vision model not configured") {
 		t.Fatalf("CompleteWithImage() error = %v", err)

@@ -34,6 +34,7 @@ func newInMemoryPendingHarness(t *testing.T) pendingStoreHarness {
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+
 			store.SetNow(func() time.Time { return now })
 		},
 		hasKey: store.HasKey,
@@ -67,6 +68,7 @@ func newValkeyPendingHarness(t *testing.T) pendingStoreHarness {
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+
 			store.SetNow(func() time.Time { return now })
 		},
 		hasKey: func(key string) bool {
@@ -371,7 +373,6 @@ func assertPendingOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t *test
 	}
 }
 
-//nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
 func openChatAnchorMetaPair() (*MessageMeta, *MessageMeta) {
 	return chatAnchorMetaPair("OD", "open-chat-1")
 }

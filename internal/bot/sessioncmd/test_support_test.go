@@ -85,6 +85,7 @@ func (s *testService) Deps() Deps {
 		SessionAllowedModels: s.in.sessionAllowedModels,
 		DefaultChatModel:     s.in.defaultChatModel,
 	}
+
 	deps.Runtime = testSessionRuntime{deps: &deps, replier: s.in.irisClient, locker: s.in.userLocker}
 
 	return deps
@@ -176,6 +177,7 @@ func (s *stubSessionStore) AppendTurnPairManaged(context.Context, string, string
 
 func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID string) error {
 	s.resetCalls++
+
 	s.resetRoom = roomID
 	s.resetThread = threadID
 	s.resetUser = userID
@@ -204,6 +206,7 @@ func (s *stubMemoryContextClient) GetChatSettings(context.Context, string) (User
 
 func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, patch UserChatSettingsPatch) (UserChatSettings, error) {
 	s.chatSetCalls++
+
 	s.chatSetPatch = patch
 
 	if s.chatSettingsErr != nil {
@@ -213,14 +216,18 @@ func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, p
 	if patch.ClearModel {
 		s.chatSettings.Model = ""
 	}
+
 	if patch.Model != nil {
 		s.chatSettings.Model = *patch.Model
 	}
+
 	if patch.ClearTemperature {
 		s.chatSettings.Temperature = nil
 	}
+
 	if patch.Temperature != nil {
 		temp := *patch.Temperature
+
 		s.chatSettings.Temperature = &temp
 	}
 
@@ -242,6 +249,7 @@ func userLockKey(meta *messageContext, scope UserLockScope) string {
 	}
 
 	userID = userlock.EscapeLockKeyPart(userID)
+
 	roomID := userlock.NormalizeLockKeyPart(meta.RoomID, "room-root")
 
 	if scope == UserLockScopeSession {
@@ -270,11 +278,13 @@ func promptCacheKey(meta *messageContext) string {
 
 	parts := []string{strings.TrimSpace(meta.RoomID), meta.SessionThreadKey(), strings.TrimSpace(meta.UserID)}
 	filtered := make([]string, 0, len(parts))
+
 	for _, part := range parts {
 		if part != "" {
 			filtered = append(filtered, part)
 		}
 	}
+
 	if len(filtered) == 0 {
 		return ""
 	}
@@ -292,6 +302,7 @@ func truncatedHash(input string) string {
 
 	sum := sha256.Sum256([]byte(normalized))
 	encoded := hex.EncodeToString(sum[:])
+
 	if len(encoded) <= maxHexChars {
 		return encoded
 	}

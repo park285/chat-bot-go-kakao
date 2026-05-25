@@ -13,6 +13,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
+const (
+	testMimePNG = "image/png"
+	testImgText = "img"
+)
+
 type stubRepo struct {
 	usage        int
 	usageErr     error
@@ -147,7 +152,7 @@ func TestEnforcerSuccess(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 2}
 	e := NewEnforcer(repo, 5, nullLogger())
@@ -172,7 +177,7 @@ func TestEnforcerExceeded(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 5}
 	e := NewEnforcer(repo, 5, nullLogger())
@@ -203,7 +208,7 @@ func TestEnforcerExceededAboveLimit(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 
 	repo := &stubRepo{usage: 7}
 	e := NewEnforcer(repo, 5, nullLogger())
@@ -256,7 +261,7 @@ func TestEnforcerReserveError_FailClosed(t *testing.T) {
 	fnCalled := false
 	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
-		return &draw.DrawImageResult{Text: "img"}, nil
+		return &draw.DrawImageResult{Text: testImgText}, nil
 	})
 
 	assert.Nil(t, result)
@@ -269,7 +274,7 @@ func TestEnforcerReserveError_FailOpen(t *testing.T) {
 	t.Parallel()
 
 	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 	dbErr := errors.New("db connection error")
 
 	repo := &stubRepo{reserveErr: dbErr}
@@ -298,7 +303,7 @@ func TestEnforcerUnavailable_FailClosed(t *testing.T) {
 
 	result, remaining, err := e.Execute(t.Context(), "user1", func() (*draw.DrawImageResult, error) {
 		fnCalled = true
-		return &draw.DrawImageResult{Text: "img"}, nil
+		return &draw.DrawImageResult{Text: testImgText}, nil
 	})
 
 	assert.Nil(t, result)
@@ -310,7 +315,7 @@ func TestEnforcerUnavailable_FailClosed(t *testing.T) {
 func TestEnforcerUnavailable_FailOpen(t *testing.T) {
 	t.Parallel()
 
-	okResult := &draw.DrawImageResult{Text: "img", ImageData: []byte("data"), MIMEType: "image/png"}
+	okResult := &draw.DrawImageResult{Text: testImgText, ImageData: []byte("data"), MIMEType: testMimePNG}
 	e := NewUnavailableEnforcer(5, true, nullLogger())
 	fnCalled := false
 

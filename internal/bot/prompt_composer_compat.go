@@ -49,6 +49,7 @@ func memoryTemplateData(block *promptMemoryBlock, item *MemoryRecord, hit Memory
 	values map[string]string
 } {
 	key, values := promptcomposer.MemoryTemplateData(block, item, hit)
+
 	return struct {
 		key    string
 		values map[string]string

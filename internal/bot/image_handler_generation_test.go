@@ -24,7 +24,7 @@ func TestHandleIncomingImage_UsesMainGeneratorWhenImageGenNil(t *testing.T) {
 	replier := &stubReplier{}
 	mainGen := &stubGenerator{reply: testImageAnswer}
 	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
-	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
@@ -51,7 +51,7 @@ func TestHandleIncomingImage_ImageGenNilStillDownloadsForMainGenerator(t *testin
 	replier := &stubReplier{}
 	mainGen := &stubGenerator{reply: testImageAnswer}
 	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
-	msg := newTestImageMessageWithText(server.URL, "user-1", testPromptQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testPromptQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
@@ -82,7 +82,7 @@ func TestHandleIncomingImage_UsesDedicatedImageVisionTimeout(t *testing.T) {
 	svc.generationTimeout = time.Second
 	svc.imageVisionTimeout = 40 * time.Millisecond
 
-	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
@@ -125,7 +125,7 @@ func TestHandleIncomingImage_SkipsImageAnswerWhenRequestBudgetInsufficient(t *te
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testImageQuestionCommand)
 
 	svc.HandleIncoming(ctx, msg)
 
@@ -153,13 +153,13 @@ func TestHandleIncomingImage_UnsafePromptSkipsDownload(t *testing.T) {
 	defer server.Close()
 
 	replier := &stubReplier{}
-	imageGen := &stubImageGenerator{reply: "answer"}
+	imageGen := &stubImageGenerator{reply: testActionAnswer}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, blockedGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, blockedGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
 
 	svc.imageGen = imageGen
 
-	msg := newTestImageMessageWithText(server.URL, "user-1", "!질문 unsafe prompt")
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, "!질문 unsafe prompt")
 
 	svc.HandleIncoming(t.Context(), msg)
 
@@ -189,7 +189,7 @@ func TestHandleIncomingImage_GeneratorError(t *testing.T) {
 	replier := &stubReplier{}
 	mainGen := &stubGenerator{err: errors.New("boom")}
 	svc := newTestImageServiceWithGenerator(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, mainGen, nil, nil)
-	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
@@ -212,7 +212,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 	metrics := &stubMetrics{}
 	imageGen := &stubImageGenerator{reply: testImageAnswer}
 	locker := newInMemoryUserLocker()
-	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{RoomID: "room-1", UserID: "user-1"}, userLockScopeImage), time.Second)
+	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, userLockScopeImage), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)
@@ -223,15 +223,15 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 		CaptureTimeout: 50 * time.Millisecond,
 		UserLocker:     locker,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 
 	svc.imageGen = imageGen
 
-	msg := newTestImageMessageWithText(server.URL, "user-1", testImageQuestionCommand)
+	msg := newTestImageMessageWithText(server.URL, captureTestUserID, testImageQuestionCommand)
 
 	svc.HandleIncoming(t.Context(), msg)
 
-	assertSingleReply(t, replier.messages, "already_processing")
+	assertSingleReply(t, replier.messages, testActionAlreadyProcessing)
 
 	if metrics.alreadyProcessing != 1 {
 		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)

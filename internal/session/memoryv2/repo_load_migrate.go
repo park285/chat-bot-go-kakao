@@ -48,7 +48,6 @@ func (r *ValkeyRepository) normalizeLegacySession(ctx context.Context, client va
 	}, nil
 }
 
-//nolint:gocritic // normalize rewrite는 값 snapshot을 받아 side-effect를 좁힌다.
 func (r *ValkeyRepository) rewriteNormalizedSession(
 	ctx context.Context,
 	client valkey.Client,
@@ -100,7 +99,6 @@ func (r *ValkeyRepository) rewriteNormalizedSession(
 	return nil
 }
 
-//nolint:gocritic // hash payload은 값으로 받아 builder call-site를 단순하게 유지한다.
 func metaHset(builder valkey.Builder, sid string, stateMeta StateMeta) valkey.Completed {
 	return builder.Hset().Key(MetaKey(sid)).FieldValue().
 		FieldValue("schema_version", strconv.Itoa(stateMeta.SchemaVersion)).
@@ -116,7 +114,6 @@ func metaHset(builder valkey.Builder, sid string, stateMeta StateMeta) valkey.Co
 		Build()
 }
 
-//nolint:gocritic // hash payload은 값으로 받아 builder call-site를 단순하게 유지한다.
 func recentMetaHset(builder valkey.Builder, sid string, recentMeta RecentMeta) valkey.Completed {
 	command := builder.Hset().Key(RecentMetaKey(sid)).FieldValue().
 		FieldValue("turn_seq", strconv.FormatInt(recentMeta.TurnSeq, 10)).

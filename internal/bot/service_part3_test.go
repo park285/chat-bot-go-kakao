@@ -81,7 +81,6 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return testutil.DecodeJSONLogLines(t, buf.String())
 }
 
-//nolint:gocritic // 값 전달 시그니처를 유지해야 같은 패키지의 테스트 헬퍼 호출부를 건드리지 않는다.
 func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryContextClient, publisher capturePublisher, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 
@@ -102,11 +101,10 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 	return svc
 }
 
-//nolint:gocritic // 테스트 옵션 복사 반환 시그니처를 유지해 호출부 분리를 명확히 한다.
 func withAdminOptions(opts Options) Options {
 	opts.Admin = &AdminOptions{
-		RoomIDs:    []string{"admin-room"},
-		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", "viewer-1", "operator-1"}, map[string]string{"viewer-1": "viewer", "operator-1": "operator"}, admin.NewRateLimiter(10, time.Minute)),
+		RoomIDs:    []string{testAdminRoom},
+		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, admin.NewRateLimiter(10, time.Minute)),
 		Runtime: admin.RuntimeSummary{
 			MetricsEnabled:     true,
 			GuardEnabled:       true,
@@ -136,7 +134,7 @@ func assertCasualAskReply(t *testing.T, reply string) {
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	assertSingleReply(t, replier.messages, answer.CompactCasualReply)
 

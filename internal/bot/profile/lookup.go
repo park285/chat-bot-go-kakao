@@ -214,14 +214,17 @@ func (l *irisProfileLookup) ListMembersByUserID(ctx context.Context, roomID stri
 	}
 
 	matches := make([]NicknameMember, 0, len(targets))
+
 	for i := range members.Members {
 		member := members.Members[i]
 		userID := strconv.FormatInt(member.UserID, 10)
+
 		if _, ok := targets[userID]; !ok {
 			continue
 		}
 
 		nickname := ""
+
 		if member.Nickname != nil {
 			nickname = strings.TrimSpace(*member.Nickname)
 		}

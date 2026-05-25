@@ -24,7 +24,7 @@ func NewValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
 
 	addr, serverName, err := valkeyAddressAndServerName(u.Host)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve valkey address: %w", err)
 	}
 
 	db := 0

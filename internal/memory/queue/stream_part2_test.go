@@ -16,6 +16,7 @@ func TestNewConsumerAllowsOmittedOptions(t *testing.T) {
 	consumer := NewConsumer(client, stubProcessor{})
 	if consumer == nil {
 		t.Fatal("NewConsumer() = nil, want consumer")
+
 		return
 	}
 
@@ -34,12 +35,12 @@ func TestConsumerMovesPoisonMessageToDLQAfterRetries(t *testing.T) {
 	client, cleanup := newTestValkey(t)
 	defer cleanup()
 
-	publisher := NewPublisher(client, "stream")
-	if err := publisher.Publish(t.Context(), CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}); err != nil {
+	publisher := NewPublisher(client, testStreamKey)
+	if err := publisher.Publish(t.Context(), CaptureTask{RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Now().UTC()}); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
 
-	consumer := NewConsumer(client, stubProcessor{err: errors.New("boom")}, ConsumerOptions{StreamKey: "stream", DLQKey: "stream:dlq", Group: "memory-service", Consumer: "memory-service", MaxRetries: 2, ClaimIdle: time.Millisecond})
+	consumer := NewConsumer(client, stubProcessor{err: errors.New("boom")}, ConsumerOptions{StreamKey: testStreamKey, DLQKey: testDLQKey, Group: testConsumerGroup, Consumer: testConsumerGroup, MaxRetries: 2, ClaimIdle: time.Millisecond})
 	if err := consumer.ensureGroup(t.Context()); err != nil {
 		t.Fatalf("ensureGroup() error = %v", err)
 	}
@@ -94,22 +95,22 @@ func TestConsumerRequeuesFailedMessageBeforeMaxRetries(t *testing.T) {
 	client, cleanup := newTestValkey(t)
 	defer cleanup()
 
-	task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}
-	if err := NewPublisher(client, "stream").Publish(t.Context(), task); err != nil {
+	task := CaptureTask{RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Now().UTC()}
+	if err := NewPublisher(client, testStreamKey).Publish(t.Context(), task); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
 
 	consumer := NewConsumer(client, stubProcessor{err: errors.New("boom")}, ConsumerOptions{
-		StreamKey:  "stream",
-		DLQKey:     "stream:dlq",
-		Group:      "memory-service",
-		Consumer:   "memory-service",
+		StreamKey:  testStreamKey,
+		DLQKey:     testDLQKey,
+		Group:      testConsumerGroup,
+		Consumer:   testConsumerGroup,
 		MaxRetries: 3,
 		ClaimIdle:  time.Millisecond,
 	})
 	requireConsumerGroup(t, consumer)
 	requireSingleConsume(t, consumer)
-	requireRequeuedTask(t, requireStreamEntries(t, client, "stream", 2))
+	requireRequeuedTask(t, requireStreamEntries(t, client, testStreamKey, 2))
 
 	items, err := consumer.ListDLQ(t.Context(), 10)
 	if err != nil {
@@ -128,23 +129,23 @@ func TestRequeueDLQAtomicPublishAndDelete(t *testing.T) {
 	defer cleanup()
 
 	consumer := NewConsumer(client, stubProcessor{}, ConsumerOptions{
-		StreamKey: "stream",
-		DLQKey:    "stream:dlq",
-		Group:     "memory-service",
-		Consumer:  "memory-service",
+		StreamKey: testStreamKey,
+		DLQKey:    testDLQKey,
+		Group:     testConsumerGroup,
+		Consumer:  testConsumerGroup,
 	})
 
 	dlqTask := CaptureTask{
-		RoomID:    "room-1",
+		RoomID:    testRoomID,
 		UserID:    "user-1",
-		Prompt:    "prompt",
-		Answer:    "answer",
+		Prompt:    fieldPrompt,
+		Answer:    fieldAnswer,
 		When:      time.Now().UTC(),
 		Attempts:  3,
 		LastError: "boom",
 		FailedAt:  time.Now().UTC(),
 	}
-	if err := NewPublisher(client, "stream:dlq").Publish(t.Context(), dlqTask); err != nil {
+	if err := NewPublisher(client, testDLQKey).Publish(t.Context(), dlqTask); err != nil {
 		t.Fatalf("Publish() dlq error = %v", err)
 	}
 
@@ -171,7 +172,7 @@ func TestRequeueDLQAtomicPublishAndDelete(t *testing.T) {
 		t.Fatalf("len(items) after requeue = %d, want 0", len(items))
 	}
 
-	entries := requireStreamEntries(t, client, "stream", 1)
+	entries := requireStreamEntries(t, client, testStreamKey, 1)
 
 	task, err := parseTask(entries[0].FieldValues)
 	if err != nil {
@@ -190,15 +191,15 @@ func TestConsumerHandleEntryAcksMalformedTask(t *testing.T) {
 	defer cleanup()
 
 	consumer := NewConsumer(client, stubProcessor{}, ConsumerOptions{
-		StreamKey: "stream",
-		Group:     "memory-service",
-		Consumer:  "memory-service",
+		StreamKey: testStreamKey,
+		Group:     testConsumerGroup,
+		Consumer:  testConsumerGroup,
 	})
 	if err := consumer.ensureGroup(t.Context()); err != nil {
 		t.Fatalf("ensureGroup() error = %v", err)
 	}
 
-	if err := client.Do(t.Context(), client.B().Xadd().Key("stream").Id("*").FieldValue().FieldValue("roomId", "room-1").FieldValue("prompt", " ").Build()).Error(); err != nil {
+	if err := client.Do(t.Context(), client.B().Xadd().Key(testStreamKey).Id("*").FieldValue().FieldValue("roomId", testRoomID).FieldValue(fieldPrompt, " ").Build()).Error(); err != nil {
 		t.Fatalf("seed malformed task error = %v", err)
 	}
 
@@ -211,7 +212,7 @@ func TestConsumerHandleEntryAcksMalformedTask(t *testing.T) {
 		t.Fatalf("processed = %d, want 1", processed)
 	}
 
-	pendingResp := client.Do(t.Context(), client.B().Xpending().Key("stream").Group("memory-service").Build())
+	pendingResp := client.Do(t.Context(), client.B().Xpending().Key(testStreamKey).Group(testConsumerGroup).Build())
 	if pendingErr := pendingResp.Error(); pendingErr != nil {
 		t.Fatalf("Xpending() error = %v", pendingErr)
 	}
@@ -241,8 +242,8 @@ func TestConsumerRunDrainsPendingOnceBeforeBlocking(t *testing.T) {
 	client, cleanup := newTestValkey(t)
 	defer cleanup()
 
-	task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}
-	if err := NewPublisher(client, "stream").Publish(t.Context(), task); err != nil {
+	task := CaptureTask{RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Now().UTC()}
+	if err := NewPublisher(client, testStreamKey).Publish(t.Context(), task); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
 
@@ -288,16 +289,16 @@ func TestConsumerGroupProcessesTasksConcurrentlyAcrossConsumers(t *testing.T) {
 	defer cleanup()
 
 	consumerA := NewConsumer(client, stubProcessor{}, ConsumerOptions{
-		StreamKey: "stream",
-		DLQKey:    "stream:dlq",
-		Group:     "memory-service",
+		StreamKey: testStreamKey,
+		DLQKey:    testDLQKey,
+		Group:     testConsumerGroup,
 		Consumer:  "worker-a",
 		ClaimIdle: time.Second,
 	})
 	consumerB := NewConsumer(client, stubProcessor{}, ConsumerOptions{
-		StreamKey: "stream",
-		DLQKey:    "stream:dlq",
-		Group:     "memory-service",
+		StreamKey: testStreamKey,
+		DLQKey:    testDLQKey,
+		Group:     testConsumerGroup,
 		Consumer:  "worker-b",
 		ClaimIdle: time.Second,
 	})
@@ -306,8 +307,8 @@ func TestConsumerGroupProcessesTasksConcurrentlyAcrossConsumers(t *testing.T) {
 	requireConsumerGroup(t, consumerB)
 
 	for range 2 {
-		task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC()}
-		if err := NewPublisher(client, "stream").Publish(t.Context(), task); err != nil {
+		task := CaptureTask{RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Now().UTC()}
+		if err := NewPublisher(client, testStreamKey).Publish(t.Context(), task); err != nil {
 			t.Fatalf("Publish() error = %v", err)
 		}
 	}
@@ -332,11 +333,11 @@ func TestConsumerGroupProcessesTasksConcurrentlyAcrossConsumers(t *testing.T) {
 		t.Fatalf("max in-flight = %d, want at least 2", processor.maxInFlight.Load())
 	}
 
-	if got := pendingCount(t, client, "stream", "memory-service"); got != 2 {
+	if got := pendingCount(t, client, testStreamKey, testConsumerGroup); got != 2 {
 		t.Fatalf("pending count while blocked = %d, want 2", got)
 	}
 
 	close(release)
-	requirePendingCountEventually(t, client, "stream", "memory-service", 0)
+	requirePendingCountEventually(t, client, testStreamKey, testConsumerGroup, 0)
 	requireConsumeResults(t, resultCh, 2)
 }

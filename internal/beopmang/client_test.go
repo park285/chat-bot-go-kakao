@@ -18,6 +18,13 @@ import (
 // 테스트 헬퍼
 // ---------------------------------------------------------------------------
 
+const (
+	testParamAction  = "action"
+	testActionSearch = "search"
+	testActionGet    = "get"
+	testParamLawID   = "law_id"
+)
+
 // newTestServer는 테스트용 HTTP 서버와 클라이언트를 생성한다.
 func newTestServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *Client) {
 	t.Helper()
@@ -50,7 +57,7 @@ func TestSearch_Success(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "search", "q": "민법", "mode": "hybrid"},
+		map[string]string{testParamAction: testActionSearch, "q": "민법", "mode": "hybrid"},
 		`{
 			"data": {
 				"total": 2,
@@ -185,6 +192,7 @@ func TestNon200Status_APIErrorFields(t *testing.T) {
 	require.Error(t, err)
 
 	var apiErr *APIError
+
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
 	assert.JSONEq(t, `{"error":"rate limited"}`, apiErr.Body)
@@ -267,7 +275,7 @@ func TestSearch_QueryParamEncoding(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "search", "q": "형법 특별법", "mode": "hybrid"},
+		map[string]string{testParamAction: testActionSearch, "q": "형법 특별법", "mode": "hybrid"},
 		`{"data": {"total": 0, "results": []}, "meta": {"count": 0}}`))
 
 	_, err := client.Search(t.Context(), "형법 특별법")
@@ -296,7 +304,7 @@ func TestGetLaw_Success(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "law_id": "001706"},
+		map[string]string{testParamAction: testActionGet, testParamLawID: "001706"},
 		`{
 			"data": {
 				"articles": [
@@ -343,7 +351,7 @@ func TestGetLaw_WithArticleFilter(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "law_id": "001706", "article": "750"},
+		map[string]string{testParamAction: testActionGet, testParamLawID: "001706", "article": "750"},
 		`{
 			"data": {
 				"articles": [

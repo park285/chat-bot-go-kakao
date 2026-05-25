@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
@@ -80,22 +81,9 @@ func syncLawMeta(dst *law.MessageMeta, src *messageContext) {
 	*dst = *lawMetaFromMessageContext(src)
 }
 
+//nolint:maintidx // 의존성 매핑 함수로 구조적 복잡도가 높지만 실제 분기 로직은 단순
 func newLawPackageController(s *Service) law.Controller {
-	if s == nil {
-		s = &Service{}
-	}
-	if s.serviceCoreDeps == nil {
-		s.serviceCoreDeps = &serviceCoreDeps{}
-	}
-	if s.serviceAsyncDeps == nil {
-		s.serviceAsyncDeps = &serviceAsyncDeps{}
-	}
-	if s.serviceFeatureDeps == nil {
-		s.serviceFeatureDeps = &serviceFeatureDeps{}
-	}
-	if s.serviceRuntimeConfig == nil {
-		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
-	}
+	s = ensureServiceNilGuards(s)
 
 	return law.NewController(law.Dependencies{
 		LawProvider:                s.lawProvider,
@@ -121,6 +109,7 @@ func newLawPackageController(s *Service) law.Controller {
 					policy.ObserveSuccess(lawMetricsAdapter{m})
 				}
 			}
+
 			if policy.ObserveFailure != nil {
 				botPolicy.observeFailure = func(m botMetrics) {
 					policy.ObserveFailure(lawMetricsAdapter{m})
@@ -143,7 +132,7 @@ func newLawPackageController(s *Service) law.Controller {
 			return commandLockTimeout(s, jobTimeout)
 		},
 		EnqueueCommandJob: func(ctx context.Context, meta *law.MessageMeta, release func(), run func(context.Context, *law.MessageMeta)) bool {
-			return enqueueCommandJob(s, ctx, messageContextFromLawMeta(meta), release, func(jobCtx context.Context, jobMeta *messageContext) {
+			return enqueueCommandJob(ctx, s, messageContextFromLawMeta(meta), release, func(jobCtx context.Context, jobMeta *messageContext) {
 				lawMeta := lawMetaFromMessageContext(jobMeta)
 				run(jobCtx, lawMeta)
 			})
@@ -232,9 +221,19 @@ func (s lawController) routeLawQuery(ctx context.Context, meta *messageContext, 
 }
 
 func (s lawController) buildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {
-	return s.controller().BuildLawContext(ctx, plan)
+	result, err := s.controller().BuildLawContext(ctx, plan)
+	if err != nil {
+		return "", fmt.Errorf("build law context: %w", err)
+	}
+
+	return result, nil
 }
 
 func (s lawController) generateLawAnswer(ctx context.Context, meta *messageContext, query, lawContext string, sess session.Session) (cliproxy.CompletionResult, error) {
-	return s.controller().GenerateLawAnswer(ctx, lawMetaFromMessageContext(meta), query, lawContext, sess)
+	result, err := s.controller().GenerateLawAnswer(ctx, lawMetaFromMessageContext(meta), query, lawContext, sess)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("generate law answer: %w", err)
+	}
+
+	return result, nil
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 )
 
-//nolint:gocritic // 검색 옵션은 boundary에서 value-based로 고정한다.
 func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
 	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
 	if err != nil {
@@ -24,7 +23,6 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 	return hydrateSearchResults(results, records), nil
 }
 
-//nolint:gocritic // 검색 옵션은 boundary에서 value-based로 고정한다.
 func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {
 	results, err := s.searchInternal(ctx, scopeKey, embedding, opts)
 	if err != nil {

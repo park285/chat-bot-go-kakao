@@ -29,7 +29,7 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", ThreadID: "webhook-thread", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -46,11 +46,11 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "TARGET-SID")
 	}
 
-	if meta.ActiveThreadID != "webhook-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "webhook-thread")
+	if meta.ActiveThreadID != testWebhookThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testWebhookThread)
 	}
 
-	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != "webhook-thread" {
+	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != testWebhookThread {
 		t.Fatalf("upsertMeta = %#v, want thread rebind to webhook-thread", repo.upsertMeta)
 	}
 
@@ -75,7 +75,7 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", ThreadID: "new-thread", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testNewThread, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -84,11 +84,11 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 		t.Fatalf("SetActiveSession state = called:%v id:%q", catalog.setActiveCalled, catalog.setActiveID)
 	}
 
-	if meta.ActiveThreadID != "new-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "new-thread")
+	if meta.ActiveThreadID != testNewThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testNewThread)
 	}
 
-	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != "new-thread" {
+	if !repo.upsertCalled || repo.upsertMeta == nil || repo.upsertMeta.ThreadID != testNewThread {
 		t.Fatalf("upsertMeta = %#v, want thread rebind to new-thread", repo.upsertMeta)
 	}
 
@@ -107,7 +107,7 @@ func TestHandleSessionLoadCommand_InvalidNumber(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "abc"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -132,7 +132,7 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 		messages:     sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "99"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -150,7 +150,7 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 		messages:   sessionTestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionLoadCommand(t.Context(), meta, parsed)
@@ -178,7 +178,7 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", ThreadID: "thread1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionNew}
 
 	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parsed)
@@ -204,7 +204,7 @@ func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
 	replier := &collectingReplier{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
 
@@ -231,7 +231,7 @@ func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "1"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -263,7 +263,7 @@ func TestHandleSessionDeleteCommand_HidesPinnedIndicator(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "2"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -291,7 +291,7 @@ func TestHandleSessionDeleteCommand_NotFound(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "99"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -311,7 +311,7 @@ func TestHandleSessionDeleteCommand_InvalidInput(t *testing.T) {
 		messages:     phase4TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionDelete, Prompt: "abc"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionDeleteCommand(t.Context(), meta, parsed)
@@ -346,7 +346,7 @@ func TestHandleSessionListCommand_ShowsAllSessionsWithoutPinnedIndicator(t *test
 		sessionMaxListSize: 20,
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionListCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionList})
 

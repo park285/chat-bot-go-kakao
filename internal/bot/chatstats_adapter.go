@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -105,15 +106,19 @@ func newChatstatsController(s *Service) chatstats.Controller {
 	if s == nil {
 		s = &Service{}
 	}
+
 	if s.serviceCoreDeps == nil {
 		s.serviceCoreDeps = &serviceCoreDeps{}
 	}
+
 	if s.serviceAsyncDeps == nil {
 		s.serviceAsyncDeps = &serviceAsyncDeps{}
 	}
+
 	if s.serviceFeatureDeps == nil {
 		s.serviceFeatureDeps = &serviceFeatureDeps{}
 	}
+
 	if s.serviceRuntimeConfig == nil {
 		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
 	}
@@ -174,7 +179,7 @@ func (a chatstatsNicknameHistoryAdapter) ListNicknameHistory(ctx context.Context
 
 	history, err := a.s.nicknameHistoryStore.ListNicknameHistory(ctx, roomID, userID, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list nickname history: %w", err)
 	}
 
 	return chatstatsHistoryFromBot(history), nil
@@ -191,7 +196,7 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 
 	history, err := a.s.profileLookup.ListNicknameHistory(ctx, roomID, userID, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list profile nickname history: %w", err)
 	}
 
 	return chatstatsHistoryFromBot(history), nil

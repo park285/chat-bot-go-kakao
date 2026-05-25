@@ -17,7 +17,6 @@ var (
 	errAppendConflict = errors.New("append_conflict")
 )
 
-//nolint:gocritic // repository contract keeps append params as a value boundary.
 func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error) {
 	client, err := r.clientOrError()
 	if err != nil {
@@ -25,6 +24,7 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 	}
 
 	const maxAppendAttempts = 5
+
 	for range maxAppendAttempts {
 		recentMeta, appendErr := r.appendExchangeAttempt(ctx, client, params)
 		if appendErr == nil {
@@ -41,7 +41,6 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 	return RecentMeta{}, errAppendConflict
 }
 
-//nolint:funlen,gocritic // Lua append arguments stay adjacent, and params keep the repository value boundary.
 func (r *ValkeyRepository) appendExchangeAttempt(ctx context.Context, client valkey.Client, params AppendParams) (RecentMeta, error) {
 	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
 	if err != nil {
@@ -106,7 +105,6 @@ func (r *ValkeyRepository) appendExchangeAttempt(ctx context.Context, client val
 	return recentMeta, nil
 }
 
-//nolint:gocritic // append params와 recent meta는 값으로 받아 파생 turn 계산을 순수 함수 형태로 유지한다.
 func (r *ValkeyRepository) completeExchangeTurns(recentMeta RecentMeta, params AppendParams) (Turn, Turn) {
 	now := r.now()
 	exchangeID := recentMeta.ExchangeSeq + 1

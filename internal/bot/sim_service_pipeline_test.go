@@ -26,7 +26,7 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 		normalSessions,
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -39,7 +39,7 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 리셋", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 리셋", Room: captureTestRoomID})
 
 	if normalSessions.resetCalls != 0 || simSessions.resetCalls != 1 || simStates.resetCalls != 1 || simStates.checkpointResetCalls != 1 || simHistory.resetCalls != 1 {
 		t.Fatalf("normal=%d simSession=%d simState=%d simCheckpoint=%d simHistory=%d", normalSessions.resetCalls, simSessions.resetCalls, simStates.resetCalls, simStates.checkpointResetCalls, simHistory.resetCalls)
@@ -58,7 +58,7 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 	locker := newInMemoryUserLocker()
 	handle := locker.MustAcquireForTest(
 		t.Context(),
-		userLockKey(&messageContext{RoomID: "room-1", UserID: "user-1"}, userLockScopeSim),
+		userLockKey(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, userLockScopeSim),
 		time.Second,
 	)
 	t.Cleanup(func() {
@@ -72,7 +72,7 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		metrics,
@@ -86,8 +86,8 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!시뮬 시작",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "user-1"},
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
 	if metrics.alreadyProcessing != 1 {
@@ -98,7 +98,7 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 		t.Fatalf("askAccepted = %d, want 0", metrics.askAccepted)
 	}
 
-	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 }
@@ -113,7 +113,7 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 	publisher := &stubPublisher{}
 	generator := &stubGenerator{
 		replies: []string{
-			"서사 본문",
+			testSimNarrative,
 			mustMarshalSimState(t, newTestSimStatePtr()),
 		},
 	}
@@ -135,7 +135,7 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 	assertSimCommandStatefulFlow(t, generator, memoryClient, publisher, normalSessions, simSessions, simStates, replier.messages)
 }
 
@@ -169,7 +169,7 @@ func TestServiceSimCommandAppliesKakaoRenderer(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("messages = %#v, want single rendered reply", replier.messages)
@@ -231,7 +231,7 @@ func TestServiceSimCommandUsesStructuredOutputsOnlyForNarrative(t *testing.T) {
 		opts,
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	require.Len(t, generator.inputs, 2)
 	require.NotNil(t, generator.inputs[0].ResponseFormat)
@@ -273,7 +273,7 @@ func TestServiceSimCommandFallsBackToParsedNarrativeWhenStructuredRenderFails(t 
 		opts,
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	assertSingleReply(t, replier.messages, "시뮬레이션 서사입니다.")
 
@@ -322,7 +322,7 @@ func TestServiceSimCommandBlocksUnsafeStructuredRawNarrative(t *testing.T) {
 		opts,
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	assertSingleReply(t, replier.messages, "answer_blocked")
 

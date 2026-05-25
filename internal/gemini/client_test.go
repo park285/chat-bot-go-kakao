@@ -14,6 +14,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
+const (
+	testIndexModel = "index-model"
+	testDrawPrompt = "draw a train"
+	testQuestion   = "question"
+	testContent    = "one"
+)
+
 const testEmbeddingModel = "embedding-model"
 
 type fakeModelAPI struct {
@@ -134,7 +141,7 @@ func testClient(t *testing.T, models modelAPI) *Client {
 
 	return &Client{
 		models:         models,
-		indexModel:     "index-model",
+		indexModel:     testIndexModel,
 		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		visionModel:    "vision-model",
@@ -160,7 +167,7 @@ func assertExtractMemoriesPromptError(t *testing.T, promptYAML, want string) {
 
 	client := &Client{
 		models:         &fakeModelAPI{},
-		indexModel:     "index-model",
+		indexModel:     testIndexModel,
 		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		timeout:        time.Second,
@@ -224,7 +231,7 @@ func assertNewClientFactoryArgs(t *testing.T, client *Client, fake *fakeModelAPI
 func assertNewClientModels(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.IndexModel() != "index-model" || client.EmbeddingModel() != testEmbeddingModel {
+	if client.IndexModel() != testIndexModel || client.EmbeddingModel() != testEmbeddingModel {
 		t.Fatalf("models = (%q, %q)", client.IndexModel(), client.EmbeddingModel())
 	}
 
@@ -294,7 +301,7 @@ func TestEmbedUsesEmbedModelsWhenConfigured(t *testing.T) {
 		timeout:        time.Second,
 	}
 
-	_, err := client.EmbedDocument(t.Context(), "title", "body")
+	_, err := client.EmbedDocument(t.Context(), "title", fieldBody)
 	if err != nil {
 		t.Fatalf("EmbedDocument() error = %v", err)
 	}

@@ -12,7 +12,7 @@ func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"gpt-5.4-mini",
+		testModelGPT54Mini,
 		"gpt 5.4 mini",
 	}
 
@@ -25,7 +25,8 @@ func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
-	cfg.HTTPTransports = []string{"h2c", "h3"}
+
+	cfg.HTTPTransports = []string{testProtocolH2C, "h3"}
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = ""
 	cfg.H3KeyFile = ""
@@ -40,6 +41,7 @@ func TestConfigH3AliasesRequireCertAndKey(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
+
 	cfg.HTTPTransports = []string{"http/3", "quic"}
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = ""
@@ -55,7 +57,8 @@ func TestConfigHTTPTransportsRejectUnsupportedValue(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
-	cfg.HTTPTransports = []string{"h2c", "htp3"}
+
+	cfg.HTTPTransports = []string{testProtocolH2C, "htp3"}
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: htp3",
@@ -66,7 +69,8 @@ func TestConfigHTTPTransportsRejectClientOnlyTransportValue(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
-	cfg.HTTPTransports = []string{"http2"}
+
+	cfg.HTTPTransports = []string{testProtocolHTTP2}
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"unsupported CHATBOTGO_HTTP_TRANSPORTS value: http2",
@@ -77,7 +81,8 @@ func TestConfigH2COnlyDoesNotRequireH3Cert(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
-	cfg.HTTPTransports = []string{"h2c"}
+
+	cfg.HTTPTransports = []string{testProtocolH2C}
 	cfg.H3Addr = ""
 	cfg.H3CertFile = ""
 	cfg.H3KeyFile = ""
@@ -93,7 +98,7 @@ func TestValidateRejectsAmbiguousGPT55ConvenienceAliases(t *testing.T) {
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"gpt-5.5",
+		testModelGPT55,
 		"gpt55",
 	}
 
@@ -108,7 +113,7 @@ func TestValidateRejectsAmbiguousKimiSessionModelAliases(t *testing.T) {
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"kimi-k2.6",
+		testModelKimiK26,
 		"kimi-2.6",
 	}
 
@@ -123,7 +128,7 @@ func TestValidateRejectsAmbiguousKimiConvenienceAliases(t *testing.T) {
 	cfg := newValidConfig()
 
 	cfg.Session.AllowedModels = []string{
-		"kimi-k2.6",
+		testModelKimiK26,
 		"kimi26",
 	}
 
@@ -350,6 +355,7 @@ func TestIrisTransportH3RequiresHTTPSBaseURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.IrisTransport = "h3"
 	cfg.IrisBaseURL = "http://iris.example:31001"
 
@@ -366,6 +372,7 @@ func TestIrisTransportH3AliasesRequireHTTPSBaseURL(t *testing.T) {
 			t.Parallel()
 
 			cfg := newValidSplitBotConfig()
+
 			cfg.IrisTransport = transport
 			cfg.IrisBaseURL = "http://iris.example:31001"
 

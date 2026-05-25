@@ -122,7 +122,7 @@ func postInternalJSON[T any](ctx context.Context, c *Client, path string, input 
 	}
 
 	//nolint:bodyclose // The response body is closed explicitly after decode/status handling.
-	resp, err := c.httpClient.Do(req) //nolint:gosec // outbound target is the configured memory-service boundary.
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return out, fmt.Errorf("request %s: %w", label, err)
 	}
@@ -141,7 +141,6 @@ func buildInternalJSONRequest(ctx context.Context, c *Client, path string, input
 		return nil, fmt.Errorf("marshal %s request: %w", label, err)
 	}
 
-	//nolint:gosec // endpoint is derived from validated internal service config, not direct user input.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("build %s request: %w", label, err)

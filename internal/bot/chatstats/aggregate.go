@@ -19,6 +19,7 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 
 		payload := decodeChatStatsEventPayload(record.Payload)
 		eventType := chatStatsEventType(record, payload)
+
 		if !chatStatsIsChatMessageEvent(eventType) {
 			continue
 		}
@@ -26,12 +27,15 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 		eventTime := chatStatsEventTime(record, payload)
 		charCount := utf8.RuneCountInString(strings.TrimSpace(payload.Text))
 		fileCount := 0
+
 		if chatStatsIsFileEvent(eventType, payload.Attachment) {
 			fileCount = 1
 		}
 
 		applyChatStatsCounters(&stats.Total, charCount, fileCount)
+
 		stats.Hourly[eventTime.Hour()]++
+
 		stats.Weekday[int(eventTime.Weekday())]++
 
 		if sameChatStatsDay(eventTime, now) {
@@ -51,6 +55,7 @@ func sameChatStatsDay(left, right time.Time) bool {
 
 func applyChatStatsCounters(counters *ChatStatsPeriodCounters, charCount, fileCount int) {
 	counters.MessageCount++
+
 	counters.CharCount += charCount
 	counters.FileCount += fileCount
 }

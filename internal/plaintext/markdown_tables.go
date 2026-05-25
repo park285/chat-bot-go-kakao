@@ -1,4 +1,4 @@
-//nolint:gocognit,nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
+//nolint:nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (

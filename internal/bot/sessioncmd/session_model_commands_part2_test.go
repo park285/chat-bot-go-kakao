@@ -29,7 +29,7 @@ func TestLoadSessionThreadFromMetadata_IgnoresStoredModelAndTemperature(t *testi
 		stubMetadataRepoForResolve: stubMetadataRepoForResolve{
 			metas: []session.SessionMetadata{{
 				SessionID:   "SID-INT",
-				ThreadID:    "origin-thread",
+				ThreadID:    testOriginThread,
 				Model:       "claude-opus-4.6",
 				Temperature: &temp,
 			}},
@@ -37,12 +37,12 @@ func TestLoadSessionThreadFromMetadata_IgnoresStoredModelAndTemperature(t *testi
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{metadataRepo: repo})
-	meta := &messageContext{ThreadID: "webhook-thread"}
+	meta := &messageContext{ThreadID: testWebhookThread}
 
 	(Controller{Deps: svc.Deps()}).loadSessionThreadFromMetadata(t.Context(), meta, "SID-INT")
 
-	if meta.ActiveThreadID != "origin-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "origin-thread")
+	if meta.ActiveThreadID != testOriginThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testOriginThread)
 	}
 
 	if meta.SessionModel != "" {

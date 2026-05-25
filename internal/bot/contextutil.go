@@ -22,6 +22,7 @@ func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Co
 func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context {
 	base := context.WithoutCancel(ctx)
 	deadline, ok := ctx.Deadline()
+
 	if !ok {
 		return base
 	}

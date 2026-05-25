@@ -59,6 +59,7 @@ func DecodeAuditCursor(raw string) (int, error) {
 
 	text := string(decoded)
 	offsetText, ok := strings.CutPrefix(text, auditCursorPrefix)
+
 	if !ok || offsetText == "" {
 		return 0, ErrInvalidAuditCursor
 	}

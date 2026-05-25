@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const envBoolTrue = "true"
+
 func env(key, fallback string) string {
 	value := strings.TrimSpace(os.Getenv(key))
 	if value == "" {
@@ -123,7 +125,7 @@ func envBool(key string, fallback bool) bool {
 	}
 
 	switch strings.ToLower(value) {
-	case "1", "true", "yes", "y", "on":
+	case "1", envBoolTrue, "yes", "y", "on":
 		return true
 	case "0", "false", "no", "n", "off":
 		return false

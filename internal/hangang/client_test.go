@@ -11,6 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testLastUpdate         = "2026-03-19 04:00:00"
+	testStationAnyangcheon = "안양천"
+)
+
 func TestClient_Fetch_Primary(t *testing.T) {
 	t.Parallel()
 
@@ -31,9 +36,9 @@ func TestClient_Fetch_Primary(t *testing.T) {
 	require.Len(t, report.Stations, 4)
 
 	assert.Equal(t, []StationTemp{
-		{Name: "선유", Temp: 9.6, LastUpdate: "2026-03-19 04:00:00"},
+		{Name: "선유", Temp: 9.6, LastUpdate: testLastUpdate},
 		{Name: "노량진", Temp: 10.1, LastUpdate: "2026-03-19 04:30:00"},
-		{Name: "안양천", Temp: 10.8, LastUpdate: "2026-03-19 05:00:00"},
+		{Name: testStationAnyangcheon, Temp: 10.8, LastUpdate: "2026-03-19 05:00:00"},
 		{Name: "미상", Temp: 8.1, LastUpdate: "2026-03-19 03:00:00"},
 	}, report.Stations)
 }

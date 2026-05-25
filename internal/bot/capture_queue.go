@@ -56,6 +56,7 @@ func (p *captureWorkerPool) StopAndWait() {
 
 	p.stopOnce.Do(func() {
 		p.mu.Lock()
+
 		p.closed = true
 		close(p.queue)
 		p.mu.Unlock()

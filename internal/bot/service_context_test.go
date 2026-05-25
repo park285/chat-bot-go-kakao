@@ -11,16 +11,16 @@ import (
 func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "answer"}
+	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	threadID := testThreadID
+	threadID := captureTestThreadID
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  "!질문 hello",
-		Room: "room-1",
+		Msg:  testAskCommand,
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
-			UserID:   "user-1",
+			UserID:   captureTestUserID,
 			ThreadID: &threadID,
 		},
 	})
@@ -40,15 +40,15 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 
 	sessions := &stubSessionStore{}
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true}
-	generator := &stubGenerator{reply: "answer"}
+	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  "!질문 hello",
-		Room: "room-1",
+		Msg:  testAskCommand,
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
-			UserID:    "user-1",
+			UserID:    captureTestUserID,
 			ChatLogID: "3796822474849894401",
 			RoomType:  "DirectChat",
 		},
@@ -89,15 +89,15 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문",
-		Room: "room-1",
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
-			UserID:    "user-1",
+			UserID:    captureTestUserID,
 			ChatLogID: "3796822474849894401",
 			RoomType:  "DirectChat",
 		},
@@ -129,10 +129,10 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 			t.Parallel()
 
 			incoming := incomingMessageFromIris(&webhook.Message{
-				Msg:  "!질문 hello",
-				Room: "room-1",
+				Msg:  testAskCommand,
+				Room: captureTestRoomID,
 				JSON: &webhook.MessageJSON{
-					UserID:    "user-1",
+					UserID:    captureTestUserID,
 					ChatLogID: "3796822474849894401",
 					RoomType:  roomType,
 				},
@@ -158,10 +158,10 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 	t.Parallel()
 
 	incoming := incomingMessageFromIris(&webhook.Message{
-		Msg:  "!질문 hello",
-		Room: "room-1",
+		Msg:  testAskCommand,
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
-			UserID:   "user-1",
+			UserID:   captureTestUserID,
 			RoomType: "DirectChat",
 		},
 	})
@@ -183,7 +183,7 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 		t.Fatalf("sessionThreadKey() = %q, want empty without thread signal", got)
 	}
 
-	cmd := replyCommand(meta, "answer")
+	cmd := replyCommand(meta, testActionAnswer)
 	if cmd.ThreadID != "" || cmd.ThreadScope != 0 {
 		t.Fatalf("reply command thread = (%q, %d), want no reply thread", cmd.ThreadID, cmd.ThreadScope)
 	}
@@ -193,20 +193,22 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 	t.Parallel()
 
 	meta := &messageContext{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ChatLogID: "3796822474849894401",
 	}
 
-	first := replyCommand(meta, "answer")
-	second := replyCommand(meta, "answer")
+	first := replyCommand(meta, testActionAnswer)
+	second := replyCommand(meta, testActionAnswer)
 	changed := replyCommand(meta, "different answer")
 
 	if first.ClientRequestID == "" {
 		t.Fatal("ClientRequestID is empty, want deterministic id")
 	}
+
 	if first.ClientRequestID != second.ClientRequestID {
 		t.Fatalf("ClientRequestID = %q then %q, want stable id", first.ClientRequestID, second.ClientRequestID)
 	}
+
 	if first.ClientRequestID == changed.ClientRequestID {
 		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
 	}
@@ -216,10 +218,10 @@ func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
 	t.Parallel()
 
 	incoming := incomingMessageFromIris(&webhook.Message{
-		Msg:  "!질문 hello",
+		Msg:  testAskCommand,
 		Room: "room-alias",
 		JSON: &webhook.MessageJSON{
-			UserID: "user-1",
+			UserID: captureTestUserID,
 			ChatID: "18219201472247343",
 		},
 	})
@@ -235,7 +237,7 @@ func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *test
 	payload := `{"type":"member_nickname_updated","sourceLogId":165595,"chatId":18219201472247343,"userId":1234567890,"previousDisplayName":"이전닉","currentDisplayName":"변경닉","createdAtMs":1711545600000}`
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  ``,
-		Room: "room-1",
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID:       "1234567890",
 			Type:         "",
@@ -257,9 +259,9 @@ func TestIncomingMessageFromIrisUsesStructuredMentions(t *testing.T) {
 
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  "!누구 @카푸치노",
-		Room: "room-1",
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
-			UserID: "operator-1",
+			UserID: testOperatorID,
 			Mentions: []webhook.WebhookMention{
 				{UserID: "8691114094424718810", At: []int{4}, Len: 4},
 			},
@@ -269,6 +271,7 @@ func TestIncomingMessageFromIrisUsesStructuredMentions(t *testing.T) {
 	if len(incoming.Mentions) != 1 {
 		t.Fatalf("Mentions len = %d, want 1", len(incoming.Mentions))
 	}
+
 	if incoming.Mentions[0].UserID != "8691114094424718810" || incoming.Mentions[0].Len != 4 {
 		t.Fatalf("Mentions[0] = %#v, want structured mention", incoming.Mentions[0])
 	}
@@ -277,7 +280,7 @@ func TestIncomingMessageFromIrisUsesStructuredMentions(t *testing.T) {
 func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 	t.Parallel()
 
-	threadID := testThreadID
+	threadID := captureTestThreadID
 	key := promptCacheKey(&messageContext{
 		RoomID:   "451788135895779",
 		ThreadID: threadID,

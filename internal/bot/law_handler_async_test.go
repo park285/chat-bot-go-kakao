@@ -12,22 +12,26 @@ func TestHandleLawCommandReturnsWhileLawJobRuns(t *testing.T) {
 
 	started := make(chan struct{}, 1)
 	unblock := make(chan struct{})
-	gen := &blockingGenerator{reply: "법령 답변", started: started, unblock: unblock}
+	gen := &blockingGenerator{reply: testLawAnswer, started: started, unblock: unblock}
 	h := newLawTestService(t)
+
 	h.service.generator = gen
 	h.service.inlineCommandJobs = false
+
 	defer func() {
 		close(unblock)
+
 		if err := h.service.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
 
-		(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: "민법 제750조"})
+		(lawController{h.service}).handleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: testLawArticle})
 	}()
 
 	select {

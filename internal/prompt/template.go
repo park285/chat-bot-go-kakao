@@ -9,6 +9,7 @@ import (
 
 func FormatTemplate(template string, values map[string]string) (string, error) {
 	var builder strings.Builder
+
 	builder.Grow(len(template))
 
 	for i := 0; i < len(template); {

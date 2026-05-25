@@ -162,7 +162,7 @@ func (f *fakeSessions) Reset(_ context.Context, roomID, threadID, userID string)
 func TestHandlerUnauthorized(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), func(context.Context) StatusResponse {
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
@@ -179,7 +179,7 @@ func TestHandlerStatus(t *testing.T) {
 	t.Parallel()
 
 	startedAt := time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC)
-	handler := NewHandler("secret", []string{"admin-1"}, nil, startedAt, func(context.Context) StatusResponse {
+	handler := NewHandler("secret", []string{testAdminID}, nil, startedAt, func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ready", Runtime: RuntimeSummary{TraceConfigured: true}}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
@@ -187,7 +187,7 @@ func TestHandlerStatus(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/status", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -209,12 +209,12 @@ func TestHandlerSessionReset(t *testing.T) {
 	t.Parallel()
 
 	sessions := &fakeSessions{}
-	audit := &fakeAuditLog{}
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, audit)
+	auditLog := &fakeAuditLog{}
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1","threadId":"thread-1","userId":"user-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()
@@ -228,8 +228,8 @@ func TestHandlerSessionReset(t *testing.T) {
 		t.Fatalf("reset args = (%q,%q,%q)", sessions.resetRoom, sessions.resetThread, sessions.resetUser)
 	}
 
-	if len(audit.entries) != 1 || audit.entries[0].Action != "session_reset" || audit.entries[0].AdminUserID != "admin-1" {
-		t.Fatalf("audit entries = %#v", audit.entries)
+	if len(auditLog.entries) != 1 || auditLog.entries[0].Action != "session_reset" || auditLog.entries[0].AdminUserID != testAdminID {
+		t.Fatalf("audit entries = %#v", auditLog.entries)
 	}
 }
 
@@ -244,11 +244,11 @@ func TestHandlerSessionsGet(t *testing.T) {
 			},
 		},
 	}
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, &fakeAuditLog{})
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, sessions, &fakeMemoryManager{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/sessions?roomId=room-1&threadId=thread-1&userId=user-1&limit=1", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -278,12 +278,12 @@ func TestHandlerMemoryAdminFlow(t *testing.T) {
 			Deleted:   1,
 		},
 	}
-	audit := &fakeAuditLog{}
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, memoryManager, audit)
+	auditLog := &fakeAuditLog{}
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, memoryManager, auditLog)
 
 	listReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/memories?userId=user-1&limit=10", http.NoBody)
 	listReq.Header.Set(HeaderAdminToken, "secret")
-	listReq.Header.Set(HeaderAdminUserID, "admin-1")
+	listReq.Header.Set(HeaderAdminUserID, testAdminID)
 
 	listRec := httptest.NewRecorder()
 	handler.ServeHTTP(listRec, listReq)
@@ -291,7 +291,7 @@ func TestHandlerMemoryAdminFlow(t *testing.T) {
 
 	deleteReq := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/admin/memories?id=m1", http.NoBody)
 	deleteReq.Header.Set(HeaderAdminToken, "secret")
-	deleteReq.Header.Set(HeaderAdminUserID, "admin-1")
+	deleteReq.Header.Set(HeaderAdminUserID, testAdminID)
 
 	deleteRec := httptest.NewRecorder()
 	handler.ServeHTTP(deleteRec, deleteReq)
@@ -299,24 +299,24 @@ func TestHandlerMemoryAdminFlow(t *testing.T) {
 
 	migrateReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/memories/migrate-scope", strings.NewReader(`{"roomId":"room-1","userId":"user-1"}`))
 	migrateReq.Header.Set(HeaderAdminToken, "secret")
-	migrateReq.Header.Set(HeaderAdminUserID, "admin-1")
+	migrateReq.Header.Set(HeaderAdminUserID, testAdminID)
 	migrateReq.Header.Set("Content-Type", "application/json")
 
 	migrateRec := httptest.NewRecorder()
 	handler.ServeHTTP(migrateRec, migrateReq)
-	assertMemoryMigrationResponse(t, migrateRec, memoryManager, audit)
+	assertMemoryMigrationResponse(t, migrateRec, memoryManager, auditLog)
 }
 
 func TestHandlerSessionResetRejectsUnsupportedMediaType(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 	req.Header.Set("Content-Type", "text/plain")
 
 	rec := httptest.NewRecorder()
@@ -330,14 +330,14 @@ func TestHandlerSessionResetRejectsUnsupportedMediaType(t *testing.T) {
 func TestHandlerSessionResetRejectsTooLargeRequest(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse {
 		return StatusResponse{Status: "ok"}
 	}, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
 	body := `{"roomId":"` + strings.Repeat("a", 70<<10) + `"}`
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(body))
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 	req.Header.Set("Content-Type", "application/json")
 
 	rec := httptest.NewRecorder()

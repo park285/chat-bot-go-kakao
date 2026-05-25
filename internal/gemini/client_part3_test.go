@@ -31,7 +31,7 @@ func TestBatchEmbedDocumentsMultipleDocuments(t *testing.T) {
 		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
 	}
 
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "" {
+	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "" {
 		t.Fatalf("embed config = %#v", fake.embedConfig)
 	}
 
@@ -51,7 +51,7 @@ func TestBatchEmbedDocumentsCountMismatch(t *testing.T) {
 		Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 0}}},
 	}})
 
-	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: "one", Text: "a"}, {Title: "two", Text: "b"}})
+	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: testContent, Text: "a"}, {Title: "two", Text: "b"}})
 	if err == nil || !strings.Contains(err.Error(), "extract batch embeddings") || !strings.Contains(err.Error(), "gemini batch embedding count mismatch") {
 		t.Fatalf("BatchEmbedDocuments() error = %v", err)
 	}
@@ -62,7 +62,7 @@ func TestBatchEmbedDocumentsAPIError(t *testing.T) {
 
 	client := testClient(t, &fakeModelAPI{embedErr: errors.New("embed failed")})
 
-	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: "one", Text: "a"}, {Title: "two", Text: "b"}})
+	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: testContent, Text: "a"}, {Title: "two", Text: "b"}})
 	if err == nil || !strings.Contains(err.Error(), "gemini batch embed content") || !strings.Contains(err.Error(), "embed failed") {
 		t.Fatalf("BatchEmbedDocuments() error = %v", err)
 	}
@@ -160,17 +160,17 @@ func TestNormalizeTags(t *testing.T) {
 func TestGeminiMemoryExtractionSignaturesUseConcreteTypes(t *testing.T) {
 	t.Parallel()
 
-	buildPromptsType := reflect.TypeOf((*Client).buildMemoryExtractionPrompts)
+	buildPromptsType := reflect.TypeFor[func(c *Client, input *MemoryExtractionInput) (memoryExtractionPrompts, error)]()
 	if got := buildPromptsType.In(1); got != reflect.TypeFor[*MemoryExtractionInput]() {
 		t.Fatalf("buildMemoryExtractionPrompts input type = %v, want %v", got, reflect.TypeFor[*MemoryExtractionInput]())
 	}
 
-	normalizeCandidateType := reflect.TypeOf(normalizeMemoryCandidate)
+	normalizeCandidateType := reflect.TypeFor[func(candidate *MemoryCandidate) (MemoryCandidate, bool)]()
 	if got := normalizeCandidateType.In(0); got != reflect.TypeFor[*MemoryCandidate]() {
 		t.Fatalf("normalizeMemoryCandidate input type = %v, want %v", got, reflect.TypeFor[*MemoryCandidate]())
 	}
 
-	identityType := reflect.TypeOf(memoryCandidateIdentity)
+	identityType := reflect.TypeFor[func(candidate *MemoryCandidate) string]()
 	if got := identityType.In(0); got != reflect.TypeFor[*MemoryCandidate]() {
 		t.Fatalf("memoryCandidateIdentity input type = %v, want %v", got, reflect.TypeFor[*MemoryCandidate]())
 	}

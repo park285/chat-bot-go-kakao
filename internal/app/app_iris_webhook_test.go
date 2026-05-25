@@ -1,7 +1,6 @@
 package app
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +23,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 
 	wh, err := buildIrisWebhookHandler(
 		t.Context(),
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
 		nil,
 		&config.Config{

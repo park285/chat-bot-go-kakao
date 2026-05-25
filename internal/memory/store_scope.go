@@ -36,7 +36,7 @@ func (s *Store) ListByScope(ctx context.Context, scopeKey string, opts ...ListOp
 	if err != nil {
 		return ListResult{}, fmt.Errorf("list semantic memories: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // Read-only query cleanup.
+	defer rows.Close()
 
 	records := make([]Record, 0, o.Limit)
 

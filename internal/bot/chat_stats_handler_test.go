@@ -11,8 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testing.T) {
-	t.Parallel()
+func buildChatStatsTestFixture(t *testing.T) (*stubChatAnalyticsClient, *stubNicknameHistoryStore, *stubReplier, int64, string) {
+	t.Helper()
 
 	now := time.Now().In(chatStatsTimeZone)
 	todayMorning := time.Date(now.Year(), now.Month(), now.Day(), 9, 10, 0, 0, chatStatsTimeZone)
@@ -46,7 +46,14 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 			{OldNickname: "초보", NewNickname: targetNickname, Timestamp: todayMorning.Unix()},
 		},
 	}
-	replier := &stubReplier{}
+
+	return analytics, store, &stubReplier{}, targetUserID, targetNickname
+}
+
+func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testing.T) {
+	t.Parallel()
+
+	analytics, store, replier, targetUserID, targetNickname := buildChatStatsTestFixture(t)
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:        analytics,
 		NicknameHistoryStore: store,
@@ -70,6 +77,7 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 	}
 
 	reply := replier.messages[0]
+
 	for _, want := range []string{
 		"📊 밝은하늘을보라님의 채팅 통계 📊",
 		"💬 채팅: 4회",
@@ -125,13 +133,16 @@ func TestHandleChatStatsCommandUsesAttachmentMentionUserIDAndTextMentionName(t *
 	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, userID: targetUserID, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("event requests = %#v, want %#v", got, want)
 	}
+
 	if len(replier.messages) != 1 {
 		t.Fatalf("messages = %#v, want one stats reply", replier.messages)
 	}
+
 	reply := replier.messages[0]
 	if !strings.Contains(reply, "📊 "+textMentionName+"님의 채팅 통계 📊") {
 		t.Fatalf("reply = %q, want text mention name %q in title", reply, textMentionName)
 	}
+
 	if strings.Contains(reply, "📊 "+storedNickname+"님의 채팅 통계 📊") {
 		t.Fatalf("reply title used stored nickname instead of text mention name: %q", reply)
 	}
@@ -158,9 +169,11 @@ func TestSummarizeChatStatsEventsUsesPayloadCreatedAtBeforeRecordCreatedAt(t *te
 	if stats.Today.MessageCount != 1 {
 		t.Fatalf("today.MessageCount = %d, want payload-createdAt message counted today", stats.Today.MessageCount)
 	}
+
 	if stats.Hourly[18] != 1 || stats.Hourly[9] != 0 {
 		t.Fatalf("hourly[18]=%d hourly[9]=%d, want payload time instead of record createdAt", stats.Hourly[18], stats.Hourly[9])
 	}
+
 	if stats.Weekday[int(time.Tuesday)] != 1 || stats.Weekday[int(time.Thursday)] != 0 {
 		t.Fatalf("weekday Tuesday=%d Thursday=%d, want payload date instead of record createdAt", stats.Weekday[int(time.Tuesday)], stats.Weekday[int(time.Thursday)])
 	}
@@ -188,9 +201,11 @@ func TestSummarizeChatStatsEventsUsesRecordCreatedAtMsBeforeLegacyCreatedAt(t *t
 	if stats.Today.MessageCount != 1 {
 		t.Fatalf("today.MessageCount = %d, want createdAtMs message counted today", stats.Today.MessageCount)
 	}
+
 	if stats.Hourly[18] != 1 || stats.Hourly[9] != 0 {
 		t.Fatalf("hourly[18]=%d hourly[9]=%d, want createdAtMs instead of legacy zero CreatedAt", stats.Hourly[18], stats.Hourly[9])
 	}
+
 	if stats.Weekday[int(time.Tuesday)] != 1 || stats.Weekday[int(time.Thursday)] != 0 {
 		t.Fatalf("weekday Tuesday=%d Thursday=%d, want createdAtMs date instead of Unix epoch", stats.Weekday[int(time.Tuesday)], stats.Weekday[int(time.Thursday)])
 	}
@@ -217,6 +232,7 @@ func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
 
 func chatStatsTestEvent(id, userID int64, at time.Time, eventType, text, attachment string) iris.RoomEventRecord {
 	payload := `{"text":"` + text + `","type":"` + eventType + `","attachment":null}`
+
 	if attachment != "" {
 		payload = `{"text":"` + text + `","type":"` + eventType + `","attachment":` + strconv.Quote(attachment) + `}`
 	}

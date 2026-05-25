@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -33,7 +34,7 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server,
 
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(pemBytes) {
-			return nil, fmt.Errorf("parse h3 client CA file")
+			return nil, errors.New("parse h3 client CA file")
 		}
 
 		tlsCfg.ClientCAs = pool

@@ -38,7 +38,6 @@ func testDB(t *testing.T) *sql.DB {
 	return db
 }
 
-//nolint:gocyclo // 순차 reserve 계약을 한 테스트에서 확인한다.
 func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()

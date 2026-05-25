@@ -70,7 +70,7 @@ func (g *blockingImageAnswerGenerator) Complete(ctx context.Context, _ *cliproxy
 
 func newTestImageMessage(serverURL, userID string) *IncomingMessage {
 	return &IncomingMessage{
-		RoomID:     "room-1",
+		RoomID:     captureTestRoomID,
 		UserID:     userID,
 		Type:       imageMessageType,
 		Attachment: `{"url":"` + serverURL + `/image.jpg"}`,
@@ -87,11 +87,11 @@ func newTestImageMessageWithText(serverURL, userID, text string) *IncomingMessag
 
 func newTestOpenChatImageMessage(serverURL, userID, chatLogID string) *IncomingMessage {
 	return &IncomingMessage{
-		RoomID:     "room-1",
+		RoomID:     captureTestRoomID,
 		UserID:     userID,
 		ChatLogID:  chatLogID,
 		RoomType:   "OD",
-		RoomLinkID: "open-chat-1",
+		RoomLinkID: testOpenChatID,
 		Type:       imageMessageType,
 		Attachment: `{"url":"` + serverURL + `/image.jpg"}`,
 	}
@@ -99,11 +99,11 @@ func newTestOpenChatImageMessage(serverURL, userID, chatLogID string) *IncomingM
 
 func newTestOpenChatThreadImageMessage(serverURL, userID, chatLogID, threadID string) *IncomingMessage {
 	return &IncomingMessage{
-		RoomID:     "room-1",
+		RoomID:     captureTestRoomID,
 		UserID:     userID,
 		ChatLogID:  chatLogID,
 		RoomType:   "OD",
-		RoomLinkID: "open-chat-1",
+		RoomLinkID: testOpenChatID,
 		ThreadID:   threadID,
 		Type:       imageMessageType,
 		Attachment: `{"url":"` + serverURL + `/image.jpg"}`,
@@ -117,7 +117,7 @@ func referencedImageAttachment(imageURL string) string {
 func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replier *stubReplier, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
-	return newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, &stubGenerator{reply: "unused"}, imageGen, metrics)
+	return newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, &stubGenerator{reply: chatSummaryUnusedReply}, imageGen, metrics)
 }
 
 func newTestImageServiceWithGenerator(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replySender replier, gen generator, imageGen ImageGenerator, metrics botMetrics) *Service {
@@ -185,12 +185,12 @@ func TestHandleAskImageCommand_WithoutAttachedImageShowsUsage(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	imageGen := &stubImageGenerator{reply: "answer"}
+	imageGen := &stubImageGenerator{reply: testActionAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!이미지 이 사진 뭐야?",
 	})
 
@@ -206,18 +206,18 @@ func TestHandleQuestionImageCommand_WithoutAttachedImageShowsUsage(t *testing.T)
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	imageGen := &stubImageGenerator{reply: "answer"}
+	imageGen := &stubImageGenerator{reply: testActionAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!질문 이미지 이 사진 뭐야?",
 	})
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -238,18 +238,18 @@ func TestHandleQuestionPhotoReference_RemainsTextQuestion(t *testing.T) {
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	imageGen := &stubImageGenerator{reply: "answer"}
+	imageGen := &stubImageGenerator{reply: testActionAnswer}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, imageGen, metrics)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!질문 " + promptText,
 	})
 
-	assertSingleReply(t, replier.messages, "unused")
+	assertSingleReply(t, replier.messages, chatSummaryUnusedReply)
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}
@@ -269,11 +269,11 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsage(t *testing.T
 	var buf bytes.Buffer
 
 	replier := &stubReplier{}
-	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: "answer"}, nil)
+	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, &stubImageGenerator{reply: testActionAnswer}, nil)
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{UserID: "user-1"}, parse.ParsedCommand{Prompt: "이 사진 뭐야?"})
+	(imageController{svc}).handleAskImageCommand(t.Context(), &messageContext{UserID: captureTestUserID}, parse.ParsedCommand{Prompt: "이 사진 뭐야?"})
 
 	assertSingleReply(t, replier.messages, "image_usage")
 
@@ -291,8 +291,8 @@ func TestHandleAskImageCommand_WithoutAttachedImageRespondsImmediately(t *testin
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, metrics)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!이미지 이 사진 뭐야?",
 	})
 
@@ -308,11 +308,11 @@ func TestHandleAskImageCommand_WithoutAttachedImageDoesNotStorePending(t *testin
 
 	replier := &stubReplier{}
 	svc := newTestImageService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, replier, nil, nil)
-	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!이미지 이 사진 뭐야?",
 	})
 
@@ -346,9 +346,9 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	mustStorePendingImage(t, svc, promptText, &messageContext{RoomID: "room-1", UserID: "user-1"})
+	mustStorePendingImage(t, svc, promptText, &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID})
 
-	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
+	svc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, captureTestUserID))
 
 	assertNoReplies(t, replier.messages)
 
@@ -364,7 +364,7 @@ func TestHandleIncomingImage_WithoutCommandIgnoresPendingImageQuestion(t *testin
 		t.Fatalf("publisher.requests = %#v, want empty", requests)
 	}
 
-	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"}))
+	pending, ok, err := svc.pendingImages.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}))
 	if err != nil {
 		t.Fatalf("pendingImages.Take() error = %v", err)
 	}

@@ -75,7 +75,7 @@ func assertConfirmedImageReplyMultipart(t *testing.T, w http.ResponseWriter, r *
 	t.Helper()
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
+	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader 이미 설정됨
 		t.Errorf("ParseMultipartForm() error = %v", err)
 		http.Error(w, "bad multipart", http.StatusBadRequest)
 
@@ -101,6 +101,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 	}
 
 	var req iris.ReplyRequest
+
 	if err := json.Unmarshal([]byte(metadata[0]), &req); err != nil {
 		t.Errorf("decode metadata: %v", err)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
@@ -108,7 +109,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 		return iris.ReplyRequest{}, false
 	}
 
-	if req.Type != "image" || req.Room != "room-1" {
+	if req.Type != "image" || req.Room != captureTestRoomID {
 		t.Errorf("unexpected metadata: %+v", req)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
 
@@ -180,7 +181,7 @@ func newConfirmedImageReplyTestServer(t *testing.T, requestID string, statusFn f
 				Success:   true,
 				Delivery:  "async",
 				RequestID: requestID,
-				Room:      "room-1",
+				Room:      captureTestRoomID,
 				Type:      "image",
 			})
 		case iris.PathReplyStatus + "/" + requestID:
@@ -219,13 +220,13 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
 
@@ -268,7 +269,7 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 
 			writeConfirmedImageReplyJSON(t, w, map[string]any{
 				"requestId": "req-omitted",
-				"room":      "room-1",
+				"room":      captureTestRoomID,
 				"type":      "image",
 			})
 		case iris.PathReplyStatus + "/req-omitted":
@@ -289,13 +290,13 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
 
@@ -341,16 +342,22 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
 
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "upload rejected")
+}
+
+func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
+	t.Helper()
+
+	return assertConfirmedImageReplyHeaders(t, w, r) && assertConfirmedImageReplyMultipart(t, w, r)
 }

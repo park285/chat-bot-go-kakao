@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const actionEdit = "edit"
+
 const (
 	drawSessionContextMaxMessages  = 8
 	drawSessionContextMaxRunes     = 2000
@@ -288,7 +290,7 @@ func isDrawEditPrompt(prompt string) bool {
 	}
 
 	switch words[0] {
-	case "edit", "modify":
+	case actionEdit, "modify":
 		return true
 	}
 
@@ -305,7 +307,7 @@ func isDrawEditPrompt(prompt string) bool {
 		return false
 	}
 
-	return hasDrawPromptWord(words, "edit", "modify", "change", "replace", "add", "remove")
+	return hasDrawPromptWord(words, actionEdit, "modify", "change", "replace", "add", "remove")
 }
 
 func drawPromptWords(prompt string) []string {

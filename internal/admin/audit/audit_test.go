@@ -11,7 +11,10 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-const auditActionMemoryDelete = "memory_delete"
+const (
+	auditActionMemoryDelete = "memory_delete"
+	testAdminID             = "admin-1"
+)
 
 type auditLogTestEnv struct {
 	client valkey.Client
@@ -86,9 +89,9 @@ func appendAuditEntries(ctx context.Context, t *testing.T, log *ValkeyAuditLog, 
 
 func newAuditListFixture(now time.Time) []AuditEntry {
 	return []AuditEntry{
-		{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: now.Add(-3 * time.Hour).Format(time.RFC3339)},
-		{Action: auditActionMemoryDelete, AdminUserID: "admin-1", CreatedAt: now.Add(-90 * time.Minute).Format(time.RFC3339)},
-		{Action: auditActionMemoryDelete, AdminUserID: "admin-1", CreatedAt: now.Add(-30 * time.Minute).Format(time.RFC3339)},
+		{Action: testActionSessionReset, AdminUserID: testAdminID, CreatedAt: now.Add(-3 * time.Hour).Format(time.RFC3339)},
+		{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: now.Add(-90 * time.Minute).Format(time.RFC3339)},
+		{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: now.Add(-30 * time.Minute).Format(time.RFC3339)},
 	}
 }
 
@@ -97,7 +100,7 @@ func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
 
 	log := NewValkeyAuditLog(nil, 10, time.Hour)
 
-	if err := log.Append(t.Context(), &AuditEntry{Action: "session_reset"}); !errors.Is(err, ErrAuditLogUnavailable) {
+	if err := log.Append(t.Context(), &AuditEntry{Action: testActionSessionReset}); !errors.Is(err, ErrAuditLogUnavailable) {
 		t.Fatalf("Append() error = %v, want %v", err, ErrAuditLogUnavailable)
 	}
 
@@ -122,12 +125,12 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	appendAuditEntries(t.Context(), t, env.log,
 		AuditEntry{
 			Action:      "session_reset",
-			AdminUserID: "admin-1",
+			AdminUserID: testAdminID,
 			CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
 		},
 		AuditEntry{
 			Action:      auditActionMemoryDelete,
-			AdminUserID: "admin-1",
+			AdminUserID: testAdminID,
 			CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
 		},
 	)
@@ -205,13 +208,13 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 
 	for _, entry := range []AuditEntry{
 		{
-			Action:      "memory_delete",
-			AdminUserID: "admin-1",
+			Action:      auditActionMemoryDelete,
+			AdminUserID: testAdminID,
 			CreatedAt:   now.Add(-45 * time.Minute).Format(time.RFC3339),
 		},
 		{
-			Action:      "memory_delete",
-			AdminUserID: "admin-1",
+			Action:      auditActionMemoryDelete,
+			AdminUserID: testAdminID,
 			CreatedAt:   now.Add(-30 * time.Minute).Format(time.RFC3339),
 		},
 	} {
@@ -267,7 +270,7 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 	since := now.Add(-2 * time.Hour)
 	if appendErr := log.Append(ctx, &AuditEntry{
 		Action:      "session_reset",
-		AdminUserID: "admin-1",
+		AdminUserID: testAdminID,
 		CreatedAt:   since.Format(time.RFC3339),
 	}); appendErr != nil {
 		t.Fatalf("Append() error = %v", appendErr)
@@ -314,8 +317,8 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 
 	for i := range 3 {
 		if appendErr := log.Append(ctx, &AuditEntry{
-			Action:      "memory_delete",
-			AdminUserID: "admin-1",
+			Action:      auditActionMemoryDelete,
+			AdminUserID: testAdminID,
 			MemoryID:    fmt.Sprintf("m%d", i),
 			CreatedAt:   now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339),
 		}); appendErr != nil {

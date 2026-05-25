@@ -33,7 +33,6 @@ type chatSummaryMessageCollector struct {
 	windowSet   bool
 }
 
-//nolint:gocritic // 메시지 목록과 한도 도달 여부를 함께 반환하는 내부 로더다.
 func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope) ([]iris.RecentMessage, bool, error) {
 	pageCursor := c.initialChatSummaryPageCursor(ctx, scope)
 
@@ -90,7 +89,6 @@ func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scop
 	return chatSummaryPageCursor{mode: chatSummaryPageModeAfter, id: storedCursor}
 }
 
-//nolint:gocritic // 메시지 목록과 한도 도달 여부를 함께 반환하는 내부 로더다.
 func (c Controller) loadChatSummaryMessagesFromCursor(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {
 	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.ChatLogID))
 

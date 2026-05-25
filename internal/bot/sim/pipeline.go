@@ -124,6 +124,7 @@ func (s Controller) processSimulationNarrativeOutput(meta *messageContext, norma
 	parsed, parseMeta, parseErr := botresponse.ParseForModel(model, narrative)
 	if parseErr != nil {
 		s.Deps.Runtime.LogStructuredOutputFallback(meta, commandKind, "parse_failed", parseErr)
+
 		return simulationNarrativeResult{raw: rawNarrative, rendered: renderedNarrative}
 	}
 
@@ -140,6 +141,7 @@ func (s Controller) processSimulationNarrativeOutput(meta *messageContext, norma
 	})
 	if err != nil {
 		s.Deps.Runtime.LogStructuredOutputFallback(meta, commandKind, "render_failed", err)
+
 		return simulationNarrativeResult{raw: rawNarrative, rendered: renderedNarrative}
 	}
 

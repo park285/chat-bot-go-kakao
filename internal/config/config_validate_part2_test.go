@@ -9,7 +9,8 @@ func TestIrisTransportH2CRequiresHTTPBaseURL(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
-	cfg.IrisTransport = "h2c"
+
+	cfg.IrisTransport = testProtocolH2C
 	cfg.IrisBaseURL = "https://iris.example:3000"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -20,11 +21,12 @@ func TestIrisTransportH2CRequiresHTTPBaseURL(t *testing.T) {
 func TestIrisTransportHTTP2RequiresHTTPSBaseURL(t *testing.T) {
 	t.Parallel()
 
-	for _, transport := range []string{"http2", "h2"} {
+	for _, transport := range []string{testProtocolHTTP2, "h2"} {
 		t.Run(transport, func(t *testing.T) {
 			t.Parallel()
 
 			cfg := newValidSplitBotConfig()
+
 			cfg.IrisTransport = transport
 			cfg.IrisBaseURL = "http://iris.example:3000"
 
@@ -39,6 +41,7 @@ func TestIrisTransportRejectsUnsupportedValue(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
 	cfg.IrisTransport = "ftp"
 	cfg.IrisBaseURL = "http://iris.example"
 

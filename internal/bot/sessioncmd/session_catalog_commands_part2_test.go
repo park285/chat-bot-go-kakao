@@ -43,8 +43,8 @@ func TestResetSession_MetadataTurnCountReset(t *testing.T) {
 
 	svc := newPartialServiceForTest(partialServiceForTest{sessions: sessions, metadataRepo: repo})
 	meta := &messageContext{
-		RoomID:          "room1",
-		UserID:          "user1",
+		RoomID:          testRoomID,
+		UserID:          testUserID,
 		ActiveSessionID: "SID-RESET",
 	}
 
@@ -66,7 +66,7 @@ func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
 	repo := &stubMetadataRepoForReset{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{sessions: sessions, metadataRepo: repo})
-	meta := &messageContext{RoomID: "room1", ThreadID: "thread1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resetSession(t.Context(), meta); err != nil {
 		t.Fatalf("resetSession() error = %v", err)
@@ -98,7 +98,7 @@ func TestHandleSessionPinCommand_Success(t *testing.T) {
 		sessionMaxPinned: 10,
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "3"}
 
 	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parsed)
@@ -137,7 +137,7 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 		sessionMaxPinned: 10,
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 
@@ -168,7 +168,7 @@ func TestHandleSessionPinCommand_CapReached(t *testing.T) {
 		sessionMaxPinned: 10,
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "5"})
 
@@ -193,7 +193,7 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 		messages:     phase5TestMessages(t),
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "2"})
 

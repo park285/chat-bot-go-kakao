@@ -4,12 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+)
+
+const (
+	testImageMimePng = "image/png"
+	testRoomID       = "room"
+	testUserID       = "user"
+	testActionEdit   = "edit"
 )
 
 type controllableImageCreator struct {
@@ -61,11 +67,11 @@ func (c *controllableImageEditor) GenerateImageEdit(_ context.Context, _ *DrawIm
 }
 
 func noopLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
+	return slog.New(slog.DiscardHandler)
 }
 
 func newTestResult() *DrawImageResult {
-	return &DrawImageResult{MIMEType: "image/png", ImageData: []byte("fake-png")}
+	return &DrawImageResult{MIMEType: testImageMimePng, ImageData: []byte("fake-png")}
 }
 
 func TestChainedImageCreator(t *testing.T) {
@@ -317,8 +323,8 @@ func testChainedEditUnsupportedPrimaryUsesFallbackEditor(t *testing.T) {
 	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
 
 	got, err := chain.GenerateImageEdit(t.Context(), &DrawImageEditRequest{
-		Prompt:    "edit",
-		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+		Prompt:    testActionEdit,
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 	})
 	if err != nil {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
@@ -350,8 +356,8 @@ func testChainedEditFallbackUnsupportedPreservesPrimaryError(t *testing.T) {
 	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
 
 	_, err := chain.GenerateImageEdit(t.Context(), &DrawImageEditRequest{
-		Prompt:    "edit",
-		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+		Prompt:    testActionEdit,
+		BaseImage: DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 	})
 	if !errors.Is(err, primaryErr) {
 		t.Fatalf("GenerateImageEdit() error = %v, want primary edit error", err)

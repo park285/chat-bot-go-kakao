@@ -9,7 +9,12 @@ import (
 )
 
 func newValkeyClient(rawURL string, disableCache bool) (valkey.Client, error) {
-	return runtimekit.NewValkeyClient(rawURL, disableCache)
+	vc, err := runtimekit.NewValkeyClient(rawURL, disableCache)
+	if err != nil {
+		return nil, fmt.Errorf("create valkey client: %w", err)
+	}
+
+	return vc, nil
 }
 
 func NewValkeyClientForReuse(rawURL string, disableCache bool) (valkey.Client, error) {

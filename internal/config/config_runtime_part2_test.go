@@ -109,6 +109,7 @@ func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "legacy-gemini-key")
 
 	var cfg Config
+
 	applyMemoryGeminiEnvConfig(&cfg)
 
 	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
@@ -123,6 +124,7 @@ func TestApplyMemoryGeminiEnvConfigUsesSharedGeminiAPIKeyForImages(t *testing.T)
 	t.Setenv("GEMINI_IMAGE_APIKEY", "")
 
 	var cfg Config
+
 	applyMemoryGeminiEnvConfig(&cfg)
 
 	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
@@ -137,6 +139,7 @@ func TestApplyMemoryGeminiEnvConfigIgnoresImageSpecificAPIKeyEnv(t *testing.T) {
 	t.Setenv("GEMINI_IMAGE_APIKEY", "legacy-image-key")
 
 	var cfg Config
+
 	applyMemoryGeminiEnvConfig(&cfg)
 
 	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {

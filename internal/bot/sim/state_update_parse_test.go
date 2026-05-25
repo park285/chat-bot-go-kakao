@@ -34,7 +34,7 @@ func TestParseSimulationStateUpdateNormalizesEmbeddedJSONObject(t *testing.T) {
 		t.Fatalf("Narrative.Summary = %#v, want normalized string slice", got.Narrative.Summary)
 	}
 
-	if got.Narrative.Flags["alert"] != "true" || got.Narrative.Flags["긴급도"] != "중" {
+	if got.Narrative.Flags["alert"] != narrativeFlagEnabledValue || got.Narrative.Flags["긴급도"] != "중" {
 		t.Fatalf("Narrative.Flags = %#v, want normalized flags map", got.Narrative.Flags)
 	}
 }

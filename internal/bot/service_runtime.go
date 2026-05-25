@@ -66,6 +66,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	if !parsed.Accepted {
 		s.observeIgnoredCommand()
+
 		return
 	}
 
@@ -75,6 +76,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	if !newCommandRouter().dispatch(ctx, s, meta, parsed) {
 		s.observeIgnoredCommand()
+
 		return
 	}
 }
@@ -198,7 +200,7 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !enqueueCommandJob(s.Service, ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+	if !enqueueCommandJob(ctx, s.Service, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		(answer.Controller{Deps: s.Service.answerDepsVal()}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
@@ -268,6 +270,7 @@ func (s memoryCommandController) handleMemoryOnCommand(ctx context.Context, meta
 func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
 	if !s.longTermMemoryEnabled {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.feature_disabled"), replyPolicy{failureLog: "send memory feature disabled message failed"})
+
 		return
 	}
 

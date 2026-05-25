@@ -44,7 +44,7 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 			UserTurn:   Turn{Content: pair[0], Role: RoleUser},
 			AssistTurn: Turn{Content: pair[1], Role: RoleAssistant},
 			TTLSeconds: 120,
-			Model:      "gpt-5.4",
+			Model:      testModelGPT54,
 		}); err != nil {
 			t.Fatalf("AppendExchange() error = %v", err)
 		}

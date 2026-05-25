@@ -68,6 +68,7 @@ func segmentizeLines(lines []string) []textSegment {
 
 		if inFence {
 			buffer.WriteString(line)
+
 			continue
 		}
 
@@ -123,6 +124,7 @@ func advanceSegmentKind(buffer *strings.Builder, flush func(segmentKind), curren
 
 	if nextKind != currentKind {
 		flush(currentKind)
+
 		return nextKind
 	}
 

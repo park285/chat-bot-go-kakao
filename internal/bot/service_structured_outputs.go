@@ -57,6 +57,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
 	if err != nil {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
+
 		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
 	}
 
@@ -78,6 +79,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	})
 	if err != nil {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "render_failed", err)
+
 		return answerOutput{ReplyText: fallbackReply, StorageText: storageText}
 	}
 

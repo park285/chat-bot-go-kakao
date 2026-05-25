@@ -192,6 +192,7 @@ func assertReadyPayloadShape(t *testing.T, includeDeps bool, problems []string, 
 	}
 
 	var readyBody map[string]any
+
 	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}

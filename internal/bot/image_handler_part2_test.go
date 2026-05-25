@@ -31,8 +31,8 @@ func TestHandleIncomingImage_WithoutCommandSkipsConversationContext(t *testing.T
 	sessions := &stubSessionStore{
 		session: session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이 사진의 표에서 핵심만 알려줘"},
-				{Role: "assistant", Content: "이미지를 보내주시면 확인하겠습니다."},
+				{Role: testRoleUser, Content: "이 사진의 표에서 핵심만 알려줘"},
+				{Role: testRoleAssistant, Content: "이미지를 보내주시면 확인하겠습니다."},
 			},
 		},
 	}
@@ -78,7 +78,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithoutThread(t *
 	sessions := &stubSessionStore{
 		session: session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이 사진의 표에서 핵심만 알려줘"},
+				{Role: testRoleUser, Content: "이 사진의 표에서 핵심만 알려줘"},
 			},
 		},
 	}
@@ -145,7 +145,7 @@ func TestHandleIncomingImage_WithoutCommandSkipsConversationContextWithNonComman
 	sessions := &stubSessionStore{
 		session: session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이 사진의 표에서 핵심만 알려줘"},
+				{Role: testRoleUser, Content: "이 사진의 표에서 핵심만 알려줘"},
 			},
 		},
 	}
@@ -186,7 +186,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithNonImageComma
 	sessions := &stubSessionStore{
 		session: session.Session{
 			Turns: []session.Turn{
-				{Role: "user", Content: "이 사진의 표에서 핵심만 알려줘"},
+				{Role: testRoleUser, Content: "이 사진의 표에서 핵심만 알려줘"},
 			},
 		},
 	}
@@ -280,7 +280,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		askReplier,
 		allowGuard{},
 		nil,
@@ -290,7 +290,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		},
 	)
 
-	askSvc.imageGen = &stubImageGenerator{reply: "unused"}
+	askSvc.imageGen = &stubImageGenerator{reply: chatSummaryUnusedReply}
 
 	sessions := &stubSessionStore{session: testPromptSession()}
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
@@ -302,7 +302,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		sessions,
 		memoryClient,
 		publisher,
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		answerReplier,
 		allowGuard{},
 		nil,
@@ -317,14 +317,14 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	askSvc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 		Text:   "!이미지 " + promptText,
 	})
 
 	assertSingleReply(t, askReplier.messages, "image_usage")
 
-	answerSvc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, "user-1"))
+	answerSvc.HandleIncoming(t.Context(), newTestImageMessage(server.URL, captureTestUserID))
 
 	assertNoReplies(t, answerReplier.messages)
 
@@ -336,7 +336,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		t.Fatalf("publisher.requests = %#v, want empty", requests)
 	}
 
-	if pending, ok, err := answerStore.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: "room-1", UserID: "user-1"})); err != nil {
+	if pending, ok, err := answerStore.Take(t.Context(), imageMetaFromMessageContext(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID})); err != nil {
 		t.Fatalf("pending store Take() error = %v", err)
 	} else if ok || pending != nil {
 		t.Fatalf("pending store Take() = (%#v, %v), want (nil, false)", pending, ok)

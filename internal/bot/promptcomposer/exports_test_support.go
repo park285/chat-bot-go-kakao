@@ -1,6 +1,7 @@
 package promptcomposer
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -10,12 +11,15 @@ import (
 
 func SetCurrentTimeInKST(fn func() time.Time) func() {
 	currentTimeInKSTMu.Lock()
+
 	prev := currentTimeInKST
+
 	currentTimeInKST = fn
 	currentTimeInKSTMu.Unlock()
 
 	return func() {
 		currentTimeInKSTMu.Lock()
+
 		currentTimeInKST = prev
 		currentTimeInKSTMu.Unlock()
 	}
@@ -49,7 +53,12 @@ func MemoryTemplateData(block *PromptMemoryBlock, item *memcapture.Record, hit m
 }
 
 func (c *Composer) RenderPromptBlockLines(block *PromptMemoryBlock) ([]string, error) {
-	return c.renderPromptBlockLines(block)
+	lines, err := c.renderPromptBlockLines(block)
+	if err != nil {
+		return nil, fmt.Errorf("render prompt block lines: %w", err)
+	}
+
+	return lines, nil
 }
 
 func (c *Composer) FilterSafeMemories(hits []memcapture.Hit, memories []memcapture.Record) ([]memcapture.Hit, []memcapture.Record) {

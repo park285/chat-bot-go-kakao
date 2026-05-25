@@ -63,7 +63,12 @@ func (s Controller) generateDrawImage(ctx context.Context, request drawGeneratio
 }
 
 func (s Controller) GenerateDrawImage(ctx context.Context, request GenerationRequest) (*DrawImageResult, error) {
-	return s.generateDrawImage(ctx, request)
+	result, err := s.generateDrawImage(ctx, request)
+	if err != nil {
+		return nil, fmt.Errorf("generate draw image: %w", err)
+	}
+
+	return result, nil
 }
 
 func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, result *DrawImageResult) bool {

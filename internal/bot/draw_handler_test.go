@@ -264,7 +264,7 @@ func newDrawTestService(t *testing.T, replier *stubReplier, imgCreator *stubImag
 		ImageReplier:   imgReplier,
 	}
 
-	return newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, guard, metrics, opts)
+	return newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, guard, metrics, opts)
 }
 
 func handleDrawIncomingAndWait(t *testing.T, svc *Service, msg *IncomingMessage) {
@@ -282,21 +282,21 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 
 	imageData := []byte("fake-png-data")
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text: "고양이 이미지", ImageData: imageData, MIMEType: "image/png",
+		Text: "고양이 이미지", ImageData: imageData, MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: commandText, RoomID: "room-1", UserID: "user-1",
+		Text: commandText, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
-	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
+	assert.Equal(t, captureTestRoomID, imgReplier.commands[0].RoomID)
 }
 
 func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
@@ -304,21 +304,21 @@ func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
 
 	imageData := []byte("fake-png-data")
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text: "고양이 이미지", ImageData: imageData, MIMEType: "image/png",
+		Text: "고양이 이미지", ImageData: imageData, MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: testMentionUserID, SenderName: testMentionNickname,
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: testMentionUserID, SenderName: testMentionNickname,
 	})
 
-	if got, want := replier.messages, []string{"draw_accepted", testMentionMessage}; !equalStringSlices(got, want) {
+	if got, want := replier.messages, []string{testActionDrawAccepted, testMentionMessage}; !equalStringSlices(got, want) {
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[1], "room-1", testMentionNickname, testMentionUserIDInt)
+	assertMentionReplyCommand(t, replier.commands[1], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
 
 	require.Len(t, imgReplier.commands, 1)
 	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
@@ -335,7 +335,7 @@ func runQuotaExemptDrawTest(t *testing.T, tc quotaExemptDrawCase) {
 	t.Helper()
 
 	imageData := []byte("fake-png-data")
-	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: testMIMEImagePNG}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
@@ -348,12 +348,12 @@ func runQuotaExemptDrawTest(t *testing.T, tc quotaExemptDrawCase) {
 
 	tc.options(&opts)
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: tc.roomID, UserID: tc.userID,
+		Text: testDrawCommand, RoomID: tc.roomID, UserID: tc.userID,
 	})
 
 	assert.Equal(t, 1, imgCreator.calls, "imageCreator must be called for exempt "+tc.want)
 	require.Len(t, imgReplier.commands, 1, "image must be sent")
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 }

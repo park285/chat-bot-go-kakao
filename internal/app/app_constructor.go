@@ -29,6 +29,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, logger)
+
 		return nil, fmt.Errorf("prepare bot init: %w", err)
 	}
 

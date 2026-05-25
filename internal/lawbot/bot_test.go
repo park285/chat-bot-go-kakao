@@ -13,6 +13,26 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 )
 
+const (
+	testLawPrimary    = "law-primary"
+	testLawRelated1   = "law-related-1"
+	testLawRelated2   = "law-related-2"
+	testArticle27     = "제27조"
+	testArticle1      = "제1조"
+	testCaseID        = "case-1"
+	testKeywords      = "부당해고 해고 서면통지 구제신청"
+	testLawCivil      = "law-civil"
+	testArticle750    = "제750조"
+	testLawAdmin      = "law-admin"
+	testTermination   = "부당해고 서면통지"
+	testArticle2      = "제2조"
+	testLawNational   = "국가배상법"
+	testLawLabor      = "근로기준법"
+	testLawCommittee  = "노동위원회법"
+	testLawRetirement = "근로자퇴직급여 보장법"
+	testLawAdminProc  = "행정절차법"
+)
+
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 
@@ -44,28 +64,28 @@ func TestProviderBuildContext_PrimaryRelatedPolicy(t *testing.T) {
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법":       {{LawID: "law-primary", LawName: "근로기준법"}},
-			"노동위원회법":      {{LawID: "law-related-1", LawName: "노동위원회법"}},
-			"근로자퇴직급여 보장법": {{LawID: "law-related-2", LawName: "근로자퇴직급여 보장법"}},
+			testLawLabor:      {{LawID: testLawPrimary, LawName: testLawLabor}},
+			testLawCommittee:  {{LawID: testLawRelated1, LawName: testLawCommittee}},
+			testLawRetirement: {{LawID: testLawRelated2, LawName: testLawRetirement}},
 		},
 		getLawResultsByKey: map[string][]beopmang.Article{
-			"law-primary|근로기준법||부당해고 해고 서면통지 구제신청|1":         {{LawID: "law-primary", LawName: "근로기준법", Label: "제27조", FullText: "제27조"}},
-			"law-primary|근로기준법|27||0":                        {{LawID: "law-primary", LawName: "근로기준법", Label: "제27조", FullText: "해고는 서면으로 통지해야 한다."}},
-			"law-related-1|노동위원회법||부당해고 해고 서면통지 구제신청|1":      {{LawID: "law-related-1", LawName: "노동위원회법", Label: "제1조", FullText: "제1조"}},
-			"law-related-1|노동위원회법|1||0":                      {{LawID: "law-related-1", LawName: "노동위원회법", Label: "제1조", FullText: "노동위원회의 설치를 규정한다."}},
-			"law-related-2|근로자퇴직급여 보장법||부당해고 해고 서면통지 구제신청|1": {{LawID: "law-related-2", LawName: "근로자퇴직급여 보장법", Label: "제4조", FullText: "제4조"}},
-			"law-related-2|근로자퇴직급여 보장법|4||0":                 {{LawID: "law-related-2", LawName: "근로자퇴직급여 보장법", Label: "제4조", FullText: "퇴직급여 제도를 규정한다."}},
+			"law-primary|근로기준법||부당해고 해고 서면통지 구제신청|1":         {{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle27, FullText: testArticle27}},
+			"law-primary|근로기준법|27||0":                        {{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle27, FullText: "해고는 서면으로 통지해야 한다."}},
+			"law-related-1|노동위원회법||부당해고 해고 서면통지 구제신청|1":      {{LawID: testLawRelated1, LawName: testLawCommittee, Label: testArticle1, FullText: testArticle1}},
+			"law-related-1|노동위원회법|1||0":                      {{LawID: testLawRelated1, LawName: testLawCommittee, Label: testArticle1, FullText: "노동위원회의 설치를 규정한다."}},
+			"law-related-2|근로자퇴직급여 보장법||부당해고 해고 서면통지 구제신청|1": {{LawID: testLawRelated2, LawName: testLawRetirement, Label: "제4조", FullText: "제4조"}},
+			"law-related-2|근로자퇴직급여 보장법|4||0":                 {{LawID: testLawRelated2, LawName: testLawRetirement, Label: "제4조", FullText: "퇴직급여 제도를 규정한다."}},
 		},
-		searchCasesResults: []beopmang.CaseSearchResult{{PrecID: "case-1", CaseNo: "2024두12345", CaseName: "부당해고", Summary: "서면통지 판시", DecisionDate: "2024-05-01"}},
+		searchCasesResults: []beopmang.CaseSearchResult{{PrecID: testCaseID, CaseNo: "2024두12345", CaseName: "부당해고", Summary: "서면통지 판시", DecisionDate: "2024-05-01"}},
 	}
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
 	plan := lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
-		Related:       []string{"노동위원회법", "근로자퇴직급여 보장법", "민사집행법"},
-		Search:        "부당해고 해고 서면통지 구제신청",
+		Primary:       testLawLabor,
+		Related:       []string{testLawCommittee, testLawRetirement, "민사집행법"},
+		Search:        testKeywords,
 		CaseMode:      lawbot.CaseModeSummary,
 		OriginalQuery: "해고를 문자로 통보받았는데 부당해고인가요",
 	}
@@ -84,18 +104,18 @@ func TestProviderBuildContext_PrimaryRelatedPolicy(t *testing.T) {
 
 	require.Len(t, law.gotOpts, 6)
 	assert.ElementsMatch(t, []beopmang.GetLawOptions{
-		{LawID: "law-primary", Name: "근로기준법", Grep: "부당해고 해고 서면통지 구제신청", Depth: 1},
-		{LawID: "law-primary", Name: "근로기준법", Article: "27", Depth: 0},
-		{LawID: "law-related-1", Name: "노동위원회법", Grep: "부당해고 해고 서면통지 구제신청", Depth: 1},
-		{LawID: "law-related-1", Name: "노동위원회법", Article: "1", Depth: 0},
-		{LawID: "law-related-2", Name: "근로자퇴직급여 보장법", Grep: "부당해고 해고 서면통지 구제신청", Depth: 1},
-		{LawID: "law-related-2", Name: "근로자퇴직급여 보장법", Article: "4", Depth: 0},
+		{LawID: testLawPrimary, Name: testLawLabor, Grep: testKeywords, Depth: 1},
+		{LawID: testLawPrimary, Name: testLawLabor, Article: "27", Depth: 0},
+		{LawID: testLawRelated1, Name: testLawCommittee, Grep: testKeywords, Depth: 1},
+		{LawID: testLawRelated1, Name: testLawCommittee, Article: "1", Depth: 0},
+		{LawID: testLawRelated2, Name: testLawRetirement, Grep: testKeywords, Depth: 1},
+		{LawID: testLawRelated2, Name: testLawRetirement, Article: "4", Depth: 0},
 	}, law.gotOpts)
 
 	require.NotNil(t, law.gotSearchCasesOpts)
-	assert.Equal(t, beopmang.SearchCasesOptions{Query: "부당해고 해고 서면통지 구제신청", LawID: "law-primary", Mode: "semantic"}, *law.gotSearchCasesOpts)
+	assert.Equal(t, beopmang.SearchCasesOptions{Query: testKeywords, LawID: testLawPrimary, Mode: "semantic"}, *law.gotSearchCasesOpts)
 	assert.Equal(t, 0, law.getCaseCalls)
-	assert.Equal(t, []string{"근로기준법", "노동위원회법", "근로자퇴직급여 보장법"}, law.gotQueries)
+	assert.Equal(t, []string{testLawLabor, testLawCommittee, testLawRetirement}, law.gotQueries)
 }
 
 func TestProviderBuildContext_PrimaryOnlyFetchesCaseDetail(t *testing.T) {
@@ -103,18 +123,18 @@ func TestProviderBuildContext_PrimaryOnlyFetchesCaseDetail(t *testing.T) {
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"민법": {{LawID: "law-civil", LawName: "민법"}},
+			"민법": {{LawID: testLawCivil, LawName: "민법"}},
 		},
 		getLawResults: [][]beopmang.Article{{
-			{LawID: "law-civil", LawName: "민법", Label: "제750조", FullText: "고의 또는 과실로 인한 손해배상 책임"},
+			{LawID: testLawCivil, LawName: "민법", Label: testArticle750, FullText: "고의 또는 과실로 인한 손해배상 책임"},
 		}},
 		searchCasesResults: []beopmang.CaseSearchResult{
-			{PrecID: "case-1", CaseNo: "2024다11111", CaseName: "손해배상", Summary: "불법행위 책임", DecisionDate: "2024-01-01"},
+			{PrecID: testCaseID, CaseNo: "2024다11111", CaseName: "손해배상", Summary: "불법행위 책임", DecisionDate: "2024-01-01"},
 			{PrecID: "case-2", CaseNo: "2024다22222", CaseName: "손해배상", Summary: "인과관계", DecisionDate: "2024-02-01"},
 		},
 		getCaseResults: map[string]*beopmang.CaseDetail{
-			"case-1": {PrecID: "case-1", CaseNo: "2024다11111", Court: "대법원", DecisionDate: "2024-01-01", CaseName: "손해배상", Summary: "불법행위 책임", Reasoning: "위법성과 손해를 판단했다."},
-			"case-2": {PrecID: "case-2", CaseNo: "2024다22222", Court: "대법원", DecisionDate: "2024-02-01", CaseName: "손해배상", Summary: "인과관계", Reasoning: "상세 사정 판단."},
+			testCaseID: {PrecID: testCaseID, CaseNo: "2024다11111", Court: "대법원", DecisionDate: "2024-01-01", CaseName: "손해배상", Summary: "불법행위 책임", Reasoning: "위법성과 손해를 판단했다."},
+			"case-2":   {PrecID: "case-2", CaseNo: "2024다22222", Court: "대법원", DecisionDate: "2024-02-01", CaseName: "손해배상", Summary: "인과관계", Reasoning: "상세 사정 판단."},
 		},
 	}
 
@@ -132,9 +152,9 @@ func TestProviderBuildContext_PrimaryOnlyFetchesCaseDetail(t *testing.T) {
 	assert.Contains(t, got, "<case_summaries>")
 	assert.Contains(t, got, "<case_details>")
 	require.Len(t, law.gotOpts, 1)
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-civil", Name: "민법", Article: "750", Depth: 0}, law.gotOpts[0])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawCivil, Name: "민법", Article: "750", Depth: 0}, law.gotOpts[0])
 	require.NotNil(t, law.gotSearchCasesOpts)
-	assert.Equal(t, beopmang.SearchCasesOptions{Query: "민법 제750조", LawID: "law-civil", Article: "750", Mode: "semantic"}, *law.gotSearchCasesOpts)
+	assert.Equal(t, beopmang.SearchCasesOptions{Query: "민법 제750조", LawID: testLawCivil, Article: "750", Mode: "semantic"}, *law.gotSearchCasesOpts)
 	assert.Equal(t, 1, law.getCaseCalls)
 	assert.Equal(t, []string{"민법"}, law.gotQueries)
 }
@@ -144,19 +164,19 @@ func TestProviderBuildContext_OverviewSelectiveGet(t *testing.T) {
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"행정절차법": {{LawID: "law-admin", LawName: "행정절차법"}},
+			testLawAdminProc: {{LawID: testLawAdmin, LawName: testLawAdminProc}},
 		},
 		overviewResult: &beopmang.OverviewResult{
-			LawID:   "law-admin",
-			LawName: "행정절차법",
+			LawID:   testLawAdmin,
+			LawName: testLawAdminProc,
 			TopArticles: []beopmang.OverviewArticle{
 				{Label: "제21조", Snippet: "처분의 사전통지"},
 				{Label: "제22조", Snippet: "의견청취"},
 			},
 		},
 		getLawResults: [][]beopmang.Article{
-			{{LawID: "law-admin", LawName: "행정절차법", Label: "제21조", FullText: "제21조 사전통지"}},
-			{{LawID: "law-admin", LawName: "행정절차법", Label: "제22조", FullText: "제22조 의견청취"}},
+			{{LawID: testLawAdmin, LawName: testLawAdminProc, Label: "제21조", FullText: "제21조 사전통지"}},
+			{{LawID: testLawAdmin, LawName: testLawAdminProc, Label: "제22조", FullText: "제22조 의견청취"}},
 		},
 	}
 
@@ -164,7 +184,7 @@ func TestProviderBuildContext_OverviewSelectiveGet(t *testing.T) {
 
 	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawOverview,
-		Primary:       "행정절차법",
+		Primary:       testLawAdminProc,
 		Search:        "처분 취소 전에 어떤 절차가 필요한가",
 		CaseMode:      lawbot.CaseModeSummary,
 		OriginalQuery: "처분 취소 전에 어떤 절차가 필요한가",
@@ -175,8 +195,8 @@ func TestProviderBuildContext_OverviewSelectiveGet(t *testing.T) {
 	assert.Contains(t, got, "제22조 의견청취")
 	assert.Equal(t, 1, law.overviewCalls)
 	require.Len(t, law.gotOpts, 2)
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-admin", Name: "행정절차법", Article: "21", Depth: 0}, law.gotOpts[0])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-admin", Name: "행정절차법", Article: "22", Depth: 0}, law.gotOpts[1])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawAdmin, Name: testLawAdminProc, Article: "21", Depth: 0}, law.gotOpts[0])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawAdmin, Name: testLawAdminProc, Article: "22", Depth: 0}, law.gotOpts[1])
 }
 
 func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testing.T) {
@@ -184,13 +204,13 @@ func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testin
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법": {{LawID: "law-primary", LawName: "근로기준법"}},
+			testLawLabor: {{LawID: testLawPrimary, LawName: testLawLabor}},
 		},
 		getLawResults: [][]beopmang.Article{
 			nil,
 			nil,
-			{{LawID: "law-primary", LawName: "근로기준법", Label: "제27조", FullText: "제27조"}},
-			{{LawID: "law-primary", LawName: "근로기준법", Label: "제27조", FullText: "해고는 서면 통지해야 한다."}},
+			{{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle27, FullText: testArticle27}},
+			{{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle27, FullText: "해고는 서면 통지해야 한다."}},
 		},
 	}
 
@@ -198,7 +218,7 @@ func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testin
 
 	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
+		Primary:       testLawLabor,
 		Search:        "근로기준법 부당해고 서면통지",
 		CaseMode:      lawbot.CaseModeNone,
 		OriginalQuery: "근로기준법 부당해고 서면통지",
@@ -207,11 +227,11 @@ func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testin
 
 	assert.Contains(t, got, "해고는 서면 통지해야 한다.")
 	require.Len(t, law.gotOpts, 4)
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "부당해고 서면통지", Depth: 1}, law.gotOpts[0])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "부당해고", Depth: 1}, law.gotOpts[1])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "서면통지", Depth: 1}, law.gotOpts[2])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Article: "27", Depth: 0}, law.gotOpts[3])
-	assert.Equal(t, []string{"근로기준법"}, law.gotQueries)
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: testTermination, Depth: 1}, law.gotOpts[0])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "부당해고", Depth: 1}, law.gotOpts[1])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "서면통지", Depth: 1}, law.gotOpts[2])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Article: "27", Depth: 0}, law.gotOpts[3])
+	assert.Equal(t, []string{testLawLabor}, law.gotQueries)
 }
 
 func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
@@ -219,7 +239,7 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법": {{LawID: "law-primary", LawName: "근로기준법"}},
+			testLawLabor: {{LawID: testLawPrimary, LawName: testLawLabor}},
 		},
 		getLawResults: [][]beopmang.Article{
 			nil,
@@ -234,7 +254,7 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 
 	_, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
+		Primary:       testLawLabor,
 		Search:        "근로기준법 부당해고 서면통지",
 		CaseMode:      lawbot.CaseModeNone,
 		OriginalQuery: "근로기준법 부당해고 서면통지",
@@ -242,9 +262,9 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Len(t, law.gotOpts, 2)
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "부당해고 서면통지", Depth: 1}, law.gotOpts[0])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "부당해고", Depth: 1}, law.gotOpts[1])
-	assert.Equal(t, []string{"근로기준법"}, law.gotQueries)
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: testTermination, Depth: 1}, law.gotOpts[0])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "부당해고", Depth: 1}, law.gotOpts[1])
+	assert.Equal(t, []string{testLawLabor}, law.gotQueries)
 }
 
 func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T) {
@@ -252,16 +272,16 @@ func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T)
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법": {{LawID: "law-primary", LawName: "근로기준법"}},
+			testLawLabor: {{LawID: testLawPrimary, LawName: testLawLabor}},
 		},
 		getLawResults: [][]beopmang.Article{
 			{
-				{LawID: "law-primary", LawName: "근로기준법", Label: "제1조", FullText: "제1조"},
-				{LawID: "law-primary", LawName: "근로기준법", Label: "제2조", FullText: "제2조"},
-				{LawID: "law-primary", LawName: "근로기준법", Label: "제3조", FullText: "제3조"},
+				{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle1, FullText: testArticle1},
+				{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle2, FullText: testArticle2},
+				{LawID: testLawPrimary, LawName: testLawLabor, Label: "제3조", FullText: "제3조"},
 			},
-			{{LawID: "law-primary", LawName: "근로기준법", Label: "제1조", FullText: "제1조 본문"}},
-			{{LawID: "law-primary", LawName: "근로기준법", Label: "제2조", FullText: "제2조 본문"}},
+			{{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle1, FullText: "제1조 본문"}},
+			{{LawID: testLawPrimary, LawName: testLawLabor, Label: testArticle2, FullText: "제2조 본문"}},
 		},
 	}
 
@@ -269,7 +289,7 @@ func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T)
 
 	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
+		Primary:       testLawLabor,
 		Search:        "근로기준법 신고 의무",
 		CaseMode:      lawbot.CaseModeNone,
 		OriginalQuery: "근로기준법 신고 의무",
@@ -279,9 +299,9 @@ func TestProviderBuildContext_GrepResolveRespectsMaxArticlesBudget(t *testing.T)
 	assert.Contains(t, got, "제2조 본문")
 	assert.NotContains(t, got, "제3조")
 	require.Len(t, law.gotOpts, 3)
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Grep: "신고 의무", Depth: 1}, law.gotOpts[0])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Article: "1", Depth: 0}, law.gotOpts[1])
-	assert.Equal(t, beopmang.GetLawOptions{LawID: "law-primary", Name: "근로기준법", Article: "2", Depth: 0}, law.gotOpts[2])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "신고 의무", Depth: 1}, law.gotOpts[0])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Article: "1", Depth: 0}, law.gotOpts[1])
+	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Article: "2", Depth: 0}, law.gotOpts[2])
 }
 
 func TestProviderBuildContext_MergesRawSearchAndResolverResults(t *testing.T) {
@@ -289,19 +309,19 @@ func TestProviderBuildContext_MergesRawSearchAndResolverResults(t *testing.T) {
 
 	law := &mockLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"불법행위":  {{LawID: "law-civil", LawName: "민법"}},
-			"국가배상법": {{LawID: "law-state", LawName: "국가배상법"}},
+			"불법행위":          {{LawID: testLawCivil, LawName: "민법"}},
+			testLawNational: {{LawID: "law-state", LawName: testLawNational}},
 		},
 		getLawResults: [][]beopmang.Article{
-			{{LawID: "law-civil", LawName: "민법", Label: "제750조", FullText: "제750조"}},
-			{{LawID: "law-civil", LawName: "민법", Label: "제750조", FullText: "민법 불법행위 책임"}},
-			{{LawID: "law-state", LawName: "국가배상법", Label: "제2조", FullText: "제2조"}},
-			{{LawID: "law-state", LawName: "국가배상법", Label: "제2조", FullText: "국가배상 요건"}},
+			{{LawID: testLawCivil, LawName: "민법", Label: testArticle750, FullText: testArticle750}},
+			{{LawID: testLawCivil, LawName: "민법", Label: testArticle750, FullText: "민법 불법행위 책임"}},
+			{{LawID: "law-state", LawName: testLawNational, Label: testArticle2, FullText: testArticle2}},
+			{{LawID: "law-state", LawName: testLawNational, Label: testArticle2, FullText: "국가배상 요건"}},
 		},
 	}
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
-	provider.SetResolver(staticResolver{resolved: []string{"국가배상법"}})
+	provider.SetResolver(staticResolver{resolved: []string{testLawNational}})
 
 	plan := lawbot.DefaultRetrievalPlan("불법행위")
 
@@ -310,7 +330,7 @@ func TestProviderBuildContext_MergesRawSearchAndResolverResults(t *testing.T) {
 
 	assert.Contains(t, got, `law="민법"`)
 	assert.Contains(t, got, `law="국가배상법"`)
-	assert.Equal(t, []string{"불법행위", "국가배상법"}, law.gotQueries)
+	assert.Equal(t, []string{"불법행위", testLawNational}, law.gotQueries)
 }
 
 func TestProviderBuildContext_NoResultsReturnsEmpty(t *testing.T) {

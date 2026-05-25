@@ -9,6 +9,12 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 )
 
+const (
+	fieldTitle   = "title"
+	fieldSummary = "summary"
+	fieldBody    = "body"
+)
+
 func scanMemoryModel(scanner rowScanner) (memoryModel, error) {
 	var row memoryModel
 
@@ -90,6 +96,7 @@ func decodeTags(raw []byte) ([]string, error) {
 	}
 
 	var tags []string
+
 	if err := json.Unmarshal(raw, &tags); err != nil {
 		return nil, fmt.Errorf("decode tags json: %w", err)
 	}
@@ -128,9 +135,9 @@ func memoryInsertColumns() []string {
 		"room_id",
 		"user_id",
 		"thread_id",
-		"title",
-		"summary",
-		"body",
+		fieldTitle,
+		fieldSummary,
+		fieldBody,
 		"tags",
 		"importance",
 		"source_kind",
@@ -223,5 +230,5 @@ func rollbackTx(tx *sql.Tx) {
 		return
 	}
 
-	_ = tx.Rollback() //nolint:errcheck // Rollback after commit returns ErrTxDone; safe to ignore in deferred cleanup.
+	_ = tx.Rollback()
 }

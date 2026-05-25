@@ -47,6 +47,7 @@ func (m *contextAwareLawClient) Search(ctx context.Context, query string) ([]beo
 
 func (m *contextAwareLawClient) GetLaw(ctx context.Context, _ beopmang.GetLawOptions) ([]beopmang.Article, error) {
 	m.mu.Lock()
+
 	idx := m.getLawCalls
 	m.getLawCalls++
 
@@ -82,6 +83,7 @@ func (m *contextAwareLawClient) SearchCases(ctx context.Context, _ beopmang.Sear
 
 func (m *contextAwareLawClient) GetCase(ctx context.Context, caseID string) (*beopmang.CaseDetail, error) {
 	m.mu.Lock()
+
 	m.getCaseCalls++
 
 	cancel := m.cancel
@@ -177,12 +179,12 @@ func TestBuildContext_CancelledContextStopsRelatedCollection(t *testing.T) {
 
 	law := &contextAwareLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법":       {{LawID: "law-1", LawName: "근로기준법"}},
-			"노동위원회법":      {{LawID: "law-2", LawName: "노동위원회법"}},
-			"근로자퇴직급여 보장법": {{LawID: "law-3", LawName: "근로자퇴직급여 보장법"}},
+			testLawLabor:      {{LawID: "law-1", LawName: testLawLabor}},
+			testLawCommittee:  {{LawID: "law-2", LawName: testLawCommittee}},
+			testLawRetirement: {{LawID: "law-3", LawName: testLawRetirement}},
 		},
 		getLawResults: [][]beopmang.Article{
-			{{LawID: "law-1", Label: "제27조", FullText: "해고는 서면 통지해야 한다."}},
+			{{LawID: "law-1", Label: testArticle27, FullText: "해고는 서면 통지해야 한다."}},
 		},
 		cancelAfterGetLaw: 1,
 		cancel:            cancel,
@@ -192,11 +194,11 @@ func TestBuildContext_CancelledContextStopsRelatedCollection(t *testing.T) {
 
 	got, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
-		Related:       []string{"노동위원회법", "근로자퇴직급여 보장법"},
-		Search:        "부당해고 서면통지",
+		Primary:       testLawLabor,
+		Related:       []string{testLawCommittee, testLawRetirement},
+		Search:        testTermination,
 		CaseMode:      lawbot.CaseModeSummary,
-		OriginalQuery: "부당해고 서면통지",
+		OriginalQuery: testTermination,
 	})
 	require.NoError(t, err)
 	assert.Contains(t, got, "해고는 서면 통지해야 한다.")
@@ -214,14 +216,14 @@ func TestBuildContext_CancelledContextStopsCaseDetailFanout(t *testing.T) {
 			"민법": {{LawID: "law-1", LawName: "민법"}},
 		},
 		getLawResults: [][]beopmang.Article{
-			{{LawID: "law-1", Label: "제750조", FullText: "제750조 내용"}},
+			{{LawID: "law-1", Label: testArticle750, FullText: "제750조 내용"}},
 		},
 		searchCasesResults: []beopmang.CaseSearchResult{
-			{PrecID: "case-1", CaseNo: "2025다1"},
+			{PrecID: testCaseID, CaseNo: "2025다1"},
 			{PrecID: "case-2", CaseNo: "2025다2"},
 		},
 		getCaseResults: map[string]*beopmang.CaseDetail{
-			"case-1": {PrecID: "case-1", CaseNo: "2025다1", Court: "대법원", CaseName: "A", Summary: "A", Reasoning: "A"},
+			testCaseID: {PrecID: testCaseID, CaseNo: "2025다1", Court: "대법원", CaseName: "A", Summary: "A", Reasoning: "A"},
 		},
 		cancelAfterGetCase: 1,
 		cancel:             cancel,
@@ -249,29 +251,29 @@ func TestBuildContext_ParallelizesRelatedStatutesAndCases(t *testing.T) {
 
 	law := &delayedConcurrentLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"근로기준법":       {{LawID: "law-primary", LawName: "근로기준법"}},
-			"노동위원회법":      {{LawID: "law-related-1", LawName: "노동위원회법"}},
-			"근로자퇴직급여 보장법": {{LawID: "law-related-2", LawName: "근로자퇴직급여 보장법"}},
+			testLawLabor:      {{LawID: testLawPrimary, LawName: testLawLabor}},
+			testLawCommittee:  {{LawID: testLawRelated1, LawName: testLawCommittee}},
+			testLawRetirement: {{LawID: testLawRelated2, LawName: testLawRetirement}},
 		},
 		getLawDelay:      100 * time.Millisecond,
 		searchCasesDelay: 100 * time.Millisecond,
 		getLawResults: map[string][]beopmang.Article{
-			"law-primary|근로기준법||부당해고 서면통지|1":         {{LawID: "law-primary", LawName: "근로기준법", Label: "서면통지", FullText: "근로기준법 관련 내용"}},
-			"law-related-1|노동위원회법||부당해고 서면통지|1":      {{LawID: "law-related-1", LawName: "노동위원회법", Label: "구제신청", FullText: "노동위원회법 관련 내용"}},
-			"law-related-2|근로자퇴직급여 보장법||부당해고 서면통지|1": {{LawID: "law-related-2", LawName: "근로자퇴직급여 보장법", Label: "퇴직급여", FullText: "근로자퇴직급여 보장법 관련 내용"}},
+			"law-primary|근로기준법||부당해고 서면통지|1":         {{LawID: testLawPrimary, LawName: testLawLabor, Label: "서면통지", FullText: "근로기준법 관련 내용"}},
+			"law-related-1|노동위원회법||부당해고 서면통지|1":      {{LawID: testLawRelated1, LawName: testLawCommittee, Label: "구제신청", FullText: "노동위원회법 관련 내용"}},
+			"law-related-2|근로자퇴직급여 보장법||부당해고 서면통지|1": {{LawID: testLawRelated2, LawName: testLawRetirement, Label: "퇴직급여", FullText: "근로자퇴직급여 보장법 관련 내용"}},
 		},
-		searchCasesResults: []beopmang.CaseSearchResult{{PrecID: "case-1", CaseNo: "2024두12345", CaseName: "부당해고", Summary: "판례 요약", DecisionDate: "2024-05-01"}},
+		searchCasesResults: []beopmang.CaseSearchResult{{PrecID: testCaseID, CaseNo: "2024두12345", CaseName: "부당해고", Summary: "판례 요약", DecisionDate: "2024-05-01"}},
 	}
 
 	provider := lawbot.NewProvider(law, 30, 3, slog.Default())
 
 	got, err := provider.BuildContext(ctx, &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
-		Primary:       "근로기준법",
-		Related:       []string{"노동위원회법", "근로자퇴직급여 보장법"},
-		Search:        "부당해고 서면통지",
+		Primary:       testLawLabor,
+		Related:       []string{testLawCommittee, testLawRetirement},
+		Search:        testTermination,
 		CaseMode:      lawbot.CaseModeSummary,
-		OriginalQuery: "부당해고 서면통지",
+		OriginalQuery: testTermination,
 	})
 	require.NoError(t, err)
 	assert.Contains(t, got, `law="근로기준법"`)
@@ -290,7 +292,7 @@ func TestBuildContext_CaseSearchTimeoutBecomesVisibleWhenNothingElseSucceeds(t *
 
 	law := &delayedConcurrentLawClient{
 		searchResultsByQuery: map[string][]beopmang.SearchResult{
-			"민법": {{LawID: "law-primary", LawName: "민법"}},
+			"민법": {{LawID: testLawPrimary, LawName: "민법"}},
 		},
 		getLawDelay:      10 * time.Millisecond,
 		searchCasesDelay: 80 * time.Millisecond,

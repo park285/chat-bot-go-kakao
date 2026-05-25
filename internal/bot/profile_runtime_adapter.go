@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
@@ -17,11 +18,20 @@ func (r serviceProfileRuntime) RejectIfBanned(meta *messageContext) bool {
 }
 
 func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-	return r.downloadImageFn(ctx, imageURL)
+	result, err := r.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download profile image: %w", err)
+	}
+
+	return result, nil
 }
 
 func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd ImageReplyCommand) error {
-	return r.imageReplier.SendImageReply(ctx, cmd)
+	if err := r.imageReplier.SendImageReply(ctx, cmd); err != nil {
+		return fmt.Errorf("send profile image reply: %w", err)
+	}
+
+	return nil
 }
 
 func (r serviceProfileRuntime) ReplyContext(ctx context.Context) context.Context {

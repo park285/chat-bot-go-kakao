@@ -98,6 +98,7 @@ type PromptGuard interface {
 	EnsureSafeFrom(input, source string) error
 }
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Dependencies struct {
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
@@ -133,6 +134,7 @@ type Dependencies struct {
 	IsNilLawProvider              func() bool
 }
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Controller struct {
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string
@@ -223,6 +225,7 @@ func (c Controller) dependencyContext(ctx context.Context) (context.Context, con
 func (c Controller) detachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if c.withDetachedTimeout == nil {
 		base := context.WithoutCancel(ctx)
+
 		if timeout <= 0 {
 			return base, func() {}
 		}

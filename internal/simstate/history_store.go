@@ -21,7 +21,6 @@ func NewHistoryStore(client valkey.Client, ttl time.Duration) *HistoryStore {
 	return &HistoryStore{client: client, ttl: ttl}
 }
 
-//nolint:gocritic // Copying the DTO keeps callers simple.
 func (s *HistoryStore) Append(ctx context.Context, roomID, threadID, userID string, record TurnRecord) error {
 	client, err := s.clientOrError()
 	if err != nil {
@@ -99,6 +98,7 @@ func (s *HistoryStore) LoadAll(ctx context.Context, roomID, threadID, userID str
 	records := make([]TurnRecord, 0, len(values))
 	for _, value := range values {
 		var record TurnRecord
+
 		if err := json.Unmarshal([]byte(value), &record); err != nil {
 			return nil, fmt.Errorf("decode simulation history record: %w", err)
 		}

@@ -15,9 +15,11 @@ func TestIncomingMentionTargetsWithPromptNamesPreferOffsetsOverOrdinalOrder(t *t
 	if len(got) != 2 {
 		t.Fatalf("targets len = %d, want 2", len(got))
 	}
+
 	if got[0].Nickname != "두번째" {
 		t.Fatalf("first nickname = %q, want offset-selected second mention", got[0].Nickname)
 	}
+
 	if got[1].Nickname != "첫번째" {
 		t.Fatalf("second nickname = %q, want offset-selected first mention", got[1].Nickname)
 	}
@@ -36,9 +38,11 @@ func TestIncomingMentionTargetsWithPromptNamesFallsBackToOrdinalWhenOffsetInvali
 	if len(got) != 2 {
 		t.Fatalf("targets len = %d, want 2", len(got))
 	}
+
 	if got[0].Nickname != "첫번째" {
 		t.Fatalf("first nickname = %q, want ordinal fallback first mention", got[0].Nickname)
 	}
+
 	if got[1].Nickname != "두번째" {
 		t.Fatalf("second nickname = %q, want ordinal fallback second mention", got[1].Nickname)
 	}

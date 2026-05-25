@@ -53,10 +53,10 @@ func TestCLIProxyPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *tes
 
 	input := PatchGenInput{
 		ExistingState: CanonicalState{
-			Facts: []Item{{ID: "fact_001", Text: "Go 1.26.1 사용"}},
+			Facts: []Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
 		},
 		ExistingIndex: BuildExistingIndex(CanonicalState{
-			Facts: []Item{{ID: "fact_001", Text: "Go 1.26.1 사용"}},
+			Facts: []Item{{ID: testFactID, Text: "Go 1.26.1 사용"}},
 		}),
 		Turns: []Turn{{TurnID: 10, ExchangeID: 5, Role: RoleUser, Content: "질문", ReplayTokensEst: 12}},
 	}
@@ -111,9 +111,9 @@ func TestBuildExistingIndexUsesNormalizedKeys(t *testing.T) {
 	t.Parallel()
 
 	index := BuildExistingIndex(CanonicalState{
-		Facts: []Item{{ID: "fact_001", Text: " Go   1.26.1 사용 "}},
+		Facts: []Item{{ID: testFactID, Text: " Go   1.26.1 사용 "}},
 		Decisions: []DecisionItem{{
-			Item:     Item{ID: "decision_001"},
+			Item:     Item{ID: testDecisionID},
 			Topic:    "Patch Generator",
 			Decision: "Structured Outputs",
 		}},

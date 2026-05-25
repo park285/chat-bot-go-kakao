@@ -1,4 +1,3 @@
-//nolint:gocritic // patch generator는 입력 스냅샷을 값으로 받아 prompt proof를 고정한다.
 package memoryv2
 
 import (
@@ -85,7 +84,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		Model: g.model,
 		Messages: []Message{
 			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: userPrompt},
+			{Role: OwnerUser, Content: userPrompt},
 		},
 		StructuredOutput: &StructuredOutput{
 			Name:   "session_memory_patch",
@@ -104,6 +103,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 	}
 
 	var patch Patch
+
 	if err := json.Unmarshal([]byte(res.Text), &patch); err != nil {
 		return Patch{}, fmt.Errorf("decode patch response: %w", err)
 	}
@@ -111,7 +111,6 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 	return patch, nil
 }
 
-//nolint:gocritic // 상태 스냅샷은 값으로 받아 인덱스 생성을 순수 함수로 유지한다.
 func BuildExistingIndex(state CanonicalState) ExistingIndex {
 	var idx ExistingIndex
 

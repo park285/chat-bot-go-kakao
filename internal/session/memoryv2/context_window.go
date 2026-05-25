@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-const DefaultContextWindow = 32000
+const (
+	DefaultContextWindow = 32000
+	modelGPT54           = "gpt-5.4"
+)
 
 type ContextWindowSource string
 
@@ -25,7 +28,7 @@ var knownContextWindows = map[string]int{
 	"gpt-5.3-codex":       272000,
 	"gpt-5.3-codex-spark": 272000,
 	"gpt-5.5":             1050000,
-	"gpt-5.4":             272000,
+	modelGPT54:            272000,
 	"gpt-5.4-mini":        272000,
 	"gpt-5.4-nano":        272000,
 }

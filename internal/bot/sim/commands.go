@@ -17,6 +17,7 @@ func (s Controller) handleSimHelpCommand(ctx context.Context, meta *messageConte
 	hasState, err := s.hasActiveSimState(ctx, meta)
 	if err != nil {
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim help failure message failed")
+
 		return
 	}
 
@@ -45,12 +46,14 @@ func (s Controller) handleSimStartCommand(ctx context.Context, meta *messageCont
 	if err != nil {
 		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim start failure message failed")
+
 		return
 	}
 
 	if hasState {
 		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.start.exists"), "send sim start exists message failed")
+
 		return
 	}
 
@@ -78,12 +81,14 @@ func (s Controller) handleSimActionCommand(ctx context.Context, meta *messageCon
 	if err != nil {
 		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim action preflight failure message failed")
+
 		return
 	}
 
 	if !hasState {
 		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.start.guide_no_active"), "send sim start guide message failed")
+
 		return
 	}
 
@@ -150,6 +155,7 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *messageConte
 	state, ok, err := s.Deps.SimStates.Load(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID)
 	if err != nil {
 		release()
+
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_load_failed", slog.Any("error", err))
 		}
@@ -213,6 +219,7 @@ func (s Controller) handleSimResetCommand(ctx context.Context, meta *messageCont
 	if s.Deps.SimSessions != nil {
 		if err := s.Deps.SimSessions.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil {
 			s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send sim session reset failure message failed")
+
 			return
 		}
 	}
@@ -220,6 +227,7 @@ func (s Controller) handleSimResetCommand(ctx context.Context, meta *messageCont
 	if s.Deps.SimStates != nil {
 		if err := s.Deps.SimStates.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil {
 			s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send sim state reset failure message failed")
+
 			return
 		}
 	}
@@ -227,6 +235,7 @@ func (s Controller) handleSimResetCommand(ctx context.Context, meta *messageCont
 	if s.Deps.SimCheckpoints != nil {
 		if err := s.Deps.SimCheckpoints.ResetCheckpoint(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil {
 			s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send sim checkpoint reset failure message failed")
+
 			return
 		}
 	}
@@ -234,6 +243,7 @@ func (s Controller) handleSimResetCommand(ctx context.Context, meta *messageCont
 	if s.Deps.SimHistory != nil {
 		if err := s.Deps.SimHistory.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil {
 			s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send sim history reset failure message failed")
+
 			return
 		}
 	}

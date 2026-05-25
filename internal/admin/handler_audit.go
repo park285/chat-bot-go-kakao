@@ -34,17 +34,20 @@ type auditDetailsPreview struct {
 func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 	if h.auditLog == nil {
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
 	options, effectiveOffset, err := parseAuditListOptions(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+
 		return
 	}
 
@@ -52,6 +55,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, audit.ErrInvalidAuditCursor) {
 			writeError(w, http.StatusBadRequest, "cursor is invalid")
+
 			return
 		}
 
@@ -62,7 +66,7 @@ func (h *Handler) handleAudit(w http.ResponseWriter, r *http.Request) {
 
 	principal := principalFromContext(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":        "ok",
+		jsonFieldStatus: "ok",
 		"adminUserId":   principal.UserID,
 		"adminRole":     principal.Role.String(),
 		"totalCount":    page.TotalCount,

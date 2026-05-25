@@ -27,6 +27,7 @@ type CommentPicker struct {
 
 func NewCommentPickerFromYAML(data []byte) (*CommentPicker, error) {
 	var cfg commentConfig
+
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal hangang comments: %w", err)
 	}

@@ -23,6 +23,7 @@ func (g *simTestGuard) EnsureSafeFrom(input, source string) error {
 	if err := g.errBySource[source]; err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -75,6 +76,7 @@ func (r *simTestRuntime) AcquireUserLock(context.Context, *messageContext, UserL
 	if r.lockDenied {
 		return nil, false
 	}
+
 	return func() { r.releases++ }, true
 }
 
@@ -102,15 +104,18 @@ func (r *simTestRuntime) RenderAnswerOutput(answer string) string {
 	if r.renderAnswerFunc != nil {
 		return r.renderAnswerFunc(answer)
 	}
+
 	return strings.TrimSpace(answer)
 }
 
 func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
 	r.enqueued++
+
 	_ = ctx
 	_ = meta
 	_ = release
 	_ = run
+
 	return true
 }
 
@@ -138,6 +143,7 @@ func (g *simTestGenerator) Complete(_ context.Context, req *cliproxy.CompletionR
 	if g.err != nil {
 		return cliproxy.CompletionResult{}, g.err
 	}
+
 	return g.result, nil
 }
 
@@ -155,6 +161,7 @@ func (s *simTestStateStore) Load(context.Context, string, string, string) (simst
 	if s.loadErr != nil {
 		return simstate.SimState{}, false, s.loadErr
 	}
+
 	return s.state, s.has, nil
 }
 
@@ -162,9 +169,11 @@ func (s *simTestStateStore) Save(_ context.Context, _, _, _ string, state simsta
 	if s.saveErr != nil {
 		return s.saveErr
 	}
+
 	s.saved = append(s.saved, state)
 	s.state = state
 	s.has = true
+
 	return nil
 }
 
@@ -172,9 +181,12 @@ func (s *simTestStateStore) Reset(context.Context, string, string, string) error
 	if s.resetErr != nil {
 		return s.resetErr
 	}
+
 	s.resets++
+
 	s.state = simstate.SimState{}
 	s.has = false
+
 	return nil
 }
 
@@ -191,14 +203,17 @@ func (s *simTestSessionStore) Load(context.Context, string, string, string) (ses
 	if s.loadErr != nil {
 		return session.Session{}, s.loadErr
 	}
+
 	return s.sess, nil
 }
 
-func (s *simTestSessionStore) AppendTurnPair(_ context.Context, _, _, _, prompt, answer string, _ cliproxy.TokenUsage, _ string) error {
+func (s *simTestSessionStore) AppendTurnPair(_ context.Context, _, _, _, promptText, answer string, _ cliproxy.TokenUsage, _ string) error {
 	if s.appendErr != nil {
 		return s.appendErr
 	}
-	s.appends = append(s.appends, prompt+"=>"+answer)
+
+	s.appends = append(s.appends, promptText+"=>"+answer)
+
 	return nil
 }
 
@@ -206,7 +221,9 @@ func (s *simTestSessionStore) Reset(context.Context, string, string, string) err
 	if s.resetErr != nil {
 		return s.resetErr
 	}
+
 	s.resets++
+
 	return nil
 }
 
@@ -224,6 +241,7 @@ func (s *simTestCheckpointStore) LoadCheckpoint(context.Context, string, string,
 	if s.loadErr != nil {
 		return simstate.Checkpoint{}, false, s.loadErr
 	}
+
 	return s.checkpoint, s.has, nil
 }
 
@@ -231,7 +249,9 @@ func (s *simTestCheckpointStore) SaveCheckpoint(_ context.Context, _, _, _ strin
 	if s.saveErr != nil {
 		return s.saveErr
 	}
+
 	s.saved = append(s.saved, checkpoint)
+
 	return nil
 }
 
@@ -239,7 +259,9 @@ func (s *simTestCheckpointStore) ResetCheckpoint(context.Context, string, string
 	if s.resetErr != nil {
 		return s.resetErr
 	}
+
 	s.resets++
+
 	return nil
 }
 
@@ -256,7 +278,9 @@ func (s *simTestHistoryStore) Append(_ context.Context, _, _, _ string, record s
 	if s.appendErr != nil {
 		return s.appendErr
 	}
+
 	s.appended = append(s.appended, record)
+
 	return nil
 }
 
@@ -264,6 +288,7 @@ func (s *simTestHistoryStore) LoadAll(context.Context, string, string, string) (
 	if s.loadErr != nil {
 		return nil, s.loadErr
 	}
+
 	return append([]simstate.TurnRecord(nil), s.records...), nil
 }
 
@@ -271,12 +296,15 @@ func (s *simTestHistoryStore) Reset(context.Context, string, string, string) err
 	if s.resetErr != nil {
 		return s.resetErr
 	}
+
 	s.resets++
+
 	return nil
 }
 
 func simTestPrompts(t *testing.T) *prompt.Store {
 	t.Helper()
+
 	store, err := prompt.NewStoreFromYAML(`
 sim:
   system: "sim system"
@@ -298,12 +326,14 @@ sim:
 	if err != nil {
 		t.Fatalf("create prompt store: %v", err)
 	}
+
 	return store
 }
 
 func simTestState() simstate.SimState {
-	started := time.Date(2026, 5, 24, 10, 0, 0, 0, time.UTC)
+	started := time.Date(2026, time.May, 24, 10, 0, 0, 0, time.UTC)
 	updated := started.Add(time.Minute)
+
 	return simstate.SimState{
 		Version: simstate.SaveVersion,
 		Session: simstate.SessionMeta{
@@ -336,7 +366,7 @@ func simTestState() simstate.SimState {
 			Summary:          []string{"met guide"},
 			Inventory:        []string{"map"},
 			OpenThreads:      []string{"find key"},
-			Flags:            map[string]string{"metGuide": "true"},
+			Flags:            map[string]string{"metGuide": narrativeFlagEnabledValue},
 			Hope:             "reach tower",
 			CriticalState:    "safe",
 			LanguageMode:     "ko",

@@ -176,7 +176,7 @@ func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted 
 
 	if err := waitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
 		if errors.Is(err, iris.ErrPermanent) {
-			return err
+			return err //nolint:wrapcheck // 영구 실패는 재시도 중단을 위해 의도적으로 unwrap 전달
 		}
 
 		return fmt.Errorf("confirm iris %s delivery: %w", replyKind, err)
@@ -331,6 +331,7 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
+
 	if len(incoming.Mentions) == 0 {
 		incoming.Mentions = incomingMentionTargetsFromAttachment(msg.JSON.Attachment)
 	}

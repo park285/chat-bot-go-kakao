@@ -39,7 +39,7 @@ func NewPublisher(client valkey.Client, streamKey string, opts ...PublisherOptio
 }
 
 // Publish appends one capture task to the configured stream.
-func (p *Publisher) Publish(ctx context.Context, task CaptureTask) error { //nolint:gocritic // hugeParam: 호출부 값 시맨틱 유지 위해 값 전달 사용.
+func (p *Publisher) Publish(ctx context.Context, task CaptureTask) error {
 	if p == nil || p.client == nil {
 		return errors.New("memory queue publisher unavailable")
 	}

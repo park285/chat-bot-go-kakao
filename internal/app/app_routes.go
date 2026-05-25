@@ -62,6 +62,7 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.cfg != nil && a.cfg.H3RequireWebhook && r.ProtoMajor != 3 {
 			http.Error(w, "HTTP/3 webhook is required", http.StatusUpgradeRequired)
+
 			return
 		}
 

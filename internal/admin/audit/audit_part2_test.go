@@ -6,17 +6,19 @@ import (
 	"time"
 )
 
+const testActionSessionReset = "session_reset"
+
 func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
 	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
-		Action:      "session_reset",
-		AdminUserID: "admin-1",
+		Action:      testActionSessionReset,
+		AdminUserID: testAdminID,
 		CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
 	})
 
-	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":"broken","adminUserId":"admin-1","createdAt":"not-a-time"}`).Build()).Error(); pushErr != nil {
+	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":"broken","adminUserId":testAdminID,"createdAt":"not-a-time"}`).Build()).Error(); pushErr != nil {
 		t.Fatalf("Lpush(invalid createdAt) error = %v", pushErr)
 	}
 
@@ -26,7 +28,7 @@ func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
 
 	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
 		Action:      auditActionMemoryDelete,
-		AdminUserID: "admin-1",
+		AdminUserID: testAdminID,
 		CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
 	})
 
@@ -43,7 +45,7 @@ func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
 	}
 
-	if got, want := page.Items[1].Action, "session_reset"; got != want {
+	if got, want := page.Items[1].Action, testActionSessionReset; got != want {
 		t.Fatalf("page.Items[1].Action = %q, want %q", got, want)
 	}
 
@@ -81,12 +83,12 @@ func TestValkeyAuditLogAppendPrunesWithoutFullRangeReload(t *testing.T) {
 	env.log.client = recordingClient
 
 	appendAuditEntries(t.Context(), t, env.log,
-		AuditEntry{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: env.now.Add(-2 * time.Hour).Format(time.RFC3339)},
-		AuditEntry{Action: auditActionMemoryDelete, AdminUserID: "admin-1", CreatedAt: env.now.Add(-30 * time.Minute).Format(time.RFC3339)},
+		AuditEntry{Action: testActionSessionReset, AdminUserID: testAdminID, CreatedAt: env.now.Add(-2 * time.Hour).Format(time.RFC3339)},
+		AuditEntry{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: env.now.Add(-30 * time.Minute).Format(time.RFC3339)},
 	)
 	recordingClient.resetCommands()
 
-	if err := env.log.Append(t.Context(), &AuditEntry{Action: "memory_delete", AdminUserID: "admin-1", CreatedAt: env.now.Format(time.RFC3339)}); err != nil {
+	if err := env.log.Append(t.Context(), &AuditEntry{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: env.now.Format(time.RFC3339)}); err != nil {
 		t.Fatalf("Append() error = %v", err)
 	}
 

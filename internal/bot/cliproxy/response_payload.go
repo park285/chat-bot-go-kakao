@@ -159,7 +159,7 @@ func rawMessageInput(message Message, attachImages bool, inputImages []ImageGene
 func rawMessageRole(role string) string {
 	normalized := strings.ToLower(strings.TrimSpace(role))
 	if normalized == "" {
-		return "user"
+		return messageRoleUser
 	}
 
 	return normalized
@@ -167,8 +167,8 @@ func rawMessageRole(role string) string {
 
 func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
 	items := []map[string]any{{
-		"type": "input_text",
-		"text": content,
+		payloadFieldType: "input_text",
+		"text":           content,
 	}}
 	attachedImages := false
 
@@ -197,7 +197,7 @@ func rawImageOnlyMessage(inputImages []ImageGenerationInputImage) (map[string]an
 		return nil, false
 	}
 
-	return map[string]any{"role": "user", "content": items}, true
+	return map[string]any{"role": messageRoleUser, "content": items}, true
 }
 
 func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
@@ -206,7 +206,7 @@ func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *Comple
 	}
 
 	payload["tool_choice"] = "auto"
-	payload["tools"] = []map[string]any{{"type": "web_search"}}
+	payload["tools"] = []map[string]any{{payloadFieldType: "web_search"}}
 }
 
 func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *CompletionRequest) {
@@ -216,10 +216,10 @@ func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *C
 
 	payload["text"] = map[string]any{
 		"format": map[string]any{
-			"type":   "json_schema",
-			"name":   strings.TrimSpace(req.ResponseFormat.Name),
-			"schema": req.ResponseFormat.Schema,
-			"strict": req.ResponseFormat.Strict,
+			payloadFieldType: "json_schema",
+			"name":           strings.TrimSpace(req.ResponseFormat.Name),
+			"schema":         req.ResponseFormat.Schema,
+			"strict":         req.ResponseFormat.Strict,
 		},
 	}
 }
@@ -363,7 +363,7 @@ func responseRole(role string) responses.EasyInputMessageRole {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case "assistant":
 		return responses.EasyInputMessageRoleAssistant
-	case "system":
+	case messageRoleSystem:
 		return responses.EasyInputMessageRoleSystem
 	default:
 		return responses.EasyInputMessageRoleUser

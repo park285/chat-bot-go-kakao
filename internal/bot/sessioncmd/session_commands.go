@@ -317,7 +317,6 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageCo
 	)
 }
 
-//nolint:gocritic // seq와 sessionID를 위치 기반 값 경계로 유지한다.
 func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
 	threadID := meta.SessionThreadKey()
 

@@ -21,6 +21,7 @@ type chatStatsEventPayload struct {
 
 func decodeChatStatsEventPayload(raw string) chatStatsEventPayload {
 	var payload chatStatsEventPayload
+
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return chatStatsEventPayload{}
 	}
@@ -43,6 +44,7 @@ func chatStatsRawString(raw json.RawMessage) string {
 	}
 
 	var text string
+
 	if err := json.Unmarshal(raw, &text); err == nil {
 		return strings.TrimSpace(text)
 	}
@@ -59,6 +61,7 @@ func chatStatsEventTime(record iris.RoomEventRecord, payload chatStatsEventPaylo
 	if timestamp, ok := chatStatsPayloadTimestamp(payload); ok {
 		return chatStatsUnixTime(timestamp)
 	}
+
 	if record.CreatedAtMs != 0 {
 		return chatStatsUnixTime(record.CreatedAtMs)
 	}
@@ -88,11 +91,13 @@ func chatStatsRawInt64(raw json.RawMessage) (int64, bool) {
 	}
 
 	var value int64
+
 	if err := json.Unmarshal(raw, &value); err == nil {
 		return value, true
 	}
 
 	var text string
+
 	if err := json.Unmarshal(raw, &text); err == nil {
 		parsed, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
 		if err == nil {

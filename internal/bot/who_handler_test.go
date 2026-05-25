@@ -14,7 +14,7 @@ func whoMentionMessage(nickname, userID string) *IncomingMessage {
 	return &IncomingMessage{
 		Text:     "!누구 @" + nickname,
 		RoomID:   "18219201472247343",
-		UserID:   "operator-1",
+		UserID:   testOperatorID,
 		Mentions: []IncomingMentionTarget{{UserID: userID, Nickname: nickname}},
 	}
 }
@@ -25,7 +25,7 @@ func TestHandleWhoCommandRendersMentionTargetHistoryByUserID(t *testing.T) {
 	replier := &stubReplier{}
 	targetNickname := "하지만 3연속 바꾸기는"
 	userID := "1234567890"
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -49,7 +49,7 @@ func TestHandleWhoCommandUsesAttachmentMentionUserIDAndResolvedMemberNickname(t 
 	targetNickname := "엉엉 우는 어피치"
 	mentionText := "엉엉 우는 어피치 이전표시"
 	userID := "7028243593573494382"
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -63,11 +63,12 @@ func TestHandleWhoCommandUsesAttachmentMentionUserIDAndResolvedMemberNickname(t 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:       "!누구 @" + mentionText,
 		RoomID:     "18219201472247343",
-		UserID:     "operator-1",
+		UserID:     testOperatorID,
 		Attachment: `{"mentions":[{"user_id":7028243593573494382,"at":[1],"len":9}]}`,
 	})
 
 	assertSingleReply(t, replier.messages, "닉네임 변경 이력\n대상: 엉엉 우는 어피치\n총 1건 · 최신순\n\n1. 260511 17:08\n   어피치 → 엉엉 우는 어피치")
+
 	if strings.Contains(replier.messages[0], userID) {
 		t.Fatalf("reply leaked mention user id: %q", replier.messages[0])
 	}
@@ -80,7 +81,7 @@ func TestHandleWhoCommandPrefersTextMentionNameForTargetLabel(t *testing.T) {
 	textMentionName := "텍스트 표시명"
 	resolvedNickname := "조회된 닉네임"
 	userID := "7028243593573494382"
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: resolvedNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -94,16 +95,18 @@ func TestHandleWhoCommandPrefersTextMentionNameForTargetLabel(t *testing.T) {
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:       "!누구 @" + textMentionName + " 뒤쪽 텍스트",
 		RoomID:     "18219201472247343",
-		UserID:     "operator-1",
+		UserID:     testOperatorID,
 		Attachment: `{"mentions":[{"user_id":7028243593573494382,"at":[1],"len":7}]}`,
 	})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("messages = %#v, want one who reply", replier.messages)
 	}
+
 	if !strings.Contains(replier.messages[0], "대상: "+textMentionName) {
 		t.Fatalf("reply = %q, want text mention name label %q", replier.messages[0], textMentionName)
 	}
+
 	if strings.Contains(replier.messages[0], "대상: "+resolvedNickname) {
 		t.Fatalf("reply label used resolved nickname instead of text mention name: %q", replier.messages[0])
 	}
@@ -113,14 +116,14 @@ func TestHandleWhoCommandShowsUsageWithoutMention(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{},
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!누구 카푸치노",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertSingleReply(t, replier.messages, "who_usage")
@@ -132,7 +135,7 @@ func TestHandleWhoCommandRendersMultipleMentionTargetsWithPerResultLabels(t *tes
 	replier := &stubReplier{}
 	firstUserID := "111"
 	secondUserID := "222"
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{
 				{UserID: firstUserID, Nickname: "카푸치노"},
@@ -152,7 +155,7 @@ func TestHandleWhoCommandRendersMultipleMentionTargetsWithPerResultLabels(t *tes
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!누구 @카푸치노 @라떼",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 		Mentions: []IncomingMentionTarget{
 			{UserID: firstUserID, Nickname: "카푸치노"},
 			{UserID: secondUserID, Nickname: "라떼"},
@@ -166,6 +169,7 @@ func TestHandleWhoCommandRendersMultipleMentionTargetsWithPerResultLabels(t *tes
 	if !strings.Contains(replier.messages[0], "대상: 카푸치노") || !strings.Contains(replier.messages[0], "카푸 → 카푸치노") {
 		t.Fatalf("first reply = %q, want first mention history", replier.messages[0])
 	}
+
 	if !strings.Contains(replier.messages[1], "대상: 라떼") || !strings.Contains(replier.messages[1], "우유 → 라떼") {
 		t.Fatalf("second reply = %q, want second mention history", replier.messages[1])
 	}
@@ -177,7 +181,7 @@ func TestHandleWhoCommandRendersMissingOldNicknamePlaceholder(t *testing.T) {
 	replier := &stubReplier{}
 	targetNickname := whoTestHedgehogNickname
 	userID := "1234567890"
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -210,7 +214,7 @@ func TestHandleWhoCommandUsesStoredNicknameHistoryAsSourceOfTruth(t *testing.T) 
 			{OldNickname: "db-old", NewNickname: targetNickname, Timestamp: time.Date(2026, time.April, 24, 23, 31, 0, 0, nicknameHistoryTimeZone).Unix()},
 		},
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup:        lookup,
 		NicknameHistoryStore: store,
 	})
@@ -222,9 +226,11 @@ func TestHandleWhoCommandUsesStoredNicknameHistoryAsSourceOfTruth(t *testing.T) 
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
+
 	if lookup.histCalls != 0 {
 		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
 	}
+
 	if store.saveCalls != 0 {
 		t.Fatalf("store save calls = %d, want 0", store.saveCalls)
 	}
@@ -243,7 +249,7 @@ func TestHandleWhoCommandFailsWhenStoredHistoryLookupFails(t *testing.T) {
 		},
 	}
 	store := &stubNicknameHistoryStore{listErr: errors.New("postgres unavailable")}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup:        lookup,
 		NicknameHistoryStore: store,
 	})
@@ -251,9 +257,11 @@ func TestHandleWhoCommandFailsWhenStoredHistoryLookupFails(t *testing.T) {
 	svc.HandleIncoming(t.Context(), whoMentionMessage(targetNickname, userID))
 
 	assertSingleReply(t, replier.messages, "who_lookup_failed")
+
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
+
 	if lookup.histCalls != 0 {
 		t.Fatalf("iris history calls = %d, want 0", lookup.histCalls)
 	}
@@ -273,7 +281,7 @@ func TestHandleWhoCommandDoesNotBackfillStoredNicknameHistory(t *testing.T) {
 		history:         irisHistory,
 	}
 	store := &stubNicknameHistoryStore{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup:        lookup,
 		NicknameHistoryStore: store,
 	})
@@ -285,9 +293,11 @@ func TestHandleWhoCommandDoesNotBackfillStoredNicknameHistory(t *testing.T) {
 	if store.listCalls != 1 {
 		t.Fatalf("store list calls = %d, want 1", store.listCalls)
 	}
+
 	if lookup.histCalls != 1 {
 		t.Fatalf("iris history calls = %d, want 1", lookup.histCalls)
 	}
+
 	if store.saveCalls != 0 {
 		t.Fatalf("store save calls = %d, want 0", store.saveCalls)
 	}
@@ -309,7 +319,7 @@ func TestHandleWhoCommandRendersEveryNicknameHistoryEntry(t *testing.T) {
 		})
 	}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -328,9 +338,11 @@ func TestHandleWhoCommandRendersEveryNicknameHistoryEntry(t *testing.T) {
 	if !strings.Contains(got, "총 11건 · 최신순") {
 		t.Fatalf("reply = %q, want total count", got)
 	}
+
 	if count := strings.Count(got, " → "); count != 11 {
 		t.Fatalf("history entry count = %d, want 11 in reply %q", count, got)
 	}
+
 	if !strings.Contains(got, "11. 260425 18:17\n   old-K → new-K") {
 		t.Fatalf("reply = %q, want final history entry", got)
 	}
@@ -356,7 +368,7 @@ func TestHandleWhoCommandCapsNicknameHistoryReplyAtSafeLength(t *testing.T) {
 		})
 	}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ProfileLookup: &stubProfileLookup{
 			membersByUserID: []nicknameMember{{UserID: userID, Nickname: targetNickname}},
 			histories: map[string][]NicknameHistoryEntry{
@@ -375,9 +387,11 @@ func TestHandleWhoCommandCapsNicknameHistoryReplyAtSafeLength(t *testing.T) {
 	if gotRunes := utf8.RuneCountInString(got); gotRunes > maxReplyRunes {
 		t.Fatalf("reply runes = %d, want <= %d", gotRunes, maxReplyRunes)
 	}
+
 	if !utf8.ValidString(got) {
 		t.Fatal("reply is not valid UTF-8")
 	}
+
 	if strings.Contains(got, "\n3000. ") {
 		t.Fatal("reply includes final entry despite length cap")
 	}

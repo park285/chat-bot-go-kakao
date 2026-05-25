@@ -31,6 +31,7 @@ func (s *Service) renderAnswerOutput(answer string) string {
 
 func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {
 	var blocked *security.BlockedError
+
 	if errors.As(err, &blocked) {
 		s.metrics.ObserveBotSafetyBlocked()
 

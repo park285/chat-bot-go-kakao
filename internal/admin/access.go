@@ -103,6 +103,7 @@ func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, status, ok := a.Authorize(r, minimum); !ok {
 			w.WriteHeader(status)
+
 			return
 		}
 
@@ -114,12 +115,17 @@ func (r Role) Allows(required Role) bool {
 	return r >= required
 }
 
+const (
+	roleNameViewer   = "viewer"
+	roleNameOperator = "operator"
+)
+
 func (r Role) String() string {
 	switch r {
 	case RoleViewer:
-		return "viewer"
+		return roleNameViewer
 	case RoleOperator:
-		return "operator"
+		return roleNameOperator
 	case RoleAdmin:
 		return "admin"
 	default:
@@ -129,9 +135,9 @@ func (r Role) String() string {
 
 func ParseRole(raw string) (Role, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "viewer":
+	case roleNameViewer:
 		return RoleViewer, true
-	case "operator":
+	case roleNameOperator:
 		return RoleOperator, true
 	case "admin":
 		return RoleAdmin, true

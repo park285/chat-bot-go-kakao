@@ -18,7 +18,7 @@ func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	client := NewClient("http://proxy.example", "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
 
 	raw, err := client.buildStreamRequestBody(&CompletionRequest{
-		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Messages:    []Message{{Role: testRoleUser, Content: "hi"}},
 		Model:       "kimi-2.6",
 		Temperature: &reqTemp,
 	})
@@ -27,6 +27,7 @@ func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	}
 
 	var body map[string]any
+
 	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
@@ -50,7 +51,7 @@ func TestCompleteEmptyChoices(t *testing.T) {
 		BreakerFailureCount: 5,
 	})
 
-	got, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	got, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
 	}
@@ -79,7 +80,7 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	})
 
 	for i := range 5 {
-		_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+		_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
 		if err == nil {
 			t.Fatalf("Complete() error = nil on attempt %d", i+1)
 		}
@@ -87,7 +88,7 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 
 	hitsAfterFailures := hits
 
-	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
 	if !errors.Is(err, errResponseBreakerOpen) {
 		t.Fatalf("Complete() error = %v, want errResponseBreakerOpen", err)
 	}
@@ -118,8 +119,8 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
-		Messages:       []Message{{Role: "system", Content: "instructions"}, {Role: "user", Content: "hi"}},
-		CacheKey:       "cache-key-1",
+		Messages:       []Message{{Role: testRoleSystem, Content: testInstructions}, {Role: testRoleUser, Content: "hi"}},
+		CacheKey:       testCacheKey,
 		AllowWebSearch: true,
 	}, nil)
 	if err != nil {
@@ -155,7 +156,7 @@ func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
-		Messages: []Message{{Role: "user", Content: "hi"}},
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
 	}, nil)
 	if err == nil || !strings.Contains(err.Error(), "decode response.completed") {
 		t.Fatalf("CompleteStream() error = %v, want broken completed event failure", err)

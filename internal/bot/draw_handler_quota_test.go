@@ -12,7 +12,7 @@ import (
 func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 	t.Parallel()
 
-	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: testMIMEImagePNG}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
@@ -25,9 +25,9 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  enforcer,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, 0, imgCreator.calls, "imageCreator must not be called when quota is exceeded")
@@ -42,7 +42,7 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 	defer server.Close()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("inline-edited"), MIMEType: "image/png",
+		ImageData: []byte("inline-edited"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
@@ -50,7 +50,7 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 	repo := &stubQuotaRepo{usage: 5}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -60,9 +60,9 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text:        "!그림 더 선명하게",
-		RoomID:      "room-1",
-		UserID:      "user-1",
-		ThreadID:    "thread-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 		Type:        imageMessageType,
 		Attachment:  `{"url":"` + server.URL + `/image.jpg"}`,
@@ -78,7 +78,7 @@ func TestHandleDrawImage_QuotaExemptRoom_BypassesQuota(t *testing.T) {
 
 	runQuotaExemptDrawTest(t, quotaExemptDrawCase{
 		roomID: "room-exempt",
-		userID: "user-1",
+		userID: captureTestUserID,
 		want:   "rooms",
 		options: func(opts *Options) {
 			opts.ImageQuotaExemptRoomIDs = []string{"room-exempt"}
@@ -90,7 +90,7 @@ func TestHandleDrawImage_QuotaExemptUser_BypassesQuota(t *testing.T) {
 	t.Parallel()
 
 	runQuotaExemptDrawTest(t, quotaExemptDrawCase{
-		roomID: "room-1",
+		roomID: captureTestRoomID,
 		userID: "243338321",
 		want:   "users",
 		options: func(opts *Options) {
@@ -103,7 +103,7 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 	t.Parallel()
 
 	imageData := []byte("fake-png-data")
-	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: testMIMEImagePNG}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
@@ -116,14 +116,14 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  enforcer,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
 	require.Len(t, imgReplier.commands, 1, "image must be sent")
-	assert.Equal(t, []string{"draw_accepted", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted, "quota_remaining"}, replier.messages)
 }
 
 func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
@@ -142,12 +142,12 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  enforcer,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
-	assert.Equal(t, []string{"draw_accepted", "draw_failed", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted, "draw_failed", "quota_remaining"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -155,7 +155,7 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("img"), MIMEType: "image/png",
+		ImageData: []byte("img"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{err: errors.New("send failed")}
@@ -169,12 +169,12 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  enforcer,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
-	assert.Equal(t, []string{"draw_accepted", "image_send_failed", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted, "image_send_failed", "quota_remaining"}, replier.messages)
 }
 
 func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
@@ -193,12 +193,12 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  enforcer,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
-	assert.Equal(t, []string{"draw_accepted", "draw_no_image", "quota_remaining"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted, "draw_no_image", "quota_remaining"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
 }
 
@@ -206,24 +206,24 @@ func TestHandleDrawImage_QuotaNil_NoQuotaLogic(t *testing.T) {
 	t.Parallel()
 
 	imageData := []byte("fake-png-data")
-	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: "image/png"}}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: imageData, MIMEType: testMIMEImagePNG}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, 1, imgCreator.calls)
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 	require.Len(t, imgReplier.commands, 1)
 }
 
 func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 	t.Parallel()
 
-	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: "image/png"}}
+	imgCreator := &stubImageCreator{result: &DrawImageResult{ImageData: []byte("img"), MIMEType: testMIMEImagePNG}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
@@ -233,9 +233,9 @@ func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 		ImageReplier:   imgReplier,
 		QuotaEnforcer:  NewUnavailableQuotaEnforcer(5, false, nullLogger()),
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, 0, imgCreator.calls)

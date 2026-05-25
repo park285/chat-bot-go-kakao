@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+const (
+	fieldPrompt = "prompt"
+	fieldAnswer = "answer"
+)
+
 func parseTask(fields map[string]string) (CaptureTask, error) {
 	var task CaptureTask
 
@@ -21,8 +26,8 @@ func parseTask(fields map[string]string) (CaptureTask, error) {
 	task.RoomID = strings.TrimSpace(fields["roomId"])
 	task.UserID = strings.TrimSpace(fields["userId"])
 	task.ThreadID = strings.TrimSpace(fields["threadId"])
-	task.Prompt = fields["prompt"]
-	task.Answer = fields["answer"]
+	task.Prompt = fields[fieldPrompt]
+	task.Answer = fields[fieldAnswer]
 	task.ModelAnswer = fields["modelAnswer"]
 	task.Model = strings.TrimSpace(fields["model"])
 	task.LastError = fields["lastError"]
@@ -89,8 +94,8 @@ func taskFields(task *CaptureTask) map[string]string {
 		"roomId":      strings.TrimSpace(task.RoomID),
 		"userId":      strings.TrimSpace(task.UserID),
 		"threadId":    strings.TrimSpace(task.ThreadID),
-		"prompt":      task.Prompt,
-		"answer":      task.Answer,
+		fieldPrompt:   task.Prompt,
+		fieldAnswer:   task.Answer,
 		"modelAnswer": task.ModelAnswer,
 		"model":       strings.TrimSpace(task.Model),
 		"when":        task.When.UTC().Format(time.RFC3339Nano),

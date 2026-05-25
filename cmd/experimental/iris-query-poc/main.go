@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -25,7 +26,7 @@ func run() error {
 	caCertFile := os.Getenv("IRIS_H3_CA_CERT_FILE")
 
 	if baseURL == "" || token == "" {
-		return fmt.Errorf("IRIS_BASE_URL, IRIS_BOT_TOKEN 필수")
+		return errors.New("IRIS_BASE_URL, IRIS_BOT_TOKEN 필수")
 	}
 
 	opts := []iris.ClientOption{
@@ -34,6 +35,7 @@ func run() error {
 		iris.WithTransport("h3"),
 		iris.WithTimeout(10 * time.Second),
 	}
+
 	if caCertFile != "" {
 		opts = append(opts, iris.WithH3CACertFile(caCertFile))
 	}
@@ -47,25 +49,40 @@ func run() error {
 	defer cancel()
 
 	cmd := "rooms"
+
 	if len(os.Args) >= 2 {
 		cmd = os.Args[1]
 	}
 
 	switch cmd {
 	case "rooms":
-		return runRooms(ctx, c)
+		if err := runRooms(ctx, c); err != nil {
+			return fmt.Errorf("rooms: %w", err)
+		}
+
+		return nil
 	case "messages":
 		chatID, err := parseChatIDArg()
 		if err != nil {
-			return err
+			return fmt.Errorf("parse chat id: %w", err)
 		}
-		return runMessages(ctx, c, chatID)
+
+		if err := runMessages(ctx, c, chatID); err != nil {
+			return fmt.Errorf("messages: %w", err)
+		}
+
+		return nil
 	case "raw":
 		chatID, err := parseChatIDArg()
 		if err != nil {
-			return err
+			return fmt.Errorf("parse chat id: %w", err)
 		}
-		return runRaw(ctx, c, chatID)
+
+		if err := runRaw(ctx, c, chatID); err != nil {
+			return fmt.Errorf("raw: %w", err)
+		}
+
+		return nil
 	default:
 		return fmt.Errorf("unknown command: %s (rooms|messages|raw)", cmd)
 	}
@@ -75,10 +92,12 @@ func parseChatIDArg() (int64, error) {
 	if len(os.Args) < 3 {
 		return 0, fmt.Errorf("usage: %s <chatId>", os.Args[1])
 	}
+
 	chatID, err := strconv.ParseInt(os.Args[2], 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("parse chatId: %w", err)
 	}
+
 	return chatID, nil
 }
 
@@ -87,13 +106,17 @@ func runRooms(ctx context.Context, c *iris.H2CClient) error {
 	if err != nil {
 		return fmt.Errorf("GetRooms: %w", err)
 	}
+
 	for _, r := range rooms.Rooms {
 		name := ""
+
 		if r.LinkName != nil {
 			name = *r.LinkName
 		}
+
 		fmt.Printf("chatId=%-25d type=%-8s name=%s\n", r.ChatID, ptrStr(r.Type), name)
 	}
+
 	return nil
 }
 
@@ -105,18 +128,24 @@ func runMessages(ctx context.Context, c *iris.H2CClient, chatID int64) error {
 	if err != nil {
 		return fmt.Errorf("QueryRecentMessages: %w", err)
 	}
+
 	for _, msg := range resp.Messages {
 		ts := time.Unix(msg.CreatedAt, 0).Format("01/02 15:04:05")
 		body := strings.ReplaceAll(msg.Message, "\n", "\\n")
+
 		if len(body) > 200 {
 			body = body[:200] + "…"
 		}
+
 		thread := ""
+
 		if msg.ThreadID != nil {
 			thread = fmt.Sprintf(" thread=%s", *msg.ThreadID)
 		}
+
 		fmt.Printf("[%s] seq=%d user=%d%s | %s\n", ts, msg.SequenceID, msg.UserID, thread, body)
 	}
+
 	return nil
 }
 
@@ -128,11 +157,14 @@ func runRaw(ctx context.Context, c *iris.H2CClient, chatID int64) error {
 	if err != nil {
 		return fmt.Errorf("QueryRecentMessages: %w", err)
 	}
+
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
+
 	if err := enc.Encode(resp); err != nil {
 		return fmt.Errorf("encode: %w", err)
 	}
+
 	return nil
 }
 
@@ -140,5 +172,6 @@ func ptrStr(s *string) string {
 	if s == nil {
 		return "-"
 	}
+
 	return *s
 }

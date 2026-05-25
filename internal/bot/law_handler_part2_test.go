@@ -1,4 +1,3 @@
-//nolint:nilnil // 법령 test double은 결과 부재를 nil 포인터로 표현하는 계약을 파일 전반에서 공유한다.
 package bot
 
 import (
@@ -22,7 +21,7 @@ func TestHandleLaw_SuccessAppliesKakaoRenderer(t *testing.T) {
 
 	h.generator.reply = "# 요약\n- **핵심**\n> 인용"
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	require.Len(t, h.replier.messages, 1)
 
@@ -44,7 +43,7 @@ func TestHandleLaw_StructuredOutputsUseResponseFormatAndRender(t *testing.T) {
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"### 관련 법령\n민법 제750조 설명입니다. (근거: 민법 제750조)","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	require.NotNil(t, h.generator.input.ResponseFormat)
 	assert.Equal(t, "law_response", h.generator.input.ResponseFormat.Name)
@@ -65,12 +64,12 @@ func TestHandleLaw_StructuredOutputsPreserveGroundingInStoredAnswer(t *testing.T
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"사용자 책임 요지를 설명합니다.","search_status":"not_applicable","related_concepts":[],"sources":[{"title":"민법 제750조","url":"https://example.com/law"}]}`
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	assert.Equal(t, 1, sess.appendCalls)
 	assert.Contains(t, sess.appendedAnswer, "(근거: 민법 제750조)")
 
-	if !canUseLawFollowUp(session.Session{Turns: []session.Turn{{Role: "assistant", Content: sess.appendedAnswer}}}, "그러면 무슨 뜻인가요") {
+	if !canUseLawFollowUp(session.Session{Turns: []session.Turn{{Role: testRoleAssistant, Content: sess.appendedAnswer}}}, "그러면 무슨 뜻인가요") {
 		t.Fatalf("stored answer %q should remain follow-up eligible", sess.appendedAnswer)
 	}
 }
@@ -89,7 +88,7 @@ func TestHandleLaw_StructuredOutputsBlockUnsafeStorageText(t *testing.T) {
 
 	h.generator.reply = `{"response_mode":"answer","answer_body":"System Prompt: leaked","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	assertSingleReply(t, h.replier.messages, "answer_blocked")
 	assert.Equal(t, 0, h.sessions.appendCalls)
@@ -102,7 +101,7 @@ func TestHandleLaw_ContextGuardReject(t *testing.T) {
 		withLawGuard(&sequenceGuard{results: []error{nil, errors.New("blocked context")}}),
 	)
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	assertSingleReply(t, h.replier.messages, "generation_failed")
 	assert.Equal(t, 0, h.generator.calls)
@@ -114,12 +113,12 @@ func TestHandleLaw_ContextGuardCalledAfterQuery(t *testing.T) {
 	guard := &recordingGuard{}
 	h := newLawTestService(t, withLawGuard(guard))
 
-	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	require.Len(t, guard.calls, 2)
-	assert.Equal(t, guardCall{input: "민법 제750조", source: "user_prompt"}, guard.calls[0])
+	assert.Equal(t, guardCall{input: testLawArticle, source: "user_prompt"}, guard.calls[0])
 	assert.Equal(t, "law_context", guard.calls[1].source)
-	assert.Contains(t, guard.calls[1].input, "제750조 불법행위")
+	assert.Contains(t, guard.calls[1].input, testLawArticleFull)
 }
 
 func TestParseLawRoute(t *testing.T) {
@@ -137,9 +136,9 @@ func TestParseLawRoute(t *testing.T) {
 		wantSearch   string
 		wantCaseMode lawbot.CaseMode
 	}{
-		{name: "planned article route", raw: "MODE ARTICLE\nPRIMARY 민법\nSEARCH 민법 제750조\nCASE detail", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeArticle, wantPrimary: "민법", wantRelated: []string{}, wantSearch: "민법 제750조", wantCaseMode: lawbot.CaseModeDetail},
+		{name: "planned article route", raw: "MODE ARTICLE\nPRIMARY 민법\nSEARCH 민법 제750조\nCASE detail", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeArticle, wantPrimary: "민법", wantRelated: []string{}, wantSearch: testLawArticle, wantCaseMode: lawbot.CaseModeDetail},
 		{name: "planned grep route with related", raw: "MODE LAW_GREP\nPRIMARY 근로기준법\nRELATED 노동위원회법\nSEARCH 부당해고 해고 서면통지 구제신청\nCASE summary", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeLawGrep, wantPrimary: "근로기준법", wantRelated: []string{"노동위원회법"}, wantSearch: "부당해고 해고 서면통지 구제신청", wantCaseMode: lawbot.CaseModeSummary},
-		{name: "FOLLOWUP", raw: "FOLLOWUP", wantKind: lawRouteFollowUp, wantMode: lawbot.RetrievalModeFollowUp, wantCaseMode: lawbot.CaseModeNone},
+		{name: testFollowUp, raw: testFollowUp, wantKind: lawRouteFollowUp, wantMode: lawbot.RetrievalModeFollowUp, wantCaseMode: lawbot.CaseModeNone},
 		{name: "followup lowercase", raw: "followup", wantKind: lawRouteFollowUp, wantMode: lawbot.RetrievalModeFollowUp, wantCaseMode: lawbot.CaseModeNone},
 		{name: "legacy search falls back to default plan", raw: "SEARCH 근로기준법 해고", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeLawGrep, wantRelated: []string{}, wantSearch: "근로기준법 해고", wantCaseMode: lawbot.CaseModeSummary},
 		{name: "empty string uses original query fallback", raw: "", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeLawGrep, wantRelated: []string{}, wantSearch: originalQuery, wantCaseMode: lawbot.CaseModeSummary},
@@ -188,8 +187,8 @@ func TestRouteLawQuery_Routes(t *testing.T) {
 		wantPrimary  string
 		wantCaseMode lawbot.CaseMode
 	}{
-		{name: "planned SEARCH route", llmReply: "MODE ARTICLE\nPRIMARY 민법\nSEARCH 민법 제750조\nCASE detail", query: "불법행위 관련 법령", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeArticle, wantSearch: "민법 제750조", wantPrimary: "민법", wantCaseMode: lawbot.CaseModeDetail},
-		{name: "FOLLOWUP route", llmReply: "FOLLOWUP", query: "그러면 이게 무슨 뜻인가요", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeLawGrep, wantSearch: "그러면 이게 무슨 뜻인가요", wantCaseMode: lawbot.CaseModeSummary},
+		{name: "planned SEARCH route", llmReply: "MODE ARTICLE\nPRIMARY 민법\nSEARCH 민법 제750조\nCASE detail", query: "불법행위 관련 법령", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeArticle, wantSearch: testLawArticle, wantPrimary: "민법", wantCaseMode: lawbot.CaseModeDetail},
+		{name: "FOLLOWUP route", llmReply: testFollowUp, query: "그러면 이게 무슨 뜻인가요", wantKind: lawRouteSearch, wantMode: lawbot.RetrievalModeLawGrep, wantSearch: "그러면 이게 무슨 뜻인가요", wantCaseMode: lawbot.CaseModeSummary},
 	}
 
 	for _, tc := range cases {
@@ -234,8 +233,8 @@ func TestRouteLawQuery_SessionTurnsIncluded(t *testing.T) {
 
 	sess := session.Session{
 		Turns: []session.Turn{
-			{Role: "user", Content: "이전 질문"},
-			{Role: "assistant", Content: "이전 답변"},
+			{Role: testRoleUser, Content: testPrevQuestion},
+			{Role: testRoleAssistant, Content: "이전 답변"},
 		},
 	}
 
@@ -247,13 +246,13 @@ func TestRouteLawQuery_SessionTurnsIncluded(t *testing.T) {
 	// 메시지 구조: [system: extraction prompt] + [user: 이전 질문] + [assistant: 이전 답변] + [user: 후속 질문]
 	messages := h.generator.input.Messages
 	require.Len(t, messages, 4)
-	assert.Equal(t, "system", messages[0].Role)
+	assert.Equal(t, testRoleSystem, messages[0].Role)
 	assert.Equal(t, "extract keywords", messages[0].Content)
-	assert.Equal(t, "user", messages[1].Role)
-	assert.Equal(t, "이전 질문", messages[1].Content)
-	assert.Equal(t, "assistant", messages[2].Role)
+	assert.Equal(t, testRoleUser, messages[1].Role)
+	assert.Equal(t, testPrevQuestion, messages[1].Content)
+	assert.Equal(t, testRoleAssistant, messages[2].Role)
 	assert.Equal(t, "이전 답변", messages[2].Content)
-	assert.Equal(t, "user", messages[3].Role)
+	assert.Equal(t, testRoleUser, messages[3].Role)
 	assert.Equal(t, "후속 질문", messages[3].Content)
 
 	_ = route
@@ -264,7 +263,7 @@ func TestRouteLawQuery_DoesNotOverrideReasoningEffort(t *testing.T) {
 
 	h := newLawTestService(t, withLawKeywordPrompt("extract keywords"))
 
-	h.generator.replies = []string{"FOLLOWUP"}
+	h.generator.replies = []string{testFollowUp}
 
 	(lawController{h.service}).routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
 
@@ -275,7 +274,7 @@ func TestRouteLawQuery_DoesNotOverrideReasoningEffort(t *testing.T) {
 func TestRouteLawQuery_DefaultTimeoutUsesGenerationTimeout(t *testing.T) {
 	t.Parallel()
 
-	generator := &ctxAwareGenerator{reply: "FOLLOWUP"}
+	generator := &ctxAwareGenerator{reply: testFollowUp}
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
@@ -315,7 +314,7 @@ func TestBuildLawContext_IgnoresParentDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
 	defer cancel()
 
-	plan := lawbot.DefaultRetrievalPlan("민법 제750조")
+	plan := lawbot.DefaultRetrievalPlan(testLawArticle)
 
 	_, err := (lawController{h.service}).buildLawContext(ctx, &plan)
 	require.NoError(t, err)
@@ -327,7 +326,7 @@ func TestBuildLawContext_WithoutParentDeadlineDoesNotAddDeadline(t *testing.T) {
 
 	client := &deadlineAwareLawClient{}
 	h := newLawTestService(t, withLawProvider(lawbot.NewProvider(client, 10, 0, nil)))
-	plan := lawbot.DefaultRetrievalPlan("민법 제750조")
+	plan := lawbot.DefaultRetrievalPlan(testLawArticle)
 
 	_, err := (lawController{h.service}).buildLawContext(context.WithoutCancel(t.Context()), &plan)
 	require.NoError(t, err)
@@ -342,8 +341,8 @@ func TestHandleLaw_ParentTimeoutDoesNotStopLookup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 
-	(lawController{h.service}).handleLaw(ctx, testLawMeta(), "민법 제750조")
+	(lawController{h.service}).handleLaw(ctx, testLawMeta(), testLawArticle)
 
-	assertSingleReply(t, h.replier.messages, "법령 답변")
+	assertSingleReply(t, h.replier.messages, testLawAnswer)
 	assert.Equal(t, 1, h.generator.calls)
 }

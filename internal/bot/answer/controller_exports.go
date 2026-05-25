@@ -2,6 +2,7 @@ package answer
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
@@ -15,7 +16,12 @@ func (s Controller) RunWithProgressNotifiers(
 	meta *messageContext,
 	generate func() (cliproxy.CompletionResult, error),
 ) (cliproxy.CompletionResult, error) {
-	return s.runWithProgressNotifiers(ctx, meta, generate)
+	result, err := s.runWithProgressNotifiers(ctx, meta, generate)
+	if err != nil {
+		return result, fmt.Errorf("run with progress notifiers: %w", err)
+	}
+
+	return result, nil
 }
 
 func (s Controller) RunStreamNotifiers(ctx context.Context, meta *messageContext, doneCh <-chan struct{}) {

@@ -32,16 +32,19 @@ func newBenchmarkMemoryServer(responseBody []byte) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/internal/memory/context" {
 			http.NotFound(w, r)
+
 			return
 		}
 
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+
 			return
 		}
 
 		if err := discardAndCloseRequestBody(r.Body); err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+
 			return
 		}
 

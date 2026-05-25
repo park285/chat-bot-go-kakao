@@ -25,11 +25,13 @@ func assertAdminCommand(t *testing.T, got, want *AdminCommand) {
 
 	if want == nil {
 		assertNilAdminCommand(t, got)
+
 		return
 	}
 
 	if got == nil {
 		t.Fatal("admin = nil, want non-nil")
+
 		return
 	}
 
@@ -173,7 +175,7 @@ func TestParseCommand_QuestionMediaIntents(t *testing.T) {
 
 // TestParseCommand verifies supported user and admin command parsing cases.
 //
-//nolint:funlen,maintidx // 테이블 기반 테스트는 케이스 수에 비례해 길어지고 유지도 점수가 낮아진다.
+//nolint:maintidx // 테이블 기반 테스트는 케이스 수에 비례해 길어지고 유지도 점수가 낮아진다.
 func TestParseCommand(t *testing.T) {
 	t.Parallel()
 

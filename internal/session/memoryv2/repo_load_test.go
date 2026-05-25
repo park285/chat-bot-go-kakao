@@ -16,9 +16,9 @@ func TestLoadOrMigrateLegacyRecentRewritesOldestToNewest(t *testing.T) {
 
 	seedLegacyRecentTurns(t, client, sid,
 		legacyTurn{Role: "assistant", Content: "a2", CreatedAt: time.Date(2026, time.April, 5, 15, 3, 5, 0, time.UTC)},
-		legacyTurn{Role: "user", Content: "u2", CreatedAt: time.Date(2026, time.April, 5, 15, 2, 5, 0, time.UTC)},
+		legacyTurn{Role: OwnerUser, Content: "u2", CreatedAt: time.Date(2026, time.April, 5, 15, 2, 5, 0, time.UTC)},
 		legacyTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
-		legacyTurn{Role: "user", Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
+		legacyTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
 	)
 
 	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
@@ -38,7 +38,7 @@ func TestLoadOrMigrateLegacyRecentPreservesTTLOnNormalizedBundle(t *testing.T) {
 
 	seedLegacyRecentTurns(t, client, sid,
 		legacyTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
-		legacyTurn{Role: "user", Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
+		legacyTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
 	)
 
 	if err := client.Do(t.Context(), client.B().Expire().Key(RecentKey(sid)).Seconds(90).Build()).Error(); err != nil {

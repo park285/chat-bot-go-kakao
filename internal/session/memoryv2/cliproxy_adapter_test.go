@@ -34,7 +34,7 @@ func TestCliproxyCompletionClientCompletePassesStructuredOutput(t *testing.T) {
 		Model: "gpt-test",
 		Messages: []Message{
 			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: OwnerUser, Content: "hi"},
 		},
 		StructuredOutput: &StructuredOutput{
 			Name:   "session_memory_patch",
@@ -59,6 +59,7 @@ func assertStructuredOutputRequest(t *testing.T, r *http.Request) {
 	t.Helper()
 
 	var body map[string]any
+
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}

@@ -71,6 +71,7 @@ func TestDecodeMemoryRequestRejectsMultipleJSONValues(t *testing.T) {
 	t.Parallel()
 
 	var payload httpDecodeSample
+
 	assertDecodeStatus(t, DecodeMemoryRequest, "/internal/memory/context", `{"roomId":"room-1","query":"hello"}{"roomId":"room-2"}`, "application/json", &payload, http.StatusBadRequest)
 }
 
@@ -78,6 +79,7 @@ func TestDecodeAdminRequestRejectsUnsupportedMediaType(t *testing.T) {
 	t.Parallel()
 
 	var payload httpDecodeSample
+
 	assertDecodeStatus(t, DecodeAdminRequest, "/admin/sessions/reset", `{"roomId":"room-1","query":"hello"}`, "text/plain", &payload, http.StatusUnsupportedMediaType)
 }
 

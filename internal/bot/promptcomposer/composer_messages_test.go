@@ -17,14 +17,14 @@ func TestNormalizeSessionTurnsNormalizesRoles(t *testing.T) {
 		{Role: "Assistant", Content: "upper assistant"},
 		{Role: "system", Content: "system becomes user"},
 		{Role: "", Content: "default user"},
-		{Role: "assistant", Content: "   "},
+		{Role: messageRoleAssistant, Content: "   "},
 	})
 
 	assert.Equal(t, []cliproxy.Message{
-		{Role: "assistant", Content: "previous assistant"},
-		{Role: "assistant", Content: "upper assistant"},
-		{Role: "user", Content: "system becomes user"},
-		{Role: "user", Content: "default user"},
+		{Role: messageRoleAssistant, Content: "previous assistant"},
+		{Role: messageRoleAssistant, Content: "upper assistant"},
+		{Role: messageRoleUser, Content: "system becomes user"},
+		{Role: messageRoleUser, Content: "default user"},
 	}, got)
 }
 
@@ -34,17 +34,17 @@ func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 	got := SessionTurnMessages(session.Session{
 		Summary: "  compact session memory  ",
 		Turns: []session.Turn{
-			{Role: "user", Content: "previous user"},
-			{Role: "assistant", Content: "previous assistant"},
+			{Role: messageRoleUser, Content: "previous user"},
+			{Role: messageRoleAssistant, Content: "previous assistant"},
 			{Role: "tool", Content: "tool output becomes user"},
 		},
 	})
 
 	assert.Equal(t, []cliproxy.Message{
 		{Role: messageRoleSystem, Content: "[세션 기억]\ncompact session memory"},
-		{Role: "user", Content: "previous user"},
-		{Role: "assistant", Content: "previous assistant"},
-		{Role: "user", Content: "tool output becomes user"},
+		{Role: messageRoleUser, Content: "previous user"},
+		{Role: messageRoleAssistant, Content: "previous assistant"},
+		{Role: messageRoleUser, Content: "tool output becomes user"},
 	}, got)
 }
 

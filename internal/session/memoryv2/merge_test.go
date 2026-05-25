@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-//nolint:funlen,gocyclo,maintidx // 하나의 proof에서 merge 핵심 경로를 함께 검증한다.
+//nolint:maintidx // 하나의 proof에서 merge 핵심 경로를 함께 검증한다.
 func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 	t.Parallel()
 
@@ -17,7 +17,7 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 			EvidenceTurnIDs: []int64{2},
 		},
 		Facts: []Item{{
-			ID:                "fact_001",
+			ID:                testFactID,
 			Text:              "Go 1.26.1 사용",
 			Status:            StatusActive,
 			Priority:          PriorityNormal,
@@ -26,7 +26,7 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 		}},
 	}
 
-	targetID := "fact_001"
+	targetID := testFactID
 	goalText := "세션 메모리 v2 도입"
 	patch := Patch{
 		SetSessionGoal: &GoalPatch{
@@ -79,7 +79,7 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 		t.Fatalf("len(Facts) = %d, want 2", len(got.Facts))
 	}
 
-	if got.Facts[0].ID != "fact_001" || got.Facts[0].Text != "Go 1.26.1 유지" || got.Facts[0].LastTouchedTurnID != 4 {
+	if got.Facts[0].ID != testFactID || got.Facts[0].Text != "Go 1.26.1 유지" || got.Facts[0].LastTouchedTurnID != 4 {
 		t.Fatalf("Facts[0] = %#v", got.Facts[0])
 	}
 
@@ -91,7 +91,7 @@ func TestMergePatchUpdatesExistingEntriesAndCreatesNewOnes(t *testing.T) {
 		t.Fatalf("Facts[1] = %#v", got.Facts[1])
 	}
 
-	if len(got.Decisions) != 1 || got.Decisions[0].ID != "decision_001" {
+	if len(got.Decisions) != 1 || got.Decisions[0].ID != testDecisionID {
 		t.Fatalf("Decisions = %#v, want generated decision_001", got.Decisions)
 	}
 }
@@ -101,7 +101,7 @@ func TestMergePatchAssignsNextIDAfterMaxExistingSequence(t *testing.T) {
 
 	state := CanonicalState{
 		Facts: []Item{
-			{ID: "fact_001", Text: "기존 1", Status: StatusActive, Priority: PriorityNormal},
+			{ID: testFactID, Text: "기존 1", Status: StatusActive, Priority: PriorityNormal},
 			{ID: "fact_003", Text: "기존 3", Status: StatusActive, Priority: PriorityNormal},
 		},
 	}
@@ -131,7 +131,7 @@ func TestMergePatchTrimsTargetIDWhenMatchingExistingItem(t *testing.T) {
 	targetID := " fact_001 "
 	state := CanonicalState{
 		Facts: []Item{{
-			ID:              "fact_001",
+			ID:              testFactID,
 			Text:            "기존 팩트",
 			Status:          StatusActive,
 			Priority:        PriorityNormal,

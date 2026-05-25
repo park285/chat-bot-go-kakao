@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -88,7 +87,7 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -106,6 +105,7 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+
 		return
 	}
 
@@ -134,7 +134,7 @@ func TestBuildImageRuntime_UsesPreparedPromptForIMA2Primary(t *testing.T) {
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -152,6 +152,7 @@ func TestBuildImageRuntime_UsesPreparedPromptForIMA2Primary(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+
 		return
 	}
 
@@ -192,7 +193,7 @@ func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -206,6 +207,7 @@ func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+
 		return
 	}
 }

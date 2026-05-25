@@ -52,7 +52,7 @@ func TestValidatePatchRejectsUnknownTargetID(t *testing.T) {
 				EvidenceTurnIDs: []int64{1},
 			}},
 		},
-		&CanonicalState{Facts: []Item{{ID: "fact_001"}}},
+		&CanonicalState{Facts: []Item{{ID: testFactID}}},
 		[]Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchTarget) {
@@ -63,7 +63,7 @@ func TestValidatePatchRejectsUnknownTargetID(t *testing.T) {
 func TestValidatePatchRejectsCrossSectionTargetID(t *testing.T) {
 	t.Parallel()
 
-	targetID := "decision_001"
+	targetID := testDecisionID
 
 	err := ValidatePatch(
 		&Patch{
@@ -77,7 +77,7 @@ func TestValidatePatchRejectsCrossSectionTargetID(t *testing.T) {
 				EvidenceTurnIDs: []int64{1},
 			}},
 		},
-		&CanonicalState{Decisions: []DecisionItem{{Item: Item{ID: "decision_001"}}}},
+		&CanonicalState{Decisions: []DecisionItem{{Item: Item{ID: testDecisionID}}}},
 		[]Turn{{TurnID: 1}},
 	)
 	if !errors.Is(err, ErrInvalidPatchTarget) {

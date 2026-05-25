@@ -84,6 +84,7 @@ type simStateUpdateNormalization struct {
 
 func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalization, error) {
 	var root map[string]any
+
 	if err := json.Unmarshal([]byte(output), &root); err != nil {
 		return simStateUpdateNormalization{}, fmt.Errorf("unmarshal simulation state update fallback json: %w", err)
 	}
@@ -137,6 +138,7 @@ func normalizeSimulationStateUpdateJSON(output string) (simStateUpdateNormalizat
 
 func parseSimulationStateUpdate(output string) (simstate.SimState, error) {
 	var next simstate.SimState
+
 	if err := json.Unmarshal([]byte(output), &next); err == nil {
 		return next, nil
 	}
@@ -144,6 +146,7 @@ func parseSimulationStateUpdate(output string) (simstate.SimState, error) {
 	extractedBytes, extractErr := jsonutil.Extract(output)
 	if extractErr == nil {
 		extracted := string(extractedBytes)
+
 		parsed, parsedOK, err := parseExtractedSimulationStateUpdate(extracted)
 		if err != nil {
 			return simstate.SimState{}, fmt.Errorf("parse extracted simulation state update: %w", err)
@@ -229,6 +232,7 @@ func normalizeNarrativeStringSlice(raw any) ([]string, bool) {
 
 func parseExtractedSimulationStateUpdate(extracted string) (simstate.SimState, bool, error) {
 	var next simstate.SimState
+
 	if err := json.Unmarshal([]byte(extracted), &next); err == nil {
 		return next, true, nil
 	}

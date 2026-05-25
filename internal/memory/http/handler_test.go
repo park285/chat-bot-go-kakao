@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
+const testUserID = "user-1"
+
 type stubLoader struct {
 	resp          transport.ContextResponse
 	err           error
@@ -245,7 +247,7 @@ func TestHandlerResetsMemory(t *testing.T) {
 		t.Fatalf("resetCalled = %d, want 1", loader.resetCalled)
 	}
 
-	if loader.resetReq.RoomID != "room-1" || loader.resetReq.UserID != "user-1" {
+	if loader.resetReq.RoomID != "room-1" || loader.resetReq.UserID != testUserID {
 		t.Fatalf("resetReq = %#v", loader.resetReq)
 	}
 
@@ -302,7 +304,7 @@ func TestHandlerSetPreference(t *testing.T) {
 		t.Fatalf("prefSetCalled = %d, want 1", loader.prefSetCalled)
 	}
 
-	if loader.prefSetReq.UserID != "user-1" || loader.prefSetReq.MemoryEnabled != false {
+	if loader.prefSetReq.UserID != testUserID || loader.prefSetReq.MemoryEnabled != false {
 		t.Fatalf("prefSetReq = %#v", loader.prefSetReq)
 	}
 }
@@ -318,7 +320,7 @@ func TestHandlerGetChatSettings(t *testing.T) {
 	t.Parallel()
 
 	temp := 0.7
-	loader := &stubLoader{chatResp: transport.ChatSettingsResponse{UserID: "user-1", Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}}
+	loader := &stubLoader{chatResp: transport.ChatSettingsResponse{UserID: testUserID, Model: "gemini-claude-opus-4-6-thinking", Temperature: &temp}}
 	h := NewHandler("secret", loader)
 	req := newAuthorizedJSONRequest(t, "/internal/memory/chat-settings/get", `{"userId":"user-1"}`)
 
@@ -356,7 +358,7 @@ func TestHandlerSetChatSettings(t *testing.T) {
 		t.Fatalf("chatSetCalled = %d, want 1", loader.chatSetCalled)
 	}
 
-	if loader.chatSetReq.UserID != "user-1" || loader.chatSetReq.Model == nil || *loader.chatSetReq.Model != "gpt-5.3-codex-spark" {
+	if loader.chatSetReq.UserID != testUserID || loader.chatSetReq.Model == nil || *loader.chatSetReq.Model != "gpt-5.3-codex-spark" {
 		t.Fatalf("chatSetReq = %#v", loader.chatSetReq)
 	}
 

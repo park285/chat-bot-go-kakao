@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -61,12 +62,12 @@ func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context,
 
 func validateAnswerOutputs(output answerOutput) error {
 	if err := validateGeneratedAnswer(output.ReplyText); err != nil {
-		return err
+		return fmt.Errorf("validate reply text: %w", err)
 	}
 
 	if storage := strings.TrimSpace(output.StorageText); storage != "" && storage != output.ReplyText {
 		if err := validateGeneratedAnswer(storage); err != nil {
-			return err
+			return fmt.Errorf("validate storage text: %w", err)
 		}
 	}
 

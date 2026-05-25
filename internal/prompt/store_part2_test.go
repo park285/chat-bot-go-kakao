@@ -365,6 +365,7 @@ func loadYAMLMap(t *testing.T, path string) map[string]any {
 	}
 
 	var value map[string]any
+
 	if err := yaml.Unmarshal(raw, &value); err != nil {
 		t.Fatalf("yaml.Unmarshal(%q) error = %v", path, err)
 	}

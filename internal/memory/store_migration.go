@@ -67,7 +67,7 @@ func listScopeRows(ctx context.Context, db *sql.DB, scopeKey string) ([]memoryMo
 	if err != nil {
 		return nil, fmt.Errorf("list legacy semantic memories: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // Read-only query cleanup.
+	defer rows.Close()
 
 	out := make([]memoryModel, 0)
 

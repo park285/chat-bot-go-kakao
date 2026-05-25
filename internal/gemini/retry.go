@@ -21,6 +21,7 @@ const (
 // isRetryable는 Gemini API의 transient error 여부를 판별한다.
 func isRetryable(err error) bool {
 	var apiErr genai.APIError
+
 	if !errors.As(err, &apiErr) {
 		return false
 	}

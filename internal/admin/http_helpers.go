@@ -12,6 +12,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
 )
 
+const jsonFieldStatus = "status"
+
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	httpjson.WriteResponse(w, status, payload, func(err error) {
 		slog.Error("encode admin json response", "error", err)
@@ -38,8 +40,8 @@ func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalid
 
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]any{
-		"status": "error",
-		"error":  message,
+		jsonFieldStatus: "error",
+		"error":         message,
 	})
 }
 

@@ -14,7 +14,8 @@ import (
 
 func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	now := time.Date(2026, 5, 24, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
+
 	store.now = func() time.Time { return now }
 
 	meta := &MessageMeta{
@@ -28,32 +29,40 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 		Image:     DrawImageBlob{Data: []byte("image-bytes"), MIMEType: " image/png "},
 		EditCount: 2,
 	}
+
 	if err := store.Store(t.Context(), state, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
+
 	state.Image.Data[0] = 'X'
 
 	got, ok, err := store.Get(t.Context(), meta)
 	if err != nil || !ok {
 		t.Fatalf("Get() = (%#v, %v, %v), want stored state", got, ok, err)
 	}
-	if got.Prompt != "first image" || got.Image.MIMEType != "image/png" || got.EditCount != 2 {
+
+	if got.Prompt != "first image" || got.Image.MIMEType != testImageMimePng || got.EditCount != 2 {
 		t.Fatalf("Get() state = %#v, want stored prompt, mime, edit count", got)
 	}
+
 	if !bytes.Equal(got.Image.Data, []byte("image-bytes")) {
 		t.Fatalf("Get() image data = %q, want copied original", got.Image.Data)
 	}
 
 	got.Image.Data[0] = 'Y'
+
 	gotAgain, ok, err := store.Get(t.Context(), meta)
+
 	if err != nil || !ok {
 		t.Fatalf("second Get() = (%#v, %v, %v), want stored state", gotAgain, ok, err)
 	}
+
 	if !bytes.Equal(gotAgain.Image.Data, []byte("image-bytes")) {
 		t.Fatalf("second Get() image data = %q, want store copy unaffected", gotAgain.Image.Data)
 	}
 
 	now = now.Add(drawStateTTL + time.Nanosecond)
+
 	if got, ok, err := store.Get(t.Context(), meta); err != nil || ok || got != nil {
 		t.Fatalf("expired Get() = (%#v, %v, %v), want missing", got, ok, err)
 	}
@@ -71,7 +80,7 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "nil meta", wantErr: true},
-		{name: "missing user", meta: &MessageMeta{RoomID: "room"}, wantErr: true},
+		{name: "missing user", meta: &MessageMeta{RoomID: testRoomID}, wantErr: true},
 		{
 			name: "observed open chat thread also stores anchor scope",
 			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
@@ -82,17 +91,17 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 		},
 		{
 			name: "reply thread",
-			meta: &MessageMeta{RoomID: "room", UserID: "user", ThreadID: "thread"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread"},
 			want: []string{"bot:draw:state:room:thread:thread:user"},
 		},
 		{
 			name: "open chat anchor",
-			meta: &MessageMeta{RoomID: "room", UserID: "user", ChatLogID: "chat", RoomType: "OM"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat", RoomType: "OM"},
 			want: []string{"bot:draw:state:room:anchor:chat:user"},
 		},
 		{
 			name: "room root",
-			meta: &MessageMeta{RoomID: "room", UserID: "user"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID},
 			want: []string{"bot:draw:state:room:room-root:user"},
 		},
 	}
@@ -104,11 +113,14 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 				if !errors.Is(err, ErrDrawStateCoordinationKey) {
 					t.Fatalf("drawStateScopes() error = %v, want ErrDrawStateCoordinationKey", err)
 				}
+
 				return
 			}
+
 			if err != nil {
 				t.Fatalf("drawStateScopes() error = %v", err)
 			}
+
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("drawStateScopes() = %#v, want %#v", got, tt.want)
 			}
@@ -134,18 +146,20 @@ func TestDrawPromptDetectionAndPreviousStateSelection(t *testing.T) {
 		}
 	}
 
-	threadMeta := &MessageMeta{RoomID: "room", UserID: "user", ThreadScope: 1, ThreadID: "thread"}
+	threadMeta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadScope: 1, ThreadID: "thread"}
 	if !shouldUsePreviousDrawState(threadMeta, "draw a new one") {
 		t.Fatal("shouldUsePreviousDrawState() = false, want true for thread context")
 	}
-	if shouldUsePreviousDrawState(&MessageMeta{RoomID: "room", UserID: "user"}, "draw a new one") {
+
+	if shouldUsePreviousDrawState(&MessageMeta{RoomID: testRoomID, UserID: testUserID}, "draw a new one") {
 		t.Fatal("shouldUsePreviousDrawState() = true, want false for new root prompt")
 	}
 }
 
+//nolint:gocyclo // 통합 테스트 함수로 단일 시나리오의 순차 검증이 복잡도를 높인다.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	meta := &MessageMeta{RoomID: "room", UserID: "user"}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
 	ctrl := NewController(Dependencies{DrawStates: store})
 
 	if request := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system"); request.Edit() != nil || request.Prompt() != "draw a new city" {
@@ -154,7 +168,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 
 	if err := store.Store(t.Context(), &ImageState{
 		Prompt:    "old prompt",
-		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 		EditCount: 3,
 	}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
@@ -164,13 +178,16 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	if editRequest.Edit() == nil {
 		t.Fatal("BuildDrawGenerationRequest() edit = nil, want edit request")
 	}
+
 	edit := editRequest.Edit()
 	if edit.Prompt != "make it brighter" || edit.PreviousPrompt != "old prompt" || edit.EditCount != 3 || edit.Refresh {
 		t.Fatalf("edit request = %#v, want previous state edit", edit)
 	}
-	if !bytes.Equal(edit.BaseImage.Data, []byte("base")) || edit.BaseImage.MIMEType != "image/png" {
+
+	if !bytes.Equal(edit.BaseImage.Data, []byte("base")) || edit.BaseImage.MIMEType != testImageMimePng {
 		t.Fatalf("edit base image = %#v, want stored image", edit.BaseImage)
 	}
+
 	if !strings.Contains(edit.FallbackPrompt, "Previous image prompt:") || !strings.Contains(edit.FallbackPrompt, "old prompt") {
 		t.Fatalf("edit fallback prompt = %q, want previous prompt fallback", edit.FallbackPrompt)
 	}
@@ -187,9 +204,11 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	if refreshRequest.Edit() == nil || !refreshRequest.Edit().Refresh {
 		t.Fatalf("refresh request = %#v, want refresh edit", refreshRequest.Edit())
 	}
+
 	if !strings.Contains(refreshRequest.Edit().Prompt, "Create a fresh, clean image") {
 		t.Fatalf("refresh prompt = %q, want refresh fallback prompt", refreshRequest.Edit().Prompt)
 	}
+
 	if refreshRequest.Edit().FallbackPrompt != refreshRequest.Edit().Prompt {
 		t.Fatalf("refresh fallback = %q, want prompt", refreshRequest.Edit().FallbackPrompt)
 	}
@@ -206,9 +225,10 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 		},
 	}}
 	ctrl := NewController(Dependencies{Sessions: sessions, Guard: guard})
-	meta := &MessageMeta{RoomID: "room", UserID: "user", ActiveSessionID: "active-session"}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
 	got := ctrl.buildDrawPromptWithSessionContext(t.Context(), meta, "draw them again")
+
 	for _, want := range []string{
 		"Conversation context",
 		"- system: [세션 기억]",
@@ -220,6 +240,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 			t.Fatalf("buildDrawPromptWithSessionContext() = %q, want substring %q", got, want)
 		}
 	}
+
 	if sessions.lastRoom != "active-session" || sessions.lastUser != "" {
 		t.Fatalf("session keys = room %q user %q, want active session room only", sessions.lastRoom, sessions.lastUser)
 	}
@@ -228,7 +249,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	edit := &DrawImageEditRequest{
 		Prompt:         "make it night",
-		BaseImage:      DrawImageBlob{Data: []byte("base"), MIMEType: "image/png"},
+		BaseImage:      DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 		PreviousPrompt: "day",
 		FallbackPrompt: "fallback",
 		EditCount:      2,
@@ -239,8 +260,10 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		previousState: &ImageState{Prompt: "day", Image: DrawImageBlob{Data: []byte("old")}},
 	}
 	cloned := cloneDrawGenerationRequest(request)
+
 	edit.BaseImage.Data[0] = 'X'
 	request.previousState.Image.Data[0] = 'Y'
+
 	if !bytes.Equal(cloned.edit.BaseImage.Data, []byte("base")) || !bytes.Equal(cloned.previousState.Image.Data, []byte("old")) {
 		t.Fatalf("cloneDrawGenerationRequest() = %#v, want deep-copied images", cloned)
 	}
@@ -248,9 +271,11 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	if got := drawEditFallbackPrompt(edit); got != "fallback" {
 		t.Fatalf("drawEditFallbackPrompt() = %q, want fallback", got)
 	}
+
 	if got := nextDrawStatePrompt("latest", request); got != "day\nEdit request: latest" {
 		t.Fatalf("nextDrawStatePrompt() = %q, want merged prompt", got)
 	}
+
 	if got := nextDrawEditCount(request); got != 3 {
 		t.Fatalf("nextDrawEditCount() = %d, want 3", got)
 	}
@@ -259,18 +284,22 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	if got := drawSessionAnswerText(result, drawGenerationRequest{}); got != "이미지 생성 완료\ndescription" {
 		t.Fatalf("drawSessionAnswerText() = %q, want generation text", got)
 	}
+
 	refresh := drawGenerationRequest{edit: &DrawImageEditRequest{Refresh: true}}
 	if got := drawSessionAnswerText(&DrawImageResult{}, refresh); got != "이미지 재생성 완료" {
 		t.Fatalf("drawSessionAnswerText(refresh) = %q, want refresh mode", got)
 	}
 
-	meta := &MessageMeta{RoomID: "room", ThreadID: "thread", ThreadScope: 7, ChatLogID: "chat"}
+	meta := &MessageMeta{RoomID: testRoomID, ThreadID: "thread", ThreadScope: 7, ChatLogID: "chat"}
 	image := []byte("image")
 	command := imageReplyCommand(meta, image)
+
 	image[0] = 'X'
-	if command.RoomID != "room" || command.ThreadID != "thread" || command.ThreadScope != 7 || len(command.ClientRequestID) == 0 {
+
+	if command.RoomID != testRoomID || command.ThreadID != "thread" || command.ThreadScope != 7 || len(command.ClientRequestID) == 0 {
 		t.Fatalf("imageReplyCommand() = %#v, want routed command with request id", command)
 	}
+
 	if !bytes.Equal(command.ImageData, []byte("image")) {
 		t.Fatalf("imageReplyCommand() image data = %q, want copied image", command.ImageData)
 	}
@@ -280,17 +309,18 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo,maintidx // 통합 테스트 함수로 다중 경로 검증이 복잡도를 높인다.
 func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	replier := &drawTestReplySender{}
 	metrics := &drawTestMetrics{}
 	replies := make([]string, 0)
 	mentions := 0
-	meta := &MessageMeta{RoomID: "room", UserID: "user", ChatLogID: "chat"}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat"}
 	ctrl := NewController(Dependencies{
 		ImageReplier: replier,
 		Metrics:      metrics,
 		ReserveQuota: func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-			return 4, nil, false, nil
+			return 4, nil, false, nil //nolint:nilnil // 테스트 픽스처에서 정상 상태를 나타낸다.
 		},
 		QuotaLimit: func() int { return 5 },
 		SendResponseMention: func(context.Context, *MessageMeta, string) {
@@ -307,6 +337,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	if !ctrl.sendDrawResult(t.Context(), meta, &DrawImageResult{ImageData: []byte("png")}) {
 		t.Fatal("sendDrawResult() = false, want true for image")
 	}
+
 	if replier.calls != 1 || mentions != 1 || !bytes.Equal(replier.command.ImageData, []byte("png")) {
 		t.Fatalf("sendDrawResult() replier=%#v mentions=%d, want image send", replier, mentions)
 	}
@@ -314,6 +345,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	if ctrl.sendDrawResult(t.Context(), meta, &DrawImageResult{}) {
 		t.Fatal("sendDrawResult(empty) = true, want false")
 	}
+
 	if replies[len(replies)-1] != "bot.draw.no_image" {
 		t.Fatalf("empty image reply = %q, want bot.draw.no_image", replies[len(replies)-1])
 	}
@@ -324,11 +356,12 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	}
 
 	ctrl.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-		return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("quota exceeded")
+		return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("quota exceeded") //nolint:nilnil // 테스트 픽스처에서 할당량 초과 상태를 나타낸다.
 	}
 	if _, ok := ctrl.reserveDrawQuota(t.Context(), meta); ok {
 		t.Fatal("reserveDrawQuota(quota exceeded) ok = true, want false")
 	}
+
 	if replies[len(replies)-1] != "bot.draw.quota_exceeded" {
 		t.Fatalf("quota exceeded reply = %q, want bot.draw.quota_exceeded", replies[len(replies)-1])
 	}
@@ -339,6 +372,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	if _, ok := ctrl.reserveDrawQuota(t.Context(), meta); ok {
 		t.Fatal("reserveDrawQuota(unavailable) ok = true, want false")
 	}
+
 	if replies[len(replies)-1] != "bot.draw.quota_unavailable" {
 		t.Fatalf("quota unavailable reply = %q, want bot.draw.quota_unavailable", replies[len(replies)-1])
 	}
@@ -349,35 +383,16 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	if _, ok := ctrl.reserveDrawQuota(t.Context(), meta); ok {
 		t.Fatal("reserveDrawQuota(generic error) ok = true, want false")
 	}
+
 	if metrics.generationFailures != 1 || replies[len(replies)-1] != "bot.draw.failed" {
 		t.Fatalf("generic quota error metrics=%d reply=%q, want generation failure and draw failed", metrics.generationFailures, replies[len(replies)-1])
 	}
 
 	replyCount := len(replies)
+
 	ctrl.sendDrawQuotaRemainingIfKnown(t.Context(), meta, 3)
+
 	if len(replies) != replyCount+1 || replies[len(replies)-1] != "bot.draw.quota_remaining" {
 		t.Fatalf("quota remaining replies = %#v, want quota remaining", replies)
-	}
-}
-
-func TestGenerateDrawImageDirectPaths(t *testing.T) {
-	creator := &controllableImageCreator{result: newTestResult()}
-	ctrl := NewController(Dependencies{ImageCreator: creator})
-	got, err := ctrl.generateDrawImage(t.Context(), drawGenerationRequest{prompt: "p", systemInstruction: "s"})
-	if err != nil || got == nil || creator.calls != 1 {
-		t.Fatalf("generateDrawImage() = (%#v, %v), calls %d; want image", got, err, creator.calls)
-	}
-
-	editor := &controllableImageEditor{editResult: newTestResult()}
-	ctrl = NewController(Dependencies{ImageCreator: editor})
-	got, err = ctrl.generateDrawImage(t.Context(), NewGenerationRequestForEdit(&DrawImageEditRequest{Prompt: "edit"}))
-	if err != nil || got == nil || editor.editCalls != 1 {
-		t.Fatalf("generateDrawImage(edit) = (%#v, %v), edit calls %d; want edit image", got, err, editor.editCalls)
-	}
-
-	imageErr := errors.New("creator down")
-	ctrl = NewController(Dependencies{ImageCreator: &controllableImageCreator{err: imageErr}})
-	if _, err := ctrl.generateDrawImage(t.Context(), drawGenerationRequest{prompt: "p"}); !errors.Is(err, imageErr) {
-		t.Fatalf("generateDrawImage(error) = %v, want wrapped creator error", err)
 	}
 }

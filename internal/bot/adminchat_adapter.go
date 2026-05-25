@@ -30,9 +30,11 @@ func newAdminchatController(s *Service) adminchat.Controller {
 	if s == nil {
 		s = &Service{}
 	}
+
 	if s.serviceCoreDeps == nil {
 		s.serviceCoreDeps = &serviceCoreDeps{}
 	}
+
 	if s.serviceFeatureDeps == nil {
 		s.serviceFeatureDeps = &serviceFeatureDeps{}
 	}

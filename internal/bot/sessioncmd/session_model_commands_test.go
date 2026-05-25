@@ -16,11 +16,11 @@ func TestHandleIncoming_ModelSetCommandRoutesThroughParser(t *testing.T) {
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		defaultChatModel:     "gpt-5.4",
+		defaultChatModel:     testModelGPT54,
 		sessionAllowedModels: []string{testGeminiChatModel},
 	})
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!모델 " + testGeminiChatModel, RoomID: "room1", UserID: "user1"})
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!모델 " + testGeminiChatModel, RoomID: testRoomID, UserID: testUserID})
 
 	if memoryClient.chatSettings.Model != testGeminiChatModel {
 		t.Fatalf("updatedModel = %q, want %q", memoryClient.chatSettings.Model, testGeminiChatModel)
@@ -39,7 +39,7 @@ func TestHandleIncoming_IgnoresNonNumericSessionSuffix(t *testing.T) {
 		metrics:    metrics,
 	})
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!세션 " + testGeminiChatModel, RoomID: "room1", UserID: "user1"})
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!세션 " + testGeminiChatModel, RoomID: testRoomID, UserID: testUserID})
 
 	assertNoReplies(t, replier.messages)
 
@@ -57,11 +57,11 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 		memory:               memoryClient,
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		defaultChatModel:     "gpt-5.4",
-		sessionAllowedModels: []string{testGeminiChatModel, "gpt-5.4-mini", "gpt-5.4"},
+		defaultChatModel:     testModelGPT54,
+		sessionAllowedModels: []string{testGeminiChatModel, testModelGPT54Mini, testModelGPT54},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
@@ -80,22 +80,22 @@ func TestHandleSessionModelCommand_ShowCurrent(t *testing.T) {
 }
 
 func TestHandleSessionModelCommand_DedupesUserFacingAvailableModels(t *testing.T) {
-	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "gpt-5.4-mini"}}
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: testModelGPT54Mini}}
 	replier := &collectingReplier{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{
 		memory:           memoryClient,
 		irisClient:       replier,
 		messages:         phase6TestMessages(t),
-		defaultChatModel: "gpt-5.4",
+		defaultChatModel: testModelGPT54,
 		sessionAllowedModels: []string{
-			"gpt-5.4-mini",
-			"gpt-5.4-mini",
-			"gpt-5.4",
+			testModelGPT54Mini,
+			testModelGPT54Mini,
+			testModelGPT54,
 		},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	(Controller{Deps: svc.Deps()}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
@@ -114,7 +114,7 @@ func TestHandleSessionModelCommand_DedupesUserFacingAvailableModels(t *testing.T
 
 func TestHandleSessionModelCommand_DefaultModel(t *testing.T) {
 	reply := runSessionModelCommand(t, "")
-	if !strings.Contains(reply, "gpt-5.4") {
+	if !strings.Contains(reply, testModelGPT54) {
 		t.Fatalf("reply %q should contain default model name", reply)
 	}
 
@@ -146,10 +146,10 @@ func TestHandleSessionModelSetCommand_Success(t *testing.T) {
 		userLocker:           &fakeLocker{},
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		sessionAllowedModels: []string{testGeminiChatModel, "gpt-5.4-mini"},
+		sessionAllowedModels: []string{testGeminiChatModel, testModelGPT54Mini},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
@@ -164,13 +164,13 @@ func TestHandleSessionModelSetCommand_Success(t *testing.T) {
 	assertSingleReply(t, replier.messages, "model_set "+shortModelGeminiPro)
 }
 
-// P6-2: 대소문자 무관 입력이 allowlist canonical 값으로 정규화되는지 검증
+// P6-2: 대소문자 무관 입력이 allowlist canonical 값으로 정규화되는지 검증.
 func TestHandleSessionModelSetCommand_CaseInsensitive(t *testing.T) {
-	assertSessionModelSetAliasMapsToCanonical(t, "GPT-5.4-MINI", "gpt-5.4-mini")
+	assertSessionModelSetAliasMapsToCanonical(t, "GPT-5.4-MINI", testModelGPT54Mini)
 }
 
 func TestHandleSessionModelSetCommand_AcceptsNormalizedGPTVariant(t *testing.T) {
-	assertSessionModelSetAliasMapsToCanonical(t, "gpt 5.4 mini", "gpt-5.4-mini")
+	assertSessionModelSetAliasMapsToCanonical(t, "gpt 5.4 mini", testModelGPT54Mini)
 }
 
 func TestHandleSessionModelSetCommand_AcceptsGPT55ConvenienceAliases(t *testing.T) {
@@ -204,7 +204,7 @@ func TestHandleSessionModelSetCommand_NotAllowed(t *testing.T) {
 		sessionAllowedModels: []string{testGeminiChatModel},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: "unknown-model"})
 
@@ -227,7 +227,7 @@ func TestHandleSessionModelSetCommand_AcceptsRawGeminiModelName(t *testing.T) {
 		sessionAllowedModels: []string{testGeminiChatModel},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
@@ -248,7 +248,7 @@ func TestHandleSessionModelSetCommand_Disabled(t *testing.T) {
 		sessionAllowedModels: nil, // 비활성화
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: testGeminiChatModel})
 
@@ -268,7 +268,7 @@ func TestHandleSessionModelResetCommand_Success(t *testing.T) {
 		metrics:    &stubMetrics{},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelResetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelReset})
 
@@ -293,7 +293,7 @@ func TestHandleIncoming_TemperatureCommandIgnored(t *testing.T) {
 		metrics:    &stubMetrics{},
 	})
 
-	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: "room1", UserID: "user1"})
+	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: testRoomID, UserID: testUserID})
 
 	if memoryClient.chatSetCalls != 0 {
 		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
@@ -325,7 +325,7 @@ func TestPromptCacheKey_IgnoresTemperature(t *testing.T) {
 func TestPromptCacheKey_WithModelOnly(t *testing.T) {
 	meta := &messageContext{
 		ActiveSessionID: "SID-CK",
-		SessionModel:    "gpt-5.4",
+		SessionModel:    testModelGPT54,
 	}
 
 	got := promptCacheKey(meta)
@@ -344,11 +344,11 @@ func TestHandleSessionModelCommand_IgnoresDisallowedStoredModel(t *testing.T) {
 		memory:               memoryClient,
 		irisClient:           replier,
 		messages:             phase6TestMessages(t),
-		defaultChatModel:     "gpt-5.4",
-		sessionAllowedModels: []string{"gpt-5.4", "gpt-5.4-mini", testGeminiChatModel},
+		defaultChatModel:     testModelGPT54,
+		sessionAllowedModels: []string{testModelGPT54, testModelGPT54Mini, testGeminiChatModel},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	(Controller{Deps: svc.Deps()}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
@@ -360,7 +360,7 @@ func TestHandleSessionModelCommand_IgnoresDisallowedStoredModel(t *testing.T) {
 		t.Fatalf("reply %q should not expose disallowed stored model", got)
 	}
 
-	if !strings.Contains(got, "gpt-5.4") {
+	if !strings.Contains(got, testModelGPT54) {
 		t.Fatalf("reply %q should fall back to default allowed model", got)
 	}
 }

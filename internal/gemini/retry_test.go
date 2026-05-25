@@ -109,7 +109,7 @@ func instantDelay(_ time.Duration) <-chan time.Time {
 func newTestRetrying(inner modelAPI) *retryingModelAPI {
 	return &retryingModelAPI{
 		inner:   inner,
-		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		logger:  slog.New(slog.DiscardHandler),
 		delayFn: instantDelay,
 	}
 }
@@ -352,7 +352,7 @@ func TestRetryingContextCancelledDuringWait(t *testing.T) {
 
 	r := &retryingModelAPI{
 		inner:  inner,
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		logger: slog.New(slog.DiscardHandler),
 		delayFn: func(_ time.Duration) <-chan time.Time {
 			cancel() // delay 진입 시 context를 즉시 취소.
 

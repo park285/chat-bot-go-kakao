@@ -53,19 +53,24 @@ func renderChatStatsHourly(b *strings.Builder, hourly [24]int) {
 
 	wrote := false
 	lastGroup := -1
+
 	for hour, count := range hourly {
 		if count == 0 {
 			continue
 		}
 
 		group := chatStatsHourGroup(hour)
+
 		if wrote {
 			b.WriteByte('\n')
+
 			if group != lastGroup {
 				b.WriteByte('\n')
 			}
 		}
+
 		fmt.Fprintf(b, "%02d시  |  %s  (%d회)", hour, chatStatsBar(count, maxCount), count)
+
 		wrote = true
 		lastGroup = group
 	}
@@ -92,6 +97,7 @@ func renderChatStatsWeekday(b *strings.Builder, weekday [7]int) {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
+
 		fmt.Fprintf(b, "%s  |  %s  (%d회)", name, chatStatsBar(weekday[i], maxCount), weekday[i])
 	}
 }
@@ -110,6 +116,7 @@ func renderChatStatsNicknameHistory(b *strings.Builder, history []NicknameHistor
 		}
 
 		fmt.Fprintf(b, "• %s", nicknameHistoryDisplayValue(group.root, "(이전 없음)"))
+
 		if group.timestamp > 0 {
 			fmt.Fprintf(b, " (%s)", chatStatsHistoryTimestamp(group.timestamp))
 		}
@@ -128,6 +135,7 @@ func renderChatStatsNicknameHistory(b *strings.Builder, history []NicknameHistor
 func chatStatsNicknameHistoryGroups(history []NicknameHistoryEntry) []chatStatsNicknameHistoryGroup {
 	entries := append([]NicknameHistoryEntry(nil), history...)
 	sortNicknameHistoryAscending(entries)
+
 	if len(entries) == 0 {
 		return nil
 	}
@@ -136,6 +144,7 @@ func chatStatsNicknameHistoryGroups(history []NicknameHistoryEntry) []chatStatsN
 	current := chatStatsNicknameHistoryGroup{root: strings.TrimSpace(entries[0].OldNickname)}
 	currentName := current.root
 	seen := map[string]bool{}
+
 	if currentName != "" {
 		seen[currentName] = true
 	}
@@ -143,6 +152,7 @@ func chatStatsNicknameHistoryGroups(history []NicknameHistoryEntry) []chatStatsN
 	for _, entry := range entries {
 		oldName := strings.TrimSpace(entry.OldNickname)
 		newName := strings.TrimSpace(entry.NewNickname)
+
 		if oldName != "" && currentName != "" && oldName != currentName {
 			groups = appendChatStatsHistoryGroup(groups, current)
 			current = chatStatsNicknameHistoryGroup{root: oldName}
@@ -160,6 +170,7 @@ func chatStatsNicknameHistoryGroups(history []NicknameHistoryEntry) []chatStatsN
 		}
 
 		current.changes = append(current.changes, entry)
+
 		if newName != "" {
 			currentName = newName
 			seen[currentName] = true
@@ -206,7 +217,9 @@ func chatStatsBar(count, maxCount int) string {
 
 	totalUnits := ChatStatsBarWidth * 8
 	filledUnits := int(math.Round(float64(count) * float64(totalUnits) / float64(maxCount)))
+
 	filledUnits = min(filledUnits, totalUnits)
+
 	if filledUnits <= 0 {
 		return strings.Repeat("　", ChatStatsBarWidth)
 	}
@@ -215,11 +228,13 @@ func chatStatsBar(count, maxCount int) string {
 	partialUnits := filledUnits % 8
 	partials := []string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉"}
 	bar := strings.Repeat("█", fullBlocks)
+
 	if partialUnits > 0 {
 		bar += partials[partialUnits]
 	}
 
 	usedCells := fullBlocks
+
 	if partialUnits > 0 {
 		usedCells++
 	}
@@ -229,6 +244,7 @@ func chatStatsBar(count, maxCount int) string {
 
 func maxChatStatsCount(values []int) int {
 	maxValue := 0
+
 	for _, value := range values {
 		if value > maxValue {
 			maxValue = value

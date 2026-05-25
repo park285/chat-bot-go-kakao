@@ -17,6 +17,7 @@ type migrateMemoryScopeRequest struct {
 func (h *Handler) handleMemories(w http.ResponseWriter, r *http.Request) {
 	if h.memory == nil {
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
@@ -36,12 +37,14 @@ func (h *Handler) handleMemoriesList(w http.ResponseWriter, r *http.Request) {
 	userID := strings.TrimSpace(r.URL.Query().Get("userId"))
 	if roomID == "" && userID == "" {
 		writeError(w, http.StatusBadRequest, "roomId or userId is required")
+
 		return
 	}
 
 	limit, err := parsePositiveIntQuery(r.URL.Query(), "limit", 50, 0, "limit must be a positive integer")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+
 		return
 	}
 
@@ -50,13 +53,14 @@ func (h *Handler) handleMemoriesList(w http.ResponseWriter, r *http.Request) {
 	result, err := h.memory.ListByScope(r.Context(), scopeKey, memory.ListOptions{Limit: limit})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory list failed")
+
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":   "ok",
-		"scopeKey": scopeKey,
-		"items":    SanitizeMemoryRecords(result.Records),
+		jsonFieldStatus: "ok",
+		"scopeKey":      scopeKey,
+		"items":         SanitizeMemoryRecords(result.Records),
 	})
 }
 
@@ -64,17 +68,19 @@ func (h *Handler) handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "id is required")
+
 		return
 	}
 
 	if err := h.memory.DeleteByID(r.Context(), id); err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory delete failed")
+
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"id":     id,
+		jsonFieldStatus: "ok",
+		"id":            id,
 	})
 	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:   "memory_delete",
@@ -85,21 +91,25 @@ func (h *Handler) handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Request) {
 	if h.memory == nil {
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
 	var req migrateMemoryScopeRequest
+
 	if !decodeAdminJSON(w, r, &req, "invalid memory scope migration request") {
 		return
 	}
 
 	if !validMigrateMemoryScopeRequest(&req) {
 		writeError(w, http.StatusBadRequest, "roomId and userId are required")
+
 		return
 	}
 
@@ -109,15 +119,16 @@ func (h *Handler) handleMemoryScopeMigration(w http.ResponseWriter, r *http.Requ
 	result, err := h.memory.MigrateScope(r.Context(), fromScope, toScope)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin memory scope migration failed")
+
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":    "ok",
-		"fromScope": result.FromScope,
-		"toScope":   result.ToScope,
-		"processed": result.Processed,
-		"deleted":   result.Deleted,
+		jsonFieldStatus: "ok",
+		"fromScope":     result.FromScope,
+		"toScope":       result.ToScope,
+		"processed":     result.Processed,
+		"deleted":       result.Deleted,
 	})
 	h.recordAudit(r.Context(), r, &audit.AuditEntry{
 		Action:    "memory_migrate_scope",

@@ -1,4 +1,3 @@
-//nolint:revive // catalog test helpers keep t before ctx to match local testing helper convention.
 package session
 
 import (

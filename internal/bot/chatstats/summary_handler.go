@@ -38,6 +38,7 @@ func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageM
 	start, ok := c.enqueueChatSummary(ctx, meta)
 	if !ok {
 		c.sendChatAnalyticsError(ctx, meta, "chat summary queue is full")
+
 		return
 	}
 

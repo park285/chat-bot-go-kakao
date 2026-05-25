@@ -46,6 +46,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 	})
 	if err != nil {
 		c.metrics.ObserveBotGenerationFailure()
+
 		return "", fmt.Errorf("generate chat summary: %w", err)
 	}
 

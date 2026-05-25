@@ -60,6 +60,7 @@ func legacy(values []string) interface{} {
 		"sort.SliceStable",
 		"sort.Strings",
 	}
+
 	for _, rule := range want {
 		if !slices.Contains(got, rule) {
 			t.Fatalf("violations = %v, want rule %q", got, rule)
@@ -83,6 +84,7 @@ func allowed(values []string) {
 	if err != nil {
 		t.Fatalf("CheckDir() error = %v", err)
 	}
+
 	if len(violations) != 0 {
 		t.Fatalf("violations = %v, want none", violations)
 	}
@@ -92,7 +94,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 	t.Helper()
 
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 }

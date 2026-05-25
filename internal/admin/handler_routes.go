@@ -10,12 +10,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	requiredRole, ok := requiredRoleForRequest(r.URL.Path, r.Method)
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
 	principal, status, ok := h.auth.Authorize(r, requiredRole)
 	if !ok {
 		w.WriteHeader(status)
+
 		return
 	}
 

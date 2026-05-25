@@ -86,6 +86,7 @@ func waitForChatSummaryJobs(t *testing.T, svc *Service) {
 	}
 
 	svc.chatSummaryPool.StopAndWait()
+
 	svc.chatSummaryPool = nil
 }
 
@@ -104,16 +105,20 @@ func TestHandleChatSummaryCommandReturnsWhileSummaryJobRuns(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics: analytics,
 	})
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
+
 		(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
 	}()
 

@@ -37,6 +37,7 @@ func LoadIndex(dir string) (*Index, error) {
 			parsed, parseErr := parseAliasFile(path)
 			if parseErr != nil {
 				slog.Warn("failed to parse alias file", "path", path, "error", parseErr)
+
 				continue
 			}
 
@@ -54,6 +55,7 @@ func LoadIndex(dir string) (*Index, error) {
 			parsed, parseErr := parseRouteFile(path)
 			if parseErr != nil {
 				slog.Warn("failed to parse route file", "path", path, "error", parseErr)
+
 				continue
 			}
 
@@ -100,14 +102,19 @@ func parseMasterScanner(scanner *bufio.Scanner) (map[string]DocInfo, error) {
 
 		if rest, ok := strings.CutPrefix(line, "# "); ok {
 			state.start(strings.TrimSpace(rest))
+
 			continue
 		}
+
 		if rest, ok := strings.CutPrefix(line, "m:"); ok {
 			state.setMinistry(rest)
+
 			continue
 		}
+
 		if rest, ok := strings.CutPrefix(line, "d:"); ok {
 			state.addDoc(rest)
+
 			continue
 		}
 	}
@@ -155,6 +162,7 @@ func parseAliasScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 			currentSlug = strings.TrimSpace(rest)
 			continue
 		}
+
 		if rest, ok := strings.CutPrefix(line, "q:"); ok {
 			if currentSlug == "" {
 				continue
@@ -213,6 +221,7 @@ func parseRouteScanner(scanner *bufio.Scanner) (map[string][]string, error) {
 				pendingSignals = splitPipeValues(rest)
 				continue
 			}
+
 			if rest, ok := strings.CutPrefix(line, "q:"); ok {
 				pendingSignals = flushSignals(result, pendingSignals, rest)
 				continue

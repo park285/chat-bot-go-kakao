@@ -8,7 +8,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-//nolint:gocyclo,gocognit // load는 empty/v2-only/legacy/full snapshot 분기를 한 진입점에서 처리한다.
 func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error) {
 	client, err := r.clientOrError()
 	if err != nil {
@@ -67,7 +66,6 @@ func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (Snaps
 	return snapshot, nil
 }
 
-//nolint:gocritic // 다중 응답은 순서가 중요한 tuple이다.
 func (r *ValkeyRepository) loadSnapshotResponses(ctx context.Context, client valkey.Client, sid string) (valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult) {
 	results := client.DoMulti(ctx,
 		client.B().Get().Key(StateKey(sid)).Build(),

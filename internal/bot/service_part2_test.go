@@ -95,6 +95,7 @@ func cloneResponseFormat(input *cliproxy.ResponseFormat) *cliproxy.ResponseForma
 		raw, err := json.Marshal(input.Schema)
 		if err == nil {
 			var schema map[string]any
+
 			if unmarshalErr := json.Unmarshal(raw, &schema); unmarshalErr == nil {
 				cloned.Schema = schema
 			}
@@ -192,11 +193,11 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 	}
 
 	if msg.JSON == nil {
-		msg.JSON = &webhook.MessageJSON{UserID: "user-1"}
+		msg.JSON = &webhook.MessageJSON{UserID: captureTestUserID}
 	} else if strings.TrimSpace(msg.JSON.UserID) == "" {
 		clone := *msg.JSON
 
-		clone.UserID = "user-1"
+		clone.UserID = captureTestUserID
 		msg.JSON = &clone
 	}
 

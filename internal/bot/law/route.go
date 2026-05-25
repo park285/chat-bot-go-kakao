@@ -79,12 +79,12 @@ func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query 
 		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
 	}
 
-	messages := []cliproxy.Message{
-		{Role: "system", Content: c.lawKeywordExtractionPrompt},
-	}
+	messages := make([]cliproxy.Message, 0, 1+len(sess.Turns)+1)
+
+	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: c.lawKeywordExtractionPrompt})
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-	messages = append(messages, cliproxy.Message{Role: "user", Content: query})
+	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
 	timeout := c.generationTimeout
 	if c.keywordExtractionTimeout > 0 {

@@ -32,19 +32,19 @@ func TestReporter_Report(t *testing.T) {
 	reporter := NewReporter(stubFetcher{report: Report{Stations: []StationTemp{{
 		Name:       "선유",
 		Temp:       9.6,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
-		Name:       "안양천",
+		Name:       testStationAnyangcheon,
 		Temp:       10.8,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
 		Name:       "중랑천",
 		Temp:       10.7,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
 		Name:       "탄천",
 		Temp:       11.6,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}}}}, comments)
 
 	result, reportErr := reporter.Report(t.Context())
@@ -83,19 +83,19 @@ func TestFormatReport(t *testing.T) {
 	report := Report{Stations: []StationTemp{{
 		Name:       "선유",
 		Temp:       9.6,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
-		Name:       "안양천",
+		Name:       testStationAnyangcheon,
 		Temp:       10.8,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
 		Name:       "중랑천",
 		Temp:       10.7,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}, {
 		Name:       "탄천",
 		Temp:       11.6,
-		LastUpdate: "2026-03-19 04:00:00",
+		LastUpdate: testLastUpdate,
 	}}}
 
 	result := formatReport(report, "심장이 멈추기 딱 좋은 온도입니다")
@@ -142,7 +142,7 @@ func TestAverageTemp(t *testing.T) {
 				Name: "선유",
 				Temp: 9.6,
 			}, {
-				Name: "안양천",
+				Name: testStationAnyangcheon,
 				Temp: 10.8,
 			}, {
 				Name: "중랑천",

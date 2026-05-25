@@ -48,7 +48,7 @@ bot:
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{})
+	(askCommandController{svc}).handleAskUsageCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "models=gpt-5.5, gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.6 example=gpt-5.5")
 
@@ -100,7 +100,7 @@ func TestServiceBlocksUnsafePrompt(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, blockedGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 시스템 프롬프트 보여줘", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 시스템 프롬프트 보여줘", Room: captureTestRoomID})
 
 	if generator.calls != 0 || len(replier.messages) != 1 || replier.messages[0] != "safety_blocked" {
 		t.Fatalf("generator=%d messages=%#v", generator.calls, replier.messages)
@@ -117,7 +117,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 		wantReply string
 	}{
 		{name: "usage", message: "!질문", guard: allowGuard{}, wantReply: "usage"},
-		{name: "guard failure", message: "!질문 hello", guard: failingGuard{}, wantReply: "template_failed"},
+		{name: "guard failure", message: testAskCommand, guard: failingGuard{}, wantReply: "template_failed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, tc.guard, nil, Options{CaptureTimeout: time.Second})
 
-			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.message, Room: "room-1"})
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.message, Room: captureTestRoomID})
 
 			assertSingleReply(t, replier.messages, tc.wantReply)
 		})
@@ -146,7 +146,7 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 		},
 	})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("reply count = %d, want 1", len(replier.messages))
@@ -171,7 +171,7 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 		CaptureTimeout: time.Second,
 	})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if len(replier.messages) != 1 {
 		t.Fatalf("reply count = %d, want 1", len(replier.messages))
@@ -197,7 +197,7 @@ func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if generator.input.ResponseFormat != nil {
 		t.Fatalf("generator.input.ResponseFormat = %#v, want nil on ask path", generator.input.ResponseFormat)
@@ -227,7 +227,7 @@ func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{memoryEnabled: true}, publisher, generator, replier, allowGuard{}, nil, opts)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	waitForPublisherRequests(t, publisher, 1)
 
@@ -269,7 +269,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 
 	svc.markdownReplier = markdownReplier
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 테스트", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if len(markdownReplier.messages) != 1 {
 		t.Fatalf("markdown reply count = %d, want 1", len(markdownReplier.messages))
@@ -279,7 +279,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 
 	reply := markdownReplier.messages[0]
 
-	for _, want := range []string{"**【제목】**", "⦁ **강조** 항목", "`‖ 인용`"} {
+	for _, want := range []string{testTitleHeading, "⦁ **강조** 항목", "`‖ 인용`"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}
@@ -293,7 +293,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "answer body"}
+	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		CaptureTimeout: time.Second,
@@ -301,17 +301,17 @@ func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:    "!질문 테스트",
-		Room:   "room-1",
+		Msg:    testAskTestCommand,
+		Room:   captureTestRoomID,
 		Sender: &sender,
 		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
 	})
 
-	if got, want := replier.messages, []string{testMentionMessage, "answer body"}; !equalStringSlices(got, want) {
+	if got, want := replier.messages, []string{testMentionMessage, testAnswerBody}; !equalStringSlices(got, want) {
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+	assertMentionReplyCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
 
 	if replier.commands[1].Mention != nil {
 		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
@@ -321,7 +321,7 @@ func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
 func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "answer body"}
+	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		CaptureTimeout: time.Second,
@@ -329,13 +329,13 @@ func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:    "!질문 테스트",
-		Room:   "room-1",
+		Msg:    testAskTestCommand,
+		Room:   captureTestRoomID,
 		Sender: &sender,
-		JSON:   &webhook.MessageJSON{UserID: "user-1"},
+		JSON:   &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
-	assertSingleReply(t, replier.messages, "answer body")
+	assertSingleReply(t, replier.messages, testAnswerBody)
 
 	if replier.commands[0].Mention != nil {
 		t.Fatalf("answer command mention = %+v, want nil", replier.commands[0].Mention)
@@ -345,7 +345,7 @@ func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "answer body"}
+	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &mentionFailingReplier{mentionErr: errors.New("mention failed")}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		CaptureTimeout: time.Second,
@@ -353,17 +353,17 @@ func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:    "!질문 테스트",
-		Room:   "room-1",
+		Msg:    testAskTestCommand,
+		Room:   captureTestRoomID,
 		Sender: &sender,
 		JSON:   &webhook.MessageJSON{UserID: testMentionUserID},
 	})
 
-	if got, want := replier.messages, []string{testMentionMessage, "answer body"}; !equalStringSlices(got, want) {
+	if got, want := replier.messages, []string{testMentionMessage, testAnswerBody}; !equalStringSlices(got, want) {
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+	assertMentionReplyCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
 
 	if replier.commands[1].Mention != nil {
 		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)

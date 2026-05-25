@@ -20,6 +20,7 @@ func DecodeJSONLogLines(tb testing.TB, text string) []map[string]any {
 		}
 
 		var entry map[string]any
+
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			tb.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
 		}

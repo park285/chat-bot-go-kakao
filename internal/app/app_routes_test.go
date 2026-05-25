@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -29,8 +28,8 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 
 	app := &App{
 		cfg:    &config.Config{ServerPort: 0, HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond},
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		server: &http.Server{Addr: "127.0.0.1:0", Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
+		logger: slog.New(slog.DiscardHandler),
+		server: &http.Server{Addr: testLocalhostAddr, Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
 	}
 	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -43,7 +42,7 @@ func TestAppShutdownClosesIrisClient(t *testing.T) {
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
 		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
-		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		logger:     slog.New(slog.DiscardHandler),
 		irisClient: irisClient,
 	}
 
@@ -66,6 +65,7 @@ func (c *trackingAppIrisClient) Ping(context.Context) bool {
 
 func (c *trackingAppIrisClient) Close() error {
 	c.closed.Store(true)
+
 	return nil
 }
 
@@ -254,6 +254,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var healthBody map[string]any
+
 	if err := json.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
 		t.Fatalf("json.Unmarshal(health) error = %v", err)
 	}
@@ -270,6 +271,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var readyBody map[string]any
+
 	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
 		t.Fatalf("json.Unmarshal(ready) error = %v", err)
 	}
@@ -318,6 +320,7 @@ func newReadyServer(path string) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == path {
 			w.WriteHeader(http.StatusOK)
+
 			return
 		}
 

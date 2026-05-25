@@ -325,7 +325,7 @@ func (s *stubLawClient) Search(_ context.Context, query string) ([]beopmang.Sear
 		return nil, nil
 	}
 
-	return []beopmang.SearchResult{{LawID: "law-1", LawName: "민법"}}, nil
+	return []beopmang.SearchResult{{LawID: testLawID, LawName: "민법"}}, nil
 }
 
 func (s *stubLawClient) GetLaw(_ context.Context, _ beopmang.GetLawOptions) ([]beopmang.Article, error) {
@@ -337,7 +337,7 @@ func (s *stubLawClient) GetLaw(_ context.Context, _ beopmang.GetLawOptions) ([]b
 		return nil, nil
 	}
 
-	return []beopmang.Article{{LawID: "law-1", LawName: "민법", Label: "제750조", FullText: s.context}}, nil
+	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: "제750조", FullText: s.context}}, nil
 }
 
 func (s *stubLawClient) SearchCases(_ context.Context, _ beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {

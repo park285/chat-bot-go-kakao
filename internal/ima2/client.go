@@ -231,6 +231,7 @@ type decodedImage struct {
 
 func decodeGenerateResponse(data []byte) (string, error) {
 	var response generateResponse
+
 	if err := json.Unmarshal(data, &response); err != nil {
 		return "", fmt.Errorf("decode ima2 generate response: %w", err)
 	}
@@ -353,6 +354,7 @@ func (e safetyRefusalError) Is(target error) bool {
 
 func isSafetyRefusalResponse(data []byte) bool {
 	var response errorResponse
+
 	if err := json.Unmarshal(data, &response); err != nil {
 		return false
 	}
@@ -362,6 +364,7 @@ func isSafetyRefusalResponse(data []byte) bool {
 
 func formatErrorResponse(status int, data []byte) string {
 	var response errorResponse
+
 	if err := json.Unmarshal(data, &response); err == nil && strings.TrimSpace(response.Error) != "" {
 		if strings.TrimSpace(response.Code) != "" {
 			return fmt.Sprintf("status %d %s: %s", status, response.Code, response.Error)

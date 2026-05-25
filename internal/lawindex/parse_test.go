@@ -1,4 +1,3 @@
-//nolint:funlen // parse tests keep long subtest sequences to expose parser proof cases directly.
 package lawindex
 
 import (
@@ -8,6 +7,23 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+)
+
+const (
+	testMinistry        = "법무부"
+	testLawCrimProc     = "형사소송법"
+	testLawLabor        = "근로기준법"
+	testLawCivilProc    = "민사소송법"
+	testLawCivilExec    = "민사집행법"
+	testLawInsurance    = "보험업법"
+	testLawHealthIns    = "국민건강보험법"
+	testLawPension      = "국민연금법"
+	testLawIndustrial   = "산업재해보상보험법"
+	testLawDomestic     = "가정폭력범죄의 처벌 등에 관한 특례법"
+	testLawComms        = "통신비밀보호법"
+	testLawCivilServ    = "국가공무원법"
+	testLawMilitary     = "군무원인사법"
+	testLawLocalCivServ = "지방공무원법"
 )
 
 func TestParseMasterFile(t *testing.T) {
@@ -21,8 +37,8 @@ func TestParseMasterFile(t *testing.T) {
 		got, err := parseMasterFile(path)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]DocInfo{
-			"형법": {Name: "형법", Ministry: "법무부"},
-			"민법": {Name: "민법", Ministry: "법무부"},
+			"형법": {Name: "형법", Ministry: testMinistry},
+			"민법": {Name: "민법", Ministry: testMinistry},
 		}, got)
 	})
 
@@ -34,7 +50,7 @@ func TestParseMasterFile(t *testing.T) {
 		got, err := parseMasterFile(path)
 		require.NoError(t, err)
 		assert.Equal(t, "형법", got["형법"].Name)
-		assert.Equal(t, "민사집행법", got["민사집행법"].Name)
+		assert.Equal(t, testLawCivilExec, got[testLawCivilExec].Name)
 	})
 
 	t.Run("no d:L line falls back to first d line", func(t *testing.T) {
@@ -44,7 +60,7 @@ func TestParseMasterFile(t *testing.T) {
 
 		got, err := parseMasterFile(path)
 		require.NoError(t, err)
-		assert.Equal(t, DocInfo{Name: "형법 시행령", Ministry: "법무부"}, got["형법"])
+		assert.Equal(t, DocInfo{Name: "형법 시행령", Ministry: testMinistry}, got["형법"])
 	})
 
 	t.Run("empty file returns empty map", func(t *testing.T) {
@@ -64,7 +80,7 @@ func TestParseMasterFile(t *testing.T) {
 
 		got, err := parseMasterFile(path)
 		require.NoError(t, err)
-		assert.Equal(t, DocInfo{Name: "형법", Ministry: "법무부"}, got["형법"])
+		assert.Equal(t, DocInfo{Name: "형법", Ministry: testMinistry}, got["형법"])
 	})
 
 	t.Run("duplicate slug last one wins", func(t *testing.T) {
@@ -148,8 +164,8 @@ func TestParseRouteFile(t *testing.T) {
 		got, err := parseRouteFile(path)
 		require.NoError(t, err)
 		assert.Equal(t, map[string][]string{
-			"고소": {"형법", "형사소송법"},
-			"사기": {"형법", "형사소송법"},
+			"고소": {"형법", testLawCrimProc},
+			"사기": {"형법", testLawCrimProc},
 		}, got)
 	})
 
@@ -160,8 +176,8 @@ func TestParseRouteFile(t *testing.T) {
 
 		got, err := parseRouteFile(path)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"형법", "형사소송법"}, got["사기"])
-		assert.Equal(t, []string{"근로기준법", "노동위원회법"}, got["해고"])
+		assert.Equal(t, []string{"형법", testLawCrimProc}, got["사기"])
+		assert.Equal(t, []string{testLawLabor, "노동위원회법"}, got["해고"])
 	})
 
 	t.Run("s without following q is ignored", func(t *testing.T) {

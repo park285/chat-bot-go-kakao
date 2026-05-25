@@ -100,6 +100,7 @@ func normalizeWithKoreanPreserved(text string) string {
 
 func stripControlChars(text string) string {
 	var builder strings.Builder
+
 	builder.Grow(len(text))
 
 	for _, r := range text {
@@ -115,6 +116,7 @@ func stripControlChars(text string) string {
 
 func collapseWhitespace(text string) string {
 	var builder strings.Builder
+
 	builder.Grow(len(text))
 
 	lastSpace := false
@@ -144,6 +146,7 @@ func sanitizeUTF8(text string) string {
 	}
 
 	var builder strings.Builder
+
 	builder.Grow(len(text))
 
 	for text != "" {
@@ -260,6 +263,7 @@ func composeJamoSequences(text string) string {
 	for _, r := range text {
 		if unicode.Is(jamoTable, r) {
 			jamoBuffer.WriteRune(r)
+
 			continue
 		}
 

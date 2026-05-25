@@ -9,6 +9,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
+const (
+	protocolH2C   = "h2c"
+	protocolHTTP2 = "http2"
+)
+
 func (c *Config) validateBotSpecific() []string {
 	problems := make([]string, 0, 24)
 
@@ -67,8 +72,8 @@ func normalizeServerHTTPTransport(raw string) (string, bool) {
 	switch transport := strings.TrimSpace(strings.ToLower(raw)); transport {
 	case "":
 		return "", true
-	case "h2c":
-		return "h2c", true
+	case protocolH2C:
+		return protocolH2C, true
 	case "h3", "http3", "http/3", "quic":
 		return "h3", true
 	default:
@@ -82,10 +87,10 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 		return "", true
 	case "h3", "http3", "http/3", "quic":
 		return "h3", true
-	case "h2c":
-		return "h2c", true
-	case "h2", "http2":
-		return "http2", true
+	case protocolH2C:
+		return protocolH2C, true
+	case "h2", protocolHTTP2:
+		return protocolHTTP2, true
 	case "http1", "http", "http/1.1":
 		return "http1", true
 	default:
@@ -197,6 +202,7 @@ func (c *Config) validateBotIris() []string {
 func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 	transport, ok := normalizeHTTPTransport(rawTransport)
 	baseURL := strings.TrimSpace(rawBaseURL)
+
 	if baseURL == "" {
 		return nil
 	}
@@ -215,11 +221,11 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
 		}
-	case "h2c":
+	case protocolH2C:
 		if parsed.Scheme != "http" {
 			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
 		}
-	case "http2":
+	case protocolHTTP2:
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
 		}

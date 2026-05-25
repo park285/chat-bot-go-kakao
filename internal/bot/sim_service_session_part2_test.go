@@ -18,7 +18,7 @@ func TestServiceSimResumeSaveFailureDoesNotResetSession(t *testing.T) {
 	simStates := &stubSimStateStore{
 		state:         testSimState(),
 		saveErr:       errors.New("boom"),
-		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: "manual_save", State: checkpointState},
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: testManualSave, State: checkpointState},
 		hasCheckpoint: true,
 	}
 	simSessions := &stubSessionStore{}
@@ -27,7 +27,7 @@ func TestServiceSimResumeSaveFailureDoesNotResetSession(t *testing.T) {
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -39,7 +39,7 @@ func TestServiceSimResumeSaveFailureDoesNotResetSession(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimResume, Room: captureTestRoomID})
 
 	if simSessions.resetCalls != 0 {
 		t.Fatalf("simSessions.resetCalls = %d, want 0", simSessions.resetCalls)
@@ -61,11 +61,11 @@ func TestServiceSimStateMutationsRespectUserLock(t *testing.T) {
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{
 				Msg:  tc.message,
-				Room: "room-1",
-				JSON: &webhook.MessageJSON{UserID: "user-1"},
+				Room: captureTestRoomID,
+				JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 			})
 
-			if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+			if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 				t.Fatalf("messages = %#v, want already_processing", replier.messages)
 			}
 

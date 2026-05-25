@@ -16,7 +16,12 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 )
 
-const defaultBaseURL = "https://api.beopmang.org/api/v4"
+const (
+	defaultBaseURL    = "https://api.beopmang.org/api/v4"
+	paramActionValue  = "action"
+	paramActionSearch = "search"
+	paramActionGet    = "get"
+)
 
 // 비공개 응답 봉투 타입.
 // API는 두 가지 형태로 응답한다.
@@ -98,12 +103,13 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 // Search는 법령명으로 검색하여 결과 목록을 반환한다.
 func (c *Client) Search(ctx context.Context, query string) ([]SearchResult, error) {
 	params := url.Values{
-		"action": {"search"},
-		"q":      {query},
-		"mode":   {"hybrid"},
+		paramActionValue: {paramActionSearch},
+		"q":              {query},
+		"mode":           {"hybrid"},
 	}
 
 	var resp searchResponse
+
 	if err := c.doGet(ctx, "law", params, &resp); err != nil {
 		return nil, fmt.Errorf("search law: %w", err)
 	}
@@ -114,7 +120,7 @@ func (c *Client) Search(ctx context.Context, query string) ([]SearchResult, erro
 // GetLaw는 법��� 조문을 조회하여 결과 목록을 반환한다.
 func (c *Client) GetLaw(ctx context.Context, opts GetLawOptions) ([]Article, error) {
 	params := url.Values{
-		"action": {"get"},
+		paramActionValue: {paramActionGet},
 	}
 
 	if opts.LawID != "" {
@@ -138,6 +144,7 @@ func (c *Client) GetLaw(ctx context.Context, opts GetLawOptions) ([]Article, err
 	}
 
 	var resp getLawResponse
+
 	if err := c.doGet(ctx, "law", params, &resp); err != nil {
 		return nil, fmt.Errorf("get law: %w", err)
 	}
@@ -164,8 +171,8 @@ func (c *Client) GetLaw(ctx context.Context, opts GetLawOptions) ([]Article, err
 // SearchCases는 판례를 검색하여 결과 목록을 반환한다.
 func (c *Client) SearchCases(ctx context.Context, opts SearchCasesOptions) ([]CaseSearchResult, error) {
 	params := url.Values{
-		"action": {"search"},
-		"q":      {opts.Query},
+		paramActionValue: {paramActionSearch},
+		"q":              {opts.Query},
 	}
 
 	if opts.LawID != "" {
@@ -181,6 +188,7 @@ func (c *Client) SearchCases(ctx context.Context, opts SearchCasesOptions) ([]Ca
 	}
 
 	var resp searchCasesResponse
+
 	if err := c.doGet(ctx, "case", params, &resp); err != nil {
 		return nil, fmt.Errorf("search cases: %w", err)
 	}
@@ -196,6 +204,7 @@ func (c *Client) GetCase(ctx context.Context, caseID string) (*CaseDetail, error
 	}
 
 	var resp getCaseResponse
+
 	if err := c.doGet(ctx, "case", params, &resp); err != nil {
 		return nil, fmt.Errorf("get case: %w", err)
 	}
@@ -207,7 +216,7 @@ func (c *Client) GetCase(ctx context.Context, caseID string) (*CaseDetail, error
 // 조문 요약, 주요 판례, 인용 관계를 단일 요청으로 반환한다.
 func (c *Client) Overview(ctx context.Context, opts OverviewOptions) (*OverviewResult, error) {
 	params := url.Values{
-		"action": {"overview"},
+		paramActionValue: {"overview"},
 	}
 
 	if opts.LawID != "" {
@@ -223,6 +232,7 @@ func (c *Client) Overview(ctx context.Context, opts OverviewOptions) (*OverviewR
 	}
 
 	var resp overviewResponse
+
 	if err := c.doGet(ctx, "tools", params, &resp); err != nil {
 		return nil, fmt.Errorf("overview: %w", err)
 	}
@@ -314,6 +324,7 @@ type challengeBody struct {
 // Challenge_required가 아닌 429 응답이면 에러를 반환한다.
 func solveAPIChallenge(ctx context.Context, body []byte) (http.Header, error) {
 	var challenge challengeBody
+
 	if err := json.Unmarshal(body, &challenge); err != nil {
 		return nil, fmt.Errorf("parse challenge: %w", err)
 	}

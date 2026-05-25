@@ -208,7 +208,7 @@ func (r *PGMetadataRepo) UpdateTemperature(ctx context.Context, sessionID string
 }
 
 // IncrementTurnCount는 세션의 turn_count를 1 증가시키고, preview를 최신 사용자 메시지로 갱신한다.
-// preview는 최근 사용자 메시지 40자 미리보기로 유지한다.
+// Preview는 최근 사용자 메시지 40자 미리보기로 유지한다.
 func (r *PGMetadataRepo) IncrementTurnCount(ctx context.Context, sessionID, preview string) error {
 	const query = `
 		UPDATE session_metadata

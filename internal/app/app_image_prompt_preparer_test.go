@@ -14,6 +14,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
+const testDrawSafely = "draw safely"
+
 func TestImagePromptPreparingCreator_GroundsCharacterPromptBeforeImageGeneration(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +48,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditDoesNotMutateRequest(t *te
 	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
 	req := &bot.DrawImageEditRequest{
 		Prompt:            "푸른 유리 큐브",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
 		PreviousPrompt:    "original user prompt",
 	}
@@ -83,7 +85,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditGroundsPromptThroughPrimar
 	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
 	req := &bot.DrawImageEditRequest{
 		Prompt:            "손오공 얼굴을 더 밝게 바꿔줘",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
 		PreviousPrompt:    "손오공 캐릭터 전신 일러스트",
 		FallbackPrompt:    "Previous:\n손오공 캐릭터 전신 일러스트\n\nEdit:\n손오공 얼굴을 더 밝게 바꿔줘",
@@ -129,7 +131,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditUpdatesFallbackPromptAfter
 	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
 	req := &bot.DrawImageEditRequest{
 		Prompt:            "푸른 유리 큐브",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
 		PreviousPrompt:    "original user prompt",
 		FallbackPrompt:    "Previous image prompt:\noriginal user prompt\n\nApply this edit in the next image:\n푸른 유리 큐브",
@@ -162,7 +164,7 @@ func TestImagePromptPreparingCreator_GenerateImageEditWithoutEditorDoesNotGenera
 	creator := newImagePromptPreparingCreatorForTest(t, server.URL, inner)
 	req := &bot.DrawImageEditRequest{
 		Prompt:            "푸른 유리 큐브",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("base-image"), MIMEType: appTestPNGMediaType},
 		PreviousPrompt:    "original user prompt",
 		FallbackPrompt:    "stale raw fallback 푸른 유리 큐브",
@@ -203,7 +205,7 @@ func runPromptPreparingCreatorAndCaptureLogs(t *testing.T, server *httptest.Serv
 
 	creator.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
-	result, err := creator.GenerateImage(t.Context(), promptText, "draw safely")
+	result, err := creator.GenerateImage(t.Context(), promptText, testDrawSafely)
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}

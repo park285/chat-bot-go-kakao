@@ -37,6 +37,7 @@ func (c *TTLCache[K, V]) Get(key K) (V, bool) {
 
 	if !ok {
 		var zero V
+
 		return zero, false
 	}
 
@@ -98,6 +99,7 @@ func (c *TTLCache[K, V]) deleteExpiredEntries(now time.Time) {
 func (c *TTLCache[K, V]) deleteOneEntry() {
 	for key := range c.entries {
 		delete(c.entries, key)
+
 		return
 	}
 }

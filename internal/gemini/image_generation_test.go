@@ -79,7 +79,7 @@ func newGenerateImageTextAndImageCase(t *testing.T) generateImageTestCase {
 			Candidates: []*genai.Candidate{{
 				Content: &genai.Content{Parts: []*genai.Part{
 					{Text: "  first line  "},
-					{InlineData: &genai.Blob{Data: []byte("png-data"), MIMEType: "image/png"}},
+					{InlineData: &genai.Blob{Data: []byte("png-data"), MIMEType: mimeImagePNG}},
 					{Text: "second line"},
 				}},
 			}},
@@ -89,7 +89,7 @@ func newGenerateImageTextAndImageCase(t *testing.T) generateImageTestCase {
 		want: &ImageGenerationResult{
 			Text:      "first line\nsecond line",
 			ImageData: []byte("png-data"),
-			MIMEType:  "image/png",
+			MIMEType:  mimeImagePNG,
 		},
 		assertCall: assertImageGenerateCallWithSystemInstruction,
 	}
@@ -103,7 +103,7 @@ func newGenerateImageImageOnlyCase(t *testing.T) generateImageTestCase {
 		client: testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 			Candidates: []*genai.Candidate{{
 				Content: &genai.Content{Parts: []*genai.Part{{
-					InlineData: &genai.Blob{Data: []byte("jpeg-data"), MIMEType: "image/jpeg"},
+					InlineData: &genai.Blob{Data: []byte("jpeg-data"), MIMEType: mimeImageJPEG},
 				}}},
 			}},
 		}}),
@@ -112,7 +112,7 @@ func newGenerateImageImageOnlyCase(t *testing.T) generateImageTestCase {
 		want: &ImageGenerationResult{
 			Text:      "",
 			ImageData: []byte("jpeg-data"),
-			MIMEType:  "image/jpeg",
+			MIMEType:  mimeImageJPEG,
 		},
 		assertCall: assertImageGenerateCallWithoutSystemInstruction,
 	}
@@ -126,7 +126,7 @@ func newGenerateImageNoImageCase(t *testing.T) generateImageTestCase {
 		client: testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 			Candidates: []*genai.Candidate{{Content: &genai.Content{Parts: []*genai.Part{{Text: "text only"}}}}},
 		}}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "parse image generation response: gemini image generate returned no image part",
 	}
 }
@@ -137,7 +137,7 @@ func newGenerateImageNilResponseCase(t *testing.T) generateImageTestCase {
 	return generateImageTestCase{
 		name:    "nil response",
 		client:  testClient(t, &fakeModelAPI{}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "parse image generation response: extract image generation parts: gemini image generate returned empty response",
 	}
 }
@@ -150,7 +150,7 @@ func newGenerateImageEmptyCandidatesCase(t *testing.T) generateImageTestCase {
 		client: testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 			Candidates: []*genai.Candidate{},
 		}}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "parse image generation response: extract image generation parts: gemini image generate returned empty response",
 	}
 }
@@ -167,7 +167,7 @@ func newGenerateImageInvalidMIMECase(t *testing.T) generateImageTestCase {
 				}}},
 			}},
 		}}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "parse image generation response: collect image generation parts: assign image generation inline data: unsupported image MIME type: image/gif",
 	}
 }
@@ -180,16 +180,16 @@ func newGenerateImageMultipleImagesCase(t *testing.T) generateImageTestCase {
 		client: testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 			Candidates: []*genai.Candidate{{
 				Content: &genai.Content{Parts: []*genai.Part{
-					{InlineData: &genai.Blob{Data: []byte("first"), MIMEType: "image/png"}},
-					{InlineData: &genai.Blob{Data: []byte("second"), MIMEType: "image/jpeg"}},
+					{InlineData: &genai.Blob{Data: []byte("first"), MIMEType: mimeImagePNG}},
+					{InlineData: &genai.Blob{Data: []byte("second"), MIMEType: mimeImageJPEG}},
 				}},
 			}},
 		}}),
-		prompt: "draw a train",
+		prompt: testDrawPrompt,
 		want: &ImageGenerationResult{
 			Text:      "",
 			ImageData: []byte("first"),
-			MIMEType:  "image/png",
+			MIMEType:  mimeImagePNG,
 		},
 	}
 }
@@ -202,11 +202,11 @@ func newGenerateImageEmptyImageDataCase(t *testing.T) generateImageTestCase {
 		client: testClient(t, &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 			Candidates: []*genai.Candidate{{
 				Content: &genai.Content{Parts: []*genai.Part{{
-					InlineData: &genai.Blob{Data: nil, MIMEType: "image/png"},
+					InlineData: &genai.Blob{Data: nil, MIMEType: mimeImagePNG},
 				}}},
 			}},
 		}}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "parse image generation response: collect image generation parts: assign image generation inline data: gemini image generate returned empty image data",
 	}
 }
@@ -217,7 +217,7 @@ func newGenerateImageAPIErrorCase(t *testing.T) generateImageTestCase {
 	return generateImageTestCase{
 		name:    "api error",
 		client:  testClient(t, &fakeModelAPI{generateErr: errors.New("backend failed")}),
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "gemini image generate: generate fake model content: fake generate content: backend failed",
 	}
 }
@@ -226,7 +226,7 @@ func newGenerateImageEmptyModelCase() generateImageTestCase {
 	return generateImageTestCase{
 		name:    "empty model",
 		client:  &Client{models: &fakeModelAPI{}},
-		prompt:  "draw a train",
+		prompt:  testDrawPrompt,
 		wantErr: "image generation model not configured",
 	}
 }
@@ -237,7 +237,7 @@ func assertImageGenerateCallWithSystemInstruction(t *testing.T, fake *fakeModelA
 	require.Equal(t, "image-gen-model", fake.generateModel)
 	require.Len(t, fake.generateContent, 1)
 	require.NotNil(t, fake.generateContent[0])
-	require.Equal(t, "user", fake.generateContent[0].Role)
+	require.Equal(t, messageRoleUser, fake.generateContent[0].Role)
 	require.Len(t, fake.generateContent[0].Parts, 1)
 	assert.Equal(t, "draw a factory", fake.generateContent[0].Parts[0].Text)
 
@@ -287,7 +287,7 @@ func TestGenerateImageUsesImageAPI(t *testing.T) {
 	imageFake := &fakeModelAPI{generateResp: &genai.GenerateContentResponse{
 		Candidates: []*genai.Candidate{{
 			Content: &genai.Content{Parts: []*genai.Part{
-				{InlineData: &genai.Blob{Data: []byte("png"), MIMEType: "image/png"}},
+				{InlineData: &genai.Blob{Data: []byte("png"), MIMEType: mimeImagePNG}},
 			}},
 		}},
 	}}

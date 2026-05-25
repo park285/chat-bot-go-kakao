@@ -50,6 +50,7 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 	turns := make([]session.Turn, 0, len(values))
 	for _, value := range slices.Backward(values) {
 		var turn session.Turn
+
 		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			return session.Session{}, fmt.Errorf("decode simulation session turn: %w", err)
 		}

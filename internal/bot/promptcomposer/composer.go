@@ -34,6 +34,7 @@ var (
 const (
 	messageRoleSystem       = "system"
 	messageRoleUser         = "user"
+	messageRoleAssistant    = "assistant"
 	promptTimeContextLayout = "15:04"
 )
 

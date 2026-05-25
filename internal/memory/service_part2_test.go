@@ -10,6 +10,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
+const (
+	testFieldTitle = "Title"
+	testIndexModel = "index-model"
+	testEmbedModel = "embed-model"
+)
+
 func testServiceRetrieveLoadRecordsError(t *testing.T) {
 	t.Parallel()
 
@@ -92,7 +98,7 @@ func testServiceCaptureBlankBodySkipped(t *testing.T, input *CaptureInput) {
 	store := &fakeServiceStore{}
 
 	service := newService(store, &fakeServiceModelClient{
-		candidates: []gemini.MemoryCandidate{{Title: "Title", Summary: "Summary", Body: "   "}},
+		candidates: []gemini.MemoryCandidate{{Title: testFieldTitle, Summary: "Summary", Body: "   "}},
 	}, &Options{TopK: 5, ContextLimit: 2}, nil)
 	if err := service.Capture(t.Context(), *input); err != nil {
 		t.Fatalf("Capture() error = %v", err)
@@ -108,7 +114,7 @@ func testServiceCaptureEmbedDocumentError(t *testing.T, input *CaptureInput) {
 	t.Parallel()
 
 	service := newService(&fakeServiceStore{}, &fakeServiceModelClient{
-		candidates: []gemini.MemoryCandidate{{Title: "Title", Summary: "Summary", Body: "Body"}},
+		candidates: []gemini.MemoryCandidate{{Title: testFieldTitle, Summary: "Summary", Body: "Body"}},
 		embedErr:   errors.New("embed doc failed"),
 	}, &Options{TopK: 5, ContextLimit: 2}, nil)
 
@@ -124,10 +130,10 @@ func testServiceCaptureUpsertError(t *testing.T, input *CaptureInput) {
 
 	store := &fakeServiceStore{upsertErr: errors.New("upsert failed")}
 	g := &fakeServiceModelClient{
-		candidates:     []gemini.MemoryCandidate{{Title: "Title", Summary: "Summary", Body: "Body", Tags: []string{"a"}, Importance: 0.7}},
+		candidates:     []gemini.MemoryCandidate{{Title: testFieldTitle, Summary: "Summary", Body: "Body", Tags: []string{"a"}, Importance: 0.7}},
 		embedResponses: [][]float32{{0.1, 0.2}},
-		indexModel:     "index-model",
-		embedModel:     "embed-model",
+		indexModel:     testIndexModel,
+		embedModel:     testEmbedModel,
 	}
 	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 
@@ -136,7 +142,7 @@ func testServiceCaptureUpsertError(t *testing.T, input *CaptureInput) {
 		t.Fatalf("Capture() error = %v", err)
 	}
 
-	if !reflect.DeepEqual(g.lastDocTitles, []string{"Title"}) || !reflect.DeepEqual(g.lastDocTexts, []string{"Title\nSummary\nBody"}) {
+	if !reflect.DeepEqual(g.lastDocTitles, []string{testFieldTitle}) || !reflect.DeepEqual(g.lastDocTexts, []string{"Title\nSummary\nBody"}) {
 		t.Fatalf("EmbedDocument inputs = (%#v, %#v)", g.lastDocTitles, g.lastDocTexts)
 	}
 }
@@ -152,8 +158,8 @@ func testServiceCaptureBestEffort(t *testing.T, input *CaptureInput) {
 			{Title: "Second", Summary: "Summary 2", Body: "Body 2", Importance: 0.2},
 		},
 		embedResponses: [][]float32{{0.3, 0.4}, {0.5, 0.6}},
-		indexModel:     "index-model",
-		embedModel:     "embed-model",
+		indexModel:     testIndexModel,
+		embedModel:     testEmbedModel,
 	}
 	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
 
@@ -182,12 +188,12 @@ func testServiceCaptureSuccess(t *testing.T, input *CaptureInput) {
 	store := &fakeServiceStore{}
 	g := &fakeServiceModelClient{
 		candidates: []gemini.MemoryCandidate{
-			{Title: "Title", Summary: "Summary", Body: " Body ", Tags: []string{"a", "b"}, Importance: 0.7},
+			{Title: testFieldTitle, Summary: "Summary", Body: " Body ", Tags: []string{"a", "b"}, Importance: 0.7},
 			{Title: "Second", Summary: "Another", Body: "Second body", Tags: []string{"c"}, Importance: 0.2},
 		},
 		embedResponses: [][]float32{{0.1, 0.2}, {0.3, 0.4}},
-		indexModel:     "index-model",
-		embedModel:     "embed-model",
+		indexModel:     testIndexModel,
+		embedModel:     testEmbedModel,
 	}
 
 	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2}, nil)
@@ -207,7 +213,7 @@ func testServiceCaptureSuccess(t *testing.T, input *CaptureInput) {
 		t.Fatalf("first upsert = %#v", store.upserts[0])
 	}
 
-	if store.upserts[0].EmbedModel != "embed-model" || store.upserts[0].IndexModel != "index-model" {
+	if store.upserts[0].EmbedModel != testEmbedModel || store.upserts[0].IndexModel != testIndexModel {
 		t.Fatalf("upsert models = (%q, %q)", store.upserts[0].EmbedModel, store.upserts[0].IndexModel)
 	}
 
@@ -215,7 +221,7 @@ func testServiceCaptureSuccess(t *testing.T, input *CaptureInput) {
 		t.Fatalf("createdAt = %v, want %v", store.upserts[0].CreatedAt, input.When)
 	}
 
-	if !reflect.DeepEqual(g.lastDocTitles, []string{"Title", "Second"}) {
+	if !reflect.DeepEqual(g.lastDocTitles, []string{testFieldTitle, "Second"}) {
 		t.Fatalf("doc titles = %#v", g.lastDocTitles)
 	}
 }
@@ -232,8 +238,8 @@ func testServiceCaptureCandidateValidator(t *testing.T, input *CaptureInput) {
 			{Title: "선호", Summary: "말투", Body: "존댓말 선호", Importance: 0.4},
 		},
 		embedResponses: [][]float32{{0.3, 0.4}},
-		indexModel:     "index-model",
-		embedModel:     "embed-model",
+		indexModel:     testIndexModel,
+		embedModel:     testEmbedModel,
 	}
 
 	service := newService(store, g, &Options{TopK: 5, ContextLimit: 2, CandidateValidator: validator}, nil)

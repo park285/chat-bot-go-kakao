@@ -83,7 +83,7 @@ func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
 		}
 
 		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != "assistant" {
+		if role != messageRoleAssistant {
 			role = messageRoleUser
 		}
 
