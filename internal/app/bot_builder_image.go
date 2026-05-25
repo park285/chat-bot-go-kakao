@@ -36,6 +36,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	creators := buildConfiguredImageCreators(ctx, in, cliProxyClient)
 
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
+
 	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)

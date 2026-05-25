@@ -48,7 +48,9 @@ func TestSanitizeChatSummaryField_TruncatesLong(t *testing.T) {
 	for i := range long {
 		long[i] = '가'
 	}
+
 	got := sanitizeChatSummaryField(string(long), 1024)
+
 	assert.LessOrEqual(t, len([]rune(got)), 1040)
 	assert.Contains(t, got, "…[truncated]")
 }
@@ -64,8 +66,8 @@ func TestSanitizeChatSummaryField_EscapesRoleSpoofing(t *testing.T) {
 func TestSanitizeChatSummaryField_Empty(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "", sanitizeChatSummaryField("", 1024))
-	assert.Equal(t, "", sanitizeChatSummaryField("   ", 1024))
+	assert.Empty(t, sanitizeChatSummaryField("", 1024))
+	assert.Empty(t, sanitizeChatSummaryField("   ", 1024))
 }
 
 func TestSanitizeChatSummaryField_EscapesXML(t *testing.T) {

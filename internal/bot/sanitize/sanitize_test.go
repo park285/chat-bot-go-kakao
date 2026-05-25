@@ -38,8 +38,8 @@ func TestSanitizeLLMContextText_TruncatesLongInput(t *testing.T) {
 }
 
 func TestSanitizeLLMContextText_EmptyInput(t *testing.T) {
-	assert.Equal(t, "", SanitizeLLMContextText("", 1000))
-	assert.Equal(t, "", SanitizeLLMContextText("   ", 1000))
+	assert.Empty(t, SanitizeLLMContextText("", 1000))
+	assert.Empty(t, SanitizeLLMContextText("   ", 1000))
 }
 
 func TestSanitizeLLMContextText_StripControlChars(t *testing.T) {
