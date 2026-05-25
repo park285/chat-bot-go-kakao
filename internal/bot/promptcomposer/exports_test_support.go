@@ -52,6 +52,10 @@ func MemoryTemplateData(block *PromptMemoryBlock, item *memcapture.Record, hit m
 	return data.key, data.values
 }
 
+func (c *Composer) RenderMemoryBlock(block *PromptMemoryBlock) (cliproxy.Message, bool, error) {
+	return c.renderMemoryBlock(block)
+}
+
 func (c *Composer) RenderPromptBlockLines(block *PromptMemoryBlock) ([]string, error) {
 	lines, err := c.renderPromptBlockLines(block)
 	if err != nil {

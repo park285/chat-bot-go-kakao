@@ -355,7 +355,7 @@ image_generation:
   system: "test system instruction"
 chat_summary:
   system: "chat summary system"
-  user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages}"
+  user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages_json}"
 bot:
   system: "system"
   structured:

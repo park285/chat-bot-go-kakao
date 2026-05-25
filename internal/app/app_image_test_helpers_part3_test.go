@@ -3,55 +3,7 @@ package app
 import (
 	"net/http"
 	"testing"
-
-	json "github.com/park285/shared-go/pkg/json"
 )
-
-func assertGroundedImageGenerationTool(t *testing.T, body map[string]any) {
-	t.Helper()
-
-	tools, ok := body["tools"].([]any)
-	if !ok || len(tools) != 1 {
-		t.Fatalf("tools = %#v, want single image_generation tool", body["tools"])
-	}
-
-	tool, ok := tools[0].(map[string]any)
-	if !ok || tool["type"] != "image_generation" {
-		t.Fatalf("tool = %#v, want image_generation", tools[0])
-	}
-}
-
-func assertGroundedImageVisibleTextInstructions(t *testing.T, body map[string]any) {
-	t.Helper()
-
-	instructions, ok := body["instructions"].(string)
-	if !ok {
-		t.Fatalf("instructions = %#v, want string", body["instructions"])
-	}
-
-	assertAppPromptContainsAll(t, "image generation instructions", instructions, []string{
-		"The visible text contract is a hard constraint.",
-		"Preserve allowed visible text exactly during prompt revision or optimization.",
-		"Add only allowed visible text",
-	})
-}
-
-func writeCLIProxyTextResponse(t *testing.T, w http.ResponseWriter, text string) {
-	t.Helper()
-
-	w.Header().Set("Content-Type", "application/json")
-
-	encodedText, err := json.Marshal(text)
-	if err != nil {
-		t.Fatalf("json.Marshal(text) error = %v", err)
-	}
-
-	body := `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":` + string(encodedText) + `,"annotations":[]}]}]}`
-
-	if _, err := w.Write([]byte(body)); err != nil {
-		t.Fatalf("Write(response body) error = %v", err)
-	}
-}
 
 func writeCLIProxyImageSSE(t *testing.T, w http.ResponseWriter, model, imageB64 string) {
 	t.Helper()

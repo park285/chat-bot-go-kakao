@@ -53,8 +53,8 @@ func assertChatSummaryGenerationInput(t *testing.T, generator *stubGenerator) {
 	}
 
 	userPrompt := generator.input.Messages[len(generator.input.Messages)-1].Content
-	if !strings.Contains(userPrompt, "Alice: 첫 번째 이야기") || !strings.Contains(userPrompt, "Bob: 두 번째 이야기") {
-		t.Fatalf("summary prompt = %q, want nickname-enriched messages", userPrompt)
+	if !strings.Contains(userPrompt, `"Alice"`) || !strings.Contains(userPrompt, "첫 번째 이야기") || !strings.Contains(userPrompt, `"Bob"`) || !strings.Contains(userPrompt, "두 번째 이야기") {
+		t.Fatalf("summary prompt = %q, want nickname-enriched JSON messages", userPrompt)
 	}
 }
 

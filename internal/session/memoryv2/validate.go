@@ -33,6 +33,10 @@ func ValidatePatch(patch *Patch, state *CanonicalState, turns []Turn) error {
 		return fmt.Errorf("validate patch targets: %w", err)
 	}
 
+	if err := ValidatePatchSecurity(patch); err != nil {
+		return fmt.Errorf("validate patch security: %w", err)
+	}
+
 	return nil
 }
 

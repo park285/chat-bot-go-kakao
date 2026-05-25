@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sanitize"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -48,10 +49,10 @@ func sessionTurnMessages(sess session.Session) []cliproxy.Message {
 	var messages []cliproxy.Message
 
 	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		messages = append(messages, cliproxy.Message{
-			Role:    messageRoleSystem,
-			Content: "[세션 기억]\n" + trimmed,
-		})
+		msg := sanitize.BuildUntrustedContextMessage("simulation session memory", trimmed)
+		if msg.Content != "" {
+			messages = append(messages, msg)
+		}
 	}
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)

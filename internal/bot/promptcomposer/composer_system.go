@@ -6,6 +6,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sanitize"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -96,12 +97,11 @@ func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
 func sessionTurnMessages(sess session.Session) []cliproxy.Message {
 	var messages []cliproxy.Message
 
-	// 압축 요약이 있으면 세션 턴 앞에 시스템 메시지로 삽입한다.
 	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		messages = append(messages, cliproxy.Message{
-			Role:    messageRoleSystem,
-			Content: "[세션 기억]\n" + trimmed,
-		})
+		msg := sanitize.BuildUntrustedContextMessage("session memory", trimmed)
+		if msg.Content != "" {
+			messages = append(messages, msg)
+		}
 	}
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)

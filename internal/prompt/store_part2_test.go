@@ -15,7 +15,7 @@ func TestRepositoryPromptRequiredKeysRemainAvailable(t *testing.T) {
 	store := loadRepoPromptStore(t)
 
 	requiredKeys := []string{
-		"image_generation.system", "image_generation.rewrite_system", "image_generation.grounding_classifier_system", "image_generation.grounding_system",
+		"image_generation.system",
 		"bot.system", "bot.final_output_rules", "bot.time_context",
 		"bot.user.context", "bot.user.constraints", "bot.user.desired_output",
 		"bot.memory.header", "bot.memory.item", "bot.memory.item_with_body",

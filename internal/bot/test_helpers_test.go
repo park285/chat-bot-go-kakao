@@ -89,7 +89,7 @@ func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
 	for _, message := range got {
-		if message.Role == messageRoleSystem && strings.Contains(message.Content, "memory header") {
+		if message.Role == messageRoleUser && strings.Contains(message.Content, "memory header") {
 			return
 		}
 	}

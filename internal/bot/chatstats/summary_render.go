@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func renderChatSummaryPromptMessages(messages []chatSummarySourceMessage) string {
@@ -24,6 +25,61 @@ func renderChatSummaryPromptMessages(messages []chatSummarySourceMessage) string
 	}
 
 	return b.String()
+}
+
+type chatSummaryPromptMessage struct {
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"user_id"`
+	Speaker   string `json:"speaker"`
+	Message   string `json:"message"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+func renderChatSummaryPromptMessagesJSON(messages []chatSummarySourceMessage) string {
+	out := make([]chatSummaryPromptMessage, 0, len(messages))
+	for _, msg := range messages {
+		out = append(out, chatSummaryPromptMessage{
+			ID:        msg.ID,
+			UserID:    msg.UserID,
+			Speaker:   sanitizeChatSummaryField(msg.Speaker, 80),
+			Message:   sanitizeChatSummaryField(msg.Message, 1024),
+			CreatedAt: msg.CreatedAt,
+		})
+	}
+
+	raw, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return "[]"
+	}
+
+	return string(raw)
+}
+
+var chatSummaryFieldReplacer = strings.NewReplacer(
+	"\r\n", " ⏎ ",
+	"\n", " ⏎ ",
+	"\r", " ⏎ ",
+	"<", "＜",
+	">", "＞",
+	"&", "＆",
+	"\x00", "",
+)
+
+func sanitizeChatSummaryField(value string, maxRunes int) string {
+	value = strings.TrimSpace(value)
+	if value == "" || maxRunes <= 0 {
+		return ""
+	}
+
+	value = chatSummaryFieldReplacer.Replace(value)
+	value = strings.Join(strings.Fields(value), " ")
+
+	runes := []rune(value)
+	if len(runes) > maxRunes {
+		value = string(runes[:maxRunes]) + " …[truncated]"
+	}
+
+	return value
 }
 
 func parseSummaryInt64(raw, label string) (int64, error) {

@@ -156,7 +156,7 @@ func TestSimPromptComposerComposeAndGuard(t *testing.T) {
 		t.Fatalf("Compose() system messages = %#v, want rendered prompt pieces", messages[:4])
 	}
 
-	if messages[4].Role != messageRoleSystem || messages[5].Role != "assistant" || messages[6].Role != messageRoleUser || messages[7].Content != "go north" {
+	if messages[4].Role != messageRoleUser || messages[5].Role != "assistant" || messages[6].Role != messageRoleUser || messages[7].Content != "go north" {
 		t.Fatalf("Compose() tail messages = %#v, want session and user prompt", messages[4:])
 	}
 
