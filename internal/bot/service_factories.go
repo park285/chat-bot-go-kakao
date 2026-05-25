@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"golang.org/x/time/rate"
 )
 
@@ -16,19 +17,31 @@ func newCaptureLimiter(opts *Options) *rate.Limiter {
 }
 
 func newCapturePool(opts *Options) captureTaskQueue {
-	return newCaptureWorkerPool(opts.CaptureWorkers, opts.CaptureQueueSize)
+	return workerpool.NewQueued(workerpool.QueuedConfig{
+		Workers:   opts.CaptureWorkers,
+		QueueSize: opts.CaptureQueueSize,
+	})
 }
 
 func newCommandPool(opts *Options) captureTaskQueue {
-	return newCaptureWorkerPool(opts.CommandWorkers, opts.CommandQueueSize)
+	return workerpool.NewQueued(workerpool.QueuedConfig{
+		Workers:   opts.CommandWorkers,
+		QueueSize: opts.CommandQueueSize,
+	})
 }
 
 func newDrawPool(opts *Options) captureTaskQueue {
-	return newCaptureWorkerPool(opts.DrawWorkers, opts.DrawQueueSize)
+	return workerpool.NewQueued(workerpool.QueuedConfig{
+		Workers:   opts.DrawWorkers,
+		QueueSize: opts.DrawQueueSize,
+	})
 }
 
 func newChatSummaryPool(opts *Options) captureTaskQueue {
-	return newCaptureWorkerPool(opts.ChatSummaryWorkers, opts.ChatSummaryQueueSize)
+	return workerpool.NewQueued(workerpool.QueuedConfig{
+		Workers:   opts.ChatSummaryWorkers,
+		QueueSize: opts.ChatSummaryQueueSize,
+	})
 }
 
 func resolveStreamGenerator(g generator) streamGenerator {

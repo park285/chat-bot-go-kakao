@@ -104,6 +104,14 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 		steps = append(steps, a.webhook.Close)
 	}
 
+	if a.webhookTaskPool != nil {
+		steps = append(steps, func() error {
+			a.webhookTaskPool.StopAndWait()
+
+			return nil
+		})
+	}
+
 	if a.botCloser != nil {
 		steps = append(steps, a.botCloser.Close)
 	}
