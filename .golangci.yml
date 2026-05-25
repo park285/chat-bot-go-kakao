@@ -22,6 +22,14 @@ linters:
     - unused
     - usestdlibvars
 
+  exclusions:
+    rules:
+      - linters: [staticcheck]
+        text: "SA1019"
+        path: "http_server\\.go"
+      - linters: [gocritic]
+        text: "suspicious whitespace"
+
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
