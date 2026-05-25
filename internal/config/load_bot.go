@@ -251,6 +251,8 @@ func applyIrisBotWebhookWorkerProfile(cfg *Config, profile workerconfig.IrisBotW
 	cfg.WebhookDedupTTL = profile.Receive.DedupTTL
 	cfg.WebhookDedupTimeout = profile.Receive.DedupTimeout
 	cfg.WebhookMaxBodyBytes = profile.Receive.MaxBodyBytes
+	cfg.CommandWorkers = profile.BotPool.Workers
+	cfg.CommandQueueSize = profile.BotPool.QueueSize
 }
 
 func applyBotClientTimeoutEnvConfig(cfg *Config) {

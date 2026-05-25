@@ -111,6 +111,8 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			CaptureTimeout:              in.Cfg.IndexingTimeout,
 			CaptureWorkers:              in.Cfg.MemoryIndexWorkers,
 			CaptureQueueSize:            in.Cfg.MemoryIndexQueueSize,
+			CommandWorkers:              in.Cfg.CommandWorkers,
+			CommandQueueSize:            in.Cfg.CommandQueueSize,
 			DrawWorkers:                 in.Cfg.DrawWorkers,
 			DrawQueueSize:               in.Cfg.DrawQueueSize,
 			CaptureRateLimit:            in.Cfg.MemoryIndexRateLimit,
