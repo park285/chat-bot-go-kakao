@@ -30,7 +30,7 @@ type drawTestSessionStore struct {
 	lastUser string
 }
 
-func (s *drawTestSessionStore) Load(_ context.Context, roomID, _ string, userID string) (session.Session, error) {
+func (s *drawTestSessionStore) Load(_ context.Context, roomID, _, userID string) (session.Session, error) {
 	s.loads++
 	s.lastRoom = roomID
 	s.lastUser = userID
