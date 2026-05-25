@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
@@ -19,8 +21,8 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
 	}
 
-	if cfg.IrisBaseURL != "https://iris.example" {
-		t.Fatalf("IrisBaseURL = %q, want %q", cfg.IrisBaseURL, "https://iris.example")
+	if !strings.HasPrefix(cfg.IrisBaseURL, "http://127.0.0.1:") {
+		t.Fatalf("IrisBaseURL = %q, want local diagnostics server URL", cfg.IrisBaseURL)
 	}
 
 	if !cfg.IrisRequireHTTP2 {
@@ -259,6 +261,30 @@ func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {
 
 	if cfg.WebhookMaxBodyBytes != 131072 {
 		t.Fatalf("WebhookMaxBodyBytes = %d, want %d", cfg.WebhookMaxBodyBytes, int64(131072))
+	}
+
+	if cfg.WebhookWorkerCount != 18 {
+		t.Fatalf("WebhookWorkerCount = %d, want 18", cfg.WebhookWorkerCount)
+	}
+
+	if cfg.WebhookQueueSize != 512 {
+		t.Fatalf("WebhookQueueSize = %d, want 512", cfg.WebhookQueueSize)
+	}
+
+	if cfg.WebhookEnqueueTimeout != 75*time.Millisecond {
+		t.Fatalf("WebhookEnqueueTimeout = %v, want 75ms", cfg.WebhookEnqueueTimeout)
+	}
+
+	if cfg.WebhookHandlerTimeout != 35*time.Second {
+		t.Fatalf("WebhookHandlerTimeout = %v, want 35s", cfg.WebhookHandlerTimeout)
+	}
+
+	if cfg.WorkerProfileVersion != workerconfig.CurrentVersion {
+		t.Fatalf("WorkerProfileVersion = %d, want %d", cfg.WorkerProfileVersion, workerconfig.CurrentVersion)
+	}
+
+	if cfg.WorkerProfileHash == "" {
+		t.Fatal("WorkerProfileHash is empty")
 	}
 }
 

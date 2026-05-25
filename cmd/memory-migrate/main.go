@@ -24,7 +24,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	cfg, err := config.LoadMemoryMigrate()
+	cfg, err := config.LoadMemoryMigrateContext(ctx)
 	if err != nil {
 		return fmt.Errorf("load memory migrate config: %w", err)
 	}

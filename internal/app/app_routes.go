@@ -33,7 +33,7 @@ func (a *App) routes() http.Handler {
 
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			status := a.dependencyStatus(ctx)
-			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
+			return admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
 		}, a.sessionStore, nil, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
 	}
 
@@ -56,6 +56,24 @@ func (a *App) routes() http.Handler {
 			}
 		}),
 	)
+}
+
+func (a *App) webhookReceiveSummary() *admin.WebhookReceiveSummary {
+	if a == nil || a.webhook == nil {
+		return nil
+	}
+
+	diagnostics := a.webhook.Diagnostics()
+
+	return &admin.WebhookReceiveSummary{
+		WorkersConfigured: diagnostics.WorkersConfigured,
+		QueueSize:         diagnostics.QueueSize,
+		Pending:           diagnostics.Pending,
+		InFlight:          diagnostics.InFlight,
+		EnqueueRejected:   diagnostics.EnqueueRejected,
+		QueueFullCount:    diagnostics.QueueFullCount,
+		HandlerTimeouts:   diagnostics.HandlerTimeouts,
+	}
 }
 
 func (a *App) requireH3Webhook(next http.Handler) http.Handler {

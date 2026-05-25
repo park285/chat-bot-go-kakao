@@ -23,19 +23,32 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured    bool   `json:"traceConfigured"`
-	MetricsEnabled     bool   `json:"metricsEnabled"`
-	GuardEnabled       bool   `json:"guardEnabled"`
-	WebhookWorkerCount int    `json:"webhookWorkerCount"`
-	WebhookQueueSize   int    `json:"webhookQueueSize"`
-	SessionMaxTurns    int    `json:"sessionMaxTurns"`
-	MemoryTopK         int    `json:"memoryTopK"`
-	MemoryContextLimit int    `json:"memoryContextLimit"`
-	HandlerTimeout     string `json:"handlerTimeout"`
-	ShutdownTimeout    string `json:"shutdownTimeout"`
-	MemoryIndexTimeout string `json:"memoryIndexTimeout"`
-	IrisRequireHTTP2   bool   `json:"irisRequireHTTP2"`
-	Transport          string `json:"transport"`
+	TraceConfigured      bool                   `json:"traceConfigured"`
+	MetricsEnabled       bool                   `json:"metricsEnabled"`
+	GuardEnabled         bool                   `json:"guardEnabled"`
+	WebhookWorkerCount   int                    `json:"webhookWorkerCount"`
+	WebhookQueueSize     int                    `json:"webhookQueueSize"`
+	WorkerProfileVersion int                    `json:"workerProfileVersion"`
+	WorkerProfileHash    string                 `json:"workerProfileHash,omitempty"`
+	SessionMaxTurns      int                    `json:"sessionMaxTurns"`
+	MemoryTopK           int                    `json:"memoryTopK"`
+	MemoryContextLimit   int                    `json:"memoryContextLimit"`
+	HandlerTimeout       string                 `json:"handlerTimeout"`
+	ShutdownTimeout      string                 `json:"shutdownTimeout"`
+	MemoryIndexTimeout   string                 `json:"memoryIndexTimeout"`
+	IrisRequireHTTP2     bool                   `json:"irisRequireHTTP2"`
+	Transport            string                 `json:"transport"`
+	WebhookReceive       *WebhookReceiveSummary `json:"webhookReceive,omitempty"`
+}
+
+type WebhookReceiveSummary struct {
+	WorkersConfigured int    `json:"workersConfigured"`
+	QueueSize         int    `json:"queueSize"`
+	Pending           int    `json:"pending"`
+	InFlight          int    `json:"inFlight"`
+	EnqueueRejected   uint64 `json:"enqueueRejected"`
+	QueueFullCount    uint64 `json:"queueFullCount"`
+	HandlerTimeouts   uint64 `json:"handlerTimeoutCount"`
 }
 
 type StatusResponse struct {
