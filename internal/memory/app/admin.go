@@ -10,7 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
@@ -227,7 +227,7 @@ func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) 
 }
 
 func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
-	status, err := jsonx.DecodeAdminRequest(w, r, target)
+	status, err := httpjson.DecodeAdminRequest(w, r, target)
 	if err == nil {
 		return true
 	}

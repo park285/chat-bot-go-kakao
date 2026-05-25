@@ -12,8 +12,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
@@ -160,7 +159,7 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken FirstTokenFunc) error {
 	var event responseDeltaEvent
-	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode output_text.delta: %w", err)
 	}
 
@@ -177,7 +176,7 @@ func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken F
 
 func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	var event responseCompletedEvent
-	if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode response.completed: %w", err)
 	}
 
@@ -195,7 +194,7 @@ func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) e
 	}
 
 	var envelope map[string]any
-	if err := jsonx.Unmarshal([]byte(payload), &envelope); err != nil {
+	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
 		return fmt.Errorf("decode stream event %q: %w", eventType, err)
 	}
 

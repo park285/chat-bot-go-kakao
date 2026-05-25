@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 const (
@@ -57,7 +57,7 @@ func ExtractImageURL(msgType, attachment string) string {
 	}
 
 	var att imageAttachment
-	if err := jsonx.Unmarshal([]byte(raw), &att); err != nil {
+	if err := json.Unmarshal([]byte(raw), &att); err != nil {
 		return ""
 	}
 
@@ -83,7 +83,7 @@ func ExtractReferencedImageURL(msgType, attachment, threadID string, threadScope
 	}
 
 	var payload map[string]any
-	if err := jsonx.Unmarshal([]byte(raw), &payload); err != nil {
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return ""
 	}
 
@@ -134,7 +134,7 @@ func referencedImageURLFromString(raw string, imageContext bool, depth int) stri
 	}
 
 	var payload map[string]any
-	if err := jsonx.Unmarshal([]byte(trimmed), &payload); err != nil {
+	if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
 		return ""
 	}
 

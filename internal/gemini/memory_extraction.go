@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"google.golang.org/genai"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type MemoryExtractionInput struct {
@@ -178,7 +177,7 @@ func extractGenerateContentText(resp *genai.GenerateContentResponse) string {
 
 func parseMemoryExtraction(raw string) ([]MemoryCandidate, error) {
 	var result MemoryExtractionResult
-	if err := jsonx.Unmarshal([]byte(raw), &result); err != nil {
+	if err := json.Unmarshal([]byte(raw), &result); err != nil {
 		return nil, fmt.Errorf("decode gemini memory candidate: %w", err)
 	}
 

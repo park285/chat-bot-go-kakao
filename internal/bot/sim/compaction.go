@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -75,17 +76,17 @@ func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *message
 		return "", fmt.Errorf("load sim history for compaction: %w", err)
 	}
 
-	stateRaw, err := jsonx.Marshal(state)
+	stateRaw, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim state for compaction: %w", err)
 	}
 
-	sessionRaw, err := jsonx.Marshal(sess)
+	sessionRaw, err := json.Marshal(sess)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim session for compaction: %w", err)
 	}
 
-	historyRaw, err := jsonx.Marshal(history)
+	historyRaw, err := json.Marshal(history)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim history for compaction: %w", err)
 	}

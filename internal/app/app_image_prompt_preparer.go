@@ -7,10 +7,11 @@ import (
 	"log/slog"
 	"strings"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -249,7 +250,7 @@ func (a *imagePromptPreparingCreator) shouldGroundImagePrompt(ctx context.Contex
 		ShouldGround bool `json:"should_ground"`
 	}
 
-	if err := jsonx.Unmarshal([]byte(out.Text), &decision); err != nil {
+	if err := json.Unmarshal([]byte(out.Text), &decision); err != nil {
 		a.logImagePromptPreparationFailure("classifier_parse_failed", err)
 
 		return false, "classifier_parse_failed"

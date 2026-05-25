@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func DecodeJSONLogLines(tb testing.TB, text string) []map[string]any {
@@ -20,7 +20,7 @@ func DecodeJSONLogLines(tb testing.TB, text string) []map[string]any {
 		}
 
 		var entry map[string]any
-		if err := jsonx.Unmarshal([]byte(line), &entry); err != nil {
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			tb.Fatalf("json.Unmarshal(log line) error = %v, line=%q", err, line)
 		}
 

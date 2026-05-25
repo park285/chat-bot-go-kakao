@@ -12,10 +12,10 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -254,7 +254,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var healthBody map[string]any
-	if err := jsonx.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
+	if err := json.Unmarshal(healthRec.Body.Bytes(), &healthBody); err != nil {
 		t.Fatalf("json.Unmarshal(health) error = %v", err)
 	}
 
@@ -270,7 +270,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	}
 
 	var readyBody map[string]any
-	if err := jsonx.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
+	if err := json.Unmarshal(readyRec.Body.Bytes(), &readyBody); err != nil {
 		t.Fatalf("json.Unmarshal(ready) error = %v", err)
 	}
 

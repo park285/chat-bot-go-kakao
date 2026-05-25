@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 const defaultBaseURL = "https://api.beopmang.org/api/v4"
@@ -255,7 +255,7 @@ func (c *Client) doGet(ctx context.Context, path string, params url.Values, dest
 		return &APIError{StatusCode: resp.StatusCode, Body: bodySnippet}
 	}
 
-	if err := jsonx.NewDecoder(resp.Body).Decode(dest); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(dest); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 
@@ -314,7 +314,7 @@ type challengeBody struct {
 // Challenge_required가 아닌 429 응답이면 에러를 반환한다.
 func solveAPIChallenge(ctx context.Context, body []byte) (http.Header, error) {
 	var challenge challengeBody
-	if err := jsonx.Unmarshal(body, &challenge); err != nil {
+	if err := json.Unmarshal(body, &challenge); err != nil {
 		return nil, fmt.Errorf("parse challenge: %w", err)
 	}
 

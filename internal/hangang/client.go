@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 const defaultTimeout = 5 * time.Second
@@ -198,7 +198,7 @@ func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error
 		return fmt.Errorf("unexpected status %s", resp.Status)
 	}
 
-	if err := jsonx.Unmarshal(body, dest); err != nil {
+	if err := json.Unmarshal(body, dest); err != nil {
 		return fmt.Errorf("decode response json: %w", err)
 	}
 

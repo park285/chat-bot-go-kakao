@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
@@ -27,7 +27,7 @@ func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	}
 
 	var body map[string]any
-	if err := jsonx.Unmarshal(raw, &body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
 

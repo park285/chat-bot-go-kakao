@@ -4,8 +4,7 @@ import (
 	"strings"
 
 	"github.com/park285/iris-client-go/webhook"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func semanticEventPayloadText(msg *webhook.MessageJSON) string {
@@ -34,7 +33,7 @@ func eventPayloadType(raw []byte) string {
 	var payload struct {
 		Type string `json:"type"`
 	}
-	if err := jsonx.Unmarshal([]byte(rawText), &payload); err != nil {
+	if err := json.Unmarshal([]byte(rawText), &payload); err != nil {
 		return ""
 	}
 

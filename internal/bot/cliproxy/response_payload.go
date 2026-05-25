@@ -11,8 +11,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseNewParams {
@@ -93,7 +92,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	c.applyStreamReasoningPayload(payload, req)
 	c.applyStreamCacheKeyPayload(payload, req)
 
-	raw, err := jsonx.Marshal(payload)
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal streaming payload: %w", err)
 	}

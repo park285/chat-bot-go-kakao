@@ -1,8 +1,9 @@
 package bot
 
 import (
-	"encoding/json"
 	"strings"
+
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func incomingMentionTargetsFromAttachment(attachment string) []IncomingMentionTarget {

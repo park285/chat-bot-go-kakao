@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -50,7 +50,7 @@ func (s *SessionStore) Load(ctx context.Context, roomID, threadID, userID string
 	turns := make([]session.Turn, 0, len(values))
 	for _, value := range slices.Backward(values) {
 		var turn session.Turn
-		if err := jsonx.Unmarshal([]byte(value), &turn); err != nil {
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			return session.Session{}, fmt.Errorf("decode simulation session turn: %w", err)
 		}
 
@@ -74,7 +74,7 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 		{Role: "user", Content: promptText, CreatedAt: now},
 		{Role: "assistant", Content: answer, CreatedAt: now},
 	} {
-		raw, err := jsonx.Marshal(turn)
+		raw, err := json.Marshal(turn)
 		if err != nil {
 			return fmt.Errorf("encode simulation session turn: %w", err)
 		}
@@ -84,7 +84,8 @@ func (s *SessionStore) AppendTurnPair(ctx context.Context, roomID, threadID, use
 
 	builder := client.B()
 
-	results := client.DoMulti(ctx,
+	results := client.DoMulti(
+		ctx,
 		builder.Lpush().Key(key).Element(payloads...).Build(),
 		builder.Ltrim().Key(key).Start(0).Stop(int64((s.maxRecent*2)-1)).Build(),
 		builder.Expire().Key(key).Seconds(int64(s.ttl.Seconds())).Build(),

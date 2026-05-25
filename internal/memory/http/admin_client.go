@@ -10,8 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type AdminMemoryListResponse struct {
@@ -177,7 +178,7 @@ func (c *Client) doAdminJSON(ctx context.Context, method, path string, query url
 
 func decodeAdminStatusError(resp *http.Response) error {
 	var failed adminStatusEnvelope
-	if err := jsonx.NewDecoder(resp.Body).Decode(&failed); err == nil && strings.TrimSpace(failed.Error) != "" {
+	if err := json.NewDecoder(resp.Body).Decode(&failed); err == nil && strings.TrimSpace(failed.Error) != "" {
 		return fmt.Errorf("memory admin returned %s: %s", resp.Status, failed.Error)
 	}
 
@@ -189,7 +190,7 @@ func buildAdminRequestBody(body any) (*bytes.Reader, error) {
 		return bytes.NewReader(nil), nil
 	}
 
-	raw, err := jsonx.Marshal(body)
+	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("marshal memory admin request: %w", err)
 	}
@@ -232,7 +233,7 @@ func handleAdminJSONErrorResponse(resp *http.Response) error {
 }
 
 func decodeAdminJSONResponse(resp *http.Response, out any) error {
-	if err := jsonx.NewDecoder(resp.Body).Decode(out); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if closeErr := closeResponseBody(resp.Body, "close memory admin response body"); closeErr != nil {
 			return fmt.Errorf("decode memory admin response: %w", errors.Join(err, closeErr))
 		}

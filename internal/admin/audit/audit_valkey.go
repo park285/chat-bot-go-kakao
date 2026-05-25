@@ -6,9 +6,8 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func NewValkeyAuditLog(client valkey.Client, maxEntries int, retention time.Duration) *ValkeyAuditLog {
@@ -51,7 +50,7 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 		entry.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 
-	raw, err := jsonx.Marshal(entry)
+	raw, err := json.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("encode admin audit entry: %w", err)
 	}

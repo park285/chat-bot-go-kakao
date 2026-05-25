@@ -1,9 +1,8 @@
-package json
+package response
 
 import "strings"
 
-// ExtractObjectCandidates returns balanced JSON object substrings found in raw text.
-func ExtractObjectCandidates(raw string) []string {
+func extractObjectCandidates(raw string) []string {
 	candidates := make([]string, 0, 2)
 	searchFrom := 0
 
@@ -29,16 +28,6 @@ func ExtractObjectCandidates(raw string) []string {
 	}
 
 	return candidates
-}
-
-// ExtractFirstObject returns the first balanced JSON object substring in raw text.
-func ExtractFirstObject(raw string) (string, bool) {
-	candidates := ExtractObjectCandidates(raw)
-	if len(candidates) == 0 {
-		return "", false
-	}
-
-	return candidates[0], true
 }
 
 func balancedObjectEnd(raw string) (int, bool) {

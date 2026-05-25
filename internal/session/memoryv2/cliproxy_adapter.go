@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 type CliproxyCompletionClient struct {
@@ -38,7 +39,7 @@ func (client *CliproxyCompletionClient) Complete(ctx context.Context, req Comple
 
 	if req.StructuredOutput != nil {
 		schema := map[string]any{}
-		if err := jsonx.Unmarshal(req.StructuredOutput.Schema, &schema); err != nil {
+		if err := json.Unmarshal(req.StructuredOutput.Schema, &schema); err != nil {
 			return CompletionResult{}, fmt.Errorf("decode structured schema: %w", err)
 		}
 

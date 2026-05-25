@@ -8,7 +8,8 @@ import (
 	"sync"
 	"time"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
@@ -60,7 +61,7 @@ func (s *ndjsonPromptImprovementSink) Append(task queue.CaptureTask) error {
 		Model:       strings.TrimSpace(task.Model),
 	}
 
-	line, err := jsonx.Marshal(entry)
+	line, err := json.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("marshal prompt improvement entry: %w", err)
 	}

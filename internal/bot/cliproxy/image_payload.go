@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func validateImageGenerationRequest(req *ImageGenerationRequest) error {
@@ -78,7 +78,7 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		payload["instructions"] = instructions
 	}
 
-	raw, err := jsonx.Marshal(payload)
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal image generation payload: %w", err)
 	}

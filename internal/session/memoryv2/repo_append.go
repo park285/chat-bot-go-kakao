@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 var (
@@ -51,12 +50,12 @@ func (r *ValkeyRepository) appendExchangeAttempt(ctx context.Context, client val
 
 	userTurn, assistTurn := r.completeExchangeTurns(snapshot.RecentMeta, params)
 
-	userJSON, err := jsonx.Marshal(userTurn)
+	userJSON, err := json.Marshal(userTurn)
 	if err != nil {
 		return RecentMeta{}, fmt.Errorf("marshal user turn: %w", err)
 	}
 
-	assistJSON, err := jsonx.Marshal(assistTurn)
+	assistJSON, err := json.Marshal(assistTurn)
 	if err != nil {
 		return RecentMeta{}, fmt.Errorf("marshal assistant turn: %w", err)
 	}

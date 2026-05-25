@@ -9,8 +9,7 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
 )
 
 func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
@@ -124,7 +123,7 @@ type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
 
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
 	var payload memberNicknameUpdatedEvent
-	if err := jsonx.Unmarshal([]byte(record.Payload), &payload); err != nil {
+	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		return 0, NicknameHistoryEntry{}, false
 	}
 

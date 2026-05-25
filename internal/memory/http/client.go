@@ -13,8 +13,9 @@ import (
 	"strings"
 	"time"
 
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
@@ -135,7 +136,7 @@ func buildInternalJSONRequest(ctx context.Context, c *Client, path string, input
 		return nil, fmt.Errorf("join %s url: %w", label, err)
 	}
 
-	body, err := jsonx.Marshal(input)
+	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s request: %w", label, err)
 	}
@@ -166,7 +167,7 @@ func decodeInternalJSONResponse[T any](resp *http.Response, label string) (T, er
 		return out, fmt.Errorf("%s returned %s", label, resp.Status)
 	}
 
-	if err := jsonx.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		if closeErr := closeResponseBody(resp.Body, "close "+label+" response body"); closeErr != nil {
 			return out, fmt.Errorf("decode %s response: %w", label, errors.Join(err, closeErr))
 		}

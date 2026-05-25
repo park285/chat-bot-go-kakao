@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
+	json "github.com/park285/shared-go/pkg/json"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
@@ -68,7 +69,7 @@ func buildMemoryV2CommitParams(
 	nextState *memoryv2.CanonicalState,
 	ttlSeconds int,
 ) (memoryv2.CommitParams, error) {
-	stateJSON, err := jsonx.Marshal(nextState)
+	stateJSON, err := json.Marshal(nextState)
 	if err != nil {
 		return memoryv2.CommitParams{}, fmt.Errorf("marshal compacted state: %w", err)
 	}
@@ -111,7 +112,7 @@ func buildMemoryV2CommitParams(
 }
 
 func marshalMemoryTurn(turn *memoryv2.Turn) (string, error) {
-	raw, err := jsonx.Marshal(turn)
+	raw, err := json.Marshal(turn)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory turn: %w", err)
 	}
@@ -120,7 +121,7 @@ func marshalMemoryTurn(turn *memoryv2.Turn) (string, error) {
 }
 
 func marshalMemoryPatch(patch *memoryv2.Patch) (string, error) {
-	raw, err := jsonx.Marshal(patch)
+	raw, err := json.Marshal(patch)
 	if err != nil {
 		return "", fmt.Errorf("marshal memory patch: %w", err)
 	}

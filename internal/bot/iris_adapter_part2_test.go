@@ -10,10 +10,9 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	jsonx "github.com/kapu/chat-bot-go-kakao/internal/json"
 )
 
 func assertConfirmedImageReplyHeaders(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
@@ -102,7 +101,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 	}
 
 	var req iris.ReplyRequest
-	if err := jsonx.Unmarshal([]byte(metadata[0]), &req); err != nil {
+	if err := json.Unmarshal([]byte(metadata[0]), &req); err != nil {
 		t.Errorf("decode metadata: %v", err)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
 
@@ -158,7 +157,7 @@ func assertConfirmedImageReplyImage(t *testing.T, w http.ResponseWriter, r *http
 func writeConfirmedImageReplyJSON(t *testing.T, w http.ResponseWriter, payload any) {
 	t.Helper()
 
-	if err := jsonx.NewEncoder(w).Encode(payload); err != nil {
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		t.Errorf("encode response: %v", err)
 	}
 }
