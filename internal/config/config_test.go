@@ -8,6 +8,19 @@ import (
 	"time"
 )
 
+const (
+	testModelGPT55           = "gpt-5.5"
+	testModelGPT54Mini       = "gpt-5.4-mini"
+	testModelKimiK26         = "kimi-k2.6"
+	testPostgresURL          = "postgres://localhost/chatbot"
+	testLocationGlobal       = "global"
+	testLocationUSCentral1   = "us-central1"
+	testModelGeminiFlashLite = "gemini-3.1-flash-lite-preview"
+	testProtocolH2C          = "h2c"
+	testProtocolHTTP2        = "http2"
+	testBoolTrue             = "true"
+)
+
 func loadTestEnvValues() map[string]string {
 	values := map[string]string{}
 
@@ -36,28 +49,28 @@ func loadCoreEnvValues() map[string]string {
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 		"OTEL_ENVIRONMENT":            "staging",
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "localhost:4317",
-		"OTEL_EXPORTER_OTLP_INSECURE": "true",
+		"OTEL_EXPORTER_OTLP_INSECURE": testBoolTrue,
 		"OTEL_TRACE_SAMPLE_RATIO":     "0.25",
-		"METRICS_ENABLED":             "true",
-		"METRICS_PUBLIC_ENABLED":      "true",
+		"METRICS_ENABLED":             testBoolTrue,
+		"METRICS_PUBLIC_ENABLED":      testBoolTrue,
 		"READY_CACHE_TTL":             "1500ms",
 	}
 }
 
 func loadAdminEnvValues() map[string]string {
 	return map[string]string{
-		"ADMIN_ENABLED":            "true",
+		"ADMIN_ENABLED":            testBoolTrue,
 		"ADMIN_TOKEN":              "admin-secret",
 		"ADMIN_USER_IDS":           "admin-1,admin-2",
 		"ADMIN_USER_ROLES":         "admin-1:viewer,admin-2:operator",
 		"ADMIN_ROOM_IDS":           "room-admin-1,room-admin-2",
 		"BANNED_USER_IDS":          "banned-1,banned-2",
-		"IMAGE_THREAD_GRAFT_READY": "true",
+		"IMAGE_THREAD_GRAFT_READY": testBoolTrue,
 		"ADMIN_RATE_LIMIT":         "15",
 		"ADMIN_RATE_WINDOW":        "2m",
 		"ADMIN_AUDIT_MAX_ENTRIES":  "250",
 		"ADMIN_AUDIT_RETENTION":    "168h",
-		"LONG_TERM_MEMORY_ENABLED": "true",
+		"LONG_TERM_MEMORY_ENABLED": testBoolTrue,
 	}
 }
 
@@ -75,7 +88,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
 		"IRIS_IDLE_CONN_TIMEOUT":                  "75s",
 		"IMAGE_QUOTA_DAILY":                       "9",
-		"IMAGE_QUOTA_FAIL_OPEN":                   "true",
+		"IMAGE_QUOTA_FAIL_OPEN":                   testBoolTrue,
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
 		"DRAW_WORKERS":                            "3",
@@ -95,16 +108,16 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_IDLE_CONN_TIMEOUT":              "95s",
 		"STREAM_NOTIFY_FIRST_DELAY":               "12s",
 		"STREAM_NOTIFY_SECOND_DELAY":              "45s",
-		"CLIPROXY_BREAKER_ENABLED":                "true",
+		"CLIPROXY_BREAKER_ENABLED":                testBoolTrue,
 		"CLIPROXY_BREAKER_INTERVAL":               "45s",
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
 		"GEMINI_APIKEY":                           "gemini-key",
 		"GCP_PROJECT":                             "test-project",
-		"GCP_LOCATION":                            "us-central1",
-		"MEMORY_INDEX_LOCATION":                   "global",
-		"MEMORY_INDEX_MODEL":                      "gemini-3.1-flash-lite-preview",
+		"GCP_LOCATION":                            testLocationUSCentral1,
+		"MEMORY_INDEX_LOCATION":                   testLocationGlobal,
+		"MEMORY_INDEX_MODEL":                      testModelGeminiFlashLite,
 		"MEMORY_EMBED_MODEL":                      "gemini-embedding-2-preview",
 		"MEMORY_EMBED_DIM":                        "1536",
 		"VALKEY_URL":                              "redis://127.0.0.1:6379/1",
@@ -118,13 +131,13 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_ALLOWED_MODELS":                  "gpt-5.5,gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview",
 		"SESSION_TEMPERATURE_MIN":                 "0.1",
 		"SESSION_TEMPERATURE_MAX":                 "1.2",
-		"DATABASE_URL":                            "postgres://localhost/chatbot",
+		"DATABASE_URL":                            testPostgresURL,
 	}
 }
 
 func loadPromptAssetEnvValues() map[string]string {
 	return map[string]string{
-		"PROMPTS_STRUCTURED_OUTPUTS": "true",
+		"PROMPTS_STRUCTURED_OUTPUTS": testBoolTrue,
 		"RESPONSE_SCHEMA_DIR":        testResponseSchemaDir(),
 		"UI_LABELS_PATH":             testUILabelsPath(),
 		"RESPONSE_RENDERER_PATH":     testResponseRendererPath(),
@@ -198,7 +211,7 @@ func loadMemoryEnvValues() map[string]string {
 
 func loadGuardEnvValues() map[string]string {
 	return map[string]string{
-		"GUARD_ENABLED":       "true",
+		"GUARD_ENABLED":       testBoolTrue,
 		"GUARD_THRESHOLD":     "0.8",
 		"GUARD_RULEPACKS_DIR": "rulepacks",
 		"GUARD_CACHE_SIZE":    "123",

@@ -94,16 +94,16 @@ func runSessionModelCommand(t *testing.T, model string) string {
 		memory:           memoryClient,
 		irisClient:       replier,
 		messages:         phase6TestMessages(t),
-		defaultChatModel: "gpt-5.4",
+		defaultChatModel: testModelGPT54,
 		sessionAllowedModels: []string{
-			"gpt-5.4",
-			"gpt-5.4-mini",
+			testModelGPT54,
+			testModelGPT54Mini,
 			testGeminiChatModel,
 			testKimiChatModel,
 		},
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 	(Controller{Deps: svc.Deps()}).handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
 	if len(replier.messages) != 1 {
@@ -122,8 +122,8 @@ func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string)
 	var allowedModels []string
 
 	switch want {
-	case "gpt-5.4-mini":
-		allowedModels = []string{"gpt-5.4-mini"}
+	case testModelGPT54Mini:
+		allowedModels = []string{testModelGPT54Mini}
 	case testKimiChatModel:
 		allowedModels = []string{testKimiChatModel}
 	default:
@@ -138,7 +138,7 @@ func assertSessionModelSetAliasMapsToCanonical(t *testing.T, input, want string)
 		sessionAllowedModels: allowedModels,
 	})
 
-	meta := &messageContext{RoomID: "room1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).handleSessionModelSetCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModelSet, Prompt: input})
 

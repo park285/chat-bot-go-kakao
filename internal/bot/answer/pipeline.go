@@ -115,6 +115,7 @@ func (s Controller) runWithProgressNotifiers(
 	doneCh := make(chan struct{})
 
 	go s.runStreamNotifiers(ctx, meta, doneCh)
+
 	defer close(doneCh)
 
 	answer, err := generate()
@@ -168,6 +169,7 @@ func (s Controller) runStreamNotifiers(ctx context.Context, meta *messageContext
 func (s Controller) maybeSendNotify(ctx context.Context, meta *messageContext, msgKey string) {
 	if ctx.Err() != nil {
 		s.logNotifyEvent(meta, msgKey, "skipped_ctx_done")
+
 		return
 	}
 
@@ -234,6 +236,7 @@ func (s Controller) resolveMemoryPreference(ctx context.Context, meta *messageCo
 
 	if !s.Deps.LongTermMemoryEnabled {
 		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "memory_globally_disabled", nil)
+
 		return
 	}
 
@@ -328,6 +331,7 @@ func shouldMentionGeneratedAnswer(commandKind parse.CommandKind) bool {
 func (s Controller) handleComposeError(ctx context.Context, meta *messageContext, composer PromptComposer, err error) {
 	if cause := composer.ValidationCause(err); cause != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, cause)
+
 		return
 	}
 

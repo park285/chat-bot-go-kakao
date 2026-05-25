@@ -30,8 +30,8 @@ func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!한강",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "user-1"},
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
 	if len(replier.messages) != 1 {
@@ -66,8 +66,8 @@ func TestHandleIncoming_IgnoresUnknownCommand(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "그냥 텍스트",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "user-1"},
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
 	if len(replier.messages) != 0 {
@@ -95,15 +95,15 @@ func TestHandleIncoming_RejectsBannedUser(t *testing.T) {
 		metrics,
 		Options{
 			CaptureTimeout: time.Second,
-			BannedUserIDs:  []string{"banned-user"},
+			BannedUserIDs:  []string{testBannedUser},
 		},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  "!질문 hello",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "banned-user"},
+		Msg:  testAskCommand,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: testBannedUser},
 	})
 
 	if generator.calls != 0 {
@@ -217,7 +217,7 @@ func TestAcquireUserLock_Success(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -246,7 +246,7 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {
@@ -264,7 +264,7 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
 	}
 
-	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 }
@@ -284,7 +284,7 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{RoomID: "room-1", UserID: ""}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: ""}
 
 	_, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if ok {
@@ -309,7 +309,7 @@ func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 		userLocker: locker,
 	})
 
-	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, time.Minute)
 	if !ok {

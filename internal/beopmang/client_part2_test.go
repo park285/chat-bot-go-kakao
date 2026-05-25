@@ -8,11 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testQueryDamages = "손해배상"
+
 func TestGetLaw_WithGrepParam(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "law_id": "001706", "grep": "불법행위"},
+		map[string]string{testParamAction: testActionGet, testParamLawID: "001706", "grep": "불법행위"},
 		`{
 			"data": {
 				"articles": [
@@ -42,10 +44,10 @@ func TestGetLaw_WithNameParam(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "get", r.URL.Query().Get("action"))
+		assert.Equal(t, testActionGet, r.URL.Query().Get(testParamAction))
 		assert.Equal(t, "민법", r.URL.Query().Get("name"))
 		// law_id가 비어있으면 전송하지 않음
-		assert.Empty(t, r.URL.Query().Get("law_id"))
+		assert.Empty(t, r.URL.Query().Get(testParamLawID))
 
 		w.Header().Set("Content-Type", "application/json")
 		writeJSON(t, w, `{"data": {"articles": []}, "meta": {"count": 0}}`)
@@ -60,7 +62,7 @@ func TestGetLaw_WithDepthParam(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "depth": "2"},
+		map[string]string{testParamAction: testActionGet, "depth": "2"},
 		`{"data": {"articles": []}, "meta": {"count": 0}}`))
 
 	_, err := client.GetLaw(t.Context(), GetLawOptions{LawID: "001706", Depth: 2})
@@ -101,7 +103,7 @@ func TestSearchCases_Success(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "search", "q": "손해배상"},
+		map[string]string{testParamAction: testActionSearch, "q": testQueryDamages},
 		`{
 			"data": {
 				"results": [
@@ -125,7 +127,7 @@ func TestSearchCases_Success(t *testing.T) {
 			}
 		}`))
 
-	results, err := client.SearchCases(t.Context(), SearchCasesOptions{Query: "손해배상"})
+	results, err := client.SearchCases(t.Context(), SearchCasesOptions{Query: testQueryDamages})
 	require.NoError(t, err)
 	require.Len(t, results, 2)
 
@@ -148,11 +150,11 @@ func TestSearchCases_WithLawIDAndArticle(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "search", "q": "손해배상", "law_id": "001706", "article": "750"},
+		map[string]string{testParamAction: testActionSearch, "q": testQueryDamages, testParamLawID: "001706", "article": "750"},
 		`{"data": {"results": []}}`))
 
 	_, err := client.SearchCases(t.Context(), SearchCasesOptions{
-		Query:   "손해배상",
+		Query:   testQueryDamages,
 		LawID:   "001706",
 		Article: "750",
 	})
@@ -163,7 +165,7 @@ func TestSearchCases_SemanticMode(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "search", "q": "계약해제", "mode": "semantic"},
+		map[string]string{testParamAction: testActionSearch, "q": "계약해제", "mode": "semantic"},
 		`{"data": {"results": []}}`))
 
 	_, err := client.SearchCases(t.Context(), SearchCasesOptions{
@@ -192,7 +194,7 @@ func TestGetCase_Success(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "case_id": "12345"},
+		map[string]string{testParamAction: testActionGet, "case_id": "12345"},
 		`{
 			"data": {
 				"prec_id": "12345",
@@ -234,7 +236,7 @@ func TestOverview_Success(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "overview", "law_id": "001706", "name": "민법", "q": "불법행위"},
+		map[string]string{testParamAction: "overview", testParamLawID: "001706", "name": "민법", "q": "불법행위"},
 		`{
 			"data": {
 				"law_id": "001706",
@@ -276,8 +278,8 @@ func TestOverview_MinimalParams(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "overview", r.URL.Query().Get("action"))
-		assert.Equal(t, "001706", r.URL.Query().Get("law_id"))
+		assert.Equal(t, "overview", r.URL.Query().Get(testParamAction))
+		assert.Equal(t, "001706", r.URL.Query().Get(testParamLawID))
 		// name, q가 비어있으면 전송하지 않음
 		assert.Empty(t, r.URL.Query().Get("name"))
 		assert.Empty(t, r.URL.Query().Get("q"))
@@ -337,8 +339,8 @@ func TestGetLaw_AllParamsCombined(t *testing.T) {
 
 	_, client := newTestServer(t, jsonHandler(t,
 		map[string]string{
-			"action": "get", "law_id": "001706", "name": "민법",
-			"article": "750", "depth": "1", "grep": "손해배상",
+			testParamAction: testActionGet, testParamLawID: "001706", "name": "민법",
+			"article": "750", "depth": "1", "grep": testQueryDamages,
 		},
 		`{"data": {"articles": []}, "meta": {"count": 0}}`))
 
@@ -347,7 +349,7 @@ func TestGetLaw_AllParamsCombined(t *testing.T) {
 		Name:    "민법",
 		Article: "750",
 		Depth:   1,
-		Grep:    "손해배상",
+		Grep:    testQueryDamages,
 	})
 	require.NoError(t, err)
 }
@@ -356,7 +358,7 @@ func TestGetLaw_PromotesTopArticlesWithMetadata(t *testing.T) {
 	t.Parallel()
 
 	_, client := newTestServer(t, jsonHandler(t,
-		map[string]string{"action": "get", "law_id": "001706", "name": "민법"},
+		map[string]string{testParamAction: testActionGet, testParamLawID: "001706", "name": "민법"},
 		`{"data": {"articles": [], "top_articles": [{"label": "제750조", "snippet": "불법행위"}]}, "meta": {"count": 1}}`))
 
 	articles, err := client.GetLaw(t.Context(), GetLawOptions{LawID: "001706", Name: "민법"})

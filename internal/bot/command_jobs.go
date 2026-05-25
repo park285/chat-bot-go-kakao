@@ -8,7 +8,7 @@ func withInlineCommandJobs(ctx context.Context) context.Context {
 	return context.WithValue(ctx, inlineCommandJobsContextKey{}, true)
 }
 
-func enqueueCommandJob(s *Service, ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
+func enqueueCommandJob(ctx context.Context, s *Service, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
 	if s == nil || s.commandPool == nil || run == nil {
 		return false
 	}
@@ -25,6 +25,7 @@ func enqueueCommandJob(s *Service, ctx context.Context, meta *messageContext, re
 	}
 
 	s.commandJobs.Add(1)
+
 	if ok := s.commandPool.TrySubmit(func() {
 		defer s.commandJobs.Done()
 		defer releaseCommandLock(release)

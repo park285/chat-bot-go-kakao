@@ -31,19 +31,23 @@ func TestHandleSimActionCommandReturnsWhileSimulationJobRuns(t *testing.T) {
 			SimSessionStore:    &stubSessionStore{},
 		},
 	)
+
 	svc.inlineCommandJobs = false
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
 
-		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimActionCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "go north"})
+		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimActionCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: "go north"})
 	}()
 
 	select {
@@ -84,19 +88,23 @@ func TestHandleSimSaveCommandReturnsWhileCompactionJobRuns(t *testing.T) {
 			SimSessionStore:    &stubSessionStore{},
 		},
 	)
+
 	svc.inlineCommandJobs = false
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
 
-		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimSaveCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{})
+		(sim.Controller{Deps: svc.simDepsVal()}).HandleSimSaveCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
 	}()
 
 	select {

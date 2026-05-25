@@ -85,7 +85,7 @@ func (s *ValkeyPendingStore) StoreWithKind(ctx context.Context, prompt string, k
 	return nil
 }
 
-//nolint:nilnil,revive // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
+//nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
 func (s *ValkeyPendingStore) Take(ctx context.Context, meta *MessageMeta) (*PendingQuestion, bool, error) {
 	keys, err := PendingTakeScopes(meta)
 	if err != nil {
@@ -106,6 +106,7 @@ func (s *ValkeyPendingStore) Take(ctx context.Context, meta *MessageMeta) (*Pend
 	}
 
 	var record PendingRecord
+
 	if err := json.Unmarshal([]byte(raw), &record); err != nil {
 		return nil, false, fmt.Errorf("decode pending image record: %w", err)
 	}
@@ -117,7 +118,6 @@ func (s *ValkeyPendingStore) Take(ctx context.Context, meta *MessageMeta) (*Pend
 	return record.ToQuestion(), true, nil
 }
 
-//nolint:gocritic // 반환값 이름을 붙이면 nonamedreturns 규칙과 충돌하고 가독성이 나빠진다.
 func (s *ValkeyPendingStore) evalTakeScript(ctx context.Context, keys []string) (string, bool, error) {
 	args := make([]string, 0, 2+len(keys))
 

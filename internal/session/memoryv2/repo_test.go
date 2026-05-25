@@ -55,6 +55,7 @@ func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []Turn {
 	turns := make([]Turn, 0, len(values))
 	for _, value := range values {
 		var turn Turn
+
 		if err := json.Unmarshal([]byte(value), &turn); err != nil {
 			t.Fatalf("Unmarshal() error = %v", err)
 		}

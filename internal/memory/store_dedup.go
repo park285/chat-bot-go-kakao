@@ -48,7 +48,7 @@ func findSimilarRow(ctx context.Context, tx *sql.Tx, scopeKey string, vec pgvect
 }
 
 // FindSimilar는 같은 scope에서 가장 유사한 기존 record를 반환한다.
-// threshold를 만족하는 record가 없으면 ErrNoSimilarRecord를 반환한다.
+// Threshold를 만족하는 record가 없으면 ErrNoSimilarRecord를 반환한다.
 func (s *Store) FindSimilar(ctx context.Context, scopeKey string, embedding []float32, threshold float64) (*Record, error) {
 	if threshold <= 0 {
 		threshold = defaultSemanticDedupThreshold

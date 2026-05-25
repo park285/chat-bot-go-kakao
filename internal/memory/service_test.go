@@ -28,7 +28,6 @@ type fakeServiceStore struct {
 	upsertErrors []error
 }
 
-//nolint:gocritic // 서비스 경계의 value-based 계약을 그대로 검증한다.
 func (f *fakeServiceStore) SearchCandidates(_ context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {
 	f.scopeKey = scopeKey
 
@@ -232,6 +231,7 @@ func testNewServiceDefaults(t *testing.T) {
 	service := NewService(nil, nil, &Options{}, nil)
 	if service == nil {
 		t.Fatal("NewService() = nil")
+
 		return
 	}
 
@@ -268,7 +268,7 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 		FreshnessHalfLife:   24 * time.Hour,
 		CandidateMultiplier: 12,
 		HNSWEFSearch:        140,
-		HNSWIterativeScan:   "strict_order",
+		HNSWIterativeScan:   searchStrategyStrictOrder,
 	}, logger)
 	if service.logger != logger {
 		t.Fatal("provided logger not preserved")
@@ -282,7 +282,7 @@ func testNewServiceConfiguredOptions(t *testing.T) {
 		t.Fatalf("scopeKey = %q, want %q", service.scopeKey, "scope::test-override")
 	}
 
-	if service.search.CandidateMultiplier != 12 || service.search.HNSWEFSearch != 140 || service.search.HNSWIterativeScan != "strict_order" {
+	if service.search.CandidateMultiplier != 12 || service.search.HNSWEFSearch != 140 || service.search.HNSWIterativeScan != searchStrategyStrictOrder {
 		t.Fatalf("service search tuning = %#v", service.search)
 	}
 }

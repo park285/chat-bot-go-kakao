@@ -15,27 +15,32 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	unblock := make(chan struct{})
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testImageAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
 	svc.inlineCommandJobs = false
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
 		started <- struct{}{}
+
 		<-unblock
 
-		return &ImageDownloadResult{Data: []byte("image"), MIMEType: "image/png"}, nil
+		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
 
 		(imageController{svc}).handleIncomingImageCommand(t.Context(), &IncomingMessage{
-			RoomID: "room-1",
-			UserID: "user-1",
+			RoomID: captureTestRoomID,
+			UserID: captureTestUserID,
 		}, "https://example.test/image.png", parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "what is this"})
 	}()
 
@@ -60,23 +65,27 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 	replier := &stubReplier{}
 	gen := &stubGenerator{reply: testImageAnswer}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
 	svc.inlineCommandJobs = false
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
 		started <- struct{}{}
+
 		<-unblock
 
-		return &ImageDownloadResult{Data: []byte("image"), MIMEType: "image/png"}, nil
+		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	(imageController{svc}).handleIncomingImageCommand(t.Context(), &IncomingMessage{
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 	}, "https://example.test/image.png", parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "what is this"})
 
 	select {
@@ -85,9 +94,9 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 		t.Fatal("vision job did not start")
 	}
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "second"})
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: "second"})
 
-	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 

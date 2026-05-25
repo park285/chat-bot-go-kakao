@@ -19,6 +19,7 @@ var koreaStandardTime = func() *time.Location {
 	if err != nil {
 		return time.UTC
 	}
+
 	return loc
 }()
 
@@ -36,8 +37,10 @@ func (e *promptValidationError) Unwrap() error { return e.cause }
 
 func currentTimeInKSTNow() time.Time {
 	currentTimeInKSTMu.Lock()
+
 	fn := currentTimeInKST
 	currentTimeInKSTMu.Unlock()
+
 	return fn()
 }
 

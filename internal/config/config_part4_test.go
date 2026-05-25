@@ -86,10 +86,10 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		map[string]string{
 			"GEMINI_APIKEY":         "gemini-key",
 			"GCP_PROJECT":           "test-project",
-			"GCP_LOCATION":          "us-central1",
-			"DATABASE_URL":          "postgres://localhost/chatbot",
-			"MEMORY_INDEX_LOCATION": "global",
-			"MEMORY_INDEX_MODEL":    "gemini-3.1-flash-lite-preview",
+			"GCP_LOCATION":          testLocationUSCentral1,
+			"DATABASE_URL":          testPostgresURL,
+			"MEMORY_INDEX_LOCATION": testLocationGlobal,
+			"MEMORY_INDEX_MODEL":    testModelGeminiFlashLite,
 		},
 		runtimeFieldExpectations("memory-mutated"),
 		runtimeFieldExpectations("memory-untouched"),
@@ -115,10 +115,10 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
 			stringFieldSpec{label: "GCPProject", want: "test-project"},
-			stringFieldSpec{label: "GCPLocation", want: "us-central1"},
-			stringFieldSpec{label: "GCPIndexLocation", want: "global"},
-			stringFieldSpec{label: "DatabaseURL", want: "postgres://localhost/chatbot"},
-			stringFieldSpec{label: "GeminiIndexModel", want: "gemini-3.1-flash-lite-preview"},
+			stringFieldSpec{label: "GCPLocation", want: testLocationUSCentral1},
+			stringFieldSpec{label: "GCPIndexLocation", want: testLocationGlobal},
+			stringFieldSpec{label: "DatabaseURL", want: testPostgresURL},
+			stringFieldSpec{label: "GeminiIndexModel", want: testModelGeminiFlashLite},
 		)
 	case "memory-untouched":
 		return newStringFieldExpectations(

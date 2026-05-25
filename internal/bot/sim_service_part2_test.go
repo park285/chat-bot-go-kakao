@@ -1,4 +1,3 @@
-//nolint:gocritic // 테스트 stub은 production interface의 값 전달 시그니처를 그대로 구현한다.
 package bot
 
 import (
@@ -17,12 +16,12 @@ func newLockedSimMutationService(t *testing.T) (*Service, *stubReplier, *stubSim
 	simStates := &stubSimStateStore{
 		state:         testSimState(),
 		hasState:      true,
-		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: testSimState().Session.Turn, Reason: "manual_save", State: testSimState()},
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: testSimState().Session.Turn, Reason: testManualSave, State: testSimState()},
 		hasCheckpoint: true,
 	}
 	simSessions := &stubSessionStore{}
 	locker := newInMemoryUserLocker()
-	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{RoomID: "room-1", UserID: "user-1"}, userLockScopeSim), time.Second)
+	handle := locker.MustAcquireForTest(t.Context(), userLockKey(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, userLockScopeSim), time.Second)
 	t.Cleanup(func() {
 		if err := handle.Release(t.Context()); err != nil {
 			t.Fatalf("Release() error = %v", err)
@@ -34,7 +33,7 @@ func newLockedSimMutationService(t *testing.T) (*Service, *stubReplier, *stubSim
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -82,7 +81,7 @@ func assertSimCommandStatefulFlow(
 		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
 	}
 
-	if len(replies) != 1 || replies[0] != "서사 본문" {
+	if len(replies) != 1 || replies[0] != testSimNarrative {
 		t.Fatalf("messages = %#v, want narrative reply", replies)
 	}
 }

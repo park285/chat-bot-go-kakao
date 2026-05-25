@@ -14,14 +14,17 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 )
 
-const defaultTimeout = 5 * time.Second
+const (
+	defaultTimeout         = 5 * time.Second
+	stationNameAnyangcheon = "안양천"
+)
 
 var stationOrder = map[string]int{
-	"선유":  0,
-	"노량진": 1,
-	"안양천": 2,
-	"중랑천": 3,
-	"탄천":  4,
+	"선유":                   0,
+	"노량진":                  1,
+	stationNameAnyangcheon: 2,
+	"중랑천":                  3,
+	"탄천":                   4,
 }
 
 type StationTemp struct {
@@ -124,6 +127,7 @@ func normalizeTimeout(timeout time.Duration) time.Duration {
 
 func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
 	var response primaryResponse
+
 	if err := c.fetchJSON(ctx, c.primaryURL, &response); err != nil {
 		return Report{}, fmt.Errorf("fetch primary response: %w", err)
 	}
@@ -152,6 +156,7 @@ func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
 
 func (c *Client) fetchFallback(ctx context.Context) (Report, error) {
 	var response fallbackResponse
+
 	if err := c.fetchJSON(ctx, c.fallbackURL, &response); err != nil {
 		return Report{}, fmt.Errorf("fetch fallback response: %w", err)
 	}

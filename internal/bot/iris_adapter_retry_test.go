@@ -15,6 +15,7 @@ func TestWithTransientReplyRetry_RetriesOnIrisErrRetryable(t *testing.T) {
 	t.Parallel()
 
 	var attempts atomic.Int32
+
 	sender := newFastRetryIrisReplySender(&fakeIrisClient{})
 
 	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
@@ -31,6 +32,7 @@ func TestWithTransientReplyRetry_DoesNotRetryOnIrisErrAuthFailed(t *testing.T) {
 	t.Parallel()
 
 	var attempts atomic.Int32
+
 	sender := newFastRetryIrisReplySender(&fakeIrisClient{})
 
 	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
@@ -48,6 +50,7 @@ func TestWithTransientReplyRetry_DoesNotRetryOnIrisErrPermanent(t *testing.T) {
 	t.Parallel()
 
 	var attempts atomic.Int32
+
 	sender := newFastRetryIrisReplySender(&fakeIrisClient{})
 
 	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
@@ -69,14 +72,14 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 			Success:   true,
 			Delivery:  "queued",
 			RequestID: "req-auth",
-			Room:      "room-1",
+			Room:      captureTestRoomID,
 			Type:      "text",
 		},
 		statusErr: fmt.Errorf("poll failed: %w", &iris.HTTPError{StatusCode: http.StatusUnauthorized, URL: "x"}),
 	}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, iris.ErrAuthFailed)

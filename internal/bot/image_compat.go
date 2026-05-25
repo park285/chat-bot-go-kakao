@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -55,7 +56,12 @@ func extractReferencedImageURL(msg *IncomingMessage) string {
 }
 
 func downloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-	return image.DownloadImage(ctx, imageURL)
+	result, err := image.DownloadImage(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download image: %w", err)
+	}
+
+	return result, nil
 }
 
 const (
@@ -76,9 +82,18 @@ type irisReplyStatusGetterCompat interface {
 }
 
 func waitForIrisReplyDelivery(ctx context.Context, statusGetter irisReplyStatusGetterCompat, pollInterval, pollTimeout time.Duration, requestID, replyKind string) error {
-	return image.WaitForIrisReplyDelivery(ctx, statusGetter, pollInterval, pollTimeout, requestID, replyKind)
+	if err := image.WaitForIrisReplyDelivery(ctx, statusGetter, pollInterval, pollTimeout, requestID, replyKind); err != nil {
+		return fmt.Errorf("wait for iris reply delivery: %w", err)
+	}
+
+	return nil
 }
 
 func downloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*ImageDownloadResult, error) {
-	return image.DownloadImageWithClient(ctx, imageURL, client)
+	result, err := image.DownloadImageWithClient(ctx, imageURL, client)
+	if err != nil {
+		return nil, fmt.Errorf("download image with client: %w", err)
+	}
+
+	return result, nil
 }

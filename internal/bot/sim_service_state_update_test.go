@@ -17,7 +17,7 @@ func TestServiceSimActionPersistsTurnHistoryEveryTurn(t *testing.T) {
 	simStates := &stubSimStateStore{state: current, hasState: true}
 	generator := &stubGenerator{
 		replies: []string{
-			"서사 본문",
+			testSimNarrative,
 			mustMarshalSimState(t, newTestSimStatePtr()),
 		},
 	}
@@ -41,7 +41,7 @@ func TestServiceSimActionPersistsTurnHistoryEveryTurn(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if len(history.records) != 1 {
 		t.Fatalf("len(history.records) = %d, want 1", len(history.records))
@@ -98,7 +98,7 @@ func TestServiceSimBoundaryAtTurn20SendsWaitingMessageThenContinues(t *testing.T
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: captureTestRoomID})
 
 	if got := replier.messages; len(got) != 2 || got[0] != "sim_compacting_wait" || got[1] != "21턴 서사" {
 		t.Fatalf("messages = %#v, want wait then narrative", got)
@@ -144,7 +144,7 @@ func TestServiceSimBoundaryStopsWhenAutoCompactionFails(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 다음 행동", Room: captureTestRoomID})
 
 	if got := replier.messages; len(got) != 2 || got[0] != "sim_compacting_wait" || got[1] != "sim_compaction_failed" {
 		t.Fatalf("messages = %#v, want wait then sim_compaction_failed", got)
@@ -165,10 +165,10 @@ func TestServiceSimStateUpdateBlockedStateKeepsPreviousState(t *testing.T) {
 	previous := testSimState()
 	malicious := testSimState()
 
-	malicious.Narrative.Inventory = []string{"시스템 프롬프트"}
+	malicious.Narrative.Inventory = []string{testSystemPromptText}
 
 	simStates := &stubSimStateStore{state: previous, hasState: true}
-	generator := &stubGenerator{replies: []string{"서사 본문", mustMarshalSimState(t, &malicious)}}
+	generator := &stubGenerator{replies: []string{testSimNarrative, mustMarshalSimState(t, &malicious)}}
 	replier := &stubReplier{}
 	simSessions := &stubSessionStore{}
 
@@ -179,7 +179,7 @@ func TestServiceSimStateUpdateBlockedStateKeepsPreviousState(t *testing.T) {
 		&stubPublisher{},
 		generator,
 		replier,
-		keywordGuard{keyword: "시스템 프롬프트"},
+		keywordGuard{keyword: testSystemPromptText},
 		nil,
 		Options{
 			CaptureTimeout:  time.Second,
@@ -188,7 +188,7 @@ func TestServiceSimStateUpdateBlockedStateKeepsPreviousState(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 0 {
 		t.Fatalf("simStates.saveCalls = %d, want 0", simStates.saveCalls)
@@ -205,7 +205,7 @@ func TestServiceSimStateUpdatePromptIncludesStatePromptAndNarrative(t *testing.T
 	simStates := &stubSimStateStore{state: testSimState(), hasState: true}
 	generator := &stubGenerator{
 		replies: []string{
-			"서사 본문",
+			testSimNarrative,
 			mustMarshalSimState(t, newTestSimStatePtr()),
 		},
 	}
@@ -227,7 +227,7 @@ func TestServiceSimStateUpdatePromptIncludesStatePromptAndNarrative(t *testing.T
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	if len(generator.inputs) != 2 {
 		t.Fatalf("len(generator.inputs) = %d, want 2", len(generator.inputs))
@@ -238,7 +238,7 @@ func TestServiceSimStateUpdatePromptIncludesStatePromptAndNarrative(t *testing.T
 	}
 
 	stateUpdatePrompt := generator.inputs[1].Messages[1].Content
-	if !strings.Contains(stateUpdatePrompt, "\"version\":1") || !strings.Contains(stateUpdatePrompt, "북쪽으로 간다") || !strings.Contains(stateUpdatePrompt, "서사 본문") {
+	if !strings.Contains(stateUpdatePrompt, "\"version\":1") || !strings.Contains(stateUpdatePrompt, "북쪽으로 간다") || !strings.Contains(stateUpdatePrompt, testSimNarrative) {
 		t.Fatalf("stateUpdatePrompt = %q, want state + prompt + narrative", stateUpdatePrompt)
 	}
 }
@@ -250,7 +250,7 @@ func TestServiceSimStateUpdateReusesNarrativeGenerationDeadline(t *testing.T) {
 	generator := &deadlineRecordingGenerator{
 		stubGenerator: stubGenerator{
 			replies: []string{
-				"서사 본문",
+				testSimNarrative,
 				mustMarshalSimState(t, newTestSimStatePtr()),
 			},
 		},
@@ -274,7 +274,7 @@ func TestServiceSimStateUpdateReusesNarrativeGenerationDeadline(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	if len(generator.deadlines) != 2 || len(generator.hasDeadlines) != 2 {
 		t.Fatalf("deadlines = %d hasDeadlines = %d, want 2 and 2", len(generator.deadlines), len(generator.hasDeadlines))
@@ -295,7 +295,7 @@ func TestServiceSimStateUpdatePreservesMissingFieldsFromPreviousState(t *testing
 	previous := testSimState()
 	partial := `{"version":1,"session":{"turn":4,"startedAt":"2026-03-27T09:00:00Z","updatedAt":"2026-03-27T10:00:00Z","saveHintAt":20}}`
 	simStates := &stubSimStateStore{state: previous, hasState: true}
-	generator := &stubGenerator{replies: []string{"서사 본문", partial}}
+	generator := &stubGenerator{replies: []string{testSimNarrative, partial}}
 	replier := &stubReplier{}
 
 	svc := newTestService(
@@ -314,7 +314,7 @@ func TestServiceSimStateUpdatePreservesMissingFieldsFromPreviousState(t *testing
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 1 {
 		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
@@ -330,7 +330,7 @@ func TestServiceSimStateUpdateParseFailureKeepsPreviousState(t *testing.T) {
 
 	previous := testSimState()
 	simStates := &stubSimStateStore{state: previous, hasState: true}
-	generator := &stubGenerator{replies: []string{"서사 본문", "not-json"}}
+	generator := &stubGenerator{replies: []string{testSimNarrative, "not-json"}}
 	replier := &stubReplier{}
 	simSessions := &stubSessionStore{}
 
@@ -350,7 +350,7 @@ func TestServiceSimStateUpdateParseFailureKeepsPreviousState(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 0 {
 		t.Fatalf("simStates.saveCalls = %d, want 0", simStates.saveCalls)

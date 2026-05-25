@@ -23,6 +23,11 @@ func (c *trackingCloser) Close() error {
 	return nil
 }
 
+const (
+	testValkeyURL   = "redis://127.0.0.1:6379/0"
+	testServiceName = "chat-bot-go-kakao"
+)
+
 func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()
@@ -44,7 +49,7 @@ func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 	closer := &trackingCloser{}
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), closer, nil
+		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
@@ -56,11 +61,11 @@ func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
+		LogFile:         defaultLogFileName,
 		MetricsEnabled:  true,
-		ValkeyURL:       "redis://127.0.0.1:6379/0",
+		ValkeyURL:       testValkeyURL,
 		ReadyCacheTTL:   0,
-		OTelServiceName: "chat-bot-go-kakao",
+		OTelServiceName: testServiceName,
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -103,7 +108,7 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyPingFailure(t *testing.T) {
 	traceClosed := false
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), closer, nil
+		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error {
@@ -118,9 +123,9 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyPingFailure(t *testing.T) {
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
-		ValkeyURL:       "redis://127.0.0.1:6379/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		LogFile:         defaultLogFileName,
+		ValkeyURL:       testValkeyURL,
+		OTelServiceName: testServiceName,
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -153,22 +158,23 @@ func TestBuildRuntimeBootstrapCleansUpOnTracingSetupFailure(t *testing.T) {
 	closer := &trackingCloser{}
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), closer, nil
+		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return nil, errors.New("trace boom")
 	}
 	createValkeyClient = func(string, bool) (valkey.Client, error) {
 		t.Fatal("createValkeyClient should not be called when tracing setup fails")
+
 		return nil, errors.New("unexpected createValkeyClient call")
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
-		ValkeyURL:       "redis://127.0.0.1:6379/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		LogFile:         defaultLogFileName,
+		ValkeyURL:       testValkeyURL,
+		OTelServiceName: testServiceName,
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -200,7 +206,7 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyCreateFailure(t *testing.T) {
 	traceClosed := false
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), closer, nil
+		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error {
@@ -216,9 +222,9 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyCreateFailure(t *testing.T) {
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
-		ValkeyURL:       "redis://127.0.0.1:6379/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		LogFile:         defaultLogFileName,
+		ValkeyURL:       testValkeyURL,
+		OTelServiceName: testServiceName,
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -266,7 +272,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyCreateFailure(t *testing.T) 
 	createAttempts := 0
 
 	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.NewTextHandler(io.Discard, nil)), &trackingCloser{}, nil
+		return slog.New(slog.DiscardHandler), &trackingCloser{}, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
@@ -290,9 +296,9 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyCreateFailure(t *testing.T) 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
 		LogLevel:        slog.LevelInfo,
 		LogDir:          t.TempDir(),
-		LogFile:         "bot.log",
+		LogFile:         defaultLogFileName,
 		ValkeyURL:       "redis://host.docker.internal:6380/0",
-		OTelServiceName: "chat-bot-go-kakao",
+		OTelServiceName: testServiceName,
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)

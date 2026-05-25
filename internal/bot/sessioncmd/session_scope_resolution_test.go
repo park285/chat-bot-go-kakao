@@ -7,11 +7,23 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const (
+	testRoomID         = "room1"
+	testUserID         = "user1"
+	testThreadID       = "thread1"
+	testNewThread      = "new-thread"
+	testOriginThread   = "origin-thread"
+	testWebhookThread  = "webhook-thread"
+	testModelGPT54     = "gpt-5.4"
+	testModelGPT54Mini = "gpt-5.4-mini"
+	testSessionIDExist = "SID-EXIST"
+)
+
 func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 	meta := &messageContext{
-		RoomID:          "room1",
-		ThreadID:        "thread1",
-		UserID:          "user1",
+		RoomID:          testRoomID,
+		ThreadID:        testThreadID,
+		UserID:          testUserID,
 		ActiveSessionID: "01JAXYZ123456789ABCDEFGHIJ",
 	}
 
@@ -20,35 +32,35 @@ func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
 
 func TestSessionKeyArgs_Legacy(t *testing.T) {
 	meta := &messageContext{
-		RoomID:   "room1",
-		ThreadID: "thread1",
-		UserID:   "user1",
+		RoomID:   testRoomID,
+		ThreadID: testThreadID,
+		UserID:   testUserID,
 	}
 
-	assertSessionKeyArgs(t, meta, sessionStoreKeys{RoomID: "room1", ThreadID: "thread1", UserID: "user1"})
+	assertSessionKeyArgs(t, meta, sessionStoreKeys{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID})
 }
 
 func TestCaptureThreadID_WithActiveThread(t *testing.T) {
 	meta := &messageContext{
-		ThreadID:       "webhook-thread",
-		ActiveThreadID: "origin-thread",
+		ThreadID:       testWebhookThread,
+		ActiveThreadID: testOriginThread,
 	}
 
-	if got := meta.CaptureThreadID(); got != "origin-thread" {
-		t.Fatalf("captureThreadID() = %q, want %q", got, "origin-thread")
+	if got := meta.CaptureThreadID(); got != testOriginThread {
+		t.Fatalf("captureThreadID() = %q, want %q", got, testOriginThread)
 	}
 }
 
 func TestCaptureThreadID_Legacy(t *testing.T) {
-	meta := &messageContext{ThreadID: "webhook-thread"}
+	meta := &messageContext{ThreadID: testWebhookThread}
 
-	if got := meta.CaptureThreadID(); got != "webhook-thread" {
-		t.Fatalf("captureThreadID() = %q, want %q", got, "webhook-thread")
+	if got := meta.CaptureThreadID(); got != testWebhookThread {
+		t.Fatalf("captureThreadID() = %q, want %q", got, testWebhookThread)
 	}
 }
 
 func TestUserLockKey_SessionScope(t *testing.T) {
-	meta := &messageContext{RoomID: "room1", ThreadID: "thread1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := userLockKey(meta, UserLockScopeSession)
 
 	want := "bot:lock:session:room1:user1"
@@ -59,9 +71,9 @@ func TestUserLockKey_SessionScope(t *testing.T) {
 
 func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
 	meta := &messageContext{
-		RoomID:          "room1",
-		ThreadID:        "thread1",
-		UserID:          "user1",
+		RoomID:          testRoomID,
+		ThreadID:        testThreadID,
+		UserID:          testUserID,
 		ActiveSessionID: "SID123",
 	}
 	got := userLockKey(meta, UserLockScopeAsk)
@@ -74,9 +86,9 @@ func TestUserLockKey_AskWithActiveSessionID(t *testing.T) {
 
 func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
 	meta := &messageContext{
-		RoomID:          "room1",
-		ThreadID:        "thread1",
-		UserID:          "user1",
+		RoomID:          testRoomID,
+		ThreadID:        testThreadID,
+		UserID:          testUserID,
 		ActiveSessionID: "SID123",
 	}
 	got := userLockKey(meta, userLockScopeImage)
@@ -88,7 +100,7 @@ func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
 }
 
 func TestUserLockKey_AskLegacy(t *testing.T) {
-	meta := &messageContext{RoomID: "room1", ThreadID: "thread1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := userLockKey(meta, UserLockScopeAsk)
 
 	want := "bot:lock:ask:room1:thread1:user1"
@@ -101,9 +113,9 @@ func TestUserLockKey_AskLegacy(t *testing.T) {
 
 func TestPromptCacheKey_ActiveSession(t *testing.T) {
 	meta := &messageContext{
-		RoomID:          "room1",
-		ThreadID:        "thread1",
-		UserID:          "user1",
+		RoomID:          testRoomID,
+		ThreadID:        testThreadID,
+		UserID:          testUserID,
 		ActiveSessionID: "SID-ABC",
 	}
 
@@ -119,7 +131,7 @@ func TestPromptCacheKey_ActiveSession(t *testing.T) {
 }
 
 func TestPromptCacheKey_Legacy(t *testing.T) {
-	meta := &messageContext{RoomID: "room1", ThreadID: "thread1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := promptCacheKey(meta)
 
 	want := "kakao:" + truncatedHash("room1:thread1:user1")
@@ -144,26 +156,26 @@ func TestResolveActiveSession_CatalogNil(t *testing.T) {
 }
 
 func TestResolveActiveSession_ExistingActive(t *testing.T) {
-	catalog := &stubCatalogForResolve{activeSessionID: "SID-EXIST"}
+	catalog := &stubCatalogForResolve{activeSessionID: testSessionIDExist}
 	repo := &stubMetadataRepoForResolve{
 		metas: []session.SessionMetadata{
-			{SessionID: "SID-EXIST", ThreadID: "origin-thread"},
+			{SessionID: testSessionIDExist, ThreadID: testOriginThread},
 		},
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: "room1", ThreadID: "webhook-thread", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
-	if meta.ActiveSessionID != "SID-EXIST" {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-EXIST")
+	if meta.ActiveSessionID != testSessionIDExist {
+		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, testSessionIDExist)
 	}
 
-	if meta.ActiveThreadID != "origin-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "origin-thread")
+	if meta.ActiveThreadID != testOriginThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testOriginThread)
 	}
 }
 
@@ -175,7 +187,7 @@ func TestResolveActiveSession_MigrateLegacy(t *testing.T) {
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: "room1", ThreadID: "legacy-thread", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "legacy-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -199,7 +211,7 @@ func TestResolveActiveSession_MigrateLegacyBackfillsMetadata(t *testing.T) {
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 7}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: "room1", ThreadID: "legacy-thread", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "legacy-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -221,7 +233,7 @@ func TestResolveActiveSession_MigrateError(t *testing.T) {
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog})
-	meta := &messageContext{RoomID: "room1", ThreadID: "t1", UserID: "user1"}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "t1", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err == nil {
 		t.Fatal("expected error, got nil")
@@ -230,19 +242,19 @@ func TestResolveActiveSession_MigrateError(t *testing.T) {
 
 func TestResolveActiveSession_NewThreadCreatesFreshSession(t *testing.T) {
 	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
-		RoomID:      "room1",
-		ThreadID:    "new-thread",
+		RoomID:      testRoomID,
+		ThreadID:    testNewThread,
 		ThreadScope: 2,
-		UserID:      "user1",
+		UserID:      testUserID,
 	})
 }
 
 func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *testing.T) {
 	assertResolveActiveSessionCreatesFreshSession(t, &messageContext{
-		RoomID:           "room1",
-		ThreadID:         "new-thread",
-		ObservedThreadID: "new-thread",
-		UserID:           "user1",
+		RoomID:           testRoomID,
+		ThreadID:         testNewThread,
+		ObservedThreadID: testNewThread,
+		UserID:           testUserID,
 	})
 }
 

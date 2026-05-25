@@ -77,6 +77,7 @@ func pruneGhostEntries(ctx context.Context, catalog *session.ValkeySessionCatalo
 		scan, err := valkeyClient.Do(ctx, valkeyClient.B().Scan().Cursor(cursor).Match(ghostPruneScanPattern).Count(ghostPruneScanCount).Build()).AsScanEntry()
 		if err != nil {
 			logger.Debug("session_index_ghost_prune_scan_failed", slog.Any("error", err))
+
 			break
 		}
 
@@ -97,6 +98,7 @@ func (d *ghostPruneDeps) pruneKey(ctx context.Context, key string) int {
 	parsed, ok := parseSessionIndexKey(key)
 	if !ok {
 		d.logger.Debug("session_index_ghost_prune_key_parse_failed", slog.String("key", key))
+
 		return 0
 	}
 

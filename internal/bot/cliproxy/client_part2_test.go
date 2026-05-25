@@ -16,8 +16,8 @@ func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("model = %#v, want %#v", got, wantModel)
 	}
 
-	if got := body["instructions"]; got != "draw safely" {
-		t.Fatalf("instructions = %#v, want %#v", got, "draw safely")
+	if got := body["instructions"]; got != testDrawInstructions {
+		t.Fatalf("instructions = %#v, want %#v", got, testDrawInstructions)
 	}
 
 	if got := body["store"]; got != false {
@@ -50,7 +50,7 @@ func assertImageGenerationInput(t *testing.T, rawInput any) {
 		t.Fatalf("input[0] = %#v, want object", input[0])
 	}
 
-	if got := message["role"]; got != "user" {
+	if got := message["role"]; got != testRoleUser {
 		t.Fatalf("input[0].role = %#v, want %#v", got, "user")
 	}
 
@@ -90,20 +90,20 @@ func assertImageGenerationTools(t *testing.T, rawTools any) {
 		t.Fatalf("tools[0].type = %#v, want %#v", got, "image_generation")
 	}
 
-	if got := tool["size"]; got != "1024x1024" {
-		t.Fatalf("tools[0].size = %#v, want %#v", got, "1024x1024")
+	if got := tool["size"]; got != defaultSize {
+		t.Fatalf("tools[0].size = %#v, want %#v", got, defaultSize)
 	}
 
 	if got := tool["quality"]; got != testImageDetailHigh {
 		t.Fatalf("tools[0].quality = %#v, want %#v", got, testImageDetailHigh)
 	}
 
-	if got := tool["action"]; got != "generate" {
-		t.Fatalf("tools[0].action = %#v, want %#v", got, "generate")
+	if got := tool["action"]; got != defaultAction {
+		t.Fatalf("tools[0].action = %#v, want %#v", got, defaultAction)
 	}
 
-	if got := tool["output_format"]; got != "png" {
-		t.Fatalf("tools[0].output_format = %#v, want %#v", got, "png")
+	if got := tool["output_format"]; got != defaultOutputFormat {
+		t.Fatalf("tools[0].output_format = %#v, want %#v", got, defaultOutputFormat)
 	}
 }
 
@@ -242,11 +242,11 @@ func completeWithRawResponse(t *testing.T, raw string) CompletionResult {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
 		AllowWebSearch: true,
-		CacheKey:       "cache-key-1",
+		CacheKey:       testCacheKey,
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -272,8 +272,8 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 		t.Fatalf("text.format.type = %#v, want %#v", got, "json_schema")
 	}
 
-	if got := format["name"]; got != "assistant_response" {
-		t.Fatalf("text.format.name = %#v, want %#v", got, "assistant_response")
+	if got := format["name"]; got != testAssistantResponse {
+		t.Fatalf("text.format.name = %#v, want %#v", got, testAssistantResponse)
 	}
 
 	if got := format["strict"]; got != true {
@@ -285,7 +285,7 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 		t.Fatalf("text.format.schema = %#v, want object", format["schema"])
 	}
 
-	if got := schema["type"]; got != "object" {
+	if got := schema["type"]; got != testSchemaTypeObject {
 		t.Fatalf("text.format.schema.type = %#v, want %#v", got, "object")
 	}
 }

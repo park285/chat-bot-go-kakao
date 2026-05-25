@@ -34,8 +34,8 @@ func (c *Client) resolvedImageGenerationModel(req *ImageGenerationRequest) strin
 func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([]byte, error) {
 	content := []map[string]any{
 		{
-			"type": "input_text",
-			"text": strings.TrimSpace(req.Prompt),
+			payloadFieldType: "input_text",
+			"text":           strings.TrimSpace(req.Prompt),
 		},
 	}
 
@@ -47,11 +47,11 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 	}
 
 	tool := map[string]any{
-		"type":          "image_generation",
-		"action":        defaultImageGenerationAction(req.Action),
-		"output_format": defaultImageGenerationOutputFormat(req.OutputFormat),
-		"quality":       defaultImageGenerationQuality(req.Quality),
-		"size":          defaultImageGenerationSize(req.Size),
+		payloadFieldType: "image_generation",
+		"action":         defaultImageGenerationAction(req.Action),
+		"output_format":  defaultImageGenerationOutputFormat(req.OutputFormat),
+		"quality":        defaultImageGenerationQuality(req.Quality),
+		"size":           defaultImageGenerationSize(req.Size),
 	}
 	if inputFidelity := strings.TrimSpace(req.InputFidelity); inputFidelity != "" {
 		tool["input_fidelity"] = inputFidelity
@@ -64,13 +64,13 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		"parallel_tool_calls": true,
 		"input": []map[string]any{
 			{
-				"role":    "user",
+				"role":    messageRoleUser,
 				"content": content,
 			},
 		},
 		"tools": []map[string]any{tool},
 		"tool_choice": map[string]any{
-			"type": "image_generation",
+			payloadFieldType: "image_generation",
 		},
 	}
 
@@ -92,7 +92,7 @@ func imageGenerationInputImageContent(input *ImageGenerationInputImage) (map[str
 	}
 
 	item := map[string]any{
-		"type": "input_image",
+		payloadFieldType: "input_image",
 	}
 
 	if detail := strings.TrimSpace(input.Detail); detail != "" {
@@ -130,7 +130,7 @@ func defaultImageGenerationSize(size string) string {
 		return trimmed
 	}
 
-	return "1024x1024"
+	return defaultSize
 }
 
 func defaultImageGenerationQuality(quality string) string {
@@ -146,7 +146,7 @@ func defaultImageGenerationAction(action string) string {
 		return trimmed
 	}
 
-	return "generate"
+	return defaultAction
 }
 
 func defaultImageGenerationOutputFormat(outputFormat string) string {
@@ -154,7 +154,7 @@ func defaultImageGenerationOutputFormat(outputFormat string) string {
 		return trimmed
 	}
 
-	return "png"
+	return defaultOutputFormat
 }
 
 func imageGenerationMIMEType(outputFormat string) string {

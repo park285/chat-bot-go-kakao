@@ -241,6 +241,7 @@ func TestStoreStaticNil(t *testing.T) {
 	t.Parallel()
 
 	var store *Store
+
 	if _, err := store.Static("bot.system"); err == nil {
 		t.Fatal("Static() nil store error = nil")
 	}

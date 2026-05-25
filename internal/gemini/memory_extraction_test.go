@@ -73,7 +73,7 @@ func parseMemoryExtractionEdgeCases() []parseMemoryExtractionTestCase {
 				{"title":"four","body":"body-4","summary":"s4","importance":0.4,"tags":["d"]}
 			]}`,
 			want: []MemoryCandidate{
-				{Title: "one", Body: "body-1", Summary: "s1", Importance: 0.1, Tags: []string{"a"}},
+				{Title: testContent, Body: "body-1", Summary: "s1", Importance: 0.1, Tags: []string{"a"}},
 				{Title: "two", Body: "body-2", Summary: "s2", Importance: 0.2, Tags: []string{"b"}},
 				{Title: "three", Body: "body-3", Summary: "s3", Importance: 0.3, Tags: []string{"c"}},
 			},
@@ -114,7 +114,7 @@ func normalizeMemoryCandidatesCases() []normalizeMemoryCandidatesTestCase {
 		{
 			name: "blank summary skipped",
 			candidates: []MemoryCandidate{
-				{Title: "valid", Summary: "ok", Body: "body", Importance: 0.4, Tags: []string{"one"}},
+				{Title: "valid", Summary: "ok", Body: "body", Importance: 0.4, Tags: []string{testContent}},
 				{Title: "skip", Summary: " ", Body: "body", Importance: 0.5, Tags: []string{"two"}},
 			},
 			want: []MemoryCandidate{{
@@ -122,7 +122,7 @@ func normalizeMemoryCandidatesCases() []normalizeMemoryCandidatesTestCase {
 				Summary:    "ok",
 				Body:       "body",
 				Importance: 0.4,
-				Tags:       []string{"one"},
+				Tags:       []string{testContent},
 			}},
 		},
 		{

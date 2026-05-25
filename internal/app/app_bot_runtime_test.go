@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"path/filepath"
 	"reflect"
@@ -33,7 +32,7 @@ func TestBuildBotRuntime_UsesDedicatedImageVisionTimeout(t *testing.T) {
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:            slog.New(slog.DiscardHandler),
 		Metrics:           observability.NewMetrics(),
 		ValkeyClient:      setup.valkeyClient,
 		SessionStore:      setup.sessionStore,
@@ -75,6 +74,7 @@ func TestCLIProxyRequestTimeoutUsesLongerImageBudgetWithoutChangingTextGeneratio
 func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
 	certFile, _, _ := writeLocalhostTestCert(t)
+
 	setup.cfg.IrisBaseURL = "https://iris.example:31001"
 	setup.cfg.IrisTransport = "h3"
 	setup.cfg.IrisH3CACertFile = certFile
@@ -82,13 +82,14 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 
 	clients, err := buildBoundaryClients(&botBuildInput{
 		Cfg:          setup.cfg,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:       slog.New(slog.DiscardHandler),
 		Metrics:      observability.NewMetrics(),
 		ValkeyClient: setup.valkeyClient,
 	})
 	if err != nil {
 		t.Fatalf("buildBoundaryClients() error = %v", err)
 	}
+
 	t.Cleanup(func() { _ = clients.IrisClient.Close() })
 
 	if clients.IrisClient.InitError() != nil {
@@ -110,7 +111,7 @@ func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:            slog.New(slog.DiscardHandler),
 		Metrics:           observability.NewMetrics(),
 		ValkeyClient:      setup.valkeyClient,
 		SessionStore:      setup.sessionStore,
@@ -194,7 +195,7 @@ func TestNew(t *testing.T) {
 			}, nil
 		}
 
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, HTTPTransports: []string{"h2c"}, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: "bot.log", MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, HTTPTransports: []string{"h2c"}, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, MetricsEnabled: true, ValkeyURL: "redis://127.0.0.1:6379/0", MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir, MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token", WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second, MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second, IrisWebhookToken: "webhook-token"})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}

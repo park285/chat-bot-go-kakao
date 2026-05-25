@@ -1,4 +1,3 @@
-//nolint:gocritic // benchmarks preserve the production value-based SearchOptions contract across this file.
 package memory
 
 import (

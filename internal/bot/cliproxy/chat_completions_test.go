@@ -28,15 +28,15 @@ func TestCompleteGoogleChatCompletions(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
 		AllowWebSearch: true,
-		CacheKey:       "cache-key-1",
+		CacheKey:       testCacheKey,
 		ResponseFormat: &ResponseFormat{
-			Name:   "assistant_response",
+			Name:   testAssistantResponse,
 			Strict: true,
-			Schema: map[string]any{"type": "object"},
+			Schema: map[string]any{payloadFieldType: testSchemaTypeObject},
 		},
 	})
 	if err != nil {
@@ -78,15 +78,15 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
 		AllowWebSearch: true,
-		CacheKey:       "cache-key-1",
+		CacheKey:       testCacheKey,
 		ResponseFormat: &ResponseFormat{
-			Name:   "assistant_response",
+			Name:   testAssistantResponse,
 			Strict: true,
-			Schema: map[string]any{"type": "object"},
+			Schema: map[string]any{payloadFieldType: testSchemaTypeObject},
 		},
 	})
 	if err != nil {
@@ -133,11 +133,11 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 
 	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
 		AllowWebSearch: true,
-		CacheKey:       "cache-key-1",
+		CacheKey:       testCacheKey,
 	}, func() {
 		firstTokenCalls++
 	})

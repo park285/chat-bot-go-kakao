@@ -171,7 +171,7 @@ func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, 
 	}
 
 	defer func() {
-		//nolint:errcheck,gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
+		//nolint:gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
 		rows.Close()
 	}()
 
@@ -179,6 +179,7 @@ func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, 
 
 	for rows.Next() {
 		var entry NicknameHistoryEntry
+
 		if scanErr := rows.Scan(&entry.OldNickname, &entry.NewNickname, &entry.Timestamp); scanErr != nil {
 			return nil, fmt.Errorf("scan nickname_history: %w", scanErr)
 		}
@@ -233,7 +234,7 @@ func (s *PostgresNicknameHistoryStore) listNicknameHistoriesByNickname(ctx conte
 	}
 
 	defer func() {
-		//nolint:errcheck,gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
+		//nolint:gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
 		rows.Close()
 	}()
 

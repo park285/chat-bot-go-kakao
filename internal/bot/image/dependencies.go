@@ -33,7 +33,7 @@ type sessionStoreKeys struct {
 	userID   string
 }
 
-func (m *MessageMeta) SessionKeyArgs() sessionStoreKeys {
+func (m *MessageMeta) sessionKeyArgs() sessionStoreKeys {
 	if m == nil {
 		return sessionStoreKeys{}
 	}
@@ -91,6 +91,7 @@ type AnswerBridge interface {
 	RunImageAnswerPipeline(ctx context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string)
 }
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Dependencies struct {
 	PendingImages  PendingRepository
 	ObservedImages ObservedRepository
@@ -116,6 +117,7 @@ type Dependencies struct {
 	LogImageDownloadFailure       func(userID string, err error, imageURL string)
 }
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Controller struct {
 	pendingImages  PendingRepository
 	observedImages ObservedRepository

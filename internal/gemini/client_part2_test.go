@@ -25,7 +25,7 @@ func TestExtractMemoriesUsesIndexModelsWhenConfigured(t *testing.T) {
 	client := &Client{
 		models:         defaultAPI,
 		indexModels:    indexAPI,
-		indexModel:     "index-model",
+		indexModel:     testIndexModel,
 		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		timeout:        time.Second,
@@ -37,8 +37,8 @@ func TestExtractMemoriesUsesIndexModelsWhenConfigured(t *testing.T) {
 		t.Fatalf("ExtractMemories() error = %v", err)
 	}
 
-	if indexAPI.generateModel != "index-model" {
-		t.Fatalf("index API generate model = %q, want %q", indexAPI.generateModel, "index-model")
+	if indexAPI.generateModel != testIndexModel {
+		t.Fatalf("index API generate model = %q, want %q", indexAPI.generateModel, testIndexModel)
 	}
 
 	if defaultAPI.generateModel != "" {
@@ -162,8 +162,8 @@ func TestExtractMemoriesSuccessNormalizesResult(t *testing.T) {
 		t.Fatalf("ExtractMemories() = %#v, want %#v", got, want)
 	}
 
-	if fake.generateModel != "index-model" {
-		t.Fatalf("generate model = %q, want %q", fake.generateModel, "index-model")
+	if fake.generateModel != testIndexModel {
+		t.Fatalf("generate model = %q, want %q", fake.generateModel, testIndexModel)
 	}
 
 	if fake.generateConfig == nil || fake.generateConfig.ResponseMIMEType != "application/json" || fake.generateConfig.SystemInstruction == nil {
@@ -180,7 +180,7 @@ func TestBuildMemoryExtractionPrompts(t *testing.T) {
 
 	client := &Client{
 		models:         &fakeModelAPI{},
-		indexModel:     "index-model",
+		indexModel:     testIndexModel,
 		embeddingModel: testEmbeddingModel,
 		embeddingDim:   2,
 		timeout:        time.Second,
@@ -225,6 +225,7 @@ func TestBuildMemoryExtractionConfig(t *testing.T) {
 	cfg := buildMemoryExtractionConfig("extract system")
 	if cfg == nil {
 		t.Fatal("buildMemoryExtractionConfig() = nil")
+
 		return
 	}
 
@@ -253,7 +254,7 @@ func TestEmbedDocumentSuccess(t *testing.T) {
 	}}
 	client := testClient(t, fake)
 
-	got, err := client.EmbedDocument(t.Context(), " title ", "body")
+	got, err := client.EmbedDocument(t.Context(), " title ", fieldBody)
 	if err != nil {
 		t.Fatalf("EmbedDocument() error = %v", err)
 	}
@@ -266,7 +267,7 @@ func TestEmbedDocumentSuccess(t *testing.T) {
 		t.Fatalf("embed model = %q, want %q", fake.embedModel, testEmbeddingModel)
 	}
 
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "title" {
+	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "title" {
 		t.Fatalf("embed config = %#v", fake.embedConfig)
 	}
 }
@@ -344,7 +345,7 @@ func TestBatchEmbedDocumentsSingleDocument(t *testing.T) {
 	}}
 	client := testClient(t, fake)
 
-	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: " title ", Text: "body"}})
+	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: " title ", Text: fieldBody}})
 	if err != nil {
 		t.Fatalf("BatchEmbedDocuments() error = %v", err)
 	}
@@ -354,11 +355,11 @@ func TestBatchEmbedDocumentsSingleDocument(t *testing.T) {
 		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
 	}
 
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_DOCUMENT" || fake.embedConfig.Title != "title" {
+	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "title" {
 		t.Fatalf("embed config = %#v", fake.embedConfig)
 	}
 
-	if len(fake.embedContent) != 1 || len(fake.embedContent[0].Parts) != 1 || fake.embedContent[0].Parts[0].Text != "body" {
+	if len(fake.embedContent) != 1 || len(fake.embedContent[0].Parts) != 1 || fake.embedContent[0].Parts[0].Text != fieldBody {
 		t.Fatalf("embed contents = %#v", fake.embedContent)
 	}
 }

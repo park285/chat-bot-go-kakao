@@ -12,6 +12,14 @@ const (
 	testResponsesPath         = "/v1/responses"
 	testGeneratedImagePayload = "hello"
 	testImageDetailHigh       = "high"
+
+	testInstructions      = "instructions"
+	testCacheKey          = "cache-key-1"
+	testAssistantResponse = "assistant_response"
+	testSchemaTypeObject  = "object"
+	testDrawInstructions  = "draw safely"
+	testRoleUser          = "user"
+	testRoleSystem        = "system"
 )
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
@@ -48,6 +56,7 @@ func decodeRequestBody(t *testing.T, r *http.Request) map[string]any {
 	t.Helper()
 
 	var body map[string]any
+
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
@@ -177,8 +186,8 @@ func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream b
 		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
 	}
 
-	assertMessage(t, messages[0], "system", "instructions", "messages[0]")
-	assertMessage(t, messages[1], "user", "hi", "messages[1]")
+	assertMessage(t, messages[0], testRoleSystem, testInstructions, "messages[0]")
+	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
 }
 
 func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
@@ -198,8 +207,8 @@ func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
 		t.Fatalf("response_format.json_schema = %#v, want object", responseFormat["json_schema"])
 	}
 
-	if got := jsonSchema["name"]; got != "assistant_response" {
-		t.Fatalf("response_format.json_schema.name = %#v, want %#v", got, "assistant_response")
+	if got := jsonSchema["name"]; got != testAssistantResponse {
+		t.Fatalf("response_format.json_schema.name = %#v, want %#v", got, testAssistantResponse)
 	}
 
 	if got := jsonSchema["strict"]; got != true {
@@ -211,7 +220,7 @@ func assertGoogleStructuredResponseFormat(t *testing.T, raw any) {
 		t.Fatalf("response_format.json_schema.schema = %#v, want object", jsonSchema["schema"])
 	}
 
-	if got := schema["type"]; got != "object" {
+	if got := schema["type"]; got != testSchemaTypeObject {
 		t.Fatalf("response_format.json_schema.schema.type = %#v, want %#v", got, "object")
 	}
 }
@@ -261,8 +270,8 @@ func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
 	}
 
-	assertMessage(t, messages[0], "system", "instructions", "messages[0]")
-	assertMessage(t, messages[1], "user", "hi", "messages[1]")
+	assertMessage(t, messages[0], testRoleSystem, testInstructions, "messages[0]")
+	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
 	assertMoonshotResponseFormat(t, body["response_format"])
 }
 
@@ -277,8 +286,8 @@ func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {
 		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
-	if got := body["prompt_cache_key"]; got != "cache-key-1" {
-		t.Fatalf("prompt_cache_key = %#v, want %#v", got, "cache-key-1")
+	if got := body["prompt_cache_key"]; got != testCacheKey {
+		t.Fatalf("prompt_cache_key = %#v, want %#v", got, testCacheKey)
 	}
 }
 
@@ -290,8 +299,8 @@ func assertMessageInput(t *testing.T, rawInput any) {
 		t.Fatalf("input = %#v, want 2 messages", rawInput)
 	}
 
-	assertMessage(t, input[0], "system", "instructions", "input[0]")
-	assertMessage(t, input[1], "user", "hi", "input[1]")
+	assertMessage(t, input[0], testRoleSystem, testInstructions, "input[0]")
+	assertMessage(t, input[1], testRoleUser, "hi", "input[1]")
 }
 
 func assertMessage(t *testing.T, raw any, wantRole, wantContent, label string) {
@@ -315,7 +324,7 @@ func assertCompletionImageInput(t *testing.T, rawInput any) {
 		t.Fatalf("input = %#v, want system and user messages", rawInput)
 	}
 
-	assertMessage(t, input[0], "system", "instructions", "input[0]")
+	assertMessage(t, input[0], testRoleSystem, testInstructions, "input[0]")
 	assertCompletionImageUserMessage(t, input[1])
 }
 
@@ -327,7 +336,7 @@ func assertCompletionImageUserMessage(t *testing.T, rawMessage any) {
 		t.Fatalf("input[1] = %#v, want object", rawMessage)
 	}
 
-	if got := message["role"]; got != "user" {
+	if got := message["role"]; got != testRoleUser {
 		t.Fatalf("input[1].role = %#v, want user", got)
 	}
 

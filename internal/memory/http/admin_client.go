@@ -76,6 +76,7 @@ func (c *Client) ListAdminMemories(ctx context.Context, adminToken, adminUserID,
 	}
 
 	var out adminMemoriesEnvelope
+
 	if err := c.doAdminJSON(ctx, http.MethodGet, "/admin/memories", query, nil, adminToken, adminUserID, &out); err != nil {
 		return AdminMemoryListResponse{}, fmt.Errorf("list admin memories: %w", err)
 	}
@@ -101,6 +102,7 @@ func (c *Client) MigrateAdminMemoryScope(ctx context.Context, adminToken, adminU
 	}
 
 	var out AdminMemoryMigrationResponse
+
 	if err := c.doAdminJSON(ctx, http.MethodPost, "/admin/memories/migrate-scope", nil, body, adminToken, adminUserID, &out); err != nil {
 		return AdminMemoryMigrationResponse{}, fmt.Errorf("migrate admin memory scope: %w", err)
 	}
@@ -116,6 +118,7 @@ func (c *Client) ListAdminCaptureDLQ(ctx context.Context, adminToken, adminUserI
 	}
 
 	var out adminDLQEnvelope
+
 	if err := c.doAdminJSON(ctx, http.MethodGet, "/admin/capture-dlq", query, nil, adminToken, adminUserID, &out); err != nil {
 		return nil, fmt.Errorf("list admin capture dlq: %w", err)
 	}
@@ -178,6 +181,7 @@ func (c *Client) doAdminJSON(ctx context.Context, method, path string, query url
 
 func decodeAdminStatusError(resp *http.Response) error {
 	var failed adminStatusEnvelope
+
 	if err := json.NewDecoder(resp.Body).Decode(&failed); err == nil && strings.TrimSpace(failed.Error) != "" {
 		return fmt.Errorf("memory admin returned %s: %s", resp.Status, failed.Error)
 	}

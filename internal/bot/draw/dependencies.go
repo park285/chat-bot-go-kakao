@@ -148,6 +148,7 @@ const (
 	LockScopeDraw  LockScope = "draw"
 )
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Dependencies struct {
 	Sessions     SessionStore
 	ImageCreator ImageCreator
@@ -183,6 +184,7 @@ type Dependencies struct {
 	IsImageQuotaExemptUser           func(meta *MessageMeta) bool
 }
 
+//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Controller struct {
 	sessions     SessionStore
 	imageCreator ImageCreator

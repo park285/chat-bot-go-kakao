@@ -42,7 +42,7 @@ func applyValidMemoryServiceRuntimeConfig(cfg *Config) {
 }
 
 func applyValidDatabaseRuntimeConfig(cfg *Config) {
-	cfg.DatabaseURL = "postgres://localhost/chatbot"
+	cfg.DatabaseURL = testPostgresURL
 	cfg.DatabaseMaxOpenConns = 20
 	cfg.DatabaseMaxIdleConns = 10
 	cfg.DatabaseConnMaxLifetime = time.Hour
@@ -52,9 +52,9 @@ func applyValidDatabaseRuntimeConfig(cfg *Config) {
 func applyValidMemoryConfig(cfg *Config) {
 	cfg.GeminiAPIKey = "gemini-key"
 	cfg.GCPProject = "test-project"
-	cfg.GCPLocation = "us-central1"
-	cfg.GCPIndexLocation = "global"
-	cfg.GeminiIndexModel = "gemini-3.1-flash-lite-preview"
+	cfg.GCPLocation = testLocationUSCentral1
+	cfg.GCPIndexLocation = testLocationGlobal
+	cfg.GeminiIndexModel = testModelGeminiFlashLite
 	cfg.GeminiEmbeddingModel = "gemini-embedding-2-preview"
 	cfg.GeminiEmbeddingDim = 1536
 	cfg.MemoryTopK = 5

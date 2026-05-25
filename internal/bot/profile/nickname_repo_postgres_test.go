@@ -51,15 +51,15 @@ func TestPostgresNicknameHistoryStore_SaveAndList(t *testing.T) {
 	firstAt := time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()
 	secondAt := time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()
 
-	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜됨", NewNickname: "왜 되냐", Timestamp: firstAt}); err != nil {
+	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜됨", NewNickname: testWhy, Timestamp: firstAt}); err != nil {
 		t.Fatalf("SaveNicknameHistory(first) error = %v", err)
 	}
 
-	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt}); err != nil {
+	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: testWhy, NewNickname: testConsecutiveChange, Timestamp: secondAt}); err != nil {
 		t.Fatalf("SaveNicknameHistory(second) error = %v", err)
 	}
 
-	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt}); err != nil {
+	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{OldNickname: testWhy, NewNickname: testConsecutiveChange, Timestamp: secondAt}); err != nil {
 		t.Fatalf("SaveNicknameHistory(duplicate) error = %v", err)
 	}
 
@@ -69,8 +69,8 @@ func TestPostgresNicknameHistoryStore_SaveAndList(t *testing.T) {
 	}
 
 	want := []NicknameHistoryEntry{
-		{OldNickname: "왜 되냐", NewNickname: "하지만 3연속 바꾸기는", Timestamp: secondAt},
-		{OldNickname: "왜됨", NewNickname: "왜 되냐", Timestamp: firstAt},
+		{OldNickname: testWhy, NewNickname: testConsecutiveChange, Timestamp: secondAt},
+		{OldNickname: "왜됨", NewNickname: testWhy, Timestamp: firstAt},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("ListNicknameHistory() = %#v, want %#v", got, want)

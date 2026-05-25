@@ -156,6 +156,7 @@ func (s Controller) loadUserChatSettings(ctx context.Context, meta *messageConte
 func (s Controller) handleReset(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send session reset failure message failed")
+
 		return
 	}
 
@@ -165,11 +166,13 @@ func (s Controller) handleReset(ctx context.Context, meta *messageContext) {
 func (s Controller) handleResetMemory(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send session reset failure message failed")
+
 		return
 	}
 
 	if !s.Deps.LongTermMemoryEnabled {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send session reset message failed")
+
 		return
 	}
 

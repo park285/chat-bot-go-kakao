@@ -175,7 +175,7 @@ func (a *imagePromptPreparingCreator) generateGroundedImagePrompt(ctx context.Co
 			{Role: "user", Content: userPrompt},
 		},
 		AllowWebSearch:  true,
-		Model:           "gpt-5.5",
+		Model:           imageGenerationModel,
 		ReasoningEffort: "low",
 	})
 	if err != nil {
@@ -200,7 +200,7 @@ func (a *imagePromptPreparingCreator) rewriteImagePrompt(ctx context.Context, us
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Model:           "gpt-5.5",
+		Model:           imageGenerationModel,
 		ReasoningEffort: "low",
 	})
 	if err != nil {
@@ -214,7 +214,6 @@ func (a *imagePromptPreparingCreator) rewriteImagePrompt(ctx context.Context, us
 	return "", errors.New("rewritten prompt is empty")
 }
 
-//nolint:gocritic // bool + reason을 같이 반환하면 호출부 의도가 가장 직접적으로 드러난다.
 func (a *imagePromptPreparingCreator) shouldGroundImagePrompt(ctx context.Context, userPrompt string) (bool, string) {
 	if strings.TrimSpace(userPrompt) == "" {
 		return false, "empty_prompt"
@@ -232,7 +231,7 @@ func (a *imagePromptPreparingCreator) shouldGroundImagePrompt(ctx context.Contex
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Model:           "gpt-5.5",
+		Model:           imageGenerationModel,
 		ReasoningEffort: "low",
 		ResponseFormat: &cliproxy.ResponseFormat{
 			Name:   "image_grounding_decision",

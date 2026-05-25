@@ -237,6 +237,7 @@ func truncatedHash(input string) string {
 
 	sum := sha256.Sum256([]byte(input))
 	h := hex.EncodeToString(sum[:])
+
 	if len(h) <= maxHexChars {
 		return h
 	}

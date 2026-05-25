@@ -43,6 +43,7 @@ func (s *InMemoryPendingStore) StoreWithKind(_ context.Context, prompt string, k
 	}
 
 	record := NewPendingRecord(prompt, kind, meta, now)
+
 	for _, key := range keys {
 		s.items[key] = &record
 	}

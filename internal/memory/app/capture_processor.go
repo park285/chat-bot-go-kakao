@@ -13,7 +13,7 @@ type captureProcessor struct {
 	sink    promptImprovementSink
 }
 
-func (p *captureProcessor) Process(ctx context.Context, task queue.CaptureTask) error { //nolint:gocritic // CaptureTask는 변경 불필요 — 값 전달 의도적.
+func (p *captureProcessor) Process(ctx context.Context, task queue.CaptureTask) error {
 	if p.sink != nil {
 		if err := p.sink.Append(task); err != nil {
 			return fmt.Errorf("append prompt improvement log: %w", err)

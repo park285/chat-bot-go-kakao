@@ -69,6 +69,7 @@ func readRulepackFile(baseDir, path string) ([]byte, error) {
 
 func loadRulepack(data []byte) (compiledPack, error) {
 	var root yaml.Node
+
 	if unmarshalErr := yaml.Unmarshal(data, &root); unmarshalErr != nil {
 		return compiledPack{}, fmt.Errorf("parse yaml node: %w", unmarshalErr)
 	}
@@ -78,6 +79,7 @@ func loadRulepack(data []byte) (compiledPack, error) {
 	}
 
 	var raw rawRulepack
+
 	if unmarshalErr := yaml.Unmarshal(data, &raw); unmarshalErr != nil {
 		return compiledPack{}, fmt.Errorf("parse rulepack: %w", unmarshalErr)
 	}

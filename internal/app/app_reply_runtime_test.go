@@ -1,7 +1,6 @@
 package app
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +52,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 
 	replys, err := buildReplyRuntime(&botBuildInput{
 		Cfg:    cfg,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger: slog.New(slog.DiscardHandler),
 	}, iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")))
 	if err != nil {
 		t.Fatalf("buildReplyRuntime() error = %v", err)

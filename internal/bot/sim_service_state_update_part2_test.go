@@ -18,7 +18,7 @@ func TestServiceSimStateSaveFailureWarnsUser(t *testing.T) {
 	next.Session.UpdatedAt = next.Session.UpdatedAt.Add(time.Minute)
 
 	simStates := &stubSimStateStore{state: current, hasState: true, saveErr: errors.New("boom")}
-	generator := &stubGenerator{replies: []string{"서사 본문", mustMarshalSimState(t, &next)}}
+	generator := &stubGenerator{replies: []string{testSimNarrative, mustMarshalSimState(t, &next)}}
 	replier := &stubReplier{}
 
 	svc := newTestService(
@@ -37,7 +37,7 @@ func TestServiceSimStateSaveFailureWarnsUser(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "sim_state_update_failed") {
 		t.Fatalf("messages = %#v, want state_update_failed warning", replier.messages)
@@ -50,7 +50,7 @@ func TestServiceSimStateUpdateAcceptsFlagsArray(t *testing.T) {
 	current := testSimState()
 	simStates := &stubSimStateStore{state: current, hasState: true}
 	generator := &stubGenerator{replies: []string{
-		"서사 본문",
+		testSimNarrative,
 		`{"version":1,"session":{"turn":4,"startedAt":"2026-03-27T09:00:00Z","updatedAt":"2026-03-27T10:00:00Z","saveHintAt":20},"narrative":{"flags":["긴급도:중","harbor_open=true","alert"]}}`,
 	}}
 	replier := &stubReplier{}
@@ -71,7 +71,7 @@ func TestServiceSimStateUpdateAcceptsFlagsArray(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 1 {
 		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
@@ -100,7 +100,7 @@ func TestServiceSimStateUpdateAcceptsNarrativeStringFields(t *testing.T) {
 	current := testSimState()
 	simStates := &stubSimStateStore{state: current, hasState: true}
 	generator := &stubGenerator{replies: []string{
-		"서사 본문",
+		testSimNarrative,
 		`{"version":1,"session":{"turn":4,"startedAt":"2026-03-27T09:00:00Z","updatedAt":"2026-03-27T10:00:00Z","saveHintAt":20},"narrative":{"summary":"시뮬레이션이 시작되었다","inventory":"금화 7, 지도 조각 1장","openThreads":"문서의 행방"}}`,
 	}}
 	replier := &stubReplier{}
@@ -121,7 +121,7 @@ func TestServiceSimStateUpdateAcceptsNarrativeStringFields(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 1 {
 		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
@@ -151,7 +151,7 @@ func TestServiceSimStateSaveUsesFreshTimeoutAfterStateUpdateGeneration(t *testin
 		stubSimStateStore: stubSimStateStore{state: testSimState(), hasState: true},
 	}
 	generator := &delayedGenerator{
-		replies: []string{"서사 본문", mustMarshalSimState(t, newTestSimStatePtr())},
+		replies: []string{testSimNarrative, mustMarshalSimState(t, newTestSimStatePtr())},
 		delays:  []time.Duration{0, 80 * time.Millisecond},
 	}
 	replier := &stubReplier{}
@@ -173,7 +173,7 @@ func TestServiceSimStateSaveUsesFreshTimeoutAfterStateUpdateGeneration(t *testin
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 1 {
 		t.Fatalf("simStates.saveCalls = %d, want 1", simStates.saveCalls)
@@ -193,7 +193,7 @@ func TestServiceSimSessionAppendUsesFreshTimeoutAfterReplySend(t *testing.T) {
 
 	simSessions := &ctxAwareSessionStore{}
 	generator := &stubGenerator{
-		replies: []string{"서사 본문", mustMarshalSimState(t, newTestSimStatePtr())},
+		replies: []string{testSimNarrative, mustMarshalSimState(t, newTestSimStatePtr())},
 	}
 	replier := &delayedReplier{delay: 80 * time.Millisecond}
 
@@ -214,7 +214,7 @@ func TestServiceSimSessionAppendUsesFreshTimeoutAfterReplySend(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if simSessions.appendCalls != 1 {
 		t.Fatalf("simSessions.appendCalls = %d, want 1", simSessions.appendCalls)
@@ -234,7 +234,7 @@ func TestServiceSimTerminalStateShortCircuitsGeneration(t *testing.T) {
 
 	simStates := &stubSimStateStore{state: state, hasState: true}
 	replier := &stubReplier{}
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 
 	svc := newTestService(
 		t,
@@ -252,7 +252,7 @@ func TestServiceSimTerminalStateShortCircuitsGeneration(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 계속 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 계속 간다", Room: captureTestRoomID})
 
 	if generator.calls != 0 {
 		t.Fatalf("generator.calls = %d, want 0", generator.calls)
@@ -273,7 +273,7 @@ func TestServiceSimAppendsSaveRecommendationAtConfiguredTurn(t *testing.T) {
 	next.Session.SaveHintAt = 20
 
 	simStates := &stubSimStateStore{state: current, hasState: true}
-	generator := &stubGenerator{replies: []string{"서사 본문", mustMarshalSimState(t, &next)}}
+	generator := &stubGenerator{replies: []string{testSimNarrative, mustMarshalSimState(t, &next)}}
 	replier := &stubReplier{}
 
 	svc := newTestService(
@@ -292,7 +292,7 @@ func TestServiceSimAppendsSaveRecommendationAtConfiguredTurn(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 행동", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimAction, Room: captureTestRoomID})
 
 	if len(replier.messages) != 1 || !strings.Contains(replier.messages[0], "sim_save_recommended") {
 		t.Fatalf("messages = %#v, want save recommendation", replier.messages)

@@ -32,6 +32,7 @@ func LoadLabelCatalogFromPath(path string) (*LabelCatalog, error) {
 	}
 
 	var locales map[string]Labels
+
 	if err := yaml.Unmarshal(raw, &locales); err != nil {
 		return nil, fmt.Errorf("unmarshal label catalog: %w", err)
 	}

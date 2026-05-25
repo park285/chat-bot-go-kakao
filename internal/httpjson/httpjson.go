@@ -87,6 +87,7 @@ func decodeHTTPRequest(w http.ResponseWriter, r *http.Request, maxBodyBytes int6
 	}
 
 	var extra any
+
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			return http.StatusBadRequest, errors.New("request body must contain a single JSON value")
@@ -100,6 +101,7 @@ func decodeHTTPRequest(w http.ResponseWriter, r *http.Request, maxBodyBytes int6
 
 func decodeHTTPStatus(err error) int {
 	var maxBytesErr *http.MaxBytesError
+
 	if errors.As(err, &maxBytesErr) {
 		return http.StatusRequestEntityTooLarge
 	}

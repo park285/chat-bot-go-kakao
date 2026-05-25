@@ -14,7 +14,6 @@ type BudgetPolicy struct {
 	MaxSequentialCompactions int
 }
 
-//nolint:gocritic // 세 임계값을 한 번에 반환하는 계산 API를 유지한다.
 func (p *BudgetPolicy) Thresholds(contextWindow int, reasoning bool) (int, int, int) {
 	reserve := p.NonReasoningReserve
 	if reasoning && p.ReasoningReserve > reserve {

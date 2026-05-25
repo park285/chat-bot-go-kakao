@@ -87,6 +87,7 @@ func (c *Coordinator) publish(ctx context.Context, roomID, userID, threadID, pro
 	}
 	if err := c.publisher.Publish(ctx, &req); err != nil {
 		c.observePublishFailure("memory_capture_publish_failed", roomID, err)
+
 		return
 	}
 
@@ -102,6 +103,7 @@ func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, pro
 
 	if c.indexPool == nil {
 		c.publish(ctx, roomID, userID, threadID, promptText, answer, modelAnswer, model)
+
 		return
 	}
 

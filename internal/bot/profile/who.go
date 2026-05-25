@@ -75,6 +75,7 @@ func (c Controller) lookupWhoMentionResults(ctx context.Context, meta *messageCo
 func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageContext, mentions []IncomingMentionTarget) ([]NicknameMember, bool) {
 	userIDs := make([]string, 0, len(mentions))
 	fallbackNicknames := make(map[string]string, len(mentions))
+
 	for i := range mentions {
 		userID := strings.TrimSpace(mentions[i].UserID)
 		if userID == "" {
@@ -82,6 +83,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 		}
 
 		userIDs = append(userIDs, userID)
+
 		if nickname := strings.TrimSpace(mentions[i].Nickname); nickname != "" {
 			fallbackNicknames[userID] = nickname
 		}
@@ -99,6 +101,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 	for i := range members {
 		member := members[i]
 		userID := strings.TrimSpace(member.UserID)
+
 		if userID == "" {
 			continue
 		}
@@ -115,6 +118,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 		if !ok {
 			member = NicknameMember{UserID: userID}
 		}
+
 		if fallbackNickname := fallbackNicknames[userID]; fallbackNickname != "" {
 			member.Nickname = fallbackNickname
 		}

@@ -135,12 +135,12 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageCo
 	t.Helper()
 
 	catalog := &stubCatalogForResolve{
-		activeSessionID: "SID-EXIST",
+		activeSessionID: testSessionIDExist,
 		createdRef:      session.SessionRef{SessionID: newSessionID},
 	}
 	repo := &stubMetadataRepoForResolve{
 		metas: []session.SessionMetadata{
-			{SessionID: "SID-EXIST", ThreadID: "origin-thread"},
+			{SessionID: testSessionIDExist, ThreadID: testOriginThread},
 		},
 	}
 
@@ -158,8 +158,8 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *messageCo
 		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, newSessionID)
 	}
 
-	if meta.ActiveThreadID != "new-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "new-thread")
+	if meta.ActiveThreadID != testNewThread {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, testNewThread)
 	}
 
 	if catalog.setActiveID != newSessionID {

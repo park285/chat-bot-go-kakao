@@ -16,6 +16,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 )
 
+const searchStrategyStrictOrder = "strict_order"
+
 const (
 	annEmbeddingDim               = 1536
 	defaultSemanticDedupThreshold = 0.95
@@ -30,9 +32,9 @@ const (
 var ErrNoSimilarRecord = errors.New("no similar memory record found")
 
 var validHNSWIterativeScanModes = map[string]bool{
-	"relaxed_order": true,
-	"strict_order":  true,
-	"off":           true,
+	"relaxed_order":           true,
+	searchStrategyStrictOrder: true,
+	"off":                     true,
 }
 
 type Hit struct {
@@ -238,6 +240,7 @@ func NewStore(ctx context.Context, databaseURL string, embeddingDim int, opts St
 	if opts.BootstrapEnabled {
 		if err := store.bootstrap(ctx); err != nil {
 			store.Close()
+
 			return nil, fmt.Errorf("bootstrap memory store: %w", err)
 		}
 	}
@@ -250,7 +253,7 @@ func (s *Store) Close() {
 		return
 	}
 
-	_ = s.db.Close() //nolint:errcheck // Close errors during shutdown are not actionable for the store wrapper.
+	_ = s.db.Close()
 }
 
 func (s *Store) Ping(ctx context.Context) error {

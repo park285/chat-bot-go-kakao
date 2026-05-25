@@ -34,10 +34,10 @@ func TestGenerateImage(t *testing.T) {
 
 	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       "blue cube",
-		Instructions: "draw safely",
-		Size:         "1024x1024",
-		Action:       "generate",
-		OutputFormat: "png",
+		Instructions: testDrawInstructions,
+		Size:         defaultSize,
+		Action:       defaultAction,
+		OutputFormat: defaultOutputFormat,
 	})
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
@@ -78,10 +78,10 @@ func TestGenerateImageEditIncludesInputImage(t *testing.T) {
 
 	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       "make the background night sky",
-		Instructions: "draw safely",
-		Size:         "1024x1024",
+		Instructions: testDrawInstructions,
+		Size:         defaultSize,
 		Action:       "edit",
-		OutputFormat: "png",
+		OutputFormat: defaultOutputFormat,
 		InputImages: []ImageGenerationInputImage{
 			{Data: []byte("previous-image"), MIMEType: "image/png"},
 		},
@@ -121,10 +121,10 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 
 	got, err := client.GenerateImage(ctx, &ImageGenerationRequest{
 		Prompt:       "blue cube",
-		Instructions: "draw safely",
-		Size:         "1024x1024",
-		Action:       "generate",
-		OutputFormat: "png",
+		Instructions: testDrawInstructions,
+		Size:         defaultSize,
+		Action:       defaultAction,
+		OutputFormat: defaultOutputFormat,
 	})
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
@@ -175,10 +175,10 @@ func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
 
 	got, err := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second}).GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       "blue cube",
-		Instructions: "draw safely",
-		Size:         "1024x1024",
-		Action:       "generate",
-		OutputFormat: "png",
+		Instructions: testDrawInstructions,
+		Size:         defaultSize,
+		Action:       defaultAction,
+		OutputFormat: defaultOutputFormat,
 	})
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)

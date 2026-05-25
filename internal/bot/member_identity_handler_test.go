@@ -91,7 +91,7 @@ func (s *stubNicknameHistoryStore) ListNicknameHistory(_ context.Context, _, _ s
 func TestHandleMemberNicknameUpdatedSendsHistoryNotification(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
 	currentChangedAt := time.Date(2026, time.April, 5, 1, 21, 0, 0, nicknameHistoryTimeZone).Unix()
 	store := &stubNicknameHistoryStore{}
@@ -140,7 +140,7 @@ func TestHandleMemberNicknameUpdatedUsesPayloadTypeAndIsIdempotent(t *testing.T)
 
 	replier := &stubReplier{}
 	store := &stubNicknameHistoryStore{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		NicknameHistoryStore: store,
 	})
 
@@ -175,7 +175,7 @@ func TestHandleMemberNicknameUpdatedSendsNotificationToRoomRoot(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		NicknameHistoryStore: &stubNicknameHistoryStore{},
 	})
 
@@ -213,7 +213,7 @@ func TestLegacyNicknameChangeDoesNotUseSemanticEventPath(t *testing.T) {
 
 	replier := &stubReplier{}
 	store := &stubNicknameHistoryStore{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		NicknameHistoryStore: store,
 	})
 
@@ -245,7 +245,7 @@ func TestFormatNicknameHistoryTimestampSupportsMillisecondEpoch(t *testing.T) {
 func TestHandleIncomingProfileChangeIsIgnoredWithoutReply(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
 

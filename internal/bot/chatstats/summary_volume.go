@@ -24,6 +24,7 @@ func renderChatVolumeReply(resp *iris.StatsResponse) string {
 	}
 
 	var b strings.Builder
+
 	b.WriteString("최근 7일 채팅량 Top 10\n")
 	b.WriteString("총 ")
 	b.WriteString(strconv.Itoa(resp.TotalMessages))

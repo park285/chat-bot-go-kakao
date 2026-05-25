@@ -130,6 +130,7 @@ func (s *SchemaStore) Load(name string) (map[string]any, error) {
 	}
 
 	var schema map[string]any
+
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		return nil, fmt.Errorf("unmarshal schema %q: %w", name, err)
 	}

@@ -43,7 +43,6 @@ func (s *InMemoryObservedStore) Store(_ context.Context, meta *MessageMeta, imag
 	return nil
 }
 
-//nolint:gocritic // bool=false로 미존재를 표현하는 저장소 계약이다.
 func (s *InMemoryObservedStore) Get(_ context.Context, meta *MessageMeta) (string, bool, error) {
 	key, err := ObservedLookupKey(meta)
 	if err != nil {

@@ -132,6 +132,7 @@ func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageCo
 
 	if hasState && state.Session.Terminal {
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.terminal.done"), "send sim terminal message failed")
+
 		return simulationTurnState{state: state, hasState: true, terminal: true}, false
 	}
 
@@ -222,8 +223,10 @@ func (s Controller) appendSimulationHistory(ctx context.Context, meta *messageCo
 
 func (s Controller) handleSimComposeError(ctx context.Context, meta *messageContext, err error) {
 	var validationErr *promptValidationError
+
 	if errors.As(err, &validationErr) {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, validationErr.cause)
+
 		return
 	}
 

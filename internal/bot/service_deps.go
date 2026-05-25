@@ -217,3 +217,27 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
 	}
 }
+
+func ensureServiceNilGuards(s *Service) *Service {
+	if s == nil {
+		s = &Service{}
+	}
+
+	if s.serviceCoreDeps == nil {
+		s.serviceCoreDeps = &serviceCoreDeps{}
+	}
+
+	if s.serviceAsyncDeps == nil {
+		s.serviceAsyncDeps = &serviceAsyncDeps{}
+	}
+
+	if s.serviceFeatureDeps == nil {
+		s.serviceFeatureDeps = &serviceFeatureDeps{}
+	}
+
+	if s.serviceRuntimeConfig == nil {
+		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
+	}
+
+	return s
+}

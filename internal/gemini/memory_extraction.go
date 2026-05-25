@@ -12,6 +12,11 @@ import (
 	"google.golang.org/genai"
 )
 
+const (
+	fieldType = "type"
+	fieldBody = "body"
+)
+
 type MemoryExtractionInput struct {
 	RoomID   string
 	UserID   string
@@ -119,31 +124,31 @@ func buildMemoryExtractionConfig(systemPrompt string) *genai.GenerateContentConf
 
 func memoryCandidateSchema() map[string]any {
 	return map[string]any{
-		"type":                 "object",
+		fieldType:              "object",
 		"additionalProperties": false,
-		"required":             []string{"title", "summary", "body", "tags", "importance"},
+		"required":             []string{"title", "summary", fieldBody, "tags", "importance"},
 		"properties": map[string]any{
-			"title":   map[string]any{"type": "string"},
-			"summary": map[string]any{"type": "string"},
-			"body":    map[string]any{"type": "string"},
+			"title":   map[string]any{fieldType: "string"},
+			"summary": map[string]any{fieldType: "string"},
+			fieldBody: map[string]any{fieldType: "string"},
 			"tags": map[string]any{
-				"type":     "array",
-				"items":    map[string]any{"type": "string"},
+				fieldType:  "array",
+				"items":    map[string]any{fieldType: "string"},
 				"maxItems": 12,
 			},
-			"importance": map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+			"importance": map[string]any{fieldType: "number", "minimum": 0, "maximum": 1},
 		},
 	}
 }
 
 func memoryExtractionSchema() map[string]any {
 	return map[string]any{
-		"type":                 "object",
+		fieldType:              "object",
 		"additionalProperties": false,
 		"required":             []string{"memories"},
 		"properties": map[string]any{
 			"memories": map[string]any{
-				"type":     "array",
+				fieldType:  "array",
 				"items":    memoryCandidateSchema(),
 				"maxItems": maxMemoryCandidates,
 			},
@@ -177,6 +182,7 @@ func extractGenerateContentText(resp *genai.GenerateContentResponse) string {
 
 func parseMemoryExtraction(raw string) ([]MemoryCandidate, error) {
 	var result MemoryExtractionResult
+
 	if err := json.Unmarshal([]byte(raw), &result); err != nil {
 		return nil, fmt.Errorf("decode gemini memory candidate: %w", err)
 	}

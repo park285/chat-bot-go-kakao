@@ -129,9 +129,9 @@ func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	want := []string{
-		"gpt-5.5",
+		testModelGPT55,
 		"gpt-5.4",
-		"gpt-5.4-mini",
+		testModelGPT54Mini,
 		"gemini-3.1-pro-preview",
 	}
 
@@ -253,8 +253,8 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.GCPIndexLocation != "global" {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "global")
+	if cfg.GCPIndexLocation != testLocationGlobal {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationGlobal)
 	}
 
 	if cfg.WebhookMaxBodyBytes != 131072 {

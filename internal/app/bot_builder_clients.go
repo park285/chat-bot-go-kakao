@@ -17,7 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
 
-//nolint:funlen,maintidx // 경계 클라이언트 배선은 초기화 경로의 명시성을 우선한다.
+//nolint:maintidx // 경계 클라이언트 배선은 초기화 경로의 명시성을 우선한다.
 func buildBoundaryClients(in *botBuildInput) (boundaryClients, error) {
 	guard, err := security.NewGuard(security.Config{
 		Enabled:      in.Cfg.GuardEnabled,
@@ -123,6 +123,7 @@ func buildHangangReporter(in *botBuildInput) *hangang.Reporter {
 	commentPicker, err := hangang.NewCommentPickerFromPath(in.Cfg.HangangCommentsPath)
 	if err != nil {
 		in.Logger.Warn("hangang_comments_load_failed_feature_disabled", slog.Any("error", err))
+
 		return nil
 	}
 

@@ -11,13 +11,13 @@ import (
 func TestPromptComposerValidationCauseReturnsWrappedGuardError(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: "beta", second: "hello"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: testBetaModel, second: testHello}, nil)
 
 	_, err := composer.Compose(
 		session.Session{},
 		[]MemoryHit{{ID: "m1", Score: 0.8}},
-		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta"}},
-		"hello",
+		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: testBetaModel}},
+		testHello,
 	)
 	if err == nil {
 		t.Fatal("Compose() error = nil, want wrapped validation error")
@@ -52,7 +52,7 @@ bot:
 
 	composer := newPromptComposer(badPrompts, nil, allowGuard{}, nil)
 
-	_, err = composer.Compose(session.Session{}, nil, nil, "hello")
+	_, err = composer.Compose(session.Session{}, nil, nil, testHello)
 	if err == nil {
 		t.Fatal("Compose() error = nil, want template error")
 	}

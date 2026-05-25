@@ -44,6 +44,7 @@ type Deps struct {
 	LongTermMemoryEnabled   bool
 }
 
+//nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	HandleGuardFailure(ctx context.Context, meta *messageContext, err error)
 	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)

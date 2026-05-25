@@ -35,7 +35,7 @@ func (s *Store) LoadRecords(ctx context.Context, ids []string) ([]Record, error)
 	if err != nil {
 		return nil, fmt.Errorf("load semantic memories by id: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // Read-only query cleanup.
+	defer rows.Close()
 
 	recordsByID := make(map[string]Record, len(normalizedIDs))
 

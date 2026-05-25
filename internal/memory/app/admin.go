@@ -15,6 +15,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 )
 
+const (
+	fieldStatus = "status"
+	fieldError  = "error"
+)
+
 type adminHandler struct {
 	app      *App
 	auth     *admin.Authorizer
@@ -58,12 +63,14 @@ func (h *adminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		role = admin.RoleOperator
 	default:
 		w.WriteHeader(http.StatusNotFound)
+
 		return
 	}
 
 	_, status, ok := h.auth.Authorize(r, role)
 	if !ok {
 		w.WriteHeader(status)
+
 		return
 	}
 
@@ -86,17 +93,18 @@ func (h *adminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *adminHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	dependencyStatus := h.app.cachedDependencyStatus(r.Context())
 	status := admin.ReadyStatusText(dependencyStatus.problems)
-	writeJSON(w, http.StatusOK, map[string]any{"status": status, "startedAt": h.app.startedAt.Format(time.RFC3339), "uptimeSeconds": int64(time.Since(h.app.startedAt).Seconds()), "dependencies": dependencyStatus.deps})
+	writeJSON(w, http.StatusOK, map[string]any{fieldStatus: status, "startedAt": h.app.startedAt.Format(time.RFC3339), "uptimeSeconds": int64(time.Since(h.app.startedAt).Seconds()), "dependencies": dependencyStatus.deps})
 }
 
 func (h *adminHandler) handleAudit(w http.ResponseWriter, r *http.Request) {
 	page, err := h.app.audit.List(r.Context(), audit.AuditListOptions{Limit: 50})
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin audit list failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin audit list failed"})
+
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "items": page.Items, "hasMore": page.HasMore})
+	writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "items": page.Items, "hasMore": page.HasMore})
 }
 
 func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +114,8 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 
 		userID := strings.TrimSpace(r.URL.Query().Get("userId"))
 		if roomID == "" && userID == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "roomId or userId is required"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "roomId or userId is required"})
+
 			return
 		}
 
@@ -114,27 +123,30 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 
 		result, err := h.app.store.ListByScope(r.Context(), scopeKey, memory.ListOptions{Limit: 50})
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin memory list failed"})
+			writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin memory list failed"})
+
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "scopeKey": scopeKey, "items": admin.SanitizeMemoryRecords(result.Records)})
+		writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "scopeKey": scopeKey, "items": admin.SanitizeMemoryRecords(result.Records)})
 	case http.MethodDelete:
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if id == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "id is required"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "id is required"})
+
 			return
 		}
 
 		if err := h.app.store.DeleteByID(r.Context(), id); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin memory delete failed"})
+			writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin memory delete failed"})
+
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": id})
+		writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "id": id})
 
 		if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_delete", MemoryID: id}); err != nil && h.app.logger != nil {
-			h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_delete"))
+			h.app.logger.Warn("append memory admin audit entry failed", slog.Any(fieldError, err), slog.String("action", "memory_delete"))
 		}
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -144,6 +156,7 @@ func (h *adminHandler) handleMemories(w http.ResponseWriter, r *http.Request) {
 func (h *adminHandler) handleMigrate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
@@ -151,26 +164,29 @@ func (h *adminHandler) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		RoomID string `json:"roomId"`
 		UserID string `json:"userId"`
 	}
+
 	if !decodeAdminJSON(w, r, &req, "invalid memory scope migration request") {
 		return
 	}
 
 	result, err := h.app.store.MigrateScope(r.Context(), memory.LegacyLongTermScope(req.RoomID, req.UserID), memory.LongTermScope(req.RoomID, req.UserID))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin memory scope migration failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin memory scope migration failed"})
+
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "result": result})
+	writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "result": result})
 
 	if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_migrate_scope", RoomID: req.RoomID, UserID: req.UserID, FromScope: result.FromScope, ToScope: result.ToScope}); err != nil && h.app.logger != nil {
-		h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_migrate_scope"))
+		h.app.logger.Warn("append memory admin audit entry failed", slog.Any(fieldError, err), slog.String("action", "memory_migrate_scope"))
 	}
 }
 
 func (h *adminHandler) handleDLQ(w http.ResponseWriter, r *http.Request) {
 	if h.consumer == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "error": "admin capture dlq unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{fieldStatus: fieldError, fieldError: "admin capture dlq unavailable"})
+
 		return
 	}
 
@@ -184,45 +200,51 @@ func (h *adminHandler) handleDLQ(w http.ResponseWriter, r *http.Request) {
 
 	items, err := h.consumer.ListDLQ(r.Context(), limit)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin capture dlq list failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin capture dlq list failed"})
+
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "items": sanitizeDLQItems(items)})
+	writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "items": sanitizeDLQItems(items)})
 }
 
 func (h *adminHandler) handleDLQRequeue(w http.ResponseWriter, r *http.Request) {
 	if h.consumer == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "error": "admin capture dlq unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{fieldStatus: fieldError, fieldError: "admin capture dlq unavailable"})
+
 		return
 	}
 
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+
 		return
 	}
 
 	var req struct {
 		ID string `json:"id"`
 	}
+
 	if !decodeAdminJSON(w, r, &req, "id is required") {
 		return
 	}
 
 	if strings.TrimSpace(req.ID) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": "id is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: "id is required"})
+
 		return
 	}
 
 	if err := h.consumer.RequeueDLQ(r.Context(), strings.TrimSpace(req.ID)); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "error": "admin capture dlq requeue failed"})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{fieldStatus: fieldError, fieldError: "admin capture dlq requeue failed"})
+
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": strings.TrimSpace(req.ID)})
+	writeJSON(w, http.StatusOK, map[string]any{fieldStatus: "ok", "id": strings.TrimSpace(req.ID)})
 
 	if err := h.app.audit.Append(r.Context(), &audit.AuditEntry{Action: "memory_capture_dlq_requeue", MemoryID: strings.TrimSpace(req.ID)}); err != nil && h.app.logger != nil {
-		h.app.logger.Warn("append memory admin audit entry failed", slog.Any("error", err), slog.String("action", "memory_capture_dlq_requeue"))
+		h.app.logger.Warn("append memory admin audit entry failed", slog.Any(fieldError, err), slog.String("action", "memory_capture_dlq_requeue"))
 	}
 }
 
@@ -234,11 +256,11 @@ func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalid
 
 	switch status {
 	case http.StatusRequestEntityTooLarge:
-		writeJSON(w, status, map[string]any{"status": "error", "error": "request body too large"})
+		writeJSON(w, status, map[string]any{fieldStatus: fieldError, fieldError: "request body too large"})
 	case http.StatusUnsupportedMediaType:
-		writeJSON(w, status, map[string]any{"status": "error", "error": "content type must be application/json"})
+		writeJSON(w, status, map[string]any{fieldStatus: fieldError, fieldError: "content type must be application/json"})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "error": invalidMessage})
+		writeJSON(w, http.StatusBadRequest, map[string]any{fieldStatus: fieldError, fieldError: invalidMessage})
 	}
 
 	return false

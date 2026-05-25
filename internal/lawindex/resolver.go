@@ -52,7 +52,7 @@ func expandNormalizedAliases(index *Index) {
 // Resolve는 쿼리를 분석하여 매칭되는 법령 문서명 목록을 반환한다.
 // 매칭이 없으면 nil을 반환한다.
 //
-//nolint:gocognit // 별칭 우선 후 신호 fallback 순서를 그대로 유지하는 것이 가장 명확하다.
+
 func (r *Resolver) Resolve(query string) []string {
 	if r == nil || r.index == nil {
 		return nil
@@ -191,7 +191,6 @@ type aliasMatch struct {
 	slugs []string
 }
 
-//nolint:gocritic // Returning both values keeps the caller logic straightforward.
 func (r *Resolver) collectSignalSlugs(words []string) ([]string, map[string]struct{}) {
 	var signalSlugs []string
 
@@ -211,7 +210,6 @@ func (r *Resolver) collectSignalSlugs(words []string) ([]string, map[string]stru
 	return signalSlugs, signalWords
 }
 
-//nolint:gocognit // 자연어 질의를 짧은 대표 법령명으로 좁히는 우선순위를 그대로 유지한다.
 func (r *Resolver) resolveAliasPrefixes(words []string, skipWords map[string]struct{}) []string {
 	bestMatches := make([]aliasMatch, 0, len(words))
 

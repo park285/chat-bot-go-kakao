@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+const (
+	testFactID     = "fact_001"
+	testDecisionID = "decision_001"
+	testModelGPT54 = "gpt-5.4"
+)
+
 func TestBriefRendererRenderMatchesGolden(t *testing.T) {
 	t.Parallel()
 
@@ -20,7 +26,7 @@ func TestBriefRendererRenderMatchesGolden(t *testing.T) {
 		},
 		Decisions: []DecisionItem{
 			{
-				Item:     Item{ID: "decision_001", Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9},
+				Item:     Item{ID: testDecisionID, Status: StatusActive, Priority: PriorityHigh, LastTouchedTurnID: 9},
 				Decision: "recent list는 oldest -> newest로 저장한다.",
 			},
 			{

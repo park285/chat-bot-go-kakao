@@ -11,7 +11,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-const unknownMemoryV2TestModel = "unknown-model"
+const (
+	unknownMemoryV2TestModel = "unknown-model"
+	testNoopSummary          = "noop"
+)
 
 type stubMemoryV2PatchGenerator struct {
 	calls int
@@ -37,14 +40,12 @@ type countingMemoryV2PatchGenerator struct {
 	started chan int
 }
 
-//nolint:gocritic // 테스트 스텁은 production generator 시그니처를 그대로 따른다.
 func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
 	g.calls++
 
 	return g.patch, g.err
 }
 
-//nolint:gocritic // 테스트 스텁은 production generator 시그니처를 그대로 따른다.
 func (g *blockingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
 	select {
 	case g.started <- struct{}{}:
@@ -53,12 +54,12 @@ func (g *blockingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memo
 
 	<-g.blocked
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"}, nil
+	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
-//nolint:gocritic // 테스트 스텁은 production generator 시그니처를 그대로 따른다.
 func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
 	g.mu.Lock()
+
 	g.calls++
 
 	call := g.calls
@@ -73,12 +74,12 @@ func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memory
 		<-g.blocked
 	}
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"}, nil
+	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
-//nolint:gocritic // 테스트 스텁은 production generator 시그니처를 그대로 따른다.
 func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
 	g.mu.Lock()
+
 	g.calls++
 
 	call := g.calls
@@ -89,7 +90,7 @@ func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memo
 	default:
 	}
 
-	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"}, nil
+	return memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
 }
 
 func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
@@ -130,7 +131,7 @@ func TestMaybeCompactMemoryV2SkipsBelowBudgetTrigger(t *testing.T) {
 	store.memoryV2.budget.TargetTailTokens = 1000
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"},
+		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -163,7 +164,7 @@ func TestMaybeCompactMemoryV2RunsWhenLastInputExceedsBudget(t *testing.T) {
 	store.memoryV2.budget.TargetTailTokens = 1000
 
 	generator := &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"},
+		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	store.memoryV2.generator = generator
@@ -264,7 +265,7 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	waitForCompactionIdle(t, store, sid)
 
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{
-		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: "noop"},
+		patch: memoryv2.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
 	}
 
 	compacted, err := store.maybeCompactMemoryV2(t.Context(), sid)

@@ -57,6 +57,7 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 	}
 
 	got := renderMentionChatStats(stats)
+
 	for _, want := range []string{
 		"00시  |  █████▏　　　　　　  (155회)",
 		"01시  |  ▋　　　　　　　　　　　  (18회)",
@@ -79,10 +80,8 @@ func TestRenderMentionChatStats_MatchesDetailedTemplate(t *testing.T) {
 	}
 }
 
-func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) {
-	t.Parallel()
-
-	stats := chatStatsResult{
+func testHourlyScopeStats() chatStatsResult {
+	return chatStatsResult{
 		Nickname: "계약대상",
 		Total: chatStatsPeriodCounters{
 			MessageCount: 11615,
@@ -113,10 +112,17 @@ func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) 
 		},
 		Weekday: [7]int{3006, 965, 1773, 1360, 1118, 2038, 1355},
 	}
+}
+
+func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) {
+	t.Parallel()
+
+	stats := testHourlyScopeStats()
 
 	if got := sumChatStatsCounts(stats.Hourly[:]); got != stats.Total.MessageCount {
 		t.Fatalf("hourly sum = %d, want total message count %d", got, stats.Total.MessageCount)
 	}
+
 	if got := sumChatStatsCounts(stats.Weekday[:]); got != stats.Total.MessageCount {
 		t.Fatalf("weekday sum = %d, want total message count %d", got, stats.Total.MessageCount)
 	}
@@ -164,6 +170,7 @@ func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) 
 	}, "\n")
 
 	got := renderMentionChatStats(stats)
+
 	for _, want := range []string{wantHourly, wantWeekday} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("rendered stats = %q, want contains %q", got, want)
@@ -173,6 +180,7 @@ func TestRenderMentionChatStats_MatchesHourlyWeekdayScopeContract(t *testing.T) 
 
 func sumChatStatsCounts(values []int) int {
 	total := 0
+
 	for _, value := range values {
 		total += value
 	}

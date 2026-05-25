@@ -13,7 +13,7 @@ func TestContextWindowForModel(t *testing.T) {
 		{name: "legacy spark", model: " gpt-5.3-codex-spark ", want: 272000},
 		{name: "gpt-5.3 codex", model: "gpt-5.3-codex", want: 272000},
 		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
-		{name: "gpt-5.4", model: "gpt-5.4", want: 272000},
+		{name: testModelGPT54, model: testModelGPT54, want: 272000},
 		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
 		{name: "gpt-5.5", model: "gpt-5.5", want: 1050000},
 		{name: "gpt-5.5 snapshot", model: "gpt-5.5-2026-04-23", want: 1050000},
@@ -35,7 +35,7 @@ func TestContextWindowForModelEnvOverride(t *testing.T) {
 	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.4=222222,custom-model=654321")
 	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK", "54321")
 
-	if got := ContextWindowForModel("gpt-5.4"); got != 222222 {
+	if got := ContextWindowForModel(testModelGPT54); got != 222222 {
 		t.Fatalf("ContextWindowForModel(env override) = %d, want 222222", got)
 	}
 

@@ -22,6 +22,7 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 	t.Parallel()
 
 	var repo *PGMetadataRepo
+
 	ctx := t.Context()
 
 	// nil receiver 호출 시 pool 역참조로 panic이 발생해야 한다.

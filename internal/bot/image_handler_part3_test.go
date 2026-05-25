@@ -32,7 +32,7 @@ func TestHandleIncomingImage_WithQuestionCommandMainGeneratorSuccess(t *testing.
 	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	msg := newTestImageMessage(server.URL, "user-1")
+	msg := newTestImageMessage(server.URL, captureTestUserID)
 
 	msg.Text = "!질문 " + promptText
 
@@ -87,7 +87,7 @@ func TestHandleIncomingImage_WithQuestionCommandSendsMentionBeforeAnswer(t *test
 		t.Fatalf("messages = %#v, want %#v", got, want)
 	}
 
-	assertMentionReplyCommand(t, replier.commands[0], "room-1", testMentionNickname, testMentionUserIDInt)
+	assertMentionReplyCommand(t, replier.commands[0], captureTestRoomID, testMentionNickname, testMentionUserIDInt)
 
 	if replier.commands[1].Mention != nil {
 		t.Fatalf("answer command mention = %+v, want nil", replier.commands[1].Mention)
@@ -117,7 +117,7 @@ func TestHandleIncomingImage_WithQuestionCommandSendsProgressNotifyWhileGenerati
 	svc.streamNotifyFirstDelay = 10 * time.Millisecond
 	svc.streamNotifySecondDelay = time.Second
 
-	msg := newTestImageMessage(server.URL, "user-1")
+	msg := newTestImageMessage(server.URL, captureTestUserID)
 
 	msg.Text = "!질문 " + promptText
 
@@ -157,8 +157,8 @@ func TestHandleIncomingReferencedImage_WithImageCommandMainGeneratorSuccess(t *t
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID:     "room-1",
-		UserID:     "user-1",
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
 		Type:       "26",
 		Attachment: referencedImageAttachment(server.URL + "/image.jpg"),
 		Text:       "!이미지 " + promptText,
@@ -190,7 +190,7 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	const promptText = "해당이미지를 분석해줘"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Type", testMIMEImagePNG)
 
 		if _, err := w.Write([]byte("thread-root-image")); err != nil {
 			t.Fatalf("w.Write() error = %v", err)
@@ -207,7 +207,7 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	svc := newTestImageServiceWithGenerator(t, sessions, memoryClient, publisher, replier, mainGen, imageGen, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	imageMsg := newTestOpenChatImageMessage(server.URL, "user-1", "image-chat-log-1")
+	imageMsg := newTestOpenChatImageMessage(server.URL, captureTestUserID, testImageChatLogID)
 
 	imageMsg.Text = "사진"
 	svc.HandleIncoming(t.Context(), imageMsg)
@@ -219,12 +219,12 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		RoomID:      "room-1",
-		UserID:      "user-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
 		ChatLogID:   "ask-chat-log-1",
 		RoomType:    "OD",
-		RoomLinkID:  "open-chat-1",
-		ThreadID:    "image-chat-log-1",
+		RoomLinkID:  testOpenChatID,
+		ThreadID:    testImageChatLogID,
 		ThreadScope: 3,
 		Type:        "1",
 		Text:        "!질문 " + promptText,
@@ -232,7 +232,7 @@ func TestHandleIncomingThreadAskUsesObservedRootImage(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, testImageAnswer)
 
-	assertImageCompletionInput(t, mainGen, "thread-root-image", "image/png")
+	assertImageCompletionInput(t, mainGen, "thread-root-image", testMIMEImagePNG)
 
 	if imageGen.calls != 0 {
 		t.Fatalf("imageGen.calls = %d, want 0", imageGen.calls)
@@ -272,7 +272,7 @@ func TestHandleIncomingImage_WithQuestionCommandUsesActiveSession(t *testing.T) 
 
 	withFixedPromptClock(t, fixedTestPromptTime())
 
-	msg := newTestImageMessage(server.URL, "user-1")
+	msg := newTestImageMessage(server.URL, captureTestUserID)
 
 	msg.Text = "!질문 " + promptText
 
@@ -310,14 +310,14 @@ func TestHandleIncomingImage_WithQuestionCommandBannedUserIgnored(t *testing.T) 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	imageGen := &stubImageGenerator{reply: testImageAnswer}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{
 		CaptureTimeout: time.Second,
-		BannedUserIDs:  []string{"banned-user"},
+		BannedUserIDs:  []string{testBannedUser},
 	})
 
 	svc.imageGen = imageGen
 
-	msg := newTestImageMessage(server.URL, "banned-user")
+	msg := newTestImageMessage(server.URL, testBannedUser)
 
 	msg.Text = "!질문 이 사진 설명해줘"
 

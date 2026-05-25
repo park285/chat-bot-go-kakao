@@ -1,7 +1,6 @@
 package app
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -126,6 +125,7 @@ func newCLIProxyImageEditPayloadServer(t *testing.T, assertBody func(*testing.T,
 		}
 
 		var body map[string]any
+
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatalf("Decode(request body) error = %v", err)
 		}
@@ -160,7 +160,7 @@ func newImagePromptPreparingCreatorForTest(t *testing.T, serverURL string, inner
 		inner:        inner,
 		promptClient: client,
 		prompts:      newImagePromptStoreForTest(t),
-		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		logger:       slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -207,6 +207,7 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	})
 
 	var body map[string]any
+
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatalf("Decode(request body) error = %v", err)
 	}
@@ -237,8 +238,8 @@ func assertAppPromptContainsNone(t *testing.T, label, value string, unwanted []s
 func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
-	if got := body["model"]; got != "gpt-5.5" {
-		t.Fatalf("model = %#v, want %#v", got, "gpt-5.5")
+	if got := body["model"]; got != imageGenerationModel {
+		t.Fatalf("model = %#v, want %#v", got, imageGenerationModel)
 	}
 
 	if _, ok := body["tools"]; ok {
@@ -273,8 +274,8 @@ func assertGroundingClassifierRequestBody(t *testing.T, body map[string]any, wan
 func assertRewriteRequestBody(t *testing.T, body map[string]any, wantPrompt string) {
 	t.Helper()
 
-	if got := body["model"]; got != "gpt-5.5" {
-		t.Fatalf("model = %#v, want %#v", got, "gpt-5.5")
+	if got := body["model"]; got != imageGenerationModel {
+		t.Fatalf("model = %#v, want %#v", got, imageGenerationModel)
 	}
 
 	if _, ok := body["tools"]; ok {

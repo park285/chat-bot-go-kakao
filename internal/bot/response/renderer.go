@@ -58,6 +58,7 @@ func loadRendererConfig(path string) (RendererConfig, error) {
 	}
 
 	var config RendererConfig
+
 	if err := yaml.Unmarshal(raw, &config); err != nil {
 		return RendererConfig{}, fmt.Errorf("unmarshal renderer config: %w", err)
 	}

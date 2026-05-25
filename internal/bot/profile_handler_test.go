@@ -17,7 +17,7 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
-		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Type", testMIMEImagePNG)
 		w.WriteHeader(http.StatusOK)
 
 		if _, err := w.Write([]byte("png-bytes")); err != nil {
@@ -28,7 +28,7 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 
 	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ImageReplier:   imgReplier,
 		ProfileLookup:  &stubProfileLookup{imageURL: server.URL + "/profile.png"},
 		CaptureTimeout: 50 * time.Millisecond,
@@ -37,7 +37,7 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 1234567890",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertNoReplies(t, replier.messages)
@@ -59,7 +59,7 @@ func TestHandleProfileCommandReportsNotFound(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ImageReplier:   &stubImageReplier{},
 		ProfileLookup:  &stubProfileLookup{imageErr: errProfileImageNotFound},
 		CaptureTimeout: 50 * time.Millisecond,
@@ -68,7 +68,7 @@ func TestHandleProfileCommandReportsNotFound(t *testing.T) {
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 1234567890",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertSingleReply(t, replier.messages, "profile_not_found")
@@ -78,7 +78,7 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ImageReplier:   &stubImageReplier{},
 		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
 		CaptureTimeout: 50 * time.Millisecond,
@@ -91,7 +91,7 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 1234567890",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertSingleReply(t, replier.messages, "profile_download_failed")
@@ -102,20 +102,20 @@ func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
 
 	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ImageReplier:   imgReplier,
 		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
 		CaptureTimeout: 50 * time.Millisecond,
 	})
 
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
-		return &ImageDownloadResult{Data: []byte("img"), MIMEType: "image/png"}, nil
+		return &ImageDownloadResult{Data: []byte("img"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 카푸",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertNoReplies(t, replier.messages)
@@ -130,7 +130,7 @@ func TestHandleProfileCommandSendsAllDuplicateNicknameProfiles(t *testing.T) {
 
 	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ImageReplier: imgReplier,
 		ProfileLookup: &stubProfileLookup{imageURLs: []string{
 			"https://example.com/first.png",
@@ -140,13 +140,13 @@ func TestHandleProfileCommandSendsAllDuplicateNicknameProfiles(t *testing.T) {
 	})
 
 	svc.downloadImageFn = func(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
-		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: "image/png"}, nil
+		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 카푸",
 		RoomID: "18219201472247343",
-		UserID: "operator-1",
+		UserID: testOperatorID,
 	})
 
 	assertNoReplies(t, replier.messages)

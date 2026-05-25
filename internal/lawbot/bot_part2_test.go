@@ -16,6 +16,7 @@ import (
 
 func (m *mockLawClient) Search(_ context.Context, query string) ([]beopmang.SearchResult, error) {
 	m.mu.Lock()
+
 	m.gotQueries = append(m.gotQueries, query)
 
 	searchErr := m.searchErr
@@ -37,6 +38,7 @@ func (m *mockLawClient) Search(_ context.Context, query string) ([]beopmang.Sear
 
 func (m *mockLawClient) GetLaw(_ context.Context, opts beopmang.GetLawOptions) ([]beopmang.Article, error) {
 	m.mu.Lock()
+
 	idx := len(m.gotOpts)
 
 	m.gotOpts = append(m.gotOpts, opts)
@@ -77,6 +79,7 @@ func (m *mockLawClient) SearchCases(_ context.Context, opts beopmang.SearchCases
 	copied := opts
 
 	m.mu.Lock()
+
 	m.gotSearchCasesOpts = &copied
 
 	searchCasesErr := m.searchCasesErr
@@ -93,6 +96,7 @@ func (m *mockLawClient) SearchCases(_ context.Context, opts beopmang.SearchCases
 
 func (m *mockLawClient) GetCase(_ context.Context, caseID string) (*beopmang.CaseDetail, error) {
 	m.mu.Lock()
+
 	m.getCaseCalls++
 
 	err := m.getCaseErrs[caseID]
@@ -114,6 +118,7 @@ func (m *mockLawClient) GetCase(_ context.Context, caseID string) (*beopmang.Cas
 
 func (m *mockLawClient) Overview(_ context.Context, _ beopmang.OverviewOptions) (*beopmang.OverviewResult, error) {
 	m.mu.Lock()
+
 	m.overviewCalls++
 
 	overviewErr := m.overviewErr

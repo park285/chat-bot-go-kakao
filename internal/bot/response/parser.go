@@ -76,6 +76,7 @@ func parseProfileForModel(model string) parseProfile {
 
 func parseStrict(raw string, profile parseProfile) (AssistantResponse, error) {
 	var resp AssistantResponse
+
 	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
 		return AssistantResponse{}, fmt.Errorf("unmarshal assistant response: %w", err)
 	}

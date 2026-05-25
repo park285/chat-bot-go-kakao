@@ -14,13 +14,13 @@ func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *
 	t.Parallel()
 
 	imgCreator := newBlockingImageCreator(&DrawImageResult{
-		ImageData: []byte("img"), MIMEType: "image/png",
+		ImageData: []byte("img"), MIMEType: testMIMEImagePNG,
 	})
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
 	stateStore := &contextRecordingDrawStateStore{}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -40,8 +40,8 @@ func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *
 
 	go func() {
 		svc.HandleIncoming(ctx, &IncomingMessage{
-			Text: "!그림 잠자는 캐릭터", RoomID: "room-1", UserID: "user-1",
-			ThreadID: "thread-1", ThreadScope: 2,
+			Text: "!그림 잠자는 캐릭터", RoomID: captureTestRoomID, UserID: captureTestUserID,
+			ThreadID: captureTestThreadID, ThreadScope: 2,
 		})
 		close(done)
 	}()
@@ -76,12 +76,12 @@ func TestHandleDrawImage_AppendsGeneratedImageToSession(t *testing.T) {
 
 	sessionStore := &stubSessionStore{}
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text: "생성 완료", ImageData: []byte("img"), MIMEType: "image/png",
+		Text: "생성 완료", ImageData: []byte("img"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
-	svc := newTestService(t, sessionStore, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, sessionStore, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -89,7 +89,7 @@ func TestHandleDrawImage_AppendsGeneratedImageToSession(t *testing.T) {
 	})
 
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 파란 고양이", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+		Text: "!그림 파란 고양이", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID,
 	})
 
 	if sessionStore.appendCalls != 1 {
@@ -109,12 +109,12 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text: "생성 완료", ImageData: []byte("first-image"), MIMEType: "image/png",
+		Text: "생성 완료", ImageData: []byte("first-image"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 	stateStore := newInMemoryDrawStateStore()
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -129,16 +129,16 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	}()
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 파란 고양이", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+		Text: "!그림 파란 고양이", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID,
 	})
 
 	waitForImageReply(t, imgReplier)
-	waitForDrawState(t, stateStore, &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"})
+	waitForDrawState(t, stateStore, &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID})
 
-	imgCreator.result = &DrawImageResult{Text: "수정 완료", ImageData: []byte("edited-image"), MIMEType: "image/png"}
+	imgCreator.result = &DrawImageResult{Text: "수정 완료", ImageData: []byte("edited-image"), MIMEType: testMIMEImagePNG}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 방금 이미지에서 배경만 밤하늘로 수정해줘", RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1",
+		Text: "!그림 방금 이미지에서 배경만 밤하늘로 수정해줘", RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: captureTestThreadID,
 	})
 
 	waitForImageReply(t, imgReplier)
@@ -155,7 +155,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 		t.Fatalf("edit prompt = %q, want user edit prompt", editReq.Prompt)
 	}
 
-	if string(editReq.BaseImage.Data) != "first-image" || editReq.BaseImage.MIMEType != "image/png" {
+	if string(editReq.BaseImage.Data) != "first-image" || editReq.BaseImage.MIMEType != testMIMEImagePNG {
 		t.Fatalf("base image = (%q, %q), want previous generated image", string(editReq.BaseImage.Data), editReq.BaseImage.MIMEType)
 	}
 }
@@ -173,22 +173,22 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 	t.Parallel()
 
 	stateStore := newInMemoryDrawStateStore()
-	meta := &messageContext{RoomID: "room-1", UserID: "user-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if err := stateStore.Store(t.Context(), &drawImageState{
 		Prompt:    "previous consolidated prompt",
-		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: "image/png"},
+		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: testMIMEImagePNG},
 		EditCount: drawImageRefreshAfterEdits,
 	}, drawMetaFromMessageContext(meta)); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		Text: "재생성 완료", ImageData: []byte("fresh-image"), MIMEType: "image/png",
+		Text: "재생성 완료", ImageData: []byte("fresh-image"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout: 50 * time.Millisecond,
 		ImageCreator:   imgCreator,
 		ImageReplier:   imgReplier,
@@ -202,7 +202,7 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 	}()
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 방금 이미지의 표정을 더 밝게 수정해줘", RoomID: "room-1", UserID: "user-1",
+		Text: "!그림 방금 이미지의 표정을 더 밝게 수정해줘", RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	waitForImageReply(t, imgReplier)
@@ -229,7 +229,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 
 	imageData := []byte("img")
 	imgCreator := newBlockingImageCreator(&DrawImageResult{
-		ImageData: imageData, MIMEType: "image/png",
+		ImageData: imageData, MIMEType: testMIMEImagePNG,
 	})
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
@@ -240,7 +240,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 		ImageReplier:          imgReplier,
 		ImageThreadGraftReady: true,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	t.Cleanup(func() {
 		imgCreator.Release()
 
@@ -253,7 +253,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 
 	go func() {
 		svc.HandleIncoming(t.Context(), &IncomingMessage{
-			Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+			Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 			ThreadID: "thread-99", ThreadScope: 2,
 		})
 		close(done)
@@ -265,7 +265,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 		t.Fatal("HandleIncoming blocked until image generation completed")
 	}
 
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 	assert.Empty(t, imgReplier.commands)
 
 	imgCreator.Release()
@@ -275,7 +275,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 	}
 
 	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, "room-1", imgReplier.commands[0].RoomID)
+	assert.Equal(t, captureTestRoomID, imgReplier.commands[0].RoomID)
 	assert.Equal(t, "thread-99", imgReplier.commands[0].ThreadID)
 	assert.Equal(t, 2, imgReplier.commands[0].ThreadScope)
 	assert.Equal(t, imageData, imgReplier.commands[0].ImageData)
@@ -285,7 +285,7 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 	t.Parallel()
 
 	imgCreator := newBlockingImageCreator(&DrawImageResult{
-		ImageData: []byte("img"), MIMEType: "image/png",
+		ImageData: []byte("img"), MIMEType: testMIMEImagePNG,
 	})
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
@@ -297,7 +297,7 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 		ImageReplier:          imgReplier,
 		ImageThreadGraftReady: true,
 	}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, metrics, opts)
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 	t.Cleanup(func() {
 		imgCreator.Release()
 
@@ -307,18 +307,18 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
-		ThreadID: "thread-1", ThreadScope: 2,
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
+		ThreadID: captureTestThreadID, ThreadScope: 2,
 	})
 	waitForBlockingImageCreatorStarted(t, imgCreator)
-	assert.Equal(t, []string{"draw_accepted"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted}, replier.messages)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text: "!질문", RoomID: "room-1", UserID: "user-1",
-		ThreadID: "thread-1", ThreadScope: 2,
+		Text: "!질문", RoomID: captureTestRoomID, UserID: captureTestUserID,
+		ThreadID: captureTestThreadID, ThreadScope: 2,
 	})
 
-	assert.Equal(t, []string{"draw_accepted", "usage"}, replier.messages)
+	assert.Equal(t, []string{testActionDrawAccepted, "usage"}, replier.messages)
 	assert.Equal(t, 2, metrics.askAccepted)
 	assert.Equal(t, 1, metrics.usageReplies)
 	assert.Empty(t, imgReplier.commands)
@@ -330,5 +330,5 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 	}
 
 	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, "thread-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, captureTestThreadID, imgReplier.commands[0].ThreadID)
 }

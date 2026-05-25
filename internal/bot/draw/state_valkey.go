@@ -73,7 +73,7 @@ func (s *ValkeyDrawStateStore) storeEncodedRecord(ctx context.Context, keys []st
 	return nil
 }
 
-//nolint:nilnil,revive // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
+//nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
 func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*ImageState, bool, error) {
 	keys, err := drawStateLookupScopes(meta)
 	if err != nil {
@@ -95,6 +95,7 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		}
 
 		var record drawStateRecord
+
 		if err := json.Unmarshal([]byte(candidate.raw), &record); err != nil {
 			return nil, false, fmt.Errorf("decode draw state record: %w", err)
 		}

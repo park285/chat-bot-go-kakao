@@ -43,7 +43,6 @@ func newPromptImprovementSink(path string) promptImprovementSink {
 	return &ndjsonPromptImprovementSink{path: trimmed}
 }
 
-//nolint:gocritic // CaptureTask는 호출부 값 시맨틱을 유지한다.
 func (s *ndjsonPromptImprovementSink) Append(task queue.CaptureTask) error {
 	if s == nil || strings.TrimSpace(s.path) == "" {
 		return nil
@@ -77,7 +76,7 @@ func (s *ndjsonPromptImprovementSink) Append(task queue.CaptureTask) error {
 	if err != nil {
 		return fmt.Errorf("open prompt improvement log: %w", err)
 	}
-	defer file.Close() //nolint:errcheck // append path only
+	defer file.Close()
 
 	if _, err := file.Write(append(line, '\n')); err != nil {
 		return fmt.Errorf("write prompt improvement log: %w", err)

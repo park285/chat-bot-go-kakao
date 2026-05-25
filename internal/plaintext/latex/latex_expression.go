@@ -159,7 +159,6 @@ func convertLatexScript(input string, mapping map[rune]rune) string {
 	return builder.String()
 }
 
-//nolint:nonamedreturns // 반환값 의미를 분명히 하기 위해 이름을 유지한다.
 func readLatexBracketContent(input string, open, closeMark byte) (content string, consumed int, ok bool) {
 	if input == "" || input[0] != open {
 		return "", 0, false

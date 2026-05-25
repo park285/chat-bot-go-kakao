@@ -13,6 +13,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
+const imageGenerationModel = "gpt-5.5"
+
 // imageCreatorIface mirrors bot.imageCreator for use in the app wiring layer.
 type imageCreatorIface interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
@@ -135,7 +137,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:       userPrompt,
 		Instructions: instructions,
-		Model:        "gpt-5.5",
+		Model:        imageGenerationModel,
 		Size:         "1024x1024",
 		Quality:      "high",
 		Action:       "generate",

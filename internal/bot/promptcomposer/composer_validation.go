@@ -25,7 +25,7 @@ func (c *Composer) validatePromptBundle(messages []cliproxy.Message) error {
 	parts := make([]string, 0, len(messages))
 	for i, message := range messages {
 		role := strings.ToLower(strings.TrimSpace(message.Role))
-		if role == "assistant" {
+		if role == messageRoleAssistant {
 			continue
 		}
 
@@ -51,6 +51,7 @@ func (c *Composer) validatePromptBundle(messages []cliproxy.Message) error {
 
 func (c *Composer) ValidationCause(err error) error {
 	var validationErr *ValidationError
+
 	if errors.As(err, &validationErr) {
 		return validationErr.cause
 	}

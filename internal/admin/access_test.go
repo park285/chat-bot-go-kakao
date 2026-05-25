@@ -7,12 +7,18 @@ import (
 	"time"
 )
 
+const (
+	testAdminID      = "admin-1"
+	testRoleViewer   = "viewer"
+	testRoleOperator = "operator"
+)
+
 func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
 	t.Parallel()
 
-	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1", "admin-1"}, map[string]string{
-		"viewer-1":   "viewer",
-		"operator-1": "operator",
+	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1", testAdminID}, map[string]string{
+		"viewer-1":   testRoleViewer,
+		"operator-1": testRoleOperator,
 	}, NewRateLimiter(10, time.Minute))
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", http.NoBody)
@@ -29,7 +35,7 @@ func TestAuthorizerRoleOverrideAndWrap(t *testing.T) {
 		t.Fatalf("Authorize(operator reset) = (%+v,%d,%t)", principal, status, ok)
 	}
 
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	if principal, status, ok := authorizer.Authorize(req, RoleAdmin); !ok || status != 0 || principal.Role != RoleAdmin {
 		t.Fatalf("Authorize(admin migrate) = (%+v,%d,%t)", principal, status, ok)
@@ -44,8 +50,8 @@ func TestParseRole(t *testing.T) {
 		wantRole Role
 		wantOK   bool
 	}{
-		{raw: "viewer", wantRole: RoleViewer, wantOK: true},
-		{raw: "operator", wantRole: RoleOperator, wantOK: true},
+		{raw: testRoleViewer, wantRole: RoleViewer, wantOK: true},
+		{raw: testRoleOperator, wantRole: RoleOperator, wantOK: true},
 		{raw: "admin", wantRole: RoleAdmin, wantOK: true},
 		{raw: "unknown", wantOK: false},
 	}
@@ -66,8 +72,8 @@ func TestAuthorizerAuthorizeUser(t *testing.T) {
 	t.Parallel()
 
 	authorizer := NewAuthorizer("secret", []string{"viewer-1", "operator-1"}, map[string]string{
-		"viewer-1":   "viewer",
-		"operator-1": "operator",
+		"viewer-1":   testRoleViewer,
+		"operator-1": testRoleOperator,
 	}, NewRateLimiter(10, time.Minute))
 
 	if principal, status, ok := authorizer.AuthorizeUser("viewer-1", RoleViewer); !ok || status != 0 || principal.Role != RoleViewer {

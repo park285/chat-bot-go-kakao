@@ -77,6 +77,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 	requestID := strings.TrimSpace(accepted.RequestID)
 	if requestID == "" {
 		s.logger.Warn("draw_image_status_unavailable", slog.String("reason", "missing_request_id"))
+
 		return nil
 	}
 

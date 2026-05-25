@@ -14,6 +14,7 @@ import (
 func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, command *parse.AdminCommand) {
 	if command == nil {
 		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), ReplyPolicy{FailureLog: "send admin invalid message failed"})
+
 		return
 	}
 

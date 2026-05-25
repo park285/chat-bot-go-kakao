@@ -41,7 +41,7 @@ func TestHandleConvertTipCommand(t *testing.T) {
 		Options{CaptureTimeout: time.Second},
 	)
 
-	meta := &messageContext{RoomID: "room-1"}
+	meta := &messageContext{RoomID: captureTestRoomID}
 	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, parse.ParsedCommand{})
 
 	assertSingleReply(t, replier.messages, "convert_usage")
@@ -67,7 +67,7 @@ func TestHandleConvertTipCommand_Banned(t *testing.T) {
 		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
 	)
 
-	meta := &messageContext{RoomID: "room-1", UserID: "banned-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: "banned-1"}
 	(convertController{svc}).handleConvertTipCommand(t.Context(), meta, parse.ParsedCommand{})
 
 	assertNoReplies(t, replier.messages)
@@ -93,7 +93,7 @@ func TestHandleConvertCommand_Banned(t *testing.T) {
 		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
 	)
 
-	meta := &messageContext{RoomID: "room-1", UserID: "banned-1"}
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: "banned-1"}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목"})
 
 	assertNoReplies(t, replier.messages)
@@ -119,7 +119,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 		Options{CaptureTimeout: time.Second, MarkdownReplier: mdReplier},
 	)
 
-	meta := &messageContext{RoomID: "room-1", ThreadID: "thread-1", ThreadScope: 2}
+	meta := &messageContext{RoomID: captureTestRoomID, ThreadID: captureTestThreadID, ThreadScope: 2}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// 마크다운 리플라이어로 전송되어야 한다.
@@ -132,7 +132,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 
 	reply := mdReplier.messages[0]
 
-	for _, want := range []string{"**【제목】**", "**굵게**"} {
+	for _, want := range []string{testTitleHeading, "**굵게**"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}
@@ -140,7 +140,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 
 	// thread 정보가 전달되어야 한다.
 	cmd := mdReplier.commands[0]
-	if cmd.RoomID != "room-1" || cmd.ThreadID != "thread-1" || cmd.ThreadScope != 2 {
+	if cmd.RoomID != captureTestRoomID || cmd.ThreadID != captureTestThreadID || cmd.ThreadScope != 2 {
 		t.Fatalf("command = %+v, want room=room-1 thread=thread-1 scope=2", cmd)
 	}
 }
@@ -160,7 +160,7 @@ func TestHandleConvertCommand_FallsBackToPlainReply(t *testing.T) {
 		Options{CaptureTimeout: time.Second},
 	)
 
-	meta := &messageContext{RoomID: "room-1"}
+	meta := &messageContext{RoomID: captureTestRoomID}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "# 제목\n**굵게**"})
 
 	// MarkdownReplier가 nil이면 일반 replier로 폴백한다.
@@ -170,7 +170,7 @@ func TestHandleConvertCommand_FallsBackToPlainReply(t *testing.T) {
 
 	reply := replier.messages[0]
 
-	for _, want := range []string{"**【제목】**", "**굵게**"} {
+	for _, want := range []string{testTitleHeading, "**굵게**"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}
@@ -193,7 +193,7 @@ func TestHandleConvertCommand_ComplexMarkdown(t *testing.T) {
 	)
 
 	input := "# 제목\n- **항목 1**\n- 항목 2\n> 인용문\n~~취소선~~"
-	meta := &messageContext{RoomID: "room-1"}
+	meta := &messageContext{RoomID: captureTestRoomID}
 	(convertController{svc}).handleConvertCommand(t.Context(), meta, parse.ParsedCommand{Prompt: input})
 
 	if len(mdReplier.messages) != 1 {
@@ -202,7 +202,7 @@ func TestHandleConvertCommand_ComplexMarkdown(t *testing.T) {
 
 	reply := mdReplier.messages[0]
 
-	for _, want := range []string{"**【제목】**", "⦁ **항목 1**", "⦁ 항목 2", "`‖ 인용문`"} {
+	for _, want := range []string{testTitleHeading, "⦁ **항목 1**", "⦁ 항목 2", "`‖ 인용문`"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}

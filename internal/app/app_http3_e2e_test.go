@@ -14,13 +14,22 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-func TestHTTP3WebhookReceivesSignedJSON(t *testing.T) {
-	t.Parallel()
+const testLocalhostAddr = "127.0.0.1:0"
+
+type h3TestEnv struct {
+	received  chan *http.Request
+	bodyBytes chan []byte
+	client    *http.Client
+	baseURL   string
+}
+
+func newH3TestEnv(t *testing.T) h3TestEnv {
+	t.Helper()
 
 	certFile, keyFile, caPool := writeLocalhostTestCert(t)
 	cfg := &config.Config{
 		HTTPTransports: []string{"h3"},
-		H3Addr:         "127.0.0.1:0",
+		H3Addr:         testLocalhostAddr,
 		H3CertFile:     certFile,
 		H3KeyFile:      keyFile,
 	}
@@ -30,55 +39,74 @@ func TestHTTP3WebhookReceivesSignedJSON(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		received <- r
+
 		bodyBytes <- b
+
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+	udp, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp", testLocalhostAddr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = udp.Close() }()
+
+	t.Cleanup(func() { _ = udp.Close() })
 
 	srv, err := newBotHTTP3Server(cfg, handler)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	go func() { _ = srv.Serve(udp) }()
-	defer func() { _ = srv.Close() }()
+
+	t.Cleanup(func() { _ = srv.Close() })
 
 	tr := &http3.Transport{TLSClientConfig: &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		RootCAs:    caPool,
 		ServerName: "localhost",
 	}}
-	defer func() { _ = tr.Close() }()
 
-	client := &http.Client{Transport: tr}
-	url := "https://localhost:" + strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port) + "/webhook/iris"
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader([]byte(`{"ok":true}`)))
+	t.Cleanup(func() { _ = tr.Close() })
+
+	return h3TestEnv{
+		received:  received,
+		bodyBytes: bodyBytes,
+		client:    &http.Client{Transport: tr},
+		baseURL:   "https://localhost:" + strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port),
+	}
+}
+
+func TestHTTP3WebhookReceivesSignedJSON(t *testing.T) {
+	t.Parallel()
+
+	env := newH3TestEnv(t)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.baseURL+"/webhook/iris", bytes.NewReader([]byte(`{"ok":true}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Iris-Signature", "test")
 
-	resp, err := client.Do(req)
+	resp, err := env.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", resp.StatusCode)
 	}
 
-	gotReq := <-received
+	gotReq := <-env.received
 	if gotReq.ProtoMajor != 3 {
 		t.Fatalf("ProtoMajor = %d, want 3", gotReq.ProtoMajor)
 	}
 
-	if got := string(<-bodyBytes); got != `{"ok":true}` {
+	if got := string(<-env.bodyBytes); got != `{"ok":true}` {
 		t.Fatalf("body = %q", got)
 	}
 

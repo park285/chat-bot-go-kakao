@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"testing"
@@ -32,7 +31,7 @@ func TestIMA2ImageCreatorAdapterUsesGenericContractWithoutPromptParsing(t *testi
 
 	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
 
-	result, err := adapter.GenerateImage(t.Context(), `텍스트 "카푸봇" 풍선에 넣어줘`, "draw safely")
+	result, err := adapter.GenerateImage(t.Context(), `텍스트 "카푸봇" 풍선에 넣어줘`, testDrawSafely)
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
@@ -98,7 +97,7 @@ func TestCLIProxyImageCreatorEditUsesHighFidelityReferenceImage(t *testing.T) {
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
 		Prompt:            "인형을 더 많이 추가해줘",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if err != nil {
@@ -124,7 +123,7 @@ func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
 		Prompt:            "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 		Refresh:           true,
 	})
@@ -177,7 +176,7 @@ func TestCLIProxyImageCreatorEditRetriesWithoutInputFidelityWhenModelRejects(t *
 
 	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
 		Prompt:            "인형을 더 많이 추가해줘",
-		SystemInstruction: "draw safely",
+		SystemInstruction: testDrawSafely,
 		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
 	})
 	if err != nil {
@@ -205,7 +204,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -216,13 +215,14 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2Failure(t *testi
 		t.Fatal("ImageCreator = nil, want chained image creator")
 	}
 
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
 	if err != nil {
 		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
 	}
 
 	if result == nil {
 		t.Fatal("ImageCreator.GenerateImage() result = nil")
+
 		return
 	}
 
@@ -249,7 +249,7 @@ func TestBuildImageRuntime_PromptPreparationUsesDrawContextBeyondCLIProxyTimeout
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -263,7 +263,7 @@ func TestBuildImageRuntime_PromptPreparationUsesDrawContextBeyondCLIProxyTimeout
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	result, err := runtime.ImageCreator.GenerateImage(ctx, "손오공 캐릭터 전신 일러스트", "draw safely")
+	result, err := runtime.ImageCreator.GenerateImage(ctx, "손오공 캐릭터 전신 일러스트", testDrawSafely)
 	if err != nil {
 		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
 	}
@@ -289,7 +289,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t 
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:         cfg,
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:      slog.New(slog.DiscardHandler),
 		PromptStore: newImagePromptStoreForTest(t),
 	}, client)
 	if err != nil {
@@ -300,7 +300,7 @@ func TestBuildImageRuntime_UsesPreparedCLIProxyFallbackAfterIMA2SafetyRefusal(t 
 		t.Fatal("ImageCreator = nil, want chained image creator")
 	}
 
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "draw safely")
+	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
 	if err != nil {
 		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
 	}
@@ -333,11 +333,11 @@ func TestWrapPreparedImageCreators_PreparesNonIMA2FallbackSegmentOnce(t *testing
 		[]imageCreatorIface{primary, fallback},
 		client,
 		newImagePromptStoreForTest(t),
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		slog.New(slog.DiscardHandler),
 	)
-	chained := chainImageCreators(creators, 0, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	chained := chainImageCreators(creators, 0, 0, slog.New(slog.DiscardHandler))
 
-	result, err := chained.GenerateImage(t.Context(), "blue cube", "draw safely")
+	result, err := chained.GenerateImage(t.Context(), "blue cube", testDrawSafely)
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}

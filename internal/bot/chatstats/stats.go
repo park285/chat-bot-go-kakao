@@ -96,15 +96,18 @@ func (c Controller) buildMentionChatStats(
 ) (ChatStatsResult, error) {
 	records, err := c.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
 	if err != nil {
-		return ChatStatsResult{}, err
+		return ChatStatsResult{}, fmt.Errorf("load chat stats room events: %w", err)
 	}
 
 	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(ChatStatsTimeZone))
+
 	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
 	stats.Nickname = strings.TrimSpace(target.Nickname)
+
 	if stats.Nickname == "" {
 		stats.Nickname = latestNicknameFromHistory(stats.History)
 	}
+
 	if stats.Nickname == "" {
 		stats.Nickname = "user:" + strings.TrimSpace(target.UserID)
 	}

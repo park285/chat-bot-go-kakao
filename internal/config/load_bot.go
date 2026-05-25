@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+const (
+	defaultModelKimi = "kimi-k2.6"
+	defaultModelMini = "gpt-5.4-mini"
+)
+
 func applyBotRuntimeEnvConfig(cfg *Config) {
 	applyBotHTTPTransportEnvConfig(cfg)
 	applyBotIrisEnvConfig(cfg)
@@ -114,12 +119,14 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 	}
 
 	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
-		cfg.CLIProxyModel = "kimi-k2.6"
+		cfg.CLIProxyModel = defaultModelKimi
 	}
 }
 
 func defaultSessionAllowedModels(defaultModel string) string {
-	models := []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview"}
+	models := make([]string, 0, 5)
+
+	models = append(models, "gpt-5.5", "gpt-5.4", defaultModelMini, "gemini-3.1-pro-preview")
 
 	trimmedDefault := strings.TrimSpace(defaultModel)
 	if trimmedDefault == "" {

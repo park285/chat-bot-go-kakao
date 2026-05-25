@@ -79,6 +79,7 @@ func TestProviderEmptyAndNormalize(t *testing.T) {
 	}
 
 	var nilProvider *Provider
+
 	if _, ok := nilProvider.LookupString("bot.usage"); ok {
 		t.Fatal("LookupString() nil provider ok = true, want false")
 	}

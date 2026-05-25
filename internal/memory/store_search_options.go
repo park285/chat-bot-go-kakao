@@ -2,7 +2,6 @@ package memory
 
 import "time"
 
-//nolint:gocritic // normalized는 nil-free value contract의 핵심이다.
 func (o SearchOptions) normalized() SearchOptions {
 	normalized := o
 

@@ -70,7 +70,7 @@ func sampleDurations(n int, f func() time.Duration) []time.Duration {
 }
 
 // legacyRetryDelay는 shared-go backoff 마이그레이션 이전의 retryDelay 알고리즘을
-// 동결(frozen) 사본으로 보존한다. parity 검정의 baseline 역할이며 production code가
+// 동결(frozen) 사본으로 보존한다. Parity 검정의 baseline 역할이며 production code가
 // 아니므로 향후 retryDelay 동작이 바뀌어도 함수 본문은 그대로 유지해야 한다.
 func legacyRetryDelay(attempt int) time.Duration {
 	if attempt < 0 {
@@ -84,7 +84,7 @@ func legacyRetryDelay(attempt int) time.Duration {
 }
 
 func randIntn64(n int64) int64 {
-	return rand.Int64N(n)
+	return rand.Int64N(n) //nolint:gosec // 테스트 전용 난수 생성.
 }
 
 func assertWithinTolerance(t *testing.T, want, got time.Duration, tol float64, label string) {
@@ -102,6 +102,7 @@ func assertWithinTolerance(t *testing.T, want, got time.Duration, tol float64, l
 	if delta < 0 {
 		delta = -delta
 	}
+
 	if float64(delta)/float64(want) > tol {
 		t.Fatalf("%s: want %v ±%.0f%%, got %v", label, want, tol*100, got)
 	}

@@ -10,7 +10,6 @@ import (
 
 var luaCommitExec = valkey.NewLuaScript(LuaCommit)
 
-//nolint:gocritic // commit params는 boundary payload라 값으로 받아 호출부를 단순화한다.
 func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitParams) (Snapshot, error) {
 	client, err := r.clientOrError()
 	if err != nil {

@@ -127,11 +127,13 @@ func adminCaptureDLQHandler(t *testing.T, requests *int) http.HandlerFunc {
 
 		if r.Method == http.MethodGet && r.URL.Path == "/admin/capture-dlq" {
 			writeAdminClientResponse(t, w, `{"status":"ok","items":[{"id":"dlq-1","roomId":"room-1","userId":"user-1","promptPreview":"prompt","promptLength":6,"answerPreview":"answer","answerLength":6,"attempts":2,"lastError":"boom","failedAt":"2026-03-13T00:00:00Z"}]}`)
+
 			return
 		}
 
 		if r.Method == http.MethodPost && r.URL.Path == "/admin/capture-dlq/requeue" {
 			writeAdminClientResponse(t, w, `{"status":"ok","id":"dlq-1"}`)
+
 			return
 		}
 

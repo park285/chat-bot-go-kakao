@@ -7,6 +7,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
+const captureTypeChatTurn = "chat_turn"
+
 func (s *Service) captureCandidates(ctx context.Context, input *CaptureInput, scopeKey string, candidates []gemini.MemoryCandidate) (int, []error) {
 	prepared := s.prepareCandidates(candidates)
 	if len(prepared) == 0 {
@@ -44,7 +46,7 @@ func (s *Service) upsertPrepared(
 			Body:       candidate.body,
 			Tags:       candidates[candidate.index].Tags,
 			Importance: candidates[candidate.index].Importance,
-			SourceKind: "chat_turn",
+			SourceKind: captureTypeChatTurn,
 			EmbedModel: s.gemini.EmbeddingModel(),
 			IndexModel: s.gemini.IndexModel(),
 			Embedding:  embeddings[i],

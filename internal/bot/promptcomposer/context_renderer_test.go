@@ -129,6 +129,7 @@ func TestPromptContextBlocks(t *testing.T) {
 		blocks := PromptContextBlocks(hits, records)
 
 		require.Len(t, blocks, 1)
+
 		block := blocks[0]
 		assert.Equal(t, "bot.memory.header", block.HeaderKey())
 		assert.Equal(t, "bot.memory.item", block.ItemKey())

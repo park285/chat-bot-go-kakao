@@ -24,6 +24,7 @@ type stubStreamGenerator struct {
 
 func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	s.mu.Lock()
+
 	s.calls++
 
 	s.input = cloneStreamRequest(req)
@@ -42,6 +43,7 @@ func (s *stubStreamGenerator) Complete(ctx context.Context, req *cliproxy.Comple
 
 func (s *stubStreamGenerator) CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
 	s.mu.Lock()
+
 	s.calls++
 
 	s.input = cloneStreamRequest(req)
@@ -74,7 +76,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	doneCh := make(chan struct{})
 	close(doneCh) // 즉시 완료
 
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -106,7 +108,7 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay, finishAfte
 		close(doneCh)
 	}()
 
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 
 	if len(replier.messages) != wantMessages {
 		t.Fatalf("messages = %d, want %d", len(replier.messages), wantMessages)
@@ -126,7 +128,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	cancel() // 즉시 취소
 
 	doneCh := make(chan struct{})
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(ctx, &messageContext{UserID: "user-1", RoomID: "room-1"}, doneCh)
+	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(ctx, &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -191,7 +193,7 @@ func TestHandleAskDoesNotUseStructuredOutputsWithStreamGenerator(t *testing.T) {
 
 	svc := newMinimalServiceWithStreamGenOptions(t, replier, gen, opts)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if gen.input.ResponseFormat != nil {
 		t.Fatalf("gen.input.ResponseFormat = %#v, want nil for ask stream path", gen.input.ResponseFormat)

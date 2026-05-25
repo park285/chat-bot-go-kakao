@@ -8,7 +8,6 @@ import (
 	"github.com/pgvector/pgvector-go"
 )
 
-//nolint:gocritic // 내부 검색 파이프라인도 nil semantics 없이 value-based로 유지한다.
 func (s *Store) searchInternal(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]SearchResult, error) {
 	plan := newSearchPlan(scopeKey, embedding, opts)
 
@@ -20,7 +19,6 @@ func (s *Store) searchInternal(ctx context.Context, scopeKey string, embedding [
 	return buildSearchResults(rows, plan.opts), nil
 }
 
-//nolint:gocritic // search plan은 normalized value 옵션만 받는다.
 func newSearchPlan(scopeKey string, embedding []float32, opts SearchOptions) searchPlan {
 	normalizedOpts := opts.normalized()
 
@@ -32,7 +30,6 @@ func newSearchPlan(scopeKey string, embedding []float32, opts SearchOptions) sea
 	}
 }
 
-//nolint:gocritic // value-based plan을 그대로 실행해 포인터 nil contract를 피한다.
 func runSearchPlan(ctx context.Context, db *sql.DB, resolvedPlan searchPlan) ([]searchRow, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

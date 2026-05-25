@@ -9,7 +9,6 @@ import (
 	"github.com/pgvector/pgvector-go"
 )
 
-//nolint:gocritic // 세션 설정도 value-based 검색 옵션만 사용한다.
 func applySearchSessionSettings(ctx context.Context, tx sqlExecutor, resolvedOpts SearchOptions) error {
 	mode := strings.TrimSpace(resolvedOpts.HNSWIterativeScan)
 	if mode == "" && resolvedOpts.HNSWEFSearch <= 0 {
@@ -37,6 +36,7 @@ func applySearchSessionSettings(ctx context.Context, tx sqlExecutor, resolvedOpt
 
 func clampHNSWEFSearch(value int) int {
 	const maxEFSearch = 1000
+
 	if value > maxEFSearch {
 		return maxEFSearch
 	}
@@ -56,11 +56,12 @@ func execSearchSetting(ctx context.Context, tx sqlExecutor, query string) error 
 	return nil
 }
 
-//nolint:gocritic // 쿼리 단계에서도 value-based 옵션 계약을 유지한다.
 func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVector pgvector.Vector, candidateLimit int, opts SearchOptions) ([]searchRow, error) {
 	resolvedOpts := opts.normalized()
 	finalScoreProjection := searchFinalScoreProjection(4, resolvedOpts)
-	args := []any{queryVector, scopeKey, candidateLimit}
+	args := make([]any, 0, 3+len(finalScoreProjection.vars)+1+1)
+
+	args = append(args, queryVector, scopeKey, candidateLimit)
 
 	args = append(args, finalScoreProjection.vars...)
 
@@ -90,7 +91,7 @@ func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVecto
 	if err != nil {
 		return nil, fmt.Errorf("query search rows: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // Read-only query cleanup.
+	defer rows.Close()
 
 	searchRows, collectErr := collectSearchRows(rows, resolvedOpts.Limit)
 	if collectErr != nil {
@@ -100,7 +101,6 @@ func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVecto
 	return searchRows, nil
 }
 
-//nolint:gocritic // score projection은 normalized value 옵션만 참조한다.
 func searchFinalScoreProjection(startAt int, opts SearchOptions) searchScoreProjection {
 	resolvedOpts := opts.normalized()
 

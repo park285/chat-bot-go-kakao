@@ -1,4 +1,3 @@
-//nolint:gocritic // 테스트 stub은 production interface의 값 전달 시그니처를 그대로 구현한다.
 package bot
 
 import (
@@ -282,7 +281,7 @@ func newTestSimService(
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -316,7 +315,7 @@ func newPersistentSimStores(t *testing.T) (*simstate.Store, *simstate.SessionSto
 func assertSavedSimStateHasProtagonistName(t *testing.T, store *simstate.Store) {
 	t.Helper()
 
-	state, ok, loadErr := store.Load(t.Context(), "room-1", "", "user-1")
+	state, ok, loadErr := store.Load(t.Context(), captureTestRoomID, "", captureTestUserID)
 	if loadErr != nil {
 		t.Fatalf("Load() error = %v", loadErr)
 	}
@@ -351,7 +350,7 @@ func simMutationLockCases() []simMutationLockCase {
 		},
 		{
 			name:    "resume",
-			message: "!시뮬 재개",
+			message: testSimResume,
 			assertCalls: func(t *testing.T, states *stubSimStateStore, sessions *stubSessionStore) {
 				t.Helper()
 

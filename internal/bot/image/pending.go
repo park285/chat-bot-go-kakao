@@ -148,9 +148,12 @@ func PendingScopes(meta *MessageMeta) ([]string, error) {
 	}
 
 	if tid := strings.TrimSpace(meta.ObservedThreadID); tid != "" {
-		keys := []string{build(pendingScopeThread + EscapeKeyPart(tid))}
+		keys := make([]string, 0, 2)
 
-		keys = append(keys, build(pendingScopeAnchor+EscapeKeyPart(tid)))
+		keys = append(keys,
+			build(pendingScopeThread+EscapeKeyPart(tid)),
+			build(pendingScopeAnchor+EscapeKeyPart(tid)),
+		)
 
 		return keys, nil
 	}

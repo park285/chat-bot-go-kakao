@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -64,7 +65,7 @@ func (r serviceSimRuntime) RenderAnswerOutput(answer string) string {
 }
 
 func (r serviceSimRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
-	return enqueueCommandJob(r.Service, ctx, meta, release, run)
+	return enqueueCommandJob(ctx, r.Service, meta, release, run)
 }
 
 func (r serviceSimRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
@@ -76,7 +77,11 @@ func (r serviceSimRuntime) PromptCacheKey(meta *messageContext) string {
 }
 
 func (r serviceSimRuntime) ValidateGeneratedAnswer(answer string) error {
-	return validateGeneratedAnswer(answer)
+	if err := validateGeneratedAnswer(answer); err != nil {
+		return fmt.Errorf("validate sim answer: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) simDepsVal() sim.Deps {

@@ -198,6 +198,7 @@ func (r *memoryV2Runtime) tryStartCompaction(sid string) bool {
 
 func (r *memoryV2Runtime) markPendingCompaction(sid string) {
 	r.compactMu.Lock()
+
 	r.compactPending[sid] = struct{}{}
 	r.compactMu.Unlock()
 }

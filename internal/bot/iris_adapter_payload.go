@@ -33,6 +33,7 @@ func eventPayloadType(raw []byte) string {
 	var payload struct {
 		Type string `json:"type"`
 	}
+
 	if err := json.Unmarshal([]byte(rawText), &payload); err != nil {
 		return ""
 	}

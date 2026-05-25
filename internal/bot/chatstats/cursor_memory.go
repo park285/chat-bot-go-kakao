@@ -14,7 +14,6 @@ func NewInMemoryCursorStore() *InMemoryCursorStore {
 	return &InMemoryCursorStore{cursors: map[Scope]int64{}}
 }
 
-//nolint:gocritic // 커서 조회는 map lookup처럼 값, 존재 여부, 오류를 함께 반환한다.
 func (s *InMemoryCursorStore) Load(_ context.Context, scope Scope) (int64, bool, error) {
 	if s == nil {
 		return 0, false, nil

@@ -53,6 +53,7 @@ func NewFromPath(path string) (*Provider, error) {
 
 func NewFromYAML(yamlContent string) (*Provider, error) {
 	var raw any
+
 	if err := yaml.Unmarshal([]byte(yamlContent), &raw); err != nil {
 		return nil, fmt.Errorf("unmarshal yaml failed: %w", err)
 	}

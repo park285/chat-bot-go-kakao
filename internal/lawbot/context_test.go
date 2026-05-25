@@ -14,7 +14,7 @@ func TestBuildLegalContext_SplitsSections(t *testing.T) {
 
 	got := lawbot.BuildLegalContext(
 		"민법",
-		[]beopmang.Article{{Label: "제750조", FullText: "제750조(불법행위의 내용) 고의 또는 과실로..."}},
+		[]beopmang.Article{{Label: testArticle750, FullText: "제750조(불법행위의 내용) 고의 또는 과실로..."}},
 		[]beopmang.CaseDetail{{CaseNo: "2025다212444", Court: "대법원", DecisionDate: "2025-10-30", CaseName: "손해배상(기)", Summary: "요약", Reasoning: "이유"}},
 	)
 

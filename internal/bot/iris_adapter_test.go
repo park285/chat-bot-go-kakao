@@ -163,7 +163,7 @@ func TestSendImageReply_WithThread(t *testing.T) {
 	sender := NewIrisReplySender(fake)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:      "room-1",
+		RoomID:      captureTestRoomID,
 		ImageData:   []byte("base64data"),
 		ThreadID:    "thread-42",
 		ThreadScope: 2,
@@ -171,7 +171,7 @@ func TestSendImageReply_WithThread(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, fake.sentImages, 1)
-	assert.Equal(t, "room-1", fake.sentImages[0].room)
+	assert.Equal(t, captureTestRoomID, fake.sentImages[0].room)
 	assert.Equal(t, []byte("base64data"), fake.sentImages[0].imageData)
 	assert.GreaterOrEqual(t, len(fake.sentImages[0].opts), 2)
 }
@@ -183,7 +183,7 @@ func TestSendImageReply_WithoutThread(t *testing.T) {
 	sender := NewIrisReplySender(fake)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
 
@@ -199,7 +199,7 @@ func TestSendImageReply_Error(t *testing.T) {
 	sender := NewIrisReplySender(fake)
 
 	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
-		RoomID:    "room-1",
+		RoomID:    captureTestRoomID,
 		ImageData: []byte("data"),
 	})
 
@@ -212,25 +212,27 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 	var got struct {
 		ClientRequestID string `json:"clientRequestId"`
 	}
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, iris.PathReply, r.URL.Path)
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&got))
-		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.Equal(t, iris.PathReply, r.URL.Path)
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got))
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "req-1",
-			Room:      "room-1",
+			Room:      captureTestRoomID,
 			Type:      "text",
 		}))
 	}))
+
 	defer server.Close()
 
 	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
 	sender := NewIrisReplySender(client)
 
 	err := sender.SendReply(t.Context(), ReplyCommand{
-		RoomID:          "room-1",
-		Message:         "hello",
+		RoomID:          captureTestRoomID,
+		Message:         testHello,
 		ClientRequestID: "chatbotgo:log-42:reply-v1",
 	})
 
@@ -265,7 +267,7 @@ func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
 	fake := &fakeIrisClient{sendMessageErrs: []error{assert.AnError, nil}}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, assert.AnError)
@@ -279,13 +281,13 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 		sendAccepted: &iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "queued",
-			RequestID: "req-text",
-			Room:      "room-1",
+			RequestID: testReqText,
+			Room:      captureTestRoomID,
 			Type:      "text",
 		},
 		statuses: []*iris.ReplyStatusSnapshot{
-			{RequestID: "req-text", State: "sending"},
-			{RequestID: "req-text", State: "handoff_completed"},
+			{RequestID: testReqText, State: "sending"},
+			{RequestID: testReqText, State: "handoff_completed"},
 		},
 	}
 	sender := NewIrisReplySender(fake)
@@ -293,10 +295,10 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.NoError(t, err)
-	require.Equal(t, []string{"req-text", "req-text"}, fake.statusRequests)
+	require.Equal(t, []string{testReqText, testReqText}, fake.statusRequests)
 }
 
 func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
@@ -307,12 +309,12 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 		sendAccepted: &iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "queued",
-			RequestID: "req-text",
-			Room:      "room-1",
+			RequestID: testReqText,
+			Room:      captureTestRoomID,
 			Type:      "text",
 		},
 		status: &iris.ReplyStatusSnapshot{
-			RequestID: "req-text",
+			RequestID: testReqText,
 			State:     "failed",
 			Detail:    &detail,
 		},
@@ -322,11 +324,11 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: "room-1", Message: "hello"})
+	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "platform callback returned failure")
-	require.Equal(t, []string{"req-text"}, fake.statusRequests)
+	require.Equal(t, []string{testReqText}, fake.statusRequests)
 }
 
 func transientReplyConnectionRefusedErr() error {
@@ -353,15 +355,15 @@ func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) 
 func sendTestReply(ctx context.Context, sender *irisReplySender, replyKind string) error {
 	switch replyKind {
 	case testReplyKindMessage:
-		if err := sender.SendReply(ctx, ReplyCommand{RoomID: "room-1", Message: "hello"}); err != nil {
+		if err := sender.SendReply(ctx, ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
 			return fmt.Errorf("send test message reply: %w", err)
 		}
 	case testReplyKindMarkdown:
-		if err := sender.SendMarkdownReply(ctx, MarkdownReplyCommand{RoomID: "room-1", Markdown: "**hello**"}); err != nil {
+		if err := sender.SendMarkdownReply(ctx, MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
 			return fmt.Errorf("send test markdown reply: %w", err)
 		}
 	case testReplyKindImage:
-		if err := sender.SendImageReply(ctx, ImageReplyCommand{RoomID: "room-1", ImageData: []byte("image")}); err != nil {
+		if err := sender.SendImageReply(ctx, ImageReplyCommand{RoomID: captureTestRoomID, ImageData: []byte("image")}); err != nil {
 			return fmt.Errorf("send test image reply: %w", err)
 		}
 	default:
@@ -391,10 +393,4 @@ func newFastRetryIrisReplySender(fake *fakeIrisClient) *irisReplySender {
 type confirmedImageReplyServerState struct {
 	postCount   int
 	statusCount int
-}
-
-func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
-	t.Helper()
-
-	return assertConfirmedImageReplyHeaders(t, w, r) && assertConfirmedImageReplyMultipart(t, w, r)
 }

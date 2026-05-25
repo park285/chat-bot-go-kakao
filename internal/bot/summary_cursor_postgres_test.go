@@ -21,8 +21,8 @@ func TestPostgresChatSummaryCursorStore_LoadStoreAndThreadIsolation(t *testing.T
 	}
 
 	store := NewPostgresChatSummaryCursorStore(db)
-	rootScope := chatSummaryScope{RoomID: "42", UserID: "user-1"}
-	threadScope := chatSummaryScope{RoomID: "42", UserID: "user-1", ThreadID: "9001"}
+	rootScope := chatSummaryScope{RoomID: "42", UserID: captureTestUserID}
+	threadScope := chatSummaryScope{RoomID: "42", UserID: captureTestUserID, ThreadID: "9001"}
 	otherUserScope := chatSummaryScope{RoomID: "42", UserID: "user-2"}
 
 	requireChatSummaryCursorState(ctx, t, store, rootScope, 0, false)
@@ -84,7 +84,7 @@ CREATE TABLE chat_summary_cursors (
 	}
 
 	store := NewPostgresChatSummaryCursorStore(db)
-	userOneScope := chatSummaryScope{RoomID: "42", UserID: "user-1"}
+	userOneScope := chatSummaryScope{RoomID: "42", UserID: captureTestUserID}
 	userTwoScope := chatSummaryScope{RoomID: "42", UserID: "user-2"}
 
 	if err := store.Store(ctx, userOneScope, 201); err != nil {

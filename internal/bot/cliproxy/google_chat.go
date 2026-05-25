@@ -146,7 +146,7 @@ func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageP
 					},
 				},
 			})
-		case "system":
+		case messageRoleSystem:
 			result = append(result, openai.ChatCompletionMessageParamUnion{
 				OfSystem: &openai.ChatCompletionSystemMessageParam{
 					Content: openai.ChatCompletionSystemMessageParamContentUnion{
@@ -179,7 +179,7 @@ func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.Cha
 
 	stream := c.streamOpenai.Chat.Completions.NewStreaming(ctx, *params)
 
-	defer func() { _ = stream.Close() }() //nolint:errcheck // 스트림 종료 에러는 무시해도 안전하다.
+	defer func() { _ = stream.Close() }()
 
 	acc := openai.ChatCompletionAccumulator{}
 	notified := false
@@ -308,6 +308,7 @@ func applyCompatChatCompletionUsage(out *TokenUsage, usage *openai.CompletionUsa
 	var compat struct {
 		CachedTokens int `json:"cached_tokens"`
 	}
+
 	if err := json.Unmarshal([]byte(raw), &compat); err != nil {
 		return
 	}

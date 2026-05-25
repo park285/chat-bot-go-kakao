@@ -13,7 +13,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.HTTPTransportEnabled("h3") {
 		h3Server, err := newBotHTTP3Server(a.cfg, a.routes())
 		if err != nil {
-			return err
+			return fmt.Errorf("create h3 server: %w", err)
 		}
 
 		a.h3Server = h3Server
@@ -127,6 +127,7 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 	if a.metadataPool != nil {
 		steps = append(steps, func() error {
 			a.metadataPool.Close()
+
 			return nil
 		})
 	}

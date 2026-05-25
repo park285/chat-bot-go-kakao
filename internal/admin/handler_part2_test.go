@@ -13,6 +13,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
+const testUserScope = "user::user-1"
+
 func assertMemoryMigrationResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager, auditLog *fakeAuditLog) {
 	t.Helper()
 
@@ -20,7 +22,7 @@ func assertMemoryMigrationResponse(t *testing.T, rec *httptest.ResponseRecorder,
 		t.Fatalf("migrate scope = %d body=%q", rec.Code, rec.Body.String())
 	}
 
-	if memoryManager.migrateFrom != "room-1::user-1" || memoryManager.migrateTo != "user::user-1" {
+	if memoryManager.migrateFrom != "room-1::user-1" || memoryManager.migrateTo != testUserScope {
 		t.Fatalf("migrate args = from:%q to:%q", memoryManager.migrateFrom, memoryManager.migrateTo)
 	}
 
@@ -34,16 +36,16 @@ func TestHandlerAuditList(t *testing.T) {
 
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
-			{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: "admin-1", RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: "user::user-1", CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "memory_delete", AdminUserID: "admin-1", MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
+			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&offset=0&since=2026-03-13T01:01:00Z", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -79,16 +81,16 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 
 	auditLog := &fakeAuditLog{
 		entries: []audit.AuditEntry{
-			{Action: "session_reset", AdminUserID: "admin-1", CreatedAt: "2026-03-13T01:00:00Z"},
-			{Action: "memory_migrate_scope", AdminUserID: "admin-1", RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: "user::user-1", CreatedAt: "2026-03-13T01:01:00Z"},
-			{Action: "memory_delete", AdminUserID: "admin-1", MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
+			{Action: "session_reset", AdminUserID: testAdminID, CreatedAt: "2026-03-13T01:00:00Z"},
+			{Action: "memory_migrate_scope", AdminUserID: testAdminID, RoomID: "room-1", UserID: "user-1", FromScope: "room-1::user-1", ToScope: testUserScope, CreatedAt: "2026-03-13T01:01:00Z"},
+			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&cursor="+audit.EncodeAuditCursor(1), http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -115,11 +117,11 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 func TestHandlerAuditListInvalidCursor(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{"admin-1"}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?cursor=bad-cursor", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
-	req.Header.Set(HeaderAdminUserID, "admin-1")
+	req.Header.Set(HeaderAdminUserID, testAdminID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

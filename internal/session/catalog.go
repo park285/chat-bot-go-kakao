@@ -245,9 +245,13 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 }
 
 func sessionStorageKeys(sessionID string) []string {
-	keys := []string{sessionKey(sessionID, "", "")}
+	keys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
 
-	return append(keys, memoryv2.SessionBundleKeys(sessionID)...)
+	keys = append(keys, sessionKey(sessionID, "", ""))
+
+	keys = append(keys, memoryv2.SessionBundleKeys(sessionID)...)
+
+	return keys
 }
 
 func (c *ValkeySessionCatalog) MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (SessionRef, error) {

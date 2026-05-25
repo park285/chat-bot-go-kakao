@@ -61,7 +61,6 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (SimS
 	return normalizeState(state), true, nil
 }
 
-//nolint:gocritic // Copying the DTO keeps the persistence API simple for callers.
 func (s *Store) Save(ctx context.Context, roomID, threadID, userID string, state SimState) error {
 	state = normalizeState(state)
 
@@ -106,7 +105,6 @@ func (s *Store) LoadSnapshot(ctx context.Context, roomID, threadID, userID strin
 	return state, true, nil
 }
 
-//nolint:gocritic // Copying the DTO keeps snapshot persistence simple for callers.
 func (s *Store) SaveSnapshot(ctx context.Context, roomID, threadID, userID string, state SimState) error {
 	raw, err := s.Export(state)
 	if err != nil {
@@ -132,7 +130,6 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 	return nil
 }
 
-//nolint:gocritic // Copying the DTO keeps checkpoint persistence simple for callers.
 func (s *Store) SaveCheckpoint(ctx context.Context, roomID, threadID, userID string, checkpoint Checkpoint) error {
 	normalizeCheckpoint(&checkpoint)
 
@@ -262,7 +259,6 @@ func (s *Store) deleteKey(ctx context.Context, key, kind string) error {
 	return nil
 }
 
-//nolint:gocritic // Copying the DTO keeps export call sites straightforward.
 func (s *Store) Export(state SimState) (string, error) {
 	payload := SavePayload{
 		Type:    SaveType,
@@ -332,6 +328,7 @@ func (s *Store) decodePayload(raw string, enforceLimit bool) (SavePayload, error
 	}
 
 	var payload SavePayload
+
 	if err := json.Unmarshal([]byte(payloadText), &payload); err != nil {
 		return SavePayload{}, fmt.Errorf("%w: %w", errInvalidPayload, err)
 	}
@@ -355,7 +352,6 @@ func (s *Store) clientOrError() (valkey.Client, error) {
 	return s.client, nil
 }
 
-//nolint:gocritic // Copying the DTO keeps normalization side-effect free.
 func normalizeState(state SimState) SimState {
 	if state.Version <= 0 {
 		state.Version = SaveVersion

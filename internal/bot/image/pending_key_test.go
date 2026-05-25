@@ -89,7 +89,7 @@ func TestValkeyPendingStore_UsesConfiguredTTLForLogicalExpiry(t *testing.T) {
 
 	store.SetNow(func() time.Time { return base })
 
-	meta := &MessageMeta{RoomID: "room-1", UserID: "user-1"}
+	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: "user-1"}
 	if err := store.Store(t.Context(), "prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}

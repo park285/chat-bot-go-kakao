@@ -18,20 +18,20 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	sessions := &stubSessionStore{session: testPromptSession()}
 	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: testMemoryContext()}
 	publisher := &stubPublisher{}
-	generator := &stubGenerator{reply: "answer"}
+	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, memoryClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	threadID := " thread-1 "
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &threadID}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
 	if generator.calls != 1 || len(generator.input.Messages) != 8 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
 	wantPrefix := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: "system"},
+		{Role: messageRoleSystem, Content: testRoleSystem},
 		{Role: messageRoleSystem, Content: "final output rules"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
@@ -43,15 +43,15 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 		t.Fatalf("generator cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if sessions.appendedPrompt != "current prompt" || sessions.appendedAnswer != "answer" || sessions.appendedThread != "thread-1" || sessions.appendedUser != "user-1" {
+	if sessions.appendedPrompt != "current prompt" || sessions.appendedAnswer != testActionAnswer || sessions.appendedThread != captureTestThreadID || sessions.appendedUser != captureTestUserID {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 
-	assertSingleReply(t, replier.messages, "answer")
+	assertSingleReply(t, replier.messages, testActionAnswer)
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != "current prompt" || requests[0].Answer != "answer" || requests[0].ModelAnswer != "answer" {
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer || requests[0].ModelAnswer != testActionAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
@@ -59,13 +59,13 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 	t.Parallel()
 
-	generator := &ctxAwareGenerator{reply: "answer"}
+	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1"})
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID})
 
 	if generator.calls != 1 || generator.ctxErr != nil {
 		t.Fatalf("generator.calls=%d ctxErr=%v", generator.calls, generator.ctxErr)
@@ -84,29 +84,29 @@ func TestServiceFinalizeAnswerPassesUsageToSessionStore(t *testing.T) {
 	}
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "answer", usage: usage}
+	generator := &stubGenerator{reply: testActionAnswer, usage: usage}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if sessions.appendedUsage != usage {
 		t.Fatalf("appendedUsage = %#v, want %#v", sessions.appendedUsage, usage)
 	}
 
-	assertSingleReply(t, replier.messages, "answer")
+	assertSingleReply(t, replier.messages, testActionAnswer)
 }
 
 func TestServiceFinalizeAnswerStoresActualCompletionModel(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "answer", model: "gpt-5.4-mini-actual"}
+	generator := &stubGenerator{reply: testActionAnswer, model: "gpt-5.4-mini-actual"}
 	replier := &stubReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
 
-	meta := &webhook.MessageJSON{UserID: "user-1"}
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: meta})
+	meta := &webhook.MessageJSON{UserID: captureTestUserID}
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: meta})
 
 	if got := sessions.appendedModel; got != "gpt-5.4-mini-actual" {
 		t.Fatalf("appendedModel = %q, want actual completion model", got)
@@ -117,14 +117,14 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	t.Parallel()
 
 	sessions := &ctxAwareSessionStore{}
-	generator := &ctxAwareGenerator{reply: "answer"}
+	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &ctxAwareReplier{}
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	handleIrisMessage(ctx, svc, &webhook.Message{Msg: "!질문 hello", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(ctx, svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if sessions.appendCalls != 1 {
 		t.Fatalf("appendCalls = %d, want 1", sessions.appendCalls)
@@ -134,13 +134,13 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 		t.Fatalf("appendCtxErr = %v, want nil", sessions.appendCtxErr)
 	}
 
-	assertSingleReply(t, replier.messages, "answer")
+	assertSingleReply(t, replier.messages, testActionAnswer)
 }
 
 func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
 	parentCtx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -170,14 +170,14 @@ func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
 
 	svc.logger = logger
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문   안녕\n주민번호는 1234가 아니고 그냥 테스트야   ",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "user-1"},
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
 	entries := logEntries(t, &buf)
@@ -218,11 +218,11 @@ func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	svc.logger = logger
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "안녕", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "안녕", Room: captureTestRoomID})
 
 	entries := logEntries(t, &buf)
 	if len(entries) == 0 {
@@ -245,14 +245,14 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var infoBuf bytes.Buffer
 
 	infoLogger := slog.New(slog.NewJSONHandler(&infoBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	infoSvc.logger = infoLogger
 
 	infoSvc.HandleIncoming(t.Context(), &IncomingMessage{
 		Type:   imageMessageType,
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 	})
 
 	if entries := logEntries(t, &infoBuf); len(entries) != 0 {
@@ -262,14 +262,14 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var debugBuf bytes.Buffer
 
 	debugLogger := slog.New(slog.NewJSONHandler(&debugBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
 	debugSvc.logger = debugLogger
 
 	debugSvc.HandleIncoming(t.Context(), &IncomingMessage{
 		Type:   imageMessageType,
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 	})
 
 	entries := logEntries(t, &debugBuf)

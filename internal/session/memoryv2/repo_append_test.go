@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-//nolint:gocyclo // append proof keeps the raw/meta assertions in one sequential scenario.
 func TestAppendExchangeAppendsWithoutTrimAndUpdatesRecentMeta(t *testing.T) {
 	t.Parallel()
 
@@ -72,7 +71,7 @@ func TestAppendExchangeRespectsPinnedSessionTTLException(t *testing.T) {
 		UserTurn:   Turn{Content: "질문", Role: RoleUser},
 		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
 		TTLSeconds: 120,
-		Model:      "gpt-5.4",
+		Model:      testModelGPT54,
 	}); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
@@ -105,7 +104,7 @@ func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
 		UserTurn:   Turn{Content: "질문", Role: RoleUser},
 		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
 		TTLSeconds: 120,
-		Model:      "gpt-5.4",
+		Model:      testModelGPT54,
 	}); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
@@ -197,7 +196,7 @@ func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string,
 		AssistTurn: Turn{Content: assistContent, Role: RoleAssistant},
 		Usage:      usage,
 		TTLSeconds: 120,
-		Model:      "gpt-5.4",
+		Model:      testModelGPT54,
 	})
 	if err != nil {
 		return RecentMeta{}, fmt.Errorf("append exchange for repo test: %w", err)

@@ -9,6 +9,12 @@ import (
 	"google.golang.org/genai"
 )
 
+const (
+	mimeImagePNG    = "image/png"
+	mimeImageJPEG   = "image/jpeg"
+	messageRoleUser = "user"
+)
+
 type ImageGenerationResult struct {
 	Text      string
 	ImageData []byte
@@ -19,8 +25,8 @@ type ImageGenerationResult struct {
 var ErrNoImagePart = errors.New("gemini image generate returned no image part")
 
 var allowedImageMIME = map[string]bool{
-	"image/png":  true,
-	"image/jpeg": true,
+	mimeImagePNG:  true,
+	mimeImageJPEG: true,
 }
 
 func (c *Client) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*ImageGenerationResult, error) {
@@ -30,7 +36,7 @@ func (c *Client) GenerateImage(ctx context.Context, prompt, systemInstruction st
 
 	config := buildImageGenConfig(systemInstruction)
 	contents := []*genai.Content{{
-		Role:  "user",
+		Role:  messageRoleUser,
 		Parts: []*genai.Part{{Text: prompt}},
 	}}
 

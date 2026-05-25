@@ -42,6 +42,7 @@ func writeH3ServerCertificate(t *testing.T) (string, string) {
 	t.Helper()
 
 	certFile, keyFile, _ := writeLocalhostTestCert(t)
+
 	return certFile, keyFile
 }
 
@@ -50,6 +51,7 @@ func writeH3ClientCA(t *testing.T) string {
 
 	certPEM, _ := generateLocalhostTestCertificate(t, true)
 	path := filepath.Join(t.TempDir(), "client-ca.crt")
+
 	if err := os.WriteFile(path, certPEM, 0o600); err != nil {
 		t.Fatalf("write client CA: %v", err)
 	}
@@ -79,6 +81,7 @@ func generateLocalhostTestCertificate(t *testing.T, ca bool) ([]byte, []byte) {
 	}
 	if ca {
 		template.KeyUsage |= x509.KeyUsageCertSign
+
 		template.ExtKeyUsage = nil
 	}
 

@@ -11,15 +11,21 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+const (
+	testScope = "scope"
+	testOlder = "older"
+	testNewer = "newer"
+)
+
 // TestBuildSearchResults keeps only the highest-scoring row above threshold.
 func TestBuildSearchResults(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.March, 14, 3, 0, 0, 0, time.UTC)
 	rows := []searchRow{
-		{ID: "drop", ScopeKey: "scope", Title: "drop", Summary: "drop", Body: "drop", SemanticScore: 0.3, UpdatedAt: now, Importance: 1},
-		{ID: "older", ScopeKey: "scope", Title: "older", Summary: "older", Body: "older", SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1},
-		{ID: "newer", ScopeKey: "scope", Title: "newer", Summary: "newer", Body: "newer", SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8},
+		{ID: "drop", ScopeKey: testScope, Title: "drop", Summary: "drop", Body: "drop", SemanticScore: 0.3, UpdatedAt: now, Importance: 1},
+		{ID: testOlder, ScopeKey: testScope, Title: testOlder, Summary: testOlder, Body: testOlder, SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1},
+		{ID: testNewer, ScopeKey: testScope, Title: testNewer, Summary: testNewer, Body: testNewer, SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8},
 	}
 	opts := SearchOptions{
 		Limit:             1,
@@ -36,7 +42,7 @@ func TestBuildSearchResults(t *testing.T) {
 		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
 	}
 
-	if results[0].ID != "newer" {
+	if results[0].ID != testNewer {
 		t.Fatalf("buildSearchResults() top result = %q, want newer", results[0].ID)
 	}
 }
@@ -48,8 +54,8 @@ func TestBuildSearchResultsKeepsPreRankedFinalScoreOrder(t *testing.T) {
 	firstScore := 0.91
 	secondScore := 0.72
 	rows := []searchRow{
-		{ID: "older", ScopeKey: "scope", Title: "older", Summary: "older", Body: "older", SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1, FinalScore: &firstScore},
-		{ID: "newer", ScopeKey: "scope", Title: "newer", Summary: "newer", Body: "newer", SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8, FinalScore: &secondScore},
+		{ID: testOlder, ScopeKey: testScope, Title: testOlder, Summary: testOlder, Body: testOlder, SemanticScore: 0.9, UpdatedAt: now.Add(-48 * time.Hour), Importance: 0.1, FinalScore: &firstScore},
+		{ID: testNewer, ScopeKey: testScope, Title: testNewer, Summary: testNewer, Body: testNewer, SemanticScore: 0.8, UpdatedAt: now, Importance: 0.8, FinalScore: &secondScore},
 	}
 	opts := SearchOptions{
 		Limit:             1,
@@ -66,7 +72,7 @@ func TestBuildSearchResultsKeepsPreRankedFinalScoreOrder(t *testing.T) {
 		t.Fatalf("buildSearchResults() len = %d, want 1", len(results))
 	}
 
-	if results[0].ID != "older" {
+	if results[0].ID != testOlder {
 		t.Fatalf("buildSearchResults() top result = %q, want older", results[0].ID)
 	}
 
@@ -108,12 +114,12 @@ func TestHydrateSearchResultsPreservesScoreOrder(t *testing.T) {
 	t.Parallel()
 
 	results := []SearchResult{
-		{Record: Record{ID: "newer"}, Score: 0.9},
-		{Record: Record{ID: "older"}, Score: 0.8},
+		{Record: Record{ID: testNewer}, Score: 0.9},
+		{Record: Record{ID: testOlder}, Score: 0.8},
 	}
 	records := []Record{
-		{ID: "older", Title: "older-title", Body: "older-body"},
-		{ID: "newer", Title: "newer-title", Body: "newer-body"},
+		{ID: testOlder, Title: "older-title", Body: "older-body"},
+		{ID: testNewer, Title: "newer-title", Body: "newer-body"},
 	}
 
 	hydrated := hydrateSearchResults(results, records)
@@ -121,11 +127,11 @@ func TestHydrateSearchResultsPreservesScoreOrder(t *testing.T) {
 		t.Fatalf("len(hydrateSearchResults()) = %d, want 2", len(hydrated))
 	}
 
-	if hydrated[0].ID != "newer" || hydrated[0].Title != "newer-title" || hydrated[0].Score != 0.9 {
+	if hydrated[0].ID != testNewer || hydrated[0].Title != "newer-title" || hydrated[0].Score != 0.9 {
 		t.Fatalf("hydrateSearchResults()[0] = %#v", hydrated[0])
 	}
 
-	if hydrated[1].ID != "older" || hydrated[1].Title != "older-title" || hydrated[1].Score != 0.8 {
+	if hydrated[1].ID != testOlder || hydrated[1].Title != "older-title" || hydrated[1].Score != 0.8 {
 		t.Fatalf("hydrateSearchResults()[1] = %#v", hydrated[1])
 	}
 }
@@ -172,9 +178,9 @@ func TestMigratedMemoryModel(t *testing.T) {
 	row := memoryModel{
 		ID:          "original",
 		ScopeKey:    "legacy",
-		Title:       "title",
-		Summary:     "summary",
-		Body:        "body",
+		Title:       fieldTitle,
+		Summary:     fieldSummary,
+		Body:        fieldBody,
 		ContentHash: "old-hash",
 		UpdatedAt:   now.Add(-time.Hour),
 	}

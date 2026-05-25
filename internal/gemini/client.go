@@ -15,6 +15,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
+const taskTypeRetrievalDocument = "RETRIEVAL_DOCUMENT"
+
 type modelAPI interface {
 	GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
 	EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error)
@@ -126,7 +128,7 @@ var newAPIKeyModelAPI = func(ctx context.Context, apiKey string, timeout time.Du
 	}, nil
 }
 
-// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용
+// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용.
 func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newAPIKeyModelAPI(ctx, apiKey, timeout, logger)
 	if err != nil {
@@ -273,7 +275,7 @@ func (c *Client) ImageGenModel() string {
 
 func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
 	vector, err := c.embed(ctx, text, &genai.EmbedContentConfig{
-		TaskType: "RETRIEVAL_DOCUMENT",
+		TaskType: taskTypeRetrievalDocument,
 		// Title config 힌트는 batch 경로에서 사용 불가 — batchEmbedMultiple 참고.
 		Title:                strings.TrimSpace(title),
 		OutputDimensionality: &c.embeddingDim,
@@ -337,7 +339,7 @@ func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput)
 	defer cancel()
 
 	resp, err := c.embedAPI().EmbedContent(embedCtx, c.embeddingModel, contents, &genai.EmbedContentConfig{
-		TaskType:             "RETRIEVAL_DOCUMENT",
+		TaskType:             taskTypeRetrievalDocument,
 		OutputDimensionality: &c.embeddingDim,
 	})
 	if err != nil {

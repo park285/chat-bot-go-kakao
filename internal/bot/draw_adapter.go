@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
@@ -111,59 +112,60 @@ func imageReplyClientRequestID(meta *messageContext, imageData []byte) string {
 	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }
 
+func drawDownloadImageAdapter(s *Service) func(context.Context, string) (*draw.ImageDownloadResult, error) {
+	return func(ctx context.Context, imageURL string) (*draw.ImageDownloadResult, error) {
+		result, err := s.downloadImageFn(ctx, imageURL)
+		if err != nil {
+			return nil, fmt.Errorf("download draw image: %w", err)
+		}
+
+		if result == nil {
+			return nil, nil
+		}
+
+		return &draw.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
+	}
+}
+
+func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (int, *draw.QuotaExceeded, bool, error) {
+	return func(ctx context.Context, userID string) (int, *draw.QuotaExceeded, bool, error) {
+		if s.quotaEnforcer == nil {
+			return -1, nil, false, nil
+		}
+
+		remaining, err := s.quotaEnforcer.Reserve(ctx, userID)
+		if err == nil {
+			return remaining, nil, false, nil
+		}
+
+		wrappedErr := fmt.Errorf("reserve draw quota: %w", err)
+
+		var qe *QuotaExceededError
+
+		if errors.As(err, &qe) {
+			return remaining, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
+		}
+
+		return remaining, nil, errors.Is(err, ErrQuotaUnavailable), wrappedErr
+	}
+}
+
 func newDrawPackageController(s *Service) draw.Controller {
-	if s == nil {
-		s = &Service{}
-	}
-	if s.serviceCoreDeps == nil {
-		s.serviceCoreDeps = &serviceCoreDeps{}
-	}
-	if s.serviceAsyncDeps == nil {
-		s.serviceAsyncDeps = &serviceAsyncDeps{}
-	}
-	if s.serviceFeatureDeps == nil {
-		s.serviceFeatureDeps = &serviceFeatureDeps{}
-	}
-	if s.serviceRuntimeConfig == nil {
-		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
-	}
+	s = ensureServiceNilGuards(s)
 
 	return draw.NewController(draw.Dependencies{
-		Sessions:     s.sessions,
-		ImageCreator: s.imageCreator,
-		ImageReplier: s.imageReplier,
-		Guard:        s.guard,
-		Messages:     s.messages,
-		Prompts:      s.prompts,
-		Metrics:      s.metrics,
-		Logger:       s.logger,
-		DrawPool:     s.drawPool,
-		DrawStates:   s.drawStates,
-		DownloadImage: func(ctx context.Context, imageURL string) (*draw.ImageDownloadResult, error) {
-			result, err := s.downloadImageFn(ctx, imageURL)
-			if result == nil || err != nil {
-				return nil, err
-			}
-
-			return &draw.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
-		},
-		ReserveQuota: func(ctx context.Context, userID string) (int, *draw.QuotaExceeded, bool, error) {
-			if s.quotaEnforcer == nil {
-				return -1, nil, false, nil
-			}
-
-			remaining, err := s.quotaEnforcer.Reserve(ctx, userID)
-			if err == nil {
-				return remaining, nil, false, nil
-			}
-
-			var qe *QuotaExceededError
-			if errors.As(err, &qe) {
-				return remaining, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, err
-			}
-
-			return remaining, nil, errors.Is(err, ErrQuotaUnavailable), err
-		},
+		Sessions:      s.sessions,
+		ImageCreator:  s.imageCreator,
+		ImageReplier:  s.imageReplier,
+		Guard:         s.guard,
+		Messages:      s.messages,
+		Prompts:       s.prompts,
+		Metrics:       s.metrics,
+		Logger:        s.logger,
+		DrawPool:      s.drawPool,
+		DrawStates:    s.drawStates,
+		DownloadImage: drawDownloadImageAdapter(s),
+		ReserveQuota:  drawReserveQuotaAdapter(s),
 		QuotaLimit: func() int {
 			if s.quotaEnforcer == nil {
 				return 0

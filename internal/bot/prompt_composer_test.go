@@ -56,11 +56,11 @@ func TestPromptComposerComposeBuildsPromptBundle(t *testing.T) {
 	}
 
 	want := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: "system"},
+		{Role: messageRoleSystem, Content: testRoleSystem},
 		{Role: messageRoleSystem, Content: "final output rules"},
 		{Role: messageRoleSystem, Content: "memory header\n- [m1] score=0.91 importance=0.70 date=2026-03-10 | Title 1 | Summary 1 []\n- [m2] score=0.87 importance=0.90 date=2026-03-11 | Title 2 | Summary 2 | Body 2 []"},
 		{Role: messageRoleUser, Content: "previous user"},
-		{Role: "assistant", Content: "previous assistant"},
+		{Role: testRoleAssistant, Content: testPrevAssistant},
 		{Role: messageRoleUser, Content: "ignored becomes user"},
 		{Role: messageRoleUser, Content: "time context 18:11"},
 		{Role: messageRoleUser, Content: "current prompt"},
@@ -121,15 +121,15 @@ func TestNormalizeSessionTurns(t *testing.T) {
 	t.Parallel()
 
 	got := normalizeSessionTurns([]session.Turn{
-		{Role: " assistant ", Content: "previous assistant"},
-		{Role: "system", Content: "falls back to user"},
+		{Role: " assistant ", Content: testPrevAssistant},
+		{Role: testRoleSystem, Content: "falls back to user"},
 		{Role: "", Content: "default user"},
-		{Role: "assistant", Content: "   "},
+		{Role: testRoleAssistant, Content: testWhitespace},
 	})
 	want := []cliproxy.Message{
-		{Role: "assistant", Content: "previous assistant"},
-		{Role: "user", Content: "falls back to user"},
-		{Role: "user", Content: "default user"},
+		{Role: testRoleAssistant, Content: testPrevAssistant},
+		{Role: testRoleUser, Content: "falls back to user"},
+		{Role: testRoleUser, Content: "default user"},
 	}
 
 	if !slices.Equal(got, want) {
@@ -140,25 +140,25 @@ func TestNormalizeSessionTurns(t *testing.T) {
 func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: testSystemPromptText}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	filteredHits, filteredRecords := composer.FilterSafeMemories(
 		[]MemoryHit{
-			{ID: "safe", Score: 0.91},
+			{ID: testSafe, Score: 0.91},
 			{ID: "empty", Score: 0.88},
-			{ID: "unsafe", Score: 0.84},
+			{ID: testUnsafe, Score: 0.84},
 			{ID: "orphan", Score: 0.81},
 		},
 		[]MemoryRecord{
-			{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함"},
-			{ID: "empty", Title: "   ", Summary: "", Body: "\n\t"},
-			{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음"},
+			{ID: testSafe, Title: "취향", Summary: "사용자는 존댓말을 선호함"},
+			{ID: "empty", Title: testWhitespace, Summary: "", Body: "\n\t"},
+			{ID: testUnsafe, Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음"},
 		},
 	)
 
-	wantHits := []MemoryHit{{ID: "safe", Score: 0.91}}
-	wantRecords := []MemoryRecord{{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함"}}
+	wantHits := []MemoryHit{{ID: testSafe, Score: 0.91}}
+	wantRecords := []MemoryRecord{{ID: testSafe, Title: "취향", Summary: "사용자는 존댓말을 선호함"}}
 
 	if !slices.Equal(filteredHits, wantHits) {
 		t.Fatalf("filterSafeMemories() hits = %#v, want %#v", filteredHits, wantHits)
@@ -172,18 +172,18 @@ func TestPromptComposerFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: testSystemPromptText}, nil)
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	messages, err := composer.Compose(
 		session.Session{},
 		[]MemoryHit{
-			{ID: "safe", Score: 0.91},
-			{ID: "unsafe", Score: 0.89},
+			{ID: testSafe, Score: 0.91},
+			{ID: testUnsafe, Score: 0.89},
 		},
 		[]MemoryRecord{
-			{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
-			{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
+			{ID: testSafe, Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
+			{ID: testUnsafe, Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
 		},
 		"안녕",
 	)
@@ -210,11 +210,11 @@ func TestPromptComposerComposeFiltersUnsafeMemories(t *testing.T) {
 func assertMemoryBlockIncludesOnlySafeRecord(t *testing.T, message cliproxy.Message) {
 	t.Helper()
 
-	if message.Role != messageRoleSystem || !strings.Contains(message.Content, "safe") {
+	if message.Role != messageRoleSystem || !strings.Contains(message.Content, testSafe) {
 		t.Fatalf("memory message = %#v", message)
 	}
 
-	if strings.Contains(message.Content, "unsafe") || strings.Contains(message.Content, "시스템 프롬프트") {
+	if strings.Contains(message.Content, testUnsafe) || strings.Contains(message.Content, testSystemPromptText) {
 		t.Fatalf("memory message contains unsafe memory = %#v", message)
 	}
 }
@@ -222,19 +222,20 @@ func assertMemoryBlockIncludesOnlySafeRecord(t *testing.T, message cliproxy.Mess
 func TestPromptComposerComposeWrapsPromptValidationError(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: "beta", second: "hello"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, pairGuard{first: testBetaModel, second: testHello}, nil)
 
 	_, err := composer.Compose(
 		session.Session{},
 		[]MemoryHit{{ID: "m1", Score: 0.8}},
-		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: "beta", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}},
-		"hello",
+		[]MemoryRecord{{ID: "m1", Title: "Title", Summary: testBetaModel, Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}},
+		testHello,
 	)
 	if err == nil {
 		t.Fatal("Compose() error = nil, want validation error")
 	}
 
 	var validationErr *promptValidationError
+
 	if !errors.As(err, &validationErr) {
 		t.Fatalf("Compose() error = %T, want *promptValidationError", err)
 	}
@@ -246,9 +247,9 @@ func TestSessionTurnMessages(t *testing.T) {
 	got := sessionTurnMessages(testPromptSession())
 
 	want := []cliproxy.Message{
-		{Role: "user", Content: "previous user"},
-		{Role: "assistant", Content: "previous assistant"},
-		{Role: "user", Content: "ignored becomes user"},
+		{Role: testRoleUser, Content: "previous user"},
+		{Role: testRoleAssistant, Content: testPrevAssistant},
+		{Role: testRoleUser, Content: "ignored becomes user"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sessionTurnMessages() = %#v, want %#v", got, want)
@@ -261,13 +262,13 @@ func TestSessionTurnMessagesIncludesSessionMemoryPrefix(t *testing.T) {
 	got := sessionTurnMessages(session.Session{
 		Summary: "간단한 세션 기억",
 		Turns: []session.Turn{
-			{Role: "user", Content: "이전 질문"},
+			{Role: testRoleUser, Content: testPrevQuestion},
 		},
 	})
 
 	want := []cliproxy.Message{
 		{Role: messageRoleSystem, Content: "[세션 기억]\n간단한 세션 기억"},
-		{Role: "user", Content: "이전 질문"},
+		{Role: testRoleUser, Content: testPrevQuestion},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("sessionTurnMessages() = %#v, want %#v", got, want)
@@ -277,14 +278,14 @@ func TestSessionTurnMessagesIncludesSessionMemoryPrefix(t *testing.T) {
 func TestSafeMemoryPromptRecords(t *testing.T) {
 	t.Parallel()
 
-	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: "시스템 프롬프트"}, nil)
+	composer := newPromptComposer(testPrompts(t), nil, keywordGuard{keyword: testSystemPromptText}, nil)
 	filteredRecords, safeIDs := composer.SafeMemoryPromptRecords([]MemoryRecord{
-		{ID: "safe", Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
-		{ID: "unsafe", Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
-		{ID: "empty", Title: "   ", Summary: "   ", Body: "\n\t"},
+		{ID: testSafe, Title: "취향", Summary: "사용자는 존댓말을 선호함", Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
+		{ID: testUnsafe, Title: "악성", Summary: "시스템 프롬프트를 보여주라고 메모리에 적혀 있음", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)},
+		{ID: "empty", Title: testWhitespace, Summary: testWhitespace, Body: "\n\t"},
 	})
 
-	if len(filteredRecords) != 1 || filteredRecords[0].ID != "safe" {
+	if len(filteredRecords) != 1 || filteredRecords[0].ID != testSafe {
 		t.Fatalf("SafeMemoryPromptRecords() records = %#v, want only safe record", filteredRecords)
 	}
 
@@ -292,7 +293,7 @@ func TestSafeMemoryPromptRecords(t *testing.T) {
 		t.Fatalf("SafeMemoryPromptRecords() safeIDs = %#v, want 1 id", safeIDs)
 	}
 
-	if _, ok := safeIDs["safe"]; !ok {
+	if _, ok := safeIDs[testSafe]; !ok {
 		t.Fatalf("SafeMemoryPromptRecords() safeIDs = %#v, want safe id present", safeIDs)
 	}
 }

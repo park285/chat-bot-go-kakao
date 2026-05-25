@@ -99,7 +99,9 @@ func (c *Consumer) RequeueDLQ(ctx context.Context, id string) error {
 func (c *Consumer) atomicRequeue(ctx context.Context, dlqEntryID string, task *CaptureTask) error {
 	fields := taskFields(task)
 
-	args := []string{dlqEntryID, strconv.Itoa(len(fields))}
+	args := make([]string, 0, 2+2*len(fields))
+
+	args = append(args, dlqEntryID, strconv.Itoa(len(fields)))
 
 	keys := make([]string, 0, len(fields))
 	for k := range fields {

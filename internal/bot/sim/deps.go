@@ -37,6 +37,7 @@ type Deps struct {
 	GenerationTimeout        time.Duration
 }
 
+//nolint:interfacebloat // 시뮬레이션 답변 파이프라인 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	SendSimReply(ctx context.Context, meta *messageContext, message, failureLog string) bool
 	SendSimAnswer(ctx context.Context, meta *messageContext, answer string) bool

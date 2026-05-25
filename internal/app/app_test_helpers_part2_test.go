@@ -1,7 +1,6 @@
 package app
 
 import (
-	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -47,7 +46,7 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:               setup.cfg,
-		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:            slog.New(slog.DiscardHandler),
 		Metrics:           observability.NewMetrics(),
 		ValkeyClient:      setup.valkeyClient,
 		SessionStore:      setup.sessionStore,

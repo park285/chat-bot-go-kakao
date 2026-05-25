@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -116,12 +117,24 @@ func (s *stubChatAnalyticsClient) QueryMemberStats(_ context.Context, req iris.Q
 
 func (s *stubChatAnalyticsClient) GetRoomEvents(_ context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
 	s.eventReqs = append(s.eventReqs, stubRoomEventRequest{chatID: chatID, limit: limit, after: after})
-	return s.nextRoomEvents()
+
+	events, err := s.nextRoomEvents()
+	if err != nil {
+		return nil, fmt.Errorf("stub get room events: %w", err)
+	}
+
+	return events, nil
 }
 
 func (s *stubChatAnalyticsClient) GetRoomUserEvents(_ context.Context, chatID, userID int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
 	s.eventReqs = append(s.eventReqs, stubRoomEventRequest{chatID: chatID, userID: userID, limit: limit, after: after})
-	return s.nextRoomEvents()
+
+	events, err := s.nextRoomEvents()
+	if err != nil {
+		return nil, fmt.Errorf("stub get room user events: %w", err)
+	}
+
+	return events, nil
 }
 
 func (s *stubChatAnalyticsClient) nextRoomEvents() ([]iris.RoomEventRecord, error) {
@@ -134,6 +147,7 @@ func (s *stubChatAnalyticsClient) nextRoomEvents() ([]iris.RoomEventRecord, erro
 	}
 
 	resp := s.eventResps[0]
+
 	s.eventResps = s.eventResps[1:]
 
 	return append([]iris.RoomEventRecord(nil), resp...), nil
@@ -151,7 +165,6 @@ type chatSummaryCursorUpdate struct {
 	cursor int64
 }
 
-//nolint:gocritic // 테스트 더블도 커서 store 계약과 동일한 반환 형태를 유지한다.
 func (s *stubChatSummaryCursorStore) Load(_ context.Context, scope chatSummaryScope) (int64, bool, error) {
 	if s.loadErr != nil {
 		return 0, false, s.loadErr

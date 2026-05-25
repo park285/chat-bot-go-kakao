@@ -38,6 +38,7 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 		if err == nil && len(history) > 0 {
 			return history
 		}
+
 		if err != nil {
 			c.logChatStatsNicknameHistoryFailure(meta, userID, err)
 		}

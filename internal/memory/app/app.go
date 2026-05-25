@@ -35,7 +35,6 @@ type App struct {
 	readyCache    *runtimekit.ReadyStatusCache
 }
 
-//nolint:funlen // 런타임 부트스트랩과 저장소 초기화를 한 경로에서 유지한다.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {

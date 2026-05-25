@@ -9,6 +9,8 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
+const testImageChatLogID = "image-chat-log-1"
+
 type observedStoreHarness struct {
 	store  ObservedRepository
 	setNow func(time.Time)
@@ -26,6 +28,7 @@ func newInMemoryObservedHarness(t *testing.T) observedStoreHarness {
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+
 			store.SetNow(func() time.Time { return now })
 		},
 	}
@@ -58,6 +61,7 @@ func newValkeyObservedHarness(t *testing.T) observedStoreHarness {
 		store: store,
 		setNow: func(next time.Time) {
 			now = next
+
 			store.SetNow(func() time.Time { return now })
 		},
 	}
@@ -86,7 +90,7 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 
 		h := newStore(t)
 
-		err := h.store.Store(t.Context(), &MessageMeta{RoomID: "room-1"}, "https://example.com/image.png")
+		err := h.store.Store(t.Context(), &MessageMeta{RoomID: captureTestRoomID}, "https://example.com/image.png")
 		if !errors.Is(err, ErrObservedAnchorKey) {
 			t.Fatalf("Store() error = %v, want %v", err, ErrObservedAnchorKey)
 		}
@@ -97,7 +101,7 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 
 		h := newStore(t)
 
-		_, _, err := h.store.Get(t.Context(), &MessageMeta{RoomID: "room-1"})
+		_, _, err := h.store.Get(t.Context(), &MessageMeta{RoomID: captureTestRoomID})
 		if !errors.Is(err, ErrObservedAnchorKey) {
 			t.Fatalf("Get() error = %v, want %v", err, ErrObservedAnchorKey)
 		}
@@ -110,16 +114,16 @@ func assertObservedThreadLookup(t *testing.T, newStore func(t *testing.T) observ
 	h := newStore(t)
 
 	if err := h.store.Store(t.Context(), &MessageMeta{
-		RoomID:    "room-1",
-		ChatLogID: "image-chat-log-1",
+		RoomID:    captureTestRoomID,
+		ChatLogID: testImageChatLogID,
 		UserID:    "image-author",
 	}, "https://example.com/image.png"); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
 	got, ok, err := h.store.Get(t.Context(), &MessageMeta{
-		RoomID:           "room-1",
-		ObservedThreadID: "image-chat-log-1",
+		RoomID:           captureTestRoomID,
+		ObservedThreadID: testImageChatLogID,
 		UserID:           "asking-user",
 	})
 	if err != nil {
@@ -139,8 +143,8 @@ func assertObservedExpiredItemNotReturned(t *testing.T, newStore func(t *testing
 	h.setNow(base)
 
 	if err := h.store.Store(t.Context(), &MessageMeta{
-		RoomID:    "room-1",
-		ChatLogID: "image-chat-log-1",
+		RoomID:    captureTestRoomID,
+		ChatLogID: testImageChatLogID,
 	}, "https://example.com/image.png"); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
@@ -148,8 +152,8 @@ func assertObservedExpiredItemNotReturned(t *testing.T, newStore func(t *testing
 	h.setNow(base.Add(ObservedTTL + time.Second))
 
 	got, ok, err := h.store.Get(t.Context(), &MessageMeta{
-		RoomID:           "room-1",
-		ObservedThreadID: "image-chat-log-1",
+		RoomID:           captureTestRoomID,
+		ObservedThreadID: testImageChatLogID,
 	})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
@@ -168,8 +172,8 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	h.setNow(base)
 
 	if err := h.store.Store(t.Context(), &MessageMeta{
-		RoomID:    "room-1",
-		ChatLogID: "image-chat-log-1",
+		RoomID:    captureTestRoomID,
+		ChatLogID: testImageChatLogID,
 	}, "https://example.com/image.png"); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
@@ -177,8 +181,8 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	h.setNow(base.Add(30 * time.Minute))
 
 	got, ok, err := h.store.Get(t.Context(), &MessageMeta{
-		RoomID:           "room-1",
-		ObservedThreadID: "image-chat-log-1",
+		RoomID:           captureTestRoomID,
+		ObservedThreadID: testImageChatLogID,
 	})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)

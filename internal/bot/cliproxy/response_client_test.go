@@ -14,10 +14,10 @@ func TestConvertMessages(t *testing.T) {
 	t.Parallel()
 
 	converted := convertMessages([]Message{
-		{Role: "system", Content: "system-content"},
+		{Role: testRoleSystem, Content: "system-content"},
 		{Role: "assistant", Content: "assistant-content"},
 		{Role: " user ", Content: "user-content"},
-		{Role: "user", Content: "   "},
+		{Role: testRoleUser, Content: "   "},
 	})
 
 	if len(converted) != 3 {
@@ -56,10 +56,10 @@ func TestComplete(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
-		CacheKey: "cache-key-1",
+		CacheKey: testCacheKey,
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -95,15 +95,15 @@ func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "describe image"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "describe image"},
 		},
 		InputImages: []ImageGenerationInputImage{{
 			Data:     []byte("image"),
 			MIMEType: "image/png",
 			Detail:   testImageDetailHigh,
 		}},
-		CacheKey: "cache-key-1",
+		CacheKey: testCacheKey,
 	})
 	if err != nil {
 		t.Fatalf("Complete() error = %v", err)
@@ -136,7 +136,7 @@ func TestCompletePerRequestReasoningEffort(t *testing.T) {
 			client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &CompletionRequest{
-				Messages:        []Message{{Role: "user", Content: "hi"}},
+				Messages:        []Message{{Role: testRoleUser, Content: "hi"}},
 				ReasoningEffort: tc.requestEffort,
 			})
 			if err != nil {
@@ -163,10 +163,10 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
-		CacheKey:       "cache-key-1",
+		CacheKey:       testCacheKey,
 		AllowWebSearch: true,
 	})
 	if err != nil {
@@ -194,14 +194,14 @@ func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
-			{Role: "user", Content: "hi"},
+			{Role: testRoleSystem, Content: testInstructions},
+			{Role: testRoleUser, Content: "hi"},
 		},
-		CacheKey: "cache-key-1",
+		CacheKey: testCacheKey,
 		ResponseFormat: &ResponseFormat{
-			Name:   "assistant_response",
+			Name:   testAssistantResponse,
 			Strict: true,
-			Schema: map[string]any{"type": "object"},
+			Schema: map[string]any{payloadFieldType: testSchemaTypeObject},
 		},
 	})
 	if err != nil {
@@ -262,7 +262,7 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &CompletionRequest{
-				Messages: []Message{{Role: "user", Content: "hi"}},
+				Messages: []Message{{Role: testRoleUser, Content: "hi"}},
 				Model:    tc.reqModel,
 			})
 			if err != nil {
@@ -311,7 +311,7 @@ func TestCompleteUsesFixedTemperatureOne(t *testing.T) {
 			client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &CompletionRequest{
-				Messages:    []Message{{Role: "user", Content: "hi"}},
+				Messages:    []Message{{Role: testRoleUser, Content: "hi"}},
 				Temperature: reqTemp,
 			})
 			if err != nil {
@@ -347,7 +347,7 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	client := NewClient(server.URL, "api-key", "gpt-test", "", 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
-		Messages:    []Message{{Role: "user", Content: "hi"}},
+		Messages:    []Message{{Role: testRoleUser, Content: "hi"}},
 		Model:       "kimi-k2.6",
 		Temperature: &reqTemp,
 	})

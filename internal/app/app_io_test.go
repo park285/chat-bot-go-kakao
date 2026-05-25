@@ -27,6 +27,7 @@ func TestWriteJSON(t *testing.T) {
 	}
 
 	var payload map[string]any
+
 	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}

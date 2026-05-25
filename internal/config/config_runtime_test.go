@@ -51,7 +51,7 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 
 	applyBotHTTPTransportEnvConfig(cfg)
 
-	if got, want := cfg.HTTPTransports, []string{"h2c", "h3"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+	if got, want := cfg.HTTPTransports, []string{testProtocolH2C, "h3"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
 	}
 
@@ -266,8 +266,8 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 
 	applyBotCLIProxyEnvConfig(cfg)
 
-	if cfg.CLIProxyModel != "gpt-5.5" {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "gpt-5.5")
+	if cfg.CLIProxyModel != testModelGPT55 {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelGPT55)
 	}
 }
 
@@ -304,8 +304,8 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 		t.Fatalf("CLIProxyAPIKey = %q, want %q", cfg.CLIProxyAPIKey, "kimi-key")
 	}
 
-	if cfg.CLIProxyModel != "kimi-k2.6" {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, "kimi-k2.6")
+	if cfg.CLIProxyModel != testModelKimiK26 {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelKimiK26)
 	}
 
 	if cfg.CLIProxyProvider != "moonshot_chat_completions" {
@@ -318,24 +318,24 @@ func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
 
 	applyMemoryGeminiEnvConfig(cfg)
 
-	if cfg.GeminiIndexModel != "gemini-3.1-flash-lite-preview" {
-		t.Fatalf("GeminiIndexModel = %q, want %q", cfg.GeminiIndexModel, "gemini-3.1-flash-lite-preview")
+	if cfg.GeminiIndexModel != testModelGeminiFlashLite {
+		t.Fatalf("GeminiIndexModel = %q, want %q", cfg.GeminiIndexModel, testModelGeminiFlashLite)
 	}
 
-	if cfg.GCPIndexLocation != "global" {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "global")
+	if cfg.GCPIndexLocation != testLocationGlobal {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationGlobal)
 	}
 }
 
 func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("MEMORY_INDEX_LOCATION", "us-central1")
+	t.Setenv("MEMORY_INDEX_LOCATION", testLocationUSCentral1)
 
 	applyMemoryGeminiEnvConfig(cfg)
 
-	if cfg.GCPIndexLocation != "us-central1" {
-		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, "us-central1")
+	if cfg.GCPIndexLocation != testLocationUSCentral1 {
+		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationUSCentral1)
 	}
 }
 

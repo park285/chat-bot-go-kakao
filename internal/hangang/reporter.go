@@ -54,6 +54,7 @@ func averageTemp(stations []StationTemp) float64 {
 
 func formatReport(report Report, comment string) string {
 	var builder strings.Builder
+
 	builder.WriteString("[한강 수온]\n")
 
 	for idx, station := range report.Stations {

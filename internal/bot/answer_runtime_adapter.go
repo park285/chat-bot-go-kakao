@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -63,7 +64,11 @@ func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *messageContext, promptTe
 }
 
 func (r serviceAnswerRuntime) ValidateGeneratedAnswer(answerText string) error {
-	return validateGeneratedAnswer(answerText)
+	if err := validateGeneratedAnswer(answerText); err != nil {
+		return fmt.Errorf("validate generated answer: %w", err)
+	}
+
+	return nil
 }
 
 func (r serviceAnswerRuntime) PromptCacheKey(meta *messageContext) string {

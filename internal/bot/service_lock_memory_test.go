@@ -81,7 +81,7 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	// blockingGenerator는 started 채널에 신호를 보낸 뒤 unblock 채널이 닫힐 때까지 대기
 	started := make(chan struct{})
 	unblock := make(chan struct{})
-	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
@@ -94,8 +94,8 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 
 		handleIrisMessage(t.Context(), svc, &webhook.Message{
 			Msg:  "!질문 first",
-			Room: "room-1",
-			JSON: &webhook.MessageJSON{UserID: "user-1"},
+			Room: captureTestRoomID,
+			JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 		})
 	}()
 
@@ -105,15 +105,15 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	// 같은 유저의 두 번째 질문 → "처리 중" 응답
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 second",
-		Room: "room-1",
-		JSON: &webhook.MessageJSON{UserID: "user-1"},
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
 	if metrics.alreadyProcessing != 1 {
 		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
 	}
 
-	if len(replier.messages) != 1 || replier.messages[0] != "already_processing" {
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 
@@ -136,7 +136,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 
 	started := make(chan struct{})
 	unblock := make(chan struct{})
-	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
@@ -148,8 +148,8 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 
 		handleIrisMessage(t.Context(), svc, &webhook.Message{
 			Msg:  "!질문 first",
-			Room: "room-1",
-			JSON: &webhook.MessageJSON{UserID: "user-1"},
+			Room: captureTestRoomID,
+			JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 		})
 	}()
 
@@ -158,7 +158,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	// 다른 유저의 질문 → 락 없이 정상 처리
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 concurrent",
-		Room: "room-1",
+		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{UserID: "user-2"},
 	})
 
@@ -181,12 +181,12 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 
 	started := make(chan struct{})
 	unblock := make(chan struct{})
-	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
 
-	thread1 := "thread-1"
+	thread1 := captureTestThreadID
 	done := make(chan struct{})
 
 	go func() {
@@ -194,8 +194,8 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 
 		handleIrisMessage(t.Context(), svc, &webhook.Message{
 			Msg:  "!질문 first",
-			Room: "room-1",
-			JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &thread1},
+			Room: captureTestRoomID,
+			JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &thread1},
 		})
 	}()
 
@@ -206,7 +206,7 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 second",
 		Room: "room-2",
-		JSON: &webhook.MessageJSON{UserID: "user-1", ThreadID: &thread2},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &thread2},
 	})
 
 	if metrics.alreadyProcessing != 0 {
@@ -226,22 +226,26 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 
 	started := make(chan struct{}, 1)
 	unblock := make(chan struct{})
-	gen := &blockingGenerator{reply: "answer", started: started, unblock: unblock}
+	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
 	svc.inlineCommandJobs = false
+
 	defer func() {
 		close(unblock)
+
 		if err := svc.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 	}()
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
 
-		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "hello"})
+		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 	}()
 
 	select {
@@ -260,7 +264,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
 		CaptureTimeout:     time.Second,
 		GenerationTimeout:  10 * time.Millisecond,
 		ImageVisionTimeout: 90 * time.Millisecond,
@@ -278,10 +282,11 @@ func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 	t.Parallel()
 
 	publisher := &stubPublisher{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: "answer"}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+
 	svc.inlineCommandJobs = false
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: "room-1", UserID: "user-1"}, parse.ParsedCommand{Prompt: "hello"})
+	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -324,9 +329,9 @@ func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
 
 			memClient := &stubMemoryContextClient{memoryEnabled: tc.initialEnabled}
 			replier := &stubReplier{}
-			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 			if memClient.setCalls != 1 {
 				t.Fatalf("setCalls = %d, want 1", memClient.setCalls)
@@ -348,9 +353,9 @@ func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
 
 	memClient := &stubMemoryContextClient{memoryEnabled: false}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: "answer"}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if memClient.setCalls != 0 {
 		t.Fatalf("setCalls = %d, want 0 (already disabled)", memClient.setCalls)
@@ -367,10 +372,10 @@ func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
 	memClient := &stubMemoryContextClient{memoryEnabled: false}
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
-	generator := &stubGenerator{reply: "answer"}
+	generator := &stubGenerator{reply: testActionAnswer}
 	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: "room-1", JSON: &webhook.MessageJSON{UserID: "user-1"}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
 	if memClient.loadCalls != 0 {
 		t.Fatalf("loadCalls = %d, want 0 (memory disabled)", memClient.loadCalls)

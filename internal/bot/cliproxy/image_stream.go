@@ -156,6 +156,7 @@ func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType
 	effectiveType := strings.TrimSpace(eventType)
 	if effectiveType == "" {
 		var envelope imageGenerationEventEnvelope
+
 		if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
 			return fmt.Errorf("decode image generation event envelope: %w", err)
 		}
@@ -203,6 +204,7 @@ func processKnownImageGenerationSSEEvent(state *imageGenerationStreamState, even
 
 func processImageGenerationTextDelta(state *imageGenerationStreamState, payload string) error {
 	var event imageGenerationTextDeltaEvent
+
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode image generation text delta: %w", err)
 	}
@@ -214,6 +216,7 @@ func processImageGenerationTextDelta(state *imageGenerationStreamState, payload 
 
 func processImageGenerationOutputItemDone(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationOutputItemDoneEvent
+
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode image generation output item done: %w", err)
 	}
@@ -227,6 +230,7 @@ func processImageGenerationOutputItemDone(state *imageGenerationStreamState, pay
 
 func processImageGenerationCompleted(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationCompletedEvent
+
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode image generation completed event: %w", err)
 	}
@@ -240,6 +244,7 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 
 func processImageGenerationPartialImage(state *imageGenerationStreamState, payload, outputFormat string) error {
 	var event imageGenerationPartialImageEvent
+
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode image generation partial image event: %w", err)
 	}

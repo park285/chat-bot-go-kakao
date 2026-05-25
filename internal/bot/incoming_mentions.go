@@ -22,6 +22,7 @@ func incomingMentionTargetsFromAttachment(attachment string) []IncomingMentionTa
 			Len         int             `json:"len"`
 		} `json:"mentions"`
 	}
+
 	if err := json.Unmarshal([]byte(rawAttachment), &payload); err != nil {
 		return nil
 	}
@@ -32,6 +33,7 @@ func incomingMentionTargetsFromAttachment(attachment string) []IncomingMentionTa
 		if userID == "" {
 			userID = mentionUserIDText(mention.UserIDAlt)
 		}
+
 		if userID == "" {
 			continue
 		}
@@ -59,6 +61,7 @@ func mentionUserIDText(raw json.RawMessage) string {
 	}
 
 	var text string
+
 	if err := json.Unmarshal(raw, &text); err == nil {
 		return strings.TrimSpace(text)
 	}
@@ -131,13 +134,16 @@ func mentionTextNameByOrdinal(runes []rune, ordinal, length int) string {
 	}
 
 	seen := 0
+
 	for i, r := range runes {
 		if r != '@' {
 			continue
 		}
+
 		if seen == ordinal {
 			return mentionTextNameAt(runes, i, length)
 		}
+
 		seen++
 	}
 
@@ -150,6 +156,7 @@ func mentionTextNameAt(runes []rune, at, length int) string {
 	}
 
 	var start int
+
 	switch {
 	case runes[at] == '@':
 		start = at + 1

@@ -1,14 +1,12 @@
 package image
 
-//nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
 func directChatAnchorMetaPair() (*MessageMeta, *MessageMeta) {
 	return chatAnchorMetaPair("DirectChat", "")
 }
 
-//nolint:gocritic // 두 메타 쌍 반환 헬퍼라 이름 없는 반환형이 더 간결하다.
 func chatAnchorMetaPair(roomType, roomLinkID string) (*MessageMeta, *MessageMeta) {
 	commandMeta := &MessageMeta{
-		RoomID:      "room-1",
+		RoomID:      captureTestRoomID,
 		UserID:      "user-1",
 		ChatLogID:   "anchor-1",
 		ThreadID:    "anchor-1",
@@ -17,7 +15,7 @@ func chatAnchorMetaPair(roomType, roomLinkID string) (*MessageMeta, *MessageMeta
 		RoomLinkID:  roomLinkID,
 	}
 	imageMeta := &MessageMeta{
-		RoomID:           "room-1",
+		RoomID:           captureTestRoomID,
 		UserID:           "user-1",
 		ObservedThreadID: "anchor-1",
 		ChatLogID:        "image-log-1",

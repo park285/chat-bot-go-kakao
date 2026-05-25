@@ -1,4 +1,3 @@
-//nolint:gocritic,gocyclo // store tests intentionally spell out field-level state contracts.
 package simstate
 
 import (

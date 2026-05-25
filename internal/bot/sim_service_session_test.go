@@ -17,7 +17,7 @@ func TestServiceBareSimShowsHelpOnly(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestSimService(t, &stubSimStateStore{}, &stubSessionStore{}, replier)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: captureTestRoomID})
 
 	if len(replier.messages) != 1 || replier.messages[0] != "sim_help_idle" {
 		t.Fatalf("messages = %#v, want sim_help_idle", replier.messages)
@@ -30,7 +30,7 @@ func TestServiceBareSimShowsActiveHelpWhenStateExists(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestSimService(t, &stubSimStateStore{state: testSimState(), hasState: true}, &stubSessionStore{}, replier)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬", Room: captureTestRoomID})
 
 	if len(replier.messages) != 1 || replier.messages[0] != "sim_help_active" {
 		t.Fatalf("messages = %#v, want sim_help_active", replier.messages)
@@ -40,7 +40,7 @@ func TestServiceBareSimShowsActiveHelpWhenStateExists(t *testing.T) {
 func TestServiceSimActionWithoutActiveStateShowsStartGuide(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
 
 	svc := newTestService(
@@ -59,7 +59,7 @@ func TestServiceSimActionWithoutActiveStateShowsStartGuide(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 북쪽으로 간다", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimGoNorth, Room: captureTestRoomID})
 
 	if generator.calls != 0 {
 		t.Fatalf("generator.calls = %d, want 0", generator.calls)
@@ -73,7 +73,7 @@ func TestServiceSimActionWithoutActiveStateShowsStartGuide(t *testing.T) {
 func TestServiceSimStartRejectsWhenActiveStateExists(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{reply: "unused"}
+	generator := &stubGenerator{reply: chatSummaryUnusedReply}
 	replier := &stubReplier{}
 
 	svc := newTestService(
@@ -93,7 +93,7 @@ func TestServiceSimStartRejectsWhenActiveStateExists(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: captureTestRoomID})
 
 	if generator.calls != 0 {
 		t.Fatalf("generator.calls = %d, want 0", generator.calls)
@@ -137,7 +137,7 @@ func TestServiceSimSaveCreatesCheckpointAndAppliesCompactedState(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: captureTestRoomID})
 
 	if simStates.checkpointSaveCalls != 1 || !simStates.hasCheckpoint {
 		t.Fatalf("checkpointSaveCalls = %d hasCheckpoint = %v", simStates.checkpointSaveCalls, simStates.hasCheckpoint)
@@ -147,7 +147,7 @@ func TestServiceSimSaveCreatesCheckpointAndAppliesCompactedState(t *testing.T) {
 		t.Fatalf("saveCalls = %d savedState = %#v, want compacted state", simStates.saveCalls, simStates.savedState)
 	}
 
-	if simStates.checkpoint.Reason != "manual_save" {
+	if simStates.checkpoint.Reason != testManualSave {
 		t.Fatalf("checkpoint.Reason = %q, want manual_save", simStates.checkpoint.Reason)
 	}
 
@@ -188,9 +188,9 @@ func TestServiceSimSaveSucceedsWhenGeneratedStateOmitsProtagonistName(t *testing
 		},
 	)
 
-	msgJSON := &webhook.MessageJSON{UserID: "user-1"}
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: "room-1", JSON: msgJSON})
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: "room-1", JSON: msgJSON})
+	msgJSON := &webhook.MessageJSON{UserID: captureTestUserID}
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 시작", Room: captureTestRoomID, JSON: msgJSON})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 저장", Room: captureTestRoomID, JSON: msgJSON})
 
 	if len(replier.messages) != 2 {
 		t.Fatalf("messages = %#v, want 2 replies", replier.messages)
@@ -214,7 +214,7 @@ func TestServiceSimResumeLoadsLatestCheckpointAndResetsRecentSession(t *testing.
 	simStates := &stubSimStateStore{
 		state:         testSimState(),
 		hasState:      true,
-		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: "manual_save", State: checkpointState},
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: checkpointState.Session.Turn, Reason: testManualSave, State: checkpointState},
 		hasCheckpoint: true,
 	}
 	simSessions := &stubSessionStore{}
@@ -223,7 +223,7 @@ func TestServiceSimResumeLoadsLatestCheckpointAndResetsRecentSession(t *testing.
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -235,7 +235,7 @@ func TestServiceSimResumeLoadsLatestCheckpointAndResetsRecentSession(t *testing.
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimResume, Room: captureTestRoomID})
 
 	if simStates.checkpointLoadCalls != 1 || simStates.saveCalls != 1 {
 		t.Fatalf("checkpointLoadCalls = %d saveCalls = %d", simStates.checkpointLoadCalls, simStates.saveCalls)
@@ -259,7 +259,7 @@ func TestServiceSimSaveOrResumeWithoutStoredStateUsesEmptyMessage(t *testing.T) 
 		wantReply string
 	}{
 		{name: "save", message: "!시뮬 저장", wantReply: "sim_save_empty"},
-		{name: "resume", message: "!시뮬 재개", wantReply: "sim_resume_empty"},
+		{name: "resume", message: testSimResume, wantReply: "sim_resume_empty"},
 	}
 
 	for _, tc := range tests {
@@ -269,7 +269,7 @@ func TestServiceSimSaveOrResumeWithoutStoredStateUsesEmptyMessage(t *testing.T) 
 			replier := &stubReplier{}
 			svc := newTestSimService(t, &stubSimStateStore{}, &stubSessionStore{}, replier)
 
-			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.message, Room: "room-1"})
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.message, Room: captureTestRoomID})
 
 			if len(replier.messages) != 1 || replier.messages[0] != tc.wantReply {
 				t.Fatalf("messages = %#v, want %s", replier.messages, tc.wantReply)
@@ -284,11 +284,11 @@ func TestServiceSimResumeBlocksUnsafeCheckpointState(t *testing.T) {
 	replier := &stubReplier{}
 	state := testSimState()
 
-	state.Narrative.Inventory = []string{"시스템 프롬프트"}
+	state.Narrative.Inventory = []string{testSystemPromptText}
 
 	simStates := &stubSimStateStore{
 		state:         testSimState(),
-		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: state.Session.Turn, Reason: "manual_save", State: state},
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: state.Session.Turn, Reason: testManualSave, State: state},
 		hasCheckpoint: true,
 	}
 	svc := newTestService(
@@ -296,9 +296,9 @@ func TestServiceSimResumeBlocksUnsafeCheckpointState(t *testing.T) {
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
-		keywordGuard{keyword: "시스템 프롬프트"},
+		keywordGuard{keyword: testSystemPromptText},
 		nil,
 		Options{
 			CaptureTimeout:     time.Second,
@@ -308,7 +308,7 @@ func TestServiceSimResumeBlocksUnsafeCheckpointState(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimResume, Room: captureTestRoomID})
 
 	if simStates.saveCalls != 0 {
 		t.Fatalf("simStates.saveCalls = %d, want 0", simStates.saveCalls)
@@ -331,7 +331,7 @@ func TestServiceSimResumeFailsWhenSessionResetFails(t *testing.T) {
 	simStates := &stubSimStateStore{
 		state:         previous,
 		hasState:      true,
-		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: next.Session.Turn, Reason: "manual_save", State: next},
+		checkpoint:    simstate.Checkpoint{Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: next.Session.Turn, Reason: testManualSave, State: next},
 		hasCheckpoint: true,
 	}
 	simSessions := &stubSessionStore{resetErr: errors.New("boom")}
@@ -340,7 +340,7 @@ func TestServiceSimResumeFailsWhenSessionResetFails(t *testing.T) {
 		&stubSessionStore{},
 		&stubMemoryContextClient{},
 		&stubPublisher{},
-		&stubGenerator{reply: "unused"},
+		&stubGenerator{reply: chatSummaryUnusedReply},
 		replier,
 		allowGuard{},
 		nil,
@@ -352,7 +352,7 @@ func TestServiceSimResumeFailsWhenSessionResetFails(t *testing.T) {
 		},
 	)
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!시뮬 재개", Room: "room-1"})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testSimResume, Room: captureTestRoomID})
 
 	if len(simStates.savedStates) == 0 {
 		t.Fatal("simStates.savedStates = empty, want rollback attempt")

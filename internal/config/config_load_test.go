@@ -82,9 +82,9 @@ func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
-		"gpt-5.5",
+		testModelGPT55,
 		"gpt-5.4",
-		"gpt-5.4-mini",
+		testModelGPT54Mini,
 		"gemini-3.1-pro-preview",
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
@@ -100,11 +100,11 @@ func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) 
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
-		"gpt-5.5",
+		testModelGPT55,
 		"gpt-5.4",
-		"gpt-5.4-mini",
+		testModelGPT54Mini,
 		"gemini-3.1-pro-preview",
-		"kimi-k2.6",
+		testModelKimiK26,
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
 		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
@@ -194,7 +194,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
-			t.Setenv("LONG_TERM_MEMORY_ENABLED", "true")
+			t.Setenv("LONG_TERM_MEMORY_ENABLED", testBoolTrue)
 
 			_, err := tc.load()
 			assertErrorContainsAll(t, err, tc.wants...)
@@ -205,7 +205,7 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
-	t.Setenv("DATABASE_URL", "postgres://localhost/chatbot")
+	t.Setenv("DATABASE_URL", testPostgresURL)
 	t.Setenv("MEMORY_EMBED_DIM", "1536")
 
 	cfg, err := LoadMemoryMigrate()
@@ -213,7 +213,7 @@ func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
 		t.Fatalf("LoadMemoryMigrate() error = %v", err)
 	}
 
-	if cfg.DatabaseURL != "postgres://localhost/chatbot" {
-		t.Fatalf("DatabaseURL = %q, want %q", cfg.DatabaseURL, "postgres://localhost/chatbot")
+	if cfg.DatabaseURL != testPostgresURL {
+		t.Fatalf("DatabaseURL = %q, want %q", cfg.DatabaseURL, testPostgresURL)
 	}
 }

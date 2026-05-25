@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-//nolint:gocritic // search result 조립도 value-based 옵션 계약을 유지한다.
 func buildSearchResults(rows []searchRow, resolvedOpts SearchOptions) []SearchResult {
 	normalizedOpts := resolvedOpts.normalized()
 	useProjectedFinalScore := searchRowsUseProjectedFinalScore(rows)
@@ -91,7 +90,6 @@ func hydrateSearchResults(results []SearchResult, records []Record) []SearchResu
 	return hydrated
 }
 
-//nolint:gocritic // 단일 결과 조립도 value-based 옵션 계약을 유지한다.
 func buildSearchResult(row *searchRow, resolvedOpts SearchOptions) (SearchResult, bool) {
 	if row == nil {
 		return SearchResult{}, false

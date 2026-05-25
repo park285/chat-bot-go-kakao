@@ -64,6 +64,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	})
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
+
 		return nil, fmt.Errorf("setup tracing: %w", err)
 	}
 
@@ -72,6 +73,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	valkeyClient, err := createBootstrapValkeyClient(ctx, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
+
 		return nil, fmt.Errorf("bootstrap valkey: %w", err)
 	}
 

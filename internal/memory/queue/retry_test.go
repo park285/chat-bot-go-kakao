@@ -71,7 +71,7 @@ func sampleMemoryqueueRetryDurations(n int, f func() time.Duration) []time.Durat
 }
 
 // legacyConsumerRetryDelay는 shared-go backoff 마이그레이션 이전의 consumerRetryDelay 알고리즘을
-// 동결 사본으로 보존한다. parity 검정 baseline 역할이며 향후 production 동작이 바뀌어도
+// 동결 사본으로 보존한다. Parity 검정 baseline 역할이며 향후 production 동작이 바뀌어도
 // 본 함수 본문은 그대로 유지해야 한다.
 func legacyConsumerRetryDelay(consecutiveErrors int) time.Duration {
 	if consecutiveErrors < 0 {
@@ -79,7 +79,7 @@ func legacyConsumerRetryDelay(consecutiveErrors int) time.Duration {
 	}
 
 	base := min(consumerRetryBaseDelay<<uint(consecutiveErrors), consumerRetryMaxDelay)
-	jitter := time.Duration(rand.Int64N(int64(base / 2)))
+	jitter := time.Duration(rand.Int64N(int64(base / 2))) //nolint:gosec // 테스트 전용 난수 생성.
 
 	return base/2 + jitter
 }
@@ -99,6 +99,7 @@ func assertMemoryqueueRetryWithinTolerance(t *testing.T, want, got time.Duration
 	if delta < 0 {
 		delta = -delta
 	}
+
 	if float64(delta)/float64(want) > tol {
 		t.Fatalf("%s: want %v ±%.0f%%, got %v", label, want, tol*100, got)
 	}

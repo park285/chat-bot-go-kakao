@@ -64,12 +64,14 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 		return nil, fmt.Errorf("render sim state block: %w", err)
 	}
 
-	messages := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)},
-		{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
-		{Role: messageRoleSystem, Content: stateBlock},
-	}
+	messages := make([]cliproxy.Message, 0, 4+len(sess.Turns)+1)
+
+	messages = append(messages,
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)},
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
+		cliproxy.Message{Role: messageRoleSystem, Content: stateBlock},
+	)
 
 	messages = append(messages, sessionTurnMessages(sess)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
@@ -99,11 +101,13 @@ func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess ses
 		return nil, fmt.Errorf("render sim state block: %w", err)
 	}
 
-	messages := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
-		{Role: messageRoleSystem, Content: stateBlock},
-	}
+	messages := make([]cliproxy.Message, 0, 3+len(sess.Turns)+1)
+
+	messages = append(messages,
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
+		cliproxy.Message{Role: messageRoleSystem, Content: stateBlock},
+	)
 
 	messages = append(messages, sessionTurnMessages(sess)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})

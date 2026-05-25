@@ -8,7 +8,6 @@ import (
 	"github.com/openai/openai-go/v3/responses"
 )
 
-//nolint:gocritic // 바이트와 MIME 타입을 분리 반환하면 호출부가 더 명확하다.
 func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion, outputFormat string) ([]byte, string, error) {
 	imageCall := item.AsImageGenerationCall()
 	if strings.TrimSpace(imageCall.Result) == "" {
@@ -23,7 +22,6 @@ func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion
 	return imageData, imageGenerationMIMEType(outputFormat), nil
 }
 
-//nolint:gocritic // 바이트와 MIME 타입을 분리 반환하면 호출부가 더 명확하다.
 func extractGeneratedImage(response *responses.Response, outputFormat string) ([]byte, string, error) {
 	if response == nil {
 		return nil, "", ErrNoGeneratedImage

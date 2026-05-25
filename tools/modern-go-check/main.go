@@ -9,6 +9,7 @@ import (
 
 func main() {
 	root := "."
+
 	if len(os.Args) > 1 {
 		root = os.Args[1]
 	}
@@ -22,6 +23,7 @@ func main() {
 	for _, violation := range violations {
 		fmt.Fprintln(os.Stderr, violation)
 	}
+
 	if len(violations) > 0 {
 		fmt.Fprintf(os.Stderr, "modern-go-check: found %d violation(s)\n", len(violations))
 		os.Exit(1)

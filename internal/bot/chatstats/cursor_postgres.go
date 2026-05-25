@@ -77,7 +77,6 @@ func MigrateCursorSchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-//nolint:gocritic // 커서 조회는 map lookup처럼 값, 존재 여부, 오류를 함께 반환한다.
 func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, bool, error) {
 	if s == nil || s.db == nil {
 		return 0, false, nil

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -101,22 +102,9 @@ type pendingImageQuestionCompat struct {
 	meta   messageContext
 }
 
+//nolint:maintidx // 의존성 매핑 함수로 구조적 복잡도가 높지만 실제 분기 로직은 단순
 func newImagePackageController(s *Service) image.Controller {
-	if s == nil {
-		s = &Service{}
-	}
-	if s.serviceCoreDeps == nil {
-		s.serviceCoreDeps = &serviceCoreDeps{}
-	}
-	if s.serviceAsyncDeps == nil {
-		s.serviceAsyncDeps = &serviceAsyncDeps{}
-	}
-	if s.serviceFeatureDeps == nil {
-		s.serviceFeatureDeps = &serviceFeatureDeps{}
-	}
-	if s.serviceRuntimeConfig == nil {
-		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
-	}
+	s = ensureServiceNilGuards(s)
 
 	return image.NewController(image.Dependencies{
 		PendingImages:  s.pendingImages,
@@ -129,8 +117,12 @@ func newImagePackageController(s *Service) image.Controller {
 		Answer:         &imageAnswerBridgeAdapter{s},
 		DownloadImage: func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
 			result, err := s.downloadImageFn(ctx, imageURL)
-			if result == nil || err != nil {
-				return nil, err
+			if err != nil {
+				return nil, fmt.Errorf("download image: %w", err)
+			}
+
+			if result == nil {
+				return nil, nil
 			}
 
 			return &image.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
@@ -167,8 +159,10 @@ func newImagePackageController(s *Service) image.Controller {
 			}
 
 			s.commandJobs.Add(1)
+
 			if ok := s.commandPool.TrySubmit(func() {
 				defer s.commandJobs.Done()
+
 				task()
 			}); !ok {
 				s.commandJobs.Done()

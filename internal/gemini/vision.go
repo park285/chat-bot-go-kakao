@@ -74,7 +74,7 @@ func (c *Client) buildVisionRequest(ctx context.Context, messages []cliproxy.Mes
 			})
 		default:
 			contents = append(contents, &genai.Content{
-				Role:  "user",
+				Role:  messageRoleUser,
 				Parts: []*genai.Part{{Text: text}},
 			})
 		}
@@ -102,7 +102,7 @@ func (c *Client) appendImageToLastUser(ctx context.Context, contents *[]*genai.C
 	}
 
 	for _, content := range slices.Backward(*contents) {
-		if content == nil || content.Role != "user" {
+		if content == nil || content.Role != messageRoleUser {
 			continue
 		}
 
@@ -112,7 +112,7 @@ func (c *Client) appendImageToLastUser(ctx context.Context, contents *[]*genai.C
 	}
 
 	*contents = append(*contents, &genai.Content{
-		Role:  "user",
+		Role:  messageRoleUser,
 		Parts: []*genai.Part{imagePart},
 	})
 

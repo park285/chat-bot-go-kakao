@@ -11,6 +11,13 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
+const (
+	testStreamKey     = "stream"
+	testDLQKey        = "stream:dlq"
+	testConsumerGroup = "memory-service"
+	testRoomID        = "room-1"
+)
+
 type stubProcessor struct{ err error }
 
 func (s stubProcessor) Process(context.Context, CaptureTask) error { return s.err }
@@ -43,7 +50,7 @@ type blockingProcessor struct {
 	maxInFlight atomic.Int32
 }
 
-func (p *blockingProcessor) Process(ctx context.Context, _ CaptureTask) error { //nolint:gocritic // 테스트 헬퍼 — 값 전달 의도적.
+func (p *blockingProcessor) Process(ctx context.Context, _ CaptureTask) error {
 	current := p.inFlight.Add(1)
 	defer p.inFlight.Add(-1)
 
@@ -229,7 +236,7 @@ func requireRequeuedTask(t *testing.T, entries []valkey.XRangeEntry) {
 func requireSeedPendingEntry(t *testing.T, client valkey.Client) {
 	t.Helper()
 
-	resp := client.Do(t.Context(), client.B().Xreadgroup().Group("memory-service", "memory-service").Count(1).Streams().Key("stream").Id(">").Build())
+	resp := client.Do(t.Context(), client.B().Xreadgroup().Group(testConsumerGroup, testConsumerGroup).Count(1).Streams().Key(testStreamKey).Id(">").Build())
 	if err := resp.Error(); err != nil {
 		t.Fatalf("seed pending XREADGROUP error = %v", err)
 	}
@@ -239,17 +246,17 @@ func requireSeedPendingEntry(t *testing.T, client valkey.Client) {
 		t.Fatalf("seed pending decode error = %v", err)
 	}
 
-	if got := len(streams["stream"]); got != 1 {
+	if got := len(streams[testStreamKey]); got != 1 {
 		t.Fatalf("seed pending entries = %d, want 1", got)
 	}
 }
 
 func newMemoryServiceConsumer(client valkey.Client, processor Processor, block time.Duration) *Consumer {
 	return NewConsumer(client, processor, ConsumerOptions{
-		StreamKey: "stream",
-		DLQKey:    "stream:dlq",
-		Group:     "memory-service",
-		Consumer:  "memory-service",
+		StreamKey: testStreamKey,
+		DLQKey:    testDLQKey,
+		Group:     testConsumerGroup,
+		Consumer:  testConsumerGroup,
 		Block:     block,
 		ClaimIdle: time.Millisecond,
 	})
@@ -258,7 +265,7 @@ func newMemoryServiceConsumer(client valkey.Client, processor Processor, block t
 func TestTaskFieldsPreservesAttempts(t *testing.T) {
 	t.Parallel()
 
-	task := CaptureTask{RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), Attempts: 3, LastError: "boom"}
+	task := CaptureTask{RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC), Attempts: 3, LastError: "boom"}
 
 	fields := taskFields(&task)
 	if got := fields["attempts"]; got != "3" {

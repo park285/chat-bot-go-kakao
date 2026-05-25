@@ -15,7 +15,7 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 
 	certFile, keyFile := writeH3ServerCertificate(t)
 	cfg := &config.Config{
-		H3Addr:     "127.0.0.1:0",
+		H3Addr:     testLocalhostAddr,
 		H3CertFile: certFile,
 		H3KeyFile:  keyFile,
 	}
@@ -25,8 +25,8 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}
 
-	if server.Addr != "127.0.0.1:0" {
-		t.Fatalf("Addr = %q, want %q", server.Addr, "127.0.0.1:0")
+	if server.Addr != testLocalhostAddr {
+		t.Fatalf("Addr = %q, want %q", server.Addr, testLocalhostAddr)
 	}
 
 	if server.TLSConfig == nil {
@@ -44,9 +44,11 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 	if server.QUICConfig == nil {
 		t.Fatal("QUICConfig = nil")
 	}
+
 	if server.QUICConfig.InitialPacketSize != 1200 {
 		t.Fatalf("InitialPacketSize = %d, want 1200", server.QUICConfig.InitialPacketSize)
 	}
+
 	if server.QUICConfig.DisablePathMTUDiscovery {
 		t.Fatal("DisablePathMTUDiscovery = true, want default PMTUD enabled")
 	}
@@ -58,7 +60,7 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenConfigured(t *testing.T) {
 	certFile, keyFile := writeH3ServerCertificate(t)
 	caFile := writeH3ClientCA(t)
 	cfg := &config.Config{
-		H3Addr:         "127.0.0.1:0",
+		H3Addr:         testLocalhostAddr,
 		H3CertFile:     certFile,
 		H3KeyFile:      keyFile,
 		H3ClientCAFile: caFile,
@@ -82,12 +84,14 @@ func TestRequireH3WebhookRejectsHTTP2WhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	app := &App{cfg: &config.Config{H3RequireWebhook: true}}
-	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	req := httptest.NewRequest(http.MethodPost, "/webhook", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhook", http.NoBody)
+
 	req.ProtoMajor = 2
+
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -105,12 +109,14 @@ func TestRequireH3WebhookAllowsHTTP3WhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	app := &App{cfg: &config.Config{H3RequireWebhook: true}}
-	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	req := httptest.NewRequest(http.MethodPost, "/webhook", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhook", http.NoBody)
+
 	req.ProtoMajor = 3
+
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)

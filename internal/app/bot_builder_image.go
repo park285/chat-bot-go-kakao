@@ -224,7 +224,6 @@ func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallbac
 	return chained
 }
 
-//nolint:gocritic // 두 개의 duration을 함께 반환하는 편이 호출부 의도를 더 잘 드러낸다.
 func imageCreatorTimeouts(creators []imageCreatorIface) (time.Duration, time.Duration) {
 	if len(creators) == 0 {
 		return defaultImagePrimaryTimeout, defaultImageFallbackBudget

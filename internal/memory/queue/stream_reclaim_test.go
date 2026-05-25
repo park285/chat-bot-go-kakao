@@ -16,21 +16,21 @@ func TestConsumerReclaimsPendingWithXAUTOCLAIM(t *testing.T) {
 	client, cleanup := newTestValkey(t)
 	defer cleanup()
 
-	publisher := NewPublisher(client, "stream")
+	publisher := NewPublisher(client, testStreamKey)
 	if err := publisher.Publish(t.Context(), CaptureTask{
-		RoomID: "room-1", Prompt: "prompt", Answer: "answer", When: time.Now().UTC(),
+		RoomID: testRoomID, Prompt: fieldPrompt, Answer: fieldAnswer, When: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
 
 	seedConsumer := NewConsumer(client, successProcessor{}, ConsumerOptions{
-		StreamKey: "stream", DLQKey: "stream:dlq", Group: "memory-service", Consumer: "worker-a", ClaimIdle: time.Millisecond,
+		StreamKey: testStreamKey, DLQKey: testDLQKey, Group: testConsumerGroup, Consumer: "worker-a", ClaimIdle: time.Millisecond,
 	})
 	if err := seedConsumer.ensureGroup(t.Context()); err != nil {
 		t.Fatalf("ensureGroup() error = %v", err)
 	}
 
-	resp := client.Do(t.Context(), client.B().Xreadgroup().Group("memory-service", "worker-a").Count(1).Streams().Key("stream").Id(">").Build())
+	resp := client.Do(t.Context(), client.B().Xreadgroup().Group(testConsumerGroup, "worker-a").Count(1).Streams().Key(testStreamKey).Id(">").Build())
 	if err := resp.Error(); err != nil {
 		t.Fatalf("seed xreadgroup error = %v", err)
 	}
@@ -40,14 +40,14 @@ func TestConsumerReclaimsPendingWithXAUTOCLAIM(t *testing.T) {
 		t.Fatalf("seed xreadgroup decode error = %v", err)
 	}
 
-	if len(streams["stream"]) != 1 {
-		t.Fatalf("pending seed messages = %d, want 1", len(streams["stream"]))
+	if len(streams[testStreamKey]) != 1 {
+		t.Fatalf("pending seed messages = %d, want 1", len(streams[testStreamKey]))
 	}
 
 	time.Sleep(5 * time.Millisecond)
 
 	reclaimingConsumer := NewConsumer(client, successProcessor{}, ConsumerOptions{
-		StreamKey: "stream", DLQKey: "stream:dlq", Group: "memory-service", Consumer: "worker-b", ClaimIdle: time.Millisecond,
+		StreamKey: testStreamKey, DLQKey: testDLQKey, Group: testConsumerGroup, Consumer: "worker-b", ClaimIdle: time.Millisecond,
 	})
 
 	processed, err := reclaimingConsumer.reclaim(t.Context(), 10)

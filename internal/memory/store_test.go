@@ -71,10 +71,10 @@ func TestLongTermScope(t *testing.T) {
 func TestHashContentTrimsBody(t *testing.T) {
 	t.Parallel()
 
-	gotA := hashContent("scope", " title ", " summary ", " body ")
-	gotB := hashContent("scope", "title", "summary", "body")
-	gotC := hashContent("scope", "title", "summary", "other")
-	gotD := hashContent("scope", "other", "summary", "body")
+	gotA := hashContent(testScope, " title ", " summary ", " body ")
+	gotB := hashContent(testScope, fieldTitle, fieldSummary, fieldBody)
+	gotC := hashContent(testScope, fieldTitle, fieldSummary, "other")
+	gotD := hashContent(testScope, "other", fieldSummary, fieldBody)
 
 	if gotA != gotB {
 		t.Fatalf("hashContent() trimmed hashes differ: %q != %q", gotA, gotB)
@@ -100,14 +100,14 @@ func TestMemoryModelToRecord(t *testing.T) {
 		RoomID:      "room",
 		UserID:      "user",
 		ThreadID:    "thread",
-		Title:       "title",
-		Summary:     "summary",
-		Body:        "body",
+		Title:       fieldTitle,
+		Summary:     fieldSummary,
+		Body:        fieldBody,
 		Tags:        []string{"a", "b"},
 		Importance:  0.8,
-		SourceKind:  "chat_turn",
-		EmbedModel:  "embed-model",
-		IndexModel:  "index-model",
+		SourceKind:  captureTypeChatTurn,
+		EmbedModel:  testEmbedModel,
+		IndexModel:  testIndexModel,
 		CreatedAt:   now,
 		UpdatedAt:   now.Add(2 * time.Hour),
 		ContentHash: "ignored",
@@ -151,9 +151,9 @@ func TestUpsertAssignmentColumns(t *testing.T) {
 		"room_id",
 		"user_id",
 		"thread_id",
-		"title",
-		"summary",
-		"body",
+		fieldTitle,
+		fieldSummary,
+		fieldBody,
 		"tags",
 		"importance",
 		"source_kind",
@@ -252,7 +252,7 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 		t.Fatalf("normalizeMigrationRequest() result = %#v, want trimmed scopes", result)
 	}
 
-	result, shouldMigrate, err = normalizeMigrationRequest("scope", "scope")
+	result, shouldMigrate, err = normalizeMigrationRequest(testScope, testScope)
 	if err != nil {
 		t.Fatalf("normalizeMigrationRequest(equal scopes) error = %v, want nil", err)
 	}
@@ -261,11 +261,11 @@ func TestNormalizeMigrationRequest(t *testing.T) {
 		t.Fatal("normalizeMigrationRequest(equal scopes) shouldMigrate = true, want false")
 	}
 
-	if result.FromScope != "scope" || result.ToScope != "scope" {
+	if result.FromScope != testScope || result.ToScope != testScope {
 		t.Fatalf("normalizeMigrationRequest(equal scopes) result = %#v, want preserved trimmed scopes", result)
 	}
 
-	if _, _, err := normalizeMigrationRequest("", "scope"); err == nil {
+	if _, _, err := normalizeMigrationRequest("", testScope); err == nil {
 		t.Fatal("normalizeMigrationRequest(empty from) error = nil, want error")
 	}
 }
@@ -286,7 +286,7 @@ func TestApplySearchSessionSettingsRejectsInvalidMode(t *testing.T) {
 func TestApplySearchSessionSettingsAcceptsValidModes(t *testing.T) {
 	t.Parallel()
 
-	validModes := []string{"relaxed_order", "strict_order", "off"}
+	validModes := []string{"relaxed_order", searchStrategyStrictOrder, "off"}
 	for _, mode := range validModes {
 		if !validHNSWIterativeScanModes[mode] {
 			t.Fatalf("validHNSWIterativeScanModes[%q] = false, want true", mode)

@@ -7,10 +7,15 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 )
 
+const (
+	testConsecutiveChange = "하지만 3연속 바꾸기는"
+	testWhy               = "왜 되냐"
+)
+
 func TestIrisProfileLookupListsMembersByNickname(t *testing.T) {
 	t.Parallel()
 
-	nickname := "하지만 3연속 바꾸기는"
+	nickname := testConsecutiveChange
 	otherNickname := "다른 닉네임"
 	lookup := NewIrisProfileLookup(&stubIrisRoomClient{
 		members: &iris.MemberListResponse{
@@ -45,8 +50,8 @@ func TestIrisProfileLookupListsMembersByNickname(t *testing.T) {
 func TestIrisProfileLookupListNicknameHistoryZeroLimitKeepsAllReturnedEvents(t *testing.T) {
 	t.Parallel()
 
-	oldA, newA := "왜 되냐", "하지만 3연속 바꾸기는"
-	oldB, newB := "왜됨", "왜 되냐"
+	oldA, newA := testWhy, testConsecutiveChange
+	oldB, newB := "왜됨", testWhy
 	oldC, newC := "그전", "왜됨"
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{

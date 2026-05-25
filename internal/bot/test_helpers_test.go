@@ -10,8 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const testThreadID = "thread-1"
-
 func fixedTestPromptTime() time.Time {
 	return time.Date(2026, time.March, 14, 18, 11, 18, 0, time.FixedZone("KST", 9*60*60))
 }
@@ -19,10 +17,10 @@ func fixedTestPromptTime() time.Time {
 func testPromptSession() session.Session {
 	return session.Session{
 		Turns: []session.Turn{
-			{Role: "user", Content: "previous user"},
-			{Role: "assistant", Content: "previous assistant"},
-			{Role: "system", Content: "ignored becomes user"},
-			{Role: "assistant", Content: "   "},
+			{Role: testRoleUser, Content: "previous user"},
+			{Role: testRoleAssistant, Content: testPrevAssistant},
+			{Role: testRoleSystem, Content: "ignored becomes user"},
+			{Role: testRoleAssistant, Content: testWhitespace},
 		},
 	}
 }
@@ -127,7 +125,6 @@ type partialServiceForTest struct {
 	userLocker           userLocker
 }
 
-//nolint:gocritic // 테스트 전용 부분 서비스 값은 리터럴 호출 가독성이 우선이다.
 func newPartialServiceForTest(in partialServiceForTest) *Service {
 	return &Service{
 		serviceCoreDeps: &serviceCoreDeps{

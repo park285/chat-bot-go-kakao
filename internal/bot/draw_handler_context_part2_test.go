@@ -18,11 +18,11 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 	defer server.Close()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("thread-edit"), MIMEType: "image/png",
+		ImageData: []byte("thread-edit"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -36,12 +36,12 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:        "!그림 배경만 밤하늘로 수정해줘",
-		RoomID:      "room-1",
-		UserID:      "user-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
 		ChatLogID:   "ask-chat-log-1",
 		RoomType:    "OD",
-		RoomLinkID:  "open-chat-1",
-		ThreadID:    "image-chat-log-1",
+		RoomLinkID:  testOpenChatID,
+		ThreadID:    testImageChatLogID,
 		ThreadScope: 3,
 		Type:        "1",
 		Attachment:  referencedImageAttachment(server.URL + "/source.jpg"),
@@ -57,7 +57,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 	assert.Equal(t, "thread-source-image", string(imgCreator.editRequests[0].BaseImage.Data))
 	assert.Equal(t, "image/jpeg", imgCreator.editRequests[0].BaseImage.MIMEType)
 	require.Len(t, imgReplier.commands, 1)
-	assert.Equal(t, "image-chat-log-1", imgReplier.commands[0].ThreadID)
+	assert.Equal(t, testImageChatLogID, imgReplier.commands[0].ThreadID)
 	assert.Equal(t, 3, imgReplier.commands[0].ThreadScope)
 }
 
@@ -68,11 +68,11 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 	defer server.Close()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("first-edit"), MIMEType: "image/png",
+		ImageData: []byte("first-edit"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          imgCreator,
 		ImageReplier:          imgReplier,
@@ -84,7 +84,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 		}
 	})
 
-	rootMessage := newTestOpenChatImageMessage(server.URL, "user-1", "image-chat-log-1")
+	rootMessage := newTestOpenChatImageMessage(server.URL, captureTestUserID, testImageChatLogID)
 
 	rootMessage.Text = "사진"
 	svc.HandleIncoming(t.Context(), rootMessage)
@@ -96,7 +96,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 
 	waitForImageReply(t, imgReplier)
 
-	imgCreator.result = &DrawImageResult{ImageData: []byte("second-edit"), MIMEType: "image/png"}
+	imgCreator.result = &DrawImageResult{ImageData: []byte("second-edit"), MIMEType: testMIMEImagePNG}
 
 	svc.HandleIncoming(t.Context(), newTestOpenChatThreadDrawMessage(
 		"!그림 표정을 더 밝게 수정해줘",
@@ -114,12 +114,12 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 func newTestOpenChatThreadDrawMessage(text, chatLogID string) *IncomingMessage {
 	return &IncomingMessage{
 		Text:        text,
-		RoomID:      "room-1",
-		UserID:      "user-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
 		ChatLogID:   chatLogID,
 		RoomType:    "OD",
-		RoomLinkID:  "open-chat-1",
-		ThreadID:    "image-chat-log-1",
+		RoomLinkID:  testOpenChatID,
+		ThreadID:    testImageChatLogID,
 		ThreadScope: 3,
 		Type:        "1",
 	}
@@ -129,17 +129,17 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("img"), MIMEType: "image/png",
+		ImageData: []byte("img"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 2)}
 
 	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
-		Text: "!그림 cat", RoomID: "room-1", UserID: "user-1",
+		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 	require.Len(t, imgReplier.commands, 1)
 }
 
@@ -147,7 +147,7 @@ func TestHandleDrawImage_LongEnglishGraphicSpecWithEditWordsGenerates(t *testing
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("generated"), MIMEType: "image/png",
+		ImageData: []byte("generated"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
@@ -160,11 +160,11 @@ Scene: A precise, high-fidelity 2D flat graphic design of a computer system erro
 Background: A completely flat, solid, untextured background. The background color is exactly "Dark Blue".
 
 Typography and Layout: All text is rendered in a clean, modern, flat sans-serif font. It should add a top section, change the spacing for readability, and remove decorative texture.`),
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 	})
 
-	assertSingleReply(t, replier.messages, "draw_accepted")
+	assertSingleReply(t, replier.messages, testActionDrawAccepted)
 	assert.Equal(t, 1, imgCreator.calls)
 	assert.Equal(t, 0, imgCreator.editCalls)
 	require.Len(t, imgReplier.commands, 1)
@@ -174,12 +174,12 @@ func TestHandleDrawImage_EditPromptWithoutReferenceWaitsForImage(t *testing.T) {
 	t.Parallel()
 
 	imgCreator := &stubImageCreator{result: &DrawImageResult{
-		ImageData: []byte("generated"), MIMEType: "image/png",
+		ImageData: []byte("generated"), MIMEType: testMIMEImagePNG,
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, replier, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		CaptureTimeout: 50 * time.Millisecond,
 		ImageCreator:   imgCreator,
 		ImageReplier:   imgReplier,
@@ -192,8 +192,8 @@ func TestHandleDrawImage_EditPromptWithoutReferenceWaitsForImage(t *testing.T) {
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!그림 배경을 밤하늘로 바꿔줘",
-		RoomID: "room-1",
-		UserID: "user-1",
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
 	})
 
 	assertSingleReply(t, replier.messages, "draw_edit_waiting")
@@ -209,19 +209,19 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 		getOK: true,
 		getState: &drawImageState{
 			Prompt:    "잠자는 캐릭터와 인형",
-			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: "image/png"},
+			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: testMIMEImagePNG},
 			EditCount: 1,
 		},
 	}
 
 	meta := &messageContext{
-		RoomID:      "room-1",
-		UserID:      "user-1",
-		ThreadID:    "thread-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, &stubReplier{}, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          &stubImageCreator{},
 		ImageReplier:          &stubImageReplier{},
@@ -234,12 +234,12 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 		}
 	})
 
-	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
+	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", testRoleSystem)
 
 	require.NotNil(t, request.Edit())
 	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.Edit().Prompt)
 	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
-	assert.Equal(t, "image/png", request.Edit().BaseImage.MIMEType)
+	assert.Equal(t, testMIMEImagePNG, request.Edit().BaseImage.MIMEType)
 
 	snapshot := stateStore.snapshot()
 	assert.Equal(t, 1, snapshot.getCalls)
@@ -256,17 +256,17 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 		getOK: true,
 		getState: &drawImageState{
 			Prompt:    "잠자는 캐릭터와 인형",
-			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: "image/png"},
+			Image:     DrawImageBlob{Data: []byte("previous-image"), MIMEType: testMIMEImagePNG},
 			EditCount: 1,
 		},
 	}
 	sessions := &stubSessionStore{session: session.Session{
 		Turns: []session.Turn{
-			{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
-			{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+			{Role: testRoleUser, Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
+			{Role: testRoleAssistant, Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
 		},
 	}}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, &stubReplier{}, allowGuard{}, nil, Options{
 		CaptureTimeout:        50 * time.Millisecond,
 		ImageCreator:          &stubImageCreator{},
 		ImageReplier:          &stubImageReplier{},
@@ -280,13 +280,13 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 	})
 
 	meta := &messageContext{
-		RoomID:      "room-1",
-		UserID:      "user-1",
-		ThreadID:    "thread-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	}
 
-	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
+	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", testRoleSystem)
 
 	require.NotNil(t, request.Edit())
 	assert.Contains(t, request.Edit().Prompt, "Conversation context")
@@ -294,7 +294,7 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 	assert.Contains(t, request.Edit().Prompt, "Latest image request")
 	assert.Contains(t, request.Edit().Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
 	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
-	assert.Equal(t, "image/png", request.Edit().BaseImage.MIMEType)
+	assert.Equal(t, testMIMEImagePNG, request.Edit().BaseImage.MIMEType)
 }
 
 func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
@@ -302,11 +302,11 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	sessions := &stubSessionStore{session: session.Session{
 		Turns: []session.Turn{
-			{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
-			{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+			{Role: testRoleUser, Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
+			{Role: testRoleAssistant, Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
 		},
 	}}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "unused"}, &stubReplier{}, allowGuard{}, nil, Options{
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, &stubReplier{}, allowGuard{}, nil, Options{
 		CaptureTimeout: 50 * time.Millisecond,
 		ImageCreator:   &stubImageCreator{},
 		ImageReplier:   &stubImageReplier{},
@@ -318,13 +318,13 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	})
 
 	meta := &messageContext{
-		RoomID:      "room-1",
-		UserID:      "user-1",
-		ThreadID:    "thread-1",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		ThreadID:    captureTestThreadID,
 		ThreadScope: 2,
 	}
 
-	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
+	request := (drawController{svc}).buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", testRoleSystem)
 
 	require.Nil(t, request.Edit())
 	assert.Contains(t, request.Prompt(), "Conversation context")
@@ -332,6 +332,6 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	assert.Contains(t, request.Prompt(), "작은 별 모양 브로치를 단 탐정")
 	assert.Contains(t, request.Prompt(), "Latest image request")
 	assert.Contains(t, request.Prompt(), "그 캐릭터를 전신 일러스트로 그려줘")
-	assert.Equal(t, "thread-1", sessions.loadThread)
-	assert.Equal(t, "user-1", sessions.loadUser)
+	assert.Equal(t, captureTestThreadID, sessions.loadThread)
+	assert.Equal(t, captureTestUserID, sessions.loadUser)
 }

@@ -46,9 +46,11 @@ func (s memberIdentityController) handleMemberIdentityEvent(ctx context.Context,
 	switch strings.TrimSpace(msg.Type) {
 	case memberNicknameUpdatedEventType:
 		s.handleMemberNicknameUpdated(ctx, msg)
+
 		return true
 	case memberIdentityEventProfileChange:
 		s.handleIncomingProfileChange(msg)
+
 		return true
 	default:
 		return false
@@ -59,8 +61,10 @@ func (s memberIdentityController) handleMemberNicknameUpdated(ctx context.Contex
 	meta := messageContextFromIncoming(msg)
 
 	var event memberNicknameUpdatedEvent
+
 	if !decodeMemberIdentityEvent(msg.Text, &event) {
 		s.logMemberIdentityDecodeFailure(meta, memberNicknameUpdatedEventType, msg.Text)
+
 		return
 	}
 
@@ -144,6 +148,7 @@ func (s memberIdentityController) saveNicknameUpdate(ctx context.Context, event 
 		inserted, err := store.SaveNicknameUpdate(ctx, event)
 		if err != nil {
 			s.logNicknameHistorySaveFailure(event, err)
+
 			return true
 		}
 
@@ -180,8 +185,10 @@ func (s memberIdentityController) handleIncomingProfileChange(msg *IncomingMessa
 	meta := messageContextFromIncoming(msg)
 
 	var event profileChangeEvent
+
 	if !decodeMemberIdentityEvent(msg.Text, &event) {
 		s.logMemberIdentityDecodeFailure(meta, memberIdentityEventProfileChange, msg.Text)
+
 		return
 	}
 
