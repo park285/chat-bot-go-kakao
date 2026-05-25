@@ -11,7 +11,7 @@ require (
 	github.com/oklog/ulid/v2 v2.1.1
 	github.com/openai/openai-go/v3 v3.37.0
 	github.com/park285/iris-client-go v0.15.1
-	github.com/park285/shared-go v1.4.0
+	github.com/park285/shared-go v1.5.0
 	github.com/pgvector/pgvector-go v0.4.0
 	github.com/quic-go/quic-go v0.59.1
 	github.com/stretchr/testify v1.11.1

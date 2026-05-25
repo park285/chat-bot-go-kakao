@@ -89,6 +89,8 @@ type Config struct {
 	ImageQuotaFailOpen       bool
 	ImageQuotaExemptRoomIDs  []string
 	ImageQuotaExemptUserIDs  []string
+	CommandWorkers           int
+	CommandQueueSize         int
 	DrawWorkers              int
 	DrawQueueSize            int
 
