@@ -19,15 +19,17 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(iris.PathWebhook, a.requireH3Webhook(a.webhook))
 
-	if a.metrics != nil && (a.cfg == nil || a.cfg.MetricsPublicEnabled) {
+	if a.metrics != nil && a.metricsRouteEnabled() {
 		mux.Handle("/metrics", a.metrics.Handler())
 	}
+
+	mux.HandleFunc("/ready/runtime", a.readyRuntime)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
 		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
-		if a.metrics != nil {
+		if a.metrics != nil && a.cfg.MetricsEnabled {
 			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
 		}
 
@@ -49,13 +51,36 @@ func (a *App) routes() http.Handler {
 	return otelhttp.NewHandler(mux, "http.server",
 		otelhttp.WithFilter(func(r *http.Request) bool {
 			switch r.URL.Path {
-			case iris.PathHealth, iris.PathReady, "/metrics":
+			case iris.PathHealth, iris.PathReady, "/ready/runtime", "/metrics":
 				return false
 			default:
 				return true
 			}
 		}),
 	)
+}
+
+func (a *App) metricsRouteEnabled() bool {
+	if a == nil || a.cfg == nil {
+		return true
+	}
+
+	return a.cfg.MetricsEnabled && a.cfg.MetricsPublicEnabled
+}
+
+func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
+	checkCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	status := a.cachedDependencyStatus(checkCtx)
+	payload := admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
+	statusCode := http.StatusOK
+
+	if payload.Status != "ready" {
+		statusCode = http.StatusServiceUnavailable
+	}
+
+	writeJSON(w, statusCode, payload)
 }
 
 func (a *App) webhookReceiveSummary() *admin.WebhookReceiveSummary {

@@ -92,7 +92,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"IMAGE_QUOTA_EXEMPT_ROOM_IDS":             "room-1,room-2",
 		"IMAGE_QUOTA_EXEMPT_USER_IDS":             "user-1,user-2",
 		"DRAW_WORKERS":                            "3",
-		"DRAW_QUEUE_SIZE":                         "17",
+		"DRAW_QUEUE_SIZE":                         "24",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
 		"CHAT_MODEL":                              "gpt-test",

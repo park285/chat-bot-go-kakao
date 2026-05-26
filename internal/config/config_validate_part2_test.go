@@ -196,6 +196,36 @@ func TestValidateBotRequiresDrawQueueSettings(t *testing.T) {
 	)
 }
 
+func TestValidateBotRejectsUndersizedDrawQueue(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.DrawWorkers = 4
+	cfg.DrawQueueSize = 31
+	cfg.DrawWorkerProfile.Validation.MinQueuePerWorker = 8
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker",
+	)
+}
+
+func TestValidateBotRejectsActualDrawQueueWhenProfileIsStale(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.DrawWorkers = 4
+	cfg.DrawQueueSize = 16
+	cfg.DrawWorkerProfile.DrawPool.Workers = 4
+	cfg.DrawWorkerProfile.DrawPool.QueueSize = 32
+	cfg.DrawWorkerProfile.Validation.MinQueuePerWorker = 8
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker",
+	)
+}
+
 func TestValidateBotRequiresMemoryServiceTransportSettings(t *testing.T) {
 	t.Parallel()
 

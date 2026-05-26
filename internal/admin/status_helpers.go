@@ -39,7 +39,7 @@ func BuildRuntimeSummaryWithWebhookReceive(cfg *config.Config, metrics *observab
 
 	return RuntimeSummary{
 		TraceConfigured:      strings.TrimSpace(cfg.OTelExporterEndpoint) != "",
-		MetricsEnabled:       metrics != nil,
+		MetricsEnabled:       cfg.MetricsEnabled,
 		GuardEnabled:         cfg.GuardEnabled,
 		WebhookWorkerCount:   cfg.WebhookWorkerCount,
 		WebhookQueueSize:     cfg.WebhookQueueSize,
@@ -53,7 +53,49 @@ func BuildRuntimeSummaryWithWebhookReceive(cfg *config.Config, metrics *observab
 		MemoryIndexTimeout:   cfg.IndexingTimeout.String(),
 		IrisRequireHTTP2:     cfg.IrisRequireHTTP2,
 		Transport:            cfg.IrisTransport,
+		DrawWorkerProfile:    buildDrawWorkerProfileSummary(cfg),
+		DrawPool:             buildDrawPoolSummary(cfg),
+		DrawCounters:         buildDrawCountersSummary(metrics),
 		WebhookReceive:       webhookReceive,
+	}
+}
+
+func buildDrawWorkerProfileSummary(cfg *config.Config) *DrawWorkerProfileSummary {
+	if cfg == nil {
+		return nil
+	}
+
+	profile := cfg.DrawWorkerProfile
+	if profile.Version == 0 && profile.ProfileID == "" && profile.Source == "" && profile.Hash == "" && profile.Validation.MinQueuePerWorker == 0 {
+		return nil
+	}
+
+	return &DrawWorkerProfileSummary{
+		Version:           profile.Version,
+		ProfileID:         profile.ProfileID,
+		Source:            profile.Source,
+		Hash:              profile.Hash,
+		MinQueuePerWorker: profile.Validation.MinQueuePerWorker,
+	}
+}
+
+func buildDrawPoolSummary(cfg *config.Config) *DrawPoolSummary {
+	if cfg == nil || (cfg.DrawWorkers == 0 && cfg.DrawQueueSize == 0) {
+		return nil
+	}
+
+	return &DrawPoolSummary{
+		WorkersConfigured: cfg.DrawWorkers,
+		QueueSize:         cfg.DrawQueueSize,
+	}
+}
+
+func buildDrawCountersSummary(metrics *observability.Metrics) *DrawCountersSummary {
+	counters := metrics.DrawCounters()
+
+	return &DrawCountersSummary{
+		AcceptedCount:  counters.AcceptedCount,
+		QueueFullCount: counters.QueueFullCount,
 	}
 }
 

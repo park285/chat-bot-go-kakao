@@ -50,9 +50,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	runtime.Logger = logger
 	runtime.LogCloser = logCloser
 
-	if cfg.MetricsEnabled {
-		runtime.Metrics = newMetrics()
-	}
+	runtime.Metrics = newMetrics()
 
 	traceShutdown, err := setupTracing(ctx, observability.TracingConfig{
 		ServiceName:      cfg.OTelServiceName,

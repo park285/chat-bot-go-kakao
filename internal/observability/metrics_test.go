@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestMetricsHandlerRendersPrometheusText(t *testing.T) {
+func TestMetricsHandlerRendersTextCounters(t *testing.T) {
 	t.Parallel()
 
 	metrics := NewMetrics()
@@ -40,6 +40,19 @@ func TestMetricsHandlerRendersPrometheusText(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestDrawCountersSnapshot(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveDrawAccepted()
+	metrics.ObserveDrawQueueFull()
+
+	got := metrics.DrawCounters()
+	if got.AcceptedCount != 1 || got.QueueFullCount != 1 {
+		t.Fatalf("DrawCounters() = %#v, want accepted=1 queueFull=1", got)
 	}
 }
 

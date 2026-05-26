@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -57,6 +58,66 @@ func TestLoadCustomImageBackendsPreservesOrder(t *testing.T) {
 
 	if cfg.IMA2ImageSize != "1024x1536" {
 		t.Fatalf("IMA2ImageSize = %q, want 1024x1536", cfg.IMA2ImageSize)
+	}
+}
+
+func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("DRAW_WORKERS", "1")
+	t.Setenv("DRAW_QUEUE_SIZE", "8")
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-prod-draw-20260526","draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.DrawWorkers != 4 || cfg.DrawQueueSize != 32 {
+		t.Fatalf("draw pool = (%d,%d), want (4,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	}
+
+	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-prod-draw-20260526" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "profile-json" {
+		t.Fatalf("DrawWorkerProfile = %#v, want profile-json source with hash", cfg.DrawWorkerProfile)
+	}
+}
+
+func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("DRAW_WORKERS", "1")
+	t.Setenv("DRAW_QUEUE_SIZE", "8")
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version":1,"profile_id":"chatbotgo-file-draw","draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.DrawWorkers != 4 || cfg.DrawQueueSize != 32 {
+		t.Fatalf("draw pool = (%d,%d), want (4,32)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	}
+
+	if cfg.DrawWorkerProfile.ProfileID != "chatbotgo-file-draw" || cfg.DrawWorkerProfile.Source != "profile-json-file" {
+		t.Fatalf("DrawWorkerProfile = %#v, want profile-json-file source", cfg.DrawWorkerProfile)
+	}
+}
+
+func TestLoadRejectsDrawWorkerProfileWithUndersizedQueue(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-bad-draw","draw_pool":{"workers":4,"queue_size":16},"validation":{"min_queue_per_worker":8}}`)
+
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "draw_pool.queue_size must be >= draw_pool.workers * validation.min_queue_per_worker") {
+		t.Fatalf("Load() error = %v, want undersized draw worker profile queue error", err)
+	}
+}
+
+func TestLoadRejectsEmptyDrawWorkerProfileFile(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", " \n"))
+
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_WORKER_PROFILE_JSON_FILE is empty") {
+		t.Fatalf("Load() error = %v, want empty draw worker profile file error", err)
 	}
 }
 

@@ -28,6 +28,8 @@ type Metrics struct {
 	botAnswerReplies                atomic.Uint64
 	botMemoryCaptureEnqueueFailures atomic.Uint64
 	botAlreadyProcessing            atomic.Uint64
+	drawAccepted                    atomic.Uint64
+	drawQueueFull                   atomic.Uint64
 
 	memoryCaptureSuccess atomic.Uint64
 	memoryCaptureFailure atomic.Uint64
@@ -150,6 +152,34 @@ func (m *Metrics) ObserveBotMemoryCaptureEnqueueFailure() {
 func (m *Metrics) ObserveBotAlreadyProcessing() {
 	if m != nil {
 		m.botAlreadyProcessing.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveDrawAccepted() {
+	if m != nil {
+		m.drawAccepted.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveDrawQueueFull() {
+	if m != nil {
+		m.drawQueueFull.Add(1)
+	}
+}
+
+type DrawCounters struct {
+	AcceptedCount  uint64 `json:"acceptedCount"`
+	QueueFullCount uint64 `json:"queueFullCount"`
+}
+
+func (m *Metrics) DrawCounters() DrawCounters {
+	if m == nil {
+		return DrawCounters{}
+	}
+
+	return DrawCounters{
+		AcceptedCount:  m.drawAccepted.Load(),
+		QueueFullCount: m.drawQueueFull.Load(),
 	}
 }
 

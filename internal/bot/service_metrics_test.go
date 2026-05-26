@@ -1,0 +1,42 @@
+package bot
+
+type stubMetrics struct {
+	askAccepted          int
+	ignored              int
+	usageReplies         int
+	safetyBlocked        int
+	templateFailures     int
+	generationFailed     int
+	replyFailed          int
+	answerReplies        int
+	captureEnqueueFailed int
+	alreadyProcessing    int
+	drawAccepted         int
+	drawQueueFull        int
+}
+
+func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
+
+func (s *stubMetrics) ObserveBotIgnored() { s.ignored++ }
+
+func (s *stubMetrics) ObserveBotUsageReply() { s.usageReplies++ }
+
+func (s *stubMetrics) ObserveBotSafetyBlocked() { s.safetyBlocked++ }
+
+func (s *stubMetrics) ObserveBotTemplateFailure() { s.templateFailures++ }
+
+func (s *stubMetrics) ObserveBotGenerationFailure() { s.generationFailed++ }
+
+func (s *stubMetrics) ObserveBotReplyFailure() { s.replyFailed++ }
+
+func (s *stubMetrics) ObserveBotAnswerReply() { s.answerReplies++ }
+
+func (s *stubMetrics) ObserveBotMemoryCaptureEnqueueFailure() { s.captureEnqueueFailed++ }
+
+func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }
+
+func (s *stubMetrics) ObserveDrawAccepted() { s.drawAccepted++ }
+
+func (s *stubMetrics) ObserveDrawQueueFull() { s.drawQueueFull++ }
+
+var _ botMetrics = (*stubMetrics)(nil)

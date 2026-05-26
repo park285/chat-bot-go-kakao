@@ -53,8 +53,12 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 func assertLoadedDrawConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.DrawWorkers != 3 || cfg.DrawQueueSize != 17 {
-		t.Fatalf("draw queue = (%d,%d), want (3,17)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	if cfg.DrawWorkers != 3 || cfg.DrawQueueSize != 24 {
+		t.Fatalf("draw queue = (%d,%d), want (3,24)", cfg.DrawWorkers, cfg.DrawQueueSize)
+	}
+
+	if cfg.DrawWorkerProfile.Version != 1 || cfg.DrawWorkerProfile.ProfileID != "chatbotgo-draw-env" || cfg.DrawWorkerProfile.Hash == "" || cfg.DrawWorkerProfile.Source != "env" {
+		t.Fatalf("draw worker profile = %#v, want env profile with hash", cfg.DrawWorkerProfile)
 	}
 }
 

@@ -232,41 +232,6 @@ type failingGuard struct{}
 
 func (failingGuard) EnsureSafeFrom(string, string) error { return errors.New("guard failed") }
 
-type stubMetrics struct {
-	askAccepted          int
-	ignored              int
-	usageReplies         int
-	safetyBlocked        int
-	templateFailures     int
-	generationFailed     int
-	replyFailed          int
-	answerReplies        int
-	captureEnqueueFailed int
-	alreadyProcessing    int
-}
-
-func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
-
-func (s *stubMetrics) ObserveBotIgnored() { s.ignored++ }
-
-func (s *stubMetrics) ObserveBotUsageReply() { s.usageReplies++ }
-
-func (s *stubMetrics) ObserveBotSafetyBlocked() { s.safetyBlocked++ }
-
-func (s *stubMetrics) ObserveBotTemplateFailure() { s.templateFailures++ }
-
-func (s *stubMetrics) ObserveBotGenerationFailure() { s.generationFailed++ }
-
-func (s *stubMetrics) ObserveBotReplyFailure() { s.replyFailed++ }
-
-func (s *stubMetrics) ObserveBotAnswerReply() { s.answerReplies++ }
-
-func (s *stubMetrics) ObserveBotMemoryCaptureEnqueueFailure() { s.captureEnqueueFailed++ }
-
-func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }
-
-var _ botMetrics = (*stubMetrics)(nil)
-
 type stubAdminAudit struct {
 	appended []audit.AuditEntry
 	page     audit.AuditListPage

@@ -40,6 +40,14 @@ type botAlreadyProcessingObserver interface {
 	ObserveBotAlreadyProcessing()
 }
 
+type drawAcceptedObserver interface {
+	ObserveDrawAccepted()
+}
+
+type drawQueueFullObserver interface {
+	ObserveDrawQueueFull()
+}
+
 //nolint:interfacebloat // Bot metrics are intentionally kept as one explicit contract with a no-op implementation.
 type botMetrics interface {
 	botAskAcceptedObserver
@@ -52,6 +60,8 @@ type botMetrics interface {
 	botAnswerReplyObserver
 	botMemoryCaptureEnqueueFailureObserver
 	botAlreadyProcessingObserver
+	drawAcceptedObserver
+	drawQueueFullObserver
 }
 
 type noopBotMetrics struct{}
@@ -83,3 +93,7 @@ func (noopBotMetrics) ObserveBotAnswerReply() {}
 func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
 
 func (noopBotMetrics) ObserveBotAlreadyProcessing() {}
+
+func (noopBotMetrics) ObserveDrawAccepted() {}
+
+func (noopBotMetrics) ObserveDrawQueueFull() {}
