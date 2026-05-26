@@ -129,6 +129,8 @@ type TaskQueue interface {
 type Metrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotGenerationFailure()
+	ObserveDrawAccepted()
+	ObserveDrawQueueFull()
 }
 
 type QuotaExceeded struct {

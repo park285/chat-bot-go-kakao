@@ -86,6 +86,57 @@ func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 	}
 }
 
+func TestBuildRuntimeBootstrapCreatesRuntimeCountersWhenMetricsDisabled(t *testing.T) {
+	valkeyEnv := newTestValkeyClient(t)
+	defer valkeyEnv.cleanup()
+
+	oldCreateLogger := createLogger
+	oldSetupTracing := setupTracing
+	oldCreateValkeyClient := createValkeyClient
+	oldPingValkeyClient := pingValkeyClient
+	oldNewMetrics := newMetrics
+
+	defer func() {
+		createLogger = oldCreateLogger
+		setupTracing = oldSetupTracing
+		createValkeyClient = oldCreateValkeyClient
+		pingValkeyClient = oldPingValkeyClient
+		newMetrics = oldNewMetrics
+	}()
+
+	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
+		return slog.New(slog.DiscardHandler), &trackingCloser{}, nil
+	}
+	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
+		return func(context.Context) error { return nil }, nil
+	}
+	createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
+	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
+	newMetrics = observability.NewMetrics
+
+	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
+		LogLevel:        slog.LevelInfo,
+		LogDir:          t.TempDir(),
+		LogFile:         defaultLogFileName,
+		MetricsEnabled:  false,
+		ValkeyURL:       testValkeyURL,
+		OTelServiceName: testServiceName,
+	})
+	if err != nil {
+		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
+	}
+
+	defer func() {
+		if closeErr := runtime.Close(t.Context()); closeErr != nil {
+			t.Fatalf("runtime.Close() error = %v", closeErr)
+		}
+	}()
+
+	if runtime.Metrics == nil {
+		t.Fatal("runtime.Metrics = nil, want runtime counter instance")
+	}
+}
+
 func TestBuildRuntimeBootstrapCleansUpOnValkeyPingFailure(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()

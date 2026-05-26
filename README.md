@@ -134,6 +134,7 @@ CHATBOT_LIVE_E2E=1 go test -tags=integration ./internal/app -run LiveIntegration
 |------|------|
 | `POST /webhook/iris` | 인바운드 webhook |
 | `GET /health` | 헬스체크 |
-| `GET /ready` | 의존성 포함 준비 상태 |
-| `GET /metrics` | Prometheus 메트릭 |
+| `GET /ready` | 상태 전용 준비 상태 |
+| `GET /ready/runtime` | 운영 런타임 상태 |
+| `GET /metrics` | 텍스트 카운터 |
 | `/admin/*` | 관리자 API (`ADMIN_ENABLED=true`) |

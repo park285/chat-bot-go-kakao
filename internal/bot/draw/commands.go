@@ -104,6 +104,8 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
+		s.metrics.ObserveDrawQueueFull()
+
 		return false
 	}
 
@@ -118,6 +120,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 
 	remaining = quotaRemaining
 
+	s.metrics.ObserveDrawAccepted()
 	s.metrics.ObserveBotAskAccepted()
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), ReplyPolicy{
 		FailureLog: "send draw accepted message failed",
@@ -146,6 +149,8 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
+		s.metrics.ObserveDrawQueueFull()
+
 		return false
 	}
 
@@ -161,6 +166,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	remaining = quotaRemaining
 
 	if observeAccepted {
+		s.metrics.ObserveDrawAccepted()
 		s.metrics.ObserveBotAskAccepted()
 	}
 

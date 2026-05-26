@@ -23,22 +23,43 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured      bool                   `json:"traceConfigured"`
-	MetricsEnabled       bool                   `json:"metricsEnabled"`
-	GuardEnabled         bool                   `json:"guardEnabled"`
-	WebhookWorkerCount   int                    `json:"webhookWorkerCount"`
-	WebhookQueueSize     int                    `json:"webhookQueueSize"`
-	WorkerProfileVersion int                    `json:"workerProfileVersion"`
-	WorkerProfileHash    string                 `json:"workerProfileHash,omitempty"`
-	SessionMaxTurns      int                    `json:"sessionMaxTurns"`
-	MemoryTopK           int                    `json:"memoryTopK"`
-	MemoryContextLimit   int                    `json:"memoryContextLimit"`
-	HandlerTimeout       string                 `json:"handlerTimeout"`
-	ShutdownTimeout      string                 `json:"shutdownTimeout"`
-	MemoryIndexTimeout   string                 `json:"memoryIndexTimeout"`
-	IrisRequireHTTP2     bool                   `json:"irisRequireHTTP2"`
-	Transport            string                 `json:"transport"`
-	WebhookReceive       *WebhookReceiveSummary `json:"webhookReceive,omitempty"`
+	TraceConfigured      bool                      `json:"traceConfigured"`
+	MetricsEnabled       bool                      `json:"metricsEnabled"`
+	GuardEnabled         bool                      `json:"guardEnabled"`
+	WebhookWorkerCount   int                       `json:"webhookWorkerCount"`
+	WebhookQueueSize     int                       `json:"webhookQueueSize"`
+	WorkerProfileVersion int                       `json:"workerProfileVersion"`
+	WorkerProfileHash    string                    `json:"workerProfileHash,omitempty"`
+	SessionMaxTurns      int                       `json:"sessionMaxTurns"`
+	MemoryTopK           int                       `json:"memoryTopK"`
+	MemoryContextLimit   int                       `json:"memoryContextLimit"`
+	HandlerTimeout       string                    `json:"handlerTimeout"`
+	ShutdownTimeout      string                    `json:"shutdownTimeout"`
+	MemoryIndexTimeout   string                    `json:"memoryIndexTimeout"`
+	IrisRequireHTTP2     bool                      `json:"irisRequireHTTP2"`
+	Transport            string                    `json:"transport"`
+	DrawWorkerProfile    *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
+	DrawPool             *DrawPoolSummary          `json:"drawPool,omitempty"`
+	DrawCounters         *DrawCountersSummary      `json:"drawCounters,omitempty"`
+	WebhookReceive       *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
+}
+
+type DrawWorkerProfileSummary struct {
+	Version           int    `json:"version"`
+	ProfileID         string `json:"profileId,omitempty"`
+	Source            string `json:"source,omitempty"`
+	Hash              string `json:"hash,omitempty"`
+	MinQueuePerWorker int    `json:"minQueuePerWorker,omitempty"`
+}
+
+type DrawPoolSummary struct {
+	WorkersConfigured int `json:"workersConfigured"`
+	QueueSize         int `json:"queueSize"`
+}
+
+type DrawCountersSummary struct {
+	AcceptedCount  uint64 `json:"acceptedCount"`
+	QueueFullCount uint64 `json:"queueFullCount"`
 }
 
 type WebhookReceiveSummary struct {

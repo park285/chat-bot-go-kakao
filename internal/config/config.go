@@ -93,6 +93,7 @@ type Config struct {
 	CommandQueueSize         int
 	DrawWorkers              int
 	DrawQueueSize            int
+	DrawWorkerProfile        DrawWorkerProfile
 
 	ValkeyURL          string
 	ValkeyDisableCache bool

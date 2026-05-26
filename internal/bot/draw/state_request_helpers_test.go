@@ -65,6 +65,8 @@ func (s *drawTestReplySender) SendImageReply(_ context.Context, command ImageRep
 type drawTestMetrics struct {
 	accepted           int
 	generationFailures int
+	drawAccepted       int
+	drawQueueFull      int
 }
 
 func (m *drawTestMetrics) ObserveBotAskAccepted() {
@@ -73,6 +75,14 @@ func (m *drawTestMetrics) ObserveBotAskAccepted() {
 
 func (m *drawTestMetrics) ObserveBotGenerationFailure() {
 	m.generationFailures++
+}
+
+func (m *drawTestMetrics) ObserveDrawAccepted() {
+	m.drawAccepted++
+}
+
+func (m *drawTestMetrics) ObserveDrawQueueFull() {
+	m.drawQueueFull++
 }
 
 func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {

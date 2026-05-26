@@ -303,6 +303,7 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 	problems = appendMinInt(problems, c.WebhookQueueSize, 1, "receive.queue_size must be >= 1")
 	problems = appendMinInt(problems, c.DrawWorkers, 1, "DRAW_WORKERS must be >= 1")
 	problems = appendMinInt(problems, c.DrawQueueSize, 1, "DRAW_QUEUE_SIZE must be >= 1")
+	problems = append(problems, c.validateDrawWorkerPool()...)
 
 	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "receive.enqueue_timeout_ms must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.WebhookHandlerTimeout), "receive.handler_timeout_ms must be > 0")
@@ -331,6 +332,22 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 	}
 
 	return problems
+}
+
+func (c *Config) validateDrawWorkerPool() []string {
+	profile := c.DrawWorkerProfile
+	if profile.Version == 0 {
+		profile.Version = defaultDrawWorkerProfileVersion
+	}
+
+	if profile.Validation.MinQueuePerWorker == 0 {
+		profile.Validation.MinQueuePerWorker = defaultDrawQueueMinPerWorker
+	}
+
+	profile.DrawPool.Workers = c.DrawWorkers
+	profile.DrawPool.QueueSize = c.DrawQueueSize
+
+	return validateDrawWorkerProfile(profile, false)
 }
 
 func (c *Config) validateBotCaptureProducer() []string {

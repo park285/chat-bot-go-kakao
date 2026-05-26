@@ -22,6 +22,11 @@ func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 	applyBotHTTPTransportEnvConfig(cfg)
 	applyBotIrisEnvConfig(cfg)
 	applyBotImageEnvConfig(cfg)
+
+	if err := applyBotDrawWorkerProfileEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot draw worker profile env config: %w", err)
+	}
+
 	applyBotCLIProxyEnvConfig(cfg)
 	applyBotSessionAndMessageEnvConfig(cfg)
 	applyBotMemoryServiceEnvConfig(cfg)
@@ -65,8 +70,21 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 	cfg.ImageQuotaExemptUserIDs = envList("IMAGE_QUOTA_EXEMPT_USER_IDS")
-	cfg.DrawWorkers = envInt("DRAW_WORKERS", 2)
-	cfg.DrawQueueSize = envInt("DRAW_QUEUE_SIZE", 32)
+	cfg.DrawWorkers = envInt("DRAW_WORKERS", defaultDrawWorkers)
+	cfg.DrawQueueSize = envInt("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
+}
+
+func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
+	profile, err := loadDrawWorkerProfileFromEnv(cfg.DrawWorkers, cfg.DrawQueueSize)
+	if err != nil {
+		return fmt.Errorf("load draw worker profile: %w", err)
+	}
+
+	cfg.DrawWorkers = profile.DrawPool.Workers
+	cfg.DrawQueueSize = profile.DrawPool.QueueSize
+	cfg.DrawWorkerProfile = profile
+
+	return nil
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {

@@ -21,14 +21,16 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
+	metrics := &stubMetrics{}
 
-	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, nil)
+	svc := newDrawTestService(t, replier, imgCreator, imgReplier, allowGuard{}, metrics)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
 		Text: testDrawCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 	})
 
 	assert.Equal(t, []string{testActionDrawAccepted, "draw_no_image"}, replier.messages)
 	assert.Empty(t, imgReplier.commands)
+	assert.Equal(t, 1, metrics.drawAccepted)
 }
 
 func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
@@ -138,6 +140,7 @@ func TestHandleDrawImage_QueueFullReleasesLock(t *testing.T) {
 	assert.Empty(t, imgReplier.commands)
 	assertSingleReply(t, replier.messages, "draw_queue_full")
 	assert.Equal(t, 0, metrics.askAccepted)
+	assert.Equal(t, 1, metrics.drawQueueFull)
 
 	key := userLockKey(&messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, userLockScopeDraw)
 	handle, ok, err := locker.Acquire(t.Context(), key, time.Second)
