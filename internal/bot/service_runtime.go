@@ -129,10 +129,13 @@ func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *I
 		return false
 	}
 
-	(observedImageController(s)).rememberObservedImage(ctx, messageContextFromIncoming(msg), imageURL)
+	meta := messageContextFromIncoming(msg)
+	(observedImageController(s)).rememberObservedImage(ctx, meta, imageURL)
 
 	parsed := parse.ParseCommand(msg.Text)
 	if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
+		logHandledImageCommand(s.logger, msg, meta, parsed)
+
 		return true
 	}
 
@@ -145,7 +148,24 @@ func (s imageController) handleIncomingReferencedImage(ctx context.Context, msg 
 		return false
 	}
 
-	return s.handleIncomingReferencedImageCommand(ctx, msg, imageURL, parse.ParseCommand(msg.Text))
+	meta := messageContextFromIncoming(msg)
+	parsed := parse.ParseCommand(msg.Text)
+
+	if s.handleIncomingReferencedImageCommand(ctx, msg, imageURL, parsed) {
+		logHandledImageCommand(s.logger, msg, meta, parsed)
+
+		return true
+	}
+
+	return false
+}
+
+func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) {
+	if !parsed.Accepted {
+		return
+	}
+
+	logIncomingMessage(logger, msg, meta, parsed)
 }
 
 func (s askCommandController) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
