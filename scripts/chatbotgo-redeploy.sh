@@ -80,11 +80,32 @@ require_direct_infra_endpoints() {
 }
 
 ensure_runtime_user_env() {
-  export CHATBOTGO_UID="${CHATBOTGO_UID:-$(id -u)}"
-  export CHATBOTGO_GID="${CHATBOTGO_GID:-$(id -g)}"
+  export CHATBOTGO_UID="${CHATBOTGO_UID:-$(runtime_user_id)}"
+  export CHATBOTGO_GID="${CHATBOTGO_GID:-$(runtime_group_id)}"
 
   mkdir -p "$ROOT_DIR/logs"
   touch "$ROOT_DIR/logs/bot-chatbotgo.log" "$ROOT_DIR/logs/memory-service-chatbotgo.log"
+}
+
+runtime_user_id() {
+  if [[ -n "${SUDO_UID:-}" && "${SUDO_UID:-0}" != "0" ]]; then
+    printf '%s\n' "$SUDO_UID"
+    return
+  fi
+
+  id -u
+}
+
+runtime_group_id() {
+  local group_entry
+
+  group_entry="$(getent group chatbotgo-runtime 2>/dev/null || true)"
+  if [[ -n "$group_entry" ]]; then
+    printf '%s\n' "$group_entry" | awk -F: '{print $3}'
+    return
+  fi
+
+  id -g
 }
 
 compose() {
