@@ -26,7 +26,11 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server,
 		Certificates: []tls.Certificate{cert},
 	}
 
-	if cfg.H3ClientCAFile != "" {
+	if cfg.H3RequireClientCert {
+		if cfg.H3ClientCAFile == "" {
+			return nil, errors.New("CHATBOTGO_H3_CLIENT_CA_FILE is required when CHATBOTGO_H3_REQUIRE_CLIENT_CERT is enabled")
+		}
+
 		pemBytes, err := os.ReadFile(cfg.H3ClientCAFile)
 		if err != nil {
 			return nil, fmt.Errorf("read h3 client CA file: %w", err)

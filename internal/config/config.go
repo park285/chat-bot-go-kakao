@@ -147,14 +147,15 @@ type Config struct {
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64
 
-	HTTPTransports   []string
-	H2CAddr          string
-	H3Addr           string
-	H3CertFile       string
-	H3KeyFile        string
-	H3ClientCAFile   string
-	H3RequireWebhook bool
-	H3QlogDir        string
+	HTTPTransports      []string
+	H2CAddr             string
+	H3Addr              string
+	H3CertFile          string
+	H3KeyFile           string
+	H3ClientCAFile      string
+	H3RequireClientCert bool
+	H3RequireWebhook    bool
+	H3QlogDir           string
 
 	HTTPReadHeaderTimeout time.Duration
 	HTTPReadTimeout       time.Duration
