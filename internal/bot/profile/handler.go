@@ -18,8 +18,8 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
-	targetUserID := strings.TrimSpace(parsed.Prompt)
-	if targetUserID == "" {
+	mentions := mentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
+	if len(mentions) == 0 {
 		c.HandleProfileTipCommand(ctx, meta, parse.ParsedCommand{})
 
 		return
@@ -30,6 +30,8 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageConte
 
 		return
 	}
+
+	targetUserID := strings.TrimSpace(mentions[0].UserID)
 
 	imageURLs, err := c.Deps.ProfileLookup.LookupProfileImages(ctx, meta.RoomID, targetUserID)
 	if err != nil {

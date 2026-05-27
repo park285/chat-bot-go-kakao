@@ -35,9 +35,10 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text:   "!프로필 1234567890",
-		RoomID: "18219201472247343",
-		UserID: testOperatorID,
+		Text:     "!프로필 @카푸",
+		RoomID:   "18219201472247343",
+		UserID:   testOperatorID,
+		Mentions: []IncomingMentionTarget{{UserID: "1234567890", Nickname: "카푸"}},
 	})
 
 	assertNoReplies(t, replier.messages)
@@ -66,9 +67,10 @@ func TestHandleProfileCommandReportsNotFound(t *testing.T) {
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text:   "!프로필 1234567890",
-		RoomID: "18219201472247343",
-		UserID: testOperatorID,
+		Text:     "!프로필 @카푸",
+		RoomID:   "18219201472247343",
+		UserID:   testOperatorID,
+		Mentions: []IncomingMentionTarget{{UserID: "1234567890", Nickname: "카푸"}},
 	})
 
 	assertSingleReply(t, replier.messages, "profile_not_found")
@@ -89,15 +91,16 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text:   "!프로필 1234567890",
-		RoomID: "18219201472247343",
-		UserID: testOperatorID,
+		Text:     "!프로필 @카푸",
+		RoomID:   "18219201472247343",
+		UserID:   testOperatorID,
+		Mentions: []IncomingMentionTarget{{UserID: "1234567890", Nickname: "카푸"}},
 	})
 
 	assertSingleReply(t, replier.messages, "profile_download_failed")
 }
 
-func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
+func TestHandleProfileCommandMatchesMentionTarget(t *testing.T) {
 	t.Parallel()
 
 	imgReplier := &stubImageReplier{}
@@ -113,9 +116,10 @@ func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
 	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
-		Text:   "!프로필 카푸",
-		RoomID: "18219201472247343",
-		UserID: testOperatorID,
+		Text:     "!프로필 @카푸",
+		RoomID:   "18219201472247343",
+		UserID:   testOperatorID,
+		Mentions: []IncomingMentionTarget{{UserID: "9876543210", Nickname: "카푸"}},
 	})
 
 	assertNoReplies(t, replier.messages)
@@ -125,23 +129,15 @@ func TestHandleProfileCommandMatchesNicknameTarget(t *testing.T) {
 	}
 }
 
-func TestHandleProfileCommandSendsAllDuplicateNicknameProfiles(t *testing.T) {
+func TestHandleProfileCommandShowsUsageWithoutMention(t *testing.T) {
 	t.Parallel()
 
-	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier: imgReplier,
-		ProfileLookup: &stubProfileLookup{imageURLs: []string{
-			"https://example.com/first.png",
-			"https://example.com/second.png",
-		}},
+		ImageReplier:   &stubImageReplier{},
+		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
 		CaptureTimeout: 50 * time.Millisecond,
 	})
-
-	svc.downloadImageFn = func(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
-		return &ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
-	}
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 카푸",
@@ -149,17 +145,5 @@ func TestHandleProfileCommandSendsAllDuplicateNicknameProfiles(t *testing.T) {
 		UserID: testOperatorID,
 	})
 
-	assertNoReplies(t, replier.messages)
-
-	if len(imgReplier.commands) != 2 {
-		t.Fatalf("imgReplier.commands = %#v, want 2 image replies", imgReplier.commands)
-	}
-
-	if string(imgReplier.commands[0].ImageData) != "https://example.com/first.png" {
-		t.Fatalf("first image reply = %#v, want first profile image", imgReplier.commands[0])
-	}
-
-	if string(imgReplier.commands[1].ImageData) != "https://example.com/second.png" {
-		t.Fatalf("second image reply = %#v, want second profile image", imgReplier.commands[1])
-	}
+	assertSingleReply(t, replier.messages, "profile_usage")
 }
