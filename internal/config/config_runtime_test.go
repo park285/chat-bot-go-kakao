@@ -46,6 +46,7 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/h3.crt")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/h3.key")
 	t.Setenv("CHATBOTGO_H3_CLIENT_CA_FILE", "/run/chatbotgo/client-ca.crt")
+	t.Setenv("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", "1")
 	t.Setenv("CHATBOTGO_H3_REQUIRE_WEBHOOK", "1")
 	t.Setenv("CHATBOTGO_H3_QLOG_DIR", "/var/log/chatbotgo/qlog")
 
@@ -73,6 +74,10 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.H3ClientCAFile != "/run/chatbotgo/client-ca.crt" {
 		t.Fatalf("H3ClientCAFile = %q", cfg.H3ClientCAFile)
+	}
+
+	if !cfg.H3RequireClientCert {
+		t.Fatal("H3RequireClientCert = false, want true")
 	}
 
 	if !cfg.H3RequireWebhook {

@@ -54,7 +54,7 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 	}
 }
 
-func TestNewBotHTTP3ServerLoadsClientCAWhenConfigured(t *testing.T) {
+func TestNewBotHTTP3ServerIgnoresClientCAUnlessClientCertRequired(t *testing.T) {
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
@@ -64,6 +64,33 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenConfigured(t *testing.T) {
 		H3CertFile:     certFile,
 		H3KeyFile:      keyFile,
 		H3ClientCAFile: caFile,
+	}
+
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	if err != nil {
+		t.Fatalf("newBotHTTP3Server() error = %v", err)
+	}
+
+	if server.TLSConfig.ClientAuth != tls.NoClientCert {
+		t.Fatalf("ClientAuth = %v, want %v", server.TLSConfig.ClientAuth, tls.NoClientCert)
+	}
+
+	if server.TLSConfig.ClientCAs != nil {
+		t.Fatal("ClientCAs != nil")
+	}
+}
+
+func TestNewBotHTTP3ServerLoadsClientCAWhenClientCertRequired(t *testing.T) {
+	t.Parallel()
+
+	certFile, keyFile := writeH3ServerCertificate(t)
+	caFile := writeH3ClientCA(t)
+	cfg := &config.Config{
+		H3Addr:              testLocalhostAddr,
+		H3CertFile:          certFile,
+		H3KeyFile:           keyFile,
+		H3ClientCAFile:      caFile,
+		H3RequireClientCert: true,
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())

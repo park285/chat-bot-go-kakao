@@ -46,6 +46,7 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 	cfg.H3CertFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CERT_FILE"))
 	cfg.H3KeyFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_KEY_FILE"))
 	cfg.H3ClientCAFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CLIENT_CA_FILE"))
+	cfg.H3RequireClientCert = envBool("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", false)
 	cfg.H3RequireWebhook = envBool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
 	cfg.H3QlogDir = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_QLOG_DIR"))
 }
