@@ -31,6 +31,7 @@ services:
       - "vnic-kapu-iris-seoul-fk:100.100.1.5"
       - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
+      - /run/chatbotgo/certs:/run/chatbotgo/certs:ro
       - ./secrets:/run/secrets:ro
       - ./logs:/app/logs
     networks:
