@@ -17,7 +17,6 @@ var (
 
 type IrisRoomClient interface {
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
-	GetRoomInfo(ctx context.Context, chatID int64) (*iris.RoomInfoResponse, error)
 	GetRoomEvents(ctx context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 
@@ -53,34 +52,12 @@ func (l *irisProfileLookup) LookupProfileImages(ctx context.Context, roomID, use
 		return nil, ErrProfileImageNotFound
 	}
 
-	if imageURLs, matched := profileImageURLsByUserID(members.Members, target); matched {
-		if len(imageURLs) == 0 {
-			return nil, ErrProfileImageNotFound
-		}
-
-		return imageURLs, nil
-	}
-
-	imageURLs, matched := profileImageURLsByNickname(members.Members, target)
-	if matched {
-		if len(imageURLs) == 0 {
-			return nil, ErrProfileImageNotFound
-		}
-
-		return imageURLs, nil
-	}
-
-	if isNumericProfileTarget(target) {
+	imageURLs, matched := profileImageURLsByUserID(members.Members, target)
+	if !matched || len(imageURLs) == 0 {
 		return nil, ErrProfileImageNotFound
 	}
 
-	if imageURL, err := l.openLinkProfileImageURL(ctx, chatID, target); err != nil {
-		return nil, fmt.Errorf("get open link profile image: %w", err)
-	} else if imageURL != "" {
-		return []string{imageURL}, nil
-	}
-
-	return nil, ErrProfileImageNotFound
+	return imageURLs, nil
 }
 
 func profileImageURLsByUserID(members []iris.MemberInfo, target string) ([]string, bool) {
@@ -101,59 +78,12 @@ func profileImageURLsByUserID(members []iris.MemberInfo, target string) ([]strin
 	return nil, false
 }
 
-func isNumericProfileTarget(target string) bool {
-	for _, char := range target {
-		if char < '0' || char > '9' {
-			return false
-		}
-	}
-
-	return target != ""
-}
-
-func profileImageURLsByNickname(members []iris.MemberInfo, target string) ([]string, bool) {
-	imageURLs := make([]string, 0, 1)
-	matched := false
-
-	for i := range members {
-		member := members[i]
-		if member.Nickname == nil || strings.TrimSpace(*member.Nickname) != target {
-			continue
-		}
-
-		matched = true
-
-		if imageURL := profileImageURLFromMember(member); imageURL != "" {
-			imageURLs = append(imageURLs, imageURL)
-		}
-	}
-
-	return imageURLs, matched
-}
-
 func profileImageURLFromMember(member iris.MemberInfo) string {
 	if member.ProfileImageURL == nil {
 		return ""
 	}
 
 	return strings.TrimSpace(*member.ProfileImageURL)
-}
-
-func (l *irisProfileLookup) openLinkProfileImageURL(ctx context.Context, chatID int64, target string) (string, error) {
-	roomInfo, err := l.client.GetRoomInfo(ctx, chatID)
-	if err != nil {
-		return "", fmt.Errorf("get room info: %w", err)
-	}
-
-	if roomInfo == nil || roomInfo.OpenLink == nil || roomInfo.OpenLink.Name == nil {
-		return "", nil
-	}
-
-	if *roomInfo.OpenLink.Name != target || roomInfo.OpenLink.ProfileImageURL == nil {
-		return "", nil
-	}
-
-	return strings.TrimSpace(*roomInfo.OpenLink.ProfileImageURL), nil
 }
 
 func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]NicknameMember, error) {

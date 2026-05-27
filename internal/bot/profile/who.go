@@ -25,7 +25,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 		return
 	}
 
-	mentions := whoMentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
+	mentions := mentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
 	if len(mentions) == 0 {
 		c.HandleWhoTipCommand(ctx, meta, parse.ParsedCommand{})
 
@@ -50,7 +50,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 	}
 }
 
-func whoMentionTargets(rt Runtime, meta *messageContext, prompt string) []IncomingMentionTarget {
+func mentionTargets(rt Runtime, meta *messageContext, prompt string) []IncomingMentionTarget {
 	if meta == nil {
 		return nil
 	}
