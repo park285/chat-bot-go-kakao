@@ -91,7 +91,7 @@ func loadRoleEnvConfig(role string, level slog.Level) *Config {
 }
 
 func loadRoleEnvConfigWithError(ctx context.Context, role string, level slog.Level) (*Config, error) {
-	cfg, err := loadConfigFromEnv(ctx, level)
+	cfg, err := loadConfigFromEnv(ctx, role, level)
 	if err != nil {
 		return nil, fmt.Errorf("load config from env: %w", err)
 	}

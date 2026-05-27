@@ -7,11 +7,16 @@ import (
 )
 
 func applyMemoryRuntimeEnvConfig(cfg *Config) {
+	applyMemoryServiceEnvConfig(cfg)
 	applyMemoryGeminiEnvConfig(cfg)
 	applyMemoryDatabaseEnvConfig(cfg)
 	applyMemorySearchEnvConfig(cfg)
 	applyMemoryIndexingEnvConfig(cfg)
 	applyMemoryClientTimeoutEnvConfig(cfg)
+}
+
+func applyMemoryServiceEnvConfig(cfg *Config) {
+	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
 }
 
 func applyMemoryGeminiEnvConfig(cfg *Config) {
