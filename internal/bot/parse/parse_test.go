@@ -189,6 +189,8 @@ func TestParseCommand(t *testing.T) {
 	}{
 		{name: "accepts ask with prompt", input: "!질문 hello", accepted: true, kind: CommandAsk, prompt: "hello"},
 		{name: "accepts bare ask as usage", input: "!질문", accepted: true, kind: CommandAskUsage},
+		{name: "accepts bare help as ask usage", input: "!도움", accepted: true, kind: CommandAskUsage},
+		{name: "accepts question help as ask usage", input: "!도움 질문", accepted: true, kind: CommandAskUsage},
 		{name: "accepts bare profile as tip", input: "!프로필", accepted: true, kind: CommandProfileTip},
 		{name: "accepts profile with user id", input: "!프로필 1234567890", accepted: true, kind: CommandProfile, prompt: "1234567890"},
 		{name: "rejects profile prefixed word", input: "!프로필조회", accepted: false},
