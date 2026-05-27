@@ -103,6 +103,7 @@ curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1
 | 명령 | 설명 |
 |------|------|
 | `go run ./cmd/memory-migrate` | memory store schema/pgvector 명시적 migration |
+| `!도움` / `!도움 질문` | 질문/답변 도움말 |
 | `!질문 <내용>` | 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |
 | `!모델` / `!모델 <모델명>` / `!모델 리셋` | 사용자 전역 모델 설정 조회, 변경, 초기화 |

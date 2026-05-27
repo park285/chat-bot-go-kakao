@@ -70,6 +70,10 @@ func ParseCommand(raw string) ParsedCommand {
 		return parseQuestionCommand(rest)
 	}
 
+	if rest, ok := parseCommandRest(raw, "!도움"); ok {
+		return parseHelpCommand(rest)
+	}
+
 	if rest, ok := parseCommandRest(raw, "!리셋"); ok {
 		return parseResetSubcommand(rest)
 	}
