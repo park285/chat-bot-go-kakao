@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -16,14 +17,14 @@ import (
 )
 
 func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server, error) {
-	cert, err := tls.LoadX509KeyPair(cfg.H3CertFile, cfg.H3KeyFile)
+	certReloader, err := newReloadingTLSCertificate(cfg.H3CertFile, cfg.H3KeyFile, slog.Default())
 	if err != nil {
 		return nil, fmt.Errorf("load h3 certificate: %w", err)
 	}
 
 	tlsCfg := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
+		MinVersion:     tls.VersionTLS13,
+		GetCertificate: certReloader.GetCertificate,
 	}
 
 	if cfg.H3RequireClientCert {

@@ -2,8 +2,10 @@ package app
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -37,8 +39,8 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 		t.Fatalf("TLSConfig.MinVersion = %x, want %x", server.TLSConfig.MinVersion, tls.VersionTLS13)
 	}
 
-	if len(server.TLSConfig.Certificates) != 1 {
-		t.Fatalf("TLSConfig.Certificates len = %d, want 1", len(server.TLSConfig.Certificates))
+	if server.TLSConfig.GetCertificate == nil {
+		t.Fatal("TLSConfig.GetCertificate = nil")
 	}
 
 	if server.QUICConfig == nil {
@@ -51,6 +53,89 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 
 	if server.QUICConfig.DisablePathMTUDiscovery {
 		t.Fatal("DisablePathMTUDiscovery = true, want default PMTUD enabled")
+	}
+}
+
+func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
+	t.Parallel()
+
+	certFile, keyFile := writeH3ServerCertificate(t)
+	cfg := &config.Config{
+		H3Addr:     testLocalhostAddr,
+		H3CertFile: certFile,
+		H3KeyFile:  keyFile,
+	}
+
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	if err != nil {
+		t.Fatalf("newBotHTTP3Server() error = %v", err)
+	}
+
+	if server.TLSConfig.GetCertificate == nil {
+		t.Fatal("TLSConfig.GetCertificate = nil")
+	}
+
+	first, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil {
+		t.Fatalf("first GetCertificate() error = %v", err)
+	}
+
+	firstSerial := certificateSerial(t, first)
+
+	overwriteH3ServerCertificate(t, certFile, keyFile)
+
+	second, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil {
+		t.Fatalf("second GetCertificate() error = %v", err)
+	}
+
+	secondSerial := certificateSerial(t, second)
+
+	if secondSerial == firstSerial {
+		t.Fatalf("certificate serial did not reload: %s", secondSerial)
+	}
+}
+
+func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) {
+	t.Parallel()
+
+	certFile, keyFile := writeH3ServerCertificate(t)
+	cfg := &config.Config{
+		H3Addr:     testLocalhostAddr,
+		H3CertFile: certFile,
+		H3KeyFile:  keyFile,
+	}
+
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	if err != nil {
+		t.Fatalf("newBotHTTP3Server() error = %v", err)
+	}
+
+	if server.TLSConfig.GetCertificate == nil {
+		t.Fatal("TLSConfig.GetCertificate = nil")
+	}
+
+	first, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil {
+		t.Fatalf("first GetCertificate() error = %v", err)
+	}
+
+	firstSerial := certificateSerial(t, first)
+
+	writeErr := os.WriteFile(keyFile, []byte("not a private key"), 0o600)
+	if writeErr != nil {
+		t.Fatalf("write invalid key: %v", writeErr)
+	}
+
+	second, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	if err != nil {
+		t.Fatalf("second GetCertificate() error = %v", err)
+	}
+
+	secondSerial := certificateSerial(t, second)
+
+	if secondSerial != firstSerial {
+		t.Fatalf("certificate serial = %s, want previous %s", secondSerial, firstSerial)
 	}
 }
 
@@ -151,4 +236,32 @@ func TestRequireH3WebhookAllowsHTTP3WhenEnabled(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
+}
+
+func overwriteH3ServerCertificate(t *testing.T, certFile, keyFile string) {
+	t.Helper()
+
+	certPEM, keyPEM := generateLocalhostTestCertificate(t, false)
+	if err := os.WriteFile(certFile, certPEM, 0o600); err != nil {
+		t.Fatalf("write replacement cert: %v", err)
+	}
+
+	if err := os.WriteFile(keyFile, keyPEM, 0o600); err != nil {
+		t.Fatalf("write replacement key: %v", err)
+	}
+}
+
+func certificateSerial(t *testing.T, cert *tls.Certificate) string {
+	t.Helper()
+
+	if cert == nil || len(cert.Certificate) == 0 {
+		t.Fatal("certificate chain is empty")
+	}
+
+	parsed, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatalf("parse certificate: %v", err)
+	}
+
+	return parsed.SerialNumber.String()
 }
