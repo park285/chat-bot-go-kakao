@@ -93,11 +93,8 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 		}
 	})
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		UserLocker:     locker,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, UserLocker: locker,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 
@@ -122,11 +119,8 @@ func TestHandleDrawImage_QueueFullReleasesLock(t *testing.T) {
 	metrics := &stubMetrics{}
 	locker := newInMemoryUserLocker()
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		UserLocker:     locker,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, UserLocker: locker,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 
@@ -157,11 +151,8 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   &stubImageReplier{},
-		BannedUserIDs:  []string{"banned"},
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: &stubImageReplier{}}, BannedUserIDs: []string{"banned"},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -204,11 +195,9 @@ func TestHandleDrawImage_ThreadPropagationWhenGraftReady(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	opts := Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -239,11 +228,8 @@ func TestHandleDrawImageTip_BannedUser(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   &stubImageCreator{},
-		ImageReplier:   &stubImageReplier{},
-		BannedUserIDs:  []string{"banned"},
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: &stubImageCreator{},
+		ImageReplier: &stubImageReplier{}}, BannedUserIDs: []string{"banned"},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{

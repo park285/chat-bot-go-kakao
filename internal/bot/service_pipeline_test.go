@@ -20,7 +20,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	publisher := &stubPublisher{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
+	svc := newTestService(t, sessions, memoryClient, publisher, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 	withFixedPromptClock(t, fixedTestPromptTime())
 
 	threadID := " thread-1 "
@@ -61,7 +61,7 @@ func TestServiceGeneratorUsesDetachedContext(t *testing.T) {
 
 	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -119,7 +119,7 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	sessions := &ctxAwareSessionStore{}
 	generator := &ctxAwareGenerator{reply: testActionAnswer}
 	replier := &ctxAwareReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -170,7 +170,7 @@ func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.logger = logger
 
@@ -218,7 +218,7 @@ func TestServiceLogsIgnoredMessageWithoutPromptPreview(t *testing.T) {
 	var buf bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.logger = logger
 
@@ -245,7 +245,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var infoBuf bytes.Buffer
 
 	infoLogger := slog.New(slog.NewJSONHandler(&infoBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	infoSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	infoSvc.logger = infoLogger
 
@@ -262,7 +262,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	var debugBuf bytes.Buffer
 
 	debugLogger := slog.New(slog.NewJSONHandler(&debugBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	debugSvc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	debugSvc.logger = debugLogger
 

@@ -24,11 +24,9 @@ func TestHandleSimActionCommandReturnsWhileSimulationJobRuns(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      &stubSimStateStore{state: testSimState(), hasState: true},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: &stubSimStateStore{state: testSimState(), hasState: true},
 			SimCheckpointStore: &stubSimStateStore{},
-			SimSessionStore:    &stubSessionStore{},
+			SimSessionStore:    &stubSessionStore{}},
 		},
 	)
 
@@ -81,11 +79,9 @@ func TestHandleSimSaveCommandReturnsWhileCompactionJobRuns(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    &stubSessionStore{},
+			SimSessionStore:    &stubSessionStore{}},
 		},
 	)
 

@@ -38,13 +38,9 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 		lawClient: &stubLawClient{context: testLawArticleFull},
 		metrics:   &stubMetrics{},
 		sessions:  &stubSessionStore{},
-		options: Options{
-			CaptureTimeout:       time.Second,
-			GenerationTimeout:    time.Second,
-			SessionAppendTimeout: time.Second,
-			DefaultChatModel:     "gpt-5.4",
-			LawSystemPrompt:      "test system {law_text}",
-			LawNoResultsMsg:      "결과 없음",
+		options: Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, GenerationTimeout: time.Second,
+			SessionAppendTimeout: time.Second, SessionManagementOptions: SessionManagementOptions{DefaultChatModel: "gpt-5.4"}, LawOptions: LawOptions{LawSystemPrompt: "test system {law_text}",
+				LawNoResultsMsg: "결과 없음"},
 		},
 	}
 

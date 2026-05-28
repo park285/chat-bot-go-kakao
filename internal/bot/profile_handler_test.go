@@ -28,11 +28,7 @@ func TestHandleProfileCommandDownloadsAndSendsImage(t *testing.T) {
 
 	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier:   imgReplier,
-		ProfileLookup:  &stubProfileLookup{imageURL: server.URL + "/profile.png"},
-		CaptureTimeout: 50 * time.Millisecond,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{ImageOptions: ImageOptions{ImageReplier: imgReplier}, ProfileLookup: &stubProfileLookup{imageURL: server.URL + "/profile.png"}, AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:     "!프로필 @카푸",
@@ -60,11 +56,7 @@ func TestHandleProfileCommandReportsNotFound(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier:   &stubImageReplier{},
-		ProfileLookup:  &stubProfileLookup{imageErr: errProfileImageNotFound},
-		CaptureTimeout: 50 * time.Millisecond,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{ImageOptions: ImageOptions{ImageReplier: &stubImageReplier{}}, ProfileLookup: &stubProfileLookup{imageErr: errProfileImageNotFound}, AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:     "!프로필 @카푸",
@@ -80,11 +72,7 @@ func TestHandleProfileCommandReportsDownloadFailure(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier:   &stubImageReplier{},
-		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
-		CaptureTimeout: 50 * time.Millisecond,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{ImageOptions: ImageOptions{ImageReplier: &stubImageReplier{}}, ProfileLookup: &stubProfileLookup{imageURL: "http://example.com/profile.png"}, AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
 		return nil, errors.New("boom")
@@ -105,11 +93,7 @@ func TestHandleProfileCommandMatchesMentionTarget(t *testing.T) {
 
 	imgReplier := &stubImageReplier{}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier:   imgReplier,
-		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
-		CaptureTimeout: 50 * time.Millisecond,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{ImageOptions: ImageOptions{ImageReplier: imgReplier}, ProfileLookup: &stubProfileLookup{imageURL: "http://example.com/profile.png"}, AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
 		return &ImageDownloadResult{Data: []byte("img"), MIMEType: testMIMEImagePNG}, nil
@@ -133,11 +117,7 @@ func TestHandleProfileCommandShowsUsageWithoutMention(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ImageReplier:   &stubImageReplier{},
-		ProfileLookup:  &stubProfileLookup{imageURL: "http://example.com/profile.png"},
-		CaptureTimeout: 50 * time.Millisecond,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{ImageOptions: ImageOptions{ImageReplier: &stubImageReplier{}}, ProfileLookup: &stubProfileLookup{imageURL: "http://example.com/profile.png"}, AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
 		Text:   "!프로필 카푸",

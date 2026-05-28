@@ -30,12 +30,10 @@ func TestServiceSimResetClearsOnlySimulationStores(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
 			SimSessionStore:    simSessions,
-			SimHistoryStore:    simHistory,
+			SimHistoryStore:    simHistory},
 		},
 	)
 
@@ -76,11 +74,8 @@ func TestServiceSimStartAlreadyProcessing_DoesNotIncrementAskAccepted(t *testing
 		replier,
 		allowGuard{},
 		metrics,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   &stubSimStateStore{},
-			SimSessionStore: &stubSessionStore{},
-			UserLocker:      locker,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: &stubSimStateStore{},
+			SimSessionStore: &stubSessionStore{}}, UserLocker: locker,
 		},
 	)
 
@@ -128,10 +123,8 @@ func TestServiceSimCommandDisablesSearchAndMemoryCapture(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: simSessions},
 		},
 	)
 
@@ -161,11 +154,8 @@ func TestServiceSimCommandAppliesKakaoRenderer(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
-			AnswerRenderer:  plaintext.Render,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: simSessions}, AnswerRenderer: plaintext.Render,
 		},
 	)
 
@@ -212,10 +202,8 @@ func TestServiceSimCommandUsesStructuredOutputsOnlyForNarrative(t *testing.T) {
 		},
 	}
 	replier := &stubReplier{}
-	opts := Options{
-		CaptureTimeout:  time.Second,
-		SimStateStore:   simStates,
-		SimSessionStore: simSessions,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+		SimSessionStore: simSessions},
 	}
 	applyStructuredOutputTestOptions(t, &opts)
 
@@ -252,10 +240,8 @@ func TestServiceSimCommandFallsBackToParsedNarrativeWhenStructuredRenderFails(t 
 		},
 	}
 	replier := &stubReplier{}
-	opts := Options{
-		CaptureTimeout:  time.Second,
-		SimStateStore:   simStates,
-		SimSessionStore: simSessions,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+		SimSessionStore: simSessions},
 	}
 	applyStructuredOutputTestOptions(t, &opts)
 
@@ -301,10 +287,8 @@ func TestServiceSimCommandBlocksUnsafeStructuredRawNarrative(t *testing.T) {
 	}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	opts := Options{
-		CaptureTimeout:  time.Second,
-		SimStateStore:   simStates,
-		SimSessionStore: simSessions,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+		SimSessionStore: simSessions},
 	}
 	applyStructuredOutputTestOptions(t, &opts)
 

@@ -84,12 +84,10 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
 	stateStore := newInMemoryDrawStateStore()
 	sessionStore := &stubSessionStore{}
-	svc := newTestService(t, sessionStore, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, sessionStore, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
 		ImageThreadGraftReady: true,
-		DrawStateStore:        stateStore,
+		DrawStateStore:        stateStore},
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -138,11 +136,9 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -181,11 +177,9 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -228,11 +222,9 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -276,11 +268,9 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	}}
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{sent: make(chan struct{}, 1)}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {

@@ -39,7 +39,7 @@ func TestHandleConvertTipCommand(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 
 	meta := &messageContext{RoomID: captureTestRoomID}
@@ -65,7 +65,7 @@ func TestHandleConvertTipCommand_Banned(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{"banned-1"}},
 	)
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: "banned-1"}
@@ -91,7 +91,7 @@ func TestHandleConvertCommand_Banned(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second, BannedUserIDs: []string{"banned-1"}},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{"banned-1"}},
 	)
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: "banned-1"}
@@ -117,7 +117,7 @@ func TestHandleConvertCommand_UsesMarkdownReplier(t *testing.T) {
 		plainReplier,
 		allowGuard{},
 		nil,
-		Options{CaptureTimeout: time.Second, MarkdownReplier: mdReplier},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, MarkdownReplier: mdReplier},
 	)
 
 	meta := &messageContext{RoomID: captureTestRoomID, ThreadID: captureTestThreadID, ThreadScope: 2}
@@ -158,7 +158,7 @@ func TestHandleConvertCommand_FallsBackToPlainReply(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 
 	meta := &messageContext{RoomID: captureTestRoomID}
@@ -190,7 +190,7 @@ func TestHandleConvertCommand_ComplexMarkdown(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{CaptureTimeout: time.Second, MarkdownReplier: mdReplier},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, MarkdownReplier: mdReplier},
 	)
 
 	input := "# 제목\n- **항목 1**\n- 항목 2\n> 인용문\n~~취소선~~"

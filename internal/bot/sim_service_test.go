@@ -285,11 +285,9 @@ func newTestSimService(
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    simSessions,
+			SimSessionStore:    simSessions},
 		},
 	)
 }

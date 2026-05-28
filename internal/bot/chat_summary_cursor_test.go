@@ -42,14 +42,11 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 	generator := &stubGenerator{reply: "주제별 요약 본문"}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		ChatAnalytics:           analytics,
-		ChatSummaryCursorStore:  cursorStore,
-		GenerationTimeout:       time.Second,
-		SessionAppendTimeout:    time.Second,
-		CaptureTimeout:          time.Second,
-		LongTermMemoryEnabled:   false,
-		StreamNotifyFirstDelay:  time.Hour,
-		StreamNotifySecondDelay: time.Hour,
+		ChatAnalytics:          analytics,
+		ChatSummaryCursorStore: cursorStore,
+		GenerationTimeout:      time.Second,
+		SessionAppendTimeout:   time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false, StreamOptions: StreamOptions{StreamNotifyFirstDelay: time.Hour,
+			StreamNotifySecondDelay: time.Hour},
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: chatSummaryTestThreadID, ObservedThreadID: chatSummaryTestThreadID, ThreadScope: 2}), parse.ParsedCommand{})
@@ -84,9 +81,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: "9001", ObservedThreadID: "9001", ThreadScope: 1}), parse.ParsedCommand{})
@@ -123,9 +118,7 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, SessionModel: sessionModel}), parse.ParsedCommand{})
@@ -157,9 +150,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: "requester"}), parse.ParsedCommand{})
@@ -194,9 +185,7 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWhenAfterCursorReturnsFullPag
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
@@ -241,9 +230,7 @@ func TestHandleChatSummaryCommand_ReturnsIncrementalWhenAfterCursorFitsInOnePage
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
@@ -287,9 +274,7 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})

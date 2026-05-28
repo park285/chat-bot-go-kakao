@@ -30,10 +30,8 @@ func TestServiceSimStateSaveFailureWarnsUser(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -64,10 +62,8 @@ func TestServiceSimStateUpdateAcceptsFlagsArray(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -114,10 +110,8 @@ func TestServiceSimStateUpdateAcceptsNarrativeStringFields(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -165,11 +159,8 @@ func TestServiceSimStateSaveUsesFreshTimeoutAfterStateUpdateGeneration(t *testin
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:       time.Second,
-			SessionAppendTimeout: 30 * time.Millisecond,
-			SimStateStore:        simStates,
-			SimSessionStore:      &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SessionAppendTimeout: 30 * time.Millisecond, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -206,11 +197,8 @@ func TestServiceSimSessionAppendUsesFreshTimeoutAfterReplySend(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:       time.Second,
-			SessionAppendTimeout: 30 * time.Millisecond,
-			SimStateStore:        &stubSimStateStore{state: testSimState(), hasState: true},
-			SimSessionStore:      simSessions,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SessionAppendTimeout: 30 * time.Millisecond, SimOptions: SimOptions{SimStateStore: &stubSimStateStore{state: testSimState(), hasState: true},
+			SimSessionStore: simSessions},
 		},
 	)
 
@@ -245,10 +233,8 @@ func TestServiceSimTerminalStateShortCircuitsGeneration(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -285,10 +271,8 @@ func TestServiceSimAppendsSaveRecommendationAtConfiguredTurn(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 

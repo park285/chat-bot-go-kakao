@@ -22,11 +22,9 @@ func TestHandleDrawImage_RejectedWhileAskInSameRoomThreadProcessing(t *testing.T
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
 
-	opts := Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, opts)
 	t.Cleanup(func() {
@@ -80,12 +78,9 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameRoomThreadProcessing(t 
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
-		UserLocker:            locker,
+		ImageThreadGraftReady: true}, UserLocker: locker,
 	})
 	t.Cleanup(func() {
 		if err := svc.Close(); err != nil {
@@ -124,12 +119,9 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameActiveSessionProcessing
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
-		UserLocker:            locker,
+		ImageThreadGraftReady: true}, UserLocker: locker,
 	})
 
 	svc.catalog = &stubCatalogForResolve{activeSessionID: sessionID}
@@ -161,12 +153,10 @@ func TestHandleDrawImage_DuplicateSameRoomThreadUserAlreadyProcessingWhileDrawRu
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
 
-	opts := Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		DrawWorkers:           1,
-		ImageCreator:          imgCreator,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond,
+		DrawWorkers: 1}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 	t.Cleanup(func() {
@@ -211,12 +201,10 @@ func TestHandleDrawImage_SameUserDifferentRoomThreadsAcceptedSeparately(t *testi
 	imgReplier := &stubImageReplier{}
 	metrics := &stubMetrics{}
 
-	opts := Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		DrawWorkers:           1,
-		ImageCreator:          imgCreator,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond,
+		DrawWorkers: 1}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
+		ImageThreadGraftReady: true},
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 	t.Cleanup(func() {

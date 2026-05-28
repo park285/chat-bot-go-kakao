@@ -30,9 +30,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
@@ -68,9 +66,7 @@ func TestHandleChatSummaryCommand_LatestModeFetchesSinglePage(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
@@ -111,10 +107,8 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 	generator := &stubGenerator{reply: chatSummaryTestReply}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		ChatAnalytics:          analytics,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
+		ChatAnalytics:     analytics,
+		GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LongTermMemoryEnabled: false,
 		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
 	})
 
