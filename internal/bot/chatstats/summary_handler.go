@@ -12,7 +12,6 @@ import (
 
 const (
 	chatSummaryPageLimit = 1000
-	ChatSummaryWindow    = 48 * 60 * 60
 	chatSummarySeparator = "════════════════════"
 )
 
@@ -82,7 +81,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 
 	scope := ScopeFromMeta(meta)
 
-	messages, _, err := c.loadChatSummaryMessages(ctx, meta, roomID, scope)
+	messages, err := c.loadChatSummaryMessages(ctx, meta, roomID, scope)
 	if err != nil {
 		return fmt.Errorf("load chat summary messages: %w", err)
 	}
