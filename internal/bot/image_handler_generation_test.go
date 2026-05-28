@@ -155,7 +155,7 @@ func TestHandleIncomingImage_UnsafePromptSkipsDownload(t *testing.T) {
 	replier := &stubReplier{}
 	imageGen := &stubImageGenerator{reply: testActionAnswer}
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, blockedGuard{}, nil, Options{CaptureTimeout: 50 * time.Millisecond})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, blockedGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.imageGen = imageGen
 
@@ -219,10 +219,7 @@ func TestHandleIncomingImage_UserLockContention(t *testing.T) {
 		}
 	})
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		UserLocker:     locker,
-	}
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, UserLocker: locker}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, opts)
 
 	svc.imageGen = imageGen

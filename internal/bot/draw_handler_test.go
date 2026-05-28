@@ -258,10 +258,8 @@ func (rejectingTaskQueue) StopAndWait() {}
 func newDrawTestService(t *testing.T, replier *stubReplier, imgCreator *stubImageCreator, imgReplier *stubImageReplier, guard promptGuard, metrics botMetrics) *Service {
 	t.Helper()
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier},
 	}
 
 	return newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, guard, metrics, opts)
@@ -339,11 +337,8 @@ func runQuotaExemptDrawTest(t *testing.T, tc quotaExemptDrawCase) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  NewQuotaEnforcer(&stubQuotaRepo{usage: 5}, 5, nullLogger()),
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: NewQuotaEnforcer(&stubQuotaRepo{usage: 5}, 5, nullLogger()),
 	}
 
 	tc.options(&opts)

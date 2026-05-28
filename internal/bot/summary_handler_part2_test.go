@@ -137,8 +137,7 @@ func TestHandleChatSummaryCommand_GenerationFailureDoesNotUpdateCursor(t *testin
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{err: errors.New("boom")}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:          analytics,
 		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
+		GenerationTimeout:      time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second},
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
@@ -172,8 +171,7 @@ func TestHandleChatVolumeCommand_RendersTop10Stats(t *testing.T) {
 	}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ChatAnalytics:  analytics,
-		CaptureTimeout: time.Second,
+		ChatAnalytics: analytics, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second},
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatVolumeCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})

@@ -129,7 +129,7 @@ func assertCasualAskReply(t *testing.T, reply string) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: reply}
 	replier := &stubReplier{}
-	opts := Options{CaptureTimeout: time.Second}
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)

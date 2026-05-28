@@ -16,32 +16,32 @@ func withDefaultOptions(opts *Options) *Options {
 		opts = &Options{}
 	}
 
-	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
+	opts.AsyncOptions.CaptureTimeout = defaults.PositiveDuration(opts.AsyncOptions.CaptureTimeout, 20*time.Second)
 	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
 	opts.ImageVisionTimeout = defaults.PositiveDuration(opts.ImageVisionTimeout, 90*time.Second)
 	opts.ImageVisionMinBudget = defaults.PositiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
 	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
-	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
-	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
-	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
-	opts.CommandWorkers = defaults.PositiveInt(opts.CommandWorkers, 4)
-	opts.CommandQueueSize = defaults.PositiveInt(opts.CommandQueueSize, 128)
-	opts.ChatSummaryWorkers = defaults.PositiveInt(opts.ChatSummaryWorkers, 4)
-	opts.ChatSummaryQueueSize = defaults.PositiveInt(opts.ChatSummaryQueueSize, 64)
-	opts.DrawWorkers = defaults.PositiveInt(opts.DrawWorkers, 2)
-	opts.DrawQueueSize = defaults.PositiveInt(opts.DrawQueueSize, 32)
-	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
+	opts.LawOptions.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawOptions.LawKeywordExtractionTimeout, opts.GenerationTimeout)
+	opts.AsyncOptions.CaptureWorkers = defaults.PositiveInt(opts.AsyncOptions.CaptureWorkers, 4)
+	opts.AsyncOptions.CaptureQueueSize = defaults.PositiveInt(opts.AsyncOptions.CaptureQueueSize, 256)
+	opts.AsyncOptions.CommandWorkers = defaults.PositiveInt(opts.AsyncOptions.CommandWorkers, 4)
+	opts.AsyncOptions.CommandQueueSize = defaults.PositiveInt(opts.AsyncOptions.CommandQueueSize, 128)
+	opts.AsyncOptions.ChatSummaryWorkers = defaults.PositiveInt(opts.AsyncOptions.ChatSummaryWorkers, 4)
+	opts.AsyncOptions.ChatSummaryQueueSize = defaults.PositiveInt(opts.AsyncOptions.ChatSummaryQueueSize, 64)
+	opts.AsyncOptions.DrawWorkers = defaults.PositiveInt(opts.AsyncOptions.DrawWorkers, 2)
+	opts.AsyncOptions.DrawQueueSize = defaults.PositiveInt(opts.AsyncOptions.DrawQueueSize, 32)
+	opts.AsyncOptions.CaptureRateBurst = defaults.PositiveInt(opts.AsyncOptions.CaptureRateBurst, 1)
 
-	if opts.PendingImageStore == nil {
-		opts.PendingImageStore = newInMemoryPendingImageStore()
+	if opts.ImageOptions.PendingImageStore == nil {
+		opts.ImageOptions.PendingImageStore = newInMemoryPendingImageStore()
 	}
 
-	if opts.ObservedImageStore == nil {
-		opts.ObservedImageStore = newInMemoryObservedImageStore()
+	if opts.ImageOptions.ObservedImageStore == nil {
+		opts.ImageOptions.ObservedImageStore = newInMemoryObservedImageStore()
 	}
 
-	if opts.DrawStateStore == nil {
-		opts.DrawStateStore = newInMemoryDrawStateStore()
+	if opts.ImageOptions.DrawStateStore == nil {
+		opts.ImageOptions.DrawStateStore = newInMemoryDrawStateStore()
 	}
 
 	if opts.ChatSummaryCursorStore == nil {
@@ -64,27 +64,27 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
-	if err := sessioncmd.ValidateUserFacingModelAliases(normalizeAllowedModels(opts.SessionAllowedModels)); err != nil {
+	if err := sessioncmd.ValidateUserFacingModelAliases(normalizeAllowedModels(opts.SessionManagementOptions.SessionAllowedModels)); err != nil {
 		return fmt.Errorf("validate session allowed models: %w", err)
 	}
 
-	if !opts.StructuredOutputsEnabled {
+	if !opts.StructuredOutputOptions.StructuredOutputsEnabled {
 		return nil
 	}
 
-	if len(opts.StructuredOutputSchema) == 0 {
+	if len(opts.StructuredOutputOptions.StructuredOutputSchema) == 0 {
 		return errors.New("structured output schema is required when structured outputs are enabled")
 	}
 
-	if len(opts.StructuredOutputLawSchema) == 0 {
+	if len(opts.StructuredOutputOptions.StructuredOutputLawSchema) == 0 {
 		return errors.New("structured output law schema is required when structured outputs are enabled")
 	}
 
-	if len(opts.StructuredOutputSimSchema) == 0 {
+	if len(opts.StructuredOutputOptions.StructuredOutputSimSchema) == 0 {
 		return errors.New("structured output sim schema is required when structured outputs are enabled")
 	}
 
-	if opts.StructuredOutputRenderer == nil {
+	if opts.StructuredOutputOptions.StructuredOutputRenderer == nil {
 		return errors.New("structured output renderer is required when structured outputs are enabled")
 	}
 

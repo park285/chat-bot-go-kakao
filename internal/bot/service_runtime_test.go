@@ -21,10 +21,7 @@ func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{
-			CaptureTimeout: time.Second,
-			Hangang:        hangang,
-		},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, Hangang: hangang},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -60,7 +57,7 @@ func TestHandleIncoming_IgnoresUnknownCommand(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -93,10 +90,7 @@ func TestHandleIncoming_RejectsBannedUser(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{
-			CaptureTimeout: time.Second,
-			BannedUserIDs:  []string{testBannedUser},
-		},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -136,7 +130,7 @@ func TestHandleIncoming_NilMessage(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -164,7 +158,7 @@ func TestHandleIncoming_EmptyTextAndRoom(t *testing.T) {
 		replier,
 		allowGuard{},
 		metrics,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 	t.Cleanup(func() { _ = svc.Close() })
 
@@ -186,7 +180,7 @@ func TestClose_ShutsDownPools(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{CaptureTimeout: time.Second},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 	)
 
 	if err := svc.Close(); err != nil {

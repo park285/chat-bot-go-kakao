@@ -52,10 +52,8 @@ func TestServiceSimActionWithoutActiveStateShowsStartGuide(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   &stubSimStateStore{},
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: &stubSimStateStore{},
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -85,11 +83,9 @@ func TestServiceSimStartRejectsWhenActiveStateExists(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      &stubSimStateStore{state: testSimState(), hasState: true},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: &stubSimStateStore{state: testSimState(), hasState: true},
 			SimCheckpointStore: &stubSimStateStore{},
-			SimSessionStore:    &stubSessionStore{},
+			SimSessionStore:    &stubSessionStore{}},
 		},
 	)
 
@@ -128,12 +124,10 @@ func TestServiceSimSaveCreatesCheckpointAndAppliesCompactedState(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
 			SimSessionStore:    simSessions,
-			SimHistoryStore:    history,
+			SimHistoryStore:    history},
 		},
 	)
 
@@ -180,11 +174,9 @@ func TestServiceSimSaveSucceedsWhenGeneratedStateOmitsProtagonistName(t *testing
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    simSessions,
+			SimSessionStore:    simSessions},
 		},
 	)
 
@@ -227,11 +219,9 @@ func TestServiceSimResumeLoadsLatestCheckpointAndResetsRecentSession(t *testing.
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    simSessions,
+			SimSessionStore:    simSessions},
 		},
 	)
 
@@ -300,11 +290,9 @@ func TestServiceSimResumeBlocksUnsafeCheckpointState(t *testing.T) {
 		replier,
 		keywordGuard{keyword: testSystemPromptText},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    &stubSessionStore{},
+			SimSessionStore:    &stubSessionStore{}},
 		},
 	)
 
@@ -344,11 +332,9 @@ func TestServiceSimResumeFailsWhenSessionResetFails(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    simSessions,
+			SimSessionStore:    simSessions},
 		},
 	)
 

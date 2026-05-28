@@ -37,12 +37,9 @@ func newLockedSimMutationService(t *testing.T) (*Service, *stubReplier, *stubSim
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
-			SimSessionStore:    simSessions,
-			UserLocker:         locker,
+			SimSessionStore:    simSessions}, UserLocker: locker,
 		},
 	)
 

@@ -123,7 +123,7 @@ func newTestImageService(t *testing.T, sessions *stubSessionStore, memoryClient 
 func newTestImageServiceWithGenerator(t *testing.T, sessions *stubSessionStore, memoryClient *stubMemoryContextClient, publisher *stubPublisher, replySender replier, gen generator, imageGen ImageGenerator, metrics botMetrics) *Service {
 	t.Helper()
 
-	svc := newTestService(t, sessions, memoryClient, publisher, gen, replySender, allowGuard{}, metrics, Options{CaptureTimeout: 50 * time.Millisecond})
+	svc := newTestService(t, sessions, memoryClient, publisher, gen, replySender, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}})
 
 	svc.imageGen = imageGen
 

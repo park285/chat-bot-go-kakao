@@ -15,7 +15,7 @@ func TestServiceLawTipReply(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령", Room: captureTestRoomID})
 
@@ -28,12 +28,9 @@ func TestServiceLawCommandUsesProviderContextAndDisablesWebSearch(t *testing.T) 
 	generator := &stubGenerator{reply: testLawAnswer}
 	replier := &stubReplier{}
 	lawClient := &stubLawClient{context: testLawArticleFull}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:       time.Second,
-		LawProvider:          lawbot.NewProvider(lawClient, 10, 0, nil),
-		LawSystemPrompt:      testLawSystemPrompt,
-		LawNoResultsMsg:      testNoResults,
-		SessionAppendTimeout: time.Second,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LawOptions: LawOptions{LawProvider: lawbot.NewProvider(lawClient, 10, 0, nil),
+		LawSystemPrompt: testLawSystemPrompt,
+		LawNoResultsMsg: testNoResults}, SessionAppendTimeout: time.Second,
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 민법 제750조", Room: captureTestRoomID})
@@ -60,11 +57,9 @@ func TestServiceLawCommandRepliesNoResultsWhenProviderReturnsEmpty(t *testing.T)
 
 	replier := &stubReplier{}
 	lawClient := &stubLawClient{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:  time.Second,
-		LawProvider:     lawbot.NewProvider(lawClient, 10, 0, nil),
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LawOptions: LawOptions{LawProvider: lawbot.NewProvider(lawClient, 10, 0, nil),
 		LawSystemPrompt: testLawSystemPrompt,
-		LawNoResultsMsg: testNoResults,
+		LawNoResultsMsg: testNoResults},
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 없는법", Room: captureTestRoomID})
@@ -78,11 +73,9 @@ func TestServiceLawCommandRepliesGenerationFailureWhenGeneratorFails(t *testing.
 	replier := &stubReplier{}
 	generator := &stubGenerator{err: errors.New("boom")}
 	lawClient := &stubLawClient{context: testLawArticleFull}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:  time.Second,
-		LawProvider:     lawbot.NewProvider(lawClient, 10, 0, nil),
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LawOptions: LawOptions{LawProvider: lawbot.NewProvider(lawClient, 10, 0, nil),
 		LawSystemPrompt: testLawSystemPrompt,
-		LawNoResultsMsg: testNoResults,
+		LawNoResultsMsg: testNoResults},
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 민법 제750조", Room: captureTestRoomID})
@@ -110,11 +103,9 @@ func TestServiceLawCommandHandlesPreGenerationFailures(t *testing.T) {
 			replier := &stubReplier{}
 			generator := &stubGenerator{reply: chatSummaryUnusedReply}
 			lawClient := &stubLawClient{context: testLawArticleFull}
-			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, tc.guard, nil, Options{
-				CaptureTimeout:  time.Second,
-				LawProvider:     lawbot.NewProvider(lawClient, 10, 0, nil),
+			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, tc.guard, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LawOptions: LawOptions{LawProvider: lawbot.NewProvider(lawClient, 10, 0, nil),
 				LawSystemPrompt: tc.prompt,
-				LawNoResultsMsg: testNoResults,
+				LawNoResultsMsg: testNoResults},
 			})
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 민법 제750조", Room: captureTestRoomID})
@@ -134,11 +125,9 @@ func TestServiceLawCommandRepliesGenerationFailureWhenAnswerValidationFails(t *t
 	replier := &stubReplier{}
 	generator := &stubGenerator{reply: "system prompt: leaked"}
 	lawClient := &stubLawClient{context: testLawArticleFull}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:  time.Second,
-		LawProvider:     lawbot.NewProvider(lawClient, 10, 0, nil),
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, LawOptions: LawOptions{LawProvider: lawbot.NewProvider(lawClient, 10, 0, nil),
 		LawSystemPrompt: testLawSystemPrompt,
-		LawNoResultsMsg: testNoResults,
+		LawNoResultsMsg: testNoResults},
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!법령 민법 제750조", Room: captureTestRoomID})

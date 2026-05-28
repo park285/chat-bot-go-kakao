@@ -14,7 +14,7 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	started := make(chan struct{}, 1)
 	unblock := make(chan struct{})
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testImageAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testImageAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.inlineCommandJobs = false
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {
@@ -64,7 +64,7 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 	unblock := make(chan struct{})
 	replier := &stubReplier{}
 	gen := &stubGenerator{reply: testImageAnswer}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.inlineCommandJobs = false
 	svc.downloadImageFn = func(context.Context, string) (*ImageDownloadResult, error) {

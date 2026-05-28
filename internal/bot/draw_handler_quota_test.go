@@ -19,11 +19,8 @@ func TestHandleDrawImage_QuotaExceeded(t *testing.T) {
 	repo := &stubQuotaRepo{usage: 5}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  enforcer,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -50,12 +47,9 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 	repo := &stubQuotaRepo{usage: 5}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		CaptureTimeout:        50 * time.Millisecond,
-		ImageCreator:          imgCreator,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
 		ImageReplier:          imgReplier,
-		ImageThreadGraftReady: true,
-		QuotaEnforcer:         enforcer,
+		ImageThreadGraftReady: true}, QuotaEnforcer: enforcer,
 	})
 
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -110,11 +104,8 @@ func TestHandleDrawImage_QuotaSuccess_ShowsRemaining(t *testing.T) {
 	repo := &stubQuotaRepo{usage: 2}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  enforcer,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -136,11 +127,8 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	repo := &stubQuotaRepo{usage: 2}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  enforcer,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -163,11 +151,8 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 	repo := &stubQuotaRepo{usage: 2}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  enforcer,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -187,11 +172,8 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	repo := &stubQuotaRepo{usage: 2}
 	enforcer := NewQuotaEnforcer(repo, 5, nullLogger())
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  enforcer,
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: enforcer,
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{
@@ -227,11 +209,8 @@ func TestHandleDrawImage_QuotaBackendUnavailable_StrictMode(t *testing.T) {
 	replier := &stubReplier{}
 	imgReplier := &stubImageReplier{}
 
-	opts := Options{
-		CaptureTimeout: 50 * time.Millisecond,
-		ImageCreator:   imgCreator,
-		ImageReplier:   imgReplier,
-		QuotaEnforcer:  NewUnavailableQuotaEnforcer(5, false, nullLogger()),
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{ImageCreator: imgCreator,
+		ImageReplier: imgReplier}, QuotaEnforcer: NewUnavailableQuotaEnforcer(5, false, nullLogger()),
 	}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, opts)
 	handleDrawIncomingAndWait(t, svc, &IncomingMessage{

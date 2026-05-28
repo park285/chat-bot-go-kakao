@@ -310,10 +310,7 @@ func TestHandleIncomingImage_WithQuestionCommandBannedUserIgnored(t *testing.T) 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	imageGen := &stubImageGenerator{reply: testImageAnswer}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{
-		CaptureTimeout: time.Second,
-		BannedUserIDs:  []string{testBannedUser},
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}})
 
 	svc.imageGen = imageGen
 

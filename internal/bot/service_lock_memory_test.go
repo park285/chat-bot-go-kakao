@@ -84,7 +84,7 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	// goroutine에서 첫 번째 질문 처리 시작 (blocking)
 	done := make(chan struct{})
@@ -139,7 +139,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	done := make(chan struct{})
 
@@ -184,7 +184,7 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	thread1 := captureTestThreadID
 	done := make(chan struct{})
@@ -228,7 +228,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	unblock := make(chan struct{})
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.inlineCommandJobs = false
 
@@ -264,12 +264,11 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
-		CaptureTimeout:     time.Second,
-		GenerationTimeout:  10 * time.Millisecond,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second,
+
+		CommandWorkers:   2,
+		CommandQueueSize: 4}, GenerationTimeout: 10 * time.Millisecond,
 		ImageVisionTimeout: 90 * time.Millisecond,
-		CommandWorkers:     2,
-		CommandQueueSize:   4,
 	})
 
 	want := 4*100*time.Millisecond + userLockSlack
@@ -282,7 +281,7 @@ func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 	t.Parallel()
 
 	publisher := &stubPublisher{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{memoryEnabled: true}, publisher, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.inlineCommandJobs = false
 
@@ -329,7 +328,7 @@ func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
 
 			memClient := &stubMemoryContextClient{memoryEnabled: tc.initialEnabled}
 			replier := &stubReplier{}
-			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+			svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.command, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -353,7 +352,7 @@ func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
 
 	memClient := &stubMemoryContextClient{memoryEnabled: false}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -373,7 +372,7 @@ func TestServiceAskSkipsMemoryWhenDisabled(t *testing.T) {
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
 	generator := &stubGenerator{reply: testActionAnswer}
-	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, memClient, publisher, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 안녕", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 

@@ -284,10 +284,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		askReplier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:    50 * time.Millisecond,
-			PendingImageStore: askStore,
-		},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{PendingImageStore: askStore}},
 	)
 
 	askSvc.imageGen = &stubImageGenerator{reply: chatSummaryUnusedReply}
@@ -306,10 +303,7 @@ func TestHandleIncomingImage_CrossServicePendingDisabled(t *testing.T) {
 		answerReplier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:    50 * time.Millisecond,
-			PendingImageStore: answerStore,
-		},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: 50 * time.Millisecond}, ImageOptions: ImageOptions{PendingImageStore: answerStore}},
 	)
 
 	answerSvc.imageGen = answerImageGen

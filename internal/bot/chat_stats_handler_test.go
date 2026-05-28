@@ -57,8 +57,7 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 	analytics, store, replier, targetUserID, targetNickname := buildChatStatsTestFixture(t)
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:        analytics,
-		NicknameHistoryStore: store,
-		CaptureTimeout:       time.Second,
+		NicknameHistoryStore: store, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second},
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatStatsCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{
@@ -120,8 +119,7 @@ func TestHandleChatStatsCommandUsesAttachmentMentionUserIDAndTextMentionName(t *
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
 		ChatAnalytics:        analytics,
-		NicknameHistoryStore: store,
-		CaptureTimeout:       time.Second,
+		NicknameHistoryStore: store, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second},
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{
@@ -218,8 +216,7 @@ func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
 	analytics := &stubChatAnalyticsClient{}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryUnusedReply}, replier, allowGuard{}, nil, Options{
-		ChatAnalytics:  analytics,
-		CaptureTimeout: time.Second,
+		ChatAnalytics: analytics, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second},
 	})
 
 	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatStatsCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{Kind: parse.CommandChatStats})

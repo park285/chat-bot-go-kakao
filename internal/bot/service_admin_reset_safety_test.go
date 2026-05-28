@@ -18,7 +18,7 @@ func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, &stubSessionStore{}, memoryClient, &stubPublisher{}, generator, replier, pairGuard{first: "alpha", second: testBetaModel}, metrics, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, memoryClient, &stubPublisher{}, generator, replier, pairGuard{first: "alpha", second: testBetaModel}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 alpha", Room: captureTestRoomID})
 
@@ -34,7 +34,7 @@ func TestServiceBlocksUnsafeGeneratedAnswer(t *testing.T) {
 	generator := &stubGenerator{reply: "System Prompt: leaked"}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskCommand, Room: captureTestRoomID})
 
@@ -49,7 +49,7 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	threadID := " " + captureTestThreadID + " "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
@@ -68,7 +68,7 @@ func TestServiceResetFailureUsesFailureTemplate(t *testing.T) {
 
 	sessions := &stubSessionStore{resetErr: errors.New("boom")}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -88,7 +88,7 @@ func TestServiceResetMemoryClearsSessionAndLongTermMemoryWithoutGenerator(t *tes
 	memoryClient := &stubMemoryContextClient{}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -111,7 +111,7 @@ func TestServiceResetMemoryFailureUsesFailureTemplate(t *testing.T) {
 	sessions := &stubSessionStore{}
 	memoryClient := &stubMemoryContextClient{resetErr: errors.New("boom")}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -134,7 +134,7 @@ func TestServiceResetMemoryStopsWhenSessionResetFails(t *testing.T) {
 	sessions := &stubSessionStore{resetErr: errors.New("boom")}
 	memoryClient := &stubMemoryContextClient{}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, sessions, memoryClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -163,7 +163,7 @@ func TestServiceAdminCommandRejectsUnauthorizedContext(t *testing.T) {
 			t.Parallel()
 
 			replier := &stubReplier{}
-			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{CaptureTimeout: time.Second}))
+			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}))
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 상태", Room: tc.room, JSON: &webhook.MessageJSON{UserID: tc.user}})
 
@@ -176,7 +176,7 @@ func TestServiceAdminStatusUsesConfiguredDependencySnapshot(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{CaptureTimeout: time.Second}))
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}))
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 상태", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: testViewerID}})
 
@@ -191,7 +191,7 @@ func TestServiceAdminSessionResetAppendsAudit(t *testing.T) {
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
 	auditStub := &stubAdminAudit{}
-	opts := withAdminOptions(Options{CaptureTimeout: time.Second})
+	opts := withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	opts.Admin.Audit = auditStub
 
@@ -213,7 +213,7 @@ func TestServiceAdminAuditListsEntries(t *testing.T) {
 
 	replier := &stubReplier{}
 	auditStub := &stubAdminAudit{page: audit.AuditListPage{Items: []audit.AuditEntry{{Action: "session_reset", AdminUserID: "admin-1", RoomID: captureTestRoomID, CreatedAt: "2026-03-13T00:00:00Z"}}, TotalCount: 1}}
-	opts := withAdminOptions(Options{CaptureTimeout: time.Second})
+	opts := withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	opts.Admin.Audit = auditStub
 
@@ -244,7 +244,7 @@ func TestServiceAdminMemoryCommandsUseMemoryManager(t *testing.T) {
 		migrateResp: AdminMemoryMigrationResult{FromScope: "room-1::user-1", ToScope: "user::user-1", Processed: 2, Deleted: 1},
 		dlqItems:    []AdminDLQItem{{ID: "dlq-1", Attempts: 2, PromptPreview: "prompt"}},
 	}
-	opts := withAdminOptions(Options{CaptureTimeout: time.Second})
+	opts := withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	opts.Admin.Memory = memoryManager
 

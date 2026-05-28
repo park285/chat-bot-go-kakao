@@ -32,12 +32,10 @@ func TestServiceSimActionPersistsTurnHistoryEveryTurn(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
 			SimSessionStore:    &stubSessionStore{},
-			SimHistoryStore:    history,
+			SimHistoryStore:    history},
 		},
 	)
 
@@ -89,12 +87,10 @@ func TestServiceSimBoundaryAtTurn20SendsWaitingMessageThenContinues(t *testing.T
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
 			SimSessionStore:    &stubSessionStore{},
-			SimHistoryStore:    history,
+			SimHistoryStore:    history},
 		},
 	)
 
@@ -135,12 +131,10 @@ func TestServiceSimBoundaryStopsWhenAutoCompactionFails(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:     time.Second,
-			SimStateStore:      simStates,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
 			SimCheckpointStore: simStates,
 			SimSessionStore:    &stubSessionStore{},
-			SimHistoryStore:    history,
+			SimHistoryStore:    history},
 		},
 	)
 
@@ -181,10 +175,8 @@ func TestServiceSimStateUpdateBlockedStateKeepsPreviousState(t *testing.T) {
 		replier,
 		keywordGuard{keyword: testSystemPromptText},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: simSessions},
 		},
 	)
 
@@ -220,10 +212,8 @@ func TestServiceSimStateUpdatePromptIncludesStatePromptAndNarrative(t *testing.T
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -267,10 +257,8 @@ func TestServiceSimStateUpdateReusesNarrativeGenerationDeadline(t *testing.T) {
 		allowGuard{},
 		nil,
 		Options{
-			GenerationTimeout: time.Second,
-			CaptureTimeout:    time.Second,
-			SimStateStore:     simStates,
-			SimSessionStore:   &stubSessionStore{},
+			GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+				SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -307,10 +295,8 @@ func TestServiceSimStateUpdatePreservesMissingFieldsFromPreviousState(t *testing
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: &stubSessionStore{},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: &stubSessionStore{}},
 		},
 	)
 
@@ -343,10 +329,8 @@ func TestServiceSimStateUpdateParseFailureKeepsPreviousState(t *testing.T) {
 		replier,
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:  time.Second,
-			SimStateStore:   simStates,
-			SimSessionStore: simSessions,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SimOptions: SimOptions{SimStateStore: simStates,
+			SimSessionStore: simSessions},
 		},
 	)
 

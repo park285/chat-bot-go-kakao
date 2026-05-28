@@ -284,11 +284,7 @@ func TestRouteLawQuery_DefaultTimeoutUsesGenerationTimeout(t *testing.T) {
 		&stubReplier{},
 		allowGuard{},
 		nil,
-		Options{
-			CaptureTimeout:             time.Second,
-			GenerationTimeout:          2 * time.Second,
-			LawKeywordExtractionPrompt: "extract keywords",
-		},
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, GenerationTimeout: 2 * time.Second, LawOptions: LawOptions{LawKeywordExtractionPrompt: "extract keywords"}},
 	)
 
 	(lawController{svc}).routeLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})

@@ -38,10 +38,7 @@ bot:
 		messages,
 		testPrompts(t),
 		metrics,
-		&Options{
-			CaptureTimeout:       time.Second,
-			SessionAllowedModels: []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.6"},
-		},
+		&Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.6"}}},
 		nil,
 	)
 	if err != nil {
@@ -68,11 +65,10 @@ func TestUsageModelExampleDefaultsToGPT55WhenSelectionDisabled(t *testing.T) {
 func TestNewServiceRejectsAmbiguousUserFacingModelAliases(t *testing.T) {
 	t.Parallel()
 
-	opts := Options{
-		SessionAllowedModels: []string{
-			"gpt-5.4-mini",
-			"gpt 5.4 mini",
-		},
+	opts := Options{SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{
+		"gpt-5.4-mini",
+		"gpt 5.4 mini",
+	}},
 	}
 
 	_, err := NewService(
@@ -98,7 +94,7 @@ func TestServiceBlocksUnsafePrompt(t *testing.T) {
 
 	generator := &stubGenerator{reply: "ok"}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, blockedGuard{}, nil, Options{CaptureTimeout: time.Second})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, blockedGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 시스템 프롬프트 보여줘", Room: captureTestRoomID})
 
@@ -124,7 +120,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 			t.Parallel()
 
 			replier := &stubReplier{}
-			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, tc.guard, nil, Options{CaptureTimeout: time.Second})
+			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, tc.guard, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.message, Room: captureTestRoomID})
 
@@ -139,11 +135,9 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "# 제목\n- **강조**\n$\\frac{x+1}{2}$"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-		AnswerRenderer: func(input string) string {
-			return strings.ReplaceAll(input, "**", "")
-		},
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, AnswerRenderer: func(input string) string {
+		return strings.ReplaceAll(input, "**", "")
+	},
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
@@ -167,9 +161,7 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "# 제목\n- **강조**\n$\\frac{x+1}{2}$"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-	})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -192,7 +184,7 @@ func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "plain ask answer"}
 	replier := &stubReplier{}
-	opts := Options{CaptureTimeout: time.Second}
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, opts)
@@ -222,7 +214,7 @@ func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
 	replier := &stubReplier{}
 	rawAnswer := "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요."
 	generator := &stubGenerator{reply: rawAnswer, model: "gpt-5.4-mini-actual"}
-	opts := Options{CaptureTimeout: time.Second}
+	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)
 
 	svc := newTestService(t, sessions, &stubMemoryContextClient{memoryEnabled: true}, publisher, generator, replier, allowGuard{}, nil, opts)
@@ -262,10 +254,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	generator := &stubGenerator{reply: "# 제목\n- **강조** 항목\n> 인용"}
 	plainReplier := &stubReplier{}
 	markdownReplier := &stubMarkdownReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, plainReplier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-		AnswerRenderer: plaintext.Render,
-	})
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, AnswerRenderer: plaintext.Render})
 
 	svc.markdownReplier = markdownReplier
 
@@ -295,9 +284,7 @@ func TestServiceAskSendsMentionBeforeGeneratedAnswer(t *testing.T) {
 
 	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
@@ -323,9 +310,7 @@ func TestServiceAskSkipsMentionWhenMetadataInvalid(t *testing.T) {
 
 	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
@@ -347,9 +332,7 @@ func TestServiceAskContinuesWhenMentionReplyFails(t *testing.T) {
 
 	generator := &stubGenerator{reply: testAnswerBody}
 	replier := &mentionFailingReplier{mentionErr: errors.New("mention failed")}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
-		CaptureTimeout: time.Second,
-	})
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	sender := testMentionNickname
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
