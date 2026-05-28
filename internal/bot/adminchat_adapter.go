@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type (
@@ -26,20 +25,10 @@ func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMet
 	}
 }
 
-func newAdminchatController(s *Service) adminchat.Controller {
-	if s == nil {
-		s = &Service{}
-	}
+func (s *Service) adminchatDepsVal() adminchat.Dependencies {
+	s = ensureServiceNilGuards(s)
 
-	if s.serviceCoreDeps == nil {
-		s.serviceCoreDeps = &serviceCoreDeps{}
-	}
-
-	if s.serviceFeatureDeps == nil {
-		s.serviceFeatureDeps = &serviceFeatureDeps{}
-	}
-
-	return adminchat.NewController(adminchat.Dependencies{
+	return adminchat.Dependencies{
 		Chat:     s.admin,
 		Sessions: s.sessions,
 		Messages: s.messages,
@@ -47,7 +36,7 @@ func newAdminchatController(s *Service) adminchat.Controller {
 		SendReplyWithPolicy: func(ctx context.Context, meta *adminchat.MessageMeta, message string, policy adminchat.ReplyPolicy) bool {
 			return s.sendReplyWithPolicy(ctx, messageContextFromAdminchatMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
 		},
-	})
+	}
 }
 
 func messageContextFromAdminchatMeta(meta *adminchat.MessageMeta) *messageContext {
@@ -61,6 +50,3 @@ func messageContextFromAdminchatMeta(meta *adminchat.MessageMeta) *messageContex
 	}
 }
 
-func (s adminController) handleAdminCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	newAdminchatController(s.Service).HandleAdminCommand(ctx, adminchatMetaFromMessageContext(meta), parsed.Admin)
-}

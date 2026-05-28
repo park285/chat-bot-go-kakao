@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -19,12 +19,35 @@ func (s *stubHangangReporter) Report(_ context.Context) (string, error) {
 	return s.result, s.err
 }
 
+type stubHangangRuntime struct {
+	replies []string
+}
+
+func (s *stubHangangRuntime) SendReplyWithPolicy(_ context.Context, _ *hangang.MessageMeta, message, _ string) bool {
+	s.replies = append(s.replies, message)
+
+	return true
+}
+
+func (s *stubHangangRuntime) SendLoggedFailureReply(
+	ctx context.Context,
+	meta *hangang.MessageMeta,
+	logKey, detail, messageKey, failureLog string,
+) {
+	message := messageKey
+	if messageKey == "bot.hangang.error" {
+		message = "hangang_error"
+	}
+
+	s.SendReplyWithPolicy(ctx, meta, message, failureLog)
+}
+
 func TestHandleHangangCommand(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name         string
-		hangang      hangangReporter
+		hangang      hangang.Reporter
 		wantContains string
 	}{
 		{
@@ -48,30 +71,21 @@ func TestHandleHangangCommand(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			replier := &stubReplier{}
-			svc := newTestService(t,
-				&stubSessionStore{},
-				&stubMemoryContextClient{},
-				&stubPublisher{},
-				&stubGenerator{reply: "ok"},
-				replier,
-				allowGuard{},
-				nil,
-				Options{
-					CaptureTimeout: time.Second,
-					Hangang:        tc.hangang,
+			runtime := &stubHangangRuntime{}
+			meta := &hangang.MessageMeta{RoomID: "test-room"}
+			hangang.Controller{
+				Deps: hangang.Deps{
+					Runtime:  runtime,
+					Reporter: tc.hangang,
 				},
-			)
+			}.HandleHangangCommand(t.Context(), meta, parse.ParsedCommand{})
 
-			meta := &messageContext{RoomID: "test-room"}
-			(hangangController{svc}).handleHangangCommand(t.Context(), meta, parse.ParsedCommand{})
-
-			if len(replier.messages) != 1 {
-				t.Fatalf("reply count = %d, want 1", len(replier.messages))
+			if len(runtime.replies) != 1 {
+				t.Fatalf("reply count = %d, want 1", len(runtime.replies))
 			}
 
-			if !strings.Contains(replier.messages[0], tc.wantContains) {
-				t.Fatalf("reply = %q, want substring %q", replier.messages[0], tc.wantContains)
+			if !strings.Contains(runtime.replies[0], tc.wantContains) {
+				t.Fatalf("reply = %q, want substring %q", runtime.replies[0], tc.wantContains)
 			}
 		})
 	}

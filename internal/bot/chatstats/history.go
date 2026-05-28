@@ -13,7 +13,7 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 	after := int64(0)
 
 	for {
-		page, err := c.analytics.GetRoomUserEvents(ctx, roomID, targetUserID, ChatStatsEventPageLimit, after)
+		page, err := c.Deps.Analytics.GetRoomUserEvents(ctx, roomID, targetUserID, ChatStatsEventPageLimit, after)
 		if err != nil {
 			return nil, fmt.Errorf("get room events after %d: %w", after, err)
 		}
@@ -33,8 +33,8 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 }
 
 func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *MessageMeta, userID string) []NicknameHistoryEntry {
-	if c.nicknameHistory != nil {
-		history, err := c.nicknameHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
+	if c.Deps.NicknameHistory != nil {
+		history, err := c.Deps.NicknameHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
 		if err == nil && len(history) > 0 {
 			return history
 		}
@@ -44,11 +44,11 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 		}
 	}
 
-	if c.profileHistory == nil {
+	if c.Deps.ProfileHistory == nil {
 		return nil
 	}
 
-	history, err := c.profileHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
+	history, err := c.Deps.ProfileHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
 	if err != nil {
 		c.logChatStatsNicknameHistoryFailure(meta, userID, err)
 
@@ -59,11 +59,11 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 }
 
 func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID string, err error) {
-	if c.logger == nil {
+	if c.Deps.Logger == nil {
 		return
 	}
 
-	c.logger.Warn(
+	c.Deps.Logger.Warn(
 		"chat_stats_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", userID),

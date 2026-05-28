@@ -77,7 +77,7 @@ func (c Controller) fetchSinglePage(ctx context.Context, meta *MessageMeta, room
 		return nil, false, fmt.Errorf("build recent messages request: %w", err)
 	}
 
-	resp, err := c.analytics.QueryRecentMessages(ctx, recentReq)
+	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
 	if err != nil {
 		return nil, false, fmt.Errorf("query recent messages: %w", err)
 	}
@@ -97,14 +97,14 @@ func (c Controller) fetchSinglePage(ctx context.Context, meta *MessageMeta, room
 }
 
 func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scope) chatSummaryPageCursor {
-	if c.cursors == nil {
+	if c.Deps.Cursors == nil {
 		return chatSummaryPageCursor{}
 	}
 
-	storedCursor, ok, err := c.cursors.Load(ctx, scope)
+	storedCursor, ok, err := c.Deps.Cursors.Load(ctx, scope)
 	if err != nil {
-		if c.logger != nil {
-			c.logger.Warn(
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn(
 				"chat_summary_cursor_load_failed",
 				slog.Any("error", err),
 				slog.String("room", scope.RoomID),
@@ -133,7 +133,7 @@ func (c Controller) shouldFallbackChatSummaryCursorToLatest(ctx context.Context,
 		return false, fmt.Errorf("build latest chat summary message request: %w", err)
 	}
 
-	resp, err := c.analytics.QueryRecentMessages(ctx, recentReq)
+	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
 	if err != nil {
 		return false, fmt.Errorf("query latest chat summary message: %w", err)
 	}

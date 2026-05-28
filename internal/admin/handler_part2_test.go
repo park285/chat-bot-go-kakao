@@ -135,17 +135,13 @@ func TestBuildStatusResponse(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{
-		OTelExporterEndpoint: "otel:4317",
-		GuardEnabled:         true,
-		WebhookWorkerCount:   4,
-		WebhookQueueSize:     32,
-		WorkerProfileVersion: 1,
-		WorkerProfileHash:    "profile-hash",
-		Session:              config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, TemperatureMax: 1.5},
-		MemoryTopK:           7,
-		MemoryContextLimit:   5,
-		IrisRequireHTTP2:     true,
-		IrisTransport:        "h2c",
+
+		Session: config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, TemperatureMax: 1.5}, ObservabilityConfig: config.ObservabilityConfig{OTelExporterEndpoint: "otel:4317"}, IrisConfig: config.IrisConfig{IrisRequireHTTP2: true,
+			IrisTransport: "h2c"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 7,
+			MemoryContextLimit: 5}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 4,
+			WebhookQueueSize:     32,
+			WorkerProfileVersion: 1,
+			WorkerProfileHash:    "profile-hash"}, GuardConfig: config.GuardConfig{GuardEnabled: true},
 	}
 
 	resp := BuildStatusResponse(cfg, nil, DependencyStatus{Valkey: true}, []string{"iris"})

@@ -71,7 +71,7 @@ func applyBotRuntimeEnvConfigForBoundaryTest(cfg *Config) {
 func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"bot keeps memory runtime fields untouched",
-		&Config{DatabaseURL: "keep-db", GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"},
+		&Config{GeminiConfig: GeminiConfig{GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}},
 		applyBotRuntimeEnvConfigForBoundaryTest,
 		map[string]string{
 			"CLIPROXY_API_KEY":        "proxy-key",
@@ -86,7 +86,7 @@ func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"memory keeps bot runtime fields untouched",
-		&Config{CLIProxyAPIKey: "keep-proxy", MessagesPath: "keep-messages"},
+		&Config{CLIProxyConfig: CLIProxyConfig{CLIProxyAPIKey: "keep-proxy"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
 			"GEMINI_APIKEY":         "gemini-key",

@@ -66,11 +66,10 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       "redis://valkey:6379/0",
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: "redis://valkey:6379/0", ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -132,11 +131,10 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       "redis://host.docker.internal:6380/0",
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: "redis://host.docker.internal:6380/0", ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")

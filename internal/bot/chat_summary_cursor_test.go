@@ -7,6 +7,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -51,7 +52,7 @@ func TestHandleChatSummaryCommand_UsesThreadScopeAndUpdatesAfterFinalReply(t *te
 		StreamNotifySecondDelay: time.Hour,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: chatSummaryTestThreadID, ObservedThreadID: chatSummaryTestThreadID, ThreadScope: 2}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: chatSummaryTestThreadID, ObservedThreadID: chatSummaryTestThreadID, ThreadScope: 2}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -88,7 +89,7 @@ func TestHandleChatSummaryCommand_UsesRoomScopeWhenThreadScopeIsOne(t *testing.T
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: "9001", ObservedThreadID: "9001", ThreadScope: 1}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, ThreadID: "9001", ObservedThreadID: "9001", ThreadScope: 1}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -127,7 +128,7 @@ func TestHandleChatSummaryCommand_PassesSessionModelToGenerator(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID, SessionModel: sessionModel}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID, SessionModel: sessionModel}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -161,7 +162,7 @@ func TestHandleChatSummaryCommand_DoesNotReuseAnotherUsersCursor(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: "requester"}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: "requester"}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -198,7 +199,7 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWhenAfterCursorReturnsFullPag
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -245,7 +246,7 @@ func TestHandleChatSummaryCommand_ReturnsIncrementalWhenAfterCursorFitsInOnePage
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -291,7 +292,7 @@ func TestHandleChatSummaryCommand_FallsBackToLatestWindowWhenStoredCursorIsAhead
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 

@@ -224,14 +224,6 @@ func shouldSkipContextualImageText(msg *IncomingMessage) bool {
 	return parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage
 }
 
-func (s observedImageController) handleIncomingObservedImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) bool {
-	return (imageController(s)).controller().HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed)
-}
-
-func (s observedImageController) rememberObservedImage(ctx context.Context, meta *messageContext, imageURL string) {
-	(imageController(s)).controller().RememberObservedImage(ctx, imageMetaFromMessageContext(meta), imageURL)
-}
-
 func (s imageController) logImageDownloadFailure(userID string, err error, imageURL string) {
 	s.controller().LogImageDownloadFailure(userID, err, imageURL)
 }

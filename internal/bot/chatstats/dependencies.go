@@ -96,7 +96,7 @@ type ProfileHistoryLookup interface {
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 }
 
-type Dependencies struct {
+type Deps struct {
 	Analytics         Analytics
 	Cursors           CursorStore
 	SummaryPool       TaskQueue
@@ -118,49 +118,14 @@ type Dependencies struct {
 	MentionTargetsWithPromptNames func(prompt string, targets []MentionTarget) []MentionTarget
 }
 
-type Controller struct {
-	analytics         Analytics
-	cursors           CursorStore
-	summaryPool       TaskQueue
-	generator         Generator
-	messages          *messageprovider.Provider
-	prompts           *prompt.Store
-	metrics           Metrics
-	logger            *slog.Logger
-	nicknameHistory   NicknameHistoryLookup
-	profileHistory    ProfileHistoryLookup
-	generationTimeout time.Duration
+type Dependencies = Deps
 
-	rejectIfBanned                func(meta *MessageMeta) bool
-	sendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	sendChatAnalyticsError        func(ctx context.Context, meta *MessageMeta, detail string)
-	handleAnswerBlocked           func(ctx context.Context, meta *MessageMeta, err error)
-	validateGeneratedAnswer       func(answer string) error
-	newGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	mentionTargetsWithPromptNames func(prompt string, targets []MentionTarget) []MentionTarget
+type Controller struct {
+	Deps Deps
 }
 
 func NewController(deps Dependencies) Controller {
-	return Controller{
-		analytics:                     deps.Analytics,
-		cursors:                       deps.Cursors,
-		summaryPool:                   deps.SummaryPool,
-		generator:                     deps.Generator,
-		messages:                      deps.Messages,
-		prompts:                       deps.Prompts,
-		metrics:                       deps.Metrics,
-		logger:                        deps.Logger,
-		nicknameHistory:               deps.NicknameHistory,
-		profileHistory:                deps.ProfileHistory,
-		generationTimeout:             deps.GenerationTimeout,
-		rejectIfBanned:                deps.RejectIfBanned,
-		sendReplyWithPolicy:           deps.SendReplyWithPolicy,
-		sendChatAnalyticsError:        deps.SendChatAnalyticsError,
-		handleAnswerBlocked:           deps.HandleAnswerBlocked,
-		validateGeneratedAnswer:       deps.ValidateGeneratedAnswer,
-		newGenerationContext:          deps.NewGenerationContext,
-		mentionTargetsWithPromptNames: deps.MentionTargetsWithPromptNames,
-	}
+	return Controller{Deps: deps}
 }
 
 func NormalizeScope(scope Scope) Scope {

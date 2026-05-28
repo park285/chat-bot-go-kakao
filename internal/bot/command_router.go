@@ -3,6 +3,11 @@ package bot
 import (
 	"context"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/convert"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -86,22 +91,22 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(sessioncmd.Controller{Deps: s.sessionCmdDeps()}).HandleResetMemoryCommand(ctx, meta, parsed)
 	},
 	parse.CommandMemoryOff: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memoryCommandController{s}).handleMemoryOffCommand(ctx, meta, parsed)
+		(memorycmd.Controller{Deps: s.memoryCmdDepsVal()}).HandleMemoryOffCommand(ctx, memoryCmdMetaFrom(meta), parsed)
 	},
 	parse.CommandMemoryOn: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memoryCommandController{s}).handleMemoryOnCommand(ctx, meta, parsed)
+		(memorycmd.Controller{Deps: s.memoryCmdDepsVal()}).HandleMemoryOnCommand(ctx, memoryCmdMetaFrom(meta), parsed)
 	},
 	parse.CommandHangang: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(hangangController{s}).handleHangangCommand(ctx, meta, parsed)
+		(hangang.Controller{Deps: s.hangangDepsVal()}).HandleHangangCommand(ctx, hangangMetaFrom(meta), parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(summaryController{s}).handleChatSummaryCommand(ctx, meta, parsed)
+		(chatstats.Controller{Deps: s.chatstatsDepsVal()}).HandleChatSummaryCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
 	},
 	parse.CommandChatVolume: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(summaryController{s}).handleChatVolumeCommand(ctx, meta, parsed)
+		(chatstats.Controller{Deps: s.chatstatsDepsVal()}).HandleChatVolumeCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
 	},
 	parse.CommandChatStats: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(summaryController{s}).handleChatStatsCommand(ctx, meta, parsed)
+		(chatstats.Controller{Deps: s.chatstatsDepsVal()}).HandleChatStatsCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
 	},
 	parse.CommandLaw: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(lawController{s}).handleLawCommand(ctx, meta, parsed)
@@ -110,13 +115,13 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(lawController{s}).handleLawTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvert: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convertController{s}).handleConvertCommand(ctx, meta, parsed)
+		(convert.Controller{Deps: s.convertDepsVal()}).HandleConvertCommand(ctx, convertMetaFrom(meta), parsed)
 	},
 	parse.CommandConvertTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convertController{s}).handleConvertTipCommand(ctx, meta, parsed)
+		(convert.Controller{Deps: s.convertDepsVal()}).HandleConvertTipCommand(ctx, convertMetaFrom(meta), parsed)
 	},
 	parse.CommandAdmin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(adminController{s}).handleAdminCommand(ctx, meta, parsed)
+		adminchat.NewController(s.adminchatDepsVal()).HandleAdminCommand(ctx, adminchatMetaFromMessageContext(meta), parsed.Admin)
 	},
 	parse.CommandSessionList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(sessioncmd.Controller{Deps: s.sessionCmdDeps()}).HandleSessionListCommand(ctx, meta, parsed)

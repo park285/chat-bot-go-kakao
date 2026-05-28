@@ -27,7 +27,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	cancel()
 
 	app := &App{
-		cfg:    &config.Config{ServerPort: 0, HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond},
+		cfg:    &config.Config{ServerPort: 0, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond}},
 		logger: slog.New(slog.DiscardHandler),
 		server: &http.Server{Addr: testLocalhostAddr, Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
 	}
@@ -41,7 +41,7 @@ func TestAppShutdownClosesIrisClient(t *testing.T) {
 
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
-		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
+		cfg:        &config.Config{HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 20 * time.Millisecond}},
 		logger:     slog.New(slog.DiscardHandler),
 		irisClient: irisClient,
 	}
@@ -72,7 +72,7 @@ func (c *trackingAppIrisClient) Close() error {
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
@@ -93,7 +93,7 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: false}}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -108,11 +108,10 @@ func TestNewBotHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
 	t.Parallel()
 
 	server := newBotHTTPServer(&config.Config{
-		ServerPort:            31001,
-		HTTPReadHeaderTimeout: 5 * time.Second,
-		HTTPReadTimeout:       30 * time.Second,
-		HTTPWriteTimeout:      30 * time.Second,
-		HTTPIdleTimeout:       2 * time.Minute,
+		ServerPort: 31001, HTTPServerConfig: config.HTTPServerConfig{HTTPReadHeaderTimeout: 5 * time.Second,
+			HTTPReadTimeout:  30 * time.Second,
+			HTTPWriteTimeout: 30 * time.Second,
+			HTTPIdleTimeout:  2 * time.Minute},
 	}, http.NewServeMux())
 
 	if server.ReadHeaderTimeout != 5*time.Second {
@@ -139,7 +138,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	defer valkeyEnv.cleanup()
 
 	app := &App{
-		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{"viewer-1"}, AdminUserRoles: map[string]string{"viewer-1": "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
+		cfg:          &config.Config{AdminConfig: config.AdminConfig{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{"viewer-1"}, AdminUserRoles: map[string]string{"viewer-1": "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour}},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		sessionStore: session.NewStore(valkeyEnv.client, time.Minute, 2),
@@ -195,7 +194,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	defer memoryReady.Close()
 
 	app := &App{
-		cfg:          &config.Config{MetricsEnabled: true, ReadyCacheTTL: time.Second, LongTermMemoryEnabled: true},
+		cfg:          &config.Config{LongTermMemoryEnabled: true, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, ReadyCacheTTL: time.Second}},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(time.Second),
@@ -330,14 +329,7 @@ func newReadyServer(path string) *httptest.Server {
 
 func adminRoutesTestConfig() *config.Config {
 	return &config.Config{
-		AdminEnabled:         true,
-		AdminToken:           "secret",
-		AdminUserIDs:         []string{"admin-1"},
-		OTelExporterEndpoint: "otel-collector:4317",
-		GuardEnabled:         true,
-		MetricsEnabled:       true,
-		WebhookWorkerCount:   16,
-		WebhookQueueSize:     1000,
+
 		Session: config.SessionConfig{
 			TTL:                24 * time.Hour,
 			MaxTurns:           12,
@@ -346,17 +338,22 @@ func adminRoutesTestConfig() *config.Config {
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
 			TemperatureMax:     1.5,
-		},
-		MemoryTopK:            5,
-		MemoryContextLimit:    3,
-		WebhookHandlerTimeout: 30 * time.Second,
-		HTTPShutdownTimeout:   10 * time.Second,
-		IndexingTimeout:       20 * time.Second,
-		IrisTransport:         "h2c",
-		AdminRateLimit:        10,
-		AdminRateWindow:       time.Minute,
-		AdminAuditMaxEntries:  100,
-		AdminAuditRetention:   24 * time.Hour,
+		}, ObservabilityConfig: config.ObservabilityConfig{OTelExporterEndpoint: "otel-collector:4317",
+
+			MetricsEnabled: true}, AdminConfig: config.AdminConfig{AdminEnabled: true,
+			AdminToken:   "secret",
+			AdminUserIDs: []string{"admin-1"},
+
+			AdminRateLimit:       10,
+			AdminRateWindow:      time.Minute,
+			AdminAuditMaxEntries: 100,
+			AdminAuditRetention:  24 * time.Hour}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5,
+			MemoryContextLimit: 3,
+
+			IndexingTimeout: 20 * time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 16,
+			WebhookQueueSize: 1000,
+
+			WebhookHandlerTimeout: 30 * time.Second}, HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 10 * time.Second}, GuardConfig: config.GuardConfig{GuardEnabled: true},
 	}
 }
 

@@ -24,8 +24,7 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 	metrics.ObserveDrawQueueFull()
 
 	app := &App{
-		cfg: &config.Config{
-			DrawWorkers:   4,
+		cfg: &config.Config{ImageConfig: config.ImageConfig{DrawWorkers: 4,
 			DrawQueueSize: 32,
 			DrawWorkerProfile: config.DrawWorkerProfile{
 				Version:    1,
@@ -33,7 +32,7 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 				Source:     "profile-json",
 				Hash:       "abc123",
 				Validation: config.DrawWorkerProfileValidation{MinQueuePerWorker: 8},
-			},
+			}},
 		},
 		webhook:    newTestWebhook(t.Context()),
 		metrics:    metrics,
@@ -73,9 +72,8 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	app := &App{
-		cfg: &config.Config{
-			DrawWorkers:   4,
-			DrawQueueSize: 32,
+		cfg: &config.Config{ImageConfig: config.ImageConfig{DrawWorkers: 4,
+			DrawQueueSize: 32},
 		},
 		webhook:    newTestWebhook(t.Context()),
 		readyCache: cache,

@@ -14,62 +14,44 @@ const (
 	DefaultIMA2ImageSize     = "1024x1536"
 )
 
-type Config struct {
-	ServerPort int
-	LogLevel   slog.Level
-	LogFormat  string
-	LogDir     string
-	LogFile    string
+type IrisConfig struct {
+	IrisBaseURL               string
+	IrisTransport             string
+	IrisRequireHTTP2          bool
+	IrisH3CACertFile          string
+	IrisH3ServerName          string
+	IrisMaxIdleConns          int
+	IrisMaxIdleConnsPerHost   int
+	IrisWebhookToken          string
+	IrisBotToken              string
+	IrisClientTimeout         time.Duration
+	IrisDialTimeout           time.Duration
+	IrisResponseHeaderTimeout time.Duration
+	IrisIdleConnTimeout       time.Duration
+}
 
-	OTelServiceName      string
-	OTelServiceVersion   string
-	OTelEnvironment      string
-	OTelExporterEndpoint string
-	OTelExporterInsecure bool
-	OTelTraceSampleRatio float64
-	MetricsEnabled       bool
-	MetricsPublicEnabled bool
-	ReadyCacheTTL        time.Duration
+type CLIProxyConfig struct {
+	CLIProxyBaseURL               string
+	CLIProxyAPIKey                string
+	CLIProxyModel                 string
+	CLIProxyProvider              string
+	CLIProxyReasoningEffort       string
+	CLIProxyTemperature           float64
+	CLIProxyMaxIdleConns          int
+	CLIProxyMaxIdleConnsPerHost   int
+	CLIProxyBreakerEnabled        bool
+	CLIProxyBreakerInterval       time.Duration
+	CLIProxyBreakerOpenTimeout    time.Duration
+	CLIProxyBreakerFailureCount   uint32
+	CLIProxyBreakerHalfOpenMax    uint32
+	CLIProxyTimeout               time.Duration
+	CLIProxyStreamTimeout         time.Duration
+	CLIProxyDialTimeout           time.Duration
+	CLIProxyResponseHeaderTimeout time.Duration
+	CLIProxyIdleConnTimeout       time.Duration
+}
 
-	AdminEnabled             bool
-	AdminToken               string
-	AdminUserIDs             []string
-	AdminUserRoles           map[string]string
-	AdminRoomIDs             []string
-	BannedUserIDs            []string
-	ImageThreadGraftReady    bool
-	PlaintextRenderEnabled   bool
-	LongTermMemoryEnabled    bool
-	PromptsStructuredOutputs bool
-	AdminRateLimit           int
-	AdminRateWindow          time.Duration
-	AdminAuditMaxEntries     int
-	AdminAuditRetention      time.Duration
-
-	IrisBaseURL             string
-	IrisTransport           string
-	IrisRequireHTTP2        bool
-	IrisH3CACertFile        string
-	IrisH3ServerName        string
-	IrisMaxIdleConns        int
-	IrisMaxIdleConnsPerHost int
-	IrisWebhookToken        string
-	IrisBotToken            string
-
-	CLIProxyBaseURL             string
-	CLIProxyAPIKey              string
-	CLIProxyModel               string
-	CLIProxyProvider            string
-	CLIProxyReasoningEffort     string
-	CLIProxyTemperature         float64
-	CLIProxyMaxIdleConns        int
-	CLIProxyMaxIdleConnsPerHost int
-	CLIProxyBreakerEnabled      bool
-	CLIProxyBreakerInterval     time.Duration
-	CLIProxyBreakerOpenTimeout  time.Duration
-	CLIProxyBreakerFailureCount uint32
-	CLIProxyBreakerHalfOpenMax  uint32
-
+type GeminiConfig struct {
 	GeminiAPIKey             string
 	GCPProject               string
 	GCPLocation              string
@@ -82,32 +64,28 @@ type Config struct {
 	GeminiImageGenModel      string
 	GeminiImageAPIKey        string
 	GeminiImageFallbackModel string
-	ImageBackends            []string
-	IMA2ServerURL            string
-	IMA2ImageSize            string
-	ImageQuotaDaily          int
-	ImageQuotaFailOpen       bool
-	ImageQuotaExemptRoomIDs  []string
-	ImageQuotaExemptUserIDs  []string
-	CommandWorkers           int
-	CommandQueueSize         int
-	DrawWorkers              int
-	DrawQueueSize            int
-	DrawWorkerProfile        DrawWorkerProfile
+	GeminiTimeout            time.Duration
+}
 
-	ValkeyURL          string
-	ValkeyDisableCache bool
-	Session            SessionConfig
+type ImageConfig struct {
+	ImageBackends           []string
+	IMA2ServerURL           string
+	IMA2ImageSize           string
+	ImageQuotaDaily         int
+	ImageQuotaFailOpen      bool
+	ImageQuotaExemptRoomIDs []string
+	ImageQuotaExemptUserIDs []string
+	ImageVisionTimeout      time.Duration
+	ImageVisionMinBudget    time.Duration
+	ImageThreadGraftReady   bool
+	CommandWorkers          int
+	CommandQueueSize        int
+	DrawWorkers             int
+	DrawQueueSize           int
+	DrawWorkerProfile       DrawWorkerProfile
+}
 
-	MemoryServiceBaseURL               string
-	MemoryServiceToken                 string
-	MemoryServiceTimeout               time.Duration
-	MemoryServiceDialTimeout           time.Duration
-	MemoryServiceResponseHeaderTimeout time.Duration
-	MemoryServiceIdleConnTimeout       time.Duration
-	MemoryServiceMaxIdleConns          int
-	MemoryServiceMaxIdleConnsPerHost   int
-
+type MemoryStoreConfig struct {
 	DatabaseURL                     string
 	DatabaseBootstrapEnabled        bool
 	DatabaseMaxOpenConns            int
@@ -129,14 +107,30 @@ type Config struct {
 	MemoryIndexQueueSize            int
 	MemoryIndexRateLimit            float64
 	MemoryIndexRateBurst            int
-	MemoryCaptureStreamKey          string
-	MemoryCaptureDLQStreamKey       string
-	MemoryCaptureConsumerGroup      string
-	MemoryCaptureConsumerCount      int
-	MemoryCaptureMaxRetries         int
-	MemoryCaptureClaimIdle          time.Duration
-	PromptImprovementLogPath        string
+}
 
+type MemoryServiceConfig struct {
+	MemoryServiceBaseURL               string
+	MemoryServiceToken                 string
+	MemoryServiceTimeout               time.Duration
+	MemoryServiceDialTimeout           time.Duration
+	MemoryServiceResponseHeaderTimeout time.Duration
+	MemoryServiceIdleConnTimeout       time.Duration
+	MemoryServiceMaxIdleConns          int
+	MemoryServiceMaxIdleConnsPerHost   int
+}
+
+type MemoryCaptureConfig struct {
+	MemoryCaptureStreamKey     string
+	MemoryCaptureDLQStreamKey  string
+	MemoryCaptureConsumerGroup string
+	MemoryCaptureConsumerCount int
+	MemoryCaptureMaxRetries    int
+	MemoryCaptureClaimIdle     time.Duration
+	PromptImprovementLogPath   string
+}
+
+type WebhookConfig struct {
 	WebhookWorkerCount    int
 	WebhookQueueSize      int
 	WebhookEnqueueTimeout time.Duration
@@ -146,9 +140,19 @@ type Config struct {
 	WebhookDedupTTL       time.Duration
 	WebhookDedupTimeout   time.Duration
 	WebhookMaxBodyBytes   int64
+}
 
-	HTTPTransports      []string
-	H2CAddr             string
+type HTTPServerConfig struct {
+	HTTPTransports        []string
+	H2CAddr               string
+	HTTPReadHeaderTimeout time.Duration
+	HTTPReadTimeout       time.Duration
+	HTTPWriteTimeout      time.Duration
+	HTTPIdleTimeout       time.Duration
+	HTTPShutdownTimeout   time.Duration
+}
+
+type H3Config struct {
 	H3Addr              string
 	H3CertFile          string
 	H3KeyFile           string
@@ -156,30 +160,41 @@ type Config struct {
 	H3RequireClientCert bool
 	H3RequireWebhook    bool
 	H3QlogDir           string
+}
 
-	HTTPReadHeaderTimeout time.Duration
-	HTTPReadTimeout       time.Duration
-	HTTPWriteTimeout      time.Duration
-	HTTPIdleTimeout       time.Duration
-	HTTPShutdownTimeout   time.Duration
+type ObservabilityConfig struct {
+	OTelServiceName      string
+	OTelServiceVersion   string
+	OTelEnvironment      string
+	OTelExporterEndpoint string
+	OTelExporterInsecure bool
+	OTelTraceSampleRatio float64
+	MetricsEnabled       bool
+	MetricsPublicEnabled bool
+	ReadyCacheTTL        time.Duration
+}
 
-	IrisClientTimeout         time.Duration
-	IrisDialTimeout           time.Duration
-	IrisResponseHeaderTimeout time.Duration
-	IrisIdleConnTimeout       time.Duration
+type AdminConfig struct {
+	AdminEnabled         bool
+	AdminToken           string
+	AdminUserIDs         []string
+	AdminUserRoles       map[string]string
+	AdminRoomIDs         []string
+	AdminRateLimit       int
+	AdminRateWindow      time.Duration
+	AdminAuditMaxEntries int
+	AdminAuditRetention  time.Duration
+}
 
-	CLIProxyTimeout               time.Duration
-	CLIProxyStreamTimeout         time.Duration // 스트리밍 generation context timeout (기본 3분)
-	StreamNotifyFirstDelay        time.Duration // 1차 알림 지연 (기본 10초)
-	StreamNotifySecondDelay       time.Duration // 2차 알림 지연 (기본 40초)
-	LawKeywordExtractionTimeout   time.Duration
-	CLIProxyDialTimeout           time.Duration
-	CLIProxyResponseHeaderTimeout time.Duration
-	CLIProxyIdleConnTimeout       time.Duration
-	GeminiTimeout                 time.Duration
-	ImageVisionTimeout            time.Duration
-	ImageVisionMinBudget          time.Duration
+type GuardConfig struct {
+	GuardEnabled      bool
+	GuardThreshold    float64
+	GuardRulepacksDir string
+	GuardCacheSize    int
+	GuardCacheTTL     time.Duration
+}
 
+type AssetPathsConfig struct {
 	MessagesPath         string
 	PromptsPath          string
 	ResponseSchemaDir    string
@@ -188,17 +203,55 @@ type Config struct {
 	UserTemplatesDir     string
 	HangangCommentsPath  string
 	HangangAPITimeout    time.Duration
+}
 
-	GuardEnabled      bool
-	GuardThreshold    float64
-	GuardRulepacksDir string
-	GuardCacheSize    int
-	GuardCacheTTL     time.Duration
-
-	// Law Bot
+type LawBotConfig struct {
 	LawBotBeopmangURL string
 	LawBotMaxArticles int
 	LawBotMaxCases    int
+}
+
+type StreamConfig struct {
+	StreamNotifyFirstDelay      time.Duration
+	StreamNotifySecondDelay     time.Duration
+	LawKeywordExtractionTimeout time.Duration
+}
+
+type Config struct {
+	ServerPort int
+	LogLevel   slog.Level
+	LogFormat  string
+	LogDir     string
+	LogFile    string
+
+	ObservabilityConfig
+	AdminConfig
+	IrisConfig
+	CLIProxyConfig
+	GeminiConfig
+	ImageConfig
+
+	ValkeyURL          string
+	ValkeyDisableCache bool
+	Session            SessionConfig
+
+	MemoryServiceConfig
+	MemoryStoreConfig
+	MemoryCaptureConfig
+
+	WebhookConfig
+	HTTPServerConfig
+	H3Config
+
+	StreamConfig
+	AssetPathsConfig
+	GuardConfig
+	LawBotConfig
+
+	BannedUserIDs            []string
+	LongTermMemoryEnabled    bool
+	PlaintextRenderEnabled   bool
+	PromptsStructuredOutputs bool
 }
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
