@@ -10,6 +10,8 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 )
 
 func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {
@@ -31,8 +33,8 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 
 	wantPrefix := []cliproxy.Message{
-		{Role: messageRoleSystem, Content: testRoleSystem},
-		{Role: messageRoleSystem, Content: "final output rules"},
+		{Role: promptcomposer.MessageRoleSystem, Content: testRoleSystem},
+		{Role: promptcomposer.MessageRoleSystem, Content: "final output rules"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
@@ -250,7 +252,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	infoSvc.logger = infoLogger
 
 	infoSvc.HandleIncoming(t.Context(), &IncomingMessage{
-		Type:   imageMessageType,
+		Type:   image.ImageMessageType,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
 	})
@@ -267,7 +269,7 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	debugSvc.logger = debugLogger
 
 	debugSvc.HandleIncoming(t.Context(), &IncomingMessage{
-		Type:   imageMessageType,
+		Type:   image.ImageMessageType,
 		RoomID: captureTestRoomID,
 		UserID: captureTestUserID,
 	})

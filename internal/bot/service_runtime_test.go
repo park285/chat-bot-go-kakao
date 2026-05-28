@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 )
 
 func TestHandleIncoming_DispatchesKnownCommand(t *testing.T) {
@@ -201,7 +203,7 @@ func TestClose_NilService(t *testing.T) {
 func TestAcquireUserLock_Success(t *testing.T) {
 	t.Parallel()
 
-	locker := newInMemoryUserLocker()
+	locker := userlock.NewInMemoryLocker()
 	svc := newPartialServiceForTest(partialServiceForTest{
 		sessions:   &stubSessionStore{},
 		memory:     &stubMemoryContextClient{},
@@ -228,7 +230,7 @@ func TestAcquireUserLock_Success(t *testing.T) {
 func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 	t.Parallel()
 
-	locker := newInMemoryUserLocker()
+	locker := userlock.NewInMemoryLocker()
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -266,7 +268,7 @@ func TestAcquireUserLock_AlreadyHeld(t *testing.T) {
 func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 	t.Parallel()
 
-	locker := newInMemoryUserLocker()
+	locker := userlock.NewInMemoryLocker()
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -293,7 +295,7 @@ func TestAcquireUserLock_EmptyUserID(t *testing.T) {
 func TestAcquireUserLock_ReleaseAllowsReacquire(t *testing.T) {
 	t.Parallel()
 
-	locker := newInMemoryUserLocker()
+	locker := userlock.NewInMemoryLocker()
 	svc := newPartialServiceForTest(partialServiceForTest{
 		sessions:   &stubSessionStore{},
 		memory:     &stubMemoryContextClient{},

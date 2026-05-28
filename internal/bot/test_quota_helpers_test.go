@@ -9,12 +9,14 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 )
 
 type stubQuotaRepo struct {
 	usage        int
 	usageErr     error
-	reserve      QuotaReserveResult
+	reserve      quota.ReserveResult
 	reserveErr   error
 	reserveCalls int
 }
@@ -23,21 +25,21 @@ func (s *stubQuotaRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int,
 	return s.usage, s.usageErr
 }
 
-func (s *stubQuotaRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (QuotaReserveResult, error) {
+func (s *stubQuotaRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (quota.ReserveResult, error) {
 	s.reserveCalls++
 	if s.reserveErr != nil {
-		return QuotaReserveResult{}, s.reserveErr
+		return quota.ReserveResult{}, s.reserveErr
 	}
 
-	if s.reserve != (QuotaReserveResult{}) {
+	if s.reserve != (quota.ReserveResult{}) {
 		return s.reserve, nil
 	}
 
 	if s.usage >= limit {
-		return QuotaReserveResult{Allowed: false, Used: s.usage}, nil
+		return quota.ReserveResult{Allowed: false, Used: s.usage}, nil
 	}
 
-	return QuotaReserveResult{Allowed: true, Used: s.usage + 1}, nil
+	return quota.ReserveResult{Allowed: true, Used: s.usage + 1}, nil
 }
 
 func nullLogger() *slog.Logger {

@@ -7,6 +7,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
 func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRuntime, error) {
@@ -36,7 +37,7 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 		)
 
 		runtime.ReplySender = bot.NewIrisReplySender(replyClient)
-		runtime.ImageReplier = bot.NewConfirmedIrisImageReplySender(replyClient, in.Logger)
+		runtime.ImageReplier = botimage.NewConfirmedIrisImageReplySender(replyClient, in.Logger)
 		runtime.MarkdownReplier = bot.NewIrisReplySender(replyClient)
 	} else {
 		in.Logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))

@@ -1,6 +1,10 @@
 package bot
 
 const (
+	captureTestRoomID   = "room-1"
+	captureTestUserID   = "user-1"
+	captureTestThreadID = "thread-1"
+
 	testGenerationFailedMessage = "generation_failed"
 	testMentionMessage          = "@홍길동 "
 	testMentionNickname         = "홍길동"

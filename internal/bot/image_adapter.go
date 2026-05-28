@@ -77,24 +77,24 @@ func syncImageMeta(dst *image.MessageMeta, src *messageContext) {
 type imageDrawBridgeAdapter struct{ s *Service }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string, observeAccepted bool) {
-	(drawController{a.s}).handleIncomingDrawImageEdit(ctx, messageContextFromImageMeta(meta), imageURL, prompt, observeAccepted)
+	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), imageURL, prompt, observeAccepted)
 }
 
 func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta, prompt string) bool {
-	_, hasState := (drawController{a.s}).loadPreviousDrawState(ctx, messageContextFromImageMeta(meta), prompt)
+	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), prompt)
 
 	return hasState
 }
 
 func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *image.MessageMeta, parsed parse.ParsedCommand) {
-	(drawController{a.s}).handleDrawImageCommand(ctx, messageContextFromImageMeta(meta), parsed)
+	newDrawPackageController(a.s).HandleDrawImageCommand(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), parsed)
 }
 
 type imageAnswerBridgeAdapter struct{ s *Service }
 
 func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *image.MessageMeta, prompt string, imageData []byte, mimeType string) {
 	botMeta := messageContextFromImageMeta(meta)
-	(imageController{a.s}).runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *botMeta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
+	a.s.runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *botMeta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
 }
 
 type pendingImageQuestionCompat struct {
@@ -185,32 +185,6 @@ func newImagePackageController(s *Service) image.Controller {
 	})
 }
 
-func (s imageController) controller() image.Controller {
-	return newImagePackageController(s.Service)
-}
-
-func (s imageController) handleAskImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleAskImageCommand(ctx, imageMetaFromMessageContext(meta), parsed)
-}
-
-func (s imageController) handleAskImageTipCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleAskImageTipCommand(ctx, imageMetaFromMessageContext(meta), parsed)
-}
-
-func (s imageController) handleIncomingImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed parse.ParsedCommand) bool {
-	return s.controller().HandleIncomingImageCommand(ctx, imageMetaFromMessageContext(messageContextFromIncoming(msg)), imageURL, parsed)
-}
-
-func (s imageController) handleIncomingReferencedImageCommand(ctx context.Context, msg *IncomingMessage, imageURL string, parsed parse.ParsedCommand) bool {
-	return s.controller().HandleIncomingReferencedImageCommand(ctx, imageMetaFromMessageContext(messageContextFromIncoming(msg)), imageURL, parsed)
-}
-
-func (s imageController) handleIncomingImage(ctx context.Context, msg *IncomingMessage, imageURL string) {
-	meta := messageContextFromIncoming(msg)
-	shouldSkip := shouldSkipContextualImageText(msg)
-	s.controller().HandleIncomingImage(ctx, imageMetaFromMessageContext(meta), imageURL, shouldSkip)
-}
-
 func shouldSkipContextualImageText(msg *IncomingMessage) bool {
 	if msg == nil {
 		return false
@@ -222,8 +196,4 @@ func shouldSkipContextualImageText(msg *IncomingMessage) bool {
 	}
 
 	return parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage
-}
-
-func (s imageController) logImageDownloadFailure(userID string, err error, imageURL string) {
-	s.controller().LogImageDownloadFailure(userID, err, imageURL)
 }

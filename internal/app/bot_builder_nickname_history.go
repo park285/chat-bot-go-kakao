@@ -4,15 +4,15 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
-func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) bot.NicknameHistoryStore {
+func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.NicknameHistoryStore {
 	if in == nil || in.QuotaDB == nil {
 		return nil
 	}
 
-	if err := bot.MigrateNicknameHistorySchema(ctx, in.QuotaDB); err != nil {
+	if err := profile.MigrateNicknameHistorySchema(ctx, in.QuotaDB); err != nil {
 		if in.Logger != nil {
 			in.Logger.Warn("nickname_history_schema_migration_failed", slog.Any("error", err))
 		}
@@ -20,5 +20,5 @@ func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) bot.Nickn
 		return nil
 	}
 
-	return bot.NewPostgresNicknameHistoryStore(in.QuotaDB)
+	return profile.NewPostgresNicknameHistoryStore(in.QuotaDB)
 }

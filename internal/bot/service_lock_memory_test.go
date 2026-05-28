@@ -245,7 +245,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
+		svc.handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 	}()
 
 	select {
@@ -285,7 +285,7 @@ func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	(askCommandController{svc}).handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
+	svc.handleAskCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 
 	if err := svc.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)

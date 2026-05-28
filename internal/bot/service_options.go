@@ -3,6 +3,9 @@ package bot
 import (
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -28,9 +31,9 @@ type Options struct {
 	ChatAnalytics           chatAnalyticsClient
 	ChatSummaryCursorStore  chatSummaryCursorStore
 	UserLocker              userLocker
-	ProfileLookup           profileLookupClient
-	NicknameHistoryStore    NicknameHistoryStore
-	QuotaEnforcer           *QuotaEnforcer
+	ProfileLookup           profile.LookupClient
+	NicknameHistoryStore    profile.NicknameHistoryStore
+	QuotaEnforcer           *quota.Enforcer
 	Admin                   *AdminOptions
 	AnswerRenderer          func(string) string
 	UserTemplateStore       *prompt.UserTemplateStore
@@ -63,8 +66,8 @@ type ImageOptions struct {
 	ImageGen              ImageGenerator
 	ImageCreator          imageCreator
 	ImageReplier          imageReplier
-	PendingImageStore     pendingImageRepository
-	ObservedImageStore    observedImageRepository
+	PendingImageStore     image.PendingRepository
+	ObservedImageStore    image.ObservedRepository
 	DrawStateStore        drawStateRepository
 	ImageThreadGraftReady bool
 }

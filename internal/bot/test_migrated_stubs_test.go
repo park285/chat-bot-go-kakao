@@ -1,0 +1,50 @@
+package bot
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+)
+
+const chatSummaryUnusedReply = "unused"
+
+type stubHangangReporter struct {
+	result string
+	err    error
+}
+
+func (s *stubHangangReporter) Report(_ context.Context) (string, error) {
+	return s.result, s.err
+}
+
+type stubMarkdownReplier struct {
+	calls    int
+	messages []string
+	commands []MarkdownReplyCommand
+	err      error
+}
+
+func (s *stubMarkdownReplier) SendMarkdownReply(_ context.Context, command MarkdownReplyCommand) error {
+	s.calls++
+	s.messages = append(s.messages, command.Markdown)
+	s.commands = append(s.commands, command)
+
+	return s.err
+}
+
+var fixedPromptClockMu sync.Mutex
+
+func withFixedPromptClock(t *testing.T, when time.Time) {
+	t.Helper()
+	fixedPromptClockMu.Lock()
+
+	restore := promptcomposer.SetCurrentTimeInKST(func() time.Time { return when })
+
+	t.Cleanup(func() {
+		restore()
+		fixedPromptClockMu.Unlock()
+	})
+}
