@@ -9,6 +9,7 @@ import (
 type MessageMeta struct {
 	RoomID      string
 	ThreadID    string
+	UserID      string
 	ThreadScope int
 	ChatLogID   string
 }

@@ -21,6 +21,8 @@ func (r serviceHangangRuntime) SendLoggedFailureReply(
 }
 
 func (s *Service) hangangDepsVal() hangang.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return hangang.Deps{
 		Runtime:  serviceHangangRuntime{s},
 		Reporter: s.hangang,
@@ -29,12 +31,13 @@ func (s *Service) hangangDepsVal() hangang.Deps {
 
 func hangangMetaFrom(meta *messageContext) *hangang.MessageMeta {
 	if meta == nil {
-		return nil
+		return &hangang.MessageMeta{}
 	}
 
 	return &hangang.MessageMeta{
 		RoomID:      meta.RoomID,
 		ThreadID:    meta.ThreadID,
+		UserID:      meta.UserID,
 		ThreadScope: meta.ThreadScope,
 		ChatLogID:   meta.ChatLogID,
 	}
@@ -48,6 +51,7 @@ func messageContextFromHangangMeta(meta *hangang.MessageMeta) *messageContext {
 	return &messageContext{
 		RoomID:      meta.RoomID,
 		ThreadID:    meta.ThreadID,
+		UserID:      meta.UserID,
 		ThreadScope: meta.ThreadScope,
 		ChatLogID:   meta.ChatLogID,
 	}

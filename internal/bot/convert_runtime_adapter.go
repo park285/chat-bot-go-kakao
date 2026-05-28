@@ -30,6 +30,8 @@ func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *
 }
 
 func (s *Service) convertDepsVal() convert.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return convert.Deps{
 		Runtime:  serviceConvertRuntime{s},
 		Messages: s.messages,
@@ -38,7 +40,7 @@ func (s *Service) convertDepsVal() convert.Deps {
 
 func convertMetaFrom(meta *messageContext) *convert.MessageMeta {
 	if meta == nil {
-		return nil
+		return &convert.MessageMeta{}
 	}
 
 	return &convert.MessageMeta{

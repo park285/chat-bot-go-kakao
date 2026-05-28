@@ -22,6 +22,8 @@ func (m serviceMemoryCmdMessages) Get(key string) string {
 }
 
 func (s *Service) memoryCmdDepsVal() memorycmd.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return memorycmd.Deps{
 		Runtime:               serviceMemoryCmdRuntime{s},
 		Memory:                s.memory,
