@@ -85,6 +85,8 @@ func (r serviceSimRuntime) ValidateGeneratedAnswer(answer string) error {
 }
 
 func (s *Service) simDepsVal() sim.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return sim.Deps{
 		Runtime: serviceSimRuntime{s},
 
