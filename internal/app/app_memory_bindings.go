@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
 	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
@@ -15,7 +16,7 @@ type botMemoryContextClient struct {
 	client *memoryhttp.Client
 }
 
-func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error) {
+func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error) {
 	resp, err := c.client.LoadContext(ctx, transport.ContextRequest{
 		RoomID:   roomID,
 		ThreadID: threadID,
@@ -23,10 +24,10 @@ func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, thread
 		Query:    query,
 	})
 	if err != nil {
-		return bot.MemoryContext{}, fmt.Errorf("load bot memory context: %w", err)
+		return memcapture.Context{}, fmt.Errorf("load bot memory context: %w", err)
 	}
 
-	return bot.MemoryContext{
+	return memcapture.Context{
 		PersonalHits:    mapHits(resp.Personal.Hits),
 		PersonalRecords: mapRecords(resp.Personal.Records),
 	}, nil
@@ -197,7 +198,7 @@ type capturePublisherAdapter struct {
 	publisher *queue.Publisher
 }
 
-func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.MemoryCaptureRequest) error {
+func (p *capturePublisherAdapter) Publish(ctx context.Context, input *memcapture.CaptureRequest) error {
 	task := queue.CaptureTask{}
 
 	task.CaptureID = input.CaptureID
@@ -219,31 +220,31 @@ func (p *capturePublisherAdapter) Publish(ctx context.Context, input *bot.Memory
 
 type disabledCapturePublisher struct{}
 
-func (disabledCapturePublisher) Publish(context.Context, *bot.MemoryCaptureRequest) error {
+func (disabledCapturePublisher) Publish(context.Context, *memcapture.CaptureRequest) error {
 	return nil
 }
 
-func mapHits(hits []transport.SearchHit) []bot.MemoryHit {
+func mapHits(hits []transport.SearchHit) []memcapture.Hit {
 	if len(hits) == 0 {
 		return nil
 	}
 
-	out := make([]bot.MemoryHit, 0, len(hits))
+	out := make([]memcapture.Hit, 0, len(hits))
 	for _, hit := range hits {
-		out = append(out, bot.MemoryHit{ID: hit.ID, Score: hit.Score})
+		out = append(out, memcapture.Hit{ID: hit.ID, Score: hit.Score})
 	}
 
 	return out
 }
 
-func mapRecords(records []transport.Record) []bot.MemoryRecord {
+func mapRecords(records []transport.Record) []memcapture.Record {
 	if len(records) == 0 {
 		return nil
 	}
 
-	out := make([]bot.MemoryRecord, 0, len(records))
+	out := make([]memcapture.Record, 0, len(records))
 	for i := range records {
-		out = append(out, bot.MemoryRecord{
+		out = append(out, memcapture.Record{
 			ID:         records[i].ID,
 			Title:      records[i].Title,
 			Summary:    records[i].Summary,

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -25,22 +27,22 @@ func testPromptSession() session.Session {
 	}
 }
 
-func testPersonalHits() []MemoryHit {
-	return []MemoryHit{
+func testPersonalHits() []memcapture.Hit {
+	return []memcapture.Hit{
 		{ID: "m1", Score: 0.91},
 		{ID: "m2", Score: 0.87},
 	}
 }
 
-func testPersonalRecords() []MemoryRecord {
-	return []MemoryRecord{
+func testPersonalRecords() []memcapture.Record {
+	return []memcapture.Record{
 		{ID: "m1", Title: "Title 1", Summary: "Summary 1", Importance: 0.7, CreatedAt: time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)},
 		{ID: "m2", Title: "Title 2", Summary: "Summary 2", Body: "Body 2", Importance: 0.9, CreatedAt: time.Date(2026, time.March, 11, 0, 0, 0, 0, time.UTC)},
 	}
 }
 
-func testMemoryContext() MemoryContext {
-	return MemoryContext{
+func testMemoryContext() memcapture.Context {
+	return memcapture.Context{
 		PersonalHits:    testPersonalHits(),
 		PersonalRecords: testPersonalRecords(),
 	}
@@ -89,7 +91,7 @@ func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 	t.Helper()
 
 	for _, message := range got {
-		if message.Role == messageRoleUser && strings.Contains(message.Content, "memory header") {
+		if message.Role == promptcomposer.MessageRoleUser && strings.Contains(message.Content, "memory header") {
 			return
 		}
 	}
@@ -105,7 +107,7 @@ func assertPenultimateUserMessage(t *testing.T, got []cliproxy.Message, want str
 	}
 
 	message := got[len(got)-2]
-	if message.Role != messageRoleUser || message.Content != want {
+	if message.Role != promptcomposer.MessageRoleUser || message.Content != want {
 		t.Fatalf("penultimate message = %#v, want user message %q", message, want)
 	}
 }

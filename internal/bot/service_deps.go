@@ -9,6 +9,10 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -52,7 +56,7 @@ func newServiceCoreDeps(
 }
 
 type serviceAsyncDeps struct {
-	memoryCapture   *MemoryCaptureCoordinator
+	memoryCapture   *memcapture.Coordinator
 	indexPool       captureTaskQueue
 	indexLimiter    *rate.Limiter
 	commandPool     captureTaskQueue
@@ -94,15 +98,15 @@ type serviceFeatureDeps struct {
 	simSerializer              simStateSerializer
 	simCheckpoints             simCheckpointStore
 	simHistory                 simHistoryStore
-	pendingImages              pendingImageRepository
-	observedImages             observedImageRepository
+	pendingImages              image.PendingRepository
+	observedImages             image.ObservedRepository
 	drawStates                 drawStateRepository
 	userLocker                 userLocker
 	imageCreator               imageCreator
 	imageReplier               imageReplier
-	profileLookup              profileLookupClient
-	nicknameHistoryStore       NicknameHistoryStore
-	quotaEnforcer              *QuotaEnforcer
+	profileLookup              profile.LookupClient
+	nicknameHistoryStore       profile.NicknameHistoryStore
+	quotaEnforcer              *quota.Enforcer
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string
 	lawStructuredSystemPrompt  string

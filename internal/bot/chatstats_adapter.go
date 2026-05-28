@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 type (
@@ -183,6 +184,6 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 	return chatstatsHistoryFromBot(history), nil
 }
 
-func chatstatsHistoryFromBot(history []NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
+func chatstatsHistoryFromBot(history []profile.NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
 	return history
 }

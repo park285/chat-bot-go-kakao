@@ -6,6 +6,8 @@ import (
 
 	"github.com/park285/shared-go/pkg/workerpool"
 	"golang.org/x/time/rate"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
 func newCaptureLimiter(opts *Options) *rate.Limiter {
@@ -68,10 +70,10 @@ func defaultSessionMaxPinned(n int) int {
 	return n
 }
 
-func newMemoryCaptureCoordinatorIfEnabled(enabled bool, publisher capturePublisher, captureTimeout time.Duration, pool captureTaskQueue, limiter *rate.Limiter, logger *slog.Logger, metrics botMetrics) *MemoryCaptureCoordinator {
+func newMemoryCaptureCoordinatorIfEnabled(enabled bool, publisher capturePublisher, captureTimeout time.Duration, pool captureTaskQueue, limiter *rate.Limiter, logger *slog.Logger, metrics botMetrics) *memcapture.Coordinator {
 	if !enabled {
 		return nil
 	}
 
-	return NewMemoryCaptureCoordinator(publisher, captureTimeout, pool, limiter, logger, metrics)
+	return memcapture.NewCoordinator(publisher, captureTimeout, pool, limiter, logger, metrics)
 }

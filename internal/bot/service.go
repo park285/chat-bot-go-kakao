@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -17,9 +19,9 @@ type Service struct {
 	*serviceSessionDeps
 	*serviceRuntimeConfig
 
-	downloadImageFn   func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	downloadImageFn   func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
 	inlineCommandJobs bool
-	nicknameEvents    *nicknameEventDeduper
+	nicknameEvents    *memberidentity.NicknameEventDeduper
 }
 
 type replyPolicy struct {
@@ -116,7 +118,7 @@ func buildService(
 		serviceFeatureDeps:   features,
 		serviceSessionDeps:   sessionDeps,
 		serviceRuntimeConfig: runtime,
-		downloadImageFn:      downloadImage,
-		nicknameEvents:       newNicknameEventDeduper(),
+		downloadImageFn:      image.DownloadImage,
+		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 	}
 }

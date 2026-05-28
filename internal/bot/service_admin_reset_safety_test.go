@@ -9,12 +9,13 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
 func TestServiceBlocksUnsafeFinalPromptBundle(t *testing.T) {
 	t.Parallel()
 
-	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: MemoryContext{PersonalHits: []MemoryHit{{ID: "m1", Score: 0.8}}, PersonalRecords: []MemoryRecord{{ID: "m1", Title: "Title", Summary: testBetaModel, Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
+	memoryClient := &stubMemoryContextClient{memoryEnabled: true, context: memcapture.Context{PersonalHits: []memcapture.Hit{{ID: "m1", Score: 0.8}}, PersonalRecords: []memcapture.Record{{ID: "m1", Title: "Title", Summary: testBetaModel, Importance: 0.5, CreatedAt: time.Date(2026, time.March, 12, 0, 0, 0, 0, time.UTC)}}}}
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}

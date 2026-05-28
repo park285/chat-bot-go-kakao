@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func (s imageController) runImageAnswer(ctx context.Context, pending *pendingImageQuestionCompat, result *image.ImageDownloadResult) {
+func (s *Service) runImageAnswer(ctx context.Context, pending *pendingImageQuestionCompat, result *image.ImageDownloadResult) {
 	meta := &pending.meta
 	ac := answer.Controller{Deps: s.answerDepsVal()}
 

@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -47,15 +47,15 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if (memberIdentityController{s}).handleMemberIdentityEvent(ctx, msg) {
+	if (memberidentity.Controller{Deps: s.memberIdentityDepsVal()}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(messageContextFromIncoming(msg))) {
 		return
 	}
 
-	if (imageController{s}).handleIncomingAttachedImage(ctx, msg) {
+	if s.handleIncomingAttachedImage(ctx, msg) {
 		return
 	}
 
-	if (imageController{s}).handleIncomingReferencedImage(ctx, msg) {
+	if s.handleIncomingReferencedImage(ctx, msg) {
 		return
 	}
 
@@ -70,7 +70,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if (imageController{s}).controller().HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
+	if newImagePackageController(s).HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
 		return
 	}
 
@@ -86,7 +86,7 @@ func isPlainImageMessage(msg *IncomingMessage, parsed parse.ParsedCommand) bool 
 		return false
 	}
 
-	return strings.TrimSpace(msg.Type) == imageMessageType
+	return strings.TrimSpace(msg.Type) == image.ImageMessageType
 }
 
 func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) {
@@ -123,17 +123,21 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 	logger.Info("bot_message_received", attrs...)
 }
 
-func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
-	imageURL := extractImageURL(msg)
+func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
+	if msg == nil {
+		return false
+	}
+
+	imageURL := image.ExtractImageURL(msg.Type, msg.Attachment)
 	if imageURL == "" {
 		return false
 	}
 
 	meta := messageContextFromIncoming(msg)
-	s.controller().RememberObservedImage(ctx, imageMetaFromMessageContext(meta), imageURL)
+	newImagePackageController(s).RememberObservedImage(ctx, imageMetaFromMessageContext(meta), imageURL)
 
 	parsed := parse.ParseCommand(msg.Text)
-	if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
+	if newImagePackageController(s).HandleIncomingImageCommand(ctx, imageMetaFromMessageContext(meta), imageURL, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
 		return true
@@ -142,8 +146,12 @@ func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *I
 	return true
 }
 
-func (s imageController) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
-	imageURL := extractReferencedImageURL(msg)
+func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
+	if msg == nil {
+		return false
+	}
+
+	imageURL := image.ExtractReferencedImageURL(msg.Type, msg.Attachment, msg.ThreadID, msg.ThreadScope)
 	if imageURL == "" {
 		return false
 	}
@@ -151,7 +159,7 @@ func (s imageController) handleIncomingReferencedImage(ctx context.Context, msg 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
 
-	if s.handleIncomingReferencedImageCommand(ctx, msg, imageURL, parsed) {
+	if newImagePackageController(s).HandleIncomingReferencedImageCommand(ctx, imageMetaFromMessageContext(meta), imageURL, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
 		return true
@@ -168,7 +176,7 @@ func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *mes
 	logIncomingMessage(logger, msg, meta, parsed)
 }
 
-func (s askCommandController) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -204,7 +212,7 @@ func usageModelExample(models []string) string {
 	return display[0]
 }
 
-func (s askCommandController) handleAskCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
@@ -220,8 +228,8 @@ func (s askCommandController) handleAskCommand(ctx context.Context, meta *messag
 
 	s.metrics.ObserveBotAskAccepted()
 
-	if !enqueueCommandJob(ctx, s.Service, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		(answer.Controller{Deps: s.Service.answerDepsVal()}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
+	if !enqueueCommandJob(ctx, s, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		(answer.Controller{Deps: s.answerDepsVal()}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
@@ -279,53 +287,6 @@ func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *messageCo
 	return release
 }
 
-
 func (s *Service) observeIgnoredCommand() {
 	s.metrics.ObserveBotIgnored()
-}
-
-const userLockSlack = 15 * time.Second
-
-const sessionResolveLockTimeout = 5 * time.Second
-
-func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, scope userLockScope, ttl time.Duration) (func(), bool) {
-	key, err := resolveUserLockKey(meta, scope)
-	if err != nil {
-		return s.rejectUserLockFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
-	}
-
-	handle, ok, err := s.userLocker.Acquire(ctx, key, defaults.PositiveDuration(ttl, time.Minute))
-	if err != nil {
-		return s.rejectUserLockFailure(ctx, meta, scope, key, "bot_user_lock_acquire_failed", err)
-	}
-
-	if !ok {
-		return rejectAlreadyProcessing(
-			ctx,
-			meta,
-			scope,
-			s.logger,
-			s.metrics,
-			s.messages.Get("bot.errors.already_processing"),
-			s.sendReplyWithPolicy,
-		)
-	}
-
-	return s.newUserLockReleaseFunc(ctx, meta, scope, key, handle), true
-}
-
-func (s *Service) rejectUserLockFailure(
-	ctx context.Context,
-	meta *messageContext,
-	scope userLockScope,
-	key, event string,
-	err error,
-) (func(), bool) {
-	logUserLockFailure(s.logger, meta, scope, key, event, err)
-	s.sendReplyWithPolicy(ctx, meta,
-		s.messages.Get("bot.errors.generation_failed"),
-		replyPolicy{failureLog: "send user-lock failure message failed"},
-	)
-
-	return nil, false
 }

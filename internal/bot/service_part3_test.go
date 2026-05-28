@@ -14,6 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
@@ -93,8 +94,8 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 
 	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
 	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
-	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-		return downloadImageWithClient(ctx, imageURL, nil)
+	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+		return image.DownloadImageWithClient(ctx, imageURL, nil)
 	}
 	svc.inlineCommandJobs = true
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -82,7 +83,7 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 }
 
 type stubMemoryContextClient struct {
-	context          MemoryContext
+	context          memcapture.Context
 	err              error
 	loadCalls        int
 	loadRoom         string
@@ -104,7 +105,7 @@ type stubMemoryContextClient struct {
 	chatSetPatch     UserChatSettingsPatch
 }
 
-func (s *stubMemoryContextClient) LoadContext(_ context.Context, roomID, threadID, userID, query string) (MemoryContext, error) {
+func (s *stubMemoryContextClient) LoadContext(_ context.Context, roomID, threadID, userID, query string) (memcapture.Context, error) {
 	s.loadCalls++
 
 	s.loadRoom = roomID
@@ -172,11 +173,11 @@ func (s *stubMemoryContextClient) SetChatSettings(_ context.Context, _ string, p
 
 type stubPublisher struct {
 	mu       sync.Mutex
-	requests []MemoryCaptureRequest
+	requests []memcapture.CaptureRequest
 	err      error
 }
 
-func (s *stubPublisher) Publish(_ context.Context, input *MemoryCaptureRequest) error {
+func (s *stubPublisher) Publish(_ context.Context, input *memcapture.CaptureRequest) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -192,11 +193,11 @@ func (s *stubPublisher) requestCount() int {
 	return len(s.requests)
 }
 
-func (s *stubPublisher) snapshotRequests() []MemoryCaptureRequest {
+func (s *stubPublisher) snapshotRequests() []memcapture.CaptureRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return append([]MemoryCaptureRequest(nil), s.requests...)
+	return append([]memcapture.CaptureRequest(nil), s.requests...)
 }
 
 type stubGenerator struct {

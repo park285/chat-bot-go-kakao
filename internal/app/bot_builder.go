@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
@@ -147,7 +148,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			},
 			ChatAnalytics:          deps.Boundary.IrisClient,
 			ChatSummaryCursorStore: buildChatSummaryCursorStore(ctx, in),
-			ProfileLookup:          bot.NewIrisProfileLookup(deps.Boundary.IrisClient),
+			ProfileLookup:          profile.NewIrisProfileLookup(deps.Boundary.IrisClient),
 			NicknameHistoryStore:   buildNicknameHistoryStore(ctx, in),
 			UserLocker:             deps.Image.UserLocker,
 			QuotaEnforcer:          deps.Image.QuotaEnforcer,

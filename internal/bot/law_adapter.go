@@ -2,31 +2,12 @@ package bot
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
-)
-
-type (
-	lawRouteKind = law.RouteKind
-	lawRoute     = law.Route
-)
-
-const (
-	lawRouteSearch   = law.RouteSearch
-	lawRouteFollowUp = law.RouteFollowUp
-	lawUsageTip      = law.LawUsageTip
-)
-
-var (
-	parseLawRoute     = law.ParseLawRoute
-	canUseLawFollowUp = law.CanUseLawFollowUp
 )
 
 func lawMetaFromMessageContext(meta *messageContext) *law.MessageMeta {
@@ -198,42 +179,4 @@ func (a lawMetricsAdapter) ObserveBotReplyFailure() {
 	if a.inner != nil {
 		a.inner.ObserveBotReplyFailure()
 	}
-}
-
-func (s lawController) controller() law.Controller {
-	return newLawPackageController(s.Service)
-}
-
-func (s lawController) handleLawCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleLawCommand(ctx, lawMetaFromMessageContext(meta), parsed)
-}
-
-func (s lawController) handleLawTipCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleLawTipCommand(ctx, lawMetaFromMessageContext(meta), parsed)
-}
-
-func (s lawController) handleLaw(ctx context.Context, meta *messageContext, query string) {
-	s.controller().HandleLaw(ctx, lawMetaFromMessageContext(meta), query)
-}
-
-func (s lawController) routeLawQuery(ctx context.Context, meta *messageContext, query string, sess session.Session) lawRoute {
-	return s.controller().RouteLawQuery(ctx, lawMetaFromMessageContext(meta), query, sess)
-}
-
-func (s lawController) buildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {
-	result, err := s.controller().BuildLawContext(ctx, plan)
-	if err != nil {
-		return "", fmt.Errorf("build law context: %w", err)
-	}
-
-	return result, nil
-}
-
-func (s lawController) generateLawAnswer(ctx context.Context, meta *messageContext, query, lawContext string, sess session.Session) (cliproxy.CompletionResult, error) {
-	result, err := s.controller().GenerateLawAnswer(ctx, lawMetaFromMessageContext(meta), query, lawContext, sess)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("generate law answer: %w", err)
-	}
-
-	return result, nil
 }

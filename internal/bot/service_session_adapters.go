@@ -1,0 +1,103 @@
+package bot
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+)
+
+type serviceProfileRuntime struct{ *Service }
+
+func (r serviceProfileRuntime) SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool {
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+}
+
+func (r serviceProfileRuntime) RejectIfBanned(meta *messageContext) bool {
+	return r.rejectIfBanned(meta)
+}
+
+func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+	result, err := r.downloadImageFn(ctx, imageURL)
+	if err != nil {
+		return nil, fmt.Errorf("download profile image: %w", err)
+	}
+
+	return result, nil
+}
+
+func (r serviceProfileRuntime) SendImageReply(ctx context.Context, cmd ImageReplyCommand) error {
+	if err := r.imageReplier.SendImageReply(ctx, cmd); err != nil {
+		return fmt.Errorf("send profile image reply: %w", err)
+	}
+
+	return nil
+}
+
+func (r serviceProfileRuntime) ReplyContext(ctx context.Context) context.Context {
+	return replyContext(ctx)
+}
+
+func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget {
+	return incomingMentionTargetsWithPromptNames(prompt, targets)
+}
+
+func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
+	return imageReplyCommand(meta, imageData)
+}
+
+func (s *Service) profileDepsVal() profile.Deps {
+	s = ensureServiceNilGuards(s)
+
+	return profile.Deps{
+		Runtime:         serviceProfileRuntime{s},
+		ProfileLookup:   s.profileLookup,
+		NicknameHistory: s.nicknameHistoryStore,
+		Messages:        s.messages,
+		Logger:          s.logger,
+	}
+}
+
+var _ profile.Runtime = serviceProfileRuntime{}
+
+type serviceSessionRuntime struct{ *Service }
+
+func (r serviceSessionRuntime) SendSessionReply(ctx context.Context, meta *messageContext, message, failureLog string) bool {
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
+}
+
+func (r serviceSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *messageContext, scope sessioncmd.UserLockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+}
+
+func (r serviceSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
+	return r.resolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, meta *messageContext) func() {
+	return r.acquireAskLockForMutation(ctx, meta)
+}
+
+func (s *Service) sessionCmdDeps() sessioncmd.Deps {
+	s = ensureServiceNilGuards(s)
+
+	return sessioncmd.Deps{
+		Catalog:               s.catalog,
+		MetadataRepo:          s.metadataRepo,
+		Sessions:              s.sessions,
+		Memory:                s.memory,
+		Logger:                s.logger,
+		Messages:              s.messages,
+		SessionMaxListSize:    s.sessionMaxListSize,
+		SessionMaxPinned:      s.sessionMaxPinned,
+		SessionAllowedModels:  s.sessionAllowedModels,
+		DefaultChatModel:      s.defaultChatModel,
+		SessionTemperatureMin: s.sessionTemperatureMin,
+		SessionTemperatureMax: s.sessionTemperatureMax,
+		LongTermMemoryEnabled: s.longTermMemoryEnabled,
+		Runtime:               serviceSessionRuntime{s},
+	}
+}

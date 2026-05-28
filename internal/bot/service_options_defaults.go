@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
@@ -49,7 +50,7 @@ func withDefaultOptions(opts *Options) *Options {
 	}
 
 	if opts.UserLocker == nil {
-		opts.UserLocker = newInMemoryUserLocker()
+		opts.UserLocker = userlock.NewInMemoryLocker()
 	}
 
 	if opts.AnswerRenderer == nil {

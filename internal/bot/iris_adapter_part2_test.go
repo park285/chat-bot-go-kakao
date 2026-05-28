@@ -13,6 +13,8 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
 func assertConfirmedImageReplyHeaders(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
@@ -220,7 +222,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
@@ -290,7 +292,7 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
@@ -342,7 +344,7 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 		iris.WithHTTPClient(server.Client()),
 		iris.WithHMACSecret("bot-token"),
 	)
-	sender := NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -20,7 +21,7 @@ type sessionStore interface {
 
 //nolint:interfacebloat // Bot runtime boundary keeps memory context and user chat settings together.
 type memoryContextClient interface {
-	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (MemoryContext, error)
+	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
@@ -33,7 +34,7 @@ type UserChatSettings = bottypes.UserChatSettings
 type UserChatSettingsPatch = bottypes.UserChatSettingsPatch
 
 type capturePublisher interface {
-	Publish(ctx context.Context, input *MemoryCaptureRequest) error
+	Publish(ctx context.Context, input *memcapture.CaptureRequest) error
 }
 
 type simStateStore interface {

@@ -9,6 +9,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
 type irisReplyClient interface {
@@ -42,8 +44,8 @@ func NewIrisReplySender(c irisReplyClient) *irisReplySender {
 	return &irisReplySender{
 		client:       c,
 		retry:        defaultIrisReplyRetryPolicy(),
-		pollInterval: defaultImageReplyPollInterval,
-		pollTimeout:  defaultImageReplyPollTimeout,
+		pollInterval: image.DefaultImageReplyPollInterval,
+		pollTimeout:  image.DefaultImageReplyPollTimeout,
 	}
 }
 
@@ -155,7 +157,7 @@ func (a *irisReplySender) sendConfirmedTextReply(
 }
 
 func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
-	normalizeReplyAcceptedResponse(accepted)
+	image.NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
 		return nil
@@ -165,7 +167,7 @@ func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted 
 		return fmt.Errorf("send iris %s reply not accepted: delivery=%s request_id=%s", replyKind, accepted.Delivery, accepted.RequestID)
 	}
 
-	if !shouldPollReplyStatus(accepted.Delivery) {
+	if !image.ShouldPollReplyStatus(accepted.Delivery) {
 		return nil
 	}
 
@@ -174,7 +176,7 @@ func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted 
 		return fmt.Errorf("confirm iris %s delivery: missing request_id", replyKind)
 	}
 
-	if err := waitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
+	if err := image.WaitForIrisReplyDelivery(ctx, a.client, a.pollInterval, a.pollTimeout, requestID, replyKind); err != nil {
 		if errors.Is(err, iris.ErrPermanent) {
 			return err //nolint:wrapcheck // 영구 실패는 재시도 중단을 위해 의도적으로 unwrap 전달
 		}

@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
@@ -47,10 +49,10 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	runtime.QuotaEnforcer = enforcer
 
 	if in.ValkeyClient != nil {
-		runtime.PendingStore = bot.NewValkeyPendingImageStore(in.ValkeyClient, 0, in.Logger)
-		runtime.ObservedStore = bot.NewValkeyObservedImageStore(in.ValkeyClient, 0, in.Logger)
+		runtime.PendingStore = botimage.NewValkeyPendingStore(in.ValkeyClient, 0, in.Logger)
+		runtime.ObservedStore = botimage.NewValkeyObservedStore(in.ValkeyClient, 0, in.Logger)
 		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
-		runtime.UserLocker = bot.NewValkeyUserLocker(in.ValkeyClient)
+		runtime.UserLocker = userlock.NewValkeyLocker(in.ValkeyClient)
 	}
 
 	return runtime, nil
@@ -183,7 +185,7 @@ func imageCreatorTimeouts(creators []imageCreatorIface) (time.Duration, time.Dur
 	return defaultImagePrimaryTimeout, defaultImageFallbackBudget
 }
 
-func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnforcer, error) {
+func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*quota.Enforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
 	if limit <= 0 {
 		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
@@ -202,10 +204,10 @@ func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnfor
 			return nil, fmt.Errorf("image quota requires database but DATABASE_URL is empty (image_quota_daily=%d)", limit)
 		}
 
-		return bot.NewUnavailableQuotaEnforcer(limit, true, in.Logger), nil
+		return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
 	}
 
-	if err := bot.MigrateQuotaSchema(ctx, in.QuotaDB); err != nil {
+	if err := quota.MigrateSchema(ctx, in.QuotaDB); err != nil {
 		in.Logger.Warn(
 			"quota_schema_migration_failed",
 			slog.Int("image_quota_daily", limit),
@@ -217,10 +219,10 @@ func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*bot.QuotaEnfor
 			return nil, fmt.Errorf("quota schema migration: %w", err)
 		}
 
-		return bot.NewUnavailableQuotaEnforcer(limit, true, in.Logger), nil
+		return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
 	}
 
-	quotaRepo := bot.NewPostgresQuotaRepo(in.QuotaDB)
+	quotaRepo := quota.NewPostgresRepo(in.QuotaDB)
 
-	return bot.NewQuotaEnforcerWithPolicy(quotaRepo, limit, failOpen, in.Logger), nil
+	return quota.NewEnforcerWithPolicy(quotaRepo, limit, failOpen, in.Logger), nil
 }

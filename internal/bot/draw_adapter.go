@@ -11,7 +11,7 @@ import (
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 )
 
 type (
@@ -140,13 +140,13 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (int, *dr
 
 		wrappedErr := fmt.Errorf("reserve draw quota: %w", err)
 
-		var qe *QuotaExceededError
+		var qe *quota.ExceededError
 
 		if errors.As(err, &qe) {
 			return remaining, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
 		}
 
-		return remaining, nil, errors.Is(err, ErrQuotaUnavailable), wrappedErr
+		return remaining, nil, errors.Is(err, quota.ErrUnavailable), wrappedErr
 	}
 }
 
@@ -207,7 +207,7 @@ func newDrawPackageController(s *Service) draw.Controller {
 			(answerpkg.Controller{Deps: s.answerDepsVal()}).FinalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
 		},
 		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
-			(imageController{s}).logImageDownloadFailure(userID, err, imageURL)
+			newImagePackageController(s).LogImageDownloadFailure(userID, err, imageURL)
 		},
 		IsImageQuotaExemptRoom: func(meta *draw.MessageMeta) bool {
 			return isImageQuotaExemptRoom(s.imageQuotaExemptRooms, messageContextFromDrawMeta(meta))
@@ -216,28 +216,4 @@ func newDrawPackageController(s *Service) draw.Controller {
 			return isImageQuotaExemptUser(s.imageQuotaExemptUsers, messageContextFromDrawMeta(meta))
 		},
 	})
-}
-
-func (s drawController) controller() draw.Controller {
-	return newDrawPackageController(s.Service)
-}
-
-func (s drawController) handleDrawImageCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleDrawImageCommand(ctx, drawMetaFromMessageContext(meta), parsed)
-}
-
-func (s drawController) handleDrawImageTipCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.controller().HandleDrawImageTipCommand(ctx, drawMetaFromMessageContext(meta), parsed)
-}
-
-func (s drawController) handleIncomingDrawImageEdit(ctx context.Context, meta *messageContext, imageURL, promptText string, observeAccepted bool) {
-	s.controller().HandleIncomingDrawImageEdit(ctx, drawMetaFromMessageContext(meta), imageURL, promptText, observeAccepted)
-}
-
-func (s drawController) loadPreviousDrawState(ctx context.Context, meta *messageContext, promptText string) (*drawImageState, bool) {
-	return s.controller().LoadPreviousDrawState(ctx, drawMetaFromMessageContext(meta), promptText)
-}
-
-func (s drawController) buildDrawGenerationRequest(ctx context.Context, meta *messageContext, promptText, systemInstruction string) drawGenerationRequest {
-	return s.controller().BuildDrawGenerationRequest(ctx, drawMetaFromMessageContext(meta), promptText, systemInstruction)
 }

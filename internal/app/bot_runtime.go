@@ -11,6 +11,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -32,7 +36,7 @@ type builtBotRuntime struct {
 
 //nolint:interfacebloat // App wiring keeps bot memory and user chat settings on one boundary client.
 type botMemoryContextContract interface {
-	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (bot.MemoryContext, error)
+	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
@@ -65,7 +69,7 @@ type boundaryClients struct {
 	IrisClient     *iris.H2CClient
 	MemoryClient   *memoryhttp.Client
 	Publisher      interface {
-		Publish(context.Context, *bot.MemoryCaptureRequest) error
+		Publish(context.Context, *memcapture.CaptureRequest) error
 	}
 	ContextClient   botMemoryContextContract
 	HangangReporter *hangang.Reporter
@@ -85,11 +89,11 @@ type replyRuntime struct {
 
 type imageRuntime struct {
 	ImageCreator   imageCreatorIface
-	QuotaEnforcer  *bot.QuotaEnforcer
-	PendingStore   *bot.ValkeyPendingImageStore
-	ObservedStore  *bot.ValkeyObservedImageStore
+	QuotaEnforcer  *quota.Enforcer
+	PendingStore   *botimage.ValkeyPendingStore
+	ObservedStore  *botimage.ValkeyObservedStore
 	DrawStateStore *draw.ValkeyDrawStateStore
-	UserLocker     *bot.ValkeyUserLocker
+	UserLocker     *userlock.ValkeyLocker
 }
 
 type simStores struct {
