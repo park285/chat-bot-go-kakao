@@ -12,7 +12,6 @@ type (
 const (
 	chatStatsEventPageLimit = chatstats.ChatStatsEventPageLimit
 	chatStatsBarWidth       = chatstats.ChatStatsBarWidth
-	chatSummaryWindow       = chatstats.ChatSummaryWindow
 )
 
 var (

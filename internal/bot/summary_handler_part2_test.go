@@ -11,21 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func makeChatSummaryMessagesRangeWithCreatedAtStep(firstID, lastID int64, descending bool, firstCreatedAt, step int64) []iris.RecentMessage {
-	messages := makeChatSummaryMessagesRange(firstID, lastID, descending)
-	if len(messages) == 0 {
-		return nil
-	}
-
-	for i := range messages {
-		offset := messages[i].SequenceID - firstID
-
-		messages[i].CreatedAt = firstCreatedAt + offset*step
-	}
-
-	return messages
-}
-
 func makeChatSummaryMessage(id int64) iris.RecentMessage {
 	return iris.RecentMessage{
 		SequenceID: id,

@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
@@ -201,120 +200,6 @@ func TestRenderChatSummaryReplyUsesFixedFrame(t *testing.T) {
 
 	if got != want {
 		t.Fatalf("renderChatSummaryReply() = %q, want %q", got, want)
-	}
-}
-
-func TestRenderChatSummaryReplyOmitsLatestLimitNotice(t *testing.T) {
-	t.Parallel()
-
-	got := renderChatSummaryReply(1000, chatSummaryTestReply)
-
-	if strings.Contains(got, "최신 1000건까지만 요약했습니다.") || strings.Contains(got, "1000건을 초과할 수 있어") {
-		t.Fatalf("renderChatSummaryReply() = %q, want no latest-limit notice", got)
-	}
-
-	if strings.Contains(got, "다음 !요약에서 이어서 처리") {
-		t.Fatalf("renderChatSummaryReply() = %q, want no continuation notice", got)
-	}
-}
-
-func assertChatSummaryPagedBeforeRequests(t *testing.T, reqs []iris.QueryRecentMessagesRequest, beforeIDs []int64, limits []int) {
-	t.Helper()
-
-	if len(reqs) != len(beforeIDs) || len(reqs) != len(limits) {
-		t.Fatalf("recent requests = %#v, want %d requests", reqs, len(beforeIDs))
-	}
-
-	expected := make([]chatSummaryExpectedBeforeRequest, 0, len(beforeIDs))
-	for i := range beforeIDs {
-		expected = append(expected, chatSummaryExpectedBeforeRequest{beforeID: beforeIDs[i], limit: limits[i]})
-	}
-
-	for i, req := range reqs {
-		want := expected[i]
-		if req.ChatID != 42 || req.Limit != want.limit {
-			t.Fatalf("request %d = %#v, want chat 42 limit %d", i, req, want.limit)
-		}
-
-		assertChatSummaryBeforeID(t, i, req.BeforeID, want.beforeID)
-
-		if req.AfterID != nil {
-			t.Fatalf("request %d AfterID = %#v, want nil", i, req.AfterID)
-		}
-	}
-}
-
-func assertChatSummaryPagedAfterRequests(t *testing.T, reqs []iris.QueryRecentMessagesRequest, afterIDs []int64, limits []int) {
-	t.Helper()
-
-	if len(reqs) != len(afterIDs) || len(reqs) != len(limits) {
-		t.Fatalf("recent requests = %#v, want %d requests", reqs, len(afterIDs))
-	}
-
-	expected := make([]chatSummaryExpectedAfterRequest, 0, len(afterIDs))
-	for i := range afterIDs {
-		expected = append(expected, chatSummaryExpectedAfterRequest{afterID: afterIDs[i], limit: limits[i]})
-	}
-
-	for i, req := range reqs {
-		want := expected[i]
-		if req.ChatID != 42 || req.Limit != want.limit {
-			t.Fatalf("request %d = %#v, want chat 42 limit %d", i, req, want.limit)
-		}
-
-		if req.AfterID == nil || *req.AfterID != want.afterID {
-			t.Fatalf("request %d AfterID = %#v, want %d", i, req.AfterID, want.afterID)
-		}
-
-		if req.BeforeID != nil {
-			t.Fatalf("request %d BeforeID = %#v, want nil", i, req.BeforeID)
-		}
-	}
-}
-
-func assertChatSummaryNoTimeWindow(t *testing.T, req iris.QueryRecentMessagesRequest) {
-	t.Helper()
-
-	if req.SinceCreatedAt != nil || req.UntilCreatedAt != nil {
-		t.Fatalf("recent request = %#v, want no createdAt window", req)
-	}
-}
-
-func assertChatSummaryTimeWindow(t *testing.T, req iris.QueryRecentMessagesRequest, sinceCreatedAt, untilCreatedAt int64) {
-	t.Helper()
-
-	if req.SinceCreatedAt == nil || *req.SinceCreatedAt != sinceCreatedAt {
-		t.Fatalf("SinceCreatedAt = %#v, want %d", req.SinceCreatedAt, sinceCreatedAt)
-	}
-
-	if req.UntilCreatedAt == nil || *req.UntilCreatedAt != untilCreatedAt {
-		t.Fatalf("UntilCreatedAt = %#v, want %d", req.UntilCreatedAt, untilCreatedAt)
-	}
-}
-
-type chatSummaryExpectedAfterRequest struct {
-	afterID int64
-	limit   int
-}
-
-type chatSummaryExpectedBeforeRequest struct {
-	beforeID int64
-	limit    int
-}
-
-func assertChatSummaryBeforeID(t *testing.T, index int, got *int64, want int64) {
-	t.Helper()
-
-	if want == 0 {
-		if got != nil {
-			t.Fatalf("request %d BeforeID = %#v, want nil", index, got)
-		}
-
-		return
-	}
-
-	if got == nil || *got != want {
-		t.Fatalf("request %d BeforeID = %#v, want %d", index, got, want)
 	}
 }
 

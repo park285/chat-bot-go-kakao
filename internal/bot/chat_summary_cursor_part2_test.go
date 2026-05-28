@@ -54,7 +54,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 	}
 }
 
-func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIsFull(t *testing.T) {
+func TestHandleChatSummaryCommand_LatestModeFetchesSinglePage(t *testing.T) {
 	t.Parallel()
 
 	analytics := &stubChatAnalyticsClient{
@@ -76,37 +76,14 @@ func TestHandleChatSummaryCommand_ProbesBeforeCursorContinuationWhenLatestPageIs
 
 	waitForChatSummaryJobs(t, svc)
 
-	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 101}, []int{1000, 1000})
-
-	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
-}
-
-func TestHandleChatSummaryCommand_ContinuesBeforeCursorWhenIrisClampsInitialPageLimit(t *testing.T) {
-	t.Parallel()
-
-	analytics := &stubChatAnalyticsClient{
-		recentResps: []*iris.RecentMessagesResponse{
-			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(801, 1100)},
-			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(501, 800)},
-			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(201, 500)},
-			{ChatID: 42, Messages: makeChatSummaryMessagesDescending(101, 200)},
-		},
+	if len(analytics.recentReqs) != 1 {
+		t.Fatalf("recent requests = %d, want 1 (single latest page)", len(analytics.recentReqs))
 	}
-	cursorStore := &stubChatSummaryCursorStore{}
-	replier := &stubReplier{}
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: chatSummaryTestReply}, replier, allowGuard{}, nil, Options{
-		ChatAnalytics:          analytics,
-		ChatSummaryCursorStore: cursorStore,
-		GenerationTimeout:      time.Second,
-		CaptureTimeout:         time.Second,
-		LongTermMemoryEnabled:  false,
-	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	if analytics.recentReqs[0].AfterID != nil || analytics.recentReqs[0].BeforeID != nil {
+		t.Fatalf("request = %#v, want latest mode without cursor", analytics.recentReqs[0])
+	}
 
-	waitForChatSummaryJobs(t, svc)
-
-	assertChatSummaryPagedBeforeRequests(t, analytics.recentReqs, []int64{0, 801, 501, 201, 101}, []int{1000, 1000, 1000, 1000, 1000})
 	assertChatSummaryCursorUpdate(t, cursorStore.updates, chatSummaryScope{RoomID: "42", UserID: captureTestUserID}, 1100)
 }
 
