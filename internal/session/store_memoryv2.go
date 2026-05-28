@@ -14,7 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-type memoryV2Runtime struct {
+type MemoryV2Runtime struct {
 	repo           *memoryv2.ValkeyRepository
 	renderer       *memoryv2.BriefRenderer
 	generator      memoryV2PatchGenerator
@@ -44,8 +44,8 @@ type memoryV2PatchGenerator interface {
 	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memoryv2.Patch, error)
 }
 
-func newMemoryV2Runtime(client valkey.Client, ttl time.Duration) *memoryV2Runtime {
-	return &memoryV2Runtime{
+func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtime {
+	return &MemoryV2Runtime{
 		repo:            memoryv2.NewValkeyRepository(client, memoryv2.RoughEstimator{}, memoryv2.DefaultRecentEmergencyCeiling),
 		renderer:        &memoryv2.BriefRenderer{},
 		budget:          memoryv2.DefaultBudgetPolicy(),
@@ -183,7 +183,7 @@ func (s *Store) appendMemoryV2(ctx context.Context, sid, roomID, userID, prompt,
 	return nil
 }
 
-func (r *memoryV2Runtime) tryStartCompaction(sid string) bool {
+func (r *MemoryV2Runtime) tryStartCompaction(sid string) bool {
 	r.compactMu.Lock()
 	defer r.compactMu.Unlock()
 
@@ -196,14 +196,14 @@ func (r *memoryV2Runtime) tryStartCompaction(sid string) bool {
 	return true
 }
 
-func (r *memoryV2Runtime) markPendingCompaction(sid string) {
+func (r *MemoryV2Runtime) markPendingCompaction(sid string) {
 	r.compactMu.Lock()
 
 	r.compactPending[sid] = struct{}{}
 	r.compactMu.Unlock()
 }
 
-func (r *memoryV2Runtime) finishCompaction(sid string) bool {
+func (r *MemoryV2Runtime) finishCompaction(sid string) bool {
 	if r.beforeIdle != nil {
 		r.beforeIdle(sid)
 	}
@@ -220,7 +220,7 @@ func (r *memoryV2Runtime) finishCompaction(sid string) bool {
 	return false
 }
 
-func (r *memoryV2Runtime) claimPendingCompaction(sid string) bool {
+func (r *MemoryV2Runtime) claimPendingCompaction(sid string) bool {
 	r.compactMu.Lock()
 	defer r.compactMu.Unlock()
 

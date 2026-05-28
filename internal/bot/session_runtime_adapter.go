@@ -26,6 +26,8 @@ func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, me
 }
 
 func (s *Service) sessionCmdDeps() sessioncmd.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return sessioncmd.Deps{
 		Catalog:               s.catalog,
 		MetadataRepo:          s.metadataRepo,

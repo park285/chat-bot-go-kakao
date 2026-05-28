@@ -28,13 +28,13 @@ type Store struct {
 	client    valkey.Client
 	ttl       time.Duration
 	maxRecent int
-	memoryV2  *memoryV2Runtime
+	memoryV2  *MemoryV2Runtime
 }
 
 func NewStore(client valkey.Client, ttl time.Duration, maxRecent int) *Store {
 	store := &Store{client: client, ttl: ttl, maxRecent: maxRecent}
 	if client != nil {
-		store.memoryV2 = newMemoryV2Runtime(client, ttl)
+		store.memoryV2 = NewMemoryV2Runtime(client, ttl)
 	}
 
 	return store

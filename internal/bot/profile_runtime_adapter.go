@@ -47,6 +47,8 @@ func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData
 }
 
 func (s *Service) profileDepsVal() profile.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return profile.Deps{
 		Runtime:         serviceProfileRuntime{s},
 		ProfileLookup:   s.profileLookup,

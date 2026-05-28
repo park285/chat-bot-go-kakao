@@ -84,6 +84,8 @@ func (r serviceAnswerRuntime) NewStructuredPromptComposer(prompts *prompt.Store,
 }
 
 func (s *Service) answerDepsVal() answer.Deps {
+	s = ensureServiceNilGuards(s)
+
 	return answer.Deps{
 		Runtime: serviceAnswerRuntime{s},
 
