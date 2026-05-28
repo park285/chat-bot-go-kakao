@@ -22,7 +22,7 @@ func TestBuildLawProviderReturnsNilWithoutURL(t *testing.T) {
 func TestBuildLawProviderReturnsNilWithEmptyURL(t *testing.T) {
 	t.Parallel()
 
-	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: "   "}, slog.New(slog.DiscardHandler))
+	provider := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: "   "}}, slog.New(slog.DiscardHandler))
 	if provider != nil {
 		t.Fatalf("provider = %#v, want nil", provider)
 	}
@@ -31,7 +31,7 @@ func TestBuildLawProviderReturnsNilWithEmptyURL(t *testing.T) {
 func TestBuildLawProviderReturnsProviderWithURL(t *testing.T) {
 	t.Parallel()
 
-	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: testBeopmangURL, LawBotMaxArticles: 5, LawBotMaxCases: 2}, slog.New(slog.DiscardHandler))
+	provider := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL, LawBotMaxArticles: 5, LawBotMaxCases: 2}}, slog.New(slog.DiscardHandler))
 	if provider == nil {
 		t.Fatal("provider = nil, want non-nil")
 	}
@@ -40,7 +40,7 @@ func TestBuildLawProviderReturnsProviderWithURL(t *testing.T) {
 func TestBuildLawProviderPropagatesMaxArticlesAndMaxCases(t *testing.T) {
 	t.Parallel()
 
-	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: testBeopmangURL, LawBotMaxArticles: 7, LawBotMaxCases: 4}, slog.New(slog.DiscardHandler))
+	provider := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL, LawBotMaxArticles: 7, LawBotMaxCases: 4}}, slog.New(slog.DiscardHandler))
 	if provider == nil {
 		t.Fatal("provider = nil, want non-nil")
 	}
@@ -68,7 +68,7 @@ func TestBuildLawProviderLoadsLawIndexResolverWhenConfigExists(t *testing.T) {
 	writeTestFile(t, filepath.Join(lawIndexDir, "02_ALIAS_TEST.md"), "x:alias|header\n# 국가공무원법\nq:공무원\n")
 	writeTestFile(t, filepath.Join(lawIndexDir, "03_ROUTE_TEST.md"), "x:route|header\n# 공무원\ns:군무원\nq:국가공무원법\n")
 
-	provider := buildLawProvider(&config.Config{LawBotBeopmangURL: testBeopmangURL}, slog.New(slog.DiscardHandler))
+	provider := buildLawProvider(&config.Config{LawBotConfig: config.LawBotConfig{LawBotBeopmangURL: testBeopmangURL}}, slog.New(slog.DiscardHandler))
 	if provider == nil {
 		t.Fatal("provider = nil, want non-nil")
 	}

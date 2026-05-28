@@ -59,13 +59,14 @@ func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 	newMetrics = observability.NewMetrics
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		MetricsEnabled:  true,
-		ValkeyURL:       testValkeyURL,
-		ReadyCacheTTL:   0,
-		OTelServiceName: testServiceName,
+		LogLevel: slog.LevelInfo,
+		LogDir:   t.TempDir(),
+		LogFile:  defaultLogFileName,
+
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true,
+
+			ReadyCacheTTL:   0,
+			OTelServiceName: testServiceName},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -115,12 +116,13 @@ func TestBuildRuntimeBootstrapCreatesRuntimeCountersWhenMetricsDisabled(t *testi
 	newMetrics = observability.NewMetrics
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		MetricsEnabled:  false,
-		ValkeyURL:       testValkeyURL,
-		OTelServiceName: testServiceName,
+		LogLevel: slog.LevelInfo,
+		LogDir:   t.TempDir(),
+		LogFile:  defaultLogFileName,
+
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: false,
+
+			OTelServiceName: testServiceName},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -172,11 +174,10 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyPingFailure(t *testing.T) {
 	valkeyBootstrapMaxWait = 0
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       testValkeyURL,
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -221,11 +222,10 @@ func TestBuildRuntimeBootstrapCleansUpOnTracingSetupFailure(t *testing.T) {
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       testValkeyURL,
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -271,11 +271,10 @@ func TestBuildRuntimeBootstrapCleansUpOnValkeyCreateFailure(t *testing.T) {
 	valkeyBootstrapMaxWait = 0
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       testValkeyURL,
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err == nil {
 		t.Fatal("BuildRuntimeBootstrap() error = nil, want error")
@@ -345,11 +344,10 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyCreateFailure(t *testing.T) 
 	}
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		LogLevel:        slog.LevelInfo,
-		LogDir:          t.TempDir(),
-		LogFile:         defaultLogFileName,
-		ValkeyURL:       "redis://host.docker.internal:6380/0",
-		OTelServiceName: testServiceName,
+		LogLevel:  slog.LevelInfo,
+		LogDir:    t.TempDir(),
+		LogFile:   defaultLogFileName,
+		ValkeyURL: "redis://host.docker.internal:6380/0", ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: testServiceName},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)

@@ -70,7 +70,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if (observedImageController{s}).handleIncomingObservedImageCommand(ctx, meta, parsed) {
+	if (imageController{s}).controller().HandleIncomingObservedImageCommand(ctx, imageMetaFromMessageContext(meta), parsed) {
 		return
 	}
 
@@ -130,7 +130,7 @@ func (s imageController) handleIncomingAttachedImage(ctx context.Context, msg *I
 	}
 
 	meta := messageContextFromIncoming(msg)
-	(observedImageController(s)).rememberObservedImage(ctx, meta, imageURL)
+	s.controller().RememberObservedImage(ctx, imageMetaFromMessageContext(meta), imageURL)
 
 	parsed := parse.ParseCommand(msg.Text)
 	if s.handleIncomingImageCommand(ctx, msg, imageURL, parsed) {
@@ -279,60 +279,6 @@ func (s *Service) acquireAskLockForMutation(ctx context.Context, meta *messageCo
 	return release
 }
 
-func (s memoryCommandController) handleMemoryOffCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	s.handleMemoryToggle(ctx, meta, false)
-}
-
-func (s memoryCommandController) handleMemoryOnCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	s.handleMemoryToggle(ctx, meta, true)
-}
-
-func (s memoryCommandController) handleMemoryToggle(ctx context.Context, meta *messageContext, enable bool) {
-	if !s.longTermMemoryEnabled {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.feature_disabled"), replyPolicy{failureLog: "send memory feature disabled message failed"})
-
-		return
-	}
-
-	current, err := s.memory.IsMemoryEnabled(ctx, meta.UserID)
-	if err != nil && s.logger != nil {
-		s.logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.UserID))
-	}
-
-	if err == nil && current == enable {
-		var msg string
-
-		if enable {
-			msg = s.messages.Get("bot.memory.already_enabled")
-		} else {
-			msg = s.messages.Get("bot.memory.already_disabled")
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory already toggled message failed"})
-
-		return
-	}
-
-	if setErr := s.memory.SetMemoryEnabled(ctx, meta.UserID, enable); setErr != nil {
-		if s.logger != nil {
-			s.logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.UserID))
-		}
-
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.memory.toggle_failed"), replyPolicy{failureLog: "send memory toggle failure message failed"})
-
-		return
-	}
-
-	var msg string
-
-	if enable {
-		msg = s.messages.Get("bot.memory.enabled")
-	} else {
-		msg = s.messages.Get("bot.memory.disabled")
-	}
-
-	s.sendReplyWithPolicy(ctx, meta, msg, replyPolicy{failureLog: "send memory toggle message failed"})
-}
 
 func (s *Service) observeIgnoredCommand() {
 	s.metrics.ObserveBotIgnored()

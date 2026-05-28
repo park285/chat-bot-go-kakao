@@ -11,7 +11,12 @@ import (
 
 type contextLoader struct {
 	personal *memory.Service
-	store    *memory.Store
+	store    contextLoaderStore
+}
+
+type contextLoaderStore interface {
+	DeleteByScope(ctx context.Context, scopeKey string) (int64, error)
+	memory.PreferenceStore
 }
 
 func (l *contextLoader) LoadContext(ctx context.Context, input transport.ContextRequest) (transport.ContextResponse, error) {

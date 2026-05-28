@@ -160,7 +160,7 @@ func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) 
 	t.Setenv("SESSION_ALLOWED_MODELS", "")
 	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
 
-	cfg := &Config{CLIProxyModel: " kimi-k2.6 "}
+	cfg := &Config{CLIProxyConfig: CLIProxyConfig{CLIProxyModel: " kimi-k2.6 "}}
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{

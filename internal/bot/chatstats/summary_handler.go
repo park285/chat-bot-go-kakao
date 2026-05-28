@@ -24,24 +24,24 @@ type chatSummarySourceMessage struct {
 }
 
 func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.RejectIfBanned(meta) {
 		return
 	}
 
-	if c.analytics == nil {
-		c.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+	if c.Deps.Analytics == nil {
+		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
 		return
 	}
 
 	start, ok := c.enqueueChatSummary(ctx, meta)
 	if !ok {
-		c.sendChatAnalyticsError(ctx, meta, "chat summary queue is full")
+		c.Deps.SendChatAnalyticsError(ctx, meta, "chat summary queue is full")
 
 		return
 	}
 
-	if !c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.chat_summary.progress"), ReplyPolicy{FailureLog: "send chat summary progress failed"}) {
+	if !c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{FailureLog: "send chat summary progress failed"}) {
 		start <- false
 		return
 	}
@@ -50,7 +50,7 @@ func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageM
 }
 
 func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta) (chan<- bool, bool) {
-	if c.summaryPool == nil {
+	if c.Deps.SummaryPool == nil {
 		return nil, false
 	}
 
@@ -58,13 +58,13 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta) (
 	jobCtx := context.WithoutCancel(ctx)
 	start := make(chan bool, 1)
 
-	if ok := c.summaryPool.TrySubmit(func() {
+	if ok := c.Deps.SummaryPool.TrySubmit(func() {
 		if !<-start {
 			return
 		}
 
 		if err := c.runChatSummary(jobCtx, jobMeta); err != nil {
-			c.sendChatAnalyticsError(jobCtx, jobMeta, err.Error())
+			c.Deps.SendChatAnalyticsError(jobCtx, jobMeta, err.Error())
 		}
 	}); !ok {
 		return nil, false
@@ -87,7 +87,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	}
 
 	if len(messages) == 0 {
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.chat_summary.empty"), ReplyPolicy{FailureLog: "send empty chat summary message failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), ReplyPolicy{FailureLog: "send empty chat summary message failed"})
 
 		return nil
 	}
@@ -100,20 +100,20 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 		return fmt.Errorf("generate chat summary answer: %w", err)
 	}
 
-	if err := c.validateGeneratedAnswer(summary); err != nil {
-		c.handleAnswerBlocked(ctx, meta, err)
+	if err := c.Deps.ValidateGeneratedAnswer(summary); err != nil {
+		c.Deps.HandleAnswerBlocked(ctx, meta, err)
 
 		return nil
 	}
 
 	finalReply := RenderChatSummaryReply(len(sourceMessages), summary)
-	if !c.sendReplyWithPolicy(ctx, meta, finalReply, ReplyPolicy{FailureLog: "send chat summary final failed"}) {
+	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, ReplyPolicy{FailureLog: "send chat summary final failed"}) {
 		return nil
 	}
 
-	if err := c.cursors.Store(ctx, scope, maxChatSummaryMessageID(messages)); err != nil {
-		if c.logger != nil {
-			c.logger.Warn(
+	if err := c.Deps.Cursors.Store(ctx, scope, maxChatSummaryMessageID(messages)); err != nil {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn(
 				"chat_summary_cursor_store_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
@@ -127,33 +127,33 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 }
 
 func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.RejectIfBanned(meta) {
 		return
 	}
 
-	if c.analytics == nil {
-		c.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+	if c.Deps.Analytics == nil {
+		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
 		return
 	}
 
 	roomID, err := parseSummaryInt64(meta.RoomID, "room id")
 	if err != nil {
-		c.sendChatAnalyticsError(ctx, meta, err.Error())
+		c.Deps.SendChatAnalyticsError(ctx, meta, err.Error())
 
 		return
 	}
 
 	period := "7d"
 
-	resp, err := c.analytics.QueryMemberStats(ctx, iris.QueryMemberStatsRequest{ChatID: roomID, Period: &period, Limit: 10})
+	resp, err := c.Deps.Analytics.QueryMemberStats(ctx, iris.QueryMemberStatsRequest{ChatID: roomID, Period: &period, Limit: 10})
 	if err != nil {
-		c.sendChatAnalyticsError(ctx, meta, fmt.Sprintf("query member stats: %v", err))
+		c.Deps.SendChatAnalyticsError(ctx, meta, fmt.Sprintf("query member stats: %v", err))
 
 		return
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), ReplyPolicy{FailureLog: "send chat volume reply failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), ReplyPolicy{FailureLog: "send chat volume reply failed"})
 }
 
 func cloneMessageMeta(meta *MessageMeta) *MessageMeta {

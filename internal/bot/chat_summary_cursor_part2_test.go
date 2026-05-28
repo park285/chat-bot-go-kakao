@@ -6,6 +6,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -34,7 +35,7 @@ func TestHandleChatSummaryCommand_ReturnsEmptyWhenStoredCursorAlreadyAtLatest(t 
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -72,7 +73,7 @@ func TestHandleChatSummaryCommand_LatestModeFetchesSinglePage(t *testing.T) {
 		LongTermMemoryEnabled:  false,
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{})
 
 	waitForChatSummaryJobs(t, svc)
 
@@ -117,11 +118,11 @@ func TestHandleChatSummaryCommand_UsesUpstreamSafePromptCacheKey(t *testing.T) {
 		ChatSummaryCursorStore: &stubChatSummaryCursorStore{},
 	})
 
-	(summaryController{svc}).handleChatSummaryCommand(t.Context(), &messageContext{
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatSummaryCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{
 		RoomID:   "18219201472247343",
 		UserID:   "9202117570623786224",
 		ThreadID: "3827480083096971266",
-	}, parse.ParsedCommand{})
+	}), parse.ParsedCommand{})
 	waitForChatSummaryJobs(t, svc)
 
 	if len(generator.input.CacheKey) > 64 {

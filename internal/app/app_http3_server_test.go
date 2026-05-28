@@ -16,10 +16,9 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
-	cfg := &config.Config{
-		H3Addr:     testLocalhostAddr,
+	cfg := &config.Config{H3Config: config.H3Config{H3Addr: testLocalhostAddr,
 		H3CertFile: certFile,
-		H3KeyFile:  keyFile,
+		H3KeyFile:  keyFile},
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
@@ -60,10 +59,9 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
-	cfg := &config.Config{
-		H3Addr:     testLocalhostAddr,
+	cfg := &config.Config{H3Config: config.H3Config{H3Addr: testLocalhostAddr,
 		H3CertFile: certFile,
-		H3KeyFile:  keyFile,
+		H3KeyFile:  keyFile},
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
@@ -100,10 +98,9 @@ func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) 
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
-	cfg := &config.Config{
-		H3Addr:     testLocalhostAddr,
+	cfg := &config.Config{H3Config: config.H3Config{H3Addr: testLocalhostAddr,
 		H3CertFile: certFile,
-		H3KeyFile:  keyFile,
+		H3KeyFile:  keyFile},
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
@@ -144,11 +141,10 @@ func TestNewBotHTTP3ServerIgnoresClientCAUnlessClientCertRequired(t *testing.T) 
 
 	certFile, keyFile := writeH3ServerCertificate(t)
 	caFile := writeH3ClientCA(t)
-	cfg := &config.Config{
-		H3Addr:         testLocalhostAddr,
+	cfg := &config.Config{H3Config: config.H3Config{H3Addr: testLocalhostAddr,
 		H3CertFile:     certFile,
 		H3KeyFile:      keyFile,
-		H3ClientCAFile: caFile,
+		H3ClientCAFile: caFile},
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
@@ -170,12 +166,11 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenClientCertRequired(t *testing.T) {
 
 	certFile, keyFile := writeH3ServerCertificate(t)
 	caFile := writeH3ClientCA(t)
-	cfg := &config.Config{
-		H3Addr:              testLocalhostAddr,
+	cfg := &config.Config{H3Config: config.H3Config{H3Addr: testLocalhostAddr,
 		H3CertFile:          certFile,
 		H3KeyFile:           keyFile,
 		H3ClientCAFile:      caFile,
-		H3RequireClientCert: true,
+		H3RequireClientCert: true},
 	}
 
 	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
@@ -195,7 +190,7 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenClientCertRequired(t *testing.T) {
 func TestRequireH3WebhookRejectsHTTP2WhenEnabled(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{H3RequireWebhook: true}}
+	app := &App{cfg: &config.Config{H3Config: config.H3Config{H3RequireWebhook: true}}}
 	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -220,7 +215,7 @@ func TestRequireH3WebhookRejectsHTTP2WhenEnabled(t *testing.T) {
 func TestRequireH3WebhookAllowsHTTP3WhenEnabled(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{H3RequireWebhook: true}}
+	app := &App{cfg: &config.Config{H3Config: config.H3Config{H3RequireWebhook: true}}}
 	handler := app.requireH3Webhook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))

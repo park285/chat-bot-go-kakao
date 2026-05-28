@@ -33,45 +33,45 @@ type ChatStatsResult struct {
 }
 
 func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.RejectIfBanned(meta) {
 		return
 	}
 
-	if c.analytics == nil {
-		c.sendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
+	if c.Deps.Analytics == nil {
+		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
 		return
 	}
 
-	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.mentionTargetsWithPromptNames)
+	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.Deps.MentionTargetsWithPromptNames)
 	if !ok {
-		c.sendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send chat stats usage failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send chat stats usage failed"})
 
 		return
 	}
 
 	roomID, err := parseSummaryInt64(meta.RoomID, "room id")
 	if err != nil {
-		c.sendChatAnalyticsError(ctx, meta, err.Error())
+		c.Deps.SendChatAnalyticsError(ctx, meta, err.Error())
 
 		return
 	}
 
 	targetUserID, err := parseSummaryInt64(target.UserID, "mention user id")
 	if err != nil {
-		c.sendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send chat stats invalid mention failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send chat stats invalid mention failed"})
 
 		return
 	}
 
 	stats, err := c.buildMentionChatStats(ctx, meta, roomID, targetUserID, target)
 	if err != nil {
-		c.sendChatAnalyticsError(ctx, meta, fmt.Sprintf("load chat stats: %v", err))
+		c.Deps.SendChatAnalyticsError(ctx, meta, fmt.Sprintf("load chat stats: %v", err))
 
 		return
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send chat stats reply failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send chat stats reply failed"})
 }
 
 func chatStatsMentionTarget(meta *MessageMeta, prompt string, mentionTargetsWithPromptNames func(string, []MentionTarget) []MentionTarget) (MentionTarget, bool) {

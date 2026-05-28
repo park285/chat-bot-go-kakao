@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type (
@@ -102,28 +101,10 @@ func botMentionsFromChatstats(mentions []chatstats.MentionTarget) []IncomingMent
 	return out
 }
 
-func newChatstatsController(s *Service) chatstats.Controller {
-	if s == nil {
-		s = &Service{}
-	}
+func (s *Service) chatstatsDepsVal() chatstats.Deps {
+	s = ensureServiceNilGuards(s)
 
-	if s.serviceCoreDeps == nil {
-		s.serviceCoreDeps = &serviceCoreDeps{}
-	}
-
-	if s.serviceAsyncDeps == nil {
-		s.serviceAsyncDeps = &serviceAsyncDeps{}
-	}
-
-	if s.serviceFeatureDeps == nil {
-		s.serviceFeatureDeps = &serviceFeatureDeps{}
-	}
-
-	if s.serviceRuntimeConfig == nil {
-		s.serviceRuntimeConfig = &serviceRuntimeConfig{}
-	}
-
-	return chatstats.NewController(chatstats.Dependencies{
+	return chatstats.Deps{
 		Analytics:         s.chatAnalytics,
 		Cursors:           s.chatSummaryCursors,
 		SummaryPool:       s.chatSummaryPool,
@@ -155,7 +136,7 @@ func newChatstatsController(s *Service) chatstats.Controller {
 
 			return chatstatsMentionsFromBot(result)
 		},
-	})
+	}
 }
 
 type chatstatsMetricsAdapter struct {
@@ -204,16 +185,4 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 
 func chatstatsHistoryFromBot(history []NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
 	return history
-}
-
-func (s summaryController) handleChatStatsCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	newChatstatsController(s.Service).HandleChatStatsCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
-}
-
-func (s summaryController) handleChatSummaryCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	newChatstatsController(s.Service).HandleChatSummaryCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
-}
-
-func (s summaryController) handleChatVolumeCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	newChatstatsController(s.Service).HandleChatVolumeCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
 }

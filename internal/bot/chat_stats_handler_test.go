@@ -8,6 +8,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -60,13 +61,13 @@ func TestHandleChatStatsCommand_RendersMentionTargetStatsFromRoomEvents(t *testi
 		CaptureTimeout:       time.Second,
 	})
 
-	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatStatsCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{
 		RoomID: "42",
 		UserID: captureTestUserID,
 		Mentions: []IncomingMentionTarget{
 			{UserID: "123456789", Nickname: targetNickname},
 		},
-	}, parse.ParsedCommand{Kind: parse.CommandChatStats, Prompt: "@" + targetNickname})
+	}), parse.ParsedCommand{Kind: parse.CommandChatStats, Prompt: "@" + targetNickname})
 
 	if got, want := analytics.eventReqs, []stubRoomEventRequest{{chatID: 42, userID: targetUserID, limit: chatStatsEventPageLimit, after: 0}}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("event requests = %#v, want %#v", got, want)
@@ -221,7 +222,7 @@ func TestHandleChatStatsCommand_ShowsUsageWithoutMention(t *testing.T) {
 		CaptureTimeout: time.Second,
 	})
 
-	(summaryController{svc}).handleChatStatsCommand(t.Context(), &messageContext{RoomID: "42", UserID: captureTestUserID}, parse.ParsedCommand{Kind: parse.CommandChatStats})
+	(chatstats.Controller{Deps: svc.chatstatsDepsVal()}).HandleChatStatsCommand(t.Context(), chatstatsMetaFromMessageContext(&messageContext{RoomID: "42", UserID: captureTestUserID}), parse.ParsedCommand{Kind: parse.CommandChatStats})
 
 	if len(analytics.eventReqs) != 0 {
 		t.Fatalf("event requests = %#v, want none without mention", analytics.eventReqs)

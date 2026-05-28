@@ -24,10 +24,9 @@ func TestBuildStructuredOutputRuntimeEnabledLoadsBotAssets(t *testing.T) {
 	t.Parallel()
 
 	runtime, err := buildStructuredOutputRuntime(&config.Config{
-		PromptsStructuredOutputs: true,
-		ResponseSchemaDir:        filepath.Join("..", "..", "configs", "schemas"),
-		UILabelsPath:             filepath.Join("..", "..", "configs", "ui_labels.yml"),
-		ResponseRendererPath:     filepath.Join("..", "..", "configs", "response_renderer.yml"),
+		PromptsStructuredOutputs: true, AssetPathsConfig: config.AssetPathsConfig{ResponseSchemaDir: filepath.Join("..", "..", "configs", "schemas"),
+			UILabelsPath:         filepath.Join("..", "..", "configs", "ui_labels.yml"),
+			ResponseRendererPath: filepath.Join("..", "..", "configs", "response_renderer.yml")},
 	})
 	if err != nil {
 		t.Fatalf("buildStructuredOutputRuntime() error = %v", err)
