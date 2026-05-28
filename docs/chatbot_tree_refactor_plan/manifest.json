@@ -1,0 +1,51 @@
+{
+  "package": "chatbot_tree_refactor_plan",
+  "language": "ko-KR",
+  "generated_for": "chat-bot-go-kakao internal/bot tree consolidation",
+  "decision": "split adapter aggregation into service_adapters.go and service_runtime_adapters.go to keep responsibility gate under 400 lines",
+  "phases": [
+    "00 baseline",
+    "01 service_utils",
+    "02 userlock boundary",
+    "03 command_dispatch",
+    "04 adapters split",
+    "05 member_identity rename",
+    "06 final runtime cleanup"
+  ],
+  "required_final_files": [
+    "internal/bot/service_utils.go",
+    "internal/bot/service_userlock.go",
+    "internal/bot/command_dispatch.go",
+    "internal/bot/service_adapters.go",
+    "internal/bot/service_runtime_adapters.go",
+    "internal/bot/member_identity_events.go"
+  ],
+  "forbidden_final_files": [
+    "internal/bot/contextutil.go",
+    "internal/bot/error_reply.go",
+    "internal/bot/capture_queue.go",
+    "internal/bot/transport_contract.go",
+    "internal/bot/command_router.go",
+    "internal/bot/command_jobs.go",
+    "internal/bot/command_lock.go",
+    "internal/bot/user_lock.go",
+    "internal/bot/user_lock_memory.go",
+    "internal/bot/user_lock_valkey.go",
+    "internal/bot/service_user_lock.go",
+    "internal/bot/controllers.go",
+    "internal/bot/profile_runtime_adapter.go",
+    "internal/bot/session_runtime_adapter.go",
+    "internal/bot/sim_runtime_adapter.go",
+    "internal/bot/answer_runtime_adapter.go",
+    "internal/bot/adminchat_adapter.go",
+    "internal/bot/hangang_handler.go",
+    "internal/bot/convert_handler.go",
+    "internal/bot/member_identity_handler.go"
+  ],
+  "verification": [
+    "go test ./...",
+    "go vet ./...",
+    "scripts/check-responsibility-gate.sh",
+    "scripts/verify_bot_tree_refactor.sh"
+  ]
+}
