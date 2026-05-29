@@ -69,7 +69,7 @@ func TestMigratedHandleLawCommandSuccess(t *testing.T) {
 	assertSingleLawReply(t, h.replies, testLawAnswer)
 	assert.Equal(t, 1, h.generator.calls)
 	assert.Equal(t, 1, h.metrics.askAccepted)
-	assert.Equal(t, 1, h.releaseCalls)
+	assert.Equal(t, int64(1), h.releaseCalls.Load())
 }
 
 func TestMigratedHandleLawPreGenerationFailures(t *testing.T) {

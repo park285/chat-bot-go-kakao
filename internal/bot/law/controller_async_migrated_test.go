@@ -45,7 +45,7 @@ func waitForLawRelease(t *testing.T, h *lawControllerHarness) {
 
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
-		if h.releaseCalls > 0 {
+		if h.releaseCalls.Load() > 0 {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
