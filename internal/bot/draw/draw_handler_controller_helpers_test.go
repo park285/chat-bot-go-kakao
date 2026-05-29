@@ -108,11 +108,9 @@ func (q *asyncTaskQueue) TrySubmit(task func()) bool {
 		return false
 	}
 
-	q.wg.Add(1)
-	go func() {
-		defer q.wg.Done()
+	q.wg.Go(func() {
 		task()
-	}()
+	})
 
 	return true
 }
