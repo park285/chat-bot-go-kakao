@@ -1,4 +1,4 @@
-package bot
+package irisreply
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/stretchr/testify/require"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestWithTransientReplyRetry_RetriesOnIrisErrRetryable(t *testing.T) {
@@ -79,7 +81,7 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 	}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, iris.ErrAuthFailed)

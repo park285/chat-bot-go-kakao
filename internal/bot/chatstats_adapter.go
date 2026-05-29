@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
@@ -102,7 +103,7 @@ func botMentionsFromChatstats(mentions []chatstats.MentionTarget) []IncomingMent
 	return out
 }
 
-func (s *Service) chatstatsDepsVal() chatstats.Deps {
+func chatstatsDepsVal(s *Service) chatstats.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return chatstats.Deps{
@@ -133,7 +134,7 @@ func (s *Service) chatstatsDepsVal() chatstats.Deps {
 		NewGenerationContext:    s.newGenerationContext,
 		MentionTargetsWithPromptNames: func(prompt string, targets []chatstats.MentionTarget) []chatstats.MentionTarget {
 			botTargets := botMentionsFromChatstats(targets)
-			result := incomingMentionTargetsWithPromptNames(prompt, botTargets)
+			result := mentions.TargetsWithPromptNames(prompt, botTargets)
 
 			return chatstatsMentionsFromBot(result)
 		},

@@ -80,12 +80,22 @@ func scanSearchRows(ctx context.Context, tx *sql.Tx, scopeKey string, queryVecto
 		WHERE scope_key = $2
 		ORDER BY embedding <=> $1
 		LIMIT $3
+	),
+	ranked AS (
+		SELECT id, semantic_score, updated_at, %s AS final_score
+		FROM candidates
+		WHERE semantic_score >= $%d
+		ORDER BY final_score DESC, semantic_score DESC, updated_at DESC, id ASC
+		LIMIT $%d
 	)
-	SELECT id, importance, updated_at, semantic_score, %s AS final_score
-	FROM candidates
-	WHERE semantic_score >= $%d
-	ORDER BY final_score DESC, semantic_score DESC, updated_at DESC, id ASC
-	LIMIT $%d`, memoryTableName, finalScoreProjection.sql, minScorePlaceholder, limitPlaceholder)
+	SELECT m.id, m.scope_key, m.content_hash, m.room_id, m.user_id, m.thread_id,
+		m.title, m.summary, m.body, m.tags, m.importance, m.source_kind,
+		m.embed_model, m.index_model, m.created_at, m.updated_at,
+		r.semantic_score, r.final_score
+	FROM ranked r
+	JOIN %s m ON m.id = r.id
+	ORDER BY r.final_score DESC, r.semantic_score DESC, r.updated_at DESC, m.id ASC`,
+		memoryTableName, finalScoreProjection.sql, minScorePlaceholder, limitPlaceholder, memoryTableName)
 
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -148,11 +158,25 @@ func collectSearchRows(rows *sql.Rows, limit int) ([]searchRow, error) {
 	for rows.Next() {
 		var row searchRow
 
+		var rawTags []byte
+
 		var finalScore sql.NullFloat64
 
-		if scanErr := rows.Scan(&row.ID, &row.Importance, &row.UpdatedAt, &row.SemanticScore, &finalScore); scanErr != nil {
+		if scanErr := rows.Scan(
+			&row.ID, &row.ScopeKey, &row.ContentHash, &row.RoomID, &row.UserID, &row.ThreadID,
+			&row.Title, &row.Summary, &row.Body, &rawTags, &row.Importance, &row.SourceKind,
+			&row.EmbedModel, &row.IndexModel, &row.CreatedAt, &row.UpdatedAt,
+			&row.SemanticScore, &finalScore,
+		); scanErr != nil {
 			return nil, fmt.Errorf("scan search row: %w", scanErr)
 		}
+
+		tags, decErr := decodeTags(rawTags)
+		if decErr != nil {
+			return nil, fmt.Errorf("decode search row tags: %w", decErr)
+		}
+
+		row.Tags = tags
 
 		if finalScore.Valid {
 			score := finalScore.Float64

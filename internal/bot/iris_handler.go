@@ -1,0 +1,139 @@
+package bot
+
+import (
+	"context"
+	"strings"
+
+	"github.com/park285/iris-client-go/webhook"
+	json "github.com/park285/shared-go/pkg/json"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
+)
+
+type irisMessageHandlerAdapter struct {
+	service *Service
+}
+
+func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
+	return &irisMessageHandlerAdapter{service: service}
+}
+
+func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
+	if a == nil || a.service == nil || msg == nil {
+		return
+	}
+
+	incoming := incomingMessageFromIris(msg)
+	a.service.HandleIncoming(ctx, &incoming)
+}
+
+func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
+	incoming := IncomingMessage{}
+
+	if msg == nil {
+		return incoming
+	}
+
+	incoming.Text = msg.Msg
+	incoming.RoomID = msg.Room
+
+	if msg.Sender != nil {
+		incoming.SenderName = strings.TrimSpace(*msg.Sender)
+	}
+
+	if msg.JSON == nil {
+		return incoming
+	}
+
+	if chatID := strings.TrimSpace(msg.JSON.ChatID); chatID != "" {
+		incoming.RoomID = chatID
+	}
+
+	incoming.UserID = strings.TrimSpace(msg.JSON.UserID)
+	incoming.ChatLogID = strings.TrimSpace(msg.JSON.ChatLogID)
+	incoming.RoomType = strings.TrimSpace(msg.JSON.RoomType)
+	incoming.RoomLinkID = strings.TrimSpace(msg.JSON.RoomLinkID)
+
+	if msg.JSON.ThreadID != nil {
+		incoming.ThreadID = strings.TrimSpace(*msg.JSON.ThreadID)
+	}
+
+	if msg.JSON.ThreadScope != nil && *msg.JSON.ThreadScope > 0 {
+		incoming.ThreadScope = *msg.JSON.ThreadScope
+	}
+
+	incoming.Type = strings.TrimSpace(msg.JSON.Type)
+	incoming.Attachment = msg.JSON.Attachment
+	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
+
+	if len(incoming.Mentions) == 0 {
+		incoming.Mentions = mentions.TargetsFromAttachment(msg.JSON.Attachment)
+	}
+
+	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
+		incoming.Type = payloadType
+	}
+
+	if payloadText := semanticEventPayloadText(msg.JSON); payloadText != "" {
+		incoming.Text = payloadText
+	}
+
+	return incoming
+}
+
+func incomingMentionTargetsFromWebhookMentions(mentions []webhook.WebhookMention) []IncomingMentionTarget {
+	if len(mentions) == 0 {
+		return nil
+	}
+
+	targets := make([]IncomingMentionTarget, 0, len(mentions))
+	for _, mention := range mentions {
+		userID := strings.TrimSpace(mention.UserID)
+		if userID == "" {
+			continue
+		}
+
+		targets = append(targets, IncomingMentionTarget{
+			UserID:   userID,
+			Nickname: strings.TrimSpace(mention.Nickname),
+			At:       append([]int(nil), mention.At...),
+			Len:      mention.Len,
+		})
+	}
+
+	return targets
+}
+
+func semanticEventPayloadText(msg *webhook.MessageJSON) string {
+	if msg == nil {
+		return ""
+	}
+
+	switch strings.TrimSpace(msg.Type) {
+	case memberNicknameUpdatedEventType, memberIdentityEventProfileChange:
+		return strings.TrimSpace(string(msg.EventPayload))
+	default:
+		if eventPayloadType(msg.EventPayload) == memberNicknameUpdatedEventType {
+			return strings.TrimSpace(string(msg.EventPayload))
+		}
+
+		return ""
+	}
+}
+
+func eventPayloadType(raw []byte) string {
+	rawText := strings.TrimSpace(string(raw))
+	if rawText == "" {
+		return ""
+	}
+
+	var payload struct {
+		Type string `json:"type"`
+	}
+
+	if err := json.Unmarshal([]byte(rawText), &payload); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload.Type)
+}

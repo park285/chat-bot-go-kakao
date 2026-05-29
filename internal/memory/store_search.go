@@ -15,12 +15,9 @@ func (s *Store) Search(ctx context.Context, scopeKey string, embedding []float32
 		return nil, nil
 	}
 
-	records, err := s.LoadRecords(ctx, searchResultIDs(results))
-	if err != nil {
-		return nil, fmt.Errorf("load searched memory records: %w", err)
-	}
-
-	return hydrateSearchResults(results, records), nil
+	// searchInternal의 단일 쿼리가 record 본문까지 JOIN으로 함께 반환하므로
+	// 별도 LoadRecords 왕복 없이 결과를 그대로 반환한다.
+	return results, nil
 }
 
 func (s *Store) SearchCandidates(ctx context.Context, scopeKey string, embedding []float32, opts SearchOptions) ([]Hit, error) {

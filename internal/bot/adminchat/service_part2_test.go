@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
+
 // --- 메모리 ---
 
 func TestHandleAdminCommand_Memory_MissingScope(t *testing.T) {
@@ -300,4 +301,3 @@ func TestHandleAdminCommand_DLQRequeue_ActionError(t *testing.T) {
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "DLQ 재시도 실패")
 }
-

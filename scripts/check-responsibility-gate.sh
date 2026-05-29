@@ -27,7 +27,7 @@ STRUCT_FIELD_ALLOWLIST = {
     ('internal/bot/service_options.go', 'Options'),
 }
 
-SKIP_PARTS = {'.git', 'vendor', 'bin', 'artifacts', 'logs', '.tmp'}
+SKIP_PARTS = {'.git', '.claude', 'vendor', 'bin', 'artifacts', 'logs', '.tmp'}
 TOP_DECL_RE = re.compile(r'^(func|type|const|var)\b')
 FUNC_RE = re.compile(r'^func\s+')
 METHOD_RE = re.compile(r'^func\s+\(([^)]*)\)\s+([A-Za-z_][A-Za-z0-9_]*)')

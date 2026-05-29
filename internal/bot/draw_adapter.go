@@ -25,8 +25,6 @@ const (
 	drawImageRefreshAfterEdits = 4
 )
 
-var _ draw.ReplySender = (*irisReplySender)(nil)
-
 func newInMemoryDrawStateStore() draw.StateRepository {
 	return draw.NewInMemoryStateStore()
 }
@@ -204,7 +202,7 @@ func newDrawPackageController(s *Service) draw.Controller {
 			s.handleGuardFailure(ctx, messageContextFromDrawMeta(meta), err)
 		},
 		FinalizeAnswer: func(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerpkg.Controller{Deps: s.answerDepsVal()}).FinalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
+			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
 		},
 		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
 			newImagePackageController(s).LogImageDownloadFailure(userID, err, imageURL)

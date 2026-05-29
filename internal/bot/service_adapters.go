@@ -31,7 +31,7 @@ func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMet
 	}
 }
 
-func (s *Service) adminchatDepsVal() adminchat.Dependencies {
+func adminchatDepsVal(s *Service) adminchat.Dependencies {
 	s = ensureServiceNilGuards(s)
 
 	return adminchat.Dependencies{
@@ -79,7 +79,7 @@ func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *
 	})
 }
 
-func (s *Service) convertDepsVal() convert.Deps {
+func convertDepsVal(s *Service) convert.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return convert.Deps{
@@ -132,7 +132,7 @@ func (r serviceHangangRuntime) SendLoggedFailureReply(
 	r.sendLoggedFailureReply(ctx, messageContextFromHangangMeta(meta), logKey, detail, messageKey, failureLog)
 }
 
-func (s *Service) hangangDepsVal() hangang.Deps {
+func hangangDepsVal(s *Service) hangang.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return hangang.Deps{
@@ -185,7 +185,7 @@ func (m serviceMemoryCmdMessages) Get(key string) string {
 	return m.provider.Get(key)
 }
 
-func (s *Service) memoryCmdDepsVal() memorycmd.Deps {
+func memoryCmdDepsVal(s *Service) memorycmd.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return memorycmd.Deps{
@@ -238,7 +238,7 @@ func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, m
 	return r.sendReplyWithPolicy(ctx, messageContextFromMemberIdentityMeta(meta), message, replyPolicy{failureLog: failureLog})
 }
 
-func (s *Service) memberIdentityDepsVal() memberidentity.Deps {
+func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	s = ensureServiceNilGuards(s)
 
 	var nicknameUpdateStore profile.NicknameUpdateStore

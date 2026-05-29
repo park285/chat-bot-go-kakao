@@ -114,7 +114,8 @@ func newIntegrationStore(t *testing.T, scopePrefix string) integrationStoreEnv {
 
 	t.Cleanup(func() {
 		if store.db != nil {
-			if _, err := store.db.ExecContext(t.Context(), "DELETE FROM "+memoryTableName+" WHERE scope_key = $1", scopeKey); err != nil {
+			// t.Context()는 cleanup 시점에 이미 취소되므로 Background를 쓴다.
+			if _, err := store.db.ExecContext(context.Background(), "DELETE FROM "+memoryTableName+" WHERE scope_key = $1", scopeKey); err != nil {
 				t.Errorf("cleanup scope rows: %v", err)
 			}
 		}
@@ -155,8 +156,10 @@ func seedSearchRecords(ctx context.Context, t *testing.T, store *Store, scopeKey
 		SourceKind: captureTypeChatTurn,
 		EmbedModel: testEmbedModel,
 		IndexModel: testIndexModel,
-		Embedding:  unitVector(1, 0),
-		CreatedAt:  older,
+		// recent-important과 cosine 0.8(< 0.95 dedup threshold)로 구별해
+		// applySemanticDedup이 두 레코드를 하나로 합치지 않도록 한다.
+		Embedding: unitVector(0.8, 0.6),
+		CreatedAt: older,
 	})
 	setUpdatedAt(ctx, t, store.db, scopeKey, "older-less-important", older)
 

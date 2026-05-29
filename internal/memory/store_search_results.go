@@ -3,7 +3,6 @@ package memory
 import (
 	"cmp"
 	"slices"
-	"strings"
 )
 
 func buildSearchResults(rows []searchRow, resolvedOpts SearchOptions) []SearchResult {
@@ -45,49 +44,6 @@ func searchRowsUseProjectedFinalScore(rows []searchRow) bool {
 	}
 
 	return true
-}
-
-func searchResultIDs(results []SearchResult) []string {
-	if len(results) == 0 {
-		return nil
-	}
-
-	ids := make([]string, 0, len(results))
-	for i := range results {
-		if strings.TrimSpace(results[i].ID) == "" {
-			continue
-		}
-
-		ids = append(ids, results[i].ID)
-	}
-
-	return ids
-}
-
-func hydrateSearchResults(results []SearchResult, records []Record) []SearchResult {
-	if len(results) == 0 {
-		return nil
-	}
-
-	recordsByID := make(map[string]Record, len(records))
-	for i := range records {
-		recordsByID[records[i].ID] = records[i]
-	}
-
-	hydrated := make([]SearchResult, 0, len(results))
-	for i := range results {
-		record, ok := recordsByID[results[i].ID]
-		if !ok {
-			continue
-		}
-
-		hydrated = append(hydrated, SearchResult{
-			Record: record,
-			Score:  results[i].Score,
-		})
-	}
-
-	return hydrated
 }
 
 func buildSearchResult(row *searchRow, resolvedOpts SearchOptions) (SearchResult, bool) {

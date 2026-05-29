@@ -85,7 +85,7 @@ func (r serviceAnswerRuntime) NewStructuredPromptComposer(prompts *prompt.Store,
 	return promptcomposer.NewStructuredComposer(prompts, userTemplates, guard, logger)
 }
 
-func (s *Service) answerDepsVal() answer.Deps {
+func answerDepsVal(s *Service) answer.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return answer.Deps{
@@ -191,7 +191,7 @@ func (r serviceSimRuntime) ValidateGeneratedAnswer(answer string) error {
 	return nil
 }
 
-func (s *Service) simDepsVal() sim.Deps {
+func simDepsVal(s *Service) sim.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return sim.Deps{

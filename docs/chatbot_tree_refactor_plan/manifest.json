@@ -18,7 +18,14 @@
     "internal/bot/command_dispatch.go",
     "internal/bot/service_adapters.go",
     "internal/bot/service_runtime_adapters.go",
-    "internal/bot/member_identity_events.go"
+    "internal/bot/service_session_adapters.go",
+    "internal/bot/userlock/userlock.go",
+    "internal/bot/userlock/memory.go",
+    "internal/bot/userlock/valkey.go"
+  ],
+  "deviations": [
+    "Phase 05 member_identity rename 폐기: 도메인 로직이 memberidentity/ 하위 패키지로 분리되어 루트에는 thin adapter만 남아 service_adapters.go에 흡수됨 (member_identity_events.go 미생성). 11_EXECUTION_RECORD.md 3절 참조.",
+    "adapter 2→3파일 분할: responsibility gate(파일당 함수 40개) 충족을 위해 profile/session 런타임 어댑터를 service_session_adapters.go로 분리. 09_VERIFICATION_AND_ROLLBACK.md의 fallback 구조 채택."
   ],
   "forbidden_final_files": [
     "internal/bot/contextutil.go",

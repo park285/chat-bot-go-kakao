@@ -135,7 +135,7 @@ func newLawPackageController(s *Service) law.Controller {
 			s.handleGuardFailure(ctx, messageContextFromLawMeta(meta), err)
 		},
 		FinalizeAnswer: func(ctx context.Context, meta *law.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerpkg.Controller{Deps: s.answerDepsVal()}).FinalizeAnswer(ctx, messageContextFromLawMeta(meta), promptText, answer, modelAnswer, usage, model)
+			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, messageContextFromLawMeta(meta), promptText, answer, modelAnswer, usage, model)
 		},
 		ShouldUseStructuredOutputs: func() bool {
 			return s.shouldUseStructuredOutputs(parse.CommandLaw)

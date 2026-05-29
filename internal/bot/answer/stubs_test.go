@@ -176,10 +176,10 @@ type stubMetrics struct {
 	safetyBlocked    int
 }
 
-func (s *stubMetrics) ObserveBotAskAccepted()        { s.askAccepted++ }
-func (s *stubMetrics) ObserveBotTemplateFailure()     { s.templateFailures++ }
-func (s *stubMetrics) ObserveBotGenerationFailure()   { s.generationFailed++ }
-func (s *stubMetrics) ObserveBotSafetyBlocked()       { s.safetyBlocked++ }
+func (s *stubMetrics) ObserveBotAskAccepted()       { s.askAccepted++ }
+func (s *stubMetrics) ObserveBotTemplateFailure()   { s.templateFailures++ }
+func (s *stubMetrics) ObserveBotGenerationFailure() { s.generationFailed++ }
+func (s *stubMetrics) ObserveBotSafetyBlocked()     { s.safetyBlocked++ }
 
 var _ BotMetrics = (*stubMetrics)(nil)
 

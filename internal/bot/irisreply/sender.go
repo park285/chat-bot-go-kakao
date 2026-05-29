@@ -1,4 +1,6 @@
-package bot
+// Package irisreply는 Iris 플랫폼으로의 응답 전송(텍스트/이미지/마크다운) transport를 담당한다.
+// bot 루트의 Service 내부에 의존하지 않는 self-contained transport이므로 별도 패키지로 분리한다.
+package irisreply
 
 import (
 	"context"
@@ -8,12 +10,13 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
-	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type irisReplyClient interface {
+type Client interface {
 	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
 	SendMessageAccepted(ctx context.Context, room, message string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 	SendImage(ctx context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
@@ -21,40 +24,34 @@ type irisReplyClient interface {
 	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
 }
 
-type irisReplySender struct {
-	client       irisReplyClient
-	retry        irisReplyRetryPolicy
+type Sender struct {
+	client       Client
+	retry        retryPolicy
 	pollInterval time.Duration
 	pollTimeout  time.Duration
 }
 
-type irisReplyRetryPolicy struct {
+type retryPolicy struct {
 	maxAttempts int
 	baseDelay   time.Duration
 	maxDelay    time.Duration
 	sleep       func(context.Context, time.Duration) bool
 }
 
-type irisMessageHandlerAdapter struct {
-	service *Service
-}
+// 컴파일 타임에 Sender가 draw.ReplySender(이미지 전송) 계약을 만족함을 보장한다.
+var _ draw.ReplySender = (*Sender)(nil)
 
-//nolint:revive // 생성자는 구체 sender에 추가 메서드를 노출해야 한다.
-func NewIrisReplySender(c irisReplyClient) *irisReplySender {
-	return &irisReplySender{
+func NewSender(c Client) *Sender {
+	return &Sender{
 		client:       c,
-		retry:        defaultIrisReplyRetryPolicy(),
+		retry:        defaultRetryPolicy(),
 		pollInterval: image.DefaultImageReplyPollInterval,
 		pollTimeout:  image.DefaultImageReplyPollTimeout,
 	}
 }
 
-func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
-	return &irisMessageHandlerAdapter{service: service}
-}
-
-func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) error {
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+func (a *Sender) SendReply(ctx context.Context, command bottypes.ReplyCommand) error {
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 	if command.Mention != nil {
 		opts = append(opts, iris.WithMention(iris.ReplyMention{
 			UserID:   command.Mention.UserID,
@@ -70,7 +67,7 @@ func (a *irisReplySender) SendReply(ctx context.Context, command ReplyCommand) e
 }
 
 // SendImageReply는 Iris를 통해 이미지를 발송한다.
-func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReplyCommand) error {
+func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
 	if a == nil {
 		return nil
 	}
@@ -80,7 +77,7 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 		return nil
 	}
 
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		_, err := client.SendImage(attemptCtx, command.RoomID, command.ImageData, opts...)
@@ -96,8 +93,8 @@ func (a *irisReplySender) SendImageReply(ctx context.Context, command ImageReply
 	return nil
 }
 
-func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command MarkdownReplyCommand) error {
-	opts := buildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+func (a *Sender) SendMarkdownReply(ctx context.Context, command bottypes.MarkdownReplyCommand) error {
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
 	if err := a.sendReplyCommand(ctx, command.RoomID, command.Markdown, opts, "markdown"); err != nil {
 		return fmt.Errorf("send iris markdown reply: %w", err)
 	}
@@ -105,7 +102,7 @@ func (a *irisReplySender) SendMarkdownReply(ctx context.Context, command Markdow
 	return nil
 }
 
-func (a *irisReplySender) sendReplyCommand(
+func (a *Sender) sendReplyCommand(
 	ctx context.Context,
 	room string,
 	message string,
@@ -130,7 +127,7 @@ func (a *irisReplySender) sendReplyCommand(
 	return nil
 }
 
-func (a *irisReplySender) sendConfirmedTextReply(
+func (a *Sender) sendConfirmedTextReply(
 	ctx context.Context,
 	room string,
 	message string,
@@ -156,7 +153,7 @@ func (a *irisReplySender) sendConfirmedTextReply(
 	return nil
 }
 
-func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
+func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.ReplyAcceptedResponse, replyKind string) error {
 	image.NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {
@@ -187,16 +184,16 @@ func (a *irisReplySender) confirmAcceptedDelivery(ctx context.Context, accepted 
 	return nil
 }
 
-func defaultIrisReplyRetryPolicy() irisReplyRetryPolicy {
-	return irisReplyRetryPolicy{
+func defaultRetryPolicy() retryPolicy {
+	return retryPolicy{
 		maxAttempts: 7,
 		baseDelay:   200 * time.Millisecond,
 		maxDelay:    5 * time.Second,
-		sleep:       waitIrisReplyRetryDelay,
+		sleep:       waitRetryDelay,
 	}
 }
 
-func (a *irisReplySender) withTransientReplyRetry(ctx context.Context, send func(context.Context) error) error {
+func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.Context) error) error {
 	policy := a.retry.normalized()
 
 	var err error
@@ -223,7 +220,7 @@ func (a *irisReplySender) withTransientReplyRetry(ctx context.Context, send func
 	return fmt.Errorf("send iris reply: %w", err)
 }
 
-func (p irisReplyRetryPolicy) normalized() irisReplyRetryPolicy {
+func (p retryPolicy) normalized() retryPolicy {
 	if p.maxAttempts < 1 {
 		p.maxAttempts = 1
 	}
@@ -233,13 +230,13 @@ func (p irisReplyRetryPolicy) normalized() irisReplyRetryPolicy {
 	}
 
 	if p.sleep == nil {
-		p.sleep = waitIrisReplyRetryDelay
+		p.sleep = waitRetryDelay
 	}
 
 	return p
 }
 
-func (p irisReplyRetryPolicy) delayFor(attempt int) time.Duration {
+func (p retryPolicy) delayFor(attempt int) time.Duration {
 	delay := p.baseDelay
 
 	for i := 1; i < attempt; i++ {
@@ -252,7 +249,7 @@ func (p irisReplyRetryPolicy) delayFor(attempt int) time.Duration {
 	return delay
 }
 
-func waitIrisReplyRetryDelay(ctx context.Context, delay time.Duration) bool {
+func waitRetryDelay(ctx context.Context, delay time.Duration) bool {
 	if delay <= 0 {
 		return true
 	}
@@ -268,7 +265,7 @@ func waitIrisReplyRetryDelay(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func buildIrisSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
+func buildSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 
 	if trimmedClientRequestID := strings.TrimSpace(clientRequestID); trimmedClientRequestID != "" {
@@ -284,90 +281,4 @@ func buildIrisSendOptions(threadID string, threadScope int, clientRequestID stri
 	}
 
 	return opts
-}
-
-func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	if a == nil || a.service == nil || msg == nil {
-		return
-	}
-
-	incoming := incomingMessageFromIris(msg)
-	a.service.HandleIncoming(ctx, &incoming)
-}
-
-func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
-	incoming := IncomingMessage{}
-
-	if msg == nil {
-		return incoming
-	}
-
-	incoming.Text = msg.Msg
-	incoming.RoomID = msg.Room
-
-	if msg.Sender != nil {
-		incoming.SenderName = strings.TrimSpace(*msg.Sender)
-	}
-
-	if msg.JSON == nil {
-		return incoming
-	}
-
-	if chatID := strings.TrimSpace(msg.JSON.ChatID); chatID != "" {
-		incoming.RoomID = chatID
-	}
-
-	incoming.UserID = strings.TrimSpace(msg.JSON.UserID)
-	incoming.ChatLogID = strings.TrimSpace(msg.JSON.ChatLogID)
-	incoming.RoomType = strings.TrimSpace(msg.JSON.RoomType)
-	incoming.RoomLinkID = strings.TrimSpace(msg.JSON.RoomLinkID)
-
-	if msg.JSON.ThreadID != nil {
-		incoming.ThreadID = strings.TrimSpace(*msg.JSON.ThreadID)
-	}
-
-	if msg.JSON.ThreadScope != nil && *msg.JSON.ThreadScope > 0 {
-		incoming.ThreadScope = *msg.JSON.ThreadScope
-	}
-
-	incoming.Type = strings.TrimSpace(msg.JSON.Type)
-	incoming.Attachment = msg.JSON.Attachment
-	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
-
-	if len(incoming.Mentions) == 0 {
-		incoming.Mentions = incomingMentionTargetsFromAttachment(msg.JSON.Attachment)
-	}
-
-	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
-		incoming.Type = payloadType
-	}
-
-	if payloadText := semanticEventPayloadText(msg.JSON); payloadText != "" {
-		incoming.Text = payloadText
-	}
-
-	return incoming
-}
-
-func incomingMentionTargetsFromWebhookMentions(mentions []webhook.WebhookMention) []IncomingMentionTarget {
-	if len(mentions) == 0 {
-		return nil
-	}
-
-	targets := make([]IncomingMentionTarget, 0, len(mentions))
-	for _, mention := range mentions {
-		userID := strings.TrimSpace(mention.UserID)
-		if userID == "" {
-			continue
-		}
-
-		targets = append(targets, IncomingMentionTarget{
-			UserID:   userID,
-			Nickname: strings.TrimSpace(mention.Nickname),
-			At:       append([]int(nil), mention.At...),
-			Len:      mention.Len,
-		})
-	}
-
-	return targets
 }

@@ -110,32 +110,6 @@ func TestSearchFinalScoreProjection(t *testing.T) {
 	}
 }
 
-func TestHydrateSearchResultsPreservesScoreOrder(t *testing.T) {
-	t.Parallel()
-
-	results := []SearchResult{
-		{Record: Record{ID: testNewer}, Score: 0.9},
-		{Record: Record{ID: testOlder}, Score: 0.8},
-	}
-	records := []Record{
-		{ID: testOlder, Title: "older-title", Body: "older-body"},
-		{ID: testNewer, Title: "newer-title", Body: "newer-body"},
-	}
-
-	hydrated := hydrateSearchResults(results, records)
-	if len(hydrated) != 2 {
-		t.Fatalf("len(hydrateSearchResults()) = %d, want 2", len(hydrated))
-	}
-
-	if hydrated[0].ID != testNewer || hydrated[0].Title != "newer-title" || hydrated[0].Score != 0.9 {
-		t.Fatalf("hydrateSearchResults()[0] = %#v", hydrated[0])
-	}
-
-	if hydrated[1].ID != testOlder || hydrated[1].Title != "older-title" || hydrated[1].Score != 0.8 {
-		t.Fatalf("hydrateSearchResults()[1] = %#v", hydrated[1])
-	}
-}
-
 // TestScoreSearchRow verifies acceptance threshold and score calculation.
 func TestScoreSearchRow(t *testing.T) {
 	t.Parallel()
