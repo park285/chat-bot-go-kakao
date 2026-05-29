@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -83,7 +84,7 @@ type lawControllerHarness struct {
 	lockOK          bool
 	queueFull       bool
 	asyncJobs       bool
-	releaseCalls    int
+	releaseCalls    atomic.Int64
 
 	answerRenderer func(string) string
 	prepareOutput  func(meta *MessageMeta, query, model, rawAnswer string) AnswerOutput
@@ -161,7 +162,7 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 			if !h.lockOK {
 				return nil, false
 			}
-			return func() { h.releaseCalls++ }, true
+			return func() { h.releaseCalls.Add(1) }, true
 		},
 		CommandLockTimeout: func(jobTimeout time.Duration) time.Duration {
 			return jobTimeout
