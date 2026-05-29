@@ -153,11 +153,9 @@ func (h *imageControllerHarness) controller() Controller {
 				return true
 			}
 
-			h.jobWG.Add(1)
-			go func() {
-				defer h.jobWG.Done()
+			h.jobWG.Go(func() {
 				task()
-			}()
+			})
 
 			return true
 		},

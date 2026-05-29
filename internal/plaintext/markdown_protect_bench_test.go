@@ -14,7 +14,7 @@ func BenchmarkMarkdownPlaceholderRestore(b *testing.B) {
 
 	var sb strings.Builder
 	sb.WriteString("문단 시작 텍스트 padding padding padding\n")
-	for i := 0; i < placeholders; i++ {
+	for range placeholders {
 		token := store.Put(strings.Repeat("코드블록본문 ", 30))
 		sb.WriteString("라인 ")
 		sb.WriteString(token)
