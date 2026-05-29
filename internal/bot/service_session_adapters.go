@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 )
@@ -42,14 +43,14 @@ func (r serviceProfileRuntime) ReplyContext(ctx context.Context) context.Context
 }
 
 func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget {
-	return incomingMentionTargetsWithPromptNames(prompt, targets)
+	return mentions.TargetsWithPromptNames(prompt, targets)
 }
 
 func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
 	return imageReplyCommand(meta, imageData)
 }
 
-func (s *Service) profileDepsVal() profile.Deps {
+func profileDepsVal(s *Service) profile.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return profile.Deps{
@@ -81,7 +82,7 @@ func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, me
 	return r.acquireAskLockForMutation(ctx, meta)
 }
 
-func (s *Service) sessionCmdDeps() sessioncmd.Deps {
+func sessionCmdDeps(s *Service) sessioncmd.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return sessioncmd.Deps{

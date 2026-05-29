@@ -227,11 +227,11 @@ func TestNormalizeSessionTurns(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name       string
-		turns      []session.Turn
-		wantLen    int
-		wantRoles  []string
-		wantTexts  []string
+		name      string
+		turns     []session.Turn
+		wantLen   int
+		wantRoles []string
+		wantTexts []string
 	}{
 		{
 			name:    "nil_turns",

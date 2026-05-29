@@ -45,8 +45,8 @@ type stubMemoryManager struct {
 	dlqErr     error
 	requeueErr error
 
-	deletedID   string
-	requeuedID  string
+	deletedID    string
+	requeuedID   string
 	migrateCalls int
 }
 

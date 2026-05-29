@@ -6,15 +6,15 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 )
 
 func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRuntime, error) {
 	runtime := replyRuntime{
-		ReplySender:     bot.NewIrisReplySender(irisClient),
-		ImageReplier:    bot.NewIrisReplySender(irisClient),
-		MarkdownReplier: bot.NewIrisReplySender(irisClient),
+		ReplySender:     irisreply.NewSender(irisClient),
+		ImageReplier:    irisreply.NewSender(irisClient),
+		MarkdownReplier: irisreply.NewSender(irisClient),
 	}
 
 	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {
@@ -36,9 +36,9 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 			iris.WithReplyRetry(3),
 		)
 
-		runtime.ReplySender = bot.NewIrisReplySender(replyClient)
+		runtime.ReplySender = irisreply.NewSender(replyClient)
 		runtime.ImageReplier = botimage.NewConfirmedIrisImageReplySender(replyClient, in.Logger)
-		runtime.MarkdownReplier = bot.NewIrisReplySender(replyClient)
+		runtime.MarkdownReplier = irisreply.NewSender(replyClient)
 	} else {
 		in.Logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
 	}

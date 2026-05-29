@@ -178,11 +178,11 @@ func TestAppendLawSearchTerm(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name           string
-		initialSearch  string
-		value          string
-		wantSearch     string
-		wantLegacyLen  int
+		name          string
+		initialSearch string
+		value         string
+		wantSearch    string
+		wantLegacyLen int
 	}{
 		{
 			name:          "empty_value_skipped",

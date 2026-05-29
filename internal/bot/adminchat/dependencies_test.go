@@ -119,8 +119,8 @@ func TestChat_AuthorizeUser(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			name: "nil authorizer",
-			chat: NewChat(&Options{RoomIDs: []string{"r1"}}),
+			name:   "nil authorizer",
+			chat:   NewChat(&Options{RoomIDs: []string{"r1"}}),
 			userID: "u1", minimum: admin.RoleViewer,
 			wantOK: false,
 		},

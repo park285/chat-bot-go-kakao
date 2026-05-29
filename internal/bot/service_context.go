@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 )
 
 func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
@@ -17,9 +18,9 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		return &messageContext{}
 	}
 
-	mentions := normalizedIncomingMentionTargets(msg.Mentions)
-	if len(mentions) == 0 {
-		mentions = incomingMentionTargetsFromAttachment(msg.Attachment)
+	mentionTargets := mentions.NormalizedTargets(msg.Mentions)
+	if len(mentionTargets) == 0 {
+		mentionTargets = mentions.TargetsFromAttachment(msg.Attachment)
 	}
 
 	meta := &messageContext{
@@ -31,7 +32,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		ThreadID:         strings.TrimSpace(msg.ThreadID),
 		ObservedThreadID: strings.TrimSpace(msg.ThreadID),
 		SenderName:       strings.TrimSpace(msg.SenderName),
-		Mentions:         mentions,
+		Mentions:         mentionTargets,
 	}
 
 	if msg.ThreadScope > 0 {

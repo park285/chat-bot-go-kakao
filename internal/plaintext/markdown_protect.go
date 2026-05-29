@@ -24,12 +24,18 @@ func (s *markdownPlaceholderStore) Put(value string) string {
 }
 
 func (s *markdownPlaceholderStore) Restore(text string) string {
-	for index, value := range s.values {
-		token := fmt.Sprintf("\x00%s%d\x00", s.kind, index)
-		text = strings.ReplaceAll(text, token, value)
+	if len(s.values) == 0 {
+		return text
 	}
 
-	return text
+	// 토큰은 인덱스마다 고유(\x00kind idx\x00)하므로 단일 패스 Replacer로
+	// 한 번에 복원한다. N회 ReplaceAll(O(N*len))을 O(len)으로 줄인다.
+	pairs := make([]string, 0, len(s.values)*2)
+	for index, value := range s.values {
+		pairs = append(pairs, fmt.Sprintf("\x00%s%d\x00", s.kind, index), value)
+	}
+
+	return strings.NewReplacer(pairs...).Replace(text)
 }
 
 // RenderMarkdown은 upstream helper 규칙에 맞춰 Markdown을 텍스트로 바꾼다.

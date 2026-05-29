@@ -1,17 +1,21 @@
-package bot
+package mentions
 
-import "testing"
+import (
+	"testing"
 
-func TestIncomingMentionTargetsWithPromptNamesPreferOffsetsOverOrdinalOrder(t *testing.T) {
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
+
+func TestTargetsWithPromptNamesPreferOffsetsOverOrdinalOrder(t *testing.T) {
 	t.Parallel()
 
 	prompt := "!채팅 😀 @첫번째 @두번째"
-	targets := []IncomingMentionTarget{
+	targets := []bottypes.IncomingMentionTarget{
 		{UserID: "2", Nickname: "attachment-second", At: []int{12}, Len: 3},
 		{UserID: "1", Nickname: "attachment-first", At: []int{7}, Len: 3},
 	}
 
-	got := incomingMentionTargetsWithPromptNames(prompt, targets)
+	got := TargetsWithPromptNames(prompt, targets)
 	if len(got) != 2 {
 		t.Fatalf("targets len = %d, want 2", len(got))
 	}
@@ -25,16 +29,16 @@ func TestIncomingMentionTargetsWithPromptNamesPreferOffsetsOverOrdinalOrder(t *t
 	}
 }
 
-func TestIncomingMentionTargetsWithPromptNamesFallsBackToOrdinalWhenOffsetInvalid(t *testing.T) {
+func TestTargetsWithPromptNamesFallsBackToOrdinalWhenOffsetInvalid(t *testing.T) {
 	t.Parallel()
 
 	prompt := "!채팅 @첫번째 @두번째"
-	targets := []IncomingMentionTarget{
+	targets := []bottypes.IncomingMentionTarget{
 		{UserID: "1", Nickname: "attachment-first", At: []int{99}, Len: 3},
 		{UserID: "2", Nickname: "attachment-second", Len: 3},
 	}
 
-	got := incomingMentionTargetsWithPromptNames(prompt, targets)
+	got := TargetsWithPromptNames(prompt, targets)
 	if len(got) != 2 {
 		t.Fatalf("targets len = %d, want 2", len(got))
 	}

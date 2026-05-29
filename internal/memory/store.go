@@ -127,6 +127,7 @@ type memoryModel struct {
 type searchRow struct {
 	ID            string
 	ScopeKey      string
+	ContentHash   string
 	RoomID        string
 	UserID        string
 	ThreadID      string

@@ -214,4 +214,3 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 
 	assert.Equal(t, 0, sessions.appendCalls)
 }
-

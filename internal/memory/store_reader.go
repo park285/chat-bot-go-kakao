@@ -119,7 +119,7 @@ func (r *searchRow) toRecord() Record {
 	return newRecord(
 		r.ID,
 		r.ScopeKey,
-		"",
+		r.ContentHash,
 		r.RoomID,
 		r.UserID,
 		r.ThreadID,

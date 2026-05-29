@@ -47,7 +47,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if (memberidentity.Controller{Deps: s.memberIdentityDepsVal()}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(messageContextFromIncoming(msg))) {
+	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(messageContextFromIncoming(msg))) {
 		return
 	}
 
@@ -134,10 +134,11 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 	}
 
 	meta := messageContextFromIncoming(msg)
-	newImagePackageController(s).RememberObservedImage(ctx, imageMetaFromMessageContext(meta), imageURL)
+	imageMeta := imageMetaFromMessageContext(meta)
+	newImagePackageController(s).RememberObservedImage(ctx, imageMeta, imageURL)
 
 	parsed := parse.ParseCommand(msg.Text)
-	if newImagePackageController(s).HandleIncomingImageCommand(ctx, imageMetaFromMessageContext(meta), imageURL, parsed) {
+	if newImagePackageController(s).HandleIncomingImageCommand(ctx, imageMeta, imageURL, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
 		return true
@@ -229,7 +230,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	s.metrics.ObserveBotAskAccepted()
 
 	if !enqueueCommandJob(ctx, s, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-		(answer.Controller{Deps: s.answerDepsVal()}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
+		(answer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
@@ -250,7 +251,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 		return false
 	}
 
-	err := (sessioncmd.Controller{Deps: s.sessionCmdDeps()}).ResolveActiveSession(ctx, meta)
+	err := (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveActiveSession(ctx, meta)
 
 	releaseSession()
 

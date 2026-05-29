@@ -17,6 +17,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
+type confirmedImageReplyServerState struct {
+	postCount   int
+	statusCount int
+}
+
 func assertConfirmedImageReplyHeaders(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()
 

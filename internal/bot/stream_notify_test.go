@@ -76,7 +76,7 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 	doneCh := make(chan struct{})
 	close(doneCh) // 즉시 완료
 
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 
@@ -108,7 +108,7 @@ func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay, finishAfte
 		close(doneCh)
 	}()
 
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 
 	if len(replier.messages) != wantMessages {
 		t.Fatalf("messages = %d, want %d", len(replier.messages), wantMessages)
@@ -128,7 +128,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	cancel() // 즉시 취소
 
 	doneCh := make(chan struct{})
-	(answer.Controller{Deps: svc.answerDepsVal()}).RunStreamNotifiers(ctx, &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(ctx, &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
 }
 

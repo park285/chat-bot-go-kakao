@@ -1,4 +1,4 @@
-package bot
+package irisreply
 
 import (
 	"context"
@@ -13,6 +13,19 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
+
+const (
+	captureTestRoomID = "room-1"
+	testHello         = "hello"
+	testReqText       = "req-text"
+
+	testReplyKindMessage  = "message"
+	testReplyKindMarkdown = "markdown"
+	testReplyKindImage    = "image"
 )
 
 type fakeIrisClient struct {
@@ -28,12 +41,6 @@ type fakeIrisClient struct {
 	statuses         []*iris.ReplyStatusSnapshot
 	statusErr        error
 }
-
-const (
-	testReplyKindMessage  = "message"
-	testReplyKindMarkdown = "markdown"
-	testReplyKindImage    = "image"
-)
 
 type fakeSentMessage struct {
 	room    string
@@ -160,9 +167,9 @@ func TestSendImageReply_WithThread(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeIrisClient{}
-	sender := NewIrisReplySender(fake)
+	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
 		RoomID:      captureTestRoomID,
 		ImageData:   []byte("base64data"),
 		ThreadID:    "thread-42",
@@ -180,9 +187,9 @@ func TestSendImageReply_WithoutThread(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeIrisClient{}
-	sender := NewIrisReplySender(fake)
+	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("base64data"),
 	})
@@ -196,9 +203,9 @@ func TestSendImageReply_Error(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeIrisClient{sendErr: assert.AnError}
-	sender := NewIrisReplySender(fake)
+	sender := NewSender(fake)
 
-	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
 		RoomID:    captureTestRoomID,
 		ImageData: []byte("data"),
 	})
@@ -228,9 +235,9 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 	defer server.Close()
 
 	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
-	sender := NewIrisReplySender(client)
+	sender := NewSender(client)
 
-	err := sender.SendReply(t.Context(), ReplyCommand{
+	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{
 		RoomID:          captureTestRoomID,
 		Message:         testHello,
 		ClientRequestID: "chatbotgo:log-42:reply-v1",
@@ -267,7 +274,7 @@ func TestIrisReplySender_DoesNotRetryPermanentMessageError(t *testing.T) {
 	fake := &fakeIrisClient{sendMessageErrs: []error{assert.AnError, nil}}
 	sender := newFastRetryIrisReplySender(fake)
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, assert.AnError)
@@ -290,12 +297,12 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 			{RequestID: testReqText, State: "handoff_completed"},
 		},
 	}
-	sender := NewIrisReplySender(fake)
+	sender := NewSender(fake)
 
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.NoError(t, err)
 	require.Equal(t, []string{testReqText, testReqText}, fake.statusRequests)
@@ -319,12 +326,12 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 			Detail:    &detail,
 		},
 	}
-	sender := NewIrisReplySender(fake)
+	sender := NewSender(fake)
 
 	sender.pollInterval = 5 * time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendReply(t.Context(), ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
+	err := sender.SendReply(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "platform callback returned failure")
@@ -352,18 +359,18 @@ func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) 
 	}
 }
 
-func sendTestReply(ctx context.Context, sender *irisReplySender, replyKind string) error {
+func sendTestReply(ctx context.Context, sender *Sender, replyKind string) error {
 	switch replyKind {
 	case testReplyKindMessage:
-		if err := sender.SendReply(ctx, ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
+		if err := sender.SendReply(ctx, bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
 			return fmt.Errorf("send test message reply: %w", err)
 		}
 	case testReplyKindMarkdown:
-		if err := sender.SendMarkdownReply(ctx, MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
+		if err := sender.SendMarkdownReply(ctx, bottypes.MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
 			return fmt.Errorf("send test markdown reply: %w", err)
 		}
 	case testReplyKindImage:
-		if err := sender.SendImageReply(ctx, ImageReplyCommand{RoomID: captureTestRoomID, ImageData: []byte("image")}); err != nil {
+		if err := sender.SendImageReply(ctx, draw.ImageReplyCommand{RoomID: captureTestRoomID, ImageData: []byte("image")}); err != nil {
 			return fmt.Errorf("send test image reply: %w", err)
 		}
 	default:
@@ -382,15 +389,10 @@ func fakeReplyAttempts(fake *fakeIrisClient, replyKind string) int {
 	}
 }
 
-func newFastRetryIrisReplySender(fake *fakeIrisClient) *irisReplySender {
-	sender := NewIrisReplySender(fake)
+func newFastRetryIrisReplySender(fake *fakeIrisClient) *Sender {
+	sender := NewSender(fake)
 
-	sender.retry = irisReplyRetryPolicy{maxAttempts: 2}
+	sender.retry = retryPolicy{maxAttempts: 2}
 
 	return sender
-}
-
-type confirmedImageReplyServerState struct {
-	postCount   int
-	statusCount int
 }
