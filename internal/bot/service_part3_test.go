@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -50,20 +49,6 @@ func testStructuredOutputRenderer(t *testing.T) *botresponse.Renderer {
 	}
 
 	return renderer
-}
-
-type failingStructuredRenderer struct{}
-
-func (failingStructuredRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
-	return "", errors.New("render failed")
-}
-
-type staticStructuredRenderer struct {
-	output string
-}
-
-func (r staticStructuredRenderer) Render(*botresponse.AssistantResponse, botresponse.RenderContext) (string, error) {
-	return r.output, nil
 }
 
 func applyStructuredOutputTestOptions(t *testing.T, opts *Options) {

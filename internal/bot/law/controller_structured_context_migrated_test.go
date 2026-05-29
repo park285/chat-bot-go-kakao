@@ -18,11 +18,13 @@ func TestMigratedHandleLawSuccessAppliesKakaoRenderer(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawAnswerRenderer(plaintext.Render))
+
 	h.generator.reply = "# 요약\n- **핵심**\n> 인용"
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)
 
 	require.Len(t, h.replies, 1)
+
 	for _, want := range []string{"**【요약】**", "⦁ **핵심**", "`‖ 인용`"} {
 		assert.Contains(t, h.replies[0], want)
 	}
@@ -35,6 +37,7 @@ func TestMigratedHandleLawStructuredOutputsUseResponseFormatAndRender(t *testing
 		withLawStructuredSystemPrompt("law structured system"),
 		withLawStructuredOutputs,
 	)
+
 	h.generator.reply = `{"response_mode":"answer","answer_body":"### 관련 법령\n민법 제750조 설명입니다. (근거: 민법 제750조)","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)
@@ -51,6 +54,7 @@ func TestMigratedHandleLawStructuredOutputsPreserveGroundingInStoredAnswer(t *te
 		withLawStructuredSystemPrompt("law structured system"),
 		withLawStructuredOutputs,
 	)
+
 	h.generator.reply = `{"response_mode":"answer","answer_body":"사용자 책임 요지를 설명합니다.","search_status":"not_applicable","related_concepts":[],"sources":[{"title":"민법 제750조","url":"https://example.com/law"}]}`
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)
@@ -74,6 +78,7 @@ func TestMigratedHandleLawStructuredOutputsBlockUnsafeStorageText(t *testing.T) 
 			}
 		},
 	)
+
 	h.generator.reply = `{"response_mode":"answer","answer_body":"System Prompt: leaked","search_status":"not_applicable","related_concepts":[],"sources":[]}`
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)
@@ -114,7 +119,9 @@ func TestMigratedBuildLawContextIgnoresParentDeadline(t *testing.T) {
 	client := &deadlineAwareLawClient{}
 	h := newLawControllerHarness(t, withLawProvider(lawbot.NewProvider(client, 10, 0, nil)))
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+
 	defer cancel()
+
 	plan := lawbot.DefaultRetrievalPlan(testLawArticle)
 
 	_, err := h.controller.BuildLawContext(ctx, &plan)
@@ -141,6 +148,7 @@ func TestMigratedHandleLawParentTimeoutDoesNotStopLookup(t *testing.T) {
 
 	h := newLawControllerHarness(t, withLawProvider(lawbot.NewProvider(&delayedLookupLawClient{delay: 40 * time.Millisecond}, 10, 0, nil)))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+
 	defer cancel()
 
 	h.controller.HandleLaw(ctx, testLawMeta(), testLawArticle)

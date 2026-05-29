@@ -15,12 +15,15 @@ func TestMigratedHandleLawCommandReturnsWhileLawJobRuns(t *testing.T) {
 	h := newLawControllerHarness(t, func(h *lawControllerHarness) {
 		h.asyncJobs = true
 	})
+
 	h.generator.started = started
 	h.generator.unblock = unblock
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
+
 		h.controller.HandleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: testLawArticle})
 	}()
 
@@ -48,6 +51,7 @@ func waitForLawRelease(t *testing.T, h *lawControllerHarness) {
 		if h.releaseCalls.Load() > 0 {
 			return
 		}
+
 		time.Sleep(10 * time.Millisecond)
 	}
 

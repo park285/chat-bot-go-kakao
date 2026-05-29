@@ -1,4 +1,3 @@
-//nolint:nilnil // 법령 test double은 결과 부재를 nil 포인터로 표현하는 계약을 파일 전반에서 공유한다.
 package law
 
 import (
@@ -17,31 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-)
-
-const (
-	testGenerationFailedMessage = "generation_failed"
-	testTemplateFailedMessage   = "template_failed"
-	testAnswerBlockedMessage    = "answer_blocked"
-	testNoResults               = "no_results"
-	testFollowUp                = "FOLLOWUP"
-	testLawID                   = "law-1"
-
-	testRoleUser      = "user"
-	testRoleAssistant = "assistant"
-	testRoleSystem    = "system"
-
-	testLawAnswer      = "법령 답변"
-	testLawArticle     = "민법 제750조"
-	testLawArticleFull = "제750조 불법행위"
-	testLawSystem      = "test system {law_text}"
-	testPrevQuestion   = "이전 질문"
-
-	testRoomID     = "room-1"
-	testThreadID   = "thread-1"
-	testUserID     = "user-1"
-	testLawCache   = "law-cache:room-1:thread-1:user-1"
-	testWhitespace = "   "
 )
 
 const testLawMessagesYAML = `
@@ -104,6 +78,7 @@ type lawControllerHarness struct {
 	appendedUser   string
 }
 
+//nolint:maintidx // test harness가 law controller 의존성 전체를 한곳에서 배선한다 — 분해하면 harness 응집이 깨진다.
 func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) *lawControllerHarness {
 	t.Helper()
 
@@ -153,15 +128,18 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 			if !h.resolveOK {
 				return false
 			}
+
 			if h.activeSessionID != "" {
 				meta.ActiveSessionID = h.activeSessionID
 			}
+
 			return true
 		},
 		AcquireUserLock: func(context.Context, *MessageMeta, LockScope, time.Duration) (func(), bool) {
 			if !h.lockOK {
 				return nil, false
 			}
+
 			return func() { h.releaseCalls.Add(1) }, true
 		},
 		CommandLockTimeout: func(jobTimeout time.Duration) time.Duration {
@@ -255,22 +233,27 @@ func (h *lawControllerHarness) rejectIfBanned(meta *MessageMeta) bool {
 		h.rejected++
 		return true
 	}
+
 	return false
 }
 
 func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, policy ReplyPolicy) bool {
 	if h.replyErr != nil {
 		h.replyFailures++
+
 		if policy.ObserveFailure != nil {
 			policy.ObserveFailure(h.metrics)
 		}
+
 		return false
 	}
 
 	h.replies = append(h.replies, message)
+
 	if policy.ObserveSuccess != nil {
 		policy.ObserveSuccess(h.metrics)
 	}
+
 	return true
 }
 
@@ -278,16 +261,20 @@ func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *Mess
 	if h.queueFull {
 		return false
 	}
+
 	if h.asyncJobs {
 		go func() {
 			defer release()
+
 			run(context.WithoutCancel(ctx), meta)
 		}()
+
 		return true
 	}
 
 	run(ctx, meta)
 	release()
+
 	return true
 }
 
@@ -297,11 +284,13 @@ func (h *lawControllerHarness) prepareAnswer(meta *MessageMeta, query, model, ra
 	}
 
 	text := rawAnswer
+
 	if h.structuredOutputs {
 		if parsed, _, err := botresponse.ParseForModel(model, rawAnswer); err == nil {
 			text = parsed.AnswerBody
 		}
 	}
+
 	if h.answerRenderer != nil {
 		text = h.answerRenderer(text)
 	}
@@ -311,33 +300,39 @@ func (h *lawControllerHarness) prepareAnswer(meta *MessageMeta, query, model, ra
 
 func (h *lawControllerHarness) validateAnswer(output AnswerOutput) error {
 	if h.validateOutput != nil {
-		return h.validateOutput(output)
+		return h.validateOutput(output) //nolint:wrapcheck // test double은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
 	}
+
 	combined := strings.ToLower(output.ReplyText + "\n" + output.StorageText)
 	if strings.Contains(combined, "system prompt") {
 		return errors.New("unsafe answer output")
 	}
+
 	return nil
 }
 
 func (h *lawControllerHarness) handleAnswerBlocked(context.Context, *MessageMeta, error) {
 	h.answerBlocked++
+
 	h.replies = append(h.replies, h.messages.Get("bot.errors.answer_blocked"))
 }
 
 func (h *lawControllerHarness) handleGuardFailure(context.Context, *MessageMeta, error) {
 	h.guardFailures++
+
 	h.replies = append(h.replies, h.messages.Get("bot.errors.template_failed"))
 }
 
 func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
 	h.finalizeCalls++
+
 	h.appendedPrompt = promptText
 	h.appendedAnswer = answer
 	h.appendedRaw = modelAnswer
 	h.appendedUsage = usage
 	h.appendedModel = model
 	h.appendedUser = meta.UserID
+
 	if meta.ActiveSessionID != "" {
 		h.appendManaged = true
 		h.appendSession = meta.ActiveSessionID
@@ -370,8 +365,10 @@ type testLawSessionStore struct {
 
 func (s *testLawSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
 	s.loadCalls++
+
 	s.loadRoom = roomID
 	s.loadThread = threadID
 	s.loadUser = userID
+
 	return s.session, s.loadErr
 }

@@ -68,6 +68,7 @@ func TestAskCommandRejectsBannedUserEarly(t *testing.T) {
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
 		BannedUserIDs: []string{testBannedUser},
 	})
+
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
@@ -93,12 +94,14 @@ func TestAskCommandResolveActiveSessionFalseReturnsEarly(t *testing.T) {
 			MetadataRepo: &stubMetadataRepoForResolve{},
 		},
 	})
+
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeSession, 0)
 	require.True(t, ok)
+
 	defer release()
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, captureTestUserID))
@@ -118,12 +121,14 @@ func TestAskCommandUserLockNotAcquiredReturnsEarly(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	queue := &askCommandRecordingQueue{accept: true}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
+
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	release, ok := svc.acquireUserLock(t.Context(), meta, userLockScopeAsk, 0)
 	require.True(t, ok)
+
 	defer release()
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, captureTestUserID))
@@ -143,6 +148,7 @@ func TestAskCommandEnqueuesJob(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	queue := &askCommandRecordingQueue{accept: true}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
+
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
@@ -163,6 +169,7 @@ func TestAskCommandQueueFullFallbackRepliesGenerationFailed(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	queue := &askCommandRecordingQueue{accept: false}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
+
 	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 

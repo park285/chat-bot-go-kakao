@@ -55,6 +55,7 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithNonImageComma
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
+
 	meta.ThreadID = testImageChatLogID
 	meta.ObservedThreadID = testImageChatLogID
 
@@ -75,9 +76,11 @@ func TestHandleIncomingImage_WithoutPendingSkipsContextFallbackWithoutPriorUserQ
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.sessions.session = session.Session{Turns: []session.Turn{{Role: "assistant", Content: "이미지를 보내주세요."}}}
 
 	meta := testImageMeta()
+
 	meta.ThreadID = testImageChatLogID
 	meta.ObservedThreadID = testImageChatLogID
 
@@ -98,9 +101,11 @@ func TestHandleIncomingImage_WithPriorUserQuestionUsesContextualPrompt(t *testin
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.sessions.session = testPromptSession()
 
 	meta := testImageMeta()
+
 	meta.ThreadID = testImageChatLogID
 	meta.ObservedThreadID = testImageChatLogID
 
@@ -122,11 +127,11 @@ func TestHandleIncomingImage_ConsumesPendingQuestion(t *testing.T) {
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
-	mustStorePendingImage(t, h, "이 사진 뭐야?", meta)
+	mustStorePendingImage(t, h, testPromptWhatImage, meta)
 
 	h.controller().HandleIncomingImage(t.Context(), meta, "https://example.test/image.jpg", false)
 
-	assertSingleAnswerCall(t, h, "이 사진 뭐야?", "image-bytes", "image/jpeg")
+	assertSingleAnswerCall(t, h, testPromptWhatImage, "image-bytes", "image/jpeg")
 
 	if pending, ok, err := h.pending.Take(t.Context(), meta); err != nil {
 		t.Fatalf("pending.Take() error = %v", err)
@@ -140,6 +145,7 @@ func TestHandleIncomingImage_ConsumesPendingDrawEditWithOriginalMeta(t *testing.
 
 	h := newImageControllerHarness(t)
 	commandMeta := testOpenChatMeta(testAnchorID)
+
 	if err := h.pending.StoreWithKind(t.Context(), "더 선명하게", parse.CommandDrawImageEdit, commandMeta); err != nil {
 		t.Fatalf("StoreWithKind() error = %v", err)
 	}
@@ -175,10 +181,11 @@ func TestHandleIncomingImageCommand_DoesNotTakeOpenChatRootAnchorPendingWithoutC
 		RoomType:    "OD",
 		RoomLinkID:  testOpenChatID,
 	}
-	mustStorePendingImage(t, h, "이 사진 뭐야?", commandMeta)
+	mustStorePendingImage(t, h, testPromptWhatImage, commandMeta)
 
 	imageMeta := testOpenChatThreadMeta("image-log-1", testAnchorID)
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), imageMeta, "https://example.test/image.jpg", parse.ParsedCommand{})
+
 	if handled {
 		t.Fatal("HandleIncomingImageCommand() = true, want false")
 	}
@@ -188,7 +195,7 @@ func TestHandleIncomingImageCommand_DoesNotTakeOpenChatRootAnchorPendingWithoutC
 		t.Fatalf("pending.Take() error = %v", err)
 	}
 
-	if !ok || pending == nil || pending.Prompt != "이 사진 뭐야?" {
+	if !ok || pending == nil || pending.Prompt != testPromptWhatImage {
 		t.Fatalf("pending = %#v ok = %v, want original anchor pending", pending, ok)
 	}
 }

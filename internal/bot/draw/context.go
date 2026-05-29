@@ -16,8 +16,9 @@ const (
 	pendingScopeAnchor   = "anchor:"
 	pendingScopeRoomRoot = "room-root"
 
-	messageRoleSystem = "system"
-	messageRoleUser   = "user"
+	messageRoleSystem    = "system"
+	messageRoleUser      = "user"
+	messageRoleAssistant = "assistant"
 )
 
 func replyContext(ctx context.Context) context.Context {
@@ -75,7 +76,7 @@ func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
 		}
 
 		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != "assistant" {
+		if role != messageRoleAssistant {
 			role = messageRoleUser
 		}
 

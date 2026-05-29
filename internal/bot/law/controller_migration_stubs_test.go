@@ -40,8 +40,11 @@ func (g *testLawGenerator) Complete(ctx context.Context, input *cliproxy.Complet
 	deadline, hasDeadline := ctx.Deadline()
 
 	g.mu.Lock()
+
 	g.calls++
+
 	call := g.calls
+
 	g.ctxErr = ctx.Err()
 	g.hasDeadline = hasDeadline
 	g.deadline = deadline
@@ -52,32 +55,41 @@ func (g *testLawGenerator) Complete(ctx context.Context, input *cliproxy.Complet
 	usage := g.usage
 	model := g.model
 	err := g.err
+
 	if len(g.errs) >= call {
 		err = g.errs[call-1]
 	}
+
 	if len(g.replies) >= call {
 		reply = g.replies[call-1]
 	}
+
 	if len(g.usages) >= call {
 		usage = g.usages[call-1]
 	}
+
 	if len(g.models) >= call {
 		model = g.models[call-1]
 	}
 
 	shouldBlock := false
+
 	if g.started != nil && g.unblock != nil {
 		g.blockOnce.Do(func() { shouldBlock = true })
 	}
+
 	g.mu.Unlock()
 
 	if shouldBlock {
 		g.started <- struct{}{}
+
 		<-g.unblock
 	}
+
 	if err != nil {
 		return cliproxy.CompletionResult{}, err
 	}
+
 	return cliproxy.CompletionResult{Text: reply, Usage: usage, Model: model}, nil
 }
 
@@ -101,6 +113,7 @@ func cloneLawCompletionRequest(input *cliproxy.CompletionRequest) cliproxy.Compl
 			Schema: input.ResponseFormat.Schema,
 		}
 	}
+
 	return copied
 }
 
@@ -115,9 +128,11 @@ func (s *testLawClient) Search(_ context.Context, query string) ([]beopmang.Sear
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	if strings.TrimSpace(s.context) == "" {
 		return nil, nil
 	}
+
 	return []beopmang.SearchResult{{LawID: testLawID, LawName: "민법"}}, nil
 }
 
@@ -125,16 +140,19 @@ func (s *testLawClient) GetLaw(_ context.Context, _ beopmang.GetLawOptions) ([]b
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	if strings.TrimSpace(s.context) == "" {
 		return nil, nil
 	}
-	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: "제750조", FullText: s.context}}, nil
+
+	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: testLawArticle750, FullText: s.context}}, nil
 }
 
 func (s *testLawClient) SearchCases(context.Context, beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	return nil, nil
 }
 
@@ -142,6 +160,7 @@ func (s *testLawClient) GetCase(context.Context, string) (*beopmang.CaseDetail, 
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	return nil, nil
 }
 
@@ -149,6 +168,7 @@ func (s *testLawClient) Overview(context.Context, beopmang.OverviewOptions) (*be
 	if s.err != nil {
 		return nil, s.err
 	}
+
 	return nil, nil
 }
 
@@ -166,7 +186,8 @@ func (c *deadlineAwareLawClient) GetLaw(ctx context.Context, _ beopmang.GetLawOp
 	if !c.hasDeadline {
 		c.deadline, c.hasDeadline = ctx.Deadline()
 	}
-	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: "제750조", FullText: testLawArticleFull}}, nil
+
+	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: testLawArticle750, FullText: testLawArticleFull}}, nil
 }
 
 func (c *deadlineAwareLawClient) SearchCases(context.Context, beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
@@ -191,7 +212,8 @@ func (c *delayedLookupLawClient) Search(context.Context, string) ([]beopmang.Sea
 
 func (c *delayedLookupLawClient) GetLaw(context.Context, beopmang.GetLawOptions) ([]beopmang.Article, error) {
 	time.Sleep(c.delay)
-	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: "제750조", FullText: testLawArticleFull}}, nil
+
+	return []beopmang.Article{{LawID: testLawID, LawName: "민법", Label: testLawArticle750, FullText: testLawArticleFull}}, nil
 }
 
 func (c *delayedLookupLawClient) SearchCases(context.Context, beopmang.SearchCasesOptions) ([]beopmang.CaseSearchResult, error) {
@@ -242,6 +264,8 @@ func (g *sequenceGuard) EnsureSafeFrom(input, source string) error {
 	}
 
 	result := g.results[0]
+
 	g.results = g.results[1:]
+
 	return result
 }

@@ -14,16 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 )
 
-type (
-	drawImageState        = draw.ImageState
-	drawStateRepository   = draw.StateRepository
-	drawGenerationRequest = draw.GenerationRequest
-)
-
-const (
-	drawImageTimeout           = 10 * time.Minute
-	drawImageRefreshAfterEdits = 4
-)
+type drawStateRepository = draw.StateRepository
 
 func newInMemoryDrawStateStore() draw.StateRepository {
 	return draw.NewInMemoryStateStore()

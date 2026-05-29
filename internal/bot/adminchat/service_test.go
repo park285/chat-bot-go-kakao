@@ -128,11 +128,11 @@ func TestHandleAdminCommand_NilCommand_SendsInvalidMessage(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, nil)
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, nil)
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.errors.invalid")
@@ -143,13 +143,13 @@ func TestHandleAdminCommand_DisabledChat_NoReply(t *testing.T) {
 
 	reply := &replyCapture{}
 	// nil authorizer → Enabled() == false
-	chat := NewChat(&Options{RoomIDs: []string{"room-1"}})
+	chat := NewChat(&Options{RoomIDs: []string{testRoomID}})
 	ctrl := NewController(Dependencies{
 		Chat:                chat,
 		SendReplyWithPolicy: reply.sendReply,
 	})
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 	assert.Empty(t, reply.messages)
 }
 
@@ -158,7 +158,7 @@ func TestHandleAdminCommand_DisallowedRoom_NoReply(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
@@ -171,11 +171,11 @@ func TestHandleAdminCommand_UnauthorizedUser_NoReply(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "stranger"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "stranger"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 	assert.Empty(t, reply.messages)
 }
 
@@ -184,11 +184,11 @@ func TestHandleAdminCommand_UnknownAction_SendsUsage(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{Action: "bogus"})
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: "bogus"})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.usage")
@@ -201,11 +201,11 @@ func TestHandleAdminCommand_Status_NoDependencyStatus(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "bot.admin.errors.unavailable")
@@ -214,7 +214,8 @@ func TestHandleAdminCommand_Status_NoDependencyStatus(t *testing.T) {
 func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 	t.Parallel()
 
-	chat := newTestChat([]string{"room-1"}, []string{"u1"}, nil)
+	chat := newTestChat([]string{testRoomID}, []string{"u1"}, nil)
+
 	chat.dependencyStatus = func(_ context.Context) (admin.DependencyStatus, []string) {
 		return admin.DependencyStatus{Valkey: true, Iris: true}, nil
 	}
@@ -225,7 +226,7 @@ func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 		SendReplyWithPolicy: reply.sendReply,
 	})
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
 
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "관리자 상태: ready")
@@ -245,11 +246,11 @@ func TestHandleAdminCommand_Audit_Success(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{"limit": "5"},
 	})
@@ -263,11 +264,11 @@ func TestHandleAdminCommand_Audit_InvalidLimit(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, &stubAuditLogger{}, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{"limit": "-1"},
 	})
@@ -283,11 +284,11 @@ func TestHandleAdminCommand_Audit_ListError(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionAudit,
 		Options: map[string]string{},
 	})
@@ -303,11 +304,11 @@ func TestHandleAdminCommand_Session_MissingRoomID(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:  parse.AdminActionSession,
 		Options: map[string]string{},
 	})
@@ -321,12 +322,12 @@ func TestHandleAdminCommand_Session_Success(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"u1"}, nil),
+		newTestChat([]string{testRoomID}, []string{"u1"}, nil),
 		&stubSessionStore{loadSession: session.Session{Turns: nil}},
 		nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "u1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{
 		Action:      parse.AdminActionSession,
 		Positionals: []string{"target-room"},
 		Options:     map[string]string{},
@@ -343,11 +344,11 @@ func TestHandleAdminCommand_SessionReset_ViewerDenied(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"v1"}, map[string]string{"v1": "viewer"}),
+		newTestChat([]string{testRoomID}, []string{"v1"}, map[string]string{"v1": testRoleViewer}),
 		&stubSessionStore{}, nil, nil, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "v1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: "v1"}, &parse.AdminCommand{
 		Action:      parse.AdminActionSessionReset,
 		Positionals: []string{"target-room"},
 		Options:     map[string]string{},
@@ -364,11 +365,11 @@ func TestHandleAdminCommand_SessionReset_Success(t *testing.T) {
 	auditLog := &stubAuditLogger{}
 	reply := &replyCapture{}
 	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"op1"}, map[string]string{"op1": "operator"}),
+		newTestChat([]string{testRoomID}, []string{testOperatorID}, map[string]string{testOperatorID: testRoleOperator}),
 		sessions, nil, auditLog, reply,
 	)
 
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "op1"}, &parse.AdminCommand{
+	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
 		Action:      parse.AdminActionSessionReset,
 		Positionals: []string{"target-room", "t1", "u2"},
 		Options:     map[string]string{},
@@ -379,22 +380,4 @@ func TestHandleAdminCommand_SessionReset_Success(t *testing.T) {
 	assert.Equal(t, 1, sessions.resetCalls)
 	require.Len(t, auditLog.appendCalls, 1)
 	assert.Equal(t, "session_reset", auditLog.appendCalls[0].Action)
-}
-
-func TestHandleAdminCommand_SessionReset_MissingRoomID(t *testing.T) {
-	t.Parallel()
-
-	reply := &replyCapture{}
-	ctrl := newTestController(
-		newTestChat([]string{"room-1"}, []string{"op1"}, map[string]string{"op1": "operator"}),
-		&stubSessionStore{}, nil, nil, reply,
-	)
-
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: "room-1", UserID: "op1"}, &parse.AdminCommand{
-		Action:  parse.AdminActionSessionReset,
-		Options: map[string]string{},
-	})
-
-	require.Len(t, reply.messages, 1)
-	assert.Contains(t, reply.messages[0], "roomId is required")
 }

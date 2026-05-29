@@ -21,6 +21,7 @@ type recordingDrawSessionStore struct {
 
 func (s *recordingDrawSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
 	s.loads++
+
 	s.lastRoom = roomID
 	s.lastThread = threadID
 	s.lastUser = userID
@@ -33,7 +34,9 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
+
 	h.creator.result = &DrawImageResult{Text: "생성 완료", ImageData: []byte("first-image"), MIMEType: testImageMimePng}
+
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
 	h.handleDraw(t, "파란 고양이", meta)
@@ -45,6 +48,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 
 	require.Equal(t, 1, h.creator.editCalls)
 	require.Len(t, h.creator.editRequests, 1)
+
 	editReq := h.creator.editRequests[0]
 	assert.Equal(t, "방금 이미지에서 배경만 밤하늘로 수정해줘", editReq.Prompt)
 	assert.Equal(t, "first-image", string(editReq.BaseImage.Data))
@@ -59,9 +63,11 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: testImageMimePng},
 		EditCount: drawImageRefreshAfterEdits,
 	}, meta))
+
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
+
 	h.creator.result = &DrawImageResult{Text: "재생성 완료", ImageData: []byte("fresh-image"), MIMEType: testImageMimePng}
 
 	h.handleDraw(t, "방금 이미지의 표정을 더 밝게 수정해줘", meta)
@@ -69,6 +75,7 @@ func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 
 	require.Equal(t, 1, h.creator.editCalls)
 	require.Len(t, h.creator.editRequests, 1)
+
 	editReq := h.creator.editRequests[0]
 	assert.True(t, editReq.Refresh)
 	assert.Contains(t, editReq.Prompt, "fresh, clean image")
@@ -117,12 +124,14 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 	}
 	sessions := &recordingDrawSessionStore{sess: session.Session{Turns: []session.Turn{
 		{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
-		{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+		{Role: messageRoleAssistant, Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
 	}}}
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.drawStates = stateStore
 	})
+
 	h.ctrl.sessions = sessions
+
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
 	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
@@ -139,10 +148,12 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	sessions := &recordingDrawSessionStore{sess: session.Session{Turns: []session.Turn{
 		{Role: "user", Content: "캐릭터는 은색 머리와 청록색 코트를 입는다."},
-		{Role: "assistant", Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
+		{Role: messageRoleAssistant, Content: "이 캐릭터는 작은 별 모양 브로치를 단 탐정입니다."},
 	}}}
 	h := newDrawHandlerHarness(t)
+
 	h.ctrl.sessions = sessions
+
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
 	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
@@ -159,10 +170,12 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 	sessions := &recordingDrawSessionStore{sess: session.Session{Turns: []session.Turn{
-		{Role: "assistant", Content: "active session character has a red scarf."},
+		{Role: messageRoleAssistant, Content: "active session character has a red scarf."},
 	}}}
 	h := newDrawHandlerHarness(t)
+
 	h.ctrl.sessions = sessions
+
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
 	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw them again", "system")

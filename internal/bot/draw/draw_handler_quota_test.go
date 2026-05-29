@@ -1,3 +1,4 @@
+//nolint:nilnil // quota test double은 production 계약(QuotaExceeded 상세와 error를 함께 반환)을 파일 전반에서 그대로 재현한다.
 package draw
 
 import (
@@ -84,6 +85,7 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return 2, nil, false, nil
 	}))
+
 	h.creator.err = errors.New("gen failed")
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -97,6 +99,7 @@ func TestHandleDrawImage_QuotaImageSendFailed_ShowsRemaining(t *testing.T) {
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return 2, nil, false, nil
 	}))
+
 	h.replier.err = errors.New("send failed")
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -109,6 +112,7 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	h := newDrawHandlerHarness(t, withQuota(func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 		return 2, nil, false, nil
 	}))
+
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})

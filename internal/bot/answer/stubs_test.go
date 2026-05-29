@@ -132,7 +132,9 @@ func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, _, _ strin
 
 func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, _, _ string, _ cliproxy.TokenUsage, _ string) error {
 	s.managedCalls++
+
 	s.lastManagedID = sessionID
+
 	return s.appendErr
 }
 
@@ -256,7 +258,7 @@ func (s *stubComposer) Compose(_ session.Session, _ []memcapture.Hit, _ []memcap
 	return []cliproxy.Message{{Role: "user", Content: "test"}}, nil
 }
 
-func (s *stubComposer) ValidationCause(err error) error {
+func (s *stubComposer) ValidationCause(_ error) error {
 	if s.causeErr != nil {
 		return s.causeErr
 	}

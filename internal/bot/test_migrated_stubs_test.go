@@ -29,6 +29,7 @@ type stubMarkdownReplier struct {
 
 func (s *stubMarkdownReplier) SendMarkdownReply(_ context.Context, command MarkdownReplyCommand) error {
 	s.calls++
+
 	s.messages = append(s.messages, command.Markdown)
 	s.commands = append(s.commands, command)
 

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
@@ -24,8 +23,6 @@ const (
 	memberNicknameUpdatedEventType   = MemberNicknameUpdatedEventType
 	memberIdentityEventProfileChange = MemberIdentityEventProfileChange
 )
-
-var nicknameHistoryTimeZone = time.FixedZone("KST", 9*60*60)
 
 type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
 
@@ -243,10 +240,6 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 	}
 
 	return json.Unmarshal([]byte(raw), target) == nil
-}
-
-func formatNicknameHistoryTimestamp(timestamp int64) string {
-	return time.Unix(normalizeEventTimestamp(timestamp), 0).In(nicknameHistoryTimeZone).Format("060102 15:04")
 }
 
 func normalizeEventTimestamp(timestamp int64) int64 {

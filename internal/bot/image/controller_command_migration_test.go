@@ -18,7 +18,7 @@ func TestHandleAskImageCommand_WithoutAttachedImageShowsUsage(t *testing.T) {
 	h.controller().HandleAskImageCommand(t.Context(), meta, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
-		Prompt:   "이 사진 뭐야?",
+		Prompt:   testPromptWhatImage,
 	})
 
 	assertSingleImageReply(t, h.replies, "image_usage")
@@ -42,7 +42,7 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testi
 	h.controller().HandleAskImageCommand(t.Context(), &MessageMeta{UserID: captureTestUserID}, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
-		Prompt:   "이 사진 뭐야?",
+		Prompt:   testPromptWhatImage,
 	})
 
 	assertSingleImageReply(t, h.replies, "image_usage")
@@ -56,6 +56,7 @@ func TestHandleAskImageCommand_CrossServicePendingDisabled(t *testing.T) {
 	t.Parallel()
 
 	redis := miniredis.RunT(t)
+
 	client, err := valkey.NewClient(valkey.ClientOption{
 		InitAddress:  []string{redis.Addr()},
 		DisableCache: true,
@@ -63,19 +64,22 @@ func TestHandleAskImageCommand_CrossServicePendingDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
+
 	t.Cleanup(func() {
 		client.Close()
 		redis.Close()
 	})
 
 	h := newImageControllerHarness(t)
+
 	h.pending = NewValkeyPendingStore(client, PendingTTL, nil)
+
 	meta := testImageMeta()
 
 	h.controller().HandleAskImageCommand(t.Context(), meta, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
-		Prompt:   "이 사진 뭐야?",
+		Prompt:   testPromptWhatImage,
 	})
 
 	assertSingleImageReply(t, h.replies, "image_usage")
@@ -93,7 +97,7 @@ func TestHandleIncomingImageCommand_WithoutAcceptedCommandPreservesPending(t *te
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
 
-	mustStorePendingImage(t, h, "이 사진 뭐야?", meta)
+	mustStorePendingImage(t, h, testPromptWhatImage, meta)
 
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{})
 	if handled {
@@ -111,7 +115,7 @@ func TestHandleIncomingImageCommand_WithoutAcceptedCommandPreservesPending(t *te
 		t.Fatalf("pending.Take() error = %v", err)
 	}
 
-	if !ok || pending == nil || pending.Prompt != "이 사진 뭐야?" {
+	if !ok || pending == nil || pending.Prompt != testPromptWhatImage {
 		t.Fatalf("pending = %#v ok = %v, want original pending image question", pending, ok)
 	}
 }
@@ -130,6 +134,7 @@ func TestHandleIncomingImageCommand_WithoutPromptReturnsFalse(t *testing.T) {
 	}
 
 	assertNoImageReplies(t, h.replies)
+
 	if h.metrics.askAccepted != 0 {
 		t.Fatalf("askAccepted = %d, want 0", h.metrics.askAccepted)
 	}
@@ -197,7 +202,7 @@ func TestHandleIncomingImageCommand_BannedUserIgnored(t *testing.T) {
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true for consumed banned command")
@@ -220,7 +225,7 @@ func TestHandleIncomingImageCommand_UserIDRequired(t *testing.T) {
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), &MessageMeta{RoomID: captureTestRoomID}, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true for consumed invalid command")

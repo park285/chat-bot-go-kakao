@@ -21,12 +21,12 @@ func TestExecuteGenerate_Success(t *testing.T) {
 
 	want := cliproxy.CompletionResult{
 		Text:  "test answer",
-		Model: "gpt-test",
+		Model: testModel,
 		Usage: cliproxy.TokenUsage{InputTokens: 10, OutputTokens: 5},
 	}
 
 	got, err := ctrl.executeGenerate(
-		context.Background(),
+		t.Context(),
 		[]cliproxy.Message{{Role: "user", Content: "hi"}},
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			return want, nil
@@ -44,7 +44,7 @@ func TestExecuteGenerate_GeneratorError(t *testing.T) {
 	genErr := errors.New("upstream failure")
 
 	_, err := ctrl.executeGenerate(
-		context.Background(),
+		t.Context(),
 		nil,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			return cliproxy.CompletionResult{}, genErr
@@ -59,7 +59,7 @@ func TestExecuteGenerate_ContextCancelled(t *testing.T) {
 	t.Parallel()
 
 	ctrl := Controller{}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	_, err := ctrl.executeGenerate(
@@ -67,6 +67,7 @@ func TestExecuteGenerate_ContextCancelled(t *testing.T) {
 		nil,
 		func(ctx context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			<-ctx.Done()
+
 			return cliproxy.CompletionResult{}, ctx.Err()
 		},
 	)
@@ -82,61 +83,63 @@ func TestErrInsufficientImageVisionBudget_IsSentinel(t *testing.T) {
 	assert.ErrorIs(t, wrapped, ErrInsufficientImageVisionBudget)
 }
 
+type generationBudgetCase struct {
+	name           string
+	commandKind    parse.CommandKind
+	minBudget      time.Duration
+	deadlineOffset time.Duration
+	hasDeadline    bool
+	wantErr        bool
+	wantSentinel   error
+}
+
+var generationBudgetCases = []generationBudgetCase{
+	{
+		name:           "text_command_always_passes",
+		commandKind:    parse.CommandAsk,
+		minBudget:      5 * time.Second,
+		hasDeadline:    true,
+		deadlineOffset: 1 * time.Second,
+		wantErr:        false,
+	},
+	{
+		name:           "image_command_zero_budget_passes",
+		commandKind:    parse.CommandAskImage,
+		minBudget:      0,
+		hasDeadline:    true,
+		deadlineOffset: 1 * time.Second,
+		wantErr:        false,
+	},
+	{
+		name:           "image_command_sufficient_budget",
+		commandKind:    parse.CommandAskImage,
+		minBudget:      2 * time.Second,
+		hasDeadline:    true,
+		deadlineOffset: 10 * time.Second,
+		wantErr:        false,
+	},
+	{
+		name:           "image_command_insufficient_budget",
+		commandKind:    parse.CommandAskImage,
+		minBudget:      10 * time.Second,
+		hasDeadline:    true,
+		deadlineOffset: 1 * time.Second,
+		wantErr:        true,
+		wantSentinel:   ErrInsufficientImageVisionBudget,
+	},
+	{
+		name:        "image_command_no_deadline_passes",
+		commandKind: parse.CommandAskImage,
+		minBudget:   5 * time.Second,
+		hasDeadline: false,
+		wantErr:     false,
+	},
+}
+
 func TestEnsureGenerationRequestBudget(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name         string
-		commandKind  parse.CommandKind
-		minBudget    time.Duration
-		deadline     time.Time
-		hasDeadline  bool
-		wantErr      bool
-		wantSentinel error
-	}{
-		{
-			name:        "text_command_always_passes",
-			commandKind: parse.CommandAsk,
-			minBudget:   5 * time.Second,
-			hasDeadline: true,
-			deadline:    time.Now().Add(1 * time.Second),
-			wantErr:     false,
-		},
-		{
-			name:        "image_command_zero_budget_passes",
-			commandKind: parse.CommandAskImage,
-			minBudget:   0,
-			hasDeadline: true,
-			deadline:    time.Now().Add(1 * time.Second),
-			wantErr:     false,
-		},
-		{
-			name:        "image_command_sufficient_budget",
-			commandKind: parse.CommandAskImage,
-			minBudget:   2 * time.Second,
-			hasDeadline: true,
-			deadline:    time.Now().Add(10 * time.Second),
-			wantErr:     false,
-		},
-		{
-			name:         "image_command_insufficient_budget",
-			commandKind:  parse.CommandAskImage,
-			minBudget:    10 * time.Second,
-			hasDeadline:  true,
-			deadline:     time.Now().Add(1 * time.Second),
-			wantErr:      true,
-			wantSentinel: ErrInsufficientImageVisionBudget,
-		},
-		{
-			name:        "image_command_no_deadline_passes",
-			commandKind: parse.CommandAskImage,
-			minBudget:   5 * time.Second,
-			hasDeadline: false,
-			wantErr:     false,
-		},
-	}
-
-	for _, tt := range tests {
+	for _, tt := range generationBudgetCases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -144,21 +147,23 @@ func TestEnsureGenerationRequestBudget(t *testing.T) {
 				Deps: Deps{ImageVisionMinBudget: tt.minBudget},
 			}
 
-			var ctx context.Context
+			ctx := t.Context()
+
 			if tt.hasDeadline {
 				var cancel context.CancelFunc
-				ctx, cancel = context.WithDeadline(context.Background(), tt.deadline)
+
+				ctx, cancel = context.WithDeadline(ctx, time.Now().Add(tt.deadlineOffset))
+
 				defer cancel()
-			} else {
-				ctx = context.Background()
 			}
 
 			err := ctrl.ensureGenerationRequestBudget(ctx, tt.commandKind)
 
 			if tt.wantErr {
 				require.Error(t, err)
+
 				if tt.wantSentinel != nil {
-					assert.ErrorIs(t, err, tt.wantSentinel)
+					require.ErrorIs(t, err, tt.wantSentinel)
 				}
 			} else {
 				assert.NoError(t, err)
@@ -207,14 +212,14 @@ func TestAppendRequestTimeoutRemainingAs(t *testing.T) {
 	t.Run("context_without_deadline_returns_original", func(t *testing.T) {
 		t.Parallel()
 
-		attrs := appendRequestTimeoutRemainingAs(context.Background(), nil, "key")
+		attrs := appendRequestTimeoutRemainingAs(t.Context(), nil, "key")
 		assert.Empty(t, attrs)
 	})
 
 	t.Run("context_with_deadline_appends", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 
 		attrs := appendRequestTimeoutRemainingAs(ctx, nil, "remaining")
@@ -236,7 +241,7 @@ func TestRequestTimeoutRemaining(t *testing.T) {
 	t.Run("context_with_deadline", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 
 		remaining, ok := requestTimeoutRemaining(ctx)
@@ -247,7 +252,7 @@ func TestRequestTimeoutRemaining(t *testing.T) {
 	t.Run("context_without_deadline", func(t *testing.T) {
 		t.Parallel()
 
-		_, ok := requestTimeoutRemaining(context.Background())
+		_, ok := requestTimeoutRemaining(t.Context())
 		assert.False(t, ok)
 	})
 }

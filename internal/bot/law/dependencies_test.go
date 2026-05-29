@@ -26,9 +26,9 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		{
 			name: "active_session_id_takes_precedence",
 			meta: &MessageMeta{
-				RoomID:          "room-1",
-				ThreadID:        "thread-1",
-				UserID:          "user-1",
+				RoomID:          testRoomID,
+				ThreadID:        testThreadID,
+				UserID:          testUserID,
 				ActiveSessionID: "session-override",
 			},
 			wantRoom: "session-override", wantThread: "", wantUser: "",
@@ -36,28 +36,28 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		{
 			name: "fallback_to_room_thread_user",
 			meta: &MessageMeta{
-				RoomID:   "room-1",
-				ThreadID: "thread-1",
-				UserID:   "user-1",
+				RoomID:   testRoomID,
+				ThreadID: testThreadID,
+				UserID:   testUserID,
 			},
-			wantRoom: "room-1", wantThread: "thread-1", wantUser: "user-1",
+			wantRoom: testRoomID, wantThread: testThreadID, wantUser: testUserID,
 		},
 		{
 			name: "thread_trimmed",
 			meta: &MessageMeta{
-				RoomID:   "room-1",
+				RoomID:   testRoomID,
 				ThreadID: "  thread-1  ",
-				UserID:   "user-1",
+				UserID:   testUserID,
 			},
-			wantRoom: "room-1", wantThread: "thread-1", wantUser: "user-1",
+			wantRoom: testRoomID, wantThread: testThreadID, wantUser: testUserID,
 		},
 		{
 			name: "empty_thread",
 			meta: &MessageMeta{
-				RoomID: "room-1",
-				UserID: "user-1",
+				RoomID: testRoomID,
+				UserID: testUserID,
 			},
-			wantRoom: "room-1", wantThread: "", wantUser: "user-1",
+			wantRoom: testRoomID, wantThread: "", wantUser: testUserID,
 		},
 	}
 
@@ -84,7 +84,7 @@ func TestMessageMeta_SessionThreadKey(t *testing.T) {
 		{name: "nil_meta", meta: nil, want: ""},
 		{name: "empty_thread", meta: &MessageMeta{}, want: ""},
 		{name: "trimmed", meta: &MessageMeta{ThreadID: "  t-1  "}, want: "t-1"},
-		{name: "normal", meta: &MessageMeta{ThreadID: "thread-1"}, want: "thread-1"},
+		{name: "normal", meta: &MessageMeta{ThreadID: testThreadID}, want: testThreadID},
 	}
 
 	for _, tt := range tests {
@@ -132,7 +132,8 @@ func TestController_GenerationContext_DefaultFallback(t *testing.T) {
 	t.Parallel()
 
 	ctrl := Controller{}
-	ctx, cancel := ctrl.generationContext(context.Background(), 100*time.Millisecond)
+	ctx, cancel := ctrl.generationContext(t.Context(), 100*time.Millisecond)
+
 	defer cancel()
 
 	deadline, ok := ctx.Deadline()
@@ -152,7 +153,7 @@ func TestController_GenerationContext_CustomProvider(t *testing.T) {
 		},
 	}
 
-	_, cancel := ctrl.generationContext(context.Background(), time.Second)
+	_, cancel := ctrl.generationContext(t.Context(), time.Second)
 	defer cancel()
 
 	assert.True(t, customCalled)
@@ -162,7 +163,8 @@ func TestController_DependencyContext_DefaultFallback(t *testing.T) {
 	t.Parallel()
 
 	ctrl := Controller{}
-	ctx, cancel := ctrl.dependencyContext(context.Background())
+	ctx, cancel := ctrl.dependencyContext(t.Context())
+
 	defer cancel()
 
 	assert.NotNil(t, ctx)
@@ -175,7 +177,8 @@ func TestController_DetachedTimeout_DefaultFallback(t *testing.T) {
 		t.Parallel()
 
 		ctrl := Controller{}
-		ctx, cancel := ctrl.detachedTimeout(context.Background(), 100*time.Millisecond)
+		ctx, cancel := ctrl.detachedTimeout(t.Context(), 100*time.Millisecond)
+
 		defer cancel()
 
 		_, ok := ctx.Deadline()
@@ -186,7 +189,8 @@ func TestController_DetachedTimeout_DefaultFallback(t *testing.T) {
 		t.Parallel()
 
 		ctrl := Controller{}
-		ctx, cancel := ctrl.detachedTimeout(context.Background(), 0)
+		ctx, cancel := ctrl.detachedTimeout(t.Context(), 0)
+
 		defer cancel()
 
 		_, ok := ctx.Deadline()
@@ -197,7 +201,8 @@ func TestController_DetachedTimeout_DefaultFallback(t *testing.T) {
 		t.Parallel()
 
 		ctrl := Controller{}
-		ctx, cancel := ctrl.detachedTimeout(context.Background(), -1)
+		ctx, cancel := ctrl.detachedTimeout(t.Context(), -1)
+
 		defer cancel()
 
 		_, ok := ctx.Deadline()
@@ -209,7 +214,7 @@ func TestController_DetachedTimeout_ParentCancelDoesNotPropagate(t *testing.T) {
 	t.Parallel()
 
 	ctrl := Controller{}
-	parent, parentCancel := context.WithCancel(context.Background())
+	parent, parentCancel := context.WithCancel(t.Context())
 
 	ctx, cancel := ctrl.detachedTimeout(parent, 5*time.Second)
 	defer cancel()
@@ -218,7 +223,7 @@ func TestController_DetachedTimeout_ParentCancelDoesNotPropagate(t *testing.T) {
 
 	select {
 	case <-ctx.Done():
-		t.Fatal("detached context should not be cancelled when parent is cancelled")
+		t.Fatal("detached context should not be canceled when parent is canceled")
 	default:
 	}
 }

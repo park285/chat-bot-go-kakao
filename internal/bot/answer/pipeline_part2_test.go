@@ -40,13 +40,14 @@ func TestRunPipeline_ComposeError_ValidationCause(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			t.Fatal("generate should not be called after compose error")
+
 			return cliproxy.CompletionResult{}, nil
 		},
 	)
@@ -82,13 +83,14 @@ func TestRunPipeline_ComposeError_NonValidation(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			t.Fatal("generate should not be called after compose error")
+
 			return cliproxy.CompletionResult{}, nil
 		},
 	)
@@ -130,22 +132,32 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 	}}
 
 	meta := testMeta()
+
 	var receivedMessages []cliproxy.Message
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, msgs []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			receivedMessages = msgs
-			return cliproxy.CompletionResult{Text: "answer", Model: "gpt-test"}, nil
+			return cliproxy.CompletionResult{Text: "answer", Model: testModel}, nil
 		},
 	)
 
 	require.Len(t, receivedMessages, 2)
 	assert.Equal(t, "structured", receivedMessages[0].Content)
+}
+
+func newMemoryPreferenceController(runtime *stubRuntime, memory *stubMemoryClient, globalEnabled bool) Controller {
+	return Controller{Deps: Deps{
+		Runtime:               runtime,
+		Memory:                memory,
+		LongTermMemoryEnabled: globalEnabled,
+		Logger:                testLogger(),
+	}}
 }
 
 func TestResolveMemoryPreference(t *testing.T) {
@@ -155,19 +167,13 @@ func TestResolveMemoryPreference(t *testing.T) {
 		t.Parallel()
 
 		runtime := &stubRuntime{}
-		memory := &stubMemoryClient{enabled: true}
-
-		ctrl := Controller{Deps: Deps{
-			Runtime:               runtime,
-			Memory:                memory,
-			LongTermMemoryEnabled: false,
-			Logger:                testLogger(),
-		}}
+		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: true}, false)
 
 		meta := testMeta()
+
 		meta.MemoryEnabled = true
 
-		ctrl.resolveMemoryPreference(context.Background(), meta, parse.CommandAsk)
+		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
 
 		assert.False(t, meta.MemoryEnabled)
 		assert.Contains(t, runtime.logStages, "memory_globally_disabled")
@@ -177,18 +183,11 @@ func TestResolveMemoryPreference(t *testing.T) {
 		t.Parallel()
 
 		runtime := &stubRuntime{}
-		memory := &stubMemoryClient{enabled: true}
-
-		ctrl := Controller{Deps: Deps{
-			Runtime:               runtime,
-			Memory:                memory,
-			LongTermMemoryEnabled: true,
-			Logger:                testLogger(),
-		}}
+		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: true}, true)
 
 		meta := testMeta()
 
-		ctrl.resolveMemoryPreference(context.Background(), meta, parse.CommandAsk)
+		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
 
 		assert.True(t, meta.MemoryEnabled)
 		assert.Contains(t, runtime.logStages, "memory_preference_loaded")
@@ -198,18 +197,11 @@ func TestResolveMemoryPreference(t *testing.T) {
 		t.Parallel()
 
 		runtime := &stubRuntime{}
-		memory := &stubMemoryClient{enabled: false}
-
-		ctrl := Controller{Deps: Deps{
-			Runtime:               runtime,
-			Memory:                memory,
-			LongTermMemoryEnabled: true,
-			Logger:                testLogger(),
-		}}
+		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enabled: false}, true)
 
 		meta := testMeta()
 
-		ctrl.resolveMemoryPreference(context.Background(), meta, parse.CommandAsk)
+		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
 
 		assert.False(t, meta.MemoryEnabled)
 	})
@@ -218,18 +210,11 @@ func TestResolveMemoryPreference(t *testing.T) {
 		t.Parallel()
 
 		runtime := &stubRuntime{}
-		memory := &stubMemoryClient{enableErr: errors.New("connection refused")}
-
-		ctrl := Controller{Deps: Deps{
-			Runtime:               runtime,
-			Memory:                memory,
-			LongTermMemoryEnabled: true,
-			Logger:                testLogger(),
-		}}
+		ctrl := newMemoryPreferenceController(runtime, &stubMemoryClient{enableErr: errors.New("connection refused")}, true)
 
 		meta := testMeta()
 
-		ctrl.resolveMemoryPreference(context.Background(), meta, parse.CommandAsk)
+		ctrl.resolveMemoryPreference(t.Context(), meta, parse.CommandAsk)
 
 		assert.False(t, meta.MemoryEnabled)
 		assert.Contains(t, runtime.logStages, "memory_preference_failed")

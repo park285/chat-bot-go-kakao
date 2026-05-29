@@ -93,6 +93,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	return h
 }
 
+//nolint:maintidx // test harness가 Dependencies 전체를 한곳에서 묶어 wiring을 응집한다 — 분해하면 의존성 배선이 흩어진다.
 func (h *imageControllerHarness) controller() Controller {
 	return NewController(Dependencies{
 		PendingImages:  h.pending,
@@ -129,9 +130,7 @@ func (h *imageControllerHarness) controller() Controller {
 
 			return h.resolveOK
 		},
-		NewDependencyContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithCancel(ctx)
-		},
+		NewDependencyContext: context.WithCancel,
 		AcquireUserLock: func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
 			return h.locks.acquire(ctx, meta, scope, ttl, func() {
 				h.replies = append(h.replies, h.messages.Get("bot.errors.already_processing"))
@@ -147,6 +146,7 @@ func (h *imageControllerHarness) controller() Controller {
 			if h.queueReject {
 				return false
 			}
+
 			if h.inlineJobs {
 				task()
 
@@ -172,6 +172,7 @@ func (h *imageControllerHarness) controller() Controller {
 			if h.downloadFn != nil {
 				return h.downloadFn(ctx, imageURL)
 			}
+
 			if h.downloadErr != nil {
 				return nil, h.downloadErr
 			}
@@ -188,6 +189,7 @@ func (h *imageControllerHarness) waitForJobs(t *testing.T) {
 	t.Helper()
 
 	done := make(chan struct{})
+
 	go func() {
 		h.jobWG.Wait()
 		close(done)
@@ -211,6 +213,7 @@ type stubImageSessionStore struct {
 
 func (s *stubImageSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
 	s.loadCalls++
+
 	s.loadRoom = roomID
 	s.loadThread = threadID
 	s.loadUser = userID
@@ -272,6 +275,7 @@ type stubImageAnswerBridge struct {
 
 func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string) {
 	a.mu.Lock()
+
 	a.calls = append(a.calls, imageAnswerCall{
 		meta:     *meta,
 		prompt:   prompt,
@@ -329,6 +333,7 @@ func (l *stubImageLocks) acquire(_ context.Context, meta *MessageMeta, scope Loc
 	return func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
+
 		delete(l.held, key)
 	}, true
 }
@@ -349,6 +354,7 @@ func testOpenChatMeta(chatLogID string) *MessageMeta {
 
 func testOpenChatThreadMeta(chatLogID, threadID string) *MessageMeta {
 	meta := testOpenChatMeta(chatLogID)
+
 	meta.ThreadID = threadID
 	meta.ObservedThreadID = threadID
 
@@ -362,36 +368,4 @@ func testPromptSession() session.Session {
 			{Role: "assistant", Content: "previous assistant"},
 		},
 	}
-}
-
-func assertSingleImageReply(t *testing.T, got []string, want string) {
-	t.Helper()
-
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("replies = %#v, want single reply %q", got, want)
-	}
-}
-
-func assertNoImageReplies(t *testing.T, got []string) {
-	t.Helper()
-
-	if len(got) != 0 {
-		t.Fatalf("replies = %#v, want no replies", got)
-	}
-}
-
-func assertSingleAnswerCall(t *testing.T, h *imageControllerHarness, prompt, data, mimeType string) imageAnswerCall {
-	t.Helper()
-
-	calls := h.answer.snapshotCalls()
-	if len(calls) != 1 {
-		t.Fatalf("answer calls = %#v, want exactly one", calls)
-	}
-
-	call := calls[0]
-	if call.prompt != prompt || string(call.data) != data || call.mimeType != mimeType {
-		t.Fatalf("answer call = %#v, want prompt=%q data=%q mime=%q", call, prompt, data, mimeType)
-	}
-
-	return call
 }

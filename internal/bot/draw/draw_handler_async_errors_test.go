@@ -51,16 +51,21 @@ func (s *contextRecordingDrawStateStore) Store(ctx context.Context, state *Image
 	defer s.mu.Unlock()
 
 	s.storeCalls++
+
 	s.storeCtxErr = ctx.Err()
 	s.storeDeadline, s.storeHasDeadline = ctx.Deadline()
+
 	if s.storeCtxErr != nil {
 		return s.storeCtxErr
 	}
+
 	if s.storeErr != nil {
 		return s.storeErr
 	}
+
 	if state != nil {
 		copied := *state
+
 		copied.Image.Data = append([]byte(nil), state.Image.Data...)
 		s.stored = &copied
 	}
@@ -73,22 +78,28 @@ func (s *contextRecordingDrawStateStore) Get(ctx context.Context, _ *MessageMeta
 	defer s.mu.Unlock()
 
 	s.getCalls++
+
 	s.getCtxErr = ctx.Err()
 	s.getDeadline, s.getHasDeadline = ctx.Deadline()
+
 	if s.getCtxErr != nil {
 		return nil, false, s.getCtxErr
 	}
+
 	if s.getErr != nil {
 		return nil, false, s.getErr
 	}
+
 	if !s.getOK {
 		return &ImageState{}, false, nil
 	}
+
 	if s.getState == nil {
 		return &ImageState{}, true, nil
 	}
 
 	copied := *s.getState
+
 	copied.Image.Data = append([]byte(nil), s.getState.Image.Data...)
 
 	return &copied, true, nil
@@ -124,6 +135,7 @@ func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
+
 	go func() {
 		h.ctrl.HandleDrawImageCommand(ctx, &MessageMeta{
 			RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
@@ -167,6 +179,7 @@ func TestHandleDrawImage_GuardBlocked(t *testing.T) {
 
 func TestHandleDrawImage_GenerationFailed(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.creator.err = errors.New("gen failed")
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -200,6 +213,7 @@ func TestHandleDrawImage_ImageReplierNil(t *testing.T) {
 
 func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.replier.err = errors.New("send failed")
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -210,6 +224,7 @@ func TestHandleDrawImage_ImageSendFails(t *testing.T) {
 
 func TestHandleDrawImage_NoImageData(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{Text: "text only"}
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -222,7 +237,9 @@ func TestHandleDrawImage_NoImageData(t *testing.T) {
 
 func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 	var buf bytes.Buffer
+
 	h := newDrawHandlerHarness(t)
+
 	h.creator.err = fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)
 	h.ctrl.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
@@ -234,6 +251,7 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 
 	entries := drawLogEntries(t, &buf)
 	require.NotEmpty(t, entries)
+
 	entry := entries[len(entries)-1]
 	assert.Equal(t, "draw_generation_no_image", entry["msg"])
 	assert.Equal(t, "no_image_part", entry["reason"])

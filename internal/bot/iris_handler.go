@@ -81,13 +81,13 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	return incoming
 }
 
-func incomingMentionTargetsFromWebhookMentions(mentions []webhook.WebhookMention) []IncomingMentionTarget {
-	if len(mentions) == 0 {
+func incomingMentionTargetsFromWebhookMentions(webhookMentions []webhook.WebhookMention) []IncomingMentionTarget {
+	if len(webhookMentions) == 0 {
 		return nil
 	}
 
-	targets := make([]IncomingMentionTarget, 0, len(mentions))
-	for _, mention := range mentions {
+	targets := make([]IncomingMentionTarget, 0, len(webhookMentions))
+	for _, mention := range webhookMentions {
 		userID := strings.TrimSpace(mention.UserID)
 		if userID == "" {
 			continue

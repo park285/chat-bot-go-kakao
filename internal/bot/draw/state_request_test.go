@@ -219,7 +219,7 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 	sessions := &drawTestSessionStore{sess: session.Session{
 		Summary: "remember the red scarf",
 		Turns: []session.Turn{
-			{Role: "assistant", Content: "The character has a red scarf."},
+			{Role: messageRoleAssistant, Content: "The character has a red scarf."},
 			{Role: "tool", Content: "Use the same pose."},
 			{Role: "user", Content: ""},
 		},

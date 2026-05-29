@@ -21,7 +21,7 @@ func TestLawFollowUpArticlePattern(t *testing.T) {
 		input string
 		want  bool
 	}{
-		{name: "matches_article", input: "제750조", want: true},
+		{name: "matches_article", input: testLawArticle750, want: true},
 		{name: "matches_article_inline", input: "민법 제1조에 따르면", want: true},
 		{name: "no_match_plain", input: "일반 텍스트", want: false},
 		{name: "no_match_partial", input: "제조업", want: false},
@@ -66,13 +66,13 @@ func TestLawCompletionModel(t *testing.T) {
 	t.Parallel()
 
 	ctrl := Controller{}
-	assert.Equal(t, "gpt-5.5", ctrl.lawCompletionModel())
+	assert.Equal(t, defaultLawCompletionModel, ctrl.lawCompletionModel())
 }
 
 func TestRouteKindConstants(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, RouteKind(0), RouteSearch)
-	assert.Equal(t, RouteKind(1), RouteFollowUp)
+	assert.Equal(t, RouteSearch, RouteKind(0))
+	assert.Equal(t, RouteFollowUp, RouteKind(1))
 	assert.NotEqual(t, RouteSearch, RouteFollowUp)
 }

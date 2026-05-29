@@ -123,8 +123,8 @@ func (r serviceSimRuntime) SendSimReply(ctx context.Context, meta *messageContex
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
-func (r serviceSimRuntime) SendSimAnswer(ctx context.Context, meta *messageContext, answer string) bool {
-	return r.sendAnswer(ctx, meta, answer)
+func (r serviceSimRuntime) SendSimAnswer(ctx context.Context, meta *messageContext, text string) bool {
+	return r.sendAnswer(ctx, meta, text)
 }
 
 func (r serviceSimRuntime) RejectIfBanned(meta *messageContext) bool {
@@ -167,8 +167,8 @@ func (r serviceSimRuntime) LogStructuredOutputFallback(meta *messageContext, com
 	logStructuredOutputFallback(r.logger, r.logAnswerPipelineStage, meta, commandKind, reason, err)
 }
 
-func (r serviceSimRuntime) RenderAnswerOutput(answer string) string {
-	return r.renderAnswerOutput(answer)
+func (r serviceSimRuntime) RenderAnswerOutput(text string) string {
+	return r.renderAnswerOutput(text)
 }
 
 func (r serviceSimRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
@@ -183,8 +183,8 @@ func (r serviceSimRuntime) PromptCacheKey(meta *messageContext) string {
 	return promptCacheKey(meta)
 }
 
-func (r serviceSimRuntime) ValidateGeneratedAnswer(answer string) error {
-	if err := validateGeneratedAnswer(answer); err != nil {
+func (r serviceSimRuntime) ValidateGeneratedAnswer(text string) error {
+	if err := validateGeneratedAnswer(text); err != nil {
 		return fmt.Errorf("validate sim answer: %w", err)
 	}
 
