@@ -264,10 +264,13 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 	t.Parallel()
 
-	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second,
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
+		AsyncOptions: AsyncOptions{
+			CaptureTimeout: time.Second,
 
-		CommandWorkers:   2,
-		CommandQueueSize: 4}, GenerationTimeout: 10 * time.Millisecond,
+			CommandWorkers:   2,
+			CommandQueueSize: 4,
+		}, GenerationTimeout: 10 * time.Millisecond,
 		ImageVisionTimeout: 90 * time.Millisecond,
 	})
 

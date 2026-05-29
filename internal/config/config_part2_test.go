@@ -329,10 +329,13 @@ func newValidSharedConfig() *Config {
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
 			TemperatureMax:     1.5,
-		}, ObservabilityConfig: ObservabilityConfig{OTelServiceName: "chat-bot-go-kakao",
+		}, ObservabilityConfig: ObservabilityConfig{
+			OTelServiceName:      "chat-bot-go-kakao",
 			OTelTraceSampleRatio: 0.1,
 			MetricsEnabled:       true,
-			ReadyCacheTTL:        time.Second}, AdminConfig: AdminConfig{AdminEnabled: true,
+			ReadyCacheTTL:        time.Second,
+		}, AdminConfig: AdminConfig{
+			AdminEnabled:         true,
 			AdminToken:           "secret",
 			AdminUserIDs:         []string{"admin-1"},
 			AdminUserRoles:       map[string]string{"admin-1": "viewer"},
@@ -340,24 +343,33 @@ func newValidSharedConfig() *Config {
 			AdminRateLimit:       10,
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour}, MemoryStoreConfig: MemoryStoreConfig{DatabaseBootstrapEnabled: true}, WebhookConfig: WebhookConfig{WebhookWorkerCount: 16,
+			AdminAuditRetention:  24 * time.Hour,
+		}, MemoryStoreConfig: MemoryStoreConfig{DatabaseBootstrapEnabled: true}, WebhookConfig: WebhookConfig{
+			WebhookWorkerCount:    16,
 			WebhookQueueSize:      1000,
 			WebhookEnqueueTimeout: 50 * time.Millisecond,
 			WebhookHandlerTimeout: 120 * time.Second,
 			WebhookDedupTTL:       60 * time.Second,
 			WebhookDedupTimeout:   200 * time.Millisecond,
-			WebhookMaxBodyBytes:   64 << 10}, HTTPServerConfig: HTTPServerConfig{HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPReadTimeout:     30 * time.Second,
-			HTTPWriteTimeout:    130 * time.Second,
-			HTTPIdleTimeout:     120 * time.Second,
-			HTTPShutdownTimeout: 10 * time.Second}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "messages.yml",
-			PromptsPath: "prompts.yml",
+			WebhookMaxBodyBytes:   64 << 10,
+		}, HTTPServerConfig: HTTPServerConfig{
+			HTTPReadHeaderTimeout: 5 * time.Second,
+			HTTPReadTimeout:       30 * time.Second,
+			HTTPWriteTimeout:      130 * time.Second,
+			HTTPIdleTimeout:       120 * time.Second,
+			HTTPShutdownTimeout:   10 * time.Second,
+		}, AssetPathsConfig: AssetPathsConfig{
+			MessagesPath: "messages.yml",
+			PromptsPath:  "prompts.yml",
 
 			ResponseSchemaDir:    testResponseSchemaDir(),
 			UILabelsPath:         testUILabelsPath(),
 			ResponseRendererPath: testResponseRendererPath(),
-			UserTemplatesDir:     testUserTemplatesDir()}, GuardConfig: GuardConfig{GuardEnabled: true,
-			GuardRulepacksDir: "rulepacks"},
+			UserTemplatesDir:     testUserTemplatesDir(),
+		}, GuardConfig: GuardConfig{
+			GuardEnabled:      true,
+			GuardRulepacksDir: "rulepacks",
+		},
 	}
 }
 
