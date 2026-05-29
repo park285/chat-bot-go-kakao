@@ -5,9 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {

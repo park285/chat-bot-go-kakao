@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestExecuteGenerate_Success(t *testing.T) {

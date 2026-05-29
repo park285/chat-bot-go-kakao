@@ -3,9 +3,10 @@ package answer
 import (
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 func TestIsCasualSmallTalkPrompt(t *testing.T) {

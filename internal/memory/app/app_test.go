@@ -32,12 +32,14 @@ func TestNewMemoryConsumersRespectsConfiguredCount(t *testing.T) {
 	t.Parallel()
 
 	consumers := newMemoryConsumers(&config.Config{
-		LongTermMemoryEnabled: true, MemoryCaptureConfig: config.MemoryCaptureConfig{MemoryCaptureStreamKey: "capture",
+		LongTermMemoryEnabled: true, MemoryCaptureConfig: config.MemoryCaptureConfig{
+			MemoryCaptureStreamKey:     "capture",
 			MemoryCaptureDLQStreamKey:  "capture:dlq",
 			MemoryCaptureConsumerGroup: "memory-service",
 			MemoryCaptureConsumerCount: 3,
 			MemoryCaptureMaxRetries:    5,
-			MemoryCaptureClaimIdle:     time.Minute},
+			MemoryCaptureClaimIdle:     time.Minute,
+		},
 	}, nil, nil, &memory.Service{}, nil)
 
 	if len(consumers) != 3 {
@@ -148,10 +150,12 @@ func TestNewMemoryHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
 	t.Parallel()
 
 	server := newMemoryHTTPServer(&config.Config{
-		ServerPort: 30002, HTTPServerConfig: config.HTTPServerConfig{HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPReadTimeout:  30 * time.Second,
-			HTTPWriteTimeout: 30 * time.Second,
-			HTTPIdleTimeout:  2 * time.Minute},
+		ServerPort: 30002, HTTPServerConfig: config.HTTPServerConfig{
+			HTTPReadHeaderTimeout: 5 * time.Second,
+			HTTPReadTimeout:       30 * time.Second,
+			HTTPWriteTimeout:      30 * time.Second,
+			HTTPIdleTimeout:       2 * time.Minute,
+		},
 	}, &App{cfg: &config.Config{}}, memoryAppServices{}, nil, nil)
 
 	if server.ReadHeaderTimeout != 5*time.Second {

@@ -63,10 +63,12 @@ func TestBuildRuntimeBootstrapSuccess(t *testing.T) {
 		LogDir:   t.TempDir(),
 		LogFile:  defaultLogFileName,
 
-		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true,
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{
+			MetricsEnabled: true,
 
 			ReadyCacheTTL:   0,
-			OTelServiceName: testServiceName},
+			OTelServiceName: testServiceName,
+		},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
@@ -120,9 +122,11 @@ func TestBuildRuntimeBootstrapCreatesRuntimeCountersWhenMetricsDisabled(t *testi
 		LogDir:   t.TempDir(),
 		LogFile:  defaultLogFileName,
 
-		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: false,
+		ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{
+			MetricsEnabled: false,
 
-			OTelServiceName: testServiceName},
+			OTelServiceName: testServiceName,
+		},
 	})
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)

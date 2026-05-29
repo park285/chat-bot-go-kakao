@@ -113,17 +113,22 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
 			TemperatureMax:     1.5,
-		}, ObservabilityConfig: config.ObservabilityConfig{OTelServiceName: "chat-bot-go-kakao",
+		}, ObservabilityConfig: config.ObservabilityConfig{
+			OTelServiceName:      "chat-bot-go-kakao",
 			OTelTraceSampleRatio: 0.1,
 			MetricsEnabled:       true,
 
-			ReadyCacheTTL: time.Second}, AdminConfig: config.AdminConfig{AdminEnabled: true,
+			ReadyCacheTTL: time.Second,
+		}, AdminConfig: config.AdminConfig{
+			AdminEnabled:         true,
 			AdminToken:           "admin-secret",
 			AdminUserIDs:         []string{"admin-user"},
 			AdminRateLimit:       10,
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour}, IrisConfig: config.IrisConfig{IrisBaseURL: irisStub.URL,
+			AdminAuditRetention:  24 * time.Hour,
+		}, IrisConfig: config.IrisConfig{
+			IrisBaseURL:      irisStub.URL,
 			IrisWebhookToken: "webhook-secret",
 			IrisBotToken:     "bot-secret",
 			IrisTransport:    "http1",
@@ -133,9 +138,11 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			IrisResponseHeaderTimeout: 2 * time.Second,
 			IrisIdleConnTimeout:       90 * time.Second,
 			IrisMaxIdleConns:          10,
-			IrisMaxIdleConnsPerHost:   10}, CLIProxyConfig: config.CLIProxyConfig{CLIProxyBaseURL: "http://example.com/v1",
-			CLIProxyAPIKey: "dummy",
-			CLIProxyModel:  "dummy",
+			IrisMaxIdleConnsPerHost:   10,
+		}, CLIProxyConfig: config.CLIProxyConfig{
+			CLIProxyBaseURL: "http://example.com/v1",
+			CLIProxyAPIKey:  "dummy",
+			CLIProxyModel:   "dummy",
 
 			CLIProxyTimeout:               5 * time.Second,
 			CLIProxyDialTimeout:           time.Second,
@@ -143,37 +150,54 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			CLIProxyIdleConnTimeout:       90 * time.Second,
 			CLIProxyMaxIdleConns:          10,
 			CLIProxyMaxIdleConnsPerHost:   10,
-			CLIProxyBreakerEnabled:        false}, GeminiConfig: config.GeminiConfig{GeminiAPIKey: "dummy",
+			CLIProxyBreakerEnabled:        false,
+		}, GeminiConfig: config.GeminiConfig{
+			GeminiAPIKey:         "dummy",
 			GeminiIndexModel:     "gemini-3.1-flash-lite-preview",
 			GeminiEmbeddingModel: "gemini-embedding-2-preview",
 			GeminiEmbeddingDim:   1536,
 
-			GeminiTimeout: 5 * time.Second}, MemoryServiceConfig: config.MemoryServiceConfig{MemoryServiceBaseURL: irisStub.URL,
+			GeminiTimeout: 5 * time.Second,
+		}, MemoryServiceConfig: config.MemoryServiceConfig{
+			MemoryServiceBaseURL: irisStub.URL,
 			MemoryServiceToken:   "memory-token",
-			MemoryServiceTimeout: 3 * time.Second}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5,
+			MemoryServiceTimeout: 3 * time.Second,
+		}, MemoryStoreConfig: config.MemoryStoreConfig{
+			MemoryTopK:                  5,
 			MemoryMinScore:              0.25,
 			MemoryContextLimit:          3,
 			MemoryScoreSemanticWeight:   0.8,
 			MemoryScoreImportanceWeight: 0.15,
 			MemoryScoreFreshnessWeight:  0.05,
 			MemoryFreshnessHalfLife:     30 * 24 * time.Hour,
-			IndexingTimeout:             5 * time.Second}, MemoryCaptureConfig: config.MemoryCaptureConfig{MemoryCaptureStreamKey: "chatbot:memory:capture",
+			IndexingTimeout:             5 * time.Second,
+		}, MemoryCaptureConfig: config.MemoryCaptureConfig{
+			MemoryCaptureStreamKey:     "chatbot:memory:capture",
 			MemoryCaptureDLQStreamKey:  "chatbot:memory:capture:dlq",
 			MemoryCaptureConsumerGroup: "memory-service",
 			MemoryCaptureConsumerCount: 1,
 			MemoryCaptureMaxRetries:    5,
-			MemoryCaptureClaimIdle:     time.Minute}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1,
+			MemoryCaptureClaimIdle:     time.Minute,
+		}, WebhookConfig: config.WebhookConfig{
+			WebhookWorkerCount:    1,
 			WebhookQueueSize:      8,
 			WebhookEnqueueTimeout: 100 * time.Millisecond,
 			WebhookHandlerTimeout: 3 * time.Second,
 			WebhookDedupTTL:       time.Minute,
-			WebhookDedupTimeout:   100 * time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPIdleTimeout:     30 * time.Second,
-			HTTPShutdownTimeout: 5 * time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: "configs/messages.ko.yml",
-			PromptsPath: "configs/prompts.ko.yml"}, GuardConfig: config.GuardConfig{GuardEnabled: false,
+			WebhookDedupTimeout:   100 * time.Millisecond,
+		}, HTTPServerConfig: config.HTTPServerConfig{
+			HTTPReadHeaderTimeout: 5 * time.Second,
+			HTTPIdleTimeout:       30 * time.Second,
+			HTTPShutdownTimeout:   5 * time.Second,
+		}, AssetPathsConfig: config.AssetPathsConfig{
+			MessagesPath: "configs/messages.ko.yml",
+			PromptsPath:  "configs/prompts.ko.yml",
+		}, GuardConfig: config.GuardConfig{
+			GuardEnabled:   false,
 			GuardThreshold: 0.65,
 			GuardCacheSize: 1000,
-			GuardCacheTTL:  time.Hour},
+			GuardCacheTTL:  time.Hour,
+		},
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

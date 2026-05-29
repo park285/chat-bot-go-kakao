@@ -100,7 +100,7 @@ func (r *replyCapture) sendReply(_ context.Context, _ *MessageMeta, message stri
 	return true
 }
 
-func newTestChat(roomIDs []string, users []string, roleOverrides map[string]string) *Chat {
+func newTestChat(roomIDs, users []string, roleOverrides map[string]string) *Chat {
 	return NewChat(&Options{
 		RoomIDs:    roomIDs,
 		Authorizer: testAuthorizer(users, roleOverrides),

@@ -204,16 +204,19 @@ func newSequentialImageServer(t *testing.T, steps []imageServerStep) *httptest.S
 }
 
 func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *cliproxy.Client) {
-	cfg := &config.Config{CLIProxyConfig: config.CLIProxyConfig{CLIProxyBaseURL: serverURL,
-		CLIProxyAPIKey:                "proxy-key",
-		CLIProxyModel:                 "gpt-test",
-		CLIProxyTimeout:               time.Second,
-		CLIProxyDialTimeout:           time.Second,
-		CLIProxyResponseHeaderTimeout: time.Second,
-		CLIProxyIdleConnTimeout:       90 * time.Second,
-		CLIProxyMaxIdleConns:          10,
-		CLIProxyMaxIdleConnsPerHost:   10,
-		CLIProxyBreakerEnabled:        false},
+	cfg := &config.Config{
+		CLIProxyConfig: config.CLIProxyConfig{
+			CLIProxyBaseURL:               serverURL,
+			CLIProxyAPIKey:                "proxy-key",
+			CLIProxyModel:                 "gpt-test",
+			CLIProxyTimeout:               time.Second,
+			CLIProxyDialTimeout:           time.Second,
+			CLIProxyResponseHeaderTimeout: time.Second,
+			CLIProxyIdleConnTimeout:       90 * time.Second,
+			CLIProxyMaxIdleConns:          10,
+			CLIProxyMaxIdleConnsPerHost:   10,
+			CLIProxyBreakerEnabled:        false,
+		},
 	}
 
 	return cfg, newCLIProxyImageRuntimeTestClient(cfg)

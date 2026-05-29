@@ -108,10 +108,12 @@ func TestNewBotHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
 	t.Parallel()
 
 	server := newBotHTTPServer(&config.Config{
-		ServerPort: 31001, HTTPServerConfig: config.HTTPServerConfig{HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPReadTimeout:  30 * time.Second,
-			HTTPWriteTimeout: 30 * time.Second,
-			HTTPIdleTimeout:  2 * time.Minute},
+		ServerPort: 31001, HTTPServerConfig: config.HTTPServerConfig{
+			HTTPReadHeaderTimeout: 5 * time.Second,
+			HTTPReadTimeout:       30 * time.Second,
+			HTTPWriteTimeout:      30 * time.Second,
+			HTTPIdleTimeout:       2 * time.Minute,
+		},
 	}, http.NewServeMux())
 
 	if server.ReadHeaderTimeout != 5*time.Second {
@@ -329,7 +331,6 @@ func newReadyServer(path string) *httptest.Server {
 
 func adminRoutesTestConfig() *config.Config {
 	return &config.Config{
-
 		Session: config.SessionConfig{
 			TTL:                24 * time.Hour,
 			MaxTurns:           12,
@@ -338,22 +339,30 @@ func adminRoutesTestConfig() *config.Config {
 			MaxListSize:        20,
 			IndexPruneInterval: time.Hour,
 			TemperatureMax:     1.5,
-		}, ObservabilityConfig: config.ObservabilityConfig{OTelExporterEndpoint: "otel-collector:4317",
+		}, ObservabilityConfig: config.ObservabilityConfig{
+			OTelExporterEndpoint: "otel-collector:4317",
 
-			MetricsEnabled: true}, AdminConfig: config.AdminConfig{AdminEnabled: true,
+			MetricsEnabled: true,
+		}, AdminConfig: config.AdminConfig{
+			AdminEnabled: true,
 			AdminToken:   "secret",
 			AdminUserIDs: []string{"admin-1"},
 
 			AdminRateLimit:       10,
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5,
+			AdminAuditRetention:  24 * time.Hour,
+		}, IrisConfig: config.IrisConfig{IrisTransport: "h2c"}, MemoryStoreConfig: config.MemoryStoreConfig{
+			MemoryTopK:         5,
 			MemoryContextLimit: 3,
 
-			IndexingTimeout: 20 * time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 16,
-			WebhookQueueSize: 1000,
+			IndexingTimeout: 20 * time.Second,
+		}, WebhookConfig: config.WebhookConfig{
+			WebhookWorkerCount: 16,
+			WebhookQueueSize:   1000,
 
-			WebhookHandlerTimeout: 30 * time.Second}, HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 10 * time.Second}, GuardConfig: config.GuardConfig{GuardEnabled: true},
+			WebhookHandlerTimeout: 30 * time.Second,
+		}, HTTPServerConfig: config.HTTPServerConfig{HTTPShutdownTimeout: 10 * time.Second}, GuardConfig: config.GuardConfig{GuardEnabled: true},
 	}
 }
 

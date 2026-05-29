@@ -65,10 +65,11 @@ func TestUsageModelExampleDefaultsToGPT55WhenSelectionDisabled(t *testing.T) {
 func TestNewServiceRejectsAmbiguousUserFacingModelAliases(t *testing.T) {
 	t.Parallel()
 
-	opts := Options{SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{
-		"gpt-5.4-mini",
-		"gpt 5.4 mini",
-	}},
+	opts := Options{
+		SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{
+			"gpt-5.4-mini",
+			"gpt 5.4 mini",
+		}},
 	}
 
 	_, err := NewService(
@@ -135,9 +136,10 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: "# 제목\n- **강조**\n$\\frac{x+1}{2}$"}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, AnswerRenderer: func(input string) string {
-		return strings.ReplaceAll(input, "**", "")
-	},
+	svc := newTestService(t, sessions, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{
+		AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, AnswerRenderer: func(input string) string {
+			return strings.ReplaceAll(input, "**", "")
+		},
 	})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})

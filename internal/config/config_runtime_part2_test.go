@@ -45,9 +45,12 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
 	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:test:capture")
 
-	cfg := &Config{GeminiConfig: GeminiConfig{GeminiAPIKey: "keep-gemini",
-		GCPProject:  "keep-project",
-		GCPLocation: "keep-location"}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"},
+	cfg := &Config{
+		GeminiConfig: GeminiConfig{
+			GeminiAPIKey: "keep-gemini",
+			GCPProject:   "keep-project",
+			GCPLocation:  "keep-location",
+		}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"},
 	}
 
 	applySharedRuntimeEnvConfig(cfg)
