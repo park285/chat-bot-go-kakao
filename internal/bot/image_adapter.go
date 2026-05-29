@@ -184,16 +184,3 @@ func newImagePackageController(s *Service) image.Controller {
 		},
 	})
 }
-
-func shouldSkipContextualImageText(msg *IncomingMessage) bool {
-	if msg == nil {
-		return false
-	}
-
-	parsed := parse.ParseCommand(msg.Text)
-	if !parsed.Accepted {
-		return false
-	}
-
-	return parsed.Kind != parse.CommandAsk && parsed.Kind != parse.CommandAskImage
-}

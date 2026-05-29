@@ -40,9 +40,11 @@ type stubImageCreator struct {
 
 func (s *stubImageCreator) GenerateImage(ctx context.Context, promptText, systemInstruction string) (*DrawImageResult, error) {
 	s.calls++
+
 	s.prompts = append(s.prompts, promptText)
 	s.systemInstructions = append(s.systemInstructions, systemInstruction)
 	s.deadline, s.hasDeadline = ctx.Deadline()
+
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -52,9 +54,11 @@ func (s *stubImageCreator) GenerateImage(ctx context.Context, promptText, system
 
 func (s *stubImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error) {
 	s.editCalls++
+
 	if req != nil {
 		s.editRequests = append(s.editRequests, *req)
 	}
+
 	s.deadline, s.hasDeadline = ctx.Deadline()
 	if s.err != nil {
 		return nil, s.err
@@ -72,8 +76,10 @@ type recordingImageReplier struct {
 
 func (s *recordingImageReplier) SendImageReply(_ context.Context, cmd ImageReplyCommand) error {
 	s.mu.Lock()
+
 	s.commands = append(s.commands, cmd)
 	s.mu.Unlock()
+
 	if s.sent != nil {
 		s.sent <- struct{}{}
 	}
@@ -86,16 +92,6 @@ func (s *recordingImageReplier) snapshot() []ImageReplyCommand {
 	defer s.mu.Unlock()
 
 	return append([]ImageReplyCommand(nil), s.commands...)
-}
-
-func waitForImageReply(t *testing.T, replier *recordingImageReplier) {
-	t.Helper()
-	require.NotNil(t, replier.sent)
-	select {
-	case <-replier.sent:
-	case <-time.After(time.Second):
-		t.Fatal("image reply was not sent")
-	}
 }
 
 type asyncTaskQueue struct {
@@ -117,7 +113,9 @@ func (q *asyncTaskQueue) TrySubmit(task func()) bool {
 
 func (q *asyncTaskQueue) wait(t *testing.T) {
 	t.Helper()
+
 	done := make(chan struct{})
+
 	go func() {
 		q.wg.Wait()
 		close(done)
@@ -163,21 +161,12 @@ func (s *blockingImageCreator) Release() {
 
 func waitForBlockingImageCreatorStarted(t *testing.T, creator *blockingImageCreator) {
 	t.Helper()
+
 	select {
 	case <-creator.started:
 	case <-time.After(time.Second):
 		t.Fatal("image generation did not start")
 	}
-}
-
-func assertSingleReply(t *testing.T, replies []string, want string) {
-	t.Helper()
-	require.Equal(t, []string{want}, replies)
-}
-
-func assertNoReplies(t *testing.T, replies []string) {
-	t.Helper()
-	require.Empty(t, replies)
 }
 
 func drawLogEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -191,7 +180,9 @@ func drawLogEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	entries := make([]map[string]any, 0, len(lines))
 	for _, line := range lines {
 		var entry map[string]any
+
 		require.NoError(t, json.Unmarshal([]byte(line), &entry))
+
 		entries = append(entries, entry)
 	}
 

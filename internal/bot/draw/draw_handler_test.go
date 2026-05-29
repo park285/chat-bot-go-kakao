@@ -214,6 +214,7 @@ func drawHandlerLockKey(meta *MessageMeta, scope LockScope) string {
 
 	roomID := meta.RoomID
 	threadID := meta.ThreadID
+
 	if meta.ActiveSessionID != "" {
 		roomID = meta.ActiveSessionID
 		threadID = ""
@@ -246,12 +247,14 @@ func (h *drawHandlerHarness) resolveActiveSessionUnderLock(ctx context.Context, 
 
 func (h *drawHandlerHarness) observeIgnoredCommand() {
 	h.mu.Lock()
+
 	h.ignored++
 	h.mu.Unlock()
 }
 
 func (h *drawHandlerHarness) sendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, _ ReplyPolicy) bool {
 	h.mu.Lock()
+
 	h.replies = append(h.replies, message)
 	h.mu.Unlock()
 
@@ -272,12 +275,14 @@ func (h *drawHandlerHarness) handleGuardFailure(_ context.Context, _ *MessageMet
 
 func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *MessageMeta, promptText, answer, _ string, _ cliproxy.TokenUsage, _ string) {
 	h.mu.Lock()
+
 	h.finalized = append(h.finalized, drawFinalizedAnswer{prompt: promptText, answer: answer})
 	h.mu.Unlock()
 }
 
 func (h *drawHandlerHarness) logImageDownloadFailure(_ string, err error, imageURL string) {
 	h.mu.Lock()
+
 	h.downloadFailures = append(h.downloadFailures, imageURL+":"+err.Error())
 	h.mu.Unlock()
 }
@@ -295,6 +300,7 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 
 	imageData := []byte("fake-png-data")
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{Text: "고양이 이미지", ImageData: imageData, MIMEType: testImageMimePng}
 
 	h.handleParsedDraw(t, commandText, &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -310,6 +316,7 @@ func assertDrawImageCommandSuccess(t *testing.T, commandText string) {
 func TestHandleDrawImageSendsMentionBeforeImage(t *testing.T) {
 	imageData := []byte("fake-png-data")
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{Text: "고양이 이미지", ImageData: imageData, MIMEType: testImageMimePng}
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testMentionUserID, SenderName: testMentionNickname})

@@ -220,7 +220,7 @@ func assertPendingAnchorFallback(t *testing.T, newStore func(t *testing.T) pendi
 
 	h := newStore(t)
 
-	if err := h.store.Store(t.Context(), "이 사진 뭐야?", commandMeta); err != nil {
+	if err := h.store.Store(t.Context(), testPromptWhatImage, commandMeta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
@@ -233,8 +233,8 @@ func assertPendingAnchorFallback(t *testing.T, newStore func(t *testing.T) pendi
 		t.Fatal(missingMessage)
 	}
 
-	if got.Prompt != "이 사진 뭐야?" {
-		t.Fatalf("prompt = %q, want %q", got.Prompt, "이 사진 뭐야?")
+	if got.Prompt != testPromptWhatImage {
+		t.Fatalf("prompt = %q, want %q", got.Prompt, testPromptWhatImage)
 	}
 }
 

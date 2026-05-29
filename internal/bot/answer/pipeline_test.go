@@ -42,16 +42,17 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 	generateCalled := false
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			generateCalled = true
+
 			return cliproxy.CompletionResult{
 				Text:  "raw answer",
-				Model: "gpt-test",
+				Model: testModel,
 				Usage: cliproxy.TokenUsage{InputTokens: 100, OutputTokens: 50},
 			}, nil
 		},
@@ -81,19 +82,20 @@ func TestRunPipeline_GuardFailure_StopsPipeline(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"bad prompt",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			t.Fatal("generate should not be called after guard failure")
+
 			return cliproxy.CompletionResult{}, nil
 		},
 	)
 
 	require.Len(t, runtime.guardFailures, 1)
-	assert.ErrorIs(t, runtime.guardFailures[0], guardErr)
+	require.ErrorIs(t, runtime.guardFailures[0], guardErr)
 	assert.Empty(t, runtime.answerSent)
 }
 
@@ -117,7 +119,7 @@ func TestRunPipeline_GenerationError_StopsPipeline(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
@@ -159,13 +161,13 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "bad answer", Model: "gpt-test"}, nil
+			return cliproxy.CompletionResult{Text: "bad answer", Model: testModel}, nil
 		},
 	)
 
@@ -203,13 +205,13 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 	meta := testMeta()
 
 	ctrl.runPipeline(
-		context.Background(),
+		t.Context(),
 		meta,
 		"test question",
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "answer", Model: "gpt-test"}, nil
+			return cliproxy.CompletionResult{Text: "answer", Model: testModel}, nil
 		},
 	)
 

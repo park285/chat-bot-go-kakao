@@ -218,22 +218,12 @@ type StreamConfig struct {
 }
 
 type Config struct {
-	ServerPort int
-	LogLevel   slog.Level
-	LogFormat  string
-	LogDir     string
-	LogFile    string
-
 	ObservabilityConfig
 	AdminConfig
 	IrisConfig
 	CLIProxyConfig
 	GeminiConfig
 	ImageConfig
-
-	ValkeyURL          string
-	ValkeyDisableCache bool
-	Session            SessionConfig
 
 	MemoryServiceConfig
 	MemoryStoreConfig
@@ -247,6 +237,16 @@ type Config struct {
 	AssetPathsConfig
 	GuardConfig
 	LawBotConfig
+
+	ServerPort int
+	LogLevel   slog.Level
+	LogFormat  string
+	LogDir     string
+	LogFile    string
+
+	ValkeyURL          string
+	ValkeyDisableCache bool
+	Session            SessionConfig
 
 	BannedUserIDs            []string
 	LongTermMemoryEnabled    bool

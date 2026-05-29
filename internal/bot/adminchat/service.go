@@ -11,6 +11,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
+const (
+	optionKeyRoomID = "roomId"
+	optionKeySince  = "since"
+)
+
 func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, command *parse.AdminCommand) {
 	if command == nil {
 		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), ReplyPolicy{FailureLog: "send admin invalid message failed"})
@@ -115,7 +120,7 @@ func (c Controller) handleAdminAudit(ctx context.Context, _ admin.Principal, com
 		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
 	}
 
-	since, err := parseRFC3339Option(command.Options, "since")
+	since, err := parseRFC3339Option(command.Options, optionKeySince)
 	if err != nil {
 		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
 	}
@@ -134,7 +139,7 @@ func (c Controller) handleAdminAudit(ctx context.Context, _ admin.Principal, com
 }
 
 func (c Controller) handleAdminSession(ctx context.Context, _ admin.Principal, command *parse.AdminCommand) (string, error) {
-	roomID := lookupOption(command.Options, command.Positionals, "roomId", 0)
+	roomID := lookupOption(command.Options, command.Positionals, optionKeyRoomID, 0)
 	if roomID == "" {
 		return "", fmt.Errorf("%s\n%s", "roomId is required", c.adminInvalidMessage())
 	}
@@ -149,7 +154,7 @@ func (c Controller) handleAdminSession(ctx context.Context, _ admin.Principal, c
 		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
 	}
 
-	since, err := parseRFC3339Option(command.Options, "since")
+	since, err := parseRFC3339Option(command.Options, optionKeySince)
 	if err != nil {
 		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
 	}
@@ -170,7 +175,7 @@ func (c Controller) handleAdminSessionReset(ctx context.Context, principal admin
 		return "", fmt.Errorf("%s", c.adminErrorMessage("forbidden"))
 	}
 
-	roomID := lookupOption(command.Options, command.Positionals, "roomId", 0)
+	roomID := lookupOption(command.Options, command.Positionals, optionKeyRoomID, 0)
 	if roomID == "" {
 		return "", fmt.Errorf("%s\n%s", "roomId is required", c.adminInvalidMessage())
 	}
@@ -202,7 +207,7 @@ func (c Controller) handleAdminMemoryList(ctx context.Context, principal admin.P
 		return c.adminErrorMessage("unavailable"), nil
 	}
 
-	roomID := strings.TrimSpace(command.Options["roomId"])
+	roomID := strings.TrimSpace(command.Options[optionKeyRoomID])
 
 	userID := strings.TrimSpace(command.Options["userId"])
 	if roomID == "" && userID == "" {
@@ -240,7 +245,7 @@ func (c Controller) handleAdminMemoryMigrate(ctx context.Context, principal admi
 		return c.adminErrorMessage("unavailable"), nil
 	}
 
-	roomID := lookupOption(command.Options, command.Positionals, "roomId", 0)
+	roomID := lookupOption(command.Options, command.Positionals, optionKeyRoomID, 0)
 
 	userID := lookupOption(command.Options, command.Positionals, "userId", 1)
 	if roomID == "" || userID == "" {

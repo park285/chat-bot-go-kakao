@@ -32,10 +32,10 @@ func TestNewChat_EmptyRooms(t *testing.T) {
 func TestNewChat_WhitespaceRoomsSkipped(t *testing.T) {
 	t.Parallel()
 
-	chat := NewChat(&Options{RoomIDs: []string{"  ", "", "room-1", " room-2 "}})
+	chat := NewChat(&Options{RoomIDs: []string{"  ", "", testRoomID, " room-2 "}})
 	require.NotNil(t, chat)
 	assert.Len(t, chat.rooms, 2)
-	assert.Contains(t, chat.rooms, "room-1")
+	assert.Contains(t, chat.rooms, testRoomID)
 	assert.Contains(t, chat.rooms, "room-2")
 }
 
@@ -137,7 +137,7 @@ func TestChat_AuthorizeUser(t *testing.T) {
 			name: "viewer denied operator",
 			chat: NewChat(&Options{
 				RoomIDs:    []string{"r1"},
-				Authorizer: testAuthorizer([]string{"v1"}, map[string]string{"v1": "viewer"}),
+				Authorizer: testAuthorizer([]string{"v1"}, map[string]string{"v1": testRoleViewer}),
 			}),
 			userID: "v1", minimum: admin.RoleOperator,
 			wantOK: false, wantRole: admin.RoleViewer,
@@ -168,6 +168,7 @@ func TestChat_AuthorizeUser(t *testing.T) {
 
 			principal, _, ok := tt.chat.AuthorizeUser(tt.userID, tt.minimum)
 			assert.Equal(t, tt.wantOK, ok)
+
 			if tt.wantOK {
 				assert.Equal(t, tt.wantRole, principal.Role)
 			}
@@ -185,7 +186,7 @@ func TestParsePositiveInt(t *testing.T) {
 		options map[string]string
 		key     string
 		def     int
-		max     int
+		maxVal  int
 		want    int
 		wantErr bool
 	}{
@@ -193,19 +194,19 @@ func TestParsePositiveInt(t *testing.T) {
 		{name: "missing key", options: map[string]string{}, key: "n", def: 5, want: 5},
 		{name: "empty value", options: map[string]string{"n": ""}, key: "n", def: 5, want: 5},
 		{name: "whitespace value", options: map[string]string{"n": "  "}, key: "n", def: 5, want: 5},
-		{name: "valid", options: map[string]string{"n": "3"}, key: "n", def: 5, max: 10, want: 3},
-		{name: "clamped to max", options: map[string]string{"n": "100"}, key: "n", def: 5, max: 50, want: 50},
-		{name: "no max", options: map[string]string{"n": "999"}, key: "n", def: 5, max: 0, want: 999},
+		{name: "valid", options: map[string]string{"n": "3"}, key: "n", def: 5, maxVal: 10, want: 3},
+		{name: "clamped to max", options: map[string]string{"n": "100"}, key: "n", def: 5, maxVal: 50, want: 50},
+		{name: "no max", options: map[string]string{"n": "999"}, key: "n", def: 5, maxVal: 0, want: 999},
 		{name: "zero rejected", options: map[string]string{"n": "0"}, key: "n", def: 5, wantErr: true},
 		{name: "negative rejected", options: map[string]string{"n": "-1"}, key: "n", def: 5, wantErr: true},
-		{name: "non-numeric", options: map[string]string{"n": "abc"}, key: "n", def: 5, wantErr: true},
+		{name: "non-numeric", options: map[string]string{"n": testValueABC}, key: "n", def: 5, wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := parsePositiveInt(tt.options, tt.key, tt.def, tt.max)
+			got, err := parsePositiveInt(tt.options, tt.key, tt.def, tt.maxVal)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.key)
@@ -236,7 +237,7 @@ func TestParseNonNegativeInt(t *testing.T) {
 		{name: "zero allowed", options: map[string]string{"k": "0"}, key: "k", def: 7, want: 0},
 		{name: "positive", options: map[string]string{"k": "42"}, key: "k", def: 7, want: 42},
 		{name: "negative rejected", options: map[string]string{"k": "-1"}, key: "k", def: 7, wantErr: true},
-		{name: "non-numeric", options: map[string]string{"k": "abc"}, key: "k", def: 7, wantErr: true},
+		{name: "non-numeric", options: map[string]string{"k": testValueABC}, key: "k", def: 7, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -270,11 +271,11 @@ func TestParseRFC3339Option(t *testing.T) {
 		want    time.Time
 		wantErr bool
 	}{
-		{name: "nil options", options: nil, key: "since", want: time.Time{}},
-		{name: "empty", options: map[string]string{"since": ""}, key: "since", want: time.Time{}},
-		{name: "valid UTC", options: map[string]string{"since": validTS}, key: "since", want: parsed.UTC()},
-		{name: "valid with offset", options: map[string]string{"since": "2025-06-15T21:00:00+09:00"}, key: "since", want: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)},
-		{name: "invalid format", options: map[string]string{"since": "2025-06-15"}, key: "since", wantErr: true},
+		{name: "nil options", options: nil, key: optionKeySince, want: time.Time{}},
+		{name: "empty", options: map[string]string{optionKeySince: ""}, key: optionKeySince, want: time.Time{}},
+		{name: "valid UTC", options: map[string]string{optionKeySince: validTS}, key: optionKeySince, want: parsed.UTC()},
+		{name: "valid with offset", options: map[string]string{optionKeySince: "2025-06-15T21:00:00+09:00"}, key: optionKeySince, want: time.Date(2025, time.June, 15, 12, 0, 0, 0, time.UTC)},
+		{name: "invalid format", options: map[string]string{optionKeySince: "2025-06-15"}, key: optionKeySince, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -306,14 +307,14 @@ func TestLookupOption(t *testing.T) {
 		index       int
 		want        string
 	}{
-		{name: "option map hit", options: map[string]string{"id": "abc"}, positionals: []string{"xyz"}, key: "id", index: 0, want: "abc"},
-		{name: "positional fallback", options: map[string]string{}, positionals: []string{"xyz"}, key: "id", index: 0, want: "xyz"},
-		{name: "nil options fallback", options: nil, positionals: []string{"xyz"}, key: "id", index: 0, want: "xyz"},
-		{name: "empty option falls to positional", options: map[string]string{"id": ""}, positionals: []string{"xyz"}, key: "id", index: 0, want: "xyz"},
-		{name: "whitespace option falls to positional", options: map[string]string{"id": "  "}, positionals: []string{"xyz"}, key: "id", index: 0, want: "xyz"},
+		{name: "option map hit", options: map[string]string{"id": testValueABC}, positionals: []string{testValueXYZ}, key: "id", index: 0, want: testValueABC},
+		{name: "positional fallback", options: map[string]string{}, positionals: []string{testValueXYZ}, key: "id", index: 0, want: testValueXYZ},
+		{name: "nil options fallback", options: nil, positionals: []string{testValueXYZ}, key: "id", index: 0, want: testValueXYZ},
+		{name: "empty option falls to positional", options: map[string]string{"id": ""}, positionals: []string{testValueXYZ}, key: "id", index: 0, want: testValueXYZ},
+		{name: "whitespace option falls to positional", options: map[string]string{"id": "  "}, positionals: []string{testValueXYZ}, key: "id", index: 0, want: testValueXYZ},
 		{name: "positional index out of bounds", options: nil, positionals: []string{}, key: "id", index: 0, want: ""},
 		{name: "negative index", options: nil, positionals: []string{"a"}, key: "id", index: -1, want: ""},
-		{name: "positional trimmed", options: nil, positionals: []string{"  abc  "}, key: "id", index: 0, want: "abc"},
+		{name: "positional trimmed", options: nil, positionals: []string{"  abc  "}, key: "id", index: 0, want: testValueABC},
 	}
 
 	for _, tt := range tests {

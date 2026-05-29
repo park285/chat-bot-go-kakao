@@ -17,13 +17,13 @@ func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testi
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true")
 	}
 
-	call := assertSingleAnswerCall(t, h, "이 사진 설명해줘", "image-bytes", "image/jpeg")
+	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 	if call.meta.RoomID != captureTestRoomID || call.meta.UserID != captureTestUserID {
 		t.Fatalf("answer meta = %#v, want original message meta", call.meta)
 	}
@@ -41,19 +41,20 @@ func TestHandleIncomingImageCommand_WithAskImageCommandRunsAnswerBridge(t *testi
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true")
 	}
 
-	assertSingleAnswerCall(t, h, "이 사진 설명해줘", "image-bytes", "image/jpeg")
+	assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 }
 
 func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.downloadResult = &ImageDownloadResult{Data: []byte("referenced-image"), MIMEType: "image/jpeg"}
 
 	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), testImageMeta(), "https://example.test/problem.jpg", parse.ParsedCommand{
@@ -72,7 +73,9 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.downloadResult = &ImageDownloadResult{Data: []byte("thread-root-image"), MIMEType: testMIMEImagePNG}
+
 	ctrl := h.controller()
 
 	rootMeta := testOpenChatMeta(testImageChatLogID)
@@ -109,6 +112,7 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.resolveFn = func(_ context.Context, meta *MessageMeta) bool {
 		meta.ActiveSessionID = "SID-IMAGE"
 		meta.ActiveThreadID = "thread-active"
@@ -119,13 +123,13 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true")
 	}
 
-	call := assertSingleAnswerCall(t, h, "이 사진 설명해줘", "image-bytes", "image/jpeg")
+	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 	if call.meta.ActiveSessionID != "SID-IMAGE" || call.meta.ActiveThreadID != "thread-active" {
 		t.Fatalf("answer meta = %#v, want resolved active session", call.meta)
 	}
@@ -136,18 +140,19 @@ func TestHandleIncomingImageCommand_PreservesSenderMetaForAnswerBridge(t *testin
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
+
 	meta.SenderName = "홍길동"
 
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
-		Prompt:   "이 사진 설명해줘",
+		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
 		t.Fatal("HandleIncomingImageCommand() = false, want true")
 	}
 
-	call := assertSingleAnswerCall(t, h, "이 사진 설명해줘", "image-bytes", "image/jpeg")
+	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 	if call.meta.SenderName != "홍길동" {
 		t.Fatalf("sender name = %q, want %q", call.meta.SenderName, "홍길동")
 	}
@@ -157,6 +162,7 @@ func TestProcessImageQuestion_UnsafePromptSkipsDownload(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.guardErr = errGuardBlocked
 
 	h.controller().ProcessImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", "unsafe prompt")
@@ -176,9 +182,10 @@ func TestProcessImageQuestion_DownloadFailureSendsFailureReply(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.downloadErr = errors.New("boom")
 
-	h.controller().ProcessImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", "이 사진 뭐야?")
+	h.controller().ProcessImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
 
 	assertSingleImageReply(t, h.replies, "image_download_failed")
 
@@ -195,14 +202,16 @@ func TestEnqueueImageQuestion_QueueFullSendsGenerationFailure(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.queueReject = true
 
-	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", "이 사진 뭐야?")
+	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
 	if ok {
 		t.Fatal("EnqueueImageQuestion() = true, want false")
 	}
 
 	assertSingleImageReply(t, h.replies, "generation_failed")
+
 	if h.metrics.askAccepted != 0 {
 		t.Fatalf("askAccepted = %d, want 0", h.metrics.askAccepted)
 	}
@@ -212,9 +221,10 @@ func TestEnqueueImageQuestion_UserLockContentionSkipsAnswer(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.locks.fail[LockScopeAsk] = true
 
-	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", "이 사진 뭐야?")
+	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
 	if ok {
 		t.Fatal("EnqueueImageQuestion() = true, want false")
 	}

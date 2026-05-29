@@ -68,7 +68,7 @@ func TestIsExplanatoryLawFollowUp(t *testing.T) {
 
 		// indicator 키워드 포함 시 true
 		{name: "indicator_then", query: "그러면 책임이 있나요", want: true},
-		{name: "indicator_summary", query: "요약해줘", want: true},
+		{name: "indicator_summary", query: testSummaryQuery, want: true},
 		{name: "indicator_simple", query: "쉽게 설명해줘", want: true},
 		{name: "indicator_meaning", query: "무슨 뜻이야", want: true},
 		{name: "indicator_meaning2", query: "뜻이 뭐야", want: true},
@@ -102,9 +102,9 @@ func TestIsExplanatoryLawFollowUp(t *testing.T) {
 func TestCanUseLawFollowUp(t *testing.T) {
 	t.Parallel()
 
-	groundedTurn := session.Turn{Role: "assistant", Content: "### 관련 법령\n민법 제750조"}
-	plainTurn := session.Turn{Role: "assistant", Content: "일반 답변"}
-	userTurn := session.Turn{Role: "user", Content: "질문"}
+	groundedTurn := session.Turn{Role: testRoleAssistant, Content: "### 관련 법령\n민법 제750조"}
+	plainTurn := session.Turn{Role: testRoleAssistant, Content: "일반 답변"}
+	userTurn := session.Turn{Role: testRoleUser, Content: "질문"}
 
 	tests := []struct {
 		name  string
@@ -115,19 +115,19 @@ func TestCanUseLawFollowUp(t *testing.T) {
 		{
 			name:  "empty_session",
 			sess:  session.Session{},
-			query: "요약해줘",
+			query: testSummaryQuery,
 			want:  false,
 		},
 		{
 			name:  "no_grounded_turn",
 			sess:  session.Session{Turns: []session.Turn{plainTurn}},
-			query: "요약해줘",
+			query: testSummaryQuery,
 			want:  false,
 		},
 		{
 			name:  "grounded_turn_with_followup_query",
 			sess:  session.Session{Turns: []session.Turn{userTurn, groundedTurn}},
-			query: "요약해줘",
+			query: testSummaryQuery,
 			want:  true,
 		},
 		{
@@ -170,37 +170,37 @@ func TestHasGroundedLawTurn(t *testing.T) {
 		{
 			name: "only_user_turns",
 			sess: session.Session{Turns: []session.Turn{
-				{Role: "user", Content: "질문"},
+				{Role: testRoleUser, Content: "질문"},
 			}},
 			want: false,
 		},
 		{
 			name: "one_grounded_assistant",
 			sess: session.Session{Turns: []session.Turn{
-				{Role: "user", Content: "질문"},
-				{Role: "assistant", Content: "### 관련 법령\n민법"},
+				{Role: testRoleUser, Content: "질문"},
+				{Role: testRoleAssistant, Content: "### 관련 법령\n민법"},
 			}},
 			want: true,
 		},
 		{
 			name: "grounded_in_second_last_assistant",
 			sess: session.Session{Turns: []session.Turn{
-				{Role: "user", Content: "첫 질문"},
-				{Role: "assistant", Content: "제750조에 따르면..."},
-				{Role: "user", Content: "다음 질문"},
-				{Role: "assistant", Content: "일반 답변"},
+				{Role: testRoleUser, Content: "첫 질문"},
+				{Role: testRoleAssistant, Content: "제750조에 따르면..."},
+				{Role: testRoleUser, Content: "다음 질문"},
+				{Role: testRoleAssistant, Content: "일반 답변"},
 			}},
 			want: true,
 		},
 		{
 			name: "grounded_beyond_two_assistant_window",
 			sess: session.Session{Turns: []session.Turn{
-				{Role: "user", Content: "첫 질문"},
-				{Role: "assistant", Content: "### 관련 법령\n민법"},
-				{Role: "user", Content: "두 번째"},
-				{Role: "assistant", Content: "일반1"},
-				{Role: "user", Content: "세 번째"},
-				{Role: "assistant", Content: "일반2"},
+				{Role: testRoleUser, Content: "첫 질문"},
+				{Role: testRoleAssistant, Content: "### 관련 법령\n민법"},
+				{Role: testRoleUser, Content: "두 번째"},
+				{Role: testRoleAssistant, Content: "일반1"},
+				{Role: testRoleUser, Content: "세 번째"},
+				{Role: testRoleAssistant, Content: "일반2"},
 			}},
 			want: false,
 		},
@@ -246,25 +246,25 @@ func TestNormalizeSessionTurns(t *testing.T) {
 		{
 			name: "skip_empty_content",
 			turns: []session.Turn{
-				{Role: "user", Content: "질문"},
-				{Role: "assistant", Content: ""},
-				{Role: "assistant", Content: "   "},
+				{Role: testRoleUser, Content: "질문"},
+				{Role: testRoleAssistant, Content: ""},
+				{Role: testRoleAssistant, Content: "   "},
 			},
 			wantLen:   1,
-			wantRoles: []string{"user"},
+			wantRoles: []string{testRoleUser},
 			wantTexts: []string{"질문"},
 		},
 		{
 			name: "normalize_roles",
 			turns: []session.Turn{
-				{Role: "user", Content: "a"},
-				{Role: "assistant", Content: "b"},
+				{Role: testRoleUser, Content: "a"},
+				{Role: testRoleAssistant, Content: "b"},
 				{Role: "  ASSISTANT  ", Content: "c"},
 				{Role: "system", Content: "d"},
 				{Role: "unknown", Content: "e"},
 			},
 			wantLen:   5,
-			wantRoles: []string{"user", "assistant", "assistant", "user", "user"},
+			wantRoles: []string{testRoleUser, testRoleAssistant, testRoleAssistant, testRoleUser, testRoleUser},
 			wantTexts: []string{"a", "b", "c", "d", "e"},
 		},
 	}
@@ -293,10 +293,10 @@ func TestResolveStoredModel(t *testing.T) {
 		want   string
 	}{
 		{name: "all_empty", values: []string{"", "", ""}, want: ""},
-		{name: "first_wins", values: []string{"gpt-5.5", "gpt-5.4"}, want: "gpt-5.5"},
-		{name: "skip_empty_first", values: []string{"", "gpt-5.4"}, want: "gpt-5.4"},
-		{name: "skip_whitespace", values: []string{"  ", "gpt-5.4"}, want: "gpt-5.4"},
-		{name: "trim_result", values: []string{" gpt-5.5 "}, want: "gpt-5.5"},
+		{name: "first_wins", values: []string{defaultLawCompletionModel, testLawModelGPT54}, want: defaultLawCompletionModel},
+		{name: "skip_empty_first", values: []string{"", testLawModelGPT54}, want: testLawModelGPT54},
+		{name: "skip_whitespace", values: []string{"  ", testLawModelGPT54}, want: testLawModelGPT54},
+		{name: "trim_result", values: []string{" gpt-5.5 "}, want: defaultLawCompletionModel},
 		{name: "no_values", values: nil, want: ""},
 		{name: "single_value", values: []string{"claude-sonnet-4-6"}, want: "claude-sonnet-4-6"},
 	}

@@ -12,7 +12,6 @@ import (
 type (
 	chatAnalyticsClient            = chatstats.Analytics
 	chatSummaryCursorStore         = chatstats.CursorStore
-	chatSummaryScope               = chatstats.Scope
 	PostgresChatSummaryCursorStore = chatstats.PostgresCursorStore
 )
 
@@ -67,13 +66,13 @@ func messageContextFromChatstatsMeta(meta *chatstats.MessageMeta) *messageContex
 	}
 }
 
-func chatstatsMentionsFromBot(mentions []IncomingMentionTarget) []chatstats.MentionTarget {
-	if len(mentions) == 0 {
+func chatstatsMentionsFromBot(targets []IncomingMentionTarget) []chatstats.MentionTarget {
+	if len(targets) == 0 {
 		return nil
 	}
 
-	out := make([]chatstats.MentionTarget, len(mentions))
-	for i, m := range mentions {
+	out := make([]chatstats.MentionTarget, len(targets))
+	for i, m := range targets {
 		out[i] = chatstats.MentionTarget{
 			UserID:   m.UserID,
 			Nickname: m.Nickname,
@@ -85,13 +84,13 @@ func chatstatsMentionsFromBot(mentions []IncomingMentionTarget) []chatstats.Ment
 	return out
 }
 
-func botMentionsFromChatstats(mentions []chatstats.MentionTarget) []IncomingMentionTarget {
-	if len(mentions) == 0 {
+func botMentionsFromChatstats(targets []chatstats.MentionTarget) []IncomingMentionTarget {
+	if len(targets) == 0 {
 		return nil
 	}
 
-	out := make([]IncomingMentionTarget, len(mentions))
-	for i, m := range mentions {
+	out := make([]IncomingMentionTarget, len(targets))
+	for i, m := range targets {
 		out[i] = IncomingMentionTarget{
 			UserID:   m.UserID,
 			Nickname: m.Nickname,

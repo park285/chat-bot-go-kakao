@@ -35,6 +35,7 @@ func TestHandleIncomingImage_WithoutCommandDoesNotUsePendingDrawImageEdit(t *tes
 
 func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T) {
 	h := newDrawHandlerHarness(t, withDownload("inline-upload", "image/jpeg"))
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("inline-edited"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
@@ -52,6 +53,7 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 
 func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *testing.T) {
 	h := newDrawHandlerHarness(t, withDownload("referenced-problem", "image/jpeg"))
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("comic-image"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
@@ -73,6 +75,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 
 func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReferenceImage(t *testing.T) {
 	h := newDrawHandlerHarness(t, withDownload("referenced-openchat-image", "image/jpeg"))
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("edited-openchat-image"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
@@ -99,6 +102,7 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 
 func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	h := newDrawHandlerHarness(t, withDownload("observed-problem", "image/jpeg"))
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("observed-comic"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
@@ -119,6 +123,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 
 func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T) {
 	h := newDrawHandlerHarness(t, withDownload("thread-source-image", "image/jpeg"))
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("thread-edit"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
@@ -147,6 +152,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "first-edit-chat-log", RoomType: "OD", RoomLinkID: testOpenChatID,
 	}
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("first-edit"), MIMEType: testImageMimePng}
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), meta, "https://example.test/root.jpg", "배경을 밤하늘로 바꿔줘", true)

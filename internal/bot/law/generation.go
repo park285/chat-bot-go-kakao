@@ -67,7 +67,7 @@ func HasGroundedLawTurn(sess session.Session) bool {
 	assistantTurns := 0
 
 	for _, turn := range slices.Backward(sess.Turns) {
-		if !strings.EqualFold(strings.TrimSpace(turn.Role), "assistant") {
+		if !strings.EqualFold(strings.TrimSpace(turn.Role), messageRoleAssistant) {
 			continue
 		}
 
@@ -178,7 +178,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 	)
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-	messages = append(messages, cliproxy.Message{Role: "user", Content: query})
+	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
 	ctx, cancel := c.generationContext(ctx, c.generationTimeout)
 	defer cancel()
@@ -219,12 +219,15 @@ func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *Message
 }
 
 func (c Controller) lawCompletionModel() string {
-	return "gpt-5.5"
+	return defaultLawCompletionModel
 }
 
 const (
-	messageRoleSystem = "system"
-	messageRoleUser   = "user"
+	messageRoleSystem    = "system"
+	messageRoleUser      = "user"
+	messageRoleAssistant = "assistant"
+
+	defaultLawCompletionModel = "gpt-5.5"
 )
 
 func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
@@ -235,7 +238,7 @@ func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
 		}
 
 		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != "assistant" {
+		if role != messageRoleAssistant {
 			role = messageRoleUser
 		}
 

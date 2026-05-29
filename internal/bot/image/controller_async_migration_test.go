@@ -14,21 +14,26 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	started := make(chan struct{}, 1)
 	unblock := make(chan struct{})
 	h := newImageControllerHarness(t)
+
 	h.inlineJobs = false
 	h.downloadFn = func(_ context.Context, _ string) (*ImageDownloadResult, error) {
 		started <- struct{}{}
+
 		<-unblock
 
 		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
+
 	t.Cleanup(func() {
 		close(unblock)
 		h.waitForJobs(t)
 	})
 
 	done := make(chan struct{})
+
 	go func() {
 		defer close(done)
+
 		h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.png", parse.ParsedCommand{
 			Accepted: true,
 			Kind:     parse.CommandAsk,
@@ -55,13 +60,16 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 	started := make(chan struct{}, 1)
 	unblock := make(chan struct{})
 	h := newImageControllerHarness(t)
+
 	h.inlineJobs = false
 	h.downloadFn = func(_ context.Context, _ string) (*ImageDownloadResult, error) {
 		started <- struct{}{}
+
 		<-unblock
 
 		return &ImageDownloadResult{Data: []byte("image"), MIMEType: testMIMEImagePNG}, nil
 	}
+
 	t.Cleanup(func() {
 		close(unblock)
 		h.waitForJobs(t)

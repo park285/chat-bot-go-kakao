@@ -1,7 +1,6 @@
 package answer
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -25,7 +24,7 @@ func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.managedCalls)
@@ -45,7 +44,7 @@ func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
 
 	meta := testMetaManaged("session-123")
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, sessions.appendCalls)
 	assert.Equal(t, 1, sessions.managedCalls)
@@ -66,7 +65,7 @@ func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 }
@@ -87,7 +86,7 @@ func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 
 	meta := testMetaManaged("session-456")
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metadataRepo.calls)
 }
@@ -108,7 +107,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 
 	meta := testMetaManaged("session-789")
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -129,7 +128,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -149,9 +148,10 @@ func TestFinalizeAnswer_MemoryCapture_WhenEnabled(t *testing.T) {
 	}}
 
 	meta := testMeta()
+
 	meta.MemoryEnabled = true
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, capture.calls)
 }
@@ -171,9 +171,10 @@ func TestFinalizeAnswer_MemoryCapture_SkippedWhenDisabled(t *testing.T) {
 	}}
 
 	meta := testMeta()
+
 	meta.MemoryEnabled = false
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, capture.calls)
 }
@@ -192,9 +193,10 @@ func TestFinalizeAnswer_MemoryCapture_SkippedWhenNilCoordinator(t *testing.T) {
 	}}
 
 	meta := testMeta()
+
 	meta.MemoryEnabled = true
 
-	ctrl.finalizeAnswer(context.Background(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, "gpt-test")
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
 }
 
 func TestResolveStoredModel(t *testing.T) {
@@ -258,6 +260,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 
 		callCount := 0
 		runtime := &stubRuntime{}
+
 		runtime.validateErr = nil
 
 		err := validateAnswerOutputs(runtime, AnswerOutput{
@@ -266,6 +269,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		})
 
 		require.NoError(t, err)
+
 		_ = callCount
 	})
 

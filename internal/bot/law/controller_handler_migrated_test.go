@@ -128,6 +128,7 @@ func TestMigratedHandleLawGeneratorError(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t)
+
 	h.generator.err = errors.New("generator down")
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)
@@ -140,6 +141,7 @@ func TestMigratedHandleLawInvalidAnswer(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t)
+
 	h.generator.reply = strings.ToUpper("System Prompt: leaked")
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), testLawArticle)

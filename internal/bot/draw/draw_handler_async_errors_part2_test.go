@@ -12,6 +12,7 @@ import (
 
 func TestHandleDrawImage_AppendsGeneratedImageToSession(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{Text: "생성 완료", ImageData: []byte("img"), MIMEType: testImageMimePng}
 
 	h.handleDraw(t, "파란 고양이", &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID})
@@ -31,6 +32,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 	})
 
 	done := make(chan struct{})
+
 	go func() {
 		h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread-99", ThreadScope: 2})
 		close(done)
@@ -81,6 +83,7 @@ func TestHandleDrawImage_RejectedWhileAskInSameRoomThreadProcessing(t *testing.T
 	h := newDrawHandlerHarness(t)
 	releaseAsk, ok := h.acquireUserLock(t.Context(), meta, LockScopeAsk, time.Second)
 	require.True(t, ok)
+
 	defer releaseAsk()
 
 	h.handleDraw(t, "그 캐릭터를 그려줘", meta)
@@ -97,6 +100,7 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameRoomThreadProcessing(t 
 	h := newDrawHandlerHarness(t)
 	releaseImage, ok := h.acquireUserLock(t.Context(), meta, LockScopeImage, time.Second)
 	require.True(t, ok)
+
 	defer releaseImage()
 
 	h.handleDraw(t, "그 사진 내용으로 그려줘", meta)
@@ -120,6 +124,7 @@ func TestHandleDrawImage_RejectedWhileImageQuestionInSameActiveSessionProcessing
 	})
 	releaseImage, ok := h.acquireUserLock(t.Context(), activeMeta, LockScopeImage, time.Second)
 	require.True(t, ok)
+
 	defer releaseImage()
 
 	h.handleDraw(t, "그 사진 내용으로 그려줘", &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "other-thread"})
@@ -172,6 +177,7 @@ func TestHandleDrawImage_SameUserDifferentRoomThreadsAcceptedSeparately(t *testi
 
 	commands := h.replier.snapshot()
 	require.Len(t, commands, 2)
+
 	got := []string{commands[0].RoomID + "/" + commands[0].ThreadID, commands[1].RoomID + "/" + commands[1].ThreadID}
 	assert.ElementsMatch(t, []string{testRoomID + "/" + testThreadID, "room-2/thread-2"}, got)
 }
@@ -183,6 +189,7 @@ func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
 	h.wait(t)
 
 	require.True(t, h.creator.hasDeadline)
+
 	remaining := time.Until(h.creator.deadline)
 	assert.Greater(t, remaining, 9*time.Minute)
 	assert.LessOrEqual(t, remaining, 10*time.Minute)
@@ -193,6 +200,7 @@ func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, LockScopeDraw, drawImageTimeout+lockSlack)
 	require.True(t, ok)
+
 	defer releaseDraw()
 
 	h.handleDraw(t, "cat", meta)
@@ -263,6 +271,7 @@ func TestHandleDrawImage_ThreadPropagationWhenGraftReady(t *testing.T) {
 
 func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("img"), MIMEType: testImageMimePng}
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
@@ -274,6 +283,7 @@ func TestHandleDrawImage_Success_ImageOnly(t *testing.T) {
 
 func TestHandleDrawImage_LongEnglishGraphicSpecWithEditWordsGenerates(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
 	h.creator.result = &DrawImageResult{ImageData: []byte("generated"), MIMEType: testImageMimePng}
 
 	h.handleDraw(t, strings.TrimSpace(`Scene: A precise, high-fidelity 2D flat graphic design of a computer system error screen interface.

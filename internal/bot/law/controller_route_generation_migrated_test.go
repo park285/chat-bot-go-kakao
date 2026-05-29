@@ -95,6 +95,7 @@ func TestMigratedRouteLawQueryRoutesAndFallback(t *testing.T) {
 			t.Parallel()
 
 			h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 			h.generator.replies = []string{tt.llmReply}
 
 			route := h.controller.RouteLawQuery(t.Context(), testLawMeta(), tt.query, session.Session{})
@@ -113,6 +114,7 @@ func TestMigratedRouteLawQueryFallbackOnError(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 	h.generator.errs = []error{errors.New("llm down")}
 
 	route := h.controller.RouteLawQuery(t.Context(), testLawMeta(), "원래 쿼리", session.Session{})
@@ -125,7 +127,9 @@ func TestMigratedRouteLawQuerySessionTurnsIncluded(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 	h.generator.replies = []string{"SEARCH 민법 제750조"}
+
 	sess := session.Session{Turns: []session.Turn{
 		{Role: testRoleUser, Content: testPrevQuestion},
 		{Role: testRoleAssistant, Content: "이전 답변"},
@@ -135,6 +139,7 @@ func TestMigratedRouteLawQuerySessionTurnsIncluded(t *testing.T) {
 
 	assert.Equal(t, RouteSearch, route.Kind)
 	require.Equal(t, 1, h.generator.calls)
+
 	messages := h.generator.input.Messages
 	require.Len(t, messages, 4)
 	assert.Equal(t, testRoleSystem, messages[0].Role)
@@ -153,15 +158,17 @@ func TestMigratedRouteLawQueryModelTimeoutAndReasoning(t *testing.T) {
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), func(h *lawControllerHarness) {
 		h.generationTimeout = 2 * time.Second
 	})
+
 	h.generator.replies = []string{testFollowUp}
 
 	h.controller.RouteLawQuery(t.Context(), testLawMeta(), "질문", session.Session{})
 
 	require.Equal(t, 1, h.generator.calls)
-	assert.Equal(t, "gpt-5.5", h.generator.input.Model)
+	assert.Equal(t, defaultLawCompletionModel, h.generator.input.Model)
 	assert.Empty(t, h.generator.input.ReasoningEffort)
 	assert.Nil(t, h.generator.input.Temperature)
 	require.True(t, h.generator.hasDeadline, "generator context deadline missing")
+
 	remaining := time.Until(h.generator.deadline)
 	assert.Positive(t, remaining)
 	assert.LessOrEqual(t, remaining, 2200*time.Millisecond)
@@ -193,8 +200,10 @@ func TestMigratedGenerateLawAnswerRequestOptions(t *testing.T) {
 
 	temp := 0.8
 	meta := testLawMeta()
+
 	meta.SessionModel = "gemini-3.1-pro-preview"
 	meta.SessionTemperature = &temp
+
 	h := newLawControllerHarness(t, withLawStructuredSystemPrompt("law structured system"), withLawStructuredOutputs)
 
 	_, err := h.controller.GenerateLawAnswer(t.Context(), meta, testLawArticle, testLawArticleFull, session.Session{})
@@ -202,7 +211,7 @@ func TestMigratedGenerateLawAnswerRequestOptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, testLawCache, h.generator.input.CacheKey)
 	assert.False(t, h.generator.input.AllowWebSearch)
-	assert.Equal(t, "gpt-5.5", h.generator.input.Model)
+	assert.Equal(t, defaultLawCompletionModel, h.generator.input.Model)
 	assert.Nil(t, h.generator.input.Temperature)
 	require.NotNil(t, h.generator.input.ResponseFormat)
 	assert.Equal(t, "law_response", h.generator.input.ResponseFormat.Name)
@@ -212,6 +221,7 @@ func TestMigratedGenerateLawAnswerError(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t)
+
 	h.generator.err = errors.New("complete failed")
 
 	_, err := h.controller.GenerateLawAnswer(t.Context(), testLawMeta(), testLawArticle, testLawArticleFull, session.Session{})

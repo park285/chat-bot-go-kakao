@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -62,7 +61,7 @@ func TestSyncImageMeta(t *testing.T) {
 }
 
 func TestDrawControllerDelegation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	meta := newAdapterMessageContextFixture("draw", 0.42)
 	parsed := parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "draw prompt"}
 	legacyService, legacyReplier := newAdapterDelegationService(t)
@@ -75,7 +74,7 @@ func TestDrawControllerDelegation(t *testing.T) {
 }
 
 func TestImageControllerDelegation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	meta := newAdapterMessageContextFixture("image", 0.42)
 	parsed := parse.ParsedCommand{Accepted: true, Kind: parse.CommandAskImage, Prompt: "image prompt"}
 	legacyService, legacyReplier := newAdapterDelegationService(t)
@@ -157,6 +156,7 @@ func newAdapterDelegationService(t *testing.T) (*Service, *stubReplier) {
 		messages:   testMessages(t),
 		metrics:    newBotMetrics(nil),
 	})
+
 	svc.imageThreadGraftReady = true
 
 	return svc, replier

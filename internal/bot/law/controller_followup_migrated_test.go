@@ -19,6 +19,7 @@ func TestMigratedHandleLawFollowUpRouteWithSession(t *testing.T) {
 		{Role: testRoleAssistant, Content: "### 관련 법령\n근로기준법 제27조 설명입니다. (근거: 근로기준법 제27조)"},
 	}}}
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawSessions(sess))
+
 	h.generator.replies = []string{testFollowUp, "후속 답변입니다"}
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻인가요")
@@ -34,6 +35,7 @@ func TestMigratedHandleLawFollowUpRouteEmptySessionFallsBack(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawSessions(&testLawSessionStore{}))
+
 	h.generator.replies = []string{testFollowUp, testLawAnswer}
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), "민법 제750조 알려줘")
@@ -55,6 +57,7 @@ func TestMigratedHandleLawSearchNoResultsFallsBackToFollowUp(t *testing.T) {
 		withLawClient(&testLawClient{}),
 		withLawSessions(sess),
 	)
+
 	h.generator.replies = []string{"SEARCH 선거 유세", "세션 기반 답변"}
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), "그러면 이 조문은 무슨 뜻이야?")
@@ -123,6 +126,7 @@ func TestMigratedHandleLawSearchRouteKeywordsUsedForSearch(t *testing.T) {
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 	h.generator.replies = []string{"SEARCH 민법 제750조", testLawAnswer}
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), "불법행위 손해배상 관련 법령 찾아줘")
@@ -130,6 +134,7 @@ func TestMigratedHandleLawSearchRouteKeywordsUsedForSearch(t *testing.T) {
 	require.Len(t, h.lawClient.queries, 1)
 	assert.Equal(t, testLawArticle, h.lawClient.queries[0])
 	require.Equal(t, 2, h.generator.calls)
+
 	lastInput := h.generator.inputs[1]
 	assert.Equal(t, "불법행위 손해배상 관련 법령 찾아줘", lastInput.Messages[2].Content)
 	assertSingleLawReply(t, h.replies, testLawAnswer)
@@ -140,15 +145,18 @@ func TestMigratedHandleLawRoutingUsesFixedGPTModelAndTemperature(t *testing.T) {
 
 	temp := 0.6
 	meta := testLawMeta()
+
 	meta.SessionModel = "gemini-3.1-pro-preview"
 	meta.SessionTemperature = &temp
+
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 	h.generator.replies = []string{"SEARCH 민법 제750조", testLawAnswer}
 
 	h.controller.HandleLaw(t.Context(), meta, "불법행위 손해배상 관련 법령 찾아줘")
 
 	require.Len(t, h.generator.inputs, 2)
-	assert.Equal(t, "gpt-5.5", h.generator.inputs[0].Model)
+	assert.Equal(t, defaultLawCompletionModel, h.generator.inputs[0].Model)
 	assert.Nil(t, h.generator.inputs[0].Temperature)
 }
 
@@ -156,6 +164,7 @@ func TestMigratedHandleLawLegacySearchLineUsesSinglePlannedContextBuild(t *testi
 	t.Parallel()
 
 	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
 	h.generator.replies = []string{"SEARCH 민법 불법행위", "종합 답변"}
 
 	h.controller.HandleLaw(t.Context(), testLawMeta(), "피해를 입었는데")

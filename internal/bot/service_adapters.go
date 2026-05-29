@@ -242,6 +242,7 @@ func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	s = ensureServiceNilGuards(s)
 
 	var nicknameUpdateStore profile.NicknameUpdateStore
+
 	if store, ok := s.nicknameHistoryStore.(profile.NicknameUpdateStore); ok {
 		nicknameUpdateStore = store
 	}
