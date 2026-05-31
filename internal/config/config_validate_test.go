@@ -159,6 +159,7 @@ func TestValidate(t *testing.T) {
 		"MEMORY_MIN_SCORE must be between -1 and 1",
 		"OTEL_TRACE_SAMPLE_RATIO must be between 0 and 1",
 		"READY_CACHE_TTL must be >= 0",
+		"READY_TIMEOUT must be >= 0",
 		"ADMIN_TOKEN is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_IDS is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_ROLES[admin-2] must be one of viewer, operator, admin",

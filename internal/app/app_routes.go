@@ -44,7 +44,7 @@ func (a *App) routes() http.Handler {
 			status := a.cachedDependencyStatus(ctx)
 			return status.Deps, status.Problems
 		},
-		ReadyTimeout:           2 * time.Second,
+		ReadyTimeout:           a.readyTimeout(),
 		ReadyIncludeDependency: false,
 	})
 
@@ -69,7 +69,7 @@ func (a *App) metricsRouteEnabled() bool {
 }
 
 func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
-	checkCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
@@ -116,7 +116,7 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(a.valkeyClient),
-		NewBoolPingDependencyCheck("iris", a.irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+		NewDependencyCheck("iris", a.irisDependencyReady, func(report *admin.DependencyStatus) { report.Iris = true }),
 	}
 
 	if a.cfg != nil && a.cfg.LongTermMemoryEnabled {
@@ -138,10 +138,18 @@ func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapsh
 	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
-func evaluateBotDependencyStatus(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient, quotaDB *sql.DB) DependencyStatusSnapshot {
+func (a *App) readyTimeout() time.Duration {
+	if a == nil || a.cfg == nil || a.cfg.ReadyTimeout <= 0 {
+		return 4 * time.Second
+	}
+
+	return a.cfg.ReadyTimeout
+}
+
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisReady func(context.Context) bool, quotaDB *sql.DB) DependencyStatusSnapshot {
 	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(valkeyClient),
-		NewBoolPingDependencyCheck("iris", irisClient, func(report *admin.DependencyStatus) { report.Iris = true }),
+		NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
 	}
 
 	if memoryEnabled {

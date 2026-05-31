@@ -30,6 +30,7 @@ func applySharedBaseEnvConfig(cfg *Config) {
 	cfg.MetricsEnabled = envBool("METRICS_ENABLED", false)
 	cfg.MetricsPublicEnabled = envBool("METRICS_PUBLIC_ENABLED", false)
 	cfg.ReadyCacheTTL = envDuration("READY_CACHE_TTL", time.Second)
+	cfg.ReadyTimeout = envDuration("READY_TIMEOUT", 4*time.Second)
 }
 
 func applySharedAdminEnvConfig(cfg *Config) {

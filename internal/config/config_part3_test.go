@@ -357,6 +357,7 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.UserTemplatesDir = ""
 	cfg.OTelTraceSampleRatio = 2
 	cfg.ReadyCacheTTL = -time.Second
+	cfg.ReadyTimeout = -time.Second
 	cfg.AdminToken = ""
 	cfg.AdminUserIDs = nil
 	cfg.AdminUserRoles = map[string]string{"admin-2": "super"}

@@ -172,6 +172,7 @@ type ObservabilityConfig struct {
 	MetricsEnabled       bool
 	MetricsPublicEnabled bool
 	ReadyCacheTTL        time.Duration
+	ReadyTimeout         time.Duration
 }
 
 type AdminConfig struct {
