@@ -35,6 +35,10 @@ func (c *Config) validateSharedBase() []string {
 		problems = append(problems, "READY_CACHE_TTL must be >= 0")
 	}
 
+	if c.ReadyTimeout < 0 {
+		problems = append(problems, "READY_TIMEOUT must be >= 0")
+	}
+
 	problems = appendPositiveDuration(problems, int64(c.HTTPReadHeaderTimeout), "HTTP_READ_HEADER_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.HTTPReadTimeout), "HTTP_READ_TIMEOUT must be > 0")
 	problems = appendPositiveDuration(problems, int64(c.HTTPWriteTimeout), "HTTP_WRITE_TIMEOUT must be > 0")

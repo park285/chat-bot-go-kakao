@@ -31,7 +31,11 @@ func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisC
 		Authorizer: adminAuthorizer,
 		Runtime:    admin.BuildRuntimeSummary(in.Cfg, in.Metrics),
 		DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
-			status := evaluateBotDependencyStatus(checkCtx, in.Cfg.LongTermMemoryEnabled, in.ValkeyClient, memoryClient, irisClient, in.QuotaDB)
+			irisReady := func(ctx context.Context) bool {
+				return irisDependencyReady(ctx, in.Cfg, irisClient, in.Logger)
+			}
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.Cfg.LongTermMemoryEnabled, in.ValkeyClient, memoryClient, irisReady, in.QuotaDB)
+
 			return status.Deps, status.Problems
 		},
 		Audit:  adminAuditLog,
