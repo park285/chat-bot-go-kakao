@@ -31,6 +31,7 @@ coverage.out
 
 # LLM 산출물
 AGENTS.md
+CLAUDE.md
 GEMINI.md
 docs/superpowers/
 docs/agent-workflows/
