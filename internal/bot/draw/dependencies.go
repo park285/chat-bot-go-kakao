@@ -50,8 +50,6 @@ type ImageDownloadResult struct {
 
 type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys = bottypes.SessionStoreKeys
-
 func isOpenChat(meta *MessageMeta) bool {
 	if meta == nil {
 		return false
