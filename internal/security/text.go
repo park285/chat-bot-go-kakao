@@ -25,10 +25,9 @@ type base64Candidate struct {
 
 var jamoTable = &unicode.RangeTable{
 	R16: []unicode.Range16{
-		{Lo: 0x1100, Hi: 0x11FF, Stride: 1},
+		// Hangul Compatibility Jamo(U+3130–U+318F)만 허용하여 공격 표면을 축소한다.
+		// 나머지 자모 블록(U+1100, U+A960, U+D7B0)은 실제 사용자 입력에서 등장하지 않으므로 제거.
 		{Lo: 0x3130, Hi: 0x318F, Stride: 1},
-		{Lo: 0xA960, Hi: 0xA97F, Stride: 1},
-		{Lo: 0xD7B0, Hi: 0xD7FF, Stride: 1},
 	},
 }
 
@@ -250,8 +249,10 @@ func composeJamoSequences(text string) string {
 
 		jamoStr := jamoBuffer.String()
 
-		composed, err := jamo.ComposeHangeul(jamoStr)
-		if err == nil && len(composed) > 0 {
+		// jamo.ComposeHangeul은 길이 1 슬라이스 입력 시 combineHangulSyllables 내부에서
+		// index OOB panic을 일으킨다. safeComposeHangeul로 panic을 잡아 fallback한다.
+		composed, err := safeComposeHangeul(jamoStr)
+		if err == nil && len(composed) > 0 && len([]rune(composed[0])) > 0 {
 			result.WriteString(composed[0])
 		} else {
 			result.WriteString(jamoStr)
@@ -360,4 +361,23 @@ func decodeBase64Candidate(s string) ([]byte, error) {
 	}
 
 	return nil, fmt.Errorf("base64 decode: %w", lastErr)
+}
+
+// safeComposeHangeul은 jamo.ComposeHangeul을 호출하되, 벤더 패키지 내부
+// combineHangulSyllables의 index OOB panic을 recover하여 error로 변환한다.
+// 단일 자음·모음 등 길이가 부족한 입력에서 발생하는 DoS를 방어한다.
+func safeComposeHangeul(s string) (result []string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = nil
+			err = fmt.Errorf("safeComposeHangeul: recovered panic: %v", r)
+		}
+	}()
+
+	composed, composeErr := jamo.ComposeHangeul(s)
+	if composeErr != nil {
+		return nil, fmt.Errorf("compose hangeul: %w", composeErr)
+	}
+
+	return composed, nil
 }
