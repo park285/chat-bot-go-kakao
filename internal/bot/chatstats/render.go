@@ -243,15 +243,11 @@ func chatStatsBar(count, maxCount int) string {
 }
 
 func maxChatStatsCount(values []int) int {
-	maxValue := 0
-
-	for _, value := range values {
-		if value > maxValue {
-			maxValue = value
-		}
+	if len(values) == 0 {
+		return 0
 	}
 
-	return maxValue
+	return slices.Max(values)
 }
 
 func formatChatStatsInt(value int) string {

@@ -11,9 +11,9 @@ import (
 
 	"github.com/lmittmann/tint"
 	"gopkg.in/natefinch/lumberjack.v2"
-)
 
-var logKoreaStandardTime = time.FixedZone("KST", 9*60*60)
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
 
 func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
@@ -49,7 +49,7 @@ func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Clos
 
 			return slog.Attr{
 				Key:   attr.Key,
-				Value: slog.TimeValue(attr.Value.Time().In(logKoreaStandardTime)),
+				Value: slog.TimeValue(attr.Value.Time().In(bottypes.KSTZone)),
 			}
 		},
 	})

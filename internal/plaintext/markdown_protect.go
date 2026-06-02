@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext/latex"
 )
 
@@ -125,7 +126,7 @@ func renderStandaloneLatexBlocks(input string) string {
 func renderMarkdownDisplayMath(input string) string {
 	return reMarkdownDisplayMath.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownDisplayMath.FindStringSubmatch(match)
-		content := firstNonEmptyString(parts[1], parts[2])
+		content := bottypes.FirstNonEmptyString(parts[1], parts[2])
 		return "\n" + latex.RenderLaTeX(content) + "\n"
 	})
 }
@@ -133,15 +134,6 @@ func renderMarkdownDisplayMath(input string) string {
 func renderMarkdownInlineMath(input string) string {
 	return reMarkdownInlineMath.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownInlineMath.FindStringSubmatch(match)
-		return latex.RenderLaTeX(firstNonEmptyString(parts[1], parts[2]))
+		return latex.RenderLaTeX(bottypes.FirstNonEmptyString(parts[1], parts[2]))
 	})
-}
-
-func firstNonEmptyString(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return ""
 }

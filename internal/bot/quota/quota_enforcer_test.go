@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -102,7 +103,7 @@ func TestKstToday(t *testing.T) {
 			assert.Equal(t, 0, got.Hour(), "hour must be 0")
 			assert.Equal(t, 0, got.Minute(), "minute must be 0")
 			assert.Equal(t, 0, got.Second(), "second must be 0")
-			assert.Equal(t, kstLoc, got.Location(), "location must be KST")
+			assert.Equal(t, bottypes.KSTZone, got.Location(), "location must be KST")
 		})
 	}
 }

@@ -150,20 +150,4 @@ func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key strin
 	return append(attrs, slog.Duration(key, remaining))
 }
 
-func requestTimeoutRemaining(ctx context.Context) (time.Duration, bool) {
-	if ctx == nil {
-		return 0, false
-	}
-
-	deadline, ok := ctx.Deadline()
-	if ok {
-		return time.Until(deadline), true
-	}
-
-	deadline, ok = bottypes.DetachedRequestDeadline(ctx)
-	if ok {
-		return time.Until(deadline), true
-	}
-
-	return 0, false
-}
+var requestTimeoutRemaining = bottypes.RequestTimeoutRemaining

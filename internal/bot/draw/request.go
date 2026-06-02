@@ -182,9 +182,9 @@ func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta 
 	loadCtx, cancel := s.dependencyContext(ctx)
 	defer cancel()
 
-	keys := meta.sessionKeyArgs()
+	keys := meta.SessionKeyArgs()
 
-	sess, err := s.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
+	sess, err := s.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))

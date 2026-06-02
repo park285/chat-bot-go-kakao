@@ -126,9 +126,9 @@ func (c Controller) loadLawSession(ctx context.Context, meta *MessageMeta) sessi
 	loadCtx, cancel := c.dependencyContext(ctx)
 	defer cancel()
 
-	keys := meta.sessionKeyArgs()
+	keys := meta.SessionKeyArgs()
 
-	sess, err := c.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
+	sess, err := c.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
 		if c.logger != nil {
 			c.logger.Warn("law_session_load_failed", slog.Any("error", err))

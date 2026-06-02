@@ -19,11 +19,3 @@ func DefaultBudgetPolicy() BudgetPolicy {
 func ProjectedNextInput(lastInput, lastOutput, currentUserReplay int) int {
 	return lastInput + lastOutput + currentUserReplay
 }
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
-}

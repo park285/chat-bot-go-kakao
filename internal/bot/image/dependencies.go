@@ -7,70 +7,27 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type MessageMeta struct {
-	RoomID             string
-	ThreadID           string
-	ActiveSessionID    string
-	ActiveThreadID     string
-	SessionModel       string
-	SessionTemperature *float64
-	ThreadScope        int
-	ObservedThreadID   string
-	ChatLogID          string
-	RoomType           string
-	RoomLinkID         string
-	UserID             string
-	SenderName         string
-}
+type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys struct {
-	roomID   string
-	threadID string
-	userID   string
-}
-
-func (m *MessageMeta) sessionKeyArgs() sessionStoreKeys {
-	if m == nil {
-		return sessionStoreKeys{}
-	}
-
-	if m.ActiveSessionID != "" {
-		return sessionStoreKeys{roomID: m.ActiveSessionID}
-	}
-
-	return sessionStoreKeys{
-		roomID:   m.RoomID,
-		threadID: m.SessionThreadKey(),
-		userID:   m.UserID,
-	}
-}
-
-func (m *MessageMeta) SessionThreadKey() string {
-	if m == nil {
-		return ""
-	}
-
-	return m.ThreadID
-}
+type sessionStoreKeys = bottypes.SessionStoreKeys
 
 type ImageDownloadResult struct {
 	Data     []byte
 	MIMEType string
 }
 
-type ReplyPolicy struct {
-	FailureLog string
-}
+type ReplyPolicy = bottypes.ReplyPolicy
 
-type LockScope string
+type LockScope = bottypes.LockScope
 
 const (
-	LockScopeAsk   LockScope = "ask"
-	LockScopeImage LockScope = "image"
+	LockScopeAsk   = bottypes.LockScopeAsk
+	LockScopeImage = bottypes.LockScopeImage
 )
 
 type SessionStore interface {

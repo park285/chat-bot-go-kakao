@@ -304,7 +304,7 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		t.Fatalf("imageReplyCommand() image data = %q, want copied image", command.ImageData)
 	}
 
-	if got := cloneMessageContext(nil); got == nil || *got != (MessageMeta{}) {
+	if got := cloneMessageContext(nil); got == nil || !reflect.DeepEqual(*got, MessageMeta{}) {
 		t.Fatalf("cloneMessageContext(nil) = %#v, want empty meta", got)
 	}
 }

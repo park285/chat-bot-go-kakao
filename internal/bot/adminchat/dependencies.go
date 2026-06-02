@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -19,9 +20,7 @@ type MessageMeta struct {
 	UserID string
 }
 
-type ReplyPolicy struct {
-	FailureLog string
-}
+type ReplyPolicy = bottypes.ReplyPolicy
 
 type AuditLogger interface {
 	Append(ctx context.Context, entry *audit.AuditEntry) error

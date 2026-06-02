@@ -38,7 +38,7 @@ func applyGoal(current *GoalField, patch *GoalPatch) *GoalField {
 
 	current.Priority = patch.Priority
 	current.EvidenceTurnIDs = unionInt64(current.EvidenceTurnIDs, patch.EvidenceTurnIDs)
-	current.UpdatedTurnID = maxInt64(current.UpdatedTurnID, maxEvidence(patch.EvidenceTurnIDs))
+	current.UpdatedTurnID = max(current.UpdatedTurnID, maxEvidence(patch.EvidenceTurnIDs))
 
 	return current
 }
@@ -53,7 +53,7 @@ func upsertItems(prefix string, items []Item, patches []PatchItem) []Item {
 			items[idx].Status = patch.Status
 			items[idx].Priority = patch.Priority
 			items[idx].EvidenceTurnIDs = unionInt64(items[idx].EvidenceTurnIDs, patch.EvidenceTurnIDs)
-			items[idx].LastTouchedTurnID = maxInt64(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
+			items[idx].LastTouchedTurnID = max(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
 
 			continue
 		}
@@ -85,7 +85,7 @@ func upsertDecisions(items []DecisionItem, patches []PatchDecision) []DecisionIt
 			items[idx].Topic = patch.Topic
 			items[idx].Decision = patch.Decision
 			items[idx].EvidenceTurnIDs = unionInt64(items[idx].EvidenceTurnIDs, patch.EvidenceTurnIDs)
-			items[idx].LastTouchedTurnID = maxInt64(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
+			items[idx].LastTouchedTurnID = max(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
 
 			continue
 		}
@@ -120,7 +120,7 @@ func upsertOpenItems(items []OpenItem, patches []PatchOpenItem) []OpenItem {
 			items[idx].Priority = patch.Priority
 			items[idx].Owner = patch.Owner
 			items[idx].EvidenceTurnIDs = unionInt64(items[idx].EvidenceTurnIDs, patch.EvidenceTurnIDs)
-			items[idx].LastTouchedTurnID = maxInt64(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
+			items[idx].LastTouchedTurnID = max(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
 
 			continue
 		}
@@ -158,7 +158,7 @@ func upsertArtifacts(items []ArtifactItem, patches []PatchArtifact) []ArtifactIt
 			items[idx].Kind = patch.Kind
 			items[idx].Value = patch.Value
 			items[idx].EvidenceTurnIDs = unionInt64(items[idx].EvidenceTurnIDs, patch.EvidenceTurnIDs)
-			items[idx].LastTouchedTurnID = maxInt64(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
+			items[idx].LastTouchedTurnID = max(items[idx].LastTouchedTurnID, maxEvidence(patch.EvidenceTurnIDs))
 
 			continue
 		}
@@ -231,7 +231,7 @@ func nextSequenceForItems(items []Item) int {
 	maxSeq := 0
 
 	for i := range items {
-		maxSeq = maxInt(maxSeq, parseIDSequence(items[i].ID))
+		maxSeq = max(maxSeq, parseIDSequence(items[i].ID))
 	}
 
 	return maxSeq
@@ -241,7 +241,7 @@ func nextSequenceForDecisions(items []DecisionItem) int {
 	maxSeq := 0
 
 	for i := range items {
-		maxSeq = maxInt(maxSeq, parseIDSequence(items[i].ID))
+		maxSeq = max(maxSeq, parseIDSequence(items[i].ID))
 	}
 
 	return maxSeq
@@ -251,7 +251,7 @@ func nextSequenceForOpenItems(items []OpenItem) int {
 	maxSeq := 0
 
 	for i := range items {
-		maxSeq = maxInt(maxSeq, parseIDSequence(items[i].ID))
+		maxSeq = max(maxSeq, parseIDSequence(items[i].ID))
 	}
 
 	return maxSeq
@@ -261,7 +261,7 @@ func nextSequenceForArtifacts(items []ArtifactItem) int {
 	maxSeq := 0
 
 	for i := range items {
-		maxSeq = maxInt(maxSeq, parseIDSequence(items[i].ID))
+		maxSeq = max(maxSeq, parseIDSequence(items[i].ID))
 	}
 
 	return maxSeq
@@ -328,22 +328,6 @@ func maxEvidence(ids []int64) int64 {
 	}
 
 	return out
-}
-
-func maxInt64(left, right int64) int64 {
-	if left > right {
-		return left
-	}
-
-	return right
-}
-
-func maxInt(left, right int) int {
-	if left > right {
-		return left
-	}
-
-	return right
 }
 
 func locateByKey[T any](
