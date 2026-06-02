@@ -87,6 +87,10 @@ func applySemanticDedup(ctx context.Context, tx *sql.Tx, model *memoryModel, inp
 		return nil
 	}
 
+	if settingsErr := applySearchSessionSettings(ctx, tx, SearchOptions{}); settingsErr != nil {
+		return fmt.Errorf("apply search session settings: %w", settingsErr)
+	}
+
 	row, found, err := findSimilarRow(ctx, tx, input.ScopeKey, model.Embedding, defaultSemanticDedupThreshold)
 	if err != nil {
 		return fmt.Errorf("find semantic duplicate: %w", err)
