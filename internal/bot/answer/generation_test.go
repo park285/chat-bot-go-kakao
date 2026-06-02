@@ -233,7 +233,6 @@ func TestRequestTimeoutRemaining(t *testing.T) {
 	t.Run("nil_context", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:staticcheck // nil context 경계 테스트
 		_, ok := requestTimeoutRemaining(nil)
 		assert.False(t, ok)
 	})

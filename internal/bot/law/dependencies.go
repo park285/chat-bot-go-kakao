@@ -14,8 +14,6 @@ import (
 
 type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys = bottypes.SessionStoreKeys
-
 type AnswerOutput struct {
 	ReplyText   string
 	StorageText string

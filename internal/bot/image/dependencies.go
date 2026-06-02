@@ -14,8 +14,6 @@ import (
 
 type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys = bottypes.SessionStoreKeys
-
 type ImageDownloadResult struct {
 	Data     []byte
 	MIMEType string
