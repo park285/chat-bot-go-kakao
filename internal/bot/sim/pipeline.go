@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -184,12 +185,4 @@ func (s Controller) updateSimulationStateForTurn(ctx, generationCtx context.Cont
 	turnResult.stateUpdateFailed = false
 }
 
-func resolveStoredModel(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-
-	return ""
-}
+var resolveStoredModel = bottypes.ResolveStoredModel

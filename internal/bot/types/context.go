@@ -29,6 +29,10 @@ type SessionStoreKeys struct {
 }
 
 func (m *MessageContext) SessionKeyArgs() SessionStoreKeys {
+	if m == nil {
+		return SessionStoreKeys{}
+	}
+
 	if m.ActiveSessionID != "" {
 		return SessionStoreKeys{RoomID: m.ActiveSessionID}
 	}

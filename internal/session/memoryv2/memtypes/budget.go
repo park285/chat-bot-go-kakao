@@ -21,16 +21,8 @@ func (p *BudgetPolicy) Thresholds(contextWindow int, reasoning bool) (int, int, 
 	}
 
 	hard := contextWindow - reserve - p.SafetyMargin
-	soft := minInt(int(float64(contextWindow)*p.SoftBudgetRatio), hard-p.SoftHeadroom)
+	soft := min(int(float64(contextWindow)*p.SoftBudgetRatio), hard-p.SoftHeadroom)
 	emergency := hard - p.EmergencyHeadroom
 
 	return hard, soft, emergency
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
 }

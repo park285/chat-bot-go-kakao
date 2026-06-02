@@ -187,9 +187,9 @@ func (c Controller) loadContextualImageSession(ctx context.Context, meta *Messag
 	loadCtx, cancel := c.dependencyContext(ctx)
 	defer cancel()
 
-	keys := meta.sessionKeyArgs()
+	keys := meta.SessionKeyArgs()
 
-	sessionState, err := c.sessions.Load(loadCtx, keys.roomID, keys.threadID, keys.userID)
+	sessionState, err := c.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
 		if c.logger != nil {
 			c.logger.Warn("contextual_image_session_load_failed",

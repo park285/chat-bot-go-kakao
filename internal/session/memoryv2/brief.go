@@ -46,7 +46,7 @@ func (r *BriefRenderer) Render(state *CanonicalState) string {
 func activeTextLines(items []Item, limit int) []string {
 	items = sortItems(items)
 
-	lines := make([]string, 0, minInt(limit, len(items)))
+	lines := make([]string, 0, min(limit, len(items)))
 	for i := range items {
 		if items[i].Status != StatusActive {
 			continue
@@ -64,7 +64,7 @@ func activeTextLines(items []Item, limit int) []string {
 func activeDecisionLines(items []DecisionItem, limit int) []string {
 	items = sortDecisionItems(items)
 
-	lines := make([]string, 0, minInt(limit, len(items)))
+	lines := make([]string, 0, min(limit, len(items)))
 	for i := range items {
 		if items[i].Status != StatusActive {
 			continue
@@ -87,7 +87,7 @@ func activeDecisionLines(items []DecisionItem, limit int) []string {
 func activeOpenItemLines(items []OpenItem, limit int) []string {
 	items = sortOpenItems(items)
 
-	lines := make([]string, 0, minInt(limit, len(items)))
+	lines := make([]string, 0, min(limit, len(items)))
 	for i := range items {
 		if items[i].Status != StatusActive {
 			continue
@@ -110,7 +110,7 @@ func activeOpenItemLines(items []OpenItem, limit int) []string {
 func activeArtifactLines(items []ArtifactItem, limit int) []string {
 	items = sortArtifactItems(items)
 
-	lines := make([]string, 0, minInt(limit, len(items)))
+	lines := make([]string, 0, min(limit, len(items)))
 	for i := range items {
 		if items[i].Status != StatusActive {
 			continue

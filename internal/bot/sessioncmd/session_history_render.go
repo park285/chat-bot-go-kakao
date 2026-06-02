@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -83,8 +84,7 @@ func formatSessionLine(seq int, preview string, lastActivity time.Time) string {
 
 // formatSessionDate는 세션 날짜를 MM-DD HH:mm 형식으로 포맷한다.
 func formatSessionDate(t time.Time) string {
-	loc := time.FixedZone("KST", 9*60*60)
-	kst := t.In(loc)
+	kst := t.In(bottypes.KSTZone)
 
 	return fmt.Sprintf("%02d-%02d %02d:%02d", kst.Month(), kst.Day(), kst.Hour(), kst.Minute())
 }

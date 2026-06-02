@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type RenderContext struct {
@@ -157,10 +159,10 @@ func (r *Renderer) bodySections(resp *AssistantResponse, labels Labels) []string
 
 func renderTimestamp(format string, currentTime time.Time) string {
 	if currentTime.IsZero() {
-		currentTime = time.Now().In(time.FixedZone("KST", 9*60*60))
+		currentTime = time.Now().In(bottypes.KSTZone)
 	}
 
-	return strings.ReplaceAll(format, "{currentTime}", currentTime.In(time.FixedZone("KST", 9*60*60)).Format(time.TimeOnly))
+	return strings.ReplaceAll(format, "{currentTime}", currentTime.In(bottypes.KSTZone).Format(time.TimeOnly))
 }
 
 func (r *Renderer) renderSearchStatus(status SearchStatus, labels Labels) string {

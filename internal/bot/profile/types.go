@@ -2,7 +2,8 @@ package profile
 
 import (
 	"context"
-	"time"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 type LookupClient interface {
@@ -41,4 +42,4 @@ type NicknameLookupResult struct {
 	History  []NicknameHistoryEntry
 }
 
-var nicknameHistoryTimeZone = time.FixedZone("KST", 9*60*60)
+var nicknameHistoryTimeZone = bottypes.KSTZone

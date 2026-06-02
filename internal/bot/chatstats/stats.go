@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -15,7 +16,8 @@ const (
 	chatStatsUsageMessage   = "사용법: !채팅 @닉네임"
 )
 
-var ChatStatsTimeZone = time.FixedZone("KST", 9*60*60)
+// ChatStatsTimeZone은 KST SSOT를 참조한다.
+var ChatStatsTimeZone = bottypes.KSTZone
 
 type ChatStatsPeriodCounters struct {
 	MessageCount int

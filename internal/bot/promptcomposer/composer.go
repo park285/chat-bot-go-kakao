@@ -9,6 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -26,9 +27,8 @@ type Composer struct {
 }
 
 var (
-	koreaStandardTime  = time.FixedZone("KST", 9*60*60)
 	currentTimeInKSTMu sync.RWMutex
-	currentTimeInKST   = func() time.Time { return time.Now().In(koreaStandardTime) }
+	currentTimeInKST   = func() time.Time { return time.Now().In(bottypes.KSTZone) }
 )
 
 const (

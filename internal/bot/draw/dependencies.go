@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -47,47 +48,9 @@ type ImageDownloadResult struct {
 	MIMEType string
 }
 
-type MessageMeta struct {
-	RoomID             string
-	ThreadID           string
-	ActiveSessionID    string
-	ActiveThreadID     string
-	SessionModel       string
-	SessionTemperature *float64
-	ThreadScope        int
-	ObservedThreadID   string
-	ChatLogID          string
-	RoomType           string
-	RoomLinkID         string
-	UserID             string
-	SenderName         string
-}
+type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys struct {
-	roomID   string
-	threadID string
-	userID   string
-}
-
-func (m *MessageMeta) sessionKeyArgs() sessionStoreKeys {
-	if m.ActiveSessionID != "" {
-		return sessionStoreKeys{roomID: m.ActiveSessionID}
-	}
-
-	return sessionStoreKeys{
-		roomID:   m.RoomID,
-		threadID: m.sessionThreadKey(),
-		userID:   m.UserID,
-	}
-}
-
-func (m *MessageMeta) sessionThreadKey() string {
-	if m == nil {
-		return ""
-	}
-
-	return strings.TrimSpace(m.ThreadID)
-}
+type sessionStoreKeys = bottypes.SessionStoreKeys
 
 func isOpenChat(meta *MessageMeta) bool {
 	if meta == nil {
@@ -138,16 +101,14 @@ type QuotaExceeded struct {
 	Limit int
 }
 
-type ReplyPolicy struct {
-	FailureLog string
-}
+type ReplyPolicy = bottypes.ReplyPolicy
 
-type LockScope string
+type LockScope = bottypes.LockScope
 
 const (
-	LockScopeAsk   LockScope = "ask"
-	LockScopeImage LockScope = "image"
-	LockScopeDraw  LockScope = "draw"
+	LockScopeAsk   = bottypes.LockScopeAsk
+	LockScopeImage = bottypes.LockScopeImage
+	LockScopeDraw  = bottypes.LockScopeDraw
 )
 
 //nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.

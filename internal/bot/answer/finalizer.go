@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
@@ -38,15 +39,7 @@ func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, pr
 	}
 }
 
-func resolveStoredModel(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-
-	return ""
-}
+var resolveStoredModel = bottypes.ResolveStoredModel
 
 func validateAnswerOutputs(runtime Runtime, output AnswerOutput) error {
 	if err := runtime.ValidateGeneratedAnswer(output.ReplyText); err != nil {

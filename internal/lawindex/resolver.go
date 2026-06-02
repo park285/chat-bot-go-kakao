@@ -98,7 +98,7 @@ func (r *Resolver) resolveSlugs(slugs []string) []string {
 		return nil
 	}
 
-	result := make([]string, 0, minInt(len(slugs), 3))
+	result := make([]string, 0, min(len(slugs), 3))
 	seen := make(map[string]struct{}, len(slugs))
 
 	for _, slug := range slugs {
@@ -290,12 +290,4 @@ func mergeResolvedNames(groups ...[]string) []string {
 	}
 
 	return merged
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-
-	return b
 }

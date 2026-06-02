@@ -8,14 +8,13 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var kstLoc = time.FixedZone("KST", 9*60*60)
-
 func kstToday(now time.Time) time.Time {
-	y, m, d := now.In(kstLoc).Date()
+	y, m, d := now.In(bottypes.KSTZone).Date()
 
-	return time.Date(y, m, d, 0, 0, 0, 0, kstLoc)
+	return time.Date(y, m, d, 0, 0, 0, 0, bottypes.KSTZone)
 }
 
 var (

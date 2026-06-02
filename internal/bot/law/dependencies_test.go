@@ -65,10 +65,10 @@ func TestMessageMeta_SessionKeyArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			keys := tt.meta.sessionKeyArgs()
-			assert.Equal(t, tt.wantRoom, keys.roomID, "roomID")
-			assert.Equal(t, tt.wantThread, keys.threadID, "threadID")
-			assert.Equal(t, tt.wantUser, keys.userID, "userID")
+			keys := tt.meta.SessionKeyArgs()
+			assert.Equal(t, tt.wantRoom, keys.RoomID, "RoomID")
+			assert.Equal(t, tt.wantThread, keys.ThreadID, "ThreadID")
+			assert.Equal(t, tt.wantUser, keys.UserID, "UserID")
 		})
 	}
 }
@@ -91,7 +91,7 @@ func TestMessageMeta_SessionThreadKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := tt.meta.sessionThreadKey()
+			got := tt.meta.SessionThreadKey()
 			assert.Equal(t, tt.want, got)
 		})
 	}

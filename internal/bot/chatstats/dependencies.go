@@ -11,6 +11,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -60,9 +61,7 @@ type Scope struct {
 	ThreadID string
 }
 
-type ReplyPolicy struct {
-	FailureLog string
-}
+type ReplyPolicy = bottypes.ReplyPolicy
 
 type Analytics interface {
 	QueryRecentMessages(ctx context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error)

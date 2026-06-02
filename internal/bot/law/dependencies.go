@@ -3,60 +3,18 @@ package law
 import (
 	"context"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type MessageMeta struct {
-	RoomID             string
-	ThreadID           string
-	ActiveSessionID    string
-	ActiveThreadID     string
-	SessionModel       string
-	SessionTemperature *float64
-	ThreadScope        int
-	ObservedThreadID   string
-	ChatLogID          string
-	RoomType           string
-	RoomLinkID         string
-	UserID             string
-	SenderName         string
-}
+type MessageMeta = bottypes.MessageContext
 
-type sessionStoreKeys struct {
-	roomID   string
-	threadID string
-	userID   string
-}
-
-func (m *MessageMeta) sessionKeyArgs() sessionStoreKeys {
-	if m == nil {
-		return sessionStoreKeys{}
-	}
-
-	if m.ActiveSessionID != "" {
-		return sessionStoreKeys{roomID: m.ActiveSessionID}
-	}
-
-	return sessionStoreKeys{
-		roomID:   m.RoomID,
-		threadID: m.sessionThreadKey(),
-		userID:   m.UserID,
-	}
-}
-
-func (m *MessageMeta) sessionThreadKey() string {
-	if m == nil {
-		return ""
-	}
-
-	return strings.TrimSpace(m.ThreadID)
-}
+type sessionStoreKeys = bottypes.SessionStoreKeys
 
 type AnswerOutput struct {
 	ReplyText   string
@@ -77,7 +35,7 @@ type ReplyPolicy struct {
 	ObserveFailure func(Metrics)
 }
 
-type LockScope string
+type LockScope = bottypes.LockScope
 
 type Metrics interface {
 	ObserveBotAskAccepted()
@@ -236,12 +194,4 @@ func (c Controller) detachedTimeout(ctx context.Context, timeout time.Duration) 
 	return c.withDetachedTimeout(ctx, timeout)
 }
 
-func resolveStoredModel(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-
-	return ""
-}
+var resolveStoredModel = bottypes.ResolveStoredModel

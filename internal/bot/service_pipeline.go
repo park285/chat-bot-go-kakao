@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -115,23 +116,7 @@ func appendRequestTimeoutRemainingAs(ctx context.Context, attrs []any, key strin
 	return append(attrs, slog.Duration(key, remaining))
 }
 
-func requestTimeoutRemaining(ctx context.Context) (time.Duration, bool) {
-	if ctx == nil {
-		return 0, false
-	}
-
-	deadline, ok := ctx.Deadline()
-	if ok {
-		return time.Until(deadline), true
-	}
-
-	deadline, ok = ctx.Value(detachedRequestDeadlineContextKey{}).(time.Time)
-	if !ok {
-		return 0, false
-	}
-
-	return time.Until(deadline), true
-}
+var requestTimeoutRemaining = bottypes.RequestTimeoutRemaining
 
 func appendContextErr(ctx context.Context, attrs []any, key string) []any {
 	if ctx == nil || ctx.Err() == nil {
