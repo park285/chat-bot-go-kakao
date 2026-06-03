@@ -1,4 +1,4 @@
--- 출처: internal/memory/store_bootstrap.go bootstrapStatements()
+-- 출처: 구 internal/memory/store_bootstrap.go bootstrapStatements() (memory-service 폐기로 삭제됨)
 CREATE TABLE IF NOT EXISTS user_preferences (
     user_id TEXT PRIMARY KEY,
     memory_enabled BOOLEAN NOT NULL DEFAULT true,
