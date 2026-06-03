@@ -70,7 +70,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 
 	select {
 	case msg := <-called:
-		if msg == nil || msg.Room != "room-1" {
+		if msg == nil || msg.Room != testRoomID {
 			t.Fatalf("handled msg = %#v", msg)
 		}
 	case <-time.After(time.Second):
@@ -134,7 +134,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 
 	select {
 	case msg := <-called:
-		if msg == nil || msg.Room != "room-1" {
+		if msg == nil || msg.Room != testRoomID {
 			t.Fatalf("handled msg = %#v", msg)
 		}
 	case <-time.After(time.Second):

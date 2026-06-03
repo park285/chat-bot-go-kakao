@@ -3,7 +3,6 @@ package adminchat
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -91,21 +90,6 @@ var adminDispatchCases = []adminDispatchCase{
 		command: &parse.AdminCommand{Action: parse.AdminActionMemoryDelete, Positionals: []string{"m1"}, Options: map[string]string{}},
 		contain: "메모리 삭제 완료",
 	},
-	{
-		action:  parse.AdminActionMemoryMigrate,
-		command: &parse.AdminCommand{Action: parse.AdminActionMemoryMigrate, Positionals: []string{"r1", "u1"}, Options: map[string]string{}},
-		contain: "메모리 이관 완료",
-	},
-	{
-		action:  parse.AdminActionDLQ,
-		command: &parse.AdminCommand{Action: parse.AdminActionDLQ, Options: map[string]string{}},
-		contain: "DLQ 조회",
-	},
-	{
-		action:  parse.AdminActionDLQRequeue,
-		command: &parse.AdminCommand{Action: parse.AdminActionDLQRequeue, Positionals: []string{"dlq-1"}, Options: map[string]string{}},
-		contain: "DLQ 재시도 요청 완료",
-	},
 }
 
 func newAllActionsDispatchController(t *testing.T) Controller {
@@ -113,7 +97,6 @@ func newAllActionsDispatchController(t *testing.T) Controller {
 
 	mem := &stubMemoryManager{
 		listResult: MemoryListResult{ScopeKey: "room:r1"},
-		dlqItems:   []DLQItem{},
 	}
 	auditLog := &stubAuditLogger{
 		listPage: audit.AuditListPage{},
@@ -197,23 +180,6 @@ var adminErrorPropagationCases = []adminErrorPropagationCase{
 		sess:    &stubSessionStore{},
 		mem:     &stubMemoryManager{deleteErr: errors.New("not found")},
 		contain: "메모리 삭제 실패",
-	},
-	{
-		name:    "memory migrate error",
-		action:  parse.AdminActionMemoryMigrate,
-		pos:     []string{"r1", "u1"},
-		opts:    map[string]string{},
-		sess:    &stubSessionStore{},
-		mem:     &stubMemoryManager{migrateErr: errors.New("conflict")},
-		contain: "메모리 이관 실패",
-	},
-	{
-		name:    "dlq list error",
-		action:  parse.AdminActionDLQ,
-		opts:    map[string]string{},
-		sess:    &stubSessionStore{},
-		mem:     &stubMemoryManager{dlqErr: errors.New("timeout")},
-		contain: "DLQ 조회 실패",
 	},
 }
 
@@ -305,35 +271,4 @@ func TestHandleAdminCommand_MemoryList_Format(t *testing.T) {
 	assert.True(t, strings.HasPrefix(lines[1], "1."))
 	assert.Contains(t, lines[1], "importance=0.95")
 	assert.True(t, strings.HasPrefix(lines[2], "2."))
-}
-
-// --- DLQ 리스트 포맷 검증 ---
-
-func TestHandleAdminCommand_DLQList_Format(t *testing.T) {
-	t.Parallel()
-
-	mem := &stubMemoryManager{
-		dlqItems: []DLQItem{
-			{ID: "d1", Attempts: 3, RoomID: "r1", UserID: "u1", LastError: "err1", PromptPreview: "hello"},
-			{ID: "d2", Attempts: 1, RoomID: "r2", UserID: "u2", LastError: "err2", PromptPreview: "world"},
-		},
-	}
-	reply := &replyCapture{}
-	ctrl := newTestController(
-		newTestChat([]string{testRoomID}, []string{testOperatorID}, map[string]string{testOperatorID: testRoleOperator}),
-		&stubSessionStore{}, mem, nil, reply,
-	)
-
-	ctrl.HandleAdminCommand(t.Context(), &MessageMeta{RoomID: testRoomID, UserID: testOperatorID}, &parse.AdminCommand{
-		Action:  parse.AdminActionDLQ,
-		Options: map[string]string{},
-	})
-
-	require.Len(t, reply.messages, 1)
-
-	lines := strings.Split(reply.messages[0], "\n")
-	require.Len(t, lines, 3)
-	assert.Contains(t, lines[0], fmt.Sprintf("count=%d", 2))
-	assert.True(t, strings.HasPrefix(lines[1], "1."))
-	assert.Contains(t, lines[1], "attempts=3")
 }

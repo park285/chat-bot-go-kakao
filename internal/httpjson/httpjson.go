@@ -31,15 +31,6 @@ func DecodeAdminRequest(w http.ResponseWriter, r *http.Request, v any) (int, err
 	return status, nil
 }
 
-func DecodeMemoryRequest(w http.ResponseWriter, r *http.Request, v any) (int, error) {
-	status, err := decodeHTTPRequest(w, r, DefaultMaxBodyBytes, v)
-	if err != nil {
-		return status, fmt.Errorf("decode memory request: %w", err)
-	}
-
-	return status, nil
-}
-
 func WriteResponse(w http.ResponseWriter, status int, payload any, logError func(error)) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

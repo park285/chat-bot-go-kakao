@@ -102,7 +102,7 @@ func withAdminOptions(opts Options) Options {
 			Transport:          "h2c",
 		},
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
-			return admin.DependencyStatus{Valkey: true, Iris: true, MemoryService: true}, nil
+			return admin.DependencyStatus{Valkey: true, Iris: true}, nil
 		},
 	}
 

@@ -14,7 +14,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -34,7 +33,6 @@ type App struct {
 	sessionStore    appSessionManager
 	readyCache      *ReadyStatusCache
 	irisClient      appIrisClient
-	memoryClient    *memoryhttp.Client
 	valkeyClient    valkey.Client
 	quotaDB         *sql.DB
 	metadataPool    *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)

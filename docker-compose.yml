@@ -45,29 +45,11 @@ services:
     environment:
       SERVER_PORT: 30001
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
-      MEMORY_SERVICE_BASE_URL: http://memory-service:30002
     depends_on:
       valkey: {condition: service_healthy}
     healthcheck:
       <<: *ready-healthcheck
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:30001/ready"]
-
-  memory-service:
-    <<: *app-runtime
-    profiles: ["memory"]
-    build:
-      <<: *default-build
-      target: memory-service
-    image: chat-bot-go-kakao-memory:local
-    environment:
-      SERVER_PORT: 30002
-      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
-    depends_on:
-      valkey: {condition: service_healthy}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      <<: *ready-healthcheck
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:30002/ready"]
+      test: ["CMD", "/app/healthcheck", "http://localhost:30001/ready"]
 
   valkey:
     image: valkey/valkey:9.0.3-alpine

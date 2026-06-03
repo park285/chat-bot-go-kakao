@@ -15,7 +15,7 @@ import (
 )
 
 func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
-	clients, err := buildBoundaryClients(in)
+	clients, err := buildBoundaryClients(ctx, in)
 	if err != nil {
 		return builtBotRuntime{}, fmt.Errorf("build boundary clients: %w", err)
 	}
@@ -31,7 +31,7 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 	}
 
 	sim := buildSimStores(in)
-	adminRuntime := buildAdminRuntime(in, clients.MemoryClient, clients.IrisClient)
+	adminRuntime := buildAdminRuntime(in, clients.IrisClient)
 
 	service, err := buildBotCore(ctx, in, &botCoreDeps{
 		Boundary: clients,
@@ -45,10 +45,9 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (builtBotRuntime, e
 	}
 
 	return builtBotRuntime{
-		Handler:      bot.NewIrisMessageHandler(service),
-		Service:      service,
-		IrisClient:   clients.IrisClient,
-		MemoryClient: clients.MemoryClient,
+		Handler:    bot.NewIrisMessageHandler(service),
+		Service:    service,
+		IrisClient: clients.IrisClient,
 	}, nil
 }
 

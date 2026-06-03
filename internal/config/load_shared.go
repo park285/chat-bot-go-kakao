@@ -2,7 +2,6 @@ package config
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -12,7 +11,6 @@ func applySharedRuntimeEnvConfig(cfg *Config) {
 	applySharedAdminEnvConfig(cfg)
 	applySharedStorageEnvConfig(cfg)
 	applySharedPromptAndGuardEnvConfig(cfg)
-	applySharedCaptureEnvConfig(cfg)
 	applySharedServerTimeoutEnvConfig(cfg)
 }
 
@@ -66,20 +64,6 @@ func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.GuardRulepacksDir = env("GUARD_RULEPACKS_DIR", "configs/rulepacks")
 	cfg.GuardCacheSize = envInt("GUARD_CACHE_SIZE", 10000)
 	cfg.GuardCacheTTL = envDuration("GUARD_CACHE_TTL", time.Hour)
-}
-
-func applySharedCaptureEnvConfig(cfg *Config) {
-	cfg.MemoryCaptureStreamKey = env("MEMORY_CAPTURE_STREAM_KEY", "chatbot:memory:capture")
-	cfg.MemoryCaptureDLQStreamKey = env("MEMORY_CAPTURE_DLQ_STREAM_KEY", "chatbot:memory:capture:dlq")
-	cfg.MemoryCaptureConsumerGroup = env("MEMORY_CAPTURE_CONSUMER_GROUP", "memory-service")
-	cfg.MemoryCaptureConsumerCount = envInt("MEMORY_CAPTURE_CONSUMER_COUNT", 1)
-	cfg.MemoryCaptureMaxRetries = envInt("MEMORY_CAPTURE_MAX_RETRIES", 5)
-	cfg.MemoryCaptureClaimIdle = envDuration("MEMORY_CAPTURE_CLAIM_IDLE", time.Minute)
-
-	cfg.PromptImprovementLogPath = strings.TrimSpace(os.Getenv("PROMPT_IMPROVEMENT_LOG_PATH"))
-	if cfg.PromptImprovementLogPath == "" {
-		cfg.PromptImprovementLogPath = filepath.Join(cfg.LogDir, "prompt-improvement.ndjson")
-	}
 }
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {

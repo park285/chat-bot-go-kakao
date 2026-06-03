@@ -61,14 +61,11 @@ type ParsedCommand struct {
 }
 
 const (
-	AdminActionUsage         AdminAction = "usage"
-	AdminActionStatus        AdminAction = "status"
-	AdminActionAudit         AdminAction = "audit"
-	AdminActionSession       AdminAction = "session"
-	AdminActionSessionReset  AdminAction = "session_reset"
-	AdminActionMemory        AdminAction = "memory"
-	AdminActionMemoryDelete  AdminAction = "memory_delete"
-	AdminActionMemoryMigrate AdminAction = "memory_migrate"
-	AdminActionDLQ           AdminAction = "dlq"
-	AdminActionDLQRequeue    AdminAction = "dlq_requeue"
+	AdminActionUsage        AdminAction = "usage"
+	AdminActionStatus       AdminAction = "status"
+	AdminActionAudit        AdminAction = "audit"
+	AdminActionSession      AdminAction = "session"
+	AdminActionSessionReset AdminAction = "session_reset"
+	AdminActionMemory       AdminAction = "memory"
+	AdminActionMemoryDelete AdminAction = "memory_delete"
 )

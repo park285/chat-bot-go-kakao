@@ -12,7 +12,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -22,7 +21,7 @@ func TestBuildBotRuntime_ReturnsServiceAndClients(t *testing.T) {
 
 	runtime := buildBotRuntimeForTest(t)
 
-	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil || runtime.MemoryClient == nil {
+	if runtime.Handler == nil || runtime.Service == nil || runtime.IrisClient == nil {
 		t.Fatalf("runtime = %#v", runtime)
 	}
 }
@@ -80,7 +79,7 @@ func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	setup.cfg.IrisH3CACertFile = certFile
 	setup.cfg.IrisH3ServerName = "iris.example"
 
-	clients, err := buildBoundaryClients(&botBuildInput{
+	clients, err := buildBoundaryClients(t.Context(), &botBuildInput{
 		Cfg:          setup.cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		Metrics:      observability.NewMetrics(),
@@ -189,13 +188,12 @@ func TestNew(t *testing.T) {
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
 		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
 			return builtBotRuntime{
-				Handler:      stubMessageHandler{},
-				IrisClient:   iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
-				MemoryClient: memoryhttp.NewClient("http://127.0.0.1:2", "", memoryhttp.ClientOptions{}),
+				Handler:    stubMessageHandler{},
+				IrisClient: iris.NewH2CClient("http://127.0.0.1:1", "stub-token", iris.WithTransport("http1")),
 			}, nil
 		}
 
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, ValkeyURL: "redis://127.0.0.1:6379/0", ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true}, IrisConfig: config.IrisConfig{IrisWebhookToken: "webhook-token"}, MemoryServiceConfig: config.MemoryServiceConfig{MemoryServiceBaseURL: "http://memory-service", MemoryServiceToken: "token"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5, MemoryMinScore: 0.25, MemoryContextLimit: 3, IndexingTimeout: time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h2c"}, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir}})
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, ValkeyURL: "redis://127.0.0.1:6379/0", ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true}, IrisConfig: config.IrisConfig{IrisWebhookToken: "webhook-token"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5, MemoryContextLimit: 3, IndexingTimeout: time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h2c"}, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir}})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}

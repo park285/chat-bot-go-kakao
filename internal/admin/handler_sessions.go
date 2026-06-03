@@ -199,3 +199,12 @@ func validResetRequest(req *resetRequest) bool {
 		validAdminOptionalMax(req.ThreadID, 256) &&
 		validAdminOptionalMax(req.UserID, 256)
 }
+
+func validAdminRequiredMax(value string, limit int) bool {
+	trimmed := strings.TrimSpace(value)
+	return trimmed != "" && utf8.RuneCountInString(trimmed) <= limit
+}
+
+func validAdminOptionalMax(value string, limit int) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(value)) <= limit
+}

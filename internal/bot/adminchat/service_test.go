@@ -39,15 +39,8 @@ type stubMemoryManager struct {
 	listResult MemoryListResult
 	listErr    error
 	deleteErr  error
-	migrateRes MemoryMigrationResult
-	migrateErr error
-	dlqItems   []DLQItem
-	dlqErr     error
-	requeueErr error
 
-	deletedID    string
-	requeuedID   string
-	migrateCalls int
+	deletedID string
 }
 
 func (s *stubMemoryManager) ListMemories(_ context.Context, _, _, _ string, _ int) (MemoryListResult, error) {
@@ -57,20 +50,6 @@ func (s *stubMemoryManager) ListMemories(_ context.Context, _, _, _ string, _ in
 func (s *stubMemoryManager) DeleteMemory(_ context.Context, _, id string) error {
 	s.deletedID = id
 	return s.deleteErr
-}
-
-func (s *stubMemoryManager) MigrateMemoryScope(_ context.Context, _, _, _ string) (MemoryMigrationResult, error) {
-	s.migrateCalls++
-	return s.migrateRes, s.migrateErr
-}
-
-func (s *stubMemoryManager) ListCaptureDLQ(_ context.Context, _ string, _ int) ([]DLQItem, error) {
-	return s.dlqItems, s.dlqErr
-}
-
-func (s *stubMemoryManager) RequeueCaptureDLQ(_ context.Context, _, id string) error {
-	s.requeuedID = id
-	return s.requeueErr
 }
 
 type stubSessionStore struct {

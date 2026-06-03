@@ -1,17 +1,17 @@
 # chat-bot-go-kakao
 
-Iris webhook 기반 카카오 챗봇. `bot-webhook`(답변 생성)과 `memory-service`(장기 메모리 인덱싱/검색)로 구성된 Go 서비스입니다.
+Iris webhook 기반 카카오 챗봇. 답변 생성과 in-process 장기 메모리(`internal/agentmemory`)를 단일 `bot` 서비스가 담당하는 Go 서비스입니다.
 
 ## 아키텍처
 
 ```
-KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot-webhook
+KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot
   +- X-Iris-Token 검증 + 메시지 중복 제거 (Valkey)
   +- 명령 파싱: !질문, !리셋, !관리자
-  +- 세션(Valkey) + 장기 메모리(memory-service) 로드
+  +- 세션(Valkey) + 장기 메모리(in-process agent memory, PostgreSQL) 로드
   +- 보안 가드(YAML rulepack) -> 프롬프트 조립 -> CLIProxy 답변 생성
-  +- Iris /reply 응답 -> 세션 저장 -> Valkey Stream 캡처
-  +- memory-service: Stream XREAD -> Gemini embed/extract -> pgvector upsert
+  +- Iris /reply 응답 -> 세션 저장 -> capture enqueue
+  +- in-process capture consumer: LLM extract -> memories 테이블 upsert (pg_trgm)
 ```
 
 ### 핵심 구성요소
@@ -19,8 +19,9 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot-webhook
 | 구성요소 | 기술 |
 |---------|------|
 | 답변 생성 | CLIProxy (OpenAI 호환) |
-| 세션 / 캡처 큐 | Valkey (Stream + DLQ) |
-| 장기 메모리 | Gemini API + PostgreSQL (pgvector, native SQL via pgx) |
+| 세션 | Valkey |
+| 캡처 | in-process async worker (외부 큐 없음) |
+| 장기 메모리 | in-process agent memory (PostgreSQL `memories` 테이블 + pg_trgm, native SQL via pgx) |
 | 보안 가드 | YAML rulepack (`configs/rulepacks/`) |
 | JSON 처리 | sonic |
 
@@ -33,7 +34,6 @@ cp .env.example .env   # 값 입력
 docker compose up -d valkey postgres
 go run ./cmd/db-migrate
 go run ./cmd/bot
-go run ./cmd/memory-service
 ```
 
 ### Docker
@@ -59,8 +59,8 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compo
 - 기본 채팅 모델은 `gpt-5.5`이며, 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
   예를 들어 CLIProxy가 `kimi-k2.6`을 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.6`을 추가한 뒤 `!모델 kimi-k2.6`으로 선택할 수 있습니다.
 - 사용자 명령 alias로 `gpt5.5`, `5.5`, `gpt55`, `kimi2.6`, `kimi26`, `k26`, `kimi`를 지원합니다.
-- lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override) + `.env.chatbotgo.memory`(memory-service override)
-- 운영 정본은 위 3개 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
+- lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override)
+- 운영 정본은 위 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
 - 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
 - `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용입니다.
 - `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.
@@ -102,8 +102,7 @@ curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1
 
 | 명령 | 설명 |
 |------|------|
-| `go run ./cmd/db-migrate` | 전체 schema(memory_models/user_preferences/session_metadata/chat_summary_cursors/image_quota_usage/nickname_history)+pgvector 명시적 migration. `DATABASE_BOOTSTRAP_ENABLED`=false(prod 기본)일 때 서비스가 startup-DDL을 적용하지 않으므로 기동 전 실행한다 |
-| `go run ./cmd/memory-migrate` | memory store(memory_models/user_preferences)/pgvector 한정 migration. db-migrate의 부분집합 |
+| `go run ./cmd/db-migrate` | 전체 schema(user_preferences/session_metadata/chat_summary_cursors/image_quota_usage/nickname_history/memories(pg_trgm)) 명시적 migration. bot 이미지에 동봉되어 redeploy마다 manifest를 재적용한다. `DATABASE_BOOTSTRAP_ENABLED`=false(prod 기본)일 때 서비스가 startup-DDL을 적용하지 않으므로 기동 전 실행한다 |
 | `!도움` / `!도움 질문` | 질문/답변 도움말 |
 | `!질문 <내용>` | 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |
@@ -112,7 +111,6 @@ curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1
 | `!관리자 상태` | 봇 상태 조회 (admin room 전용) |
 | `!관리자 세션` / `세션리셋` | 세션 조회/초기화 |
 | `!관리자 메모리` / `메모리삭제` | 장기 메모리 관리 |
-| `!관리자 dlq` / `dlq재시도` | DLQ 관리 |
 
 ## 개발
 

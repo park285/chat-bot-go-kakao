@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -28,10 +28,9 @@ import (
 )
 
 type builtBotRuntime struct {
-	Handler      iris.MessageHandler
-	Service      *bot.Service
-	IrisClient   *iris.H2CClient
-	MemoryClient *memoryhttp.Client
+	Handler    iris.MessageHandler
+	Service    *bot.Service
+	IrisClient *iris.H2CClient
 }
 
 //nolint:interfacebloat // App wiring keeps bot memory and user chat settings on one boundary client.
@@ -52,6 +51,7 @@ type botBuildInput struct {
 	SessionStore               *session.Store
 	Catalog                    *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
 	MetadataRepo               *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
+	MetadataPool               *pgxpool.Pool
 	MsgProvider                *messageprovider.Provider
 	PromptStore                *prompt.Store
 	UserTemplateStore          *prompt.UserTemplateStore
@@ -67,7 +67,6 @@ type boundaryClients struct {
 	Guard          *security.Guard
 	CLIProxyClient *cliproxy.Client
 	IrisClient     *iris.H2CClient
-	MemoryClient   *memoryhttp.Client
 	Publisher      interface {
 		Publish(context.Context, *memcapture.CaptureRequest) error
 	}

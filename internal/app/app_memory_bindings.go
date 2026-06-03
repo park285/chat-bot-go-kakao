@@ -4,41 +4,70 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory/queue"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory/transport"
 )
 
+const defaultMemoryContextLimit = 3
+
+//nolint:interfacebloat // app adapter boundary mirrors agentmemory.Store for bot memory wiring.
+type agentMemoryStore interface {
+	Recall(ctx context.Context, scope agentmemory.Scope, query string, limit int) ([]agentmemory.Record, error)
+	Reset(ctx context.Context, roomID, userID string) error
+	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
+	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	GetChatSettings(ctx context.Context, userID string) (agentmemory.ChatSettings, error)
+	SetChatSettings(ctx context.Context, userID string, settings agentmemory.ChatSettings) error
+	List(ctx context.Context, scope agentmemory.Scope, limit int) ([]agentmemory.Record, error)
+	Delete(ctx context.Context, id string) error
+	Upsert(ctx context.Context, record agentmemory.Record) error
+}
+
 type botMemoryContextClient struct {
-	client *memoryhttp.Client
+	store    agentMemoryStore
+	limit    int
+	disabled bool
 }
 
 func (c *botMemoryContextClient) LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error) {
-	resp, err := c.client.LoadContext(ctx, transport.ContextRequest{
-		RoomID:   roomID,
-		ThreadID: threadID,
-		UserID:   userID,
-		Query:    query,
-	})
+	if c == nil || c.disabled {
+		return memcapture.Context{}, nil
+	}
+
+	if c.store == nil {
+		return memcapture.Context{}, errors.New("agent memory store unavailable")
+	}
+
+	limit := c.limit
+	if limit <= 0 {
+		limit = defaultMemoryContextLimit
+	}
+
+	records, err := c.store.Recall(ctx, agentmemory.Scope{RoomID: roomID, UserID: userID, ThreadID: threadID}, query, limit)
 	if err != nil {
 		return memcapture.Context{}, fmt.Errorf("load bot memory context: %w", err)
 	}
 
 	return memcapture.Context{
-		PersonalHits:    mapHits(resp.Personal.Hits),
-		PersonalRecords: mapRecords(resp.Personal.Records),
+		PersonalRecords: mapAgentMemoryRecords(records),
 	}, nil
 }
 
 func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID string) error {
-	_, err := c.client.ResetMemory(ctx, transport.ResetRequest{
-		RoomID: roomID,
-		UserID: userID,
-	})
-	if err != nil {
+	if c == nil || c.disabled {
+		return nil
+	}
+
+	if c.store == nil {
+		return errors.New("agent memory store unavailable")
+	}
+
+	if err := c.store.Reset(ctx, roomID, userID); err != nil {
 		return fmt.Errorf("reset bot memory: %w", err)
 	}
 
@@ -46,22 +75,24 @@ func (c *botMemoryContextClient) ResetMemory(ctx context.Context, roomID, userID
 }
 
 func (c *botMemoryContextClient) IsMemoryEnabled(ctx context.Context, userID string) (bool, error) {
-	resp, err := c.client.GetMemoryPreference(ctx, transport.PreferenceRequest{
-		UserID: userID,
-	})
+	if c == nil || c.store == nil {
+		return true, nil
+	}
+
+	enabled, err := c.store.IsMemoryEnabled(ctx, userID)
 	if err != nil {
 		return true, fmt.Errorf("get memory preference: %w", err)
 	}
 
-	return resp.MemoryEnabled, nil
+	return enabled, nil
 }
 
 func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error {
-	_, err := c.client.SetMemoryPreference(ctx, transport.SetPreferenceRequest{
-		UserID:        userID,
-		MemoryEnabled: enabled,
-	})
-	if err != nil {
+	if c == nil || c.store == nil {
+		return errors.New("agent memory store unavailable")
+	}
+
+	if err := c.store.SetMemoryEnabled(ctx, userID, enabled); err != nil {
 		return fmt.Errorf("set memory preference: %w", err)
 	}
 
@@ -69,192 +100,134 @@ func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID st
 }
 
 func (c *botMemoryContextClient) GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error) {
-	resp, err := c.client.GetChatSettings(ctx, transport.ChatSettingsRequest{
-		UserID: userID,
-	})
+	if c == nil || c.store == nil {
+		return bot.UserChatSettings{}, nil
+	}
+
+	settings, err := c.store.GetChatSettings(ctx, userID)
 	if err != nil {
 		return bot.UserChatSettings{}, fmt.Errorf("get chat settings: %w", err)
 	}
 
-	return bot.UserChatSettings{
-		Model:       resp.Model,
-		Temperature: resp.Temperature,
-	}, nil
+	return toBotChatSettings(settings), nil
 }
 
 func (c *botMemoryContextClient) SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error) {
-	resp, err := c.client.SetChatSettings(ctx, transport.SetChatSettingsRequest{
-		UserID:           userID,
-		Model:            patch.Model,
-		Temperature:      patch.Temperature,
-		ClearModel:       patch.ClearModel,
-		ClearTemperature: patch.ClearTemperature,
-	})
+	if c == nil || c.store == nil {
+		return bot.UserChatSettings{}, errors.New("agent memory store unavailable")
+	}
+
+	current, err := c.store.GetChatSettings(ctx, userID)
 	if err != nil {
 		return bot.UserChatSettings{}, fmt.Errorf("set chat settings: %w", err)
 	}
 
-	return bot.UserChatSettings{
-		Model:       resp.Model,
-		Temperature: resp.Temperature,
-	}, nil
+	next := current
+
+	if patch.ClearModel {
+		next.Model = ""
+	}
+
+	if patch.Model != nil {
+		next.Model = strings.TrimSpace(*patch.Model)
+	}
+
+	if patch.ClearTemperature {
+		next.Temperature = nil
+	}
+
+	if patch.Temperature != nil {
+		next.Temperature = patch.Temperature
+	}
+
+	if err := c.store.SetChatSettings(ctx, userID, next); err != nil {
+		return bot.UserChatSettings{}, fmt.Errorf("set chat settings: %w", err)
+	}
+
+	return toBotChatSettings(next), nil
 }
 
 type botAdminMemoryClient struct {
-	client     *memoryhttp.Client
-	adminToken string
+	store agentMemoryStore
 }
 
 func (c *botAdminMemoryClient) ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (bot.AdminMemoryListResult, error) {
-	if c == nil || c.client == nil {
+	_ = adminUserID
+
+	if c == nil || c.store == nil {
 		return bot.AdminMemoryListResult{}, errors.New("memory admin client unavailable")
 	}
 
-	resp, err := c.client.ListAdminMemories(ctx, c.adminToken, adminUserID, roomID, userID, limit)
+	scope := agentmemory.Scope{RoomID: roomID, UserID: userID}
+
+	records, err := c.store.List(ctx, scope, limit)
 	if err != nil {
 		return bot.AdminMemoryListResult{}, fmt.Errorf("list admin memories: %w", err)
 	}
 
-	items := append([]bot.AdminMemoryItem(nil), resp.Items...)
-
-	return bot.AdminMemoryListResult{ScopeKey: resp.ScopeKey, Items: items}, nil
+	return bot.AdminMemoryListResult{ScopeKey: scope.Key(), Items: mapAgentMemoryAdminItems(records)}, nil
 }
 
 func (c *botAdminMemoryClient) DeleteMemory(ctx context.Context, adminUserID, id string) error {
-	if c == nil || c.client == nil {
+	_ = adminUserID
+
+	if c == nil || c.store == nil {
 		return errors.New("memory admin client unavailable")
 	}
 
-	if err := c.client.DeleteAdminMemory(ctx, c.adminToken, adminUserID, id); err != nil {
+	if err := c.store.Delete(ctx, id); err != nil {
 		return fmt.Errorf("delete admin memory: %w", err)
 	}
 
 	return nil
 }
 
-func (c *botAdminMemoryClient) MigrateMemoryScope(ctx context.Context, adminUserID, roomID, userID string) (bot.AdminMemoryMigrationResult, error) {
-	if c == nil || c.client == nil {
-		return bot.AdminMemoryMigrationResult{}, errors.New("memory admin client unavailable")
+func toBotChatSettings(settings agentmemory.ChatSettings) bot.UserChatSettings {
+	return bot.UserChatSettings{
+		Model:       settings.Model,
+		Temperature: settings.Temperature,
 	}
-
-	resp, err := c.client.MigrateAdminMemoryScope(ctx, c.adminToken, adminUserID, roomID, userID)
-	if err != nil {
-		return bot.AdminMemoryMigrationResult{}, fmt.Errorf("migrate admin memory scope: %w", err)
-	}
-
-	return bot.AdminMemoryMigrationResult{
-		FromScope: resp.FromScope,
-		ToScope:   resp.ToScope,
-		Processed: resp.Processed,
-		Deleted:   resp.Deleted,
-	}, nil
 }
 
-func (c *botAdminMemoryClient) ListCaptureDLQ(ctx context.Context, adminUserID string, limit int) ([]bot.AdminDLQItem, error) {
-	if c == nil || c.client == nil {
-		return nil, errors.New("memory admin client unavailable")
-	}
-
-	items, err := c.client.ListAdminCaptureDLQ(ctx, c.adminToken, adminUserID, limit)
-	if err != nil {
-		return nil, fmt.Errorf("list admin capture dlq: %w", err)
-	}
-
-	out := make([]bot.AdminDLQItem, 0, len(items))
-	for i := range items {
-		item := items[i]
-
-		out = append(out, bot.AdminDLQItem{
-			ID:            item.ID,
-			RoomID:        item.RoomID,
-			UserID:        item.UserID,
-			ThreadID:      item.ThreadID,
-			PromptPreview: item.PromptPreview,
-			PromptLength:  item.PromptLength,
-			AnswerPreview: item.AnswerPreview,
-			AnswerLength:  item.AnswerLength,
-			Attempts:      item.Attempts,
-			LastError:     item.LastError,
-			FailedAt:      item.FailedAt,
-		})
-	}
-
-	return out, nil
-}
-
-func (c *botAdminMemoryClient) RequeueCaptureDLQ(ctx context.Context, adminUserID, id string) error {
-	if c == nil || c.client == nil {
-		return errors.New("memory admin client unavailable")
-	}
-
-	if err := c.client.RequeueAdminCaptureDLQ(ctx, c.adminToken, adminUserID, id); err != nil {
-		return fmt.Errorf("requeue admin capture dlq: %w", err)
-	}
-
-	return nil
-}
-
-type capturePublisherAdapter struct {
-	publisher *queue.Publisher
-}
-
-func (p *capturePublisherAdapter) Publish(ctx context.Context, input *memcapture.CaptureRequest) error {
-	task := queue.CaptureTask{}
-
-	task.CaptureID = input.CaptureID
-	task.RoomID = input.RoomID
-	task.UserID = input.UserID
-	task.ThreadID = input.ThreadID
-	task.Prompt = input.Prompt
-	task.Answer = input.Answer
-	task.ModelAnswer = input.ModelAnswer
-	task.Model = input.Model
-	task.When = input.When
-
-	if err := p.publisher.Publish(ctx, task); err != nil {
-		return fmt.Errorf("publish memory capture task: %w", err)
-	}
-
-	return nil
-}
-
-type disabledCapturePublisher struct{}
-
-func (disabledCapturePublisher) Publish(context.Context, *memcapture.CaptureRequest) error {
-	return nil
-}
-
-func mapHits(hits []transport.SearchHit) []memcapture.Hit {
-	if len(hits) == 0 {
-		return nil
-	}
-
-	out := make([]memcapture.Hit, 0, len(hits))
-	for _, hit := range hits {
-		out = append(out, memcapture.Hit{ID: hit.ID, Score: hit.Score})
-	}
-
-	return out
-}
-
-func mapRecords(records []transport.Record) []memcapture.Record {
+func mapAgentMemoryRecords(records []agentmemory.Record) []memcapture.Record {
 	if len(records) == 0 {
 		return nil
 	}
 
 	out := make([]memcapture.Record, 0, len(records))
 	for i := range records {
-		out = append(out, memcapture.Record{
-			ID:         records[i].ID,
-			Title:      records[i].Title,
-			Summary:    records[i].Summary,
-			Body:       records[i].Body,
-			Tags:       records[i].Tags,
-			Importance: records[i].Importance,
-			CreatedAt:  records[i].CreatedAt,
-			UpdatedAt:  records[i].UpdatedAt,
-		})
+		out = append(out, records[i].ToMemcaptureRecord())
 	}
 
 	return out
+}
+
+func mapAgentMemoryAdminItems(records []agentmemory.Record) []bot.AdminMemoryItem {
+	if len(records) == 0 {
+		return nil
+	}
+
+	items := make([]bot.AdminMemoryItem, 0, len(records))
+	for i := range records {
+		bodyPreview, _ := admin.PreviewText(records[i].Body, 160)
+
+		items = append(items, bot.AdminMemoryItem{
+			ID:          records[i].ID,
+			ScopeKey:    records[i].ScopeKey,
+			RoomID:      records[i].RoomID,
+			UserID:      records[i].UserID,
+			ThreadID:    records[i].ThreadID,
+			Title:       records[i].Title,
+			Summary:     records[i].Summary,
+			BodyPreview: bodyPreview,
+			BodyLength:  utf8.RuneCountInString(records[i].Body),
+			Tags:        append([]string(nil), records[i].Tags...),
+			Importance:  records[i].Importance,
+			SourceKind:  records[i].SourceKind,
+			CreatedAt:   records[i].CreatedAt,
+			UpdatedAt:   records[i].UpdatedAt,
+		})
+	}
+
+	return items
 }

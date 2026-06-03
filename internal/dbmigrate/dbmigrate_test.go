@@ -20,12 +20,12 @@ func TestManifestOrder(t *testing.T) {
 	}
 
 	want := []string{
-		"0001_memory_models.sql",
 		"0002_user_preferences.sql",
 		"0003_session_metadata.sql",
 		"0004_chat_summary_cursors.sql",
 		"0005_image_quota_usage.sql",
 		"0006_nickname_history.sql",
+		"0007_agent_memory.sql",
 	}
 
 	if len(got) != len(want) {

@@ -30,9 +30,6 @@ type AuditLogger interface {
 type MemoryManager interface {
 	ListMemories(ctx context.Context, adminUserID, roomID, userID string, limit int) (MemoryListResult, error)
 	DeleteMemory(ctx context.Context, adminUserID, id string) error
-	MigrateMemoryScope(ctx context.Context, adminUserID, roomID, userID string) (MemoryMigrationResult, error)
-	ListCaptureDLQ(ctx context.Context, adminUserID string, limit int) ([]DLQItem, error)
-	RequeueCaptureDLQ(ctx context.Context, adminUserID, id string) error
 }
 
 type MemoryListResult struct {
@@ -41,27 +38,6 @@ type MemoryListResult struct {
 }
 
 type MemoryItem = admin.MemoryPreview
-
-type MemoryMigrationResult struct {
-	FromScope string
-	ToScope   string
-	Processed int
-	Deleted   int64
-}
-
-type DLQItem struct {
-	ID            string
-	RoomID        string
-	UserID        string
-	ThreadID      string
-	PromptPreview string
-	PromptLength  int
-	AnswerPreview string
-	AnswerLength  int
-	Attempts      int
-	LastError     string
-	FailedAt      string
-}
 
 type SessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)

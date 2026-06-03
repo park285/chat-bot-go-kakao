@@ -251,11 +251,6 @@ type stubAdminMemory struct {
 	listResp      AdminMemoryListResult
 	listErr       error
 	deleteErr     error
-	migrateResp   AdminMemoryMigrationResult
-	migrateErr    error
-	dlqItems      []AdminDLQItem
-	dlqErr        error
-	requeueErr    error
 	lastAdminUser string
 	lastRoomID    string
 	lastUserID    string
@@ -277,28 +272,6 @@ func (s *stubAdminMemory) DeleteMemory(_ context.Context, adminUserID, id string
 	s.lastID = id
 
 	return s.deleteErr
-}
-
-func (s *stubAdminMemory) MigrateMemoryScope(_ context.Context, adminUserID, roomID, userID string) (AdminMemoryMigrationResult, error) {
-	s.lastAdminUser = adminUserID
-	s.lastRoomID = roomID
-	s.lastUserID = userID
-
-	return s.migrateResp, s.migrateErr
-}
-
-func (s *stubAdminMemory) ListCaptureDLQ(_ context.Context, adminUserID string, limit int) ([]AdminDLQItem, error) {
-	s.lastAdminUser = adminUserID
-	s.lastLimit = limit
-
-	return s.dlqItems, s.dlqErr
-}
-
-func (s *stubAdminMemory) RequeueCaptureDLQ(_ context.Context, adminUserID, id string) error {
-	s.lastAdminUser = adminUserID
-	s.lastID = id
-
-	return s.requeueErr
 }
 
 func testMessages(t *testing.T) *messageprovider.Provider {

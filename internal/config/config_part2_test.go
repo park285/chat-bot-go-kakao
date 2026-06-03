@@ -176,67 +176,19 @@ func assertLoadedMemoryConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
 	for _, check := range []func(*testing.T, *Config){
-		assertLoadedMemoryServiceConfig,
+		assertLoadedMemoryWindowConfig,
+		assertLoadedMemoryIndexingConfig,
 		assertLoadedMemoryCorpusConfig,
 	} {
 		check(t, cfg)
 	}
 }
 
-func assertLoadedMemoryServiceConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	assertLoadedMemoryWindowConfig(t, cfg)
-	assertLoadedMemoryScoringWeights(t, cfg)
-	assertLoadedMemorySearchTuning(t, cfg)
-	assertLoadedMemoryIndexingConfig(t, cfg)
-}
-
 func assertLoadedMemoryWindowConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.MemoryServiceTimeout != 7*time.Second {
-		t.Fatalf("MemoryServiceTimeout = %v, want %v", cfg.MemoryServiceTimeout, 7*time.Second)
-	}
-
-	if cfg.MemoryServiceDialTimeout != 2*time.Second {
-		t.Fatalf("MemoryServiceDialTimeout = %v, want %v", cfg.MemoryServiceDialTimeout, 2*time.Second)
-	}
-
-	if cfg.MemoryServiceResponseHeaderTimeout != 6*time.Second {
-		t.Fatalf("MemoryServiceResponseHeaderTimeout = %v, want %v", cfg.MemoryServiceResponseHeaderTimeout, 6*time.Second)
-	}
-
-	if cfg.MemoryServiceIdleConnTimeout != 95*time.Second {
-		t.Fatalf("MemoryServiceIdleConnTimeout = %v, want %v", cfg.MemoryServiceIdleConnTimeout, 95*time.Second)
-	}
-
-	if cfg.MemoryServiceMaxIdleConns != 48 || cfg.MemoryServiceMaxIdleConnsPerHost != 24 {
-		t.Fatalf("memory service pool = (%d,%d), want (48,24)", cfg.MemoryServiceMaxIdleConns, cfg.MemoryServiceMaxIdleConnsPerHost)
-	}
-
 	if cfg.MemoryTopK != 7 || cfg.MemoryContextLimit != 4 {
 		t.Fatalf("memory window = (%d,%d), want (7,4)", cfg.MemoryTopK, cfg.MemoryContextLimit)
-	}
-}
-
-func assertLoadedMemoryScoringWeights(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.MemoryScoreSemanticWeight != 0.7 || cfg.MemoryScoreImportanceWeight != 0.2 || cfg.MemoryScoreFreshnessWeight != 0.1 {
-		t.Fatalf("memory score weights = (%v,%v,%v), want (0.7,0.2,0.1)", cfg.MemoryScoreSemanticWeight, cfg.MemoryScoreImportanceWeight, cfg.MemoryScoreFreshnessWeight)
-	}
-
-	if cfg.MemoryFreshnessHalfLife != 240*time.Hour {
-		t.Fatalf("MemoryFreshnessHalfLife = %v, want %v", cfg.MemoryFreshnessHalfLife, 240*time.Hour)
-	}
-}
-
-func assertLoadedMemorySearchTuning(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	if cfg.MemorySearchCandidateMultiplier != 12 || cfg.MemoryHNSWEFSearch != 120 || cfg.MemoryHNSWIterativeScan != "strict_order" {
-		t.Fatalf("memory recall tuning = (%d,%d,%q)", cfg.MemorySearchCandidateMultiplier, cfg.MemoryHNSWEFSearch, cfg.MemoryHNSWIterativeScan)
 	}
 }
 
@@ -249,10 +201,6 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 
 	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
 		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
-	}
-
-	if cfg.MemoryCaptureConsumerCount != 3 {
-		t.Fatalf("MemoryCaptureConsumerCount = %d, want %d", cfg.MemoryCaptureConsumerCount, 3)
 	}
 }
 

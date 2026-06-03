@@ -15,22 +15,6 @@ import (
 
 const testUserScope = "user::user-1"
 
-func assertMemoryMigrationResponse(t *testing.T, rec *httptest.ResponseRecorder, memoryManager *fakeMemoryManager, auditLog *fakeAuditLog) {
-	t.Helper()
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("migrate scope = %d body=%q", rec.Code, rec.Body.String())
-	}
-
-	if memoryManager.migrateFrom != "room-1::user-1" || memoryManager.migrateTo != testUserScope {
-		t.Fatalf("migrate args = from:%q to:%q", memoryManager.migrateFrom, memoryManager.migrateTo)
-	}
-
-	if len(auditLog.entries) != 2 || auditLog.entries[0].Action != "memory_delete" || auditLog.entries[1].Action != "memory_migrate_scope" {
-		t.Fatalf("audit entries = %#v", auditLog.entries)
-	}
-}
-
 func TestHandlerAuditList(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +25,7 @@ func TestHandlerAuditList(t *testing.T) {
 			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&offset=0&since=2026-03-13T01:01:00Z", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -86,7 +70,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 			{Action: "memory_delete", AdminUserID: testAdminID, MemoryID: "m1", CreatedAt: "2026-03-13T01:02:00Z"},
 		},
 	}
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, auditLog)
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, auditLog)
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?limit=1&cursor="+audit.EncodeAuditCursor(1), http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")
@@ -117,7 +101,7 @@ func TestHandlerAuditListWithCursor(t *testing.T) {
 func TestHandlerAuditListInvalidCursor(t *testing.T) {
 	t.Parallel()
 
-	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeMemoryManager{}, &fakeAuditLog{})
+	handler := NewHandler("secret", []string{testAdminID}, nil, time.Now().UTC(), func(context.Context) StatusResponse { return StatusResponse{Status: "ok"} }, &fakeSessions{}, &fakeAuditLog{})
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin/audit?cursor=bad-cursor", http.NoBody)
 	req.Header.Set(HeaderAdminToken, "secret")

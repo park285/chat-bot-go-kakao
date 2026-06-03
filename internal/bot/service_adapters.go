@@ -13,11 +13,9 @@ import (
 )
 
 type (
-	AdminOptions               = adminchat.Options
-	AdminMemoryListResult      = adminchat.MemoryListResult
-	AdminMemoryItem            = adminchat.MemoryItem
-	AdminMemoryMigrationResult = adminchat.MemoryMigrationResult
-	AdminDLQItem               = adminchat.DLQItem
+	AdminOptions          = adminchat.Options
+	AdminMemoryListResult = adminchat.MemoryListResult
+	AdminMemoryItem       = adminchat.MemoryItem
 )
 
 func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMeta {

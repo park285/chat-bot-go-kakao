@@ -11,6 +11,6 @@ func applyRoleDefaults(cfg *Config, role string) {
 	}
 
 	if strings.TrimSpace(os.Getenv("LOG_FILE")) == "" && role == "memory" {
-		cfg.LogFile = "memory-service.log"
+		cfg.LogFile = "memory.log"
 	}
 }

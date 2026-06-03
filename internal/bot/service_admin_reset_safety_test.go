@@ -242,8 +242,6 @@ func TestServiceAdminMemoryCommandsUseMemoryManager(t *testing.T) {
 				Importance:  0.8,
 			}},
 		},
-		migrateResp: AdminMemoryMigrationResult{FromScope: "room-1::user-1", ToScope: "user::user-1", Processed: 2, Deleted: 1},
-		dlqItems:    []AdminDLQItem{{ID: "dlq-1", Attempts: 2, PromptPreview: "prompt"}},
 	}
 	opts := withAdminOptions(Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
@@ -253,19 +251,16 @@ func TestServiceAdminMemoryCommandsUseMemoryManager(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 메모리 userId=user-1 limit=3", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: testViewerID}})
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 메모리삭제 id=m1", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: testOperatorID}})
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 메모리이관 roomId=room-1 userId=user-1", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: "admin-1"}})
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 dlq limit=3", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: testOperatorID}})
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!관리자 dlq재시도 id=dlq-1", Room: testAdminRoom, JSON: &webhook.MessageJSON{UserID: testOperatorID}})
 
-	if memoryManager.lastID != "dlq-1" || memoryManager.lastAdminUser != testOperatorID {
+	if memoryManager.lastID != "m1" || memoryManager.lastAdminUser != testOperatorID {
 		t.Fatalf("memoryManager = %#v", memoryManager)
 	}
 
-	if len(replier.messages) != 5 {
+	if len(replier.messages) != 2 {
 		t.Fatalf("messages = %#v", replier.messages)
 	}
 
-	if !strings.Contains(replier.messages[0], "관리자 메모리") || !strings.Contains(replier.messages[1], "메모리 삭제 완료") || !strings.Contains(replier.messages[2], "메모리 이관 완료") || !strings.Contains(replier.messages[3], "DLQ 조회") || !strings.Contains(replier.messages[4], "DLQ 재시도 요청 완료") {
+	if !strings.Contains(replier.messages[0], "관리자 메모리") || !strings.Contains(replier.messages[1], "메모리 삭제 완료") {
 		t.Fatalf("messages = %#v", replier.messages)
 	}
 }

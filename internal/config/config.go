@@ -58,8 +58,6 @@ type GeminiConfig struct {
 	GCPIndexLocation         string
 	GCPImageLocation         string
 	GeminiIndexModel         string
-	GeminiEmbeddingModel     string
-	GeminiEmbeddingDim       int
 	GeminiVisionModel        string
 	GeminiImageGenModel      string
 	GeminiImageAPIKey        string
@@ -86,48 +84,19 @@ type ImageConfig struct {
 }
 
 type MemoryStoreConfig struct {
-	DatabaseURL                     string
-	DatabaseBootstrapEnabled        bool
-	DatabaseMaxOpenConns            int
-	DatabaseMaxIdleConns            int
-	DatabaseConnMaxLifetime         time.Duration
-	DatabaseConnMaxIdleTime         time.Duration
-	MemoryTopK                      int
-	MemoryMinScore                  float64
-	MemoryContextLimit              int
-	MemoryScoreSemanticWeight       float64
-	MemoryScoreImportanceWeight     float64
-	MemoryScoreFreshnessWeight      float64
-	MemoryFreshnessHalfLife         time.Duration
-	MemorySearchCandidateMultiplier int
-	MemoryHNSWEFSearch              int
-	MemoryHNSWIterativeScan         string
-	IndexingTimeout                 time.Duration
-	MemoryIndexWorkers              int
-	MemoryIndexQueueSize            int
-	MemoryIndexRateLimit            float64
-	MemoryIndexRateBurst            int
-}
-
-type MemoryServiceConfig struct {
-	MemoryServiceBaseURL               string
-	MemoryServiceToken                 string
-	MemoryServiceTimeout               time.Duration
-	MemoryServiceDialTimeout           time.Duration
-	MemoryServiceResponseHeaderTimeout time.Duration
-	MemoryServiceIdleConnTimeout       time.Duration
-	MemoryServiceMaxIdleConns          int
-	MemoryServiceMaxIdleConnsPerHost   int
-}
-
-type MemoryCaptureConfig struct {
-	MemoryCaptureStreamKey     string
-	MemoryCaptureDLQStreamKey  string
-	MemoryCaptureConsumerGroup string
-	MemoryCaptureConsumerCount int
-	MemoryCaptureMaxRetries    int
-	MemoryCaptureClaimIdle     time.Duration
-	PromptImprovementLogPath   string
+	DatabaseURL              string
+	DatabaseBootstrapEnabled bool
+	DatabaseMaxOpenConns     int
+	DatabaseMaxIdleConns     int
+	DatabaseConnMaxLifetime  time.Duration
+	DatabaseConnMaxIdleTime  time.Duration
+	MemoryTopK               int
+	MemoryContextLimit       int
+	IndexingTimeout          time.Duration
+	MemoryIndexWorkers       int
+	MemoryIndexQueueSize     int
+	MemoryIndexRateLimit     float64
+	MemoryIndexRateBurst     int
 }
 
 type WebhookConfig struct {
@@ -226,9 +195,7 @@ type Config struct {
 	GeminiConfig
 	ImageConfig
 
-	MemoryServiceConfig
 	MemoryStoreConfig
-	MemoryCaptureConfig
 
 	WebhookConfig
 	HTTPServerConfig

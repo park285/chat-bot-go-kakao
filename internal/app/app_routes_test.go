@@ -15,7 +15,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -166,10 +165,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()
 
-	var (
-		irisHits   atomic.Int32
-		memoryHits atomic.Int32
-	)
+	var irisHits atomic.Int32
 
 	irisReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == iris.PathReady {
@@ -183,26 +179,13 @@ func TestRoutesReadyAndCache(t *testing.T) {
 	}))
 	defer irisReady.Close()
 
-	memoryReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/ready" {
-			memoryHits.Add(1)
-			w.WriteHeader(http.StatusOK)
-
-			return
-		}
-
-		http.NotFound(w, r)
-	}))
-	defer memoryReady.Close()
-
 	app := &App{
-		cfg:          &config.Config{LongTermMemoryEnabled: true, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, ReadyCacheTTL: time.Second}},
+		cfg:          &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, ReadyCacheTTL: time.Second}},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(time.Second),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
-		memoryClient: memoryhttp.NewClient(memoryReady.URL, "", memoryhttp.ClientOptions{}),
 	}
 	handler := app.routes()
 
@@ -210,10 +193,6 @@ func TestRoutesReadyAndCache(t *testing.T) {
 
 	if got := irisHits.Load(); got != 1 {
 		t.Fatalf("iris ready hits = %d, want 1", got)
-	}
-
-	if got := memoryHits.Load(); got != 1 {
-		t.Fatalf("memory ready hits = %d, want 1", got)
 	}
 }
 
@@ -238,7 +217,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache(time.Second)
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, MemoryService: false}, []string{"iris", "memory-service"})
+	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
 
 	app := &App{
 		cfg:        &config.Config{},
@@ -295,9 +274,6 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	irisReady := newReadyServer(iris.PathReady)
 	defer irisReady.Close()
 
-	memoryReady := newReadyServer("/ready")
-	defer memoryReady.Close()
-
 	app := &App{
 		cfg:          adminRoutesTestConfig(),
 		webhook:      newTestWebhook(t.Context()),
@@ -306,7 +282,6 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour, 12),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
-		memoryClient: memoryhttp.NewClient(memoryReady.URL, "", memoryhttp.ClientOptions{}),
 	}
 	handler := app.routes()
 

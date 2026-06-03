@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/valkey-io/valkey-go"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
 func (a *App) routes() http.Handler {
@@ -36,7 +36,7 @@ func (a *App) routes() http.Handler {
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			status := a.dependencyStatus(ctx)
 			return admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
-		}, a.sessionStore, nil, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
+		}, a.sessionStore, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention)))
 	}
 
 	RegisterHealthRoutes(mux, HealthRoutesOptions{
@@ -120,7 +120,7 @@ func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	}
 
 	if a.cfg != nil && a.cfg.LongTermMemoryEnabled {
-		checks = append(checks, NewBoolPingDependencyCheck("memory-service", a.memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
+		checks = append(checks, NewErrorPingDependencyCheck("postgres", a.metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
 	}
 
 	if a.quotaDB != nil {
@@ -146,14 +146,14 @@ func (a *App) readyTimeout() time.Duration {
 	return a.cfg.ReadyTimeout
 }
 
-func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, memoryClient *memoryhttp.Client, irisReady func(context.Context) bool, quotaDB *sql.DB) DependencyStatusSnapshot {
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) DependencyStatusSnapshot {
 	checks := []DependencyCheck{
 		NewValkeyDependencyCheck(valkeyClient),
 		NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
 	}
 
 	if memoryEnabled {
-		checks = append(checks, NewBoolPingDependencyCheck("memory-service", memoryClient, func(report *admin.DependencyStatus) { report.MemoryService = true }))
+		checks = append(checks, NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
 	}
 
 	if quotaDB != nil {

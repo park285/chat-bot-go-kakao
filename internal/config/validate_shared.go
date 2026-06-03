@@ -10,7 +10,6 @@ func (c *Config) validateShared() []string {
 
 	problems = append(problems, c.validateSharedBase()...)
 	problems = append(problems, c.validateSharedAdmin()...)
-	problems = append(problems, c.validateSharedCaptureStream()...)
 
 	return problems
 }
@@ -115,14 +114,6 @@ func appendSingleAdminRoleProblem(problems []string, allowed map[string]struct{}
 	if _, ok := allowed[userID]; !ok {
 		return append(problems, fmt.Sprintf("ADMIN_USER_ROLES[%s] requires userId to be present in ADMIN_USER_IDS", userID))
 	}
-
-	return problems
-}
-
-func (c *Config) validateSharedCaptureStream() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.MemoryCaptureStreamKey, "MEMORY_CAPTURE_STREAM_KEY is required")
 
 	return problems
 }

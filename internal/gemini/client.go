@@ -2,11 +2,9 @@ package gemini
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"strings"
 	"time"
 
@@ -15,11 +13,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-const taskTypeRetrievalDocument = "RETRIEVAL_DOCUMENT"
-
 type modelAPI interface {
 	GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error)
-	EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error)
 	UploadFile(ctx context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error)
 	Backend() genai.Backend
 }
@@ -32,15 +27,6 @@ func (a genaiModelAdapter) GenerateContent(ctx context.Context, model string, co
 	resp, err := a.client.Models.GenerateContent(ctx, model, contents, config)
 	if err != nil {
 		return nil, fmt.Errorf("generate gemini content: %w", err)
-	}
-
-	return resp, nil
-}
-
-func (a genaiModelAdapter) EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	resp, err := a.client.Models.EmbedContent(ctx, model, contents, config)
-	if err != nil {
-		return nil, fmt.Errorf("embed gemini content: %w", err)
 	}
 
 	return resp, nil
@@ -128,7 +114,7 @@ var newAPIKeyModelAPI = func(ctx context.Context, apiKey string, timeout time.Du
 	}, nil
 }
 
-// Vertex AI global endpoint에서 미지원 모델(embedding, flash-lite 등)에 사용.
+// Vertex AI global endpoint에서 미지원 모델(flash-lite 등)에 사용.
 func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration, logger *slog.Logger) (modelAPI, error) {
 	m, err := newAPIKeyModelAPI(ctx, apiKey, timeout, logger)
 	if err != nil {
@@ -136,11 +122,6 @@ func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration
 	}
 
 	return m, nil
-}
-
-type BatchEmbedInput struct {
-	Title string
-	Text  string
 }
 
 type ClientOption func(*Client)
@@ -157,28 +138,19 @@ func WithIndexModels(m modelAPI) ClientOption {
 	}
 }
 
-func WithEmbedModels(m modelAPI) ClientOption {
-	return func(c *Client) {
-		c.embedModels = m
-	}
-}
-
 type Client struct {
-	models         modelAPI
-	indexModels    modelAPI
-	imageModels    modelAPI
-	embedModels    modelAPI
-	indexModel     string
-	embeddingModel string
-	embeddingDim   int32
-	visionModel    string
-	imageGenModel  string
-	timeout        time.Duration
-	prompts        *prompt.Store
-	logger         *slog.Logger
+	models        modelAPI
+	indexModels   modelAPI
+	imageModels   modelAPI
+	indexModel    string
+	visionModel   string
+	imageGenModel string
+	timeout       time.Duration
+	prompts       *prompt.Store
+	logger        *slog.Logger
 }
 
-func NewClient(ctx context.Context, project, location, indexModel, embeddingModel string, embeddingDim int, visionModel, imageGenModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger, opts ...ClientOption) (*Client, error) {
+func NewClient(ctx context.Context, project, location, indexModel, visionModel, imageGenModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger, opts ...ClientOption) (*Client, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -193,15 +165,13 @@ func NewClient(ctx context.Context, project, location, indexModel, embeddingMode
 	}
 
 	c := &Client{
-		models:         models,
-		indexModel:     strings.TrimSpace(indexModel),
-		embeddingModel: strings.TrimSpace(embeddingModel),
-		embeddingDim:   safeEmbeddingDim(embeddingDim),
-		visionModel:    strings.TrimSpace(visionModel),
-		imageGenModel:  strings.TrimSpace(imageGenModel),
-		timeout:        timeout,
-		prompts:        prompts,
-		logger:         logger,
+		models:        models,
+		indexModel:    strings.TrimSpace(indexModel),
+		visionModel:   strings.TrimSpace(visionModel),
+		imageGenModel: strings.TrimSpace(imageGenModel),
+		timeout:       timeout,
+		prompts:       prompts,
+		logger:        logger,
 	}
 
 	for _, opt := range opts {
@@ -229,14 +199,6 @@ func (c *Client) indexAPI() modelAPI {
 	return c.models
 }
 
-func (c *Client) embedAPI() modelAPI {
-	if c.embedModels != nil {
-		return c.embedModels
-	}
-
-	return c.models
-}
-
 func (c *Client) imageAPI() modelAPI {
 	if c.imageModels != nil {
 		return c.imageModels
@@ -245,24 +207,8 @@ func (c *Client) imageAPI() modelAPI {
 	return c.models
 }
 
-func safeEmbeddingDim(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-
-	return int32(value)
-}
-
 func (c *Client) IndexModel() string {
 	return c.indexModel
-}
-
-func (c *Client) EmbeddingModel() string {
-	return c.embeddingModel
 }
 
 func (c *Client) VisionModel() string {
@@ -271,110 +217,4 @@ func (c *Client) VisionModel() string {
 
 func (c *Client) ImageGenModel() string {
 	return c.imageGenModel
-}
-
-func (c *Client) EmbedDocument(ctx context.Context, title, text string) ([]float32, error) {
-	vector, err := c.embed(ctx, text, &genai.EmbedContentConfig{
-		TaskType: taskTypeRetrievalDocument,
-		// Title config 힌트는 batch 경로에서 사용 불가 — batchEmbedMultiple 참고.
-		Title:                strings.TrimSpace(title),
-		OutputDimensionality: &c.embeddingDim,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("embed document: %w", err)
-	}
-
-	return vector, nil
-}
-
-func (c *Client) EmbedQuery(ctx context.Context, query string) ([]float32, error) {
-	vector, err := c.embed(ctx, query, &genai.EmbedContentConfig{
-		TaskType:             "RETRIEVAL_QUERY",
-		OutputDimensionality: &c.embeddingDim,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("embed query: %w", err)
-	}
-
-	return vector, nil
-}
-
-func (c *Client) BatchEmbedDocuments(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
-	switch len(docs) {
-	case 0:
-		return nil, nil
-	case 1:
-		vectors, err := c.batchEmbedSingle(ctx, docs[0])
-		if err != nil {
-			return nil, fmt.Errorf("batch embed documents: %w", err)
-		}
-
-		return vectors, nil
-	default:
-		vectors, err := c.batchEmbedMultiple(ctx, docs)
-		if err != nil {
-			return nil, fmt.Errorf("batch embed documents: %w", err)
-		}
-
-		return vectors, nil
-	}
-}
-
-func (c *Client) batchEmbedSingle(ctx context.Context, doc BatchEmbedInput) ([][]float32, error) {
-	vector, err := c.EmbedDocument(ctx, doc.Title, doc.Text)
-	if err != nil {
-		return nil, fmt.Errorf("batch embed single document: %w", err)
-	}
-
-	return [][]float32{vector}, nil
-}
-
-func (c *Client) batchEmbedMultiple(ctx context.Context, docs []BatchEmbedInput) ([][]float32, error) {
-	contents := make([]*genai.Content, 0, len(docs))
-	for _, doc := range docs {
-		contents = append(contents, genai.Text(strings.TrimSpace(doc.Title)+"\n"+doc.Text)...)
-	}
-
-	embedCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-
-	resp, err := c.embedAPI().EmbedContent(embedCtx, c.embeddingModel, contents, &genai.EmbedContentConfig{
-		TaskType:             taskTypeRetrievalDocument,
-		OutputDimensionality: &c.embeddingDim,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("gemini batch embed content: %w", err)
-	}
-
-	vectors, err := c.extractBatchEmbeddings(resp, len(docs))
-	if err != nil {
-		return nil, fmt.Errorf("extract batch embeddings: %w", err)
-	}
-
-	return vectors, nil
-}
-
-func (c *Client) extractBatchEmbeddings(resp *genai.EmbedContentResponse, wantCount int) ([][]float32, error) {
-	if resp == nil || len(resp.Embeddings) == 0 {
-		return nil, errors.New("gemini batch embedding was empty")
-	}
-
-	if len(resp.Embeddings) != wantCount {
-		return nil, fmt.Errorf("gemini batch embedding count mismatch: got %d want %d", len(resp.Embeddings), wantCount)
-	}
-
-	vectors := make([][]float32, 0, len(resp.Embeddings))
-	for _, embedding := range resp.Embeddings {
-		if embedding == nil || len(embedding.Values) == 0 {
-			return nil, errors.New("gemini batch embedding was empty")
-		}
-
-		if len(embedding.Values) != int(c.embeddingDim) {
-			return nil, fmt.Errorf("gemini embedding dimension mismatch: got %d want %d", len(embedding.Values), c.embeddingDim)
-		}
-
-		vectors = append(vectors, normalizeVector(embedding.Values))
-	}
-
-	return vectors, nil
 }

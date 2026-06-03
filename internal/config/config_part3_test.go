@@ -30,17 +30,6 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyBreakerHalfOpenMax = 1
 }
 
-func applyValidMemoryServiceRuntimeConfig(cfg *Config) {
-	cfg.MemoryServiceBaseURL = "http://memory-service:8080"
-	cfg.MemoryServiceToken = "memory-service-token"
-	cfg.MemoryServiceTimeout = 5 * time.Second
-	cfg.MemoryServiceDialTimeout = 3 * time.Second
-	cfg.MemoryServiceResponseHeaderTimeout = 5 * time.Second
-	cfg.MemoryServiceIdleConnTimeout = 90 * time.Second
-	cfg.MemoryServiceMaxIdleConns = 64
-	cfg.MemoryServiceMaxIdleConnsPerHost = 64
-}
-
 func applyValidDatabaseRuntimeConfig(cfg *Config) {
 	cfg.DatabaseURL = testPostgresURL
 	cfg.DatabaseMaxOpenConns = 20
@@ -55,29 +44,13 @@ func applyValidMemoryConfig(cfg *Config) {
 	cfg.GCPLocation = testLocationUSCentral1
 	cfg.GCPIndexLocation = testLocationGlobal
 	cfg.GeminiIndexModel = testModelGeminiFlashLite
-	cfg.GeminiEmbeddingModel = "gemini-embedding-2-preview"
-	cfg.GeminiEmbeddingDim = 1536
 	cfg.MemoryTopK = 5
 	cfg.MemoryContextLimit = 3
-	cfg.MemoryMinScore = 0.25
-	cfg.MemoryScoreSemanticWeight = 0.8
-	cfg.MemoryScoreImportanceWeight = 0.15
-	cfg.MemoryScoreFreshnessWeight = 0.05
-	cfg.MemoryFreshnessHalfLife = 30 * 24 * time.Hour
-	cfg.MemorySearchCandidateMultiplier = 8
-	cfg.MemoryHNSWEFSearch = 100
-	cfg.MemoryHNSWIterativeScan = "relaxed_order"
 	cfg.IndexingTimeout = 20 * time.Second
 	cfg.MemoryIndexWorkers = 4
 	cfg.MemoryIndexQueueSize = 256
 	cfg.MemoryIndexRateLimit = 2
 	cfg.MemoryIndexRateBurst = 1
-	cfg.MemoryCaptureStreamKey = "chatbot:memory:capture"
-	cfg.MemoryCaptureDLQStreamKey = "chatbot:memory:capture:dlq"
-	cfg.MemoryCaptureConsumerGroup = "memory-service"
-	cfg.MemoryCaptureConsumerCount = 2
-	cfg.MemoryCaptureMaxRetries = 5
-	cfg.MemoryCaptureClaimIdle = time.Minute
 }
 
 func newValidSplitBotConfig() *Config {
@@ -97,10 +70,9 @@ func newValidSplitMemoryConfig() *Config {
 }
 
 func clearBotMemoryOnlyFields(cfg *Config) {
+	cfg.LongTermMemoryEnabled = false
 	cfg.GeminiAPIKey = ""
 	cfg.GeminiIndexModel = ""
-	cfg.GeminiEmbeddingModel = ""
-	cfg.GeminiEmbeddingDim = 0
 	cfg.DatabaseURL = ""
 	cfg.DatabaseMaxOpenConns = 0
 	cfg.DatabaseMaxIdleConns = 0
@@ -116,7 +88,7 @@ func clearMemoryRuntimeOnlyFields(cfg *Config) {
 
 func clearMemoryRuntimeBotEndpointFields(cfg *Config) {
 	cfg.ServerPort = 30002
-	cfg.LogFile = "memory-service.log"
+	cfg.LogFile = "memory.log"
 	cfg.OTelServiceName = "chat-bot-go-kakao-memory"
 	cfg.AdminEnabled = false
 	cfg.AdminToken = ""
@@ -146,13 +118,6 @@ func clearMemoryRuntimeCLIProxyFields(cfg *Config) {
 
 func clearMemoryRuntimeLocalServiceFields(cfg *Config) {
 	cfg.MessagesPath = ""
-	cfg.MemoryServiceBaseURL = ""
-	cfg.MemoryServiceTimeout = 0
-	cfg.MemoryServiceDialTimeout = 0
-	cfg.MemoryServiceResponseHeaderTimeout = 0
-	cfg.MemoryServiceIdleConnTimeout = 0
-	cfg.MemoryServiceMaxIdleConns = 0
-	cfg.MemoryServiceMaxIdleConnsPerHost = 0
 	cfg.MemoryIndexRateLimit = 0
 }
 
@@ -311,8 +276,6 @@ func configStringField(label string) func(*Config) string {
 		return func(cfg *Config) string { return cfg.CLIProxyAPIKey }
 	case "MessagesPath":
 		return func(cfg *Config) string { return cfg.MessagesPath }
-	case "MemoryServiceBaseURL":
-		return func(cfg *Config) string { return cfg.MemoryServiceBaseURL }
 	case "DatabaseURL":
 		return func(cfg *Config) string { return cfg.DatabaseURL }
 	case "GeminiAPIKey":
@@ -347,7 +310,6 @@ func applyInvalidValidationFields(cfg *Config) {
 func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.MemoryContextLimit = 6
 	cfg.MemoryTopK = 5
-	cfg.MemoryMinScore = 2
 	cfg.LogFormat = "yaml"
 	cfg.LogDir = ""
 	cfg.LogFile = ""
@@ -373,9 +335,4 @@ func applyInvalidBotValidationFields(cfg *Config) {
 	cfg.WebhookMaxBodyBytes = 0
 	cfg.LawKeywordExtractionTimeout = 0
 	cfg.CLIProxyIdleConnTimeout = 0
-	cfg.MemoryServiceDialTimeout = 0
-	cfg.MemoryServiceResponseHeaderTimeout = 0
-	cfg.MemoryServiceIdleConnTimeout = 0
-	cfg.MemoryServiceMaxIdleConns = 0
-	cfg.MemoryServiceMaxIdleConnsPerHost = 2
 }
