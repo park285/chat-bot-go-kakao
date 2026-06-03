@@ -2,6 +2,8 @@ module github.com/kapu/chat-bot-go-kakao
 
 go 1.26.3
 
+toolchain go1.26.4
+
 require (
 	github.com/alicebob/miniredis/v2 v2.38.0
 	github.com/google/uuid v1.6.0
@@ -10,8 +12,8 @@ require (
 	github.com/mtibben/confusables v0.0.0-20210201002637-9d1b0723b659
 	github.com/oklog/ulid/v2 v2.1.1
 	github.com/openai/openai-go/v3 v3.37.0
-	github.com/park285/iris-client-go v0.15.1
-	github.com/park285/shared-go v1.5.1
+	github.com/park285/iris-client-go v0.15.3
+	github.com/park285/shared-go v1.5.2
 	github.com/pgvector/pgvector-go v0.4.0
 	github.com/quic-go/quic-go v0.59.1
 	github.com/stretchr/testify v1.11.1
