@@ -31,7 +31,7 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot-webhook
 ```bash
 cp .env.example .env   # 값 입력
 docker compose up -d valkey postgres
-go run ./cmd/memory-migrate
+go run ./cmd/db-migrate
 go run ./cmd/bot
 go run ./cmd/memory-service
 ```
@@ -102,7 +102,8 @@ curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1
 
 | 명령 | 설명 |
 |------|------|
-| `go run ./cmd/memory-migrate` | memory store schema/pgvector 명시적 migration |
+| `go run ./cmd/db-migrate` | 전체 schema(memory_models/user_preferences/session_metadata/chat_summary_cursors/image_quota_usage/nickname_history)+pgvector 명시적 migration. `DATABASE_BOOTSTRAP_ENABLED`=false(prod 기본)일 때 서비스가 startup-DDL을 적용하지 않으므로 기동 전 실행한다 |
+| `go run ./cmd/memory-migrate` | memory store(memory_models/user_preferences)/pgvector 한정 migration. db-migrate의 부분집합 |
 | `!도움` / `!도움 질문` | 질문/답변 도움말 |
 | `!질문 <내용>` | 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |

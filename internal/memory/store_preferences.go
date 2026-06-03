@@ -39,7 +39,7 @@ func (s *Store) IsMemoryEnabled(ctx context.Context, userID string) (bool, error
 		if isUndefinedTableError(err) {
 			if s.logger != nil {
 				s.logger.Warn("memory_preference_schema_missing",
-					slog.String("hint", "run cmd/memory-migrate to create user_preferences"),
+					slog.String("hint", "run cmd/db-migrate to create user_preferences"),
 					slog.String("user_id", userID),
 					slog.Any("error", err),
 				)
@@ -102,7 +102,7 @@ func (s *Store) GetChatSettings(ctx context.Context, userID string) (ChatSetting
 		if isUndefinedColumnError(err) || isUndefinedTableError(err) {
 			if s.logger != nil {
 				s.logger.Warn("chat_settings_schema_missing",
-					slog.String("hint", "run cmd/memory-migrate to add chat settings columns"),
+					slog.String("hint", "run cmd/db-migrate to add chat settings columns"),
 					slog.String("user_id", userID),
 					slog.Any("error", err),
 				)

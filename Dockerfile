@@ -16,6 +16,7 @@ RUN apk add --no-cache tzdata && \
     apk del tzdata
 WORKDIR /app
 COPY bin/memory-migrate /app/memory-migrate
+COPY bin/db-migrate /app/db-migrate
 COPY bin/memory-service /app/memory-service
 COPY configs/ /app/configs/
 EXPOSE 30002

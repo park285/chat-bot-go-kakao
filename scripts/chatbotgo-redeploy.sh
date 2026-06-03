@@ -282,8 +282,8 @@ infra_compose up -d valkey postgres
 wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
 
-log_step "running memory schema migration"
-compose run --rm --no-deps --entrypoint /app/memory-migrate memory-service
+log_step "running schema migration"
+compose run --rm --no-deps --entrypoint /app/db-migrate memory-service
 
 log_step "starting chatbotgo services"
 compose up -d --force-recreate bot-chatbotgo memory-service

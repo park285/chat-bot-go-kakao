@@ -115,7 +115,8 @@ func newIntegrationStore(t *testing.T, scopePrefix string) integrationStoreEnv {
 	t.Cleanup(func() {
 		if store.db != nil {
 			// t.Context()는 cleanup 시점에 이미 취소되므로 Background를 쓴다.
-			if _, err := store.db.ExecContext(t.Context(), "DELETE FROM "+memoryTableName+" WHERE scope_key = $1", scopeKey); err != nil {
+			//nolint:usetesting // cleanup 시점 t.Context()는 이미 취소되어 DELETE가 실패한다.
+			if _, err := store.db.ExecContext(context.Background(), "DELETE FROM "+memoryTableName+" WHERE scope_key = $1", scopeKey); err != nil {
 				t.Errorf("cleanup scope rows: %v", err)
 			}
 		}
