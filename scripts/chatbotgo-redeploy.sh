@@ -176,6 +176,30 @@ wait_for_infra_service_healthy() {
   done
 }
 
+guard_postgres_image_transition() {
+  local container_id current desired
+
+  container_id="$(infra_compose ps -q postgres 2>/dev/null || true)"
+  if [[ -z "$container_id" ]]; then
+    return 0
+  fi
+
+  current="$(docker inspect --format '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+  desired="$(infra_compose config --images postgres 2>/dev/null | head -n1)"
+  if [[ -z "$current" || -z "$desired" || "$current" == "$desired" ]]; then
+    return 0
+  fi
+
+  if [[ "${ALLOW_PG_IMAGE_SWAP:-0}" == "1" ]]; then
+    echo "[chatbotgo-redeploy] postgres image transition approved via ALLOW_PG_IMAGE_SWAP=1 (${current} -> ${desired})"
+    return 0
+  fi
+
+  echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, compose=${desired}" >&2
+  echo "[chatbotgo-redeploy] refusing to recreate postgres; run the pg_dump->restore procedure, then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
+  exit 1
+}
+
 verify_container_binary_matches_host() {
   local name="$1"
   local container_id="$2"
@@ -261,6 +285,7 @@ if [[ -n "$BUILD_FLAG" ]]; then
 fi
 
 log_step "starting shared infra services"
+guard_postgres_image_transition
 infra_compose up -d valkey postgres
 wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
