@@ -37,6 +37,16 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 
 	cliProxyClient := buildCLIProxyClient(in)
 
+	generator := chatGenerator(cliProxyClient)
+
+	if strings.TrimSpace(in.Cfg.FallbackChatModel) != "" {
+		generator = &fallbackChatGenerator{
+			primary:  cliProxyClient,
+			fallback: buildFallbackCLIProxyClient(in),
+			logger:   in.Logger,
+		}
+	}
+
 	irisClient, err := buildIrisClient(in)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
@@ -69,6 +79,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 	return boundaryClients{
 		Guard:           guard,
 		CLIProxyClient:  cliProxyClient,
+		Generator:       generator,
 		IrisClient:      irisClient,
 		Publisher:       publisher,
 		ContextClient:   contextClient,
@@ -111,6 +122,17 @@ func buildAgentMemoryExtractor(ctx context.Context, in *botBuildInput) (memoryEx
 		return nil, fmt.Errorf("require memory extract user prompt: %w", err)
 	}
 
+	if strings.TrimSpace(in.Cfg.GCPProject) == "" {
+		apiKeyAPI, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiAPIKey, in.Cfg.GeminiTimeout, in.Logger)
+		if err != nil {
+			return nil, fmt.Errorf("create gemini api-key model api: %w", err)
+		}
+
+		return geminiMemoryExtractor{
+			client: gemini.NewIndexOnlyClient(apiKeyAPI, in.Cfg.GeminiIndexModel, in.Cfg.GeminiTimeout, promptStore, in.Logger),
+		}, nil
+	}
+
 	var opts []gemini.ClientOption
 
 	if in.Cfg.GCPIndexLocation != "" && in.Cfg.GCPIndexLocation != in.Cfg.GCPLocation {
@@ -146,22 +168,37 @@ func buildCLIProxyClient(in *botBuildInput) *cliproxy.Client {
 		in.Cfg.CLIProxyModel,
 		in.Cfg.CLIProxyReasoningEffort,
 		in.Cfg.CLIProxyTemperature,
-		&cliproxy.ClientOptions{
-			Logger:                in.Logger,
-			Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout),
-			DialTimeout:           in.Cfg.CLIProxyDialTimeout,
-			ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
-			IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
-			MaxIdleConns:          in.Cfg.CLIProxyMaxIdleConns,
-			MaxIdleConnsPerHost:   in.Cfg.CLIProxyMaxIdleConnsPerHost,
-			BreakerEnabled:        in.Cfg.CLIProxyBreakerEnabled,
-			BreakerInterval:       in.Cfg.CLIProxyBreakerInterval,
-			BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
-			BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
-			BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
-			Provider:              in.Cfg.CLIProxyProvider,
-		},
+		cliProxyClientOptions(in, in.Cfg.CLIProxyProvider),
 	)
+}
+
+func buildFallbackCLIProxyClient(in *botBuildInput) *cliproxy.Client {
+	return cliproxy.NewClient(
+		in.Cfg.CLIProxyBaseURL,
+		in.Cfg.CLIProxyAPIKey,
+		in.Cfg.FallbackChatModel,
+		"",
+		in.Cfg.CLIProxyTemperature,
+		cliProxyClientOptions(in, in.Cfg.FallbackChatProvider),
+	)
+}
+
+func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientOptions {
+	return &cliproxy.ClientOptions{
+		Logger:                in.Logger,
+		Timeout:               cliProxyRequestTimeout(in.Cfg.CLIProxyTimeout, in.Cfg.ImageVisionTimeout),
+		DialTimeout:           in.Cfg.CLIProxyDialTimeout,
+		ResponseHeaderTimeout: in.Cfg.CLIProxyResponseHeaderTimeout,
+		IdleConnTimeout:       in.Cfg.CLIProxyIdleConnTimeout,
+		MaxIdleConns:          in.Cfg.CLIProxyMaxIdleConns,
+		MaxIdleConnsPerHost:   in.Cfg.CLIProxyMaxIdleConnsPerHost,
+		BreakerEnabled:        in.Cfg.CLIProxyBreakerEnabled,
+		BreakerInterval:       in.Cfg.CLIProxyBreakerInterval,
+		BreakerOpenTimeout:    in.Cfg.CLIProxyBreakerOpenTimeout,
+		BreakerFailureCount:   in.Cfg.CLIProxyBreakerFailureCount,
+		BreakerHalfOpenMax:    in.Cfg.CLIProxyBreakerHalfOpenMax,
+		Provider:              provider,
+	}
 }
 
 func buildIrisClient(in *botBuildInput) (*iris.H2CClient, error) {

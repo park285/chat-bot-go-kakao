@@ -245,6 +245,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
+	problems = appendChatProvider(problems, c.FallbackChatProvider, "FALLBACK_CHAT_PROVIDER")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
 
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConnsPerHost, 1, "CLIPROXY_MAX_IDLE_CONNS_PER_HOST must be >= 1")
@@ -320,7 +321,10 @@ func (c *Config) validateBotWebhookAndAgentMemory() []string {
 		return problems
 	}
 
-	problems = appendRequiredString(problems, c.GCPProject, "GCP_PROJECT is required")
+	if strings.TrimSpace(c.GCPProject) == "" && strings.TrimSpace(c.GeminiAPIKey) == "" {
+		problems = append(problems, "GCP_PROJECT or GEMINI_APIKEY is required")
+	}
+
 	problems = appendRequiredString(problems, c.GeminiIndexModel, "MEMORY_INDEX_MODEL is required")
 	problems = appendMinInt(problems, c.MemoryTopK, 1, "MEMORY_TOP_K must be >= 1")
 	problems = appendMinInt(problems, c.MemoryContextLimit, 1, "MEMORY_CONTEXT_LIMIT must be >= 1")

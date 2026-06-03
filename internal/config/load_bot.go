@@ -92,6 +92,8 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
 	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.5")
 	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
+	cfg.FallbackChatModel = strings.TrimSpace(env("FALLBACK_CHAT_MODEL", ""))
+	cfg.FallbackChatProvider = strings.TrimSpace(env("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
 	cfg.CLIProxyTemperature = 1.0
 	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)

@@ -35,6 +35,8 @@ type CLIProxyConfig struct {
 	CLIProxyAPIKey                string
 	CLIProxyModel                 string
 	CLIProxyProvider              string
+	FallbackChatModel             string
+	FallbackChatProvider          string
 	CLIProxyReasoningEffort       string
 	CLIProxyTemperature           float64
 	CLIProxyMaxIdleConns          int

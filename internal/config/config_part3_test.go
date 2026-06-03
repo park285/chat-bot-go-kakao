@@ -39,7 +39,7 @@ func applyValidDatabaseRuntimeConfig(cfg *Config) {
 }
 
 func applyValidMemoryConfig(cfg *Config) {
-	cfg.GeminiAPIKey = "gemini-key"
+	cfg.GeminiAPIKey = testGeminiAPIKey
 	cfg.GCPProject = "test-project"
 	cfg.GCPLocation = testLocationUSCentral1
 	cfg.GCPIndexLocation = testLocationGlobal

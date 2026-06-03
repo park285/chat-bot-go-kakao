@@ -234,11 +234,27 @@ func TestValidateBotRequiresAgentMemoryRuntimeSettings(t *testing.T) {
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"DATABASE_URL is required",
-		"GCP_PROJECT is required",
+		"GCP_PROJECT or GEMINI_APIKEY is required",
 		"MEMORY_INDEX_MODEL is required",
 		"MEMORY_TOP_K must be >= 1",
 		"MEMORY_CONTEXT_LIMIT must be >= 1",
 	)
+}
+
+func TestValidateBotAcceptsAgentMemoryWithAPIKeyOnly(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.LongTermMemoryEnabled = true
+	cfg.DatabaseURL = testPostgresURL
+	cfg.GCPProject = ""
+	cfg.GeminiAPIKey = testGeminiAPIKey
+	cfg.GeminiIndexModel = testModelGeminiFlashLite
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v, want nil", err)
+	}
 }
 
 func TestValidateMemoryAllowsSplitRuntimeWithoutIrisOrCLIProxy(t *testing.T) {

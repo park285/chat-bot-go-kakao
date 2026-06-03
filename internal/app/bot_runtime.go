@@ -66,6 +66,7 @@ type botBuildInput struct {
 type boundaryClients struct {
 	Guard          *security.Guard
 	CLIProxyClient *cliproxy.Client
+	Generator      chatGenerator
 	IrisClient     *iris.H2CClient
 	Publisher      interface {
 		Publish(context.Context, *memcapture.CaptureRequest) error

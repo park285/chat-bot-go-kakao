@@ -191,6 +191,26 @@ func NewImageOnlyClient(imageModels modelAPI, imageGenModel string, logger *slog
 	}
 }
 
+// NewIndexOnlyClient는 제공된 modelAPI를 통해 메모리 추출(index) 호출만 지원하는 Client를 생성한다.
+// 전체 Vertex AI 프로젝트 없이 API Key 기반 메모리 추출에 사용한다.
+func NewIndexOnlyClient(indexModels modelAPI, indexModel string, timeout time.Duration, prompts *prompt.Store, logger *slog.Logger) *Client {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
+
+	return &Client{
+		indexModels: indexModels,
+		indexModel:  strings.TrimSpace(indexModel),
+		timeout:     timeout,
+		prompts:     prompts,
+		logger:      logger,
+	}
+}
+
 func (c *Client) indexAPI() modelAPI {
 	if c.indexModels != nil {
 		return c.indexModels
