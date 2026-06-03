@@ -18,7 +18,6 @@ services:
       TZ: Asia/Seoul
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
-      LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     healthcheck:
       test: ["CMD", "/app/healthcheck", "http://localhost:31001/ready"]
       interval: 10s
