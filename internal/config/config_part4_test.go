@@ -75,7 +75,7 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		&Config{CLIProxyConfig: CLIProxyConfig{CLIProxyAPIKey: "keep-proxy"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}},
 		applyMemoryRuntimeEnvConfig,
 		map[string]string{
-			"GEMINI_APIKEY":         "gemini-key",
+			"GEMINI_APIKEY":         testGeminiAPIKey,
 			"GCP_PROJECT":           "test-project",
 			"GCP_LOCATION":          testLocationUSCentral1,
 			"DATABASE_URL":          testPostgresURL,
@@ -103,7 +103,7 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 		)
 	case "memory-mutated":
 		return newStringFieldExpectations(
-			stringFieldSpec{label: "GeminiAPIKey", want: "gemini-key"},
+			stringFieldSpec{label: "GeminiAPIKey", want: testGeminiAPIKey},
 			stringFieldSpec{label: "GCPProject", want: "test-project"},
 			stringFieldSpec{label: "GCPLocation", want: testLocationUSCentral1},
 			stringFieldSpec{label: "GCPIndexLocation", want: testLocationGlobal},

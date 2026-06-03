@@ -97,7 +97,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 		in.SessionStore,
 		deps.Boundary.ContextClient,
 		deps.Boundary.Publisher,
-		deps.Boundary.CLIProxyClient,
+		deps.Boundary.Generator,
 		deps.Reply.ReplySender,
 		deps.Boundary.Guard,
 		in.MsgProvider,

@@ -16,6 +16,7 @@ const (
 	testLocationGlobal       = "global"
 	testLocationUSCentral1   = "us-central1"
 	testModelGeminiFlashLite = "gemini-3.1-flash-lite-preview"
+	testGeminiAPIKey         = "gemini-key"
 	testProtocolH2C          = "h2c"
 	testProtocolHTTP2        = "http2"
 	testBoolTrue             = "true"
@@ -113,7 +114,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"CLIPROXY_BREAKER_OPEN_TIMEOUT":           "25s",
 		"CLIPROXY_BREAKER_FAILURE_COUNT":          "7",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS": "2",
-		"GEMINI_APIKEY":                           "gemini-key",
+		"GEMINI_APIKEY":                           testGeminiAPIKey,
 		"GCP_PROJECT":                             "test-project",
 		"GCP_LOCATION":                            testLocationUSCentral1,
 		"MEMORY_INDEX_LOCATION":                   testLocationGlobal,
