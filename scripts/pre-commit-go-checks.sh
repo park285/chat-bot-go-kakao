@@ -7,7 +7,7 @@ fi
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-full}"
+LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-patch}"
 GO_FIX_LOG_PREFIX="pre-commit"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
 
@@ -84,15 +84,9 @@ main() {
   log_step "running go vet ./..."
   go vet ./...
 
-  log_step "running go test ./..."
-  go test ./...
-
-  log_step "running go test -race ./internal/bot/..."
-  go test -race ./internal/bot/...
-
-  log_step "running go test -race ./internal/session/... ./internal/simstate/..."
-  go test -race ./internal/session/... ./internal/simstate/...
-
+  # go test ./... · race(internal/bot, internal/session, internal/simstate) · full golangci-lint 풀검증은
+  # pre-push 게이트(scripts/ci/pre-push-gate.sh → build-go-binaries.sh + go test ./...)로 이관했다.
+  # pre-commit 은 매 커밋 빠른 정적 검사(responsibility/modern-go/fmt/go-fix-drift/vet/변경분 lint)만 수행한다.
   case "$LINT_MODE" in
     patch)
       run_patch_lint
