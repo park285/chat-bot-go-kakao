@@ -26,7 +26,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 				Success:   true,
 				Delivery:  "queued",
 				RequestID: "reply-1",
-				Room:      "room-1",
+				Room:      testRoomID,
 				Type:      "text",
 			}); err != nil {
 				t.Fatalf("Encode(reply accepted) error = %v", err)
@@ -58,7 +58,7 @@ func TestBuildReplyRuntime_UsesIrisBaseURLWhenConfigured(t *testing.T) {
 		t.Fatalf("buildReplyRuntime() error = %v", err)
 	}
 
-	if err := replys.ReplySender.SendReply(t.Context(), bot.ReplyCommand{RoomID: "room-1", Message: "hello"}); err != nil {
+	if err := replys.ReplySender.SendReply(t.Context(), bot.ReplyCommand{RoomID: testRoomID, Message: "hello"}); err != nil {
 		t.Fatalf("SendReply() error = %v", err)
 	}
 

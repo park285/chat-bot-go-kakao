@@ -30,16 +30,6 @@ type Metrics struct {
 	botAlreadyProcessing            atomic.Uint64
 	drawAccepted                    atomic.Uint64
 	drawQueueFull                   atomic.Uint64
-
-	memoryCaptureSuccess atomic.Uint64
-	memoryCaptureFailure atomic.Uint64
-	memoryCaptureDLQ     atomic.Uint64
-	memoryExtractSuccess atomic.Uint64
-	memoryExtractFailure atomic.Uint64
-	memoryEmbedSuccess   atomic.Uint64
-	memoryEmbedFailure   atomic.Uint64
-	memorySearchSuccess  atomic.Uint64
-	memorySearchFailure  atomic.Uint64
 }
 
 func NewMetrics() *Metrics {
@@ -183,60 +173,6 @@ func (m *Metrics) DrawCounters() DrawCounters {
 	}
 }
 
-func (m *Metrics) ObserveMemoryCaptureSuccess() {
-	if m != nil {
-		m.memoryCaptureSuccess.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryCaptureFailure() {
-	if m != nil {
-		m.memoryCaptureFailure.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryCaptureDLQ() {
-	if m != nil {
-		m.memoryCaptureDLQ.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryExtractSuccess() {
-	if m != nil {
-		m.memoryExtractSuccess.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryExtractFailure() {
-	if m != nil {
-		m.memoryExtractFailure.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryEmbedSuccess() {
-	if m != nil {
-		m.memoryEmbedSuccess.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemoryEmbedFailure() {
-	if m != nil {
-		m.memoryEmbedFailure.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemorySearchSuccess() {
-	if m != nil {
-		m.memorySearchSuccess.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveMemorySearchFailure() {
-	if m != nil {
-		m.memorySearchFailure.Add(1)
-	}
-}
-
 func (m *Metrics) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -260,15 +196,6 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
 			{name: "chat_bot_bot_memory_capture_enqueue_failures_total", help: "Total number of long-term memory capture publish failures.", value: m.botMemoryCaptureEnqueueFailures.Load()},
 			{name: "chat_bot_bot_already_processing_total", help: "Total number of ask requests rejected because the user already has an active question.", value: m.botAlreadyProcessing.Load()},
-			{name: "chat_bot_memory_capture_success_total", help: "Total number of memory capture operations completed successfully.", value: m.memoryCaptureSuccess.Load()},
-			{name: "chat_bot_memory_capture_failure_total", help: "Total number of memory capture operations that failed.", value: m.memoryCaptureFailure.Load()},
-			{name: "chat_bot_memory_capture_dlq_total", help: "Total number of memory capture operations sent to the dead-letter queue.", value: m.memoryCaptureDLQ.Load()},
-			{name: "chat_bot_memory_extract_success_total", help: "Total number of memory extract operations completed successfully.", value: m.memoryExtractSuccess.Load()},
-			{name: "chat_bot_memory_extract_failure_total", help: "Total number of memory extract operations that failed.", value: m.memoryExtractFailure.Load()},
-			{name: "chat_bot_memory_embed_success_total", help: "Total number of memory embed operations completed successfully.", value: m.memoryEmbedSuccess.Load()},
-			{name: "chat_bot_memory_embed_failure_total", help: "Total number of memory embed operations that failed.", value: m.memoryEmbedFailure.Load()},
-			{name: "chat_bot_memory_search_success_total", help: "Total number of memory search operations completed successfully.", value: m.memorySearchSuccess.Load()},
-			{name: "chat_bot_memory_search_failure_total", help: "Total number of memory search operations that failed.", value: m.memorySearchFailure.Load()},
 		}
 
 		for _, line := range lines {

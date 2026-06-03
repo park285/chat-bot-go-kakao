@@ -21,7 +21,6 @@ var retryOKResp = &genai.GenerateContentResponse{
 
 type (
 	fakeGenerateAttempt = fakeAttempt[*genai.GenerateContentResponse]
-	fakeEmbedAttempt    = fakeAttempt[*genai.EmbedContentResponse]
 )
 
 type fakeAttempt[T any] struct {
@@ -43,41 +42,11 @@ func (s *sequentialModelAPI) GenerateContent(context.Context, string, []*genai.C
 	return resp, nil
 }
 
-func (s *sequentialModelAPI) EmbedContent(context.Context, string, []*genai.Content, *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	return nil, errors.New("not implemented")
-}
-
 func (s *sequentialModelAPI) UploadFile(context.Context, io.Reader, *genai.UploadFileConfig) (*genai.File, error) {
 	return nil, errors.New("not implemented")
 }
 
 func (s *sequentialModelAPI) Backend() genai.Backend {
-	return genai.BackendVertexAI
-}
-
-type sequentialEmbedModelAPI struct {
-	attempts  []fakeEmbedAttempt
-	callCount int
-}
-
-func (s *sequentialEmbedModelAPI) GenerateContent(context.Context, string, []*genai.Content, *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *sequentialEmbedModelAPI) EmbedContent(context.Context, string, []*genai.Content, *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	resp, err := nextSequentialAttempt(&s.callCount, s.attempts)
-	if err != nil {
-		return nil, fmt.Errorf("next embed attempt: %w", err)
-	}
-
-	return resp, nil
-}
-
-func (s *sequentialEmbedModelAPI) UploadFile(context.Context, io.Reader, *genai.UploadFileConfig) (*genai.File, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *sequentialEmbedModelAPI) Backend() genai.Backend {
 	return genai.BackendVertexAI
 }
 
@@ -194,11 +163,6 @@ func TestRetryingCallErrors(t *testing.T) {
 			maxRetriesName: "max_retries_exceeded",
 			run:            makeRetryErrorRunner(newSequentialGenerateRetryInner, invokeGenerateContent),
 		},
-		{
-			name:           "embed_content",
-			maxRetriesName: "max_retries_exhausted",
-			run:            makeRetryErrorRunner(newSequentialEmbedRetryInner, invokeEmbedContent),
-		},
 	} {
 		t.Run(op.name, func(t *testing.T) {
 			t.Parallel()
@@ -284,24 +248,10 @@ func newSequentialGenerateRetryInner(attempts []fakeGenerateAttempt) (modelAPI, 
 	return inner, func() int { return inner.callCount }
 }
 
-func newSequentialEmbedRetryInner(attempts []fakeEmbedAttempt) (modelAPI, retryCallCount) {
-	inner := &sequentialEmbedModelAPI{attempts: attempts}
-	return inner, func() int { return inner.callCount }
-}
-
 func invokeGenerateContent(ctx context.Context, r *retryingModelAPI) error {
 	_, err := r.GenerateContent(ctx, "model", nil, nil)
 	if err != nil {
 		return fmt.Errorf("generate content: %w", err)
-	}
-
-	return nil
-}
-
-func invokeEmbedContent(ctx context.Context, r *retryingModelAPI) error {
-	_, err := r.EmbedContent(ctx, "model", nil, nil)
-	if err != nil {
-		return fmt.Errorf("embed content: %w", err)
 	}
 
 	return nil

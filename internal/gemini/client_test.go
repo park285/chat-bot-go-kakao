@@ -21,13 +21,9 @@ const (
 	testContent    = "one"
 )
 
-const testEmbeddingModel = "embedding-model"
-
 type fakeModelAPI struct {
 	generateResp *genai.GenerateContentResponse
 	generateErr  error
-	embedResp    *genai.EmbedContentResponse
-	embedErr     error
 	uploadResp   *genai.File
 	uploadErr    error
 	backend      genai.Backend
@@ -35,10 +31,6 @@ type fakeModelAPI struct {
 	generateModel   string
 	generateContent []*genai.Content
 	generateConfig  *genai.GenerateContentConfig
-
-	embedModel   string
-	embedContent []*genai.Content
-	embedConfig  *genai.EmbedContentConfig
 
 	uploadConfig *genai.UploadFileConfig
 	uploadData   []byte
@@ -67,12 +59,6 @@ func (f *fakeModelAPI) recordGenerateCall(model string, contents []*genai.Conten
 	f.generateConfig = config
 }
 
-func (f *fakeModelAPI) recordEmbedCall(model string, contents []*genai.Content, config *genai.EmbedContentConfig) {
-	f.embedModel = model
-	f.embedContent = contents
-	f.embedConfig = config
-}
-
 func (f *fakeModelAPI) GenerateContent(_ context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	f.recordGenerateCall(model, contents, config)
 
@@ -82,18 +68,6 @@ func (f *fakeModelAPI) GenerateContent(_ context.Context, model string, contents
 	}
 
 	return result, nil
-}
-
-func (f *fakeModelAPI) EmbedContent(_ context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	f.recordEmbedCall(model, contents, config)
-
-	result, err := fakeModelResult("embed content", f.embedResp, f.embedErr)
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("embed fake model content: %w", err)
-	default:
-		return result, nil
-	}
 }
 
 func (f *fakeModelAPI) UploadFile(_ context.Context, r io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {
@@ -140,14 +114,12 @@ func testClient(t *testing.T, models modelAPI) *Client {
 	t.Helper()
 
 	return &Client{
-		models:         models,
-		indexModel:     testIndexModel,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		visionModel:    "vision-model",
-		imageGenModel:  "image-gen-model",
-		timeout:        time.Second,
-		prompts:        testPromptStore(t),
+		models:        models,
+		indexModel:    testIndexModel,
+		visionModel:   "vision-model",
+		imageGenModel: "image-gen-model",
+		timeout:       time.Second,
+		prompts:       testPromptStore(t),
 	}
 }
 
@@ -166,12 +138,10 @@ func assertExtractMemoriesPromptError(t *testing.T, promptYAML, want string) {
 	t.Helper()
 
 	client := &Client{
-		models:         &fakeModelAPI{},
-		indexModel:     testIndexModel,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		timeout:        time.Second,
-		prompts:        promptStoreFromYAML(t, promptYAML),
+		models:     &fakeModelAPI{},
+		indexModel: testIndexModel,
+		timeout:    time.Second,
+		prompts:    promptStoreFromYAML(t, promptYAML),
 	}
 
 	_, err := client.ExtractMemories(t.Context(), MemoryExtractionInput{})
@@ -196,7 +166,7 @@ func TestNewClientUsesDefaultTimeoutAndTrimsModels(t *testing.T) {
 		return fake, nil
 	}
 
-	client, err := NewClient(t.Context(), "test-project", "us-central1", " index-model ", " embedding-model ", 1536, " vision-model ", " image-gen-model ", 0, testPromptStore(t), nil)
+	client, err := NewClient(t.Context(), "test-project", "us-central1", " index-model ", " vision-model ", " image-gen-model ", 0, testPromptStore(t), nil)
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}
@@ -231,8 +201,8 @@ func assertNewClientFactoryArgs(t *testing.T, client *Client, fake *fakeModelAPI
 func assertNewClientModels(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.IndexModel() != testIndexModel || client.EmbeddingModel() != testEmbeddingModel {
-		t.Fatalf("models = (%q, %q)", client.IndexModel(), client.EmbeddingModel())
+	if client.IndexModel() != testIndexModel {
+		t.Fatalf("IndexModel() = %q, want %q", client.IndexModel(), testIndexModel)
 	}
 
 	if client.VisionModel() != "vision-model" {
@@ -247,7 +217,7 @@ func assertNewClientModels(t *testing.T, client *Client) {
 func assertNewClientMetadata(t *testing.T, client *Client) {
 	t.Helper()
 
-	if client.embeddingDim != 1536 || client.timeout != 20*time.Second || client.logger == nil {
+	if client.timeout != 20*time.Second || client.logger == nil {
 		t.Fatalf("client = %#v", client)
 	}
 }
@@ -260,90 +230,6 @@ func TestImageAPIFallsBackToModels(t *testing.T) {
 
 	if client.imageAPI() != fake {
 		t.Fatal("imageAPI() should fall back to models when imageModels is nil")
-	}
-}
-
-func TestEmbedAPIFallsBackToModels(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{}
-	client := &Client{models: fake}
-
-	if client.embedAPI() != fake {
-		t.Fatal("embedAPI() should fall back to models when embedModels is nil")
-	}
-}
-
-func TestEmbedAPIUsesEmbedModels(t *testing.T) {
-	t.Parallel()
-
-	defaultAPI := &fakeModelAPI{}
-	embedAPI := &fakeModelAPI{}
-	client := &Client{models: defaultAPI, embedModels: embedAPI}
-
-	if client.embedAPI() != embedAPI {
-		t.Fatal("embedAPI() should return embedModels when set")
-	}
-}
-
-func TestEmbedUsesEmbedModelsWhenConfigured(t *testing.T) {
-	t.Parallel()
-
-	defaultAPI := &fakeModelAPI{}
-	embedFake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}},
-	}}
-	client := &Client{
-		models:         defaultAPI,
-		embedModels:    embedFake,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		timeout:        time.Second,
-	}
-
-	_, err := client.EmbedDocument(t.Context(), "title", fieldBody)
-	if err != nil {
-		t.Fatalf("EmbedDocument() error = %v", err)
-	}
-
-	if embedFake.embedModel != testEmbeddingModel {
-		t.Fatalf("embed API model = %q, want %q", embedFake.embedModel, testEmbeddingModel)
-	}
-
-	if defaultAPI.embedModel != "" {
-		t.Fatalf("default API should not receive embed request, got %q", defaultAPI.embedModel)
-	}
-}
-
-func TestBatchEmbedUsesEmbedModelsWhenConfigured(t *testing.T) {
-	t.Parallel()
-
-	defaultAPI := &fakeModelAPI{}
-	embedFake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}, {Values: []float32{0, 5}}},
-	}}
-	client := &Client{
-		models:         defaultAPI,
-		embedModels:    embedFake,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		timeout:        time.Second,
-	}
-
-	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{
-		{Title: "A", Text: "alpha"},
-		{Title: "B", Text: "beta"},
-	})
-	if err != nil {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-
-	if embedFake.embedModel != testEmbeddingModel {
-		t.Fatalf("embed API model = %q, want %q", embedFake.embedModel, testEmbeddingModel)
-	}
-
-	if defaultAPI.embedModel != "" {
-		t.Fatalf("default API should not receive batch embed request, got %q", defaultAPI.embedModel)
 	}
 }
 
@@ -371,7 +257,7 @@ func TestWithImageModelsOption(t *testing.T) {
 		return fake, nil
 	}
 
-	client, err := NewClient(t.Context(), "test-project", "us-central1", "index", "embed", 2, "vision", "image-gen", time.Second, testPromptStore(t), nil, WithImageModels(imageFake))
+	client, err := NewClient(t.Context(), "test-project", "us-central1", "index", "vision", "image-gen", time.Second, testPromptStore(t), nil, WithImageModels(imageFake))
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}

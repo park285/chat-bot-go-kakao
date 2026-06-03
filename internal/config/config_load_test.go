@@ -191,20 +191,18 @@ func TestEnvExampleOmitsRemovedSessionCompressVars(t *testing.T) {
 	}
 }
 
-func TestEnvExampleIncludesRequiredMemoryServiceFields(t *testing.T) {
+func TestEnvExampleIncludesRequiredAgentMemoryFields(t *testing.T) {
 	t.Parallel()
 
 	keys := loadExampleEnvKeys(t)
 
 	for _, key := range []string{
-		"MEMORY_SERVICE_TOKEN",
 		"GCP_PROJECT",
 		"MEMORY_INDEX_MODEL",
-		"MEMORY_EMBED_MODEL",
 		"DATABASE_URL",
 	} {
 		if _, ok := keys[key]; !ok {
-			t.Fatalf(".env.example missing required memory-service key %q", key)
+			t.Fatalf(".env.example missing required agent-memory key %q", key)
 		}
 	}
 }
@@ -270,7 +268,6 @@ func TestLoadMemoryMigrateSkipsFullRuntimeValidation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOG_LEVEL", "info")
 	t.Setenv("DATABASE_URL", testPostgresURL)
-	t.Setenv("MEMORY_EMBED_DIM", "1536")
 
 	cfg, err := LoadMemoryMigrate()
 	if err != nil {

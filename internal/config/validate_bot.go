@@ -24,7 +24,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
-	problems = append(problems, c.validateBotWebhookAndMemoryService()...)
+	problems = append(problems, c.validateBotWebhookAndAgentMemory()...)
 	problems = append(problems, c.validateBotCaptureProducer()...)
 
 	return problems
@@ -296,7 +296,7 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	return problems
 }
 
-func (c *Config) validateBotWebhookAndMemoryService() []string {
+func (c *Config) validateBotWebhookAndAgentMemory() []string {
 	var problems []string
 
 	problems = appendMinInt(problems, c.WebhookWorkerCount, 1, "receive.workers must be >= 1")
@@ -314,21 +314,19 @@ func (c *Config) validateBotWebhookAndMemoryService() []string {
 		problems = append(problems, "receive.max_body_bytes must be >= 1")
 	}
 
+	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
+
 	if !c.LongTermMemoryEnabled {
 		return problems
 	}
 
-	problems = appendRequiredString(problems, c.MemoryServiceBaseURL, "MEMORY_SERVICE_BASE_URL is required")
-	problems = appendRequiredString(problems, c.MemoryServiceToken, "MEMORY_SERVICE_TOKEN is required")
-	problems = appendPositiveDuration(problems, int64(c.MemoryServiceTimeout), "MEMORY_SERVICE_TIMEOUT must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.MemoryServiceDialTimeout), "MEMORY_SERVICE_DIAL_TIMEOUT must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.MemoryServiceResponseHeaderTimeout), "MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.MemoryServiceIdleConnTimeout), "MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0")
-	problems = appendMinInt(problems, c.MemoryServiceMaxIdleConns, 1, "MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1")
-	problems = appendMinInt(problems, c.MemoryServiceMaxIdleConnsPerHost, 1, "MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be >= 1")
+	problems = appendRequiredString(problems, c.GCPProject, "GCP_PROJECT is required")
+	problems = appendRequiredString(problems, c.GeminiIndexModel, "MEMORY_INDEX_MODEL is required")
+	problems = appendMinInt(problems, c.MemoryTopK, 1, "MEMORY_TOP_K must be >= 1")
+	problems = appendMinInt(problems, c.MemoryContextLimit, 1, "MEMORY_CONTEXT_LIMIT must be >= 1")
 
-	if c.MemoryServiceMaxIdleConnsPerHost > c.MemoryServiceMaxIdleConns {
-		problems = append(problems, "MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS")
+	if c.MemoryContextLimit > c.MemoryTopK {
+		problems = append(problems, "MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K")
 	}
 
 	return problems

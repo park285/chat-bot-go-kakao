@@ -70,6 +70,11 @@ type stubMessageHandler struct{}
 
 func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
 
+const (
+	testRoomID        = "room-1"
+	testMemorySummary = "summary"
+)
+
 const testMessagesYAML = `
 bot:
   usage: "usage"
@@ -309,21 +314,12 @@ func newMemoryHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		}, GeminiConfig: config.GeminiConfig{GeminiTimeout: 20 * time.Second}, ImageConfig: config.ImageConfig{
 			ImageVisionTimeout:   90 * time.Second,
 			ImageVisionMinBudget: 30 * time.Second,
-		}, MemoryServiceConfig: config.MemoryServiceConfig{
-			MemoryServiceBaseURL:               "http://memory-service",
-			MemoryServiceToken:                 "memory-token",
-			MemoryServiceTimeout:               7 * time.Second,
-			MemoryServiceDialTimeout:           2 * time.Second,
-			MemoryServiceResponseHeaderTimeout: 4 * time.Second,
-			MemoryServiceIdleConnTimeout:       95 * time.Second,
-			MemoryServiceMaxIdleConns:          48,
-			MemoryServiceMaxIdleConnsPerHost:   24,
 		}, MemoryStoreConfig: config.MemoryStoreConfig{
 			MemoryIndexWorkers:   1,
 			MemoryIndexQueueSize: 8,
 			MemoryIndexRateBurst: 1,
 			IndexingTimeout:      5 * time.Second,
-		}, MemoryCaptureConfig: config.MemoryCaptureConfig{MemoryCaptureStreamKey: "chatbot:memory:capture"}, AssetPathsConfig: config.AssetPathsConfig{
+		}, AssetPathsConfig: config.AssetPathsConfig{
 			MessagesPath:     paths.messagesPath,
 			PromptsPath:      paths.promptsPath,
 			UserTemplatesDir: userTemplatesDir,

@@ -68,9 +68,6 @@ bot:
       !관리자 세션리셋 roomId=ROOM [threadId=THREAD] [userId=USER]
       !관리자 메모리 roomId=ROOM|userId=USER [limit=50]
       !관리자 메모리삭제 id=MEMORY_ID
-      !관리자 메모리이관 roomId=ROOM userId=USER
-      !관리자 dlq [limit=20]
-      !관리자 dlq재시도 id=DLQ_ID
     errors:
       disabled: "관리자 채팅 명령이 비활성화되어 있습니다."
       room_only: "이 명령은 관리자 방에서만 사용할 수 있습니다."

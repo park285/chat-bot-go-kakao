@@ -29,7 +29,6 @@ check_go_fix_drift() {
     --exclude='./dist' \
     --exclude='./iris-query-poc' \
     --exclude='./logs' \
-    --exclude='./memory-service' \
     --exclude='./out' \
     --exclude='./tmp' \
     --exclude='./vendor' \

@@ -58,3 +58,6 @@ chatbot_go_kakao_duplicate_refactor_llm_sections_*.tar.gz
 .agents/
 .worktrees/
 vendor/
+
+# db-migrate build artifact (루트 빌드 산출물)
+/db-migrate

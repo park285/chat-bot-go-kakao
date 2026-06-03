@@ -14,7 +14,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
@@ -56,7 +55,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, botRuntime.MemoryClient, metrics, bundle.quotaDB, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger)
 
 	return app, nil
@@ -73,7 +72,6 @@ func newApp(
 	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,
-	memoryClient *memoryhttp.Client,
 	metrics *observability.Metrics,
 	quotaDB *sql.DB,
 	metadataPool *pgxpool.Pool,
@@ -91,7 +89,6 @@ func newApp(
 		sessionStore:    sessionStore,
 		readyCache:      NewReadyStatusCache(cfg.ReadyCacheTTL),
 		irisClient:      irisClient,
-		memoryClient:    memoryClient,
 		valkeyClient:    valkeyClient,
 		quotaDB:         quotaDB,
 		metadataPool:    metadataPool,

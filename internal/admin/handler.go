@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
-	"github.com/kapu/chat-bot-go-kakao/internal/memory"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -15,11 +14,10 @@ const (
 )
 
 type DependencyStatus struct {
-	Valkey        bool `json:"valkey"`
-	Postgres      bool `json:"postgres"`
-	Iris          bool `json:"iris"`
-	MemoryService bool `json:"memoryService"`
-	QuotaDB       bool `json:"quotaDB,omitempty"`
+	Valkey   bool `json:"valkey"`
+	Postgres bool `json:"postgres"`
+	Iris     bool `json:"iris"`
+	QuotaDB  bool `json:"quotaDB,omitempty"`
 }
 
 type RuntimeSummary struct {
@@ -87,12 +85,6 @@ type SessionManager interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
-type MemoryManager interface {
-	ListByScope(ctx context.Context, scopeKey string, opts ...memory.ListOptions) (memory.ListResult, error)
-	DeleteByID(ctx context.Context, id string) error
-	MigrateScope(ctx context.Context, fromScope, toScope string) (memory.MigrationResult, error)
-}
-
 type statusBuilder func(context.Context) StatusResponse
 
 type Handler struct {
@@ -101,24 +93,22 @@ type Handler struct {
 	now       func() time.Time
 	build     statusBuilder
 	sessions  SessionManager
-	memory    MemoryManager
 	auditLog  audit.AuditLogger
 }
 
 type adminPrincipalContextKey struct{}
 
-func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, auditLogger audit.AuditLogger) *Handler {
-	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, memoryManager, auditLogger)
+func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
+	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, auditLogger)
 }
 
-func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, memoryManager MemoryManager, auditLogger audit.AuditLogger) *Handler {
+func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
 	return &Handler{
 		auth:      authorizer,
 		startedAt: startedAt.UTC(),
 		now:       func() time.Time { return time.Now().UTC() },
 		build:     build,
 		sessions:  sessions,
-		memory:    memoryManager,
 		auditLog:  auditLogger,
 	}
 }

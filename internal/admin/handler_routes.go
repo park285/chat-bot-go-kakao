@@ -32,10 +32,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleSessions(w, r)
 	case "/admin/sessions/reset":
 		h.handleSessionReset(w, r)
-	case "/admin/memories":
-		h.handleMemories(w, r)
-	case "/admin/memories/migrate-scope":
-		h.handleMemoryScopeMigration(w, r)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -54,20 +50,12 @@ func principalFromContext(ctx context.Context) Principal {
 	return principal
 }
 
-func requiredRoleForRequest(path, method string) (Role, bool) {
+func requiredRoleForRequest(path, _ string) (Role, bool) {
 	switch path {
 	case "/admin/status", "/admin/audit", "/admin/sessions":
 		return RoleViewer, true
 	case "/admin/sessions/reset":
 		return RoleOperator, true
-	case "/admin/memories":
-		if method == http.MethodGet {
-			return RoleViewer, true
-		}
-
-		return RoleOperator, true
-	case "/admin/memories/migrate-scope":
-		return RoleAdmin, true
 	default:
 		if strings.HasPrefix(path, "/admin/") {
 			return RoleViewer, true

@@ -69,17 +69,6 @@ func (c Controller) executeAdminCommand(ctx context.Context, principal admin.Pri
 				"메모리 삭제 완료: id=%s",
 			)
 		},
-		parse.AdminActionMemoryMigrate: func() (string, error) {
-			return c.handleAdminMemoryMigrate(ctx, principal, command)
-		},
-		parse.AdminActionDLQ: func() (string, error) { return c.handleAdminDLQList(ctx, principal, command) },
-		parse.AdminActionDLQRequeue: func() (string, error) {
-			return c.runOperatorIDAction(ctx, principal, command,
-				func(id string) error { return c.chat.memory.RequeueCaptureDLQ(ctx, principal.UserID, id) },
-				"DLQ 재시도 실패",
-				"DLQ 재시도 요청 완료: id=%s",
-			)
-		},
 	}
 
 	handler, ok := handlers[command.Action]
@@ -231,59 +220,6 @@ func (c Controller) handleAdminMemoryList(ctx context.Context, principal admin.P
 		item := result.Items[i]
 
 		lines = append(lines, fmt.Sprintf("%d. id=%s importance=%.2f title=%s summary=%s body=%s", i+1, item.ID, item.Importance, item.Title, item.Summary, item.BodyPreview))
-	}
-
-	return strings.Join(lines, "\n"), nil
-}
-
-func (c Controller) handleAdminMemoryMigrate(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
-	if !principal.Role.Allows(admin.RoleAdmin) {
-		return "", fmt.Errorf("%s", c.adminErrorMessage("forbidden"))
-	}
-
-	if c.chat == nil || c.chat.memory == nil {
-		return c.adminErrorMessage("unavailable"), nil
-	}
-
-	roomID := lookupOption(command.Options, command.Positionals, optionKeyRoomID, 0)
-
-	userID := lookupOption(command.Options, command.Positionals, "userId", 1)
-	if roomID == "" || userID == "" {
-		return "", fmt.Errorf("%s\n%s", "roomId and userId are required", c.adminInvalidMessage())
-	}
-
-	result, err := c.chat.memory.MigrateMemoryScope(ctx, principal.UserID, roomID, userID)
-	if err != nil {
-		return "", fmt.Errorf("메모리 이관 실패: %w", err)
-	}
-
-	return fmt.Sprintf("메모리 이관 완료: from=%s to=%s processed=%d deleted=%d", result.FromScope, result.ToScope, result.Processed, result.Deleted), nil
-}
-
-func (c Controller) handleAdminDLQList(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
-	if !principal.Role.Allows(admin.RoleOperator) {
-		return "", fmt.Errorf("%s", c.adminErrorMessage("forbidden"))
-	}
-
-	if c.chat == nil || c.chat.memory == nil {
-		return c.adminErrorMessage("unavailable"), nil
-	}
-
-	limit, err := parsePositiveInt(command.Options, "limit", 10, 50)
-	if err != nil {
-		return "", fmt.Errorf("%s\n%s", err.Error(), c.adminInvalidMessage())
-	}
-
-	items, err := c.chat.memory.ListCaptureDLQ(ctx, principal.UserID, limit)
-	if err != nil {
-		return "", fmt.Errorf("DLQ 조회 실패: %w", err)
-	}
-
-	lines := []string{fmt.Sprintf("DLQ 조회: count=%d", len(items))}
-	for i := range items {
-		item := items[i]
-
-		lines = append(lines, fmt.Sprintf("%d. id=%s attempts=%d room=%s user=%s error=%s prompt=%s", i+1, item.ID, item.Attempts, item.RoomID, item.UserID, item.LastError, item.PromptPreview))
 	}
 
 	return strings.Join(lines, "\n"), nil

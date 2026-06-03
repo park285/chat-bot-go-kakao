@@ -18,7 +18,7 @@ Usage: scripts/chatbotgo-redeploy.sh [options]
 Options:
   --no-build       Reuse existing images and only restart the stack
   --no-cache       Rebuild chatbotgo images without Docker layer cache
-  --follow-logs    Follow bot/memory-service logs after a successful deploy
+  --follow-logs    Follow bot logs after a successful deploy
   --skip-health    Skip HTTP health/ready verification
   --timeout SEC    Health check timeout in seconds (default: 90)
   -h, --help       Show this help
@@ -84,7 +84,7 @@ ensure_runtime_user_env() {
   export CHATBOTGO_GID="${CHATBOTGO_GID:-$(runtime_group_id)}"
 
   mkdir -p "$ROOT_DIR/logs"
-  touch "$ROOT_DIR/logs/bot-chatbotgo.log" "$ROOT_DIR/logs/memory-service-chatbotgo.log"
+  touch "$ROOT_DIR/logs/bot-chatbotgo.log"
 }
 
 runtime_user_id() {
@@ -124,7 +124,7 @@ dump_failure_context() {
   echo >&2
   echo "[chatbotgo-redeploy] deployment verification failed; dumping compose status and recent logs" >&2
   compose ps >&2 || true
-  compose logs --tail 60 bot-chatbotgo memory-service >&2 || true
+  compose logs --tail 60 bot-chatbotgo >&2 || true
 }
 
 wait_for_http_ok() {
@@ -136,30 +136,6 @@ wait_for_http_ok() {
 
   while true; do
     if body="$(curl -fsS "$url" 2>/dev/null)"; then
-      echo "[chatbotgo-redeploy] ${name}: ${body}"
-      return 0
-    fi
-
-    now="$(date +%s)"
-    if (( now >= deadline )); then
-      echo "[chatbotgo-redeploy] timed out waiting for ${name}: ${url}" >&2
-      return 1
-    fi
-
-    sleep 2
-  done
-}
-
-wait_for_container_http_ok() {
-  local name="$1"
-  local container_id="$2"
-  local url="$3"
-  local deadline now body
-
-  deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
-
-  while true; do
-    if body="$(docker exec "$container_id" wget -qO- "$url" 2>/dev/null)"; then
       echo "[chatbotgo-redeploy] ${name}: ${body}"
       return 0
     fi
@@ -205,10 +181,18 @@ verify_container_binary_matches_host() {
   local container_id="$2"
   local host_path="$3"
   local container_path="$4"
-  local host_hash container_hash
+  local host_hash container_hash tmp_copy
+
+  tmp_copy="$(mktemp)"
+  # shellcheck disable=SC2064
+  trap "rm -f '$tmp_copy'" RETURN
 
   host_hash="$(sha256sum "$host_path" | awk '{print $1}')"
-  container_hash="$(docker exec "$container_id" sha256sum "$container_path" | awk '{print $1}')"
+  if ! docker cp "$container_id:$container_path" "$tmp_copy" >/dev/null 2>&1; then
+    echo "[chatbotgo-redeploy] ${name} could not copy ${container_path} from container for hash check" >&2
+    return 1
+  fi
+  container_hash="$(sha256sum "$tmp_copy" | awk '{print $1}')"
 
   if [[ "$host_hash" != "$container_hash" ]]; then
     echo "[chatbotgo-redeploy] ${name} binary hash differs (host vs container build environment): host=${host_hash} container=${container_hash}" >&2
@@ -262,7 +246,6 @@ require_command curl
 cd "$ROOT_DIR"
 ensure_runtime_user_env
 require_direct_infra_endpoints "$ROOT_DIR/.env.chatbotgo"
-require_direct_infra_endpoints "$ROOT_DIR/.env.chatbotgo.memory"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
@@ -271,9 +254,9 @@ if [[ -n "$BUILD_FLAG" ]]; then
   scripts/build-go-binaries.sh
   log_step "building chatbotgo images"
   if (( BUILD_NO_CACHE == 1 )); then
-    compose build --no-cache bot-chatbotgo memory-service
+    compose build --no-cache bot-chatbotgo
   else
-    compose build bot-chatbotgo memory-service
+    compose build bot-chatbotgo
   fi
 fi
 
@@ -283,10 +266,10 @@ wait_for_infra_service_healthy valkey
 wait_for_infra_service_healthy postgres
 
 log_step "running schema migration"
-compose run --rm --no-deps --entrypoint /app/db-migrate memory-service
+compose run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
 
 log_step "starting chatbotgo services"
-compose up -d --force-recreate bot-chatbotgo memory-service
+compose up -d --force-recreate bot-chatbotgo
 
 log_step "current compose status"
 compose ps
@@ -300,32 +283,11 @@ if (( SKIP_HEALTH == 0 )); then
     dump_failure_context
     exit 1
   }
-
-  MEMORY_CONTAINER_ID="$(compose ps -q memory-service)"
-  if [[ -z "$MEMORY_CONTAINER_ID" ]]; then
-    dump_failure_context
-    exit 1
-  fi
-
-  wait_for_container_http_ok "memory-service /health" "$MEMORY_CONTAINER_ID" "http://127.0.0.1:30002/health" || {
-    dump_failure_context
-    exit 1
-  }
-  wait_for_container_http_ok "memory-service /ready" "$MEMORY_CONTAINER_ID" "http://127.0.0.1:30002/ready" || {
-    dump_failure_context
-    exit 1
-  }
 fi
 
 BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo)"
-MEMORY_CONTAINER_ID="${MEMORY_CONTAINER_ID:-$(compose ps -q memory-service)}"
 
 verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {
-  dump_failure_context
-  exit 1
-}
-
-verify_container_binary_matches_host "memory-service" "$MEMORY_CONTAINER_ID" "$ROOT_DIR/bin/memory-service" "/app/memory-service" || {
   dump_failure_context
   exit 1
 }
@@ -334,5 +296,5 @@ log_step "redeploy completed successfully"
 
 if (( FOLLOW_LOGS == 1 )); then
   log_step "following logs"
-  compose logs -f --tail 40 bot-chatbotgo memory-service
+  compose logs -f --tail 40 bot-chatbotgo
 fi

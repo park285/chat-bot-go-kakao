@@ -103,8 +103,8 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 		NewDependencyCheck("quota", nil, func(deps *admin.DependencyStatus) {
 			deps.QuotaDB = true
 		}),
-		NewBoolPingDependencyCheck("memory", runtimekitBoolPinger{ok: true}, func(deps *admin.DependencyStatus) {
-			deps.MemoryService = true
+		NewBoolPingDependencyCheck("valkey", runtimekitBoolPinger{ok: true}, func(deps *admin.DependencyStatus) {
+			deps.Valkey = true
 		}),
 		NewBoolPingDependencyCheck("nil-bool", nil, nil),
 		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *admin.DependencyStatus) {
@@ -113,7 +113,7 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 		NewErrorPingDependencyCheck("error-fail", runtimekitErrorPinger{err: errors.New("down")}, nil),
 	)
 
-	if !result.Deps.Postgres || !result.Deps.MemoryService || !result.Deps.Valkey {
+	if !result.Deps.Postgres || !result.Deps.Valkey {
 		t.Fatalf("EvaluateDependencyStatus() deps = %#v, want successful marks", result.Deps)
 	}
 

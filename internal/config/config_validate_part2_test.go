@@ -132,6 +132,7 @@ func TestValidateBotAllowsIMA2ImageSizeAutoWhenIMA2BackendConfigured(t *testing.
 
 	cfg := newValidSplitBotConfig()
 
+	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
 	cfg.IMA2ServerURL = "http://ima2.example"
 	cfg.IMA2ImageSize = "auto"
@@ -146,20 +147,9 @@ func TestValidateBotDoesNotRequireIMA2ServerURLWhenIMA2BackendAbsent(t *testing.
 
 	cfg := newValidSplitBotConfig()
 
+	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageBackends = []string{ImageBackendCLIProxy, ImageBackendGeminiAPI}
 	cfg.IMA2ServerURL = ""
-
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v", err)
-	}
-}
-
-func TestValidateBotAllowsCaptureProducerWithoutDLQConsumerSettings(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	clearCaptureConsumerSettings(cfg)
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
@@ -170,6 +160,10 @@ func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
+	cfg.LongTermMemoryEnabled = true
+	applyValidDatabaseRuntimeConfig(cfg)
+	applyValidMemoryConfig(cfg)
 
 	invalidateCaptureProducerSettings(cfg)
 
@@ -226,23 +220,24 @@ func TestValidateBotRejectsActualDrawQueueWhenProfileIsStale(t *testing.T) {
 	)
 }
 
-func TestValidateBotRequiresMemoryServiceTransportSettings(t *testing.T) {
+func TestValidateBotRequiresAgentMemoryRuntimeSettings(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.MemoryServiceDialTimeout = 0
-	cfg.MemoryServiceResponseHeaderTimeout = 0
-	cfg.MemoryServiceIdleConnTimeout = 0
-	cfg.MemoryServiceMaxIdleConns = 0
-	cfg.MemoryServiceMaxIdleConnsPerHost = 2
+	cfg.LongTermMemoryEnabled = true
+	cfg.DatabaseURL = ""
+	cfg.GCPProject = ""
+	cfg.GeminiIndexModel = ""
+	cfg.MemoryTopK = 0
+	cfg.MemoryContextLimit = 0
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
-		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
+		"DATABASE_URL is required",
+		"GCP_PROJECT is required",
+		"MEMORY_INDEX_MODEL is required",
+		"MEMORY_TOP_K must be >= 1",
+		"MEMORY_CONTEXT_LIMIT must be >= 1",
 	)
 }
 
@@ -269,32 +264,4 @@ func TestValidateMemoryIgnoresStructuredOutputAssetsWhenFeatureEnabled(t *testin
 	if err := cfg.ValidateMemory(); err != nil {
 		t.Fatalf("ValidateMemory() error = %v", err)
 	}
-}
-
-func TestValidateMemoryRequiresMemoryServiceToken(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitMemoryConfig()
-
-	cfg.MemoryServiceToken = ""
-
-	assertErrorContainsAll(t, cfg.ValidateMemory(),
-		"MEMORY_SERVICE_TOKEN is required",
-	)
-}
-
-func TestValidateMemoryRequiresCaptureConsumerSettings(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitMemoryConfig()
-
-	clearCaptureConsumerSettings(cfg)
-
-	assertErrorContainsAll(t, cfg.ValidateMemory(),
-		"MEMORY_CAPTURE_DLQ_STREAM_KEY is required",
-		"MEMORY_CAPTURE_CONSUMER_GROUP is required",
-		"MEMORY_CAPTURE_CONSUMER_COUNT must be >= 1",
-		"MEMORY_CAPTURE_MAX_RETRIES must be >= 1",
-		"MEMORY_CAPTURE_CLAIM_IDLE must be > 0",
-	)
 }

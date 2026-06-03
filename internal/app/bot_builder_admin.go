@@ -7,11 +7,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 )
 
-func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisClient *iris.H2CClient) *bot.AdminOptions {
+func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.AdminOptions {
 	var adminAuthorizer *admin.Authorizer
 
 	if in.Cfg.AdminEnabled {
@@ -24,7 +24,7 @@ func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisC
 	}
 
 	adminAuditLog := audit.NewValkeyAuditLog(in.ValkeyClient, in.Cfg.AdminAuditMaxEntries, in.Cfg.AdminAuditRetention)
-	adminMemoryClient := &botAdminMemoryClient{client: memoryClient, adminToken: in.Cfg.AdminToken}
+	adminMemoryClient := &botAdminMemoryClient{store: agentmemory.NewStore(in.MetadataPool)}
 
 	return &bot.AdminOptions{
 		RoomIDs:    append([]string(nil), in.Cfg.AdminRoomIDs...),
@@ -34,7 +34,7 @@ func buildAdminRuntime(in *botBuildInput, memoryClient *memoryhttp.Client, irisC
 			irisReady := func(ctx context.Context) bool {
 				return irisDependencyReady(ctx, in.Cfg, irisClient, in.Logger)
 			}
-			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.Cfg.LongTermMemoryEnabled, in.ValkeyClient, memoryClient, irisReady, in.QuotaDB)
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.Cfg.LongTermMemoryEnabled, in.ValkeyClient, in.MetadataPool, irisReady, in.QuotaDB)
 
 			return status.Deps, status.Problems
 		},

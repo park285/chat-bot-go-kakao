@@ -1,0 +1,301 @@
+package agentmemory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const recallCandidateMultiplier = 5
+
+const memoryColumns = `id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at`
+
+// Store는 PG18 memories 테이블과 user_preferences를 다루는 agent memory 저장소다.
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+// NewStore는 pgxpool 기반 agent memory store를 생성한다.
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool}
+}
+
+func (s *Store) Upsert(ctx context.Context, record Record) error {
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	now := time.Now().UTC()
+
+	if record.CreatedAt.IsZero() {
+		record.CreatedAt = now
+	}
+
+	if record.UpdatedAt.IsZero() {
+		record.UpdatedAt = record.CreatedAt
+	}
+
+	if strings.TrimSpace(record.ScopeKey) == "" {
+		record.ScopeKey = Scope{RoomID: record.RoomID, UserID: record.UserID}.Key()
+	}
+
+	tagList := cloneTags(record.Tags)
+	if tagList == nil {
+		tagList = []string{}
+	}
+
+	tags, err := json.Marshal(tagList)
+	if err != nil {
+		return fmt.Errorf("marshal memory tags: %w", err)
+	}
+
+	const query = `
+		INSERT INTO memories (id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		ON CONFLICT (id) DO UPDATE SET
+			scope_key   = EXCLUDED.scope_key,
+			room_id     = EXCLUDED.room_id,
+			user_id     = EXCLUDED.user_id,
+			thread_id   = EXCLUDED.thread_id,
+			title       = EXCLUDED.title,
+			summary     = EXCLUDED.summary,
+			body        = EXCLUDED.body,
+			tags        = EXCLUDED.tags,
+			importance  = EXCLUDED.importance,
+			source_kind = EXCLUDED.source_kind,
+			updated_at  = EXCLUDED.updated_at
+	`
+
+	if _, err := s.pool.Exec(ctx, query,
+		record.ID, record.ScopeKey, record.RoomID, record.UserID, record.ThreadID,
+		record.Title, record.Summary, record.Body, tags, record.Importance,
+		record.SourceKind, record.CreatedAt, record.UpdatedAt,
+	); err != nil {
+		return fmt.Errorf("upsert memory: %w", err)
+	}
+
+	return nil
+}
+
+// List는 scope에 속한 메모리를 최신순으로 반환한다.
+func (s *Store) List(ctx context.Context, scope Scope, limit int) ([]Record, error) {
+	if s == nil || s.pool == nil {
+		return nil, errors.New("agentmemory store unavailable")
+	}
+
+	if limit <= 0 {
+		limit = 1
+	}
+
+	query := `SELECT ` + memoryColumns + ` FROM memories WHERE scope_key = $1 ORDER BY updated_at DESC LIMIT $2`
+
+	rows, err := s.pool.Query(ctx, query, scope.Key(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list memories: %w", err)
+	}
+	defer rows.Close()
+
+	records, err := scanRecords(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list memories: %w", err)
+	}
+
+	return records, nil
+}
+
+// Recall은 scope 내에서 query에 매칭되는 메모리를 랭킹하여 반환한다.
+// Query가 비면 최신순(recency) 상위를 반환한다.
+func (s *Store) Recall(ctx context.Context, scope Scope, query string, limit int) ([]Record, error) {
+	if s == nil || s.pool == nil {
+		return nil, errors.New("agentmemory store unavailable")
+	}
+
+	if limit <= 0 {
+		limit = 1
+	}
+
+	trimmed := strings.TrimSpace(query)
+
+	candidates, err := s.recallCandidates(ctx, scope, trimmed, limit*recallCandidateMultiplier)
+	if err != nil {
+		return nil, fmt.Errorf("recall candidates: %w", err)
+	}
+
+	return rankCandidates(candidates, rankOptions{
+		Limit:        limit,
+		QueryPresent: trimmed != "",
+		Now:          time.Now().UTC(),
+	}), nil
+}
+
+func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string, limit int) ([]rankCandidate, error) {
+	if query == "" {
+		recentSQL := `SELECT ` + memoryColumns + `, 0::float8 AS sim FROM memories WHERE scope_key = $1 ORDER BY updated_at DESC LIMIT $2`
+
+		rows, err := s.pool.Query(ctx, recentSQL, scope.Key(), limit)
+		if err != nil {
+			return nil, fmt.Errorf("recall recent memories: %w", err)
+		}
+		defer rows.Close()
+
+		candidates, err := scanRankCandidates(rows)
+		if err != nil {
+			return nil, fmt.Errorf("recall recent memories: %w", err)
+		}
+
+		return candidates, nil
+	}
+
+	// $2 = raw query(similarity 계산용), $3 = LIKE 메타문자 escape된 query(ILIKE 패턴용).
+	// 사용자 query의 %/_/\ 가 wildcard로 해석되지 않도록 분리한다.
+	matchSQL := `
+		SELECT ` + memoryColumns + `,
+			GREATEST(
+				similarity(coalesce(title, ''), $2),
+				similarity(coalesce(summary, ''), $2),
+				similarity(coalesce(body, ''), $2)
+			) AS sim
+		FROM memories
+		WHERE scope_key = $1
+			AND (
+				coalesce(title, '')   ILIKE '%' || $3 || '%' ESCAPE E'\\'
+				OR coalesce(summary, '') ILIKE '%' || $3 || '%' ESCAPE E'\\'
+				OR coalesce(body, '')    ILIKE '%' || $3 || '%' ESCAPE E'\\'
+				OR similarity(coalesce(title, ''), $2) > 0.1
+				OR similarity(coalesce(summary, ''), $2) > 0.1
+				OR similarity(coalesce(body, ''), $2) > 0.1
+			)
+		ORDER BY sim DESC, updated_at DESC
+		LIMIT $4
+	`
+
+	rows, err := s.pool.Query(ctx, matchSQL, scope.Key(), query, escapeLikePattern(query), limit)
+	if err != nil {
+		return nil, fmt.Errorf("recall matched memories: %w", err)
+	}
+	defer rows.Close()
+
+	candidates, err := scanRankCandidates(rows)
+	if err != nil {
+		return nil, fmt.Errorf("recall matched memories: %w", err)
+	}
+
+	return candidates, nil
+}
+
+// Reset은 (room,user) scope의 모든 메모리를 삭제한다.
+func (s *Store) Reset(ctx context.Context, roomID, userID string) error {
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	scopeKey := Scope{RoomID: roomID, UserID: userID}.Key()
+	if scopeKey == "" {
+		return nil
+	}
+
+	if _, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE scope_key = $1`, scopeKey); err != nil {
+		return fmt.Errorf("reset memories: %w", err)
+	}
+
+	return nil
+}
+
+// Delete는 단일 메모리를 삭제한다(admin).
+func (s *Store) Delete(ctx context.Context, id string) error {
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	if _, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE id = $1`, id); err != nil {
+		return fmt.Errorf("delete memory: %w", err)
+	}
+
+	return nil
+}
+
+func scanRecords(rows pgx.Rows) ([]Record, error) {
+	var records []Record
+
+	for rows.Next() {
+		var (
+			record Record
+			tags   []byte
+		)
+
+		if err := rows.Scan(
+			&record.ID, &record.ScopeKey, &record.RoomID, &record.UserID, &record.ThreadID,
+			&record.Title, &record.Summary, &record.Body, &tags, &record.Importance,
+			&record.SourceKind, &record.CreatedAt, &record.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan memory: %w", err)
+		}
+
+		if err := unmarshalTags(tags, &record); err != nil {
+			return nil, fmt.Errorf("scan memory: %w", err)
+		}
+
+		records = append(records, record)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate memories: %w", err)
+	}
+
+	return records, nil
+}
+
+func scanRankCandidates(rows pgx.Rows) ([]rankCandidate, error) {
+	var candidates []rankCandidate
+
+	for rows.Next() {
+		var (
+			record Record
+			tags   []byte
+			sim    float64
+		)
+
+		if err := rows.Scan(
+			&record.ID, &record.ScopeKey, &record.RoomID, &record.UserID, &record.ThreadID,
+			&record.Title, &record.Summary, &record.Body, &tags, &record.Importance,
+			&record.SourceKind, &record.CreatedAt, &record.UpdatedAt, &sim,
+		); err != nil {
+			return nil, fmt.Errorf("scan memory candidate: %w", err)
+		}
+
+		if err := unmarshalTags(tags, &record); err != nil {
+			return nil, fmt.Errorf("scan memory candidate: %w", err)
+		}
+
+		candidates = append(candidates, rankCandidate{record: record, text: sim})
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate memory candidates: %w", err)
+	}
+
+	return candidates, nil
+}
+
+func unmarshalTags(raw []byte, record *Record) error {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	if err := json.Unmarshal(raw, &record.Tags); err != nil {
+		return fmt.Errorf("unmarshal memory tags: %w", err)
+	}
+
+	return nil
+}
+
+// escapeLikePattern은 ILIKE 패턴에서 LIKE 메타문자(\ % _)를 escape한다.
+func escapeLikePattern(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}

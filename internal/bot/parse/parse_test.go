@@ -244,7 +244,6 @@ func TestParseCommand(t *testing.T) {
 		{name: "accepts bare admin as usage", input: "!관리자", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionUsage}},
 		{name: "accepts admin status", input: "!관리자 상태", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionStatus}},
 		{name: "accepts admin session reset", input: "!관리자 세션리셋 roomId=room-1 userId=user-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionSessionReset, Options: map[string]string{"roomId": "room-1", "userId": "user-1"}}},
-		{name: "accepts admin dlq requeue with positional id", input: "!관리자 dlq재시도 dlq-1", accepted: true, kind: CommandAdmin, admin: &AdminCommand{Action: AdminActionDLQRequeue, Positionals: []string{"dlq-1"}}},
 		{name: "rejects admin prefixed word", input: "!관리자상태", accepted: false},
 		{name: "rejects removed admin alias", input: "!어드민 상태", accepted: false},
 		{name: "rejects removed custom command", input: "!커스텀 show", accepted: false},

@@ -14,7 +14,6 @@ require (
 	github.com/openai/openai-go/v3 v3.37.0
 	github.com/park285/iris-client-go v0.15.3
 	github.com/park285/shared-go v1.5.2
-	github.com/pgvector/pgvector-go v0.4.0
 	github.com/quic-go/quic-go v0.59.1
 	github.com/stretchr/testify v1.11.1
 	github.com/valkey-io/valkey-go v1.0.75

@@ -29,7 +29,6 @@ func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 
 	applyBotCLIProxyEnvConfig(cfg)
 	applyBotSessionAndMessageEnvConfig(cfg)
-	applyBotMemoryServiceEnvConfig(cfg)
 	applyBotClientTimeoutEnvConfig(cfg)
 
 	if err := applyBotWebhookEnvConfig(ctx, cfg); err != nil {
@@ -189,22 +188,6 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 	}
 
 	return uint32(value)
-}
-
-func applyBotMemoryServiceEnvConfig(cfg *Config) {
-	cfg.MemoryServiceBaseURL = strings.TrimSpace(os.Getenv("MEMORY_SERVICE_BASE_URL"))
-
-	cfg.MemoryServiceToken = envOrFile("MEMORY_SERVICE_TOKEN", "")
-	if strings.TrimSpace(cfg.DatabaseURL) == "" {
-		cfg.DatabaseURL = envOrFile("DATABASE_URL", "")
-	}
-
-	cfg.MemoryServiceTimeout = envDuration("MEMORY_SERVICE_TIMEOUT", 5*time.Second)
-	cfg.MemoryServiceDialTimeout = envDuration("MEMORY_SERVICE_DIAL_TIMEOUT", 3*time.Second)
-	cfg.MemoryServiceResponseHeaderTimeout = envDuration("MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
-	cfg.MemoryServiceIdleConnTimeout = envDuration("MEMORY_SERVICE_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.MemoryServiceMaxIdleConns = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS", 64)
-	cfg.MemoryServiceMaxIdleConnsPerHost = envInt("MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST", 64)
 }
 
 func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {

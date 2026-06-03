@@ -19,19 +19,19 @@ func TestLoadRoleEnvConfigAppliesMemoryDefaults(t *testing.T) {
 		t.Fatalf("loadRoleEnvConfig() OTelServiceName = %q, want %q", cfg.OTelServiceName, "chat-bot-go-kakao-memory")
 	}
 
-	if cfg.LogFile != "memory-service.log" {
-		t.Fatalf("loadRoleEnvConfig() LogFile = %q, want %q", cfg.LogFile, "memory-service.log")
+	if cfg.LogFile != "memory.log" {
+		t.Fatalf("loadRoleEnvConfig() LogFile = %q, want %q", cfg.LogFile, "memory.log")
 	}
 }
 
 func TestLoadRoleEnvConfigKeepsExplicitMemoryOverrides(t *testing.T) {
-	t.Setenv("OTEL_SERVICE_NAME", "custom-memory-service")
+	t.Setenv("OTEL_SERVICE_NAME", "custom-memory")
 	t.Setenv("LOG_FILE", "custom-memory.log")
 
 	cfg := loadRoleEnvConfig("memory", slog.LevelInfo)
 
-	if cfg.OTelServiceName != "custom-memory-service" {
-		t.Fatalf("loadRoleEnvConfig() OTelServiceName = %q, want %q", cfg.OTelServiceName, "custom-memory-service")
+	if cfg.OTelServiceName != "custom-memory" {
+		t.Fatalf("loadRoleEnvConfig() OTelServiceName = %q, want %q", cfg.OTelServiceName, "custom-memory")
 	}
 
 	if cfg.LogFile != "custom-memory.log" {
@@ -43,7 +43,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	t.Setenv("SERVER_PORT", "32000")
 	t.Setenv("VALKEY_URL", "redis://127.0.0.1:6379/9")
 	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
-	t.Setenv("MEMORY_CAPTURE_STREAM_KEY", "chatbot:test:capture")
 
 	cfg := &Config{
 		GeminiConfig: GeminiConfig{
@@ -65,10 +64,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 
 	if cfg.PromptsPath != "shared-prompts.yml" {
 		t.Fatalf("applySharedRuntimeEnvConfig() PromptsPath = %q, want %q", cfg.PromptsPath, "shared-prompts.yml")
-	}
-
-	if cfg.MemoryCaptureStreamKey != "chatbot:test:capture" {
-		t.Fatalf("applySharedRuntimeEnvConfig() MemoryCaptureStreamKey = %q, want %q", cfg.MemoryCaptureStreamKey, "chatbot:test:capture")
 	}
 
 	if cfg.MessagesPath != "keep-messages" {

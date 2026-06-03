@@ -58,17 +58,10 @@ func (r *retryingModelAPI) delay() func(time.Duration) <-chan time.Time {
 	return time.After
 }
 
-//nolint:wrapcheck // 투명 데코레이터이며 EmbedContent 재시도와 동일한 흐름을 GenerateContent에 유지한다.
+//nolint:wrapcheck // 투명 데코레이터에서 최초 호출 오류를 그대로 전달하고 공통 재시도 루프로 위임한다.
 func (r *retryingModelAPI) GenerateContent(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	return callGeminiWithRetry(ctx, r, model, "gemini_retry", func() (*genai.GenerateContentResponse, error) {
 		return r.inner.GenerateContent(ctx, model, contents, config)
-	})
-}
-
-//nolint:wrapcheck // 투명 데코레이터이며 GenerateContent 재시도 흐름을 EmbedContent에 동일 적용한다.
-func (r *retryingModelAPI) EmbedContent(ctx context.Context, model string, contents []*genai.Content, config *genai.EmbedContentConfig) (*genai.EmbedContentResponse, error) {
-	return callGeminiWithRetry(ctx, r, model, "gemini_embed_retry", func() (*genai.EmbedContentResponse, error) {
-		return r.inner.EmbedContent(ctx, model, contents, config)
 	})
 }
 

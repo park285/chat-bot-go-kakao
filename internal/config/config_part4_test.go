@@ -9,23 +9,9 @@ import (
 )
 
 func applyInvalidMemoryValidationFields(cfg *Config) {
-	cfg.GeminiEmbeddingModel = "text-embedding"
-	cfg.MemoryScoreFreshnessWeight = -0.1
-	cfg.MemoryFreshnessHalfLife = 0
-	cfg.MemorySearchCandidateMultiplier = 0
-	cfg.MemoryHNSWEFSearch = 0
-	cfg.MemoryHNSWIterativeScan = "random"
 	cfg.MemoryIndexWorkers = 0
 	cfg.MemoryIndexQueueSize = -1
 	cfg.MemoryIndexRateBurst = 0
-}
-
-func clearCaptureConsumerSettings(cfg *Config) {
-	cfg.MemoryCaptureDLQStreamKey = ""
-	cfg.MemoryCaptureConsumerGroup = ""
-	cfg.MemoryCaptureConsumerCount = 0
-	cfg.MemoryCaptureMaxRetries = 0
-	cfg.MemoryCaptureClaimIdle = 0
 }
 
 func writeStructuredOutputSchemaFixtureDir(t *testing.T, files map[string]string) string {
@@ -75,9 +61,8 @@ func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		&Config{GeminiConfig: GeminiConfig{GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}},
 		applyBotRuntimeEnvConfigForBoundaryTest,
 		map[string]string{
-			"CLIPROXY_API_KEY":        "proxy-key",
-			"MESSAGES_PATH":           "messages.bot.yml",
-			"MEMORY_SERVICE_BASE_URL": "http://memory.example",
+			"CLIPROXY_API_KEY": "proxy-key",
+			"MESSAGES_PATH":    "messages.bot.yml",
 		},
 		runtimeFieldExpectations("bot-mutated"),
 		runtimeFieldExpectations("bot-untouched"),
@@ -108,7 +93,6 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 		return newStringFieldExpectations(
 			stringFieldSpec{label: "CLIProxyAPIKey", want: "proxy-key"},
 			stringFieldSpec{label: "MessagesPath", want: "messages.bot.yml"},
-			stringFieldSpec{label: "MemoryServiceBaseURL", want: "http://memory.example"},
 		)
 	case "bot-untouched":
 		return newStringFieldExpectations(
@@ -163,7 +147,6 @@ func applyValidRuntimeConfig(cfg *Config) {
 	applyValidObservabilityRuntimeConfig(cfg)
 	applyValidIrisRuntimeConfig(cfg)
 	applyValidCLIProxyRuntimeConfig(cfg)
-	applyValidMemoryServiceRuntimeConfig(cfg)
 	applyValidDatabaseRuntimeConfig(cfg)
 }
 

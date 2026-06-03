@@ -1,72 +1,11 @@
 package gemini
 
 import (
-	"errors"
-	"math"
 	"reflect"
-	"strings"
 	"testing"
 
 	"google.golang.org/genai"
 )
-
-func TestBatchEmbedDocumentsMultipleDocuments(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}, {Values: []float32{0, 5}}},
-	}}
-	client := testClient(t, fake)
-
-	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{
-		{Title: " First ", Text: "alpha"},
-		{Title: "Second", Text: "beta"},
-	})
-	if err != nil {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-
-	want := [][]float32{{0.6, 0.8}, {0, 1}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
-	}
-
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "" {
-		t.Fatalf("embed config = %#v", fake.embedConfig)
-	}
-
-	if len(fake.embedContent) != 2 {
-		t.Fatalf("embed contents len = %d, want 2", len(fake.embedContent))
-	}
-
-	if fake.embedContent[0].Parts[0].Text != "First\nalpha" || fake.embedContent[1].Parts[0].Text != "Second\nbeta" {
-		t.Fatalf("embed contents = %#v", fake.embedContent)
-	}
-}
-
-func TestBatchEmbedDocumentsCountMismatch(t *testing.T) {
-	t.Parallel()
-
-	client := testClient(t, &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 0}}},
-	}})
-
-	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: testContent, Text: "a"}, {Title: "two", Text: "b"}})
-	if err == nil || !strings.Contains(err.Error(), "extract batch embeddings") || !strings.Contains(err.Error(), "gemini batch embedding count mismatch") {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-}
-
-func TestBatchEmbedDocumentsAPIError(t *testing.T) {
-	t.Parallel()
-
-	client := testClient(t, &fakeModelAPI{embedErr: errors.New("embed failed")})
-
-	_, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: testContent, Text: "a"}, {Title: "two", Text: "b"}})
-	if err == nil || !strings.Contains(err.Error(), "gemini batch embed content") || !strings.Contains(err.Error(), "embed failed") {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-}
 
 func TestExtractGenerateContentText(t *testing.T) {
 	t.Parallel()
@@ -232,23 +171,5 @@ func TestClamp01(t *testing.T) {
 		if got := clamp01(tt.input); got != tt.want {
 			t.Fatalf("clamp01(%v) = %v, want %v", tt.input, got, tt.want)
 		}
-	}
-}
-
-func TestNormalizeVector(t *testing.T) {
-	t.Parallel()
-
-	got := normalizeVector([]float32{3, 4})
-	if len(got) != 2 {
-		t.Fatalf("len(normalizeVector()) = %d, want 2", len(got))
-	}
-
-	if math.Abs(float64(got[0]-0.6)) > 1e-6 || math.Abs(float64(got[1]-0.8)) > 1e-6 {
-		t.Fatalf("normalizeVector() = %#v", got)
-	}
-
-	zero := normalizeVector([]float32{0, 0})
-	if !reflect.DeepEqual(zero, []float32{0, 0}) {
-		t.Fatalf("normalizeVector(zero) = %#v", zero)
 	}
 }

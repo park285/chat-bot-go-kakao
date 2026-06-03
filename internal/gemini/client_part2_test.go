@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -23,13 +22,11 @@ func TestExtractMemoriesUsesIndexModelsWhenConfigured(t *testing.T) {
 		}},
 	}}
 	client := &Client{
-		models:         defaultAPI,
-		indexModels:    indexAPI,
-		indexModel:     testIndexModel,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		timeout:        time.Second,
-		prompts:        testPromptStore(t),
+		models:      defaultAPI,
+		indexModels: indexAPI,
+		indexModel:  testIndexModel,
+		timeout:     time.Second,
+		prompts:     testPromptStore(t),
 	}
 
 	_, err := client.ExtractMemories(t.Context(), MemoryExtractionInput{RoomID: "room-1"})
@@ -55,7 +52,7 @@ func TestNewClientPropagatesFactoryError(t *testing.T) {
 		return nil, errors.New("factory failed")
 	}
 
-	_, err := NewClient(t.Context(), "test-project", "us-central1", "index", "embed", 2, "vision", "image-gen", time.Second, testPromptStore(t), nil)
+	_, err := NewClient(t.Context(), "test-project", "us-central1", "index", "vision", "image-gen", time.Second, testPromptStore(t), nil)
 	if err == nil || !strings.Contains(err.Error(), "initialize gemini model api") || !strings.Contains(err.Error(), "factory failed") {
 		t.Fatalf("NewClient() error = %v, want wrapped factory error", err)
 	}
@@ -179,12 +176,10 @@ func TestBuildMemoryExtractionPrompts(t *testing.T) {
 	t.Parallel()
 
 	client := &Client{
-		models:         &fakeModelAPI{},
-		indexModel:     testIndexModel,
-		embeddingModel: testEmbeddingModel,
-		embeddingDim:   2,
-		timeout:        time.Second,
-		prompts:        testPromptStore(t),
+		models:     &fakeModelAPI{},
+		indexModel: testIndexModel,
+		timeout:    time.Second,
+		prompts:    testPromptStore(t),
 	}
 
 	prompts, err := client.buildMemoryExtractionPrompts(&MemoryExtractionInput{
@@ -243,123 +238,5 @@ func TestBuildMemoryExtractionConfig(t *testing.T) {
 
 	if cfg.ResponseJsonSchema == nil {
 		t.Fatal("buildMemoryExtractionConfig() ResponseJsonSchema = nil")
-	}
-}
-
-func TestEmbedDocumentSuccess(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}},
-	}}
-	client := testClient(t, fake)
-
-	got, err := client.EmbedDocument(t.Context(), " title ", fieldBody)
-	if err != nil {
-		t.Fatalf("EmbedDocument() error = %v", err)
-	}
-
-	if math.Abs(float64(got[0]-0.6)) > 1e-6 || math.Abs(float64(got[1]-0.8)) > 1e-6 {
-		t.Fatalf("EmbedDocument() = %#v", got)
-	}
-
-	if fake.embedModel != testEmbeddingModel {
-		t.Fatalf("embed model = %q, want %q", fake.embedModel, testEmbeddingModel)
-	}
-
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "title" {
-		t.Fatalf("embed config = %#v", fake.embedConfig)
-	}
-}
-
-func TestEmbedQuerySuccess(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 0}}},
-	}}
-	client := testClient(t, fake)
-
-	got, err := client.EmbedQuery(t.Context(), "hello")
-	if err != nil {
-		t.Fatalf("EmbedQuery() error = %v", err)
-	}
-
-	if !reflect.DeepEqual(got, []float32{1, 0}) {
-		t.Fatalf("EmbedQuery() = %#v", got)
-	}
-
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != "RETRIEVAL_QUERY" {
-		t.Fatalf("embed config = %#v", fake.embedConfig)
-	}
-}
-
-func TestEmbedErrorPaths(t *testing.T) {
-	t.Parallel()
-
-	client := testClient(t, &fakeModelAPI{embedErr: errors.New("embed failed")})
-	if _, err := client.EmbedDocument(t.Context(), "title", "hello"); err == nil || !strings.Contains(err.Error(), "embed document") || !strings.Contains(err.Error(), "embed failed") {
-		t.Fatalf("EmbedDocument() error = %v", err)
-	}
-
-	if _, err := client.embed(t.Context(), "hello", &genai.EmbedContentConfig{}); err == nil || !strings.Contains(err.Error(), "gemini embed content") || !strings.Contains(err.Error(), "embed failed") {
-		t.Fatalf("embed() error = %v", err)
-	}
-
-	client.models = &fakeModelAPI{embedResp: &genai.EmbedContentResponse{}}
-	if _, err := client.embed(t.Context(), "hello", &genai.EmbedContentConfig{}); err == nil || err.Error() != "gemini embedding was empty" {
-		t.Fatalf("embed() empty error = %v", err)
-	}
-
-	client.models = &fakeModelAPI{embedResp: &genai.EmbedContentResponse{Embeddings: []*genai.ContentEmbedding{{Values: []float32{1, 2, 3}}}}}
-	if _, err := client.embed(t.Context(), "hello", &genai.EmbedContentConfig{}); err == nil || !strings.Contains(err.Error(), "gemini embedding dimension mismatch") {
-		t.Fatalf("embed() mismatch error = %v", err)
-	}
-}
-
-func TestBatchEmbedDocumentsEmptyInput(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{}
-	client := testClient(t, fake)
-
-	got, err := client.BatchEmbedDocuments(t.Context(), nil)
-	if err != nil {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-
-	if got != nil {
-		t.Fatalf("BatchEmbedDocuments() = %#v, want nil", got)
-	}
-
-	if fake.embedContent != nil {
-		t.Fatalf("EmbedContent() was called for empty input: %#v", fake.embedContent)
-	}
-}
-
-func TestBatchEmbedDocumentsSingleDocument(t *testing.T) {
-	t.Parallel()
-
-	fake := &fakeModelAPI{embedResp: &genai.EmbedContentResponse{
-		Embeddings: []*genai.ContentEmbedding{{Values: []float32{3, 4}}},
-	}}
-	client := testClient(t, fake)
-
-	got, err := client.BatchEmbedDocuments(t.Context(), []BatchEmbedInput{{Title: " title ", Text: fieldBody}})
-	if err != nil {
-		t.Fatalf("BatchEmbedDocuments() error = %v", err)
-	}
-
-	want := [][]float32{{0.6, 0.8}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("BatchEmbedDocuments() = %#v, want %#v", got, want)
-	}
-
-	if fake.embedConfig == nil || fake.embedConfig.TaskType != taskTypeRetrievalDocument || fake.embedConfig.Title != "title" {
-		t.Fatalf("embed config = %#v", fake.embedConfig)
-	}
-
-	if len(fake.embedContent) != 1 || len(fake.embedContent[0].Parts) != 1 || fake.embedContent[0].Parts[0].Text != fieldBody {
-		t.Fatalf("embed contents = %#v", fake.embedContent)
 	}
 }

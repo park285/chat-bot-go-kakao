@@ -9,6 +9,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
 GO_FIX_LOG_PREFIX="build"
+# GOAMD64/UPX opt-in: 기본은 현 동작(v1, 압축 없음). 배포 호스트 CPU가 AVX2(Haswell
+# 2013+)면 GOAMD64=v3, 이미지 축소가 필요하면 UPX_ENABLE=1 환경변수로 켠다. 빼면 즉시 비활성.
+GOAMD64="${GOAMD64:-v1}"
+UPX_ENABLE="${UPX_ENABLE:-}"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
 
 require_command() {
@@ -36,8 +40,15 @@ build_binary() {
   local output="$OUTPUT_DIR/$name"
 
   log_step "building ${pkg} -> ${output}"
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOWORK=off \
-    go build -trimpath -ldflags="-s -w" -o "$output" "$pkg"
+  # timetzdata: distroless 런타임에는 zoneinfo가 없어 time.LoadLocation("Asia/Seoul")가
+  # 실패한다. tzdata를 바이너리에 임베드해 런타임 의존성을 제거한다.
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="$GOAMD64" GOWORK=off \
+    go build -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
+  if [[ -n "$UPX_ENABLE" ]]; then
+    require_command upx
+    log_step "compressing ${output} with upx"
+    upx --best --lzma "$output"
+  fi
 }
 
 main() {
@@ -74,9 +85,8 @@ main() {
   golangci-lint run
 
   build_binary "bot" "./cmd/bot"
-  build_binary "memory-migrate" "./cmd/memory-migrate"
   build_binary "db-migrate" "./cmd/db-migrate"
-  build_binary "memory-service" "./cmd/memory-service"
+  build_binary "healthcheck" "./cmd/healthcheck"
 
   log_step "build completed successfully"
 }

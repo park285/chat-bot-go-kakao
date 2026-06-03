@@ -69,13 +69,13 @@ func TestCachedDependencyStatusUsesCache(t *testing.T) {
 func TestNewBoolPingDependencyCheck(t *testing.T) {
 	t.Parallel()
 
-	check := NewBoolPingDependencyCheck("memory-service", boolPingStub(true), func(report *admin.DependencyStatus) {
-		report.MemoryService = true
+	check := NewBoolPingDependencyCheck("valkey", boolPingStub(true), func(report *admin.DependencyStatus) {
+		report.Valkey = true
 	})
 
 	result := EvaluateDependencyStatus(t.Context(), check)
-	if !result.Deps.MemoryService {
-		t.Fatalf("deps.MemoryService = %t, want true", result.Deps.MemoryService)
+	if !result.Deps.Valkey {
+		t.Fatalf("deps.Valkey = %t, want true", result.Deps.Valkey)
 	}
 
 	if len(result.Problems) != 0 {
@@ -172,7 +172,7 @@ func assertReadyPayloadShape(t *testing.T, includeDeps bool, problems []string, 
 	mux := http.NewServeMux()
 	RegisterHealthRoutes(mux, HealthRoutesOptions{
 		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
-			return admin.DependencyStatus{Valkey: true, Postgres: true, Iris: true, MemoryService: true}, problems
+			return admin.DependencyStatus{Valkey: true, Postgres: true, Iris: true}, problems
 		},
 		ReadyIncludeDependency: includeDeps,
 	})

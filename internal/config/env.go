@@ -191,15 +191,6 @@ func parseLogLevel(raw string) (slog.Level, error) {
 	}
 }
 
-func validHNSWIterativeScanMode(value string) bool {
-	switch strings.TrimSpace(value) {
-	case "", "off", "strict_order", "relaxed_order":
-		return true
-	default:
-		return false
-	}
-}
-
 func validAdminRole(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "viewer", "operator", "admin":

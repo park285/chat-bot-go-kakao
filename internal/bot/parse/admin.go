@@ -72,12 +72,6 @@ func normalizeAdminAction(raw string) AdminAction {
 		return AdminActionMemory
 	case "메모리삭제":
 		return AdminActionMemoryDelete
-	case "메모리이관":
-		return AdminActionMemoryMigrate
-	case "dlq", "DLQ":
-		return AdminActionDLQ
-	case "dlq재시도", "DLQ재시도", "dlq재큐", "DLQ재큐":
-		return AdminActionDLQRequeue
 	default:
 		return AdminActionUsage
 	}

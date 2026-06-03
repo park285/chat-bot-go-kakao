@@ -18,7 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	memoryhttp "github.com/kapu/chat-bot-go-kakao/internal/memory/http"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -83,11 +82,9 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		if irisClientErr != nil {
 			return builtBotRuntime{}, irisClientErr
 		}
-		memoryClient := memoryhttp.NewClient(cfg.MemoryServiceBaseURL, cfg.MemoryServiceToken, memoryhttp.ClientOptions{Timeout: cfg.MemoryServiceTimeout, Logger: logger})
 		return builtBotRuntime{
-			Handler:      liveHandler{replyClient: irisClient},
-			IrisClient:   irisClient,
-			MemoryClient: memoryClient,
+			Handler:    liveHandler{replyClient: irisClient},
+			IrisClient: irisClient,
 		}, nil
 	}
 
@@ -152,32 +149,13 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			CLIProxyMaxIdleConnsPerHost:   10,
 			CLIProxyBreakerEnabled:        false,
 		}, GeminiConfig: config.GeminiConfig{
-			GeminiAPIKey:         "dummy",
-			GeminiIndexModel:     "gemini-3.1-flash-lite-preview",
-			GeminiEmbeddingModel: "gemini-embedding-2-preview",
-			GeminiEmbeddingDim:   1536,
-
-			GeminiTimeout: 5 * time.Second,
-		}, MemoryServiceConfig: config.MemoryServiceConfig{
-			MemoryServiceBaseURL: irisStub.URL,
-			MemoryServiceToken:   "memory-token",
-			MemoryServiceTimeout: 3 * time.Second,
+			GeminiAPIKey:     "dummy",
+			GeminiIndexModel: "gemini-3.1-flash-lite-preview",
+			GeminiTimeout:    5 * time.Second,
 		}, MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryTopK:                  5,
-			MemoryMinScore:              0.25,
-			MemoryContextLimit:          3,
-			MemoryScoreSemanticWeight:   0.8,
-			MemoryScoreImportanceWeight: 0.15,
-			MemoryScoreFreshnessWeight:  0.05,
-			MemoryFreshnessHalfLife:     30 * 24 * time.Hour,
-			IndexingTimeout:             5 * time.Second,
-		}, MemoryCaptureConfig: config.MemoryCaptureConfig{
-			MemoryCaptureStreamKey:     "chatbot:memory:capture",
-			MemoryCaptureDLQStreamKey:  "chatbot:memory:capture:dlq",
-			MemoryCaptureConsumerGroup: "memory-service",
-			MemoryCaptureConsumerCount: 1,
-			MemoryCaptureMaxRetries:    5,
-			MemoryCaptureClaimIdle:     time.Minute,
+			MemoryTopK:         5,
+			MemoryContextLimit: 3,
+			IndexingTimeout:    5 * time.Second,
 		}, WebhookConfig: config.WebhookConfig{
 			WebhookWorkerCount:    1,
 			WebhookQueueSize:      8,

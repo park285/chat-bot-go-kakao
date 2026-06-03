@@ -154,9 +154,7 @@ func TestValidate(t *testing.T) {
 		"RESPONSE_SCHEMA_DIR is required",
 		"UI_LABELS_PATH is required",
 		"RESPONSE_RENDERER_PATH is required",
-		"MEMORY_EMBED_MODEL must start with gemini-embedding-2",
 		"MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K",
-		"MEMORY_MIN_SCORE must be between -1 and 1",
 		"OTEL_TRACE_SAMPLE_RATIO must be between 0 and 1",
 		"READY_CACHE_TTL must be >= 0",
 		"READY_TIMEOUT must be >= 0",
@@ -169,35 +167,13 @@ func TestValidate(t *testing.T) {
 		"ADMIN_AUDIT_RETENTION must be > 0",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
-		"MEMORY_SCORE_FRESHNESS_WEIGHT must be >= 0",
-		"MEMORY_FRESHNESS_HALF_LIFE must be > 0",
-		"MEMORY_SEARCH_CANDIDATE_MULTIPLIER must be >= 1",
-		"MEMORY_HNSW_EF_SEARCH must be >= 1",
-		"MEMORY_HNSW_ITERATIVE_SCAN must be empty, off, strict_order, or relaxed_order",
 		"MEMORY_INDEX_WORKERS must be >= 1",
 		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
 		"receive.max_body_bytes must be >= 1",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
 		"CLIPROXY_IDLE_CONN_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_DIAL_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_RESPONSE_HEADER_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_IDLE_CONN_TIMEOUT must be > 0",
-		"MEMORY_SERVICE_MAX_IDLE_CONNS must be >= 1",
-		"MEMORY_SERVICE_MAX_IDLE_CONNS_PER_HOST must be <= MEMORY_SERVICE_MAX_IDLE_CONNS",
 	)
-}
-
-func TestValidateAcceptsHNSWIterativeScanOff(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.MemoryHNSWIterativeScan = "off"
-
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("Validate() error = %v; want nil for HNSW iterative_scan=off", err)
-	}
 }
 
 func TestValidateAllowsMissingStructuredOutputAssetsWhenFeatureFlagDisabled(t *testing.T) {
@@ -307,10 +283,26 @@ func TestValidateMethodsWrapValidationProblems(t *testing.T) {
 	}
 }
 
-func TestValidateBotAllowsSplitRuntimeWithoutDatabaseOrGeminiWhenImageQuotaDisabled(t *testing.T) {
+func TestValidateBotRequiresDatabaseURLWhenMemoryDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
+
+	cfg.LongTermMemoryEnabled = false
+	cfg.DatabaseURL = ""
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"DATABASE_URL is required",
+	)
+}
+
+func TestValidateBotAllowsSplitRuntimeWithoutGeminiWhenImageQuotaDisabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.DatabaseURL = testPostgresURL
+
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
@@ -333,6 +325,7 @@ func TestValidateBotAllowsEmptyIrisBaseURL(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
+	cfg.DatabaseURL = testPostgresURL
 	cfg.IrisBaseURL = ""
 
 	if err := cfg.ValidateBot(); err != nil {
