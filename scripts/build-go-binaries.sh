@@ -75,6 +75,7 @@ main() {
 
   build_binary "bot" "./cmd/bot"
   build_binary "memory-migrate" "./cmd/memory-migrate"
+  build_binary "db-migrate" "./cmd/db-migrate"
   build_binary "memory-service" "./cmd/memory-service"
 
   log_step "build completed successfully"

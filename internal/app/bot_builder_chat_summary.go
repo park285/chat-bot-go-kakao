@@ -12,12 +12,14 @@ func buildChatSummaryCursorStore(ctx context.Context, in *botBuildInput) *bot.Po
 		return nil
 	}
 
-	if err := bot.MigrateChatSummaryCursorSchema(ctx, in.QuotaDB); err != nil {
-		if in.Logger != nil {
-			in.Logger.Warn("chat_summary_cursor_schema_migration_failed", slog.Any("error", err))
-		}
+	if in.Cfg.DatabaseBootstrapEnabled {
+		if err := bot.MigrateChatSummaryCursorSchema(ctx, in.QuotaDB); err != nil {
+			if in.Logger != nil {
+				in.Logger.Warn("chat_summary_cursor_schema_migration_failed", slog.Any("error", err))
+			}
 
-		return nil
+			return nil
+		}
 	}
 
 	return bot.NewPostgresChatSummaryCursorStore(in.QuotaDB)

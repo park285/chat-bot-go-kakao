@@ -12,12 +12,14 @@ func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.N
 		return nil
 	}
 
-	if err := profile.MigrateNicknameHistorySchema(ctx, in.QuotaDB); err != nil {
-		if in.Logger != nil {
-			in.Logger.Warn("nickname_history_schema_migration_failed", slog.Any("error", err))
-		}
+	if in.Cfg.DatabaseBootstrapEnabled {
+		if err := profile.MigrateNicknameHistorySchema(ctx, in.QuotaDB); err != nil {
+			if in.Logger != nil {
+				in.Logger.Warn("nickname_history_schema_migration_failed", slog.Any("error", err))
+			}
 
-		return nil
+			return nil
+		}
 	}
 
 	return profile.NewPostgresNicknameHistoryStore(in.QuotaDB)
