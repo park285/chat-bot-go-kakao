@@ -164,6 +164,33 @@ func TestRankCandidatesWithoutQueryUsesRecency(t *testing.T) {
 	}
 }
 
+func TestEscapeLikePatternEscapesMetacharacters(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "plain text untouched", input: "kimchi recipe", want: "kimchi recipe"},
+		{name: "percent escaped", input: "100% done", want: `100\% done`},
+		{name: "underscore escaped", input: "user_id", want: `user\_id`},
+		{name: "backslash escaped first", input: `a\b`, want: `a\\b`},
+		{name: "mixed metacharacters", input: `\%_`, want: `\\\%\_`},
+		{name: "empty string", input: "", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := escapeLikePattern(tt.input); got != tt.want {
+				t.Fatalf("escapeLikePattern(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 func equalMemcaptureRecord(a, b memcapture.Record) bool {
 	if a.ID != b.ID || a.Title != b.Title || a.Summary != b.Summary || a.Body != b.Body ||
 		a.Importance != b.Importance || !a.CreatedAt.Equal(b.CreatedAt) || !a.UpdatedAt.Equal(b.UpdatedAt) {
