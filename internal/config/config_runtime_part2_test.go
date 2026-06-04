@@ -107,8 +107,8 @@ func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
 
 	applyMemoryDatabaseEnvConfig(&cfg)
 
-	if cfg.DatabaseMaxOpenConns != 8 || cfg.DatabaseMaxIdleConns != 4 {
-		t.Fatalf("database pool defaults = (%d,%d), want (8,4)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
+	if cfg.DatabaseMaxOpenConns != 16 || cfg.DatabaseMaxIdleConns != 8 {
+		t.Fatalf("database pool defaults = (%d,%d), want (16,8)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
 	}
 }
 
