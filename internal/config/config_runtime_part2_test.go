@@ -99,6 +99,19 @@ func TestApplyRuntimeEnvConfigKeepsRoleBoundaries(t *testing.T) {
 	})
 }
 
+func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
+	t.Setenv("DATABASE_MAX_OPEN_CONNS", "")
+	t.Setenv("DATABASE_MAX_IDLE_CONNS", "")
+
+	var cfg Config
+
+	applyMemoryDatabaseEnvConfig(&cfg)
+
+	if cfg.DatabaseMaxOpenConns != 8 || cfg.DatabaseMaxIdleConns != 4 {
+		t.Fatalf("database pool defaults = (%d,%d), want (8,4)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
+	}
+}
+
 func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 	t.Setenv("GEMINI_APIKEY", "")
 	t.Setenv("GEMINI_API_KEY", "legacy-gemini-key")

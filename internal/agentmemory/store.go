@@ -16,6 +16,8 @@ const recallCandidateMultiplier = 5
 
 const memoryColumns = `id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at`
 
+const memorySearchDocumentSQL = `coalesce(title, '') || E'\n' || coalesce(summary, '') || E'\n' || coalesce(body, '')`
+
 // Store는 PG18 memories 테이블과 user_preferences를 다루는 agent memory 저장소다.
 type Store struct {
 	pool *pgxpool.Pool
@@ -152,24 +154,17 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 		return candidates, nil
 	}
 
-	// $2 = raw query(similarity 계산용), $3 = LIKE 메타문자 escape된 query(ILIKE 패턴용).
+	// $2 = raw query(similarity/% 계산용), $3 = LIKE 메타문자 escape된 query(ILIKE 패턴용).
 	// 사용자 query의 %/_/\ 가 wildcard로 해석되지 않도록 분리한다.
+	// % 연산자의 컷오프는 세션 pg_trgm.similarity_threshold(운영: AfterConnect에서 0.1 고정)를 따른다.
 	matchSQL := `
 		SELECT ` + memoryColumns + `,
-			GREATEST(
-				similarity(coalesce(title, ''), $2),
-				similarity(coalesce(summary, ''), $2),
-				similarity(coalesce(body, ''), $2)
-			) AS sim
+			similarity((` + memorySearchDocumentSQL + `), $2) AS sim
 		FROM memories
 		WHERE scope_key = $1
 			AND (
-				coalesce(title, '')   ILIKE '%' || $3 || '%' ESCAPE E'\\'
-				OR coalesce(summary, '') ILIKE '%' || $3 || '%' ESCAPE E'\\'
-				OR coalesce(body, '')    ILIKE '%' || $3 || '%' ESCAPE E'\\'
-				OR similarity(coalesce(title, ''), $2) > 0.1
-				OR similarity(coalesce(summary, ''), $2) > 0.1
-				OR similarity(coalesce(body, ''), $2) > 0.1
+				(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
+				OR (` + memorySearchDocumentSQL + `) % $2
 			)
 		ORDER BY sim DESC, updated_at DESC
 		LIMIT $4
