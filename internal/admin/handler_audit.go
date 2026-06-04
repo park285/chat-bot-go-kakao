@@ -133,7 +133,7 @@ func (h *Handler) recordAudit(ctx context.Context, r *http.Request, entry *audit
 
 	entry.AdminUserID = strings.TrimSpace(r.Header.Get(HeaderAdminUserID))
 	if err := h.auditLog.Append(ctx, entry); err != nil {
-		slog.Warn("append admin audit entry failed", "error", err, "action", entry.Action)
+		slog.Warn("admin_audit_append_failed", slog.Any("error", err), slog.String("action", entry.Action))
 	}
 }
 

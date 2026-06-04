@@ -36,7 +36,7 @@ func (c Controller) HandleLawTipCommand(ctx context.Context, meta *MessageMeta, 
 	c.metrics.ObserveBotAskAccepted()
 
 	c.sendReplyWithPolicy(ctx, meta, LawUsageTip, ReplyPolicy{
-		FailureLog: "send law usage message failed",
+		FailureLog: "send_law_usage_message_failed",
 		ObserveSuccess: func(metrics Metrics) {
 			metrics.ObserveBotUsageReply()
 		},
@@ -50,7 +50,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 
 	if c.isNilLawProvider() {
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law unavailable message failed",
+			FailureLog: "send_law_unavailable_message_failed",
 		})
 
 		return
@@ -70,7 +70,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 	}) {
 		release()
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law queue full message failed",
+			FailureLog: "send_law_queue_full_message_failed",
 		})
 
 		return
@@ -108,7 +108,7 @@ func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query stri
 	}
 
 	if !c.sendReplyWithPolicy(ctx, meta, result.ReplyText, ReplyPolicy{
-		FailureLog: "send law answer failed",
+		FailureLog: "send_law_answer_failed",
 		ObserveSuccess: func(metrics Metrics) {
 			metrics.ObserveBotAnswerReply()
 		},

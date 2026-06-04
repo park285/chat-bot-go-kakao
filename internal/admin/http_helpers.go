@@ -16,7 +16,7 @@ const jsonFieldStatus = "status"
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	httpjson.WriteResponse(w, status, payload, func(err error) {
-		slog.Error("encode admin json response", "error", err)
+		slog.Error("admin_json_encode_failed", slog.Any("error", err))
 	})
 }
 

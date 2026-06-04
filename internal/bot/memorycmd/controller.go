@@ -50,7 +50,7 @@ func (c Controller) HandleMemoryOnCommand(ctx context.Context, meta *MessageMeta
 
 func (c Controller) handleMemoryToggle(ctx context.Context, meta *MessageMeta, enable bool) {
 	if !c.Deps.LongTermMemoryEnabled {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.memory.feature_disabled"), "send memory feature disabled message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.memory.feature_disabled"), "send_memory_feature_disabled_message_failed")
 
 		return
 	}
@@ -69,7 +69,7 @@ func (c Controller) handleMemoryToggle(ctx context.Context, meta *MessageMeta, e
 			msg = c.Deps.Messages.Get("bot.memory.already_disabled")
 		}
 
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, msg, "send memory already toggled message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, msg, "send_memory_already_toggled_message_failed")
 
 		return
 	}
@@ -79,7 +79,7 @@ func (c Controller) handleMemoryToggle(ctx context.Context, meta *MessageMeta, e
 			c.Deps.Logger.Warn("memory_preference_set_failed", slog.Any("error", setErr), slog.String("user_id", meta.UserID))
 		}
 
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.memory.toggle_failed"), "send memory toggle failure message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.memory.toggle_failed"), "send_memory_toggle_failure_message_failed")
 
 		return
 	}
@@ -92,5 +92,5 @@ func (c Controller) handleMemoryToggle(ctx context.Context, meta *MessageMeta, e
 		msg = c.Deps.Messages.Get("bot.memory.disabled")
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, msg, "send memory toggle message failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, msg, "send_memory_toggle_message_failed")
 }

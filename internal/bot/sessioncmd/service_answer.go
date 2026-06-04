@@ -155,23 +155,23 @@ func (s Controller) loadUserChatSettings(ctx context.Context, meta *messageConte
 
 func (s Controller) handleReset(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send session reset failure message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send session reset message failed")
+	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send_session_reset_message_failed")
 }
 
 func (s Controller) handleResetMemory(ctx context.Context, meta *messageContext) {
 	if err := s.resetSession(ctx, meta); err != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send session reset failure message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
 
 		return
 	}
 
 	if !s.Deps.LongTermMemoryEnabled {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send session reset message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send_session_reset_message_failed")
 
 		return
 	}
@@ -185,12 +185,12 @@ func (s Controller) handleResetMemory(ctx context.Context, meta *messageContext)
 			)
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.memory_reset_failed"), "send memory reset failure message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.memory_reset_failed"), "send_memory_reset_failure_message_failed")
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.memory_done"), "send memory reset message failed")
+	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.memory_done"), "send_memory_reset_message_failed")
 }
 
 func (s Controller) resetSession(ctx context.Context, meta *messageContext) error {

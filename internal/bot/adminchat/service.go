@@ -3,6 +3,7 @@ package adminchat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -18,7 +19,7 @@ const (
 
 func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, command *parse.AdminCommand) {
 	if command == nil {
-		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), ReplyPolicy{FailureLog: "send admin invalid message failed"})
+		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), ReplyPolicy{FailureLog: "send_admin_invalid_message_failed"})
 
 		return
 	}
@@ -39,10 +40,10 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, c
 	message, err := c.executeAdminCommand(ctx, principal, command)
 	if err != nil {
 		if c.logger != nil {
-			c.logger.Warn("admin chat command failed", "error", err, "action", command.Action, "room", meta.RoomID, "user_id", meta.UserID)
+			c.logger.Warn("admin_chat_command_failed", slog.Any("error", err), slog.String("action", string(command.Action)), slog.String("room", meta.RoomID), slog.String("user_id", meta.UserID))
 		}
 
-		c.sendReplyWithPolicy(ctx, meta, err.Error(), ReplyPolicy{FailureLog: "send admin failure message failed"})
+		c.sendReplyWithPolicy(ctx, meta, err.Error(), ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})
 
 		return
 	}
@@ -51,7 +52,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *MessageMeta, c
 		message = c.adminUsageMessage()
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, message, ReplyPolicy{FailureLog: "send admin message failed"})
+	c.sendReplyWithPolicy(ctx, meta, message, ReplyPolicy{FailureLog: "send_admin_message_failed"})
 }
 
 func (c Controller) executeAdminCommand(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {
@@ -184,7 +185,7 @@ func (c Controller) handleAdminSessionReset(ctx context.Context, principal admin
 			ThreadID:    threadID,
 			UserID:      userID,
 		}); err != nil && c.logger != nil {
-			c.logger.Warn("append admin audit entry failed", "error", err, "action", "session_reset")
+			c.logger.Warn("admin_audit_append_failed", slog.Any("error", err), slog.String("action", "session_reset"))
 		}
 	}
 

@@ -69,7 +69,7 @@ func (r serviceConvertRuntime) SendMarkdownReplyWithPolicy(
 
 func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *convert.MessageMeta, markdown string) bool {
 	return r.sendMarkdownReplyWithPolicy(ctx, messageContextFromConvertMeta(meta), markdown, replyPolicy{
-		failureLog: "send convert usage message failed",
+		failureLog: "send_convert_usage_message_failed",
 		observeSuccess: func(m botMetrics) {
 			m.ObserveBotUsageReply()
 		},

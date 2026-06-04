@@ -13,7 +13,7 @@ import (
 // handleSessionListCommand는 !세션 명령을 처리하여 세션 목록을 표시한다.
 func (s Controller) handleSessionListCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
@@ -24,13 +24,13 @@ func (s Controller) handleSessionListCommand(ctx context.Context, meta *messageC
 			s.Deps.Logger.Warn("session_list_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.list_failed"), "send session list error message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.list_failed"), "send_session_list_error_message_failed")
 
 		return
 	}
 
 	if len(refs) == 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.list_empty"), "send session list empty message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.list_empty"), "send_session_list_empty_message_failed")
 
 		return
 	}
@@ -44,7 +44,7 @@ func (s Controller) handleSessionListCommand(ctx context.Context, meta *messageC
 	body := formatSessionList(refs, metaMap)
 	message := s.Deps.Messages.Get("bot.session.list_header") + body + s.Deps.Messages.Get("bot.session.list_footer")
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, message, "send session list message failed")
+	s.Deps.Runtime.SendSessionReply(ctx, meta, message, "send_session_list_message_failed")
 }
 
 // sessionListMeta는 세션 목록 출력에 필요한 메타데이터 서브셋이다.
@@ -96,12 +96,12 @@ func classifyMetadataError(err error, msgs *messageprovider.Provider) metadataEr
 	if errors.Is(err, session.ErrMetadataNotFound) {
 		return metadataErrorReply{
 			message:    msgs.Get("bot.session.errors.not_found"),
-			failureLog: "send session not found message failed",
+			failureLog: "send_session_not_found_message_failed",
 		}
 	}
 
 	return metadataErrorReply{
 		message:    msgs.Get("bot.session.errors.unavailable"),
-		failureLog: "send session unavailable message failed",
+		failureLog: "send_session_unavailable_message_failed",
 	}
 }

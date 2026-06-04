@@ -14,14 +14,14 @@ import (
 
 func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
 
 	seqs, parseErr := parseDeleteSeqs(parsed.Prompt)
 	if parseErr != nil || len(seqs) == 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session delete invalid number message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_delete_invalid_number_message_failed")
 
 		return
 	}
@@ -40,7 +40,7 @@ func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messag
 		deleted = append(deleted, s.deleteSessionBySeq(ctx, meta, seq))
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, formatDeleteResults(deleted, s.Deps.Messages), "send session delete result message failed")
+	s.Deps.Runtime.SendSessionReply(ctx, meta, formatDeleteResults(deleted, s.Deps.Messages), "send_session_delete_result_message_failed")
 }
 
 func (s Controller) deleteSessionBySeq(ctx context.Context, meta *messageContext, seq int) deleteResult {

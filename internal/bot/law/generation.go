@@ -102,7 +102,7 @@ func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMe
 	if err := c.guard.EnsureSafeFrom(lawContext, "law_context"); err != nil {
 		c.logger.Warn("law_context_guard_rejected", slog.Any("error", err))
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law context guard rejection failed",
+			FailureLog: "send_law_context_guard_rejection_failed",
 		})
 
 		return false
@@ -212,7 +212,7 @@ func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *Message
 	}
 
 	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-		FailureLog: "send law prompt missing message failed",
+		FailureLog: "send_law_prompt_missing_message_failed",
 	})
 
 	return false

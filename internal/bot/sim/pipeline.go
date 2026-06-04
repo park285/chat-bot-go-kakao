@@ -56,7 +56,7 @@ func (s Controller) loadSimulationSessionForPipeline(ctx context.Context, meta *
 			s.Deps.Logger.Warn("sim_session_load_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim session load failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_session_load_failure_message_failed")
 
 		return session.Session{}, false
 	}

@@ -17,7 +17,7 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageM
 	if err != nil {
 		c.logger.Error("law_followup_generation_failed", slog.Any("error", err))
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law followup generation error failed",
+			FailureLog: "send_law_followup_generation_error_failed",
 		})
 
 		return AnswerResult{}, false
@@ -87,7 +87,7 @@ func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, que
 	if err != nil {
 		c.logger.Error("law_generation_failed", slog.Any("error", err))
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law generation error failed",
+			FailureLog: "send_law_generation_error_failed",
 		})
 
 		return AnswerResult{}, false
@@ -113,7 +113,7 @@ func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *Messa
 	if err != nil {
 		c.logger.Error("law_context_build_failed", slog.Any("error", err))
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send law error message failed",
+			FailureLog: "send_law_error_message_failed",
 		})
 
 		return AnswerResult{}, false
@@ -136,7 +136,7 @@ func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *Messa
 
 	default:
 		c.sendReplyWithPolicy(ctx, meta, c.lawNoResultsMsg, ReplyPolicy{
-			FailureLog: "send law no results message failed",
+			FailureLog: "send_law_no_results_message_failed",
 		})
 
 		return AnswerResult{}, false

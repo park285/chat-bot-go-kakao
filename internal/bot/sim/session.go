@@ -37,13 +37,13 @@ func (s Controller) loadSimResumeCheckpoint(ctx context.Context, meta *messageCo
 			s.Deps.Logger.Warn("sim_checkpoint_load_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim resume load failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_resume_load_failure_message_failed")
 
 		return nil, false
 	}
 
 	if !ok {
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.resume.empty"), "send sim resume empty message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.resume.empty"), "send_sim_resume_empty_message_failed")
 
 		return nil, false
 	}
@@ -58,7 +58,7 @@ func (s Controller) applySimResumeCheckpoint(ctx context.Context, meta *messageC
 			s.Deps.Logger.Warn("sim_previous_state_load_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim resume previous state load failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_resume_previous_state_load_failure_message_failed")
 
 		return false
 	}
@@ -74,7 +74,7 @@ func (s Controller) applySimResumeCheckpoint(ctx context.Context, meta *messageC
 			messageKey = "bot.errors.session_reset_failed"
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get(messageKey), "send sim resume apply failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get(messageKey), "send_sim_resume_apply_failure_message_failed")
 
 		return false
 	}
@@ -110,7 +110,7 @@ func (s Controller) loadSimulationSession(ctx context.Context, meta *messageCont
 
 func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageContext) (simulationTurnState, bool) {
 	if s.Deps.SimStates == nil || s.Deps.SimSessions == nil {
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim unavailable message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_unavailable_message_failed")
 
 		return simulationTurnState{}, false
 	}
@@ -121,7 +121,7 @@ func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageCo
 			s.Deps.Logger.Warn("sim_state_load_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send sim state load failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.generation_failed"), "send_sim_state_load_failure_message_failed")
 
 		return simulationTurnState{}, false
 	}
@@ -131,7 +131,7 @@ func (s Controller) loadSimulationTurnState(ctx context.Context, meta *messageCo
 	}
 
 	if hasState && state.Session.Terminal {
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.terminal.done"), "send sim terminal message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.terminal.done"), "send_sim_terminal_message_failed")
 
 		return simulationTurnState{state: state, hasState: true, terminal: true}, false
 	}
@@ -236,7 +236,7 @@ func (s Controller) handleSimComposeError(ctx context.Context, meta *messageCont
 		s.Deps.Logger.Error("sim_prompt_build_failed", slog.Any("error", err))
 	}
 
-	s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.template_failed"), "send sim template failure message failed")
+	s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.template_failed"), "send_sim_template_failure_message_failed")
 }
 
 func normalizeSimPrompt(promptText string, hasState bool) string {

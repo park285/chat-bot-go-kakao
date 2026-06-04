@@ -13,7 +13,7 @@ import (
 // handleSessionModelCommand는 !모델 명령을 처리하여 현재 모델과 사용 가능 목록을 표시한다.
 func (s Controller) handleSessionModelCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.Deps.Memory == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session model unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_model_unavailable_message_failed")
 
 		return
 	}
@@ -27,7 +27,7 @@ func (s Controller) handleSessionModelCommand(ctx context.Context, meta *message
 
 	settings, err := s.Deps.Memory.GetChatSettings(ctx, meta.UserID)
 	if err != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session model lookup error message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_model_lookup_error_message_failed")
 
 		return
 	}
@@ -47,20 +47,20 @@ func (s Controller) handleSessionModelCommand(ctx context.Context, meta *message
 		)
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, msg, "send session model current message failed")
+	s.Deps.Runtime.SendSessionReply(ctx, meta, msg, "send_session_model_current_message_failed")
 }
 
 // handleSessionModelSetCommand는 !모델 [모델명] 명령을 처리한다.
 func (s Controller) handleSessionModelSetCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Memory == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session model unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_model_unavailable_message_failed")
 
 		return
 	}
 
 	// allowlist가 비어 있으면 모델 선택 비활성화
 	if len(s.Deps.SessionAllowedModels) == 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.model_disabled"), "send session model disabled message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.model_disabled"), "send_session_model_disabled_message_failed")
 
 		return
 	}
@@ -73,7 +73,7 @@ func (s Controller) handleSessionModelSetCommand(ctx context.Context, meta *mess
 			s.Deps.Messages.Get("bot.session.errors.model_not_allowed",
 				messageprovider.P("Models", strings.Join(userFacingModelNames(s.Deps.SessionAllowedModels), ", ")),
 			),
-			"send session model not allowed message failed",
+			"send_session_model_not_allowed_message_failed",
 		)
 
 		return
@@ -91,14 +91,14 @@ func (s Controller) handleSessionModelSetCommand(ctx context.Context, meta *mess
 		meta,
 		UserChatSettingsPatch{Model: &canonical},
 		"chat_settings_model_update_failed",
-		"send session model update error message failed",
+		"send_session_model_update_error_message_failed",
 	) {
 		return
 	}
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.model_set", messageprovider.P("Model", userFacingModelName(canonical))),
-		"send session model set message failed",
+		"send_session_model_set_message_failed",
 	)
 }
 
@@ -107,10 +107,10 @@ func (s Controller) handleSessionModelResetCommand(ctx context.Context, meta *me
 	s.handleUserChatSettingsReset(ctx, meta,
 		UserChatSettingsPatch{ClearModel: true},
 		"chat_settings_model_reset_failed",
-		"send session model unavailable message failed",
-		"send session model reset error message failed",
+		"send_session_model_unavailable_message_failed",
+		"send_session_model_reset_error_message_failed",
 		s.Deps.Messages.Get("bot.session.model_reset"),
-		"send session model reset message failed",
+		"send_session_model_reset_message_failed",
 	)
 }
 

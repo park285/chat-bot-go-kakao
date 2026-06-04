@@ -18,14 +18,14 @@ const sessionLockTimeout = 30 * time.Second
 // handleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
 func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session invalid number message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_invalid_number_message_failed")
 
 		return
 	}
@@ -60,7 +60,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 			)
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send session load failed message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
 
 		return
 	}
@@ -71,7 +71,7 @@ func (s Controller) handleSessionLoadCommand(ctx context.Context, meta *messageC
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
-		"send session load done message failed",
+		"send_session_load_done_message_failed",
 	)
 }
 
@@ -124,14 +124,14 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageC
 
 func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session pin invalid number message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_pin_invalid_number_message_failed")
 
 		return
 	}
@@ -165,7 +165,7 @@ func (s Controller) handleSessionPinCommand(ctx context.Context, meta *messageCo
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-		"send session pin done message failed",
+		"send_session_pin_done_message_failed",
 	)
 }
 
@@ -183,7 +183,7 @@ func replySessionAlreadyPinned(
 
 	runtime.SendSessionReply(ctx, meta,
 		messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-		"send session already pinned message failed",
+		"send_session_already_pinned_message_failed",
 	)
 
 	return true
@@ -204,7 +204,7 @@ func ensureSessionPinAllowed(
 			logger.Warn("session_count_pinned_failed", slog.Any("error", countErr))
 		}
 
-		runtime.SendSessionReply(ctx, meta, messages.Get("bot.session.errors.unavailable"), "send session count pinned error message failed")
+		runtime.SendSessionReply(ctx, meta, messages.Get("bot.session.errors.unavailable"), "send_session_count_pinned_error_message_failed")
 
 		return false
 	}
@@ -212,7 +212,7 @@ func ensureSessionPinAllowed(
 	if count >= maxPinned {
 		runtime.SendSessionReply(ctx, meta,
 			messages.Get("bot.session.errors.pinned_limit", messageprovider.P("Max", maxPinned)),
-			"send session pinned limit message failed",
+			"send_session_pinned_limit_message_failed",
 		)
 
 		return false
@@ -227,7 +227,7 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *messageContext,
 			s.Deps.Logger.Warn("session_pin_failed", slog.Any("error", pinErr), slog.String("session_id", md.SessionID))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session pin error message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_pin_error_message_failed")
 
 		return false
 	}
@@ -242,14 +242,14 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *messageContext,
 // handleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
 func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send session unpin invalid number message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_unpin_invalid_number_message_failed")
 
 		return
 	}
@@ -274,7 +274,7 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *message
 			s.Deps.Logger.Warn("session_unpin_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unpin error message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unpin_error_message_failed")
 
 		return
 	}
@@ -285,13 +285,13 @@ func (s Controller) handleSessionUnpinCommand(ctx context.Context, meta *message
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.unpin_done", messageprovider.P("Seq", seq)),
-		"send session unpin done message failed",
+		"send_session_unpin_done_message_failed",
 	)
 }
 
 func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session unavailable message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
 
 		return
 	}
@@ -306,14 +306,14 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageCo
 
 	seq, _, createErr := s.createAndActivateSessionLocked(ctx, meta)
 	if createErr != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send session new create error message failed")
+		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_new_create_error_message_failed")
 
 		return
 	}
 
 	s.Deps.Runtime.SendSessionReply(ctx, meta,
 		s.Deps.Messages.Get("bot.session.new_done", messageprovider.P("Seq", seq)),
-		"send session new done message failed",
+		"send_session_new_done_message_failed",
 	)
 }
 

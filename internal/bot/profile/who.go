@@ -17,7 +17,7 @@ const (
 )
 
 func (c Controller) HandleWhoTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.who.usage"), "send who usage message failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.who.usage"), "send_who_usage_message_failed")
 }
 
 func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
@@ -33,7 +33,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 	}
 
 	if c.Deps.ProfileLookup == nil {
-		c.sendWhoReply(ctx, meta, "bot.who.unavailable", "send who unavailable message failed")
+		c.sendWhoReply(ctx, meta, "bot.who.unavailable", "send_who_unavailable_message_failed")
 
 		return
 	}
@@ -44,7 +44,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 	}
 
 	for _, message := range renderWhoNicknameHistoryMessages(results, c.Deps.DesignatedNames) {
-		if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send who nickname history message failed") {
+		if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_who_nickname_history_message_failed") {
 			return
 		}
 	}
@@ -92,7 +92,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 	members, err := c.Deps.ProfileLookup.ListMembersByUserID(ctx, meta.RoomID, userIDs)
 	if err != nil {
 		c.logWhoLookupFailure(meta, "", strings.Join(userIDs, ","), err)
-		c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who member lookup failure message failed")
+		c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_member_lookup_failure_message_failed")
 
 		return nil, false
 	}
@@ -127,7 +127,7 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 	}
 
 	if len(resolved) == 0 {
-		c.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
+		c.sendWhoReply(ctx, meta, "bot.who.not_found", "send_who_not_found_message_failed")
 
 		return nil, false
 	}
@@ -148,7 +148,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext
 		history, histErr := c.lookupNicknameHistory(ctx, meta, userID)
 		if histErr != nil {
 			c.logWhoLookupFailure(meta, strings.TrimSpace(member.Nickname), userID, histErr)
-			c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send who history lookup failure message failed")
+			c.sendWhoReply(ctx, meta, "bot.who.lookup_failed", "send_who_history_lookup_failure_message_failed")
 
 			return nil, false
 		}
@@ -161,7 +161,7 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext
 	}
 
 	if len(results) == 0 {
-		c.sendWhoReply(ctx, meta, "bot.who.not_found", "send who not found message failed")
+		c.sendWhoReply(ctx, meta, "bot.who.not_found", "send_who_not_found_message_failed")
 
 		return nil, false
 	}

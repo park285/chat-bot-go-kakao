@@ -110,7 +110,7 @@ func (s *Service) rejectUserLockFailure(
 	logUserLockFailure(s.logger, meta, scope, key, event, err)
 	s.sendReplyWithPolicy(ctx, meta,
 		s.messages.Get("bot.errors.generation_failed"),
-		replyPolicy{failureLog: "send user-lock failure message failed"},
+		replyPolicy{failureLog: "send_user_lock_failure_message_failed"},
 	)
 
 	return nil, false
@@ -160,7 +160,7 @@ func rejectAlreadyProcessing(
 
 	sendReplyWithPolicy(ctx, meta,
 		message,
-		replyPolicy{failureLog: "send already-processing message failed"},
+		replyPolicy{failureLog: "send_already_processing_message_failed"},
 	)
 
 	return nil, false
