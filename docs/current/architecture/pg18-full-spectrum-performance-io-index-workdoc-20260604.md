@@ -803,3 +803,72 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 - `chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale (라이브는 이미 pgdata18).
 - LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정.
 - 통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).
+
+## 10. LTM 활성화 게이트 판정 런북
+
+활성화(2026-06-04 17:42 KST, §9) 이후 데이터가 축적되면 아래 절차로 게이트를 닫는다. 실행 전제: `memories` 수백 행 이상 + 실사용 검색어(흔한/희소) 표본 확보. 모든 판정 쿼리는 read-only이며 host에서 `docker compose -f docker-compose.yml exec -T postgres psql -U postgres -d chatbot` 으로 실행한다.
+
+### 10.1. C7 인덱스 판정
+
+운영 recall 쿼리 형태 그대로 EXPLAIN 한다 (`$1`=scope_key, `$2`=raw query, `$3`=escape된 query, threshold는 세션 0.1 고정):
+
+```sql
+SET pg_trgm.similarity_threshold = 0.1;
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id,
+    GREATEST(
+        similarity(coalesce(title, ''), $2),
+        similarity(coalesce(summary, ''), $2),
+        similarity(coalesce(body, ''), $2)
+    ) AS sim
+FROM memories
+WHERE scope_key = $1
+    AND (
+        (coalesce(title, '') || E'\n' || coalesce(summary, '') || E'\n' || coalesce(body, '')) ILIKE '%' || $3 || '%' ESCAPE E'\\'
+        OR coalesce(title, '') % $2
+        OR coalesce(summary, '') % $2
+        OR coalesce(body, '') % $2
+    )
+ORDER BY sim DESC, updated_at DESC
+LIMIT 5;
+```
+
+판정 기준:
+
+- `scope_key` btree 선필터 후 Filter 처리 시간이 한 자리 ms면 **보류 유지** (현실 분포에서 scope당 행수가 작으면 인덱스는 비용만 추가 — C6 정정 2차 실측과 동일 결론).
+- recall mean이 지속적으로 수십 ms를 넘고 `pg_stat_statements`에서 recall 쿼리가 상위로 올라오면 도입 검토. 검증된 후보는 btree_gin 복합 GIN이나, **C6 정정 3차로 멤버십이 컬럼별 `%`로 복원되었으므로 인덱스 형태는 컬럼별 GIN 3개(이미 존재) 활용 가능성부터 재실측**한다 — 복합 GIN(doc expression)은 ILIKE 분기에만 대응함을 유의.
+- 도입 확정 시: `CREATE EXTENSION btree_gin` → maintenance 파일 작성 → host `psql "$DATABASE_URL" -f ...`로 `CREATE INDEX CONCURRENTLY` (일반 migration 금지 — §3.1).
+
+### 10.2. pool 경합 관측
+
+capture worker(기본 4) 동시 write 부하 중 실행:
+
+```sql
+SELECT state, wait_event_type, wait_event, count(*)
+FROM pg_stat_activity
+WHERE datname = current_database() AND application_name <> 'psql'
+GROUP BY 1,2,3 ORDER BY 4 DESC;
+```
+
+판정 기준: 합계가 cap 16에 근접하거나 `Lock`/`LWLock` wait가 지속 관측되면 `DATABASE_MAX_OPEN_CONNS` 상향 또는 `MEMORY_INDEX_WORKERS` 하향. `ClientRead` idle 대기는 정상.
+
+### 10.3. Phase 7 재관측
+
+```bash
+docker compose -f docker-compose.yml exec -T postgres psql -U postgres -d chatbot -f - < scripts/db/maintenance/pg18-observe-chatbotgo.sql
+```
+
+확인 포인트: recall/upsert 쿼리 mean_ms, `memories` 인덱스 `idx_scan`(참고용 — 성공 기준 아님, §5 Phase 7), `n_dead_tup` 대비 autovacuum 동작(0009 threshold 100).
+
+### 10.4. 롤백
+
+LTM 비활성화는 데이터 보존 상태로 가역적이다:
+
+```bash
+sudo bash  # update-designated-user-names.sh 패턴
+bao kv patch kv/prod/chatbotgo/bot-env LONG_TERM_MEMORY_ENABLED=false
+# /run/chatbotgo/bot.env 재렌더 확인 (필요 시 systemctl restart openbao-agent-chatbotgo.service)
+./scripts/chatbotgo-redeploy.sh --no-build
+```
+
+`memories` 데이터·인덱스·0009 정책은 그대로 남으며, 재활성화 시 이어서 사용된다.
