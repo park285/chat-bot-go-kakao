@@ -65,7 +65,7 @@ type Dependencies struct {
 	AcquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout              func() time.Duration
 	NewJobContext                 func(ctx context.Context) context.Context
-	EnqueueCommandJob             func(task func()) bool
+	EnqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func()) bool
 	HandleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
 	EnsureSafeFrom                func(input, source string) error
 	DownloadImage                 func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
@@ -91,7 +91,7 @@ type Controller struct {
 	acquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	imageLockTimeout              func() time.Duration
 	newJobContext                 func(ctx context.Context) context.Context
-	enqueueCommandJob             func(task func()) bool
+	enqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func()) bool
 	handleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
 	ensureSafeFrom                func(input, source string) error
 	downloadImageFn               func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)

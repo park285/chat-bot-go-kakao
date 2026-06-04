@@ -113,7 +113,7 @@ func newLawPackageController(s *Service) law.Controller {
 			return commandLockTimeout(s, jobTimeout)
 		},
 		EnqueueCommandJob: func(ctx context.Context, meta *law.MessageMeta, release func(), run func(context.Context, *law.MessageMeta)) bool {
-			return enqueueCommandJob(ctx, s, messageContextFromLawMeta(meta), release, func(jobCtx context.Context, jobMeta *messageContext) {
+			return enqueueCommandJob(ctx, s, string(parse.CommandLaw), messageContextFromLawMeta(meta), release, func(jobCtx context.Context, jobMeta *messageContext) {
 				lawMeta := lawMetaFromMessageContext(jobMeta)
 				run(jobCtx, lawMeta)
 			})

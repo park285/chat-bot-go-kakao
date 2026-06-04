@@ -22,6 +22,7 @@ var requiredBotMessageKeys = []string{
 	"bot.chat_summary.progress",
 	"bot.chat_summary.empty",
 	"bot.errors.generation_failed",
+	"bot.errors.queue_full",
 	"bot.errors.safety_blocked",
 	"bot.errors.template_failed",
 	"bot.errors.session_reset_failed",

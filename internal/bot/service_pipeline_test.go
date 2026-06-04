@@ -287,3 +287,42 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 		t.Fatalf("level = %#v, want DEBUG", entries[0]["level"])
 	}
 }
+
+func TestAnswerPipelineStageLogsAtInfoLevel(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+
+	svc.logger = logger
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{
+		Msg:  "!질문 안녕",
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+	})
+
+	stages := map[string]bool{}
+
+	for _, entry := range logEntries(t, &buf) {
+		if entry["msg"] != "answer_pipeline_stage" {
+			continue
+		}
+
+		if entry["level"] != "INFO" {
+			t.Fatalf("answer_pipeline_stage level = %#v, want INFO", entry["level"])
+		}
+
+		stage, _ := entry["stage"].(string)
+
+		stages[stage] = true
+	}
+
+	for _, want := range []string{"start", "generation_started", "generation_succeeded", "reply_sent"} {
+		if !stages[want] {
+			t.Fatalf("stages = %#v, want %q logged at info", stages, want)
+		}
+	}
+}

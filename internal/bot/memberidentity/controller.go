@@ -202,7 +202,7 @@ func (c Controller) logMemberIdentityDecodeFailure(meta *MessageMeta, eventType,
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("event_type", eventType),
-		slog.String("payload_hash", hashForLog(raw)),
+		slog.Any("payload_hash", lazyHash(raw)),
 	)
 }
 
@@ -212,6 +212,13 @@ func ensureMeta(meta *MessageMeta) *MessageMeta {
 	}
 
 	return meta
+}
+
+// 레벨 미달로 버려지는 레코드에서 SHA-256 선평가를 피하기 위해 emit 시점에 해시한다.
+type lazyHash string
+
+func (h lazyHash) LogValue() slog.Value {
+	return slog.StringValue(hashForLog(string(h)))
 }
 
 func hashForLog(value string) string {

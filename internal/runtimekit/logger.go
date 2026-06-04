@@ -15,7 +15,16 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Closer, error) {
+func NewLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Closer, error) {
+	logger, closer, err := newLoggerWithStdout(os.Stdout, level, dir, fileName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create logger: %w", err)
+	}
+
+	return logger, closer, nil
+}
+
+func newLoggerWithStdout(stdout io.Writer, level slog.Level, dir, fileName string) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
 		dir = "logs"
 	}
@@ -36,7 +45,8 @@ func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Clos
 		Compress:   true,
 	}
 
-	writer := io.MultiWriter(os.Stdout, logFile)
+	asyncStdout := newAsyncDropWriter(stdout, asyncStdoutQueueDepth)
+	writer := io.MultiWriter(asyncStdout, logFile)
 	handler := tint.NewHandler(writer, &tint.Options{
 		Level:      level,
 		TimeFormat: time.RFC3339,
@@ -57,5 +67,5 @@ func newLogger(level slog.Level, _, dir, fileName string) (*slog.Logger, io.Clos
 	slog.SetDefault(logger)
 	logger.Info("file_logging_enabled", slog.String("path", logFile.Filename))
 
-	return logger, logFile, nil
+	return logger, multiCloser{asyncStdout, logFile}, nil
 }

@@ -22,6 +22,7 @@ const testLawMessagesYAML = `
 bot:
   errors:
     generation_failed: "generation_failed"
+    queue_full: "queue_full"
     template_failed: "template_failed"
     answer_blocked: "answer_blocked"
 `

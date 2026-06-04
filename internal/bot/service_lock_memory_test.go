@@ -117,13 +117,14 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 
-	if metrics.askAccepted != 1 {
-		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
-	}
-
 	// 첫 번째 질문 완료
 	close(unblock)
 	<-done
+
+	// askAccepted는 enqueue 성공 시점 집계 — already_processing 거절은 미집계
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
+	}
 
 	// 락 해제 후 같은 유저의 새 질문 정상 처리 확인
 	if gen.calls != 1 {

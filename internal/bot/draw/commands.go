@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -105,6 +106,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
 		s.metrics.ObserveDrawQueueFull()
+		logDrawQueueFull(s.logger, meta)
 
 		return false
 	}
@@ -150,6 +152,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
 		s.metrics.ObserveDrawQueueFull()
+		logDrawQueueFull(s.logger, meta)
 
 		return false
 	}
@@ -177,6 +180,17 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	start <- true
 
 	return true
+}
+
+func logDrawQueueFull(logger *slog.Logger, meta *MessageMeta) {
+	if logger == nil || meta == nil {
+		return
+	}
+
+	logger.Warn("draw_queue_full",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+	)
 }
 
 func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {

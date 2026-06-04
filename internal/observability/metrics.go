@@ -30,6 +30,7 @@ type Metrics struct {
 	botAlreadyProcessing            atomic.Uint64
 	drawAccepted                    atomic.Uint64
 	drawQueueFull                   atomic.Uint64
+	commandQueueFull                atomic.Uint64
 }
 
 func NewMetrics() *Metrics {
@@ -157,6 +158,12 @@ func (m *Metrics) ObserveDrawQueueFull() {
 	}
 }
 
+func (m *Metrics) ObserveCommandQueueFull() {
+	if m != nil {
+		m.commandQueueFull.Add(1)
+	}
+}
+
 type DrawCounters struct {
 	AcceptedCount  uint64 `json:"acceptedCount"`
 	QueueFullCount uint64 `json:"queueFullCount"`
@@ -196,6 +203,7 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
 			{name: "chat_bot_bot_memory_capture_enqueue_failures_total", help: "Total number of long-term memory capture publish failures.", value: m.botMemoryCaptureEnqueueFailures.Load()},
 			{name: "chat_bot_bot_already_processing_total", help: "Total number of ask requests rejected because the user already has an active question.", value: m.botAlreadyProcessing.Load()},
+			{name: "chat_bot_command_queue_full_total", help: "Total number of command jobs dropped because the command pool queue was full.", value: m.commandQueueFull.Load()},
 		}
 
 		for _, line := range lines {

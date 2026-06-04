@@ -274,6 +274,13 @@ func hashForLog(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// 레벨 미달로 버려지는 레코드에서 SHA-256 선평가를 피하기 위해 emit 시점에 해시한다.
+type lazyHash string
+
+func (h lazyHash) LogValue() slog.Value {
+	return slog.StringValue(hashForLog(string(h)))
+}
+
 func classifyGenerationError(err error) string {
 	switch {
 	case errors.Is(err, answer.ErrInsufficientImageVisionBudget):

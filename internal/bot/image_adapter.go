@@ -102,7 +102,6 @@ type pendingImageQuestionCompat struct {
 	meta   messageContext
 }
 
-//nolint:maintidx // 의존성 매핑 함수로 구조적 복잡도가 높지만 실제 분기 로직은 단순
 func newImagePackageController(s *Service) image.Controller {
 	s = ensureServiceNilGuards(s)
 
@@ -147,30 +146,10 @@ func newImagePackageController(s *Service) image.Controller {
 		},
 		ImageLockTimeout: s.imageLockTimeout,
 		NewJobContext:    withoutCancelWithRequestDeadlineValue,
-		EnqueueCommandJob: func(task func()) bool {
-			if s.commandPool == nil {
-				return false
-			}
-
-			if s.inlineCommandJobs {
+		EnqueueCommandJob: func(ctx context.Context, meta *image.MessageMeta, task func()) bool {
+			return enqueueCommandJob(ctx, s, "image", messageContextFromImageMeta(meta), nil, func(context.Context, *messageContext) {
 				task()
-
-				return true
-			}
-
-			s.commandJobs.Add(1)
-
-			if ok := s.commandPool.TrySubmit(func() {
-				defer s.commandJobs.Done()
-
-				task()
-			}); !ok {
-				s.commandJobs.Done()
-
-				return false
-			}
-
-			return true
+			})
 		},
 		HandleGuardFailure: func(ctx context.Context, meta *image.MessageMeta, err error) {
 			s.handleGuardFailure(ctx, messageContextFromImageMeta(meta), err)

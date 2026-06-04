@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	createLogger     = newLogger
+	createLogger     = NewLogger
 	setupTracing     = observability.SetupTracing
 	pingValkeyClient = func(ctx context.Context, client valkey.Client) error {
 		if client == nil {

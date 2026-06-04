@@ -162,7 +162,7 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 		attrs = append(
 			attrs,
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(parsed.Prompt))),
-			slog.String("question_hash", hashForLog(parsed.Prompt)),
+			slog.Any("question_hash", lazyHash(parsed.Prompt)),
 		)
 	}
 
@@ -281,18 +281,18 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	s.metrics.ObserveBotAskAccepted()
-
-	if !enqueueCommandJob(ctx, s, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		(answer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.queue_full"), replyPolicy{
 			failureLog: "send_ask_queue_full_message_failed",
 		})
 
 		return
 	}
+
+	s.metrics.ObserveBotAskAccepted()
 }
 
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {

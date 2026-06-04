@@ -1,13 +1,17 @@
 package draw
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestHandleDrawImage_AppendsGeneratedImageToSession(t *testing.T) {
@@ -229,6 +233,25 @@ func TestHandleDrawImage_QueueFullReleasesLock(t *testing.T) {
 	releaseDraw, ok := h.ctrl.userLock(t.Context(), meta, LockScopeDraw, time.Second)
 	require.True(t, ok, "draw lock should be released when enqueue fails")
 	releaseDraw()
+}
+
+func TestHandleDrawImage_QueueFullLogsWarn(t *testing.T) {
+	var buf bytes.Buffer
+
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
+		h.queue = &asyncTaskQueue{reject: true}
+		h.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+	})
+
+	h.handleDraw(t, "cat", meta)
+
+	entries := testutil.DecodeJSONLogLines(t, buf.String())
+	require.Len(t, entries, 1)
+	assert.Equal(t, "draw_queue_full", entries[0]["msg"])
+	assert.Equal(t, "WARN", entries[0]["level"])
+	assert.Equal(t, testRoomID, entries[0]["room"])
+	assert.Equal(t, testUserID, entries[0]["user_id"])
 }
 
 func TestHandleDrawImage_BannedUser(t *testing.T) {

@@ -308,6 +308,7 @@ bot:
     progress_extended: "notify_progress_extended"
   errors:
     generation_failed: "generation_failed"
+    queue_full: "queue_full"
     safety_blocked: "safety_blocked"
     template_failed: "template_failed"
     session_reset_failed: "session_reset_failed"

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
@@ -159,7 +160,7 @@ func withInlineCommandJobs(ctx context.Context) context.Context {
 	return context.WithValue(ctx, inlineCommandJobsContextKey{}, true)
 }
 
-func enqueueCommandJob(ctx context.Context, s *Service, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
+func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
 	if s == nil || s.commandPool == nil || run == nil {
 		return false
 	}
@@ -184,11 +185,26 @@ func enqueueCommandJob(ctx context.Context, s *Service, meta *messageContext, re
 		run(jobCtx, jobMeta)
 	}); !ok {
 		s.commandJobs.Done()
+		s.observeCommandQueueFull(commandKind, meta)
 
 		return false
 	}
 
 	return true
+}
+
+func (s *Service) observeCommandQueueFull(commandKind string, meta *messageContext) {
+	s.metrics.ObserveCommandQueueFull()
+
+	if s.logger == nil || meta == nil {
+		return
+	}
+
+	s.logger.Warn("command_queue_full",
+		slog.String("command_kind", commandKind),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+	)
 }
 
 func inlineCommandJobs(ctx context.Context) bool {
