@@ -25,13 +25,13 @@ func (c Controller) HandleAskImageCommand(ctx context.Context, meta *MessageMeta
 	}
 
 	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.usage"), ReplyPolicy{
-		FailureLog: "send image usage message failed",
+		FailureLog: "send_image_usage_message_failed",
 	})
 }
 
 func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
 	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.usage"), ReplyPolicy{
-		FailureLog: "send image usage message failed",
+		FailureLog: "send_image_usage_message_failed",
 	})
 }
 
@@ -123,7 +123,7 @@ func (c Controller) HandleIncomingImage(ctx context.Context, meta *MessageMeta, 
 		}
 
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send pending image take failure message failed",
+			FailureLog: "send_pending_image_take_failure_message_failed",
 		})
 
 		return
@@ -230,7 +230,7 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 	if err != nil {
 		c.logImageDownloadFailure(userID, err, imageURL)
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.download_failed"), ReplyPolicy{
-			FailureLog: "send image download failure message failed",
+			FailureLog: "send_image_download_failure_message_failed",
 		})
 
 		return

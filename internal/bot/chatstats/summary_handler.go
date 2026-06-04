@@ -41,7 +41,7 @@ func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageM
 		return
 	}
 
-	if !c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{FailureLog: "send chat summary progress failed"}) {
+	if !c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{FailureLog: "send_chat_summary_progress_failed"}) {
 		start <- false
 		return
 	}
@@ -87,7 +87,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	}
 
 	if len(messages) == 0 {
-		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), ReplyPolicy{FailureLog: "send empty chat summary message failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), ReplyPolicy{FailureLog: "send_empty_chat_summary_message_failed"})
 
 		return nil
 	}
@@ -107,7 +107,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	}
 
 	finalReply := RenderChatSummaryReply(len(sourceMessages), summary)
-	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, ReplyPolicy{FailureLog: "send chat summary final failed"}) {
+	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, ReplyPolicy{FailureLog: "send_chat_summary_final_failed"}) {
 		return nil
 	}
 
@@ -153,7 +153,7 @@ func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *MessageMe
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), ReplyPolicy{FailureLog: "send chat volume reply failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
 }
 
 func cloneMessageMeta(meta *MessageMeta) *MessageMeta {

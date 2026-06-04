@@ -31,7 +31,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 
 	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), ReplyPolicy{
-			FailureLog: "send draw unavailable message failed",
+			FailureLog: "send_draw_unavailable_message_failed",
 		})
 
 		return
@@ -67,7 +67,7 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), ReplyPolicy{
-			FailureLog: "send draw queue full message failed",
+			FailureLog: "send_draw_queue_full_message_failed",
 		})
 
 		return
@@ -105,7 +105,7 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 	if err != nil {
 		s.logImageDownloadFailure(meta.UserID, err, imageURL)
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.image.download_failed"), ReplyPolicy{
-			FailureLog: "send draw edit image download failure message failed",
+			FailureLog: "send_draw_edit_image_download_failure_message_failed",
 		})
 
 		return DrawImageBlob{}, false
@@ -141,7 +141,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (in
 			messageprovider.P("Used", qe.Used),
 			messageprovider.P("Limit", qe.Limit),
 		), ReplyPolicy{
-			FailureLog: "send draw quota exceeded message failed",
+			FailureLog: "send_draw_quota_exceeded_message_failed",
 		})
 
 		return -1, false
@@ -149,7 +149,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (in
 
 	if unavailable {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_unavailable"), ReplyPolicy{
-			FailureLog: "send draw quota unavailable message failed",
+			FailureLog: "send_draw_quota_unavailable_message_failed",
 		})
 
 		return -1, false

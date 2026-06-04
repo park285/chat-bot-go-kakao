@@ -10,7 +10,7 @@ import (
 )
 
 func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send profile usage message failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send_profile_usage_message_failed")
 }
 
 func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
@@ -26,7 +26,7 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *messageConte
 	}
 
 	if c.Deps.ProfileLookup == nil {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send profile unavailable message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
 
 		return
 	}
@@ -129,7 +129,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), "send profile image download failure message failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), "send_profile_image_download_failure_message_failed")
 }
 
 func (c Controller) logProfileImageDownloadSuccess(
@@ -171,7 +171,7 @@ func (c Controller) handleProfileImageSendFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send profile image send failure message failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
 }
 
 func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *messageContext, targetUserID string, err error) {
@@ -186,10 +186,10 @@ func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *messag
 
 	switch {
 	case errors.Is(err, ErrProfileImageNotFound):
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), "send profile not found message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), "send_profile_not_found_message_failed")
 	case errors.Is(err, ErrProfileLookupUnavailable):
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send profile unavailable message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
 	default:
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), "send profile lookup failure message failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), "send_profile_lookup_failure_message_failed")
 	}
 }

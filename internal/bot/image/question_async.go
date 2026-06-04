@@ -37,7 +37,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 	if !submitted {
 		release()
 		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
-			FailureLog: "send image queue full message failed",
+			FailureLog: "send_image_queue_full_message_failed",
 		})
 
 		return false

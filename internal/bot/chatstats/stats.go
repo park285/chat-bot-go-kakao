@@ -47,7 +47,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 
 	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.Deps.MentionTargetsWithPromptNames)
 	if !ok {
-		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send chat stats usage failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, ReplyPolicy{FailureLog: "send_chat_stats_usage_failed"})
 
 		return
 	}
@@ -61,7 +61,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 
 	targetUserID, err := parseSummaryInt64(target.UserID, "mention user id")
 	if err != nil {
-		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send chat stats invalid mention failed"})
+		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", ReplyPolicy{FailureLog: "send_chat_stats_invalid_mention_failed"})
 
 		return
 	}
@@ -73,7 +73,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMet
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send chat stats reply failed"})
+	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), ReplyPolicy{FailureLog: "send_chat_stats_reply_failed"})
 }
 
 func chatStatsMentionTarget(meta *MessageMeta, prompt string, mentionTargetsWithPromptNames func(string, []MentionTarget) []MentionTarget) (MentionTarget, bool) {

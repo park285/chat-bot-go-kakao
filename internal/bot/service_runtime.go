@@ -196,6 +196,8 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 		return true
 	}
 
+	logIncomingMessage(s.logger, msg, meta, parsed)
+
 	return true
 }
 
@@ -240,7 +242,7 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 		messageprovider.P("Models", usageModelsText(s.sessionAllowedModels)),
 		messageprovider.P("ModelExample", usageModelExample(s.sessionAllowedModels)),
 	), replyPolicy{
-		failureLog: "send usage message failed",
+		failureLog: "send_usage_message_failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotUsageReply()
 		},
@@ -286,7 +288,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	}) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{
-			failureLog: "send ask queue full message failed",
+			failureLog: "send_ask_queue_full_message_failed",
 		})
 
 		return
@@ -318,7 +320,7 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 
 		s.sendReplyWithPolicy(ctx, meta,
 			s.messages.Get("bot.errors.generation_failed"),
-			replyPolicy{failureLog: "send resolve session failure message failed"},
+			replyPolicy{failureLog: "send_resolve_session_failure_message_failed"},
 		)
 
 		return false

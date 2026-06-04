@@ -24,7 +24,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 
 	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), ReplyPolicy{
-			FailureLog: "send draw unavailable message failed",
+			FailureLog: "send_draw_unavailable_message_failed",
 		})
 
 		return
@@ -52,7 +52,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 
 	if request.edit == nil && isDrawEditPrompt(parsed.Prompt) {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), ReplyPolicy{
-			FailureLog: "send draw edit waiting message failed",
+			FailureLog: "send_draw_edit_waiting_message_failed",
 		})
 
 		return
@@ -67,7 +67,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
 		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), ReplyPolicy{
-			FailureLog: "send draw queue full message failed",
+			FailureLog: "send_draw_queue_full_message_failed",
 		})
 
 		return
@@ -123,7 +123,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 	s.metrics.ObserveDrawAccepted()
 	s.metrics.ObserveBotAskAccepted()
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), ReplyPolicy{
-		FailureLog: "send draw accepted message failed",
+		FailureLog: "send_draw_accepted_message_failed",
 	})
 
 	start <- true
@@ -171,7 +171,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), ReplyPolicy{
-		FailureLog: "send draw edit accepted message failed",
+		FailureLog: "send_draw_edit_accepted_message_failed",
 	})
 
 	start <- true
@@ -185,7 +185,7 @@ func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *Message
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), ReplyPolicy{
-		FailureLog: "send draw usage message failed",
+		FailureLog: "send_draw_usage_message_failed",
 	})
 }
 

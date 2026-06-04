@@ -46,5 +46,5 @@ func (c Controller) HandleConvertCommand(ctx context.Context, meta *MessageMeta,
 
 	converted := plaintext.RenderKakao(parsed.Prompt)
 
-	c.Deps.Runtime.SendMarkdownReplyWithPolicy(ctx, meta, converted, "send convert reply failed")
+	c.Deps.Runtime.SendMarkdownReplyWithPolicy(ctx, meta, converted, "send_convert_reply_failed")
 }

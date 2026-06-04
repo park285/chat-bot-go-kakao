@@ -124,7 +124,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 			return s.sendReplyWithPolicy(ctx, messageContextFromChatstatsMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
 		},
 		SendChatAnalyticsError: func(ctx context.Context, meta *chatstats.MessageMeta, detail string) {
-			s.sendLoggedFailureReply(ctx, messageContextFromChatstatsMeta(meta), "chat_analytics_failed", detail, "bot.errors.generation_failed", "send chat analytics error failed")
+			s.sendLoggedFailureReply(ctx, messageContextFromChatstatsMeta(meta), "chat_analytics_failed", detail, "bot.errors.generation_failed", "send_chat_analytics_error_failed")
 		},
 		HandleAnswerBlocked: func(ctx context.Context, meta *chatstats.MessageMeta, err error) {
 			s.handleAnswerBlocked(ctx, messageContextFromChatstatsMeta(meta), err)

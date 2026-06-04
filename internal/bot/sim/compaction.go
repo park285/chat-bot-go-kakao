@@ -178,7 +178,7 @@ func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *mes
 		return autoCheckpointResult{state: *state}, nil
 	}
 
-	if !s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.wait"), "send sim compacting wait message failed") {
+	if !s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.wait"), "send_sim_compacting_wait_message_failed") {
 		return autoCheckpointResult{state: *state}, errors.New("send sim compacting wait")
 	}
 
@@ -191,7 +191,7 @@ func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *mes
 			s.Deps.Logger.Warn("sim_auto_compaction_failed", slog.Any("error", compactionErr))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.failed"), "send sim compacting failed message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.failed"), "send_sim_compacting_failed_message_failed")
 
 		return autoCheckpointResult{state: *state}, fmt.Errorf("compact sim checkpoint before turn: %w", compactionErr)
 	}
@@ -201,7 +201,7 @@ func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *mes
 			s.Deps.Logger.Warn("sim_auto_compaction_apply_failed", slog.Any("error", applyErr))
 		}
 
-		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.failed"), "send sim compacting apply failure message failed")
+		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.sim.compacting.failed"), "send_sim_compacting_apply_failure_message_failed")
 
 		return autoCheckpointResult{state: *state}, fmt.Errorf("apply auto sim checkpoint: %w", applyErr)
 	}

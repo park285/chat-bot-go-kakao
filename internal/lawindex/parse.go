@@ -31,12 +31,12 @@ func LoadIndex(dir string) (*Index, error) {
 
 	aliasPaths, err := filepath.Glob(filepath.Join(dir, "02_ALIAS*.md"))
 	if err != nil {
-		slog.Warn("failed to glob alias files", "dir", dir, "error", err)
+		slog.Warn("lawindex_alias_glob_failed", slog.String("dir", dir), slog.Any("error", err))
 	} else {
 		for _, path := range aliasPaths {
 			parsed, parseErr := parseAliasFile(path)
 			if parseErr != nil {
-				slog.Warn("failed to parse alias file", "path", path, "error", parseErr)
+				slog.Warn("lawindex_alias_parse_failed", slog.String("path", path), slog.Any("error", parseErr))
 
 				continue
 			}
@@ -49,12 +49,12 @@ func LoadIndex(dir string) (*Index, error) {
 
 	routePaths, err := filepath.Glob(filepath.Join(dir, "0[3-9]_*.md"))
 	if err != nil {
-		slog.Warn("failed to glob route files", "dir", dir, "error", err)
+		slog.Warn("lawindex_route_glob_failed", slog.String("dir", dir), slog.Any("error", err))
 	} else {
 		for _, path := range routePaths {
 			parsed, parseErr := parseRouteFile(path)
 			if parseErr != nil {
-				slog.Warn("failed to parse route file", "path", path, "error", parseErr)
+				slog.Warn("lawindex_route_parse_failed", slog.String("path", path), slog.Any("error", parseErr))
 
 				continue
 			}

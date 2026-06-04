@@ -74,7 +74,7 @@ func (s Controller) GenerateDrawImage(ctx context.Context, request GenerationReq
 func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, result *DrawImageResult) bool {
 	if len(result.ImageData) == 0 {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), ReplyPolicy{
-			FailureLog: "send draw no image message failed",
+			FailureLog: "send_draw_no_image_message_failed",
 		})
 
 		return false
@@ -86,7 +86,7 @@ func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, resul
 func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageData []byte) bool {
 	replyCtx := replyContext(ctx)
 
-	s.sendResponseMention(ctx, meta, "send draw mention failed")
+	s.sendResponseMention(ctx, meta, "send_draw_mention_failed")
 
 	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
 		if s.logger != nil {
@@ -94,7 +94,7 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageD
 		}
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.image_send_failed"), ReplyPolicy{
-			FailureLog: "send draw image failure message failed",
+			FailureLog: "send_draw_image_failure_message_failed",
 		})
 
 		return false
@@ -108,7 +108,7 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *Message
 
 	if errors.Is(err, gemini.ErrNoImagePart) {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), ReplyPolicy{
-			FailureLog: "send draw no image message failed",
+			FailureLog: "send_draw_no_image_message_failed",
 		})
 
 		return
@@ -135,7 +135,7 @@ func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
 
 func (s Controller) sendDrawFailureReply(ctx context.Context, meta *MessageMeta) {
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.failed"), ReplyPolicy{
-		FailureLog: "send draw failure message failed",
+		FailureLog: "send_draw_failure_message_failed",
 	})
 }
 
@@ -148,7 +148,7 @@ func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *Mes
 		messageprovider.P("Remaining", remaining),
 		messageprovider.P("Limit", s.quotaLimit()),
 	), ReplyPolicy{
-		FailureLog: "send draw quota remaining message failed",
+		FailureLog: "send_draw_quota_remaining_message_failed",
 	})
 }
 

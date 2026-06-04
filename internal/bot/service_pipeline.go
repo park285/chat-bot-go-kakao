@@ -40,7 +40,7 @@ func (s *Service) logAnswerPipelineStage(meta *messageContext, commandKind parse
 		attrs = append(attrs, extra...)
 	}
 
-	s.logger.Debug("answer_pipeline_stage", attrs...)
+	s.logger.Info("answer_pipeline_stage", attrs...)
 }
 
 func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext, err error) {
@@ -50,7 +50,7 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext,
 		s.logger.Warn("answer_output_blocked", slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), replyPolicy{failureLog: "send answer blocked message failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), replyPolicy{failureLog: "send_answer_blocked_message_failed"})
 }
 
 func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -96,7 +96,7 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 		s.logger.Error("generation_failed", attrs...)
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send failure message failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
 }
 
 func appendRequestTimeoutRemaining(ctx context.Context, attrs []any) []any {

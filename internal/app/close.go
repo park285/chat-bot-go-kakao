@@ -25,6 +25,6 @@ func CloseRuntimeOnInitError(ctx context.Context, runtime *RuntimeBootstrap, log
 	closeCtx := context.WithoutCancel(ctx)
 
 	if err := runtime.Close(closeCtx); err != nil && activeLogger != nil {
-		activeLogger.Warn("close runtime bootstrap after init failure failed", "error", err)
+		activeLogger.Warn("runtime_bootstrap_close_failed", slog.Any("error", err))
 	}
 }

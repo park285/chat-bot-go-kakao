@@ -135,7 +135,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		message += "\n" + line
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send nickname change notification failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nickname_change_notification_failed")
 }
 
 func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {

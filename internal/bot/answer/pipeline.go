@@ -173,7 +173,7 @@ func (s Controller) maybeSendNotify(ctx context.Context, meta *messageContext, m
 		return
 	}
 
-	if s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(msgKey), "send stream notify failed") {
+	if s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(msgKey), "send_stream_notify_failed") {
 		s.logNotifyEvent(meta, msgKey, "sent")
 	} else {
 		s.logNotifyEvent(meta, msgKey, "send_failed")
@@ -306,7 +306,7 @@ func (s Controller) sendAnswerAndLog(ctx context.Context, meta *messageContext, 
 	sendStartedAt := time.Now()
 
 	if shouldMentionGeneratedAnswer(commandKind) {
-		s.Deps.Runtime.SendResponseMention(ctx, meta, "send answer mention failed")
+		s.Deps.Runtime.SendResponseMention(ctx, meta, "send_answer_mention_failed")
 	}
 
 	if !s.Deps.Runtime.SendAnswer(ctx, meta, answer) {
@@ -341,5 +341,5 @@ func (s Controller) handleComposeError(ctx context.Context, meta *messageContext
 		s.Deps.Logger.Error("prompt_build_failed", slog.Any("error", err))
 	}
 
-	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.template_failed"), "send template failure message failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.template_failed"), "send_template_failure_message_failed")
 }

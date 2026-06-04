@@ -11,7 +11,7 @@ import (
 
 func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
 	return s.sendMarkdownReplyWithPolicy(ctx, meta, answer, replyPolicy{
-		failureLog: "send answer failed",
+		failureLog: "send_answer_failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotAnswerReply()
 		},
@@ -35,14 +35,14 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 	if errors.As(err, &blocked) {
 		s.metrics.ObserveBotSafetyBlocked()
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send safety block message failed"})
+		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send_safety_block_message_failed"})
 
 		return
 	}
 
 	s.metrics.ObserveBotTemplateFailure()
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send guard failure message failed"})
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send_guard_failure_message_failed"})
 }
 
 func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, policy replyPolicy) bool {
@@ -88,7 +88,7 @@ func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy reply
 
 	failureLog := policy.failureLog
 	if failureLog == "" {
-		failureLog = "send reply failed"
+		failureLog = "send_reply_failed"
 	}
 
 	s.logger.Error(failureLog, slog.Any("error", err), slog.String("room", meta.RoomID))

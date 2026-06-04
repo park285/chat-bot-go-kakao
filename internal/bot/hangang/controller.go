@@ -46,9 +46,9 @@ func (c Controller) HandleHangangCommand(ctx context.Context, meta *MessageMeta,
 		return
 	}
 
-	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, result, "send hangang reply failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, result, "send_hangang_reply_failed")
 }
 
 func (c Controller) sendHangangError(ctx context.Context, meta *MessageMeta, detail string) {
-	c.Deps.Runtime.SendLoggedFailureReply(ctx, meta, "hangang_report_failed", detail, "bot.hangang.error", "send hangang error message failed")
+	c.Deps.Runtime.SendLoggedFailureReply(ctx, meta, "hangang_report_failed", detail, "bot.hangang.error", "send_hangang_error_message_failed")
 }
