@@ -220,16 +220,17 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 	}
 }
 
-func TestControllerLookupNicknameHistoryUsesStoreAsSSOTWhenConfigured(t *testing.T) {
+func TestControllerLookupNicknameHistoryUsesIrisAsSSOTEvenWhenLocalStoreExists(t *testing.T) {
 	t.Parallel()
 
 	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
+	localStore := &stubNicknameHistoryStore{}
 	ctrl := Controller{Deps: Deps{
-		NicknameHistory: &stubNicknameHistoryStore{},
-		ProfileLookup:   &stubProfileLookup{history: irisHistory},
+		NicknameHistoryCache: localStore,
+		ProfileLookup:        &stubProfileLookup{history: irisHistory},
 	}}
 
 	got, err := ctrl.lookupNicknameHistory(t.Context(), &messageContext{RoomID: testRoomID}, "user-1")
@@ -237,12 +238,18 @@ func TestControllerLookupNicknameHistoryUsesStoreAsSSOTWhenConfigured(t *testing
 		t.Fatalf("lookupNicknameHistory() error = %v", err)
 	}
 
-	if len(got) != 0 {
-		t.Fatalf("lookupNicknameHistory() = %#v, want empty store result", got)
+	if len(got) != len(irisHistory) {
+		t.Fatalf("lookupNicknameHistory() = %#v, want Iris history %#v", got, irisHistory)
+	}
+
+	for i := range irisHistory {
+		if got[i] != irisHistory[i] {
+			t.Fatalf("lookupNicknameHistory()[%d] = %#v, want %#v", i, got[i], irisHistory[i])
+		}
 	}
 }
 
-func TestControllerLookupNicknameHistoryFallsBackToIrisWhenStoreIsMissing(t *testing.T) {
+func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testing.T) {
 	t.Parallel()
 
 	irisHistory := []NicknameHistoryEntry{

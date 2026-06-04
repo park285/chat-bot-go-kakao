@@ -65,7 +65,6 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) Close(ctx context.Context) error {
 	// 백그라운드 goroutine을 먼저 중지하고 종료를 대기하여 닫힌 리소스 접근을 방지한다.
 	a.stopGhostPruneLoop()
-	a.stopNicknameReconcileLoop()
 
 	var errs []string
 
@@ -95,16 +94,6 @@ func (a *App) stopGhostPruneLoop() {
 
 	if a.ghostPruneDone != nil {
 		<-a.ghostPruneDone
-	}
-}
-
-func (a *App) stopNicknameReconcileLoop() {
-	if a.stopNicknameReconcile != nil {
-		a.stopNicknameReconcile()
-	}
-
-	if a.nicknameReconcileDone != nil {
-		<-a.nicknameReconcileDone
 	}
 }
 

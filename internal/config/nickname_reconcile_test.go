@@ -1,11 +1,11 @@
 package config
 
 import (
+	"reflect"
 	"testing"
-	"time"
 )
 
-func TestApplyBotIrisEnvConfigLoadsNicknameReconcileSettings(t *testing.T) {
+func TestApplyBotIrisEnvConfigIgnoresRetiredNicknameReconcileEnv(t *testing.T) {
 	cfg := &Config{}
 
 	t.Setenv("NICKNAME_HISTORY_RECONCILE_INTERVAL", "1h")
@@ -13,32 +13,13 @@ func TestApplyBotIrisEnvConfigLoadsNicknameReconcileSettings(t *testing.T) {
 
 	applyBotIrisEnvConfig(cfg)
 
-	if cfg.NicknameReconcileInterval != time.Hour {
-		t.Fatalf("NicknameReconcileInterval = %v, want 1h", cfg.NicknameReconcileInterval)
-	}
-
-	wantRooms := []string{"room-1", "room-2", "room-3"}
-	if len(cfg.NicknameReconcileRooms) != len(wantRooms) {
-		t.Fatalf("NicknameReconcileRooms = %#v, want %#v", cfg.NicknameReconcileRooms, wantRooms)
-	}
-
-	for i := range wantRooms {
-		if cfg.NicknameReconcileRooms[i] != wantRooms[i] {
-			t.Fatalf("NicknameReconcileRooms = %#v, want %#v", cfg.NicknameReconcileRooms, wantRooms)
-		}
+	if got := reflect.TypeFor[IrisConfig](); fieldExists(got, "NicknameReconcileInterval") || fieldExists(got, "NicknameReconcileRooms") {
+		t.Fatalf("IrisConfig still exposes retired nickname reconcile fields: %s", got)
 	}
 }
 
-func TestApplyBotIrisEnvConfigDefaultsNicknameReconcileOff(t *testing.T) {
-	cfg := &Config{}
+func fieldExists(t reflect.Type, name string) bool {
+	_, ok := t.FieldByName(name)
 
-	applyBotIrisEnvConfig(cfg)
-
-	if cfg.NicknameReconcileInterval != 0 {
-		t.Fatalf("NicknameReconcileInterval = %v, want 0", cfg.NicknameReconcileInterval)
-	}
-
-	if len(cfg.NicknameReconcileRooms) != 0 {
-		t.Fatalf("NicknameReconcileRooms = %#v, want empty", cfg.NicknameReconcileRooms)
-	}
+	return ok
 }

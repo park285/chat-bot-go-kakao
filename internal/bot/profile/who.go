@@ -170,15 +170,6 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext
 }
 
 func (c Controller) lookupNicknameHistory(ctx context.Context, meta *messageContext, userID string) ([]NicknameHistoryEntry, error) {
-	if c.Deps.NicknameHistory != nil {
-		history, err := c.Deps.NicknameHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
-		if err != nil {
-			return nil, fmt.Errorf("lookup stored nickname history: %w", err)
-		}
-
-		return history, nil
-	}
-
 	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
 	if err != nil {
 		return nil, fmt.Errorf("lookup iris nickname history: %w", err)

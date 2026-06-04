@@ -106,17 +106,17 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return chatstats.Deps{
-		Analytics:         s.chatAnalytics,
-		Cursors:           s.chatSummaryCursors,
-		SummaryPool:       s.chatSummaryPool,
-		Generator:         s.generator,
-		Messages:          s.messages,
-		Prompts:           s.prompts,
-		Metrics:           chatstatsMetricsAdapter{s.metrics},
-		Logger:            s.logger,
-		NicknameHistory:   chatstatsNicknameHistoryAdapter{s: s},
-		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
-		GenerationTimeout: s.generationTimeout,
+		Analytics:            s.chatAnalytics,
+		Cursors:              s.chatSummaryCursors,
+		SummaryPool:          s.chatSummaryPool,
+		Generator:            s.generator,
+		Messages:             s.messages,
+		Prompts:              s.prompts,
+		Metrics:              chatstatsMetricsAdapter{s.metrics},
+		Logger:               s.logger,
+		NicknameHistoryCache: chatstatsNicknameHistoryCacheAdapter{s: s},
+		ProfileHistory:       chatstatsProfileHistoryAdapter{s: s},
+		GenerationTimeout:    s.generationTimeout,
 		RejectIfBanned: func(meta *chatstats.MessageMeta) bool {
 			return s.rejectIfBanned(messageContextFromChatstatsMeta(meta))
 		},
@@ -150,11 +150,11 @@ func (a chatstatsMetricsAdapter) ObserveBotGenerationFailure() {
 	}
 }
 
-type chatstatsNicknameHistoryAdapter struct {
+type chatstatsNicknameHistoryCacheAdapter struct {
 	s *Service
 }
 
-func (a chatstatsNicknameHistoryAdapter) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+func (a chatstatsNicknameHistoryCacheAdapter) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
 	if a.s == nil || a.s.nicknameHistoryStore == nil {
 		return nil, nil
 	}

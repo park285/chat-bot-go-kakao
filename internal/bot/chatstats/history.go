@@ -33,17 +33,6 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 }
 
 func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *MessageMeta, userID string) []NicknameHistoryEntry {
-	if c.Deps.NicknameHistory != nil {
-		history, err := c.Deps.NicknameHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
-		if err == nil {
-			return history
-		}
-
-		c.logChatStatsNicknameHistoryFailure(meta, userID, err)
-
-		return nil
-	}
-
 	if c.Deps.ProfileHistory == nil {
 		return nil
 	}

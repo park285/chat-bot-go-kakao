@@ -54,11 +54,11 @@ func profileDepsVal(s *Service) profile.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return profile.Deps{
-		Runtime:         serviceProfileRuntime{s},
-		ProfileLookup:   s.profileLookup,
-		NicknameHistory: s.nicknameHistoryStore,
-		Messages:        s.messages,
-		Logger:          s.logger,
+		Runtime:              serviceProfileRuntime{s},
+		ProfileLookup:        s.profileLookup,
+		NicknameHistoryCache: s.nicknameHistoryStore,
+		Messages:             s.messages,
+		Logger:               s.logger,
 	}
 }
 
