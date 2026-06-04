@@ -58,6 +58,14 @@ postgres:
 - redeploy 시 `db-migrate`가 먼저 실행된다.
 - `cmd/db-migrate`는 advisory lock, `lock_timeout`, `statement_timeout`을 적용한다.
 
+라이브 실측 (2026-06-04, `chat-bot-go-kakao-postgres-1` / `bot-chatbotgo`):
+
+- `SHOW server_version` = **18.4** — `postgres:18` 태그가 이미 18.4 바이너리로 운영 중이고, 라이브 데이터는 `pgdata18`에 있다(`session_metadata` 577 rows). PG17 dump→restore 단계는 이미 지난 상태다.
+- `shared_preload_libraries`는 비어 있고, extension은 `plpgsql`, `pg_trgm 1.6`뿐이다.
+- `pg_stat_activity` 기준 동시 커넥션 2. bot-chatbotgo 컨테이너에는 `DATABASE_MAX_OPEN_CONNS`/`DATABASE_MAX_IDLE_CONNS`가 설정되어 있지 않아 `internal/config/load_memory.go`의 코드 기본값 20/10이 적용 중이다.
+- 운영 `LONG_TERM_MEMORY_ENABLED=false`, `memories`는 live tuple 0 / dead 25 — 장기 메모리 검색 경로에는 현재 트래픽이 없다. C6/C7은 선행 정비 성격이다.
+- `pg_stat_user_indexes` 기준 `idx_memories_*_trgm` 3개와 `idx_memories_scope` 모두 `idx_scan = 0`.
+
 하지만 다음은 아직 완결되어 있지 않다.
 
 - `pg_stat_statements` preload가 없다.
@@ -112,6 +120,7 @@ POSTGRES_IMAGE=postgres:18.4
 - `postgres:18`은 patch release를 자동으로 따라가므로 장애 재현성이 낮다.
 - 현재 공식 PostgreSQL 18 문서 헤더 기준 18.4가 release된 상태다.
 - patch upgrade는 별도 작업으로 통제한다.
+- 라이브 실측: 운영 서버는 이미 18.4 바이너리다. pinning은 바이너리 변경 없이 태그 표기만 고정한다. 단, redeploy 가드는 image **문자열** 비교라 `postgres:18` → `postgres:18.4` 태그 변경만으로 발동한다(Phase 2 참고).
 
 ### 결정 C2 — chatbotgo postgres에도 PG18 관측 GUC를 명시한다
 
@@ -160,6 +169,7 @@ postgres:
 - `work_mem=4MB`: pool cap 적용 전후 모두 안전한 기본값이다.
 - `io_method=worker`, `io_workers=3`: PostgreSQL 18 기본 AIO 경로와 맞고, Docker official image에서 `io_uring` build/runtime 조건을 별도로 검증하지 않아도 된다.
 - `pg_stat_statements.max=2000`: chatbotgo는 쿼리 종류가 많지 않으므로 hololive 본체의 5000보다 작게 잡아 shared memory 사용량을 줄인다.
+- `track_wal_io_timing`: hololive Track A 리뷰에서 "PG18에서 제거된 GUC" 주장이 오류로 정정되었고, PG18.4 `pg_settings` 실측으로 존재가 확인되었다(`hololive-bot/docs/current/architecture/pg18-tracka-optimization-20260604.md` A1). 동일 GUC 세트를 그대로 적용한다.
 
 ### 결정 C3 — `pg_stat_statements` extension 생성 경로를 추가한다
 
@@ -185,7 +195,9 @@ volumes:
   - "./scripts/init-db:/docker-entrypoint-initdb.d:ro"
 ```
 
-기존 볼륨은 init-db가 재실행되지 않으므로, 운영 적용 시 1회 수동 생성한다.
+주의: `scripts/init-db/` 디렉토리는 현재 존재하지 않는다. SQL 파일과 함께 같은 PR에서 신설해 커밋한다 — 디렉토리 없이 mount만 먼저 적용되면 Docker가 root 소유 빈 디렉토리를 만들고 init 스크립트는 아무것도 실행하지 않는다. 이 mount는 fresh 볼륨 재구축 시에만 실효가 있다.
+
+기존 볼륨은 init-db가 재실행되지 않으므로, 운영 적용 시 1회 수동 생성한다 (라이브 실측: `to_regclass('pg_stat_statements')`가 현재 NULL — Phase 3에 독립 단계로 명시).
 
 ```bash
 docker compose exec postgres psql \
@@ -208,16 +220,22 @@ DATABASE_MAX_IDLE_CONNS=10
 ```env
 DATABASE_MAX_OPEN_CONNS=8
 DATABASE_MAX_IDLE_CONNS=4
-DATABASE_CONN_MAX_LIFETIME=1h
-DATABASE_CONN_MAX_IDLE_TIME=15m
 ```
+
+정정(코드 실측): `DATABASE_CONN_MAX_LIFETIME=1h`, `DATABASE_CONN_MAX_IDLE_TIME=15m`은 `.env.example`에 이미 존재하므로 추가 작업이 없다.
+
+정정(운영 실측): 운영 bot-chatbotgo 컨테이너에는 이 두 키가 설정되어 있지 않아 `internal/config/load_memory.go`의 코드 기본값 20/10이 적용 중이다. `.env.example`만 바꾸면 운영에는 아무 효과가 없다. 따라서 두 가지를 같이 한다.
+
+1. `internal/config/load_memory.go`의 기본값을 `envInt("DATABASE_MAX_OPEN_CONNS", 8)`, `envInt("DATABASE_MAX_IDLE_CONNS", 4)`로 내린다. 설정이 누락된 배포에서도 envelope가 안전해진다. 새 기본값 8/4를 단언하는 config 테스트를 추가한다 — 현재 기본값을 단언하는 테스트는 없고(env override 테스트만 존재), `validateMemoryDatabase`는 `LONG_TERM_MEMORY_ENABLED=false`에서 pool 값을 검증하지 않으므로 부팅 검증에도 의존할 수 없다.
+2. 운영 `.env`에도 8/4를 명시하고, bot-chatbotgo recreate 후 `docker inspect` Config.Env로 반영을 확인한다.
 
 이유:
 
 - `openMetadataRepo()`는 `pgxpool`을 만든다.
 - `openQuotaDB()`는 별도 `database/sql` pool을 만든다.
 - 둘 다 같은 `DATABASE_MAX_OPEN_CONNS`를 사용하므로, 기본 20이면 단일 bot이 이론상 40 connections까지 사용할 수 있다.
-- chatbotgo는 단일 bot 서비스이므로 `8 + 8 = 16` 상한이면 충분하다.
+- chatbotgo는 단일 bot 서비스이므로 `8 + 8 = 16` 상한이면 충분하다. 라이브 실측 동시 커넥션은 2라 하향 리스크가 없다.
+- `cmd/db-migrate`도 같은 키를 읽지만 단발 실행이라 영향이 없다.
 
 운영에서 이미지 quota DB 사용량이 높아져 quota pool을 별도 제어해야 하면 그때 다음 config를 추가한다.
 
@@ -275,60 +293,36 @@ matchSQL := `
 	WHERE scope_key = $1
 		AND (
 			(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
-			OR similarity((` + memorySearchDocumentSQL + `), $2) > 0.1
+			OR (` + memorySearchDocumentSQL + `) % $2
 		)
 	ORDER BY sim DESC, updated_at DESC
 	LIMIT $4
 `
 ```
 
-주의:
+정정 1차 — `%` 전환을 이 작업에 포함한다:
 
-- `%` trigram operator로 바꾸는 것은 후속으로 둔다. 기본 similarity threshold가 운영 설정에 따라 달라질 수 있기 때문이다.
-- 1차 작업은 expression index가 `ILIKE` 후보 축소에 확실히 사용되도록 하는 것이다.
-- similarity threshold까지 SQL에서 강제하는 작업은 별도 PR에서 `SET LOCAL pg_trgm.similarity_threshold` 방식의 안정성을 테스트한 후 진행한다.
+- 원안은 `OR similarity((doc), $2) > 0.1` 함수 분기를 유지하고 `%` 전환을 후속으로 미뤘다. 그러나 disjunction에 비인덱서블 분기가 하나라도 남아 있으면 planner는 OR 전체를 인덱스로 해소할 수 없다. `%` 전환은 이 구조적 봉쇄를 풀고 threshold 의미를 일원화한다.
+- threshold 불안정성 우려는 `openMetadataRepo()`의 pgxpool config에 `AfterConnect`를 추가해 `SET pg_trgm.similarity_threshold = 0.1`로 세션 고정하여 해소한다. `doc % $2`는 "similarity > threshold"와 동일 의미이므로 기존 `> 0.1` 필터와 등가다.
 
-### 결정 C7 — memories document trigram index는 maintenance로 만든다
+정정 2차 (교차 검증 실측, §8 참고) — `%` 전환은 유지하되 "이 형태로 문서 GIN이 사용된다"는 기대는 철회한다:
 
-새 maintenance 파일을 추가한다.
+- 리뷰어 3인의 temp 테이블 EXPLAIN 교차 실측 결과, `%` 전환 후에도 planner는 현실 분포에서 단일 컬럼 문서 GIN을 선택하지 않는다. chatbotgo의 scope는 `user::<userid>`(사용자당 1 scope)라 scope당 행수가 작고, `scope_key = $1` btree 선필터가 항상 더 싸다 — ILIKE/`%` 분기는 Filter로 처리된다 (scope당 5/50/100행 분포, random_page_cost 4.0/1.1, `enable_seqscan=off` 강제에서도 동일).
+- 문서 GIN이 선택되는 경우는 희소 검색어(코퍼스에 거의 없는 term)뿐이다. 즉 `idx_scan > 0`은 검색어 분포 의존이라 무조건적 성공 기준이 될 수 없다.
+- `ORDER BY sim DESC`는 어떤 인덱스 정렬과도 불일치해 LIMIT early-stop을 막는다 — 인덱스가 후보를 좁혀도 정렬 비용은 남는다.
+- 따라서 이 변경의 1차 가치는 쿼리 구조 정규화(단일 expression + threshold 일원화)이며, 인덱스 전략은 C7에서 보류로 처리한다.
+- 의미 변화: `GREATEST(컬럼별 similarity)` → 문서 단위 similarity는 긴 body가 짧은 title 매치를 희석할 수 있다. 운영 `memories`는 현재 0 rows이고 `LONG_TERM_MEMORY_ENABLED=false`라 회귀 영향이 없다. integration test에 "짧은 title 매치 + 긴 body" 희석 케이스를 추가해 recall이 유지되는지 커버한다. 희석이 문제가 되면 SELECT의 sim만 `GREATEST` 형태로 되돌리는 선택지가 있다(WHERE는 문서 expression 유지).
 
-```text
-scripts/db/maintenance/pg18-create-memory-document-trgm-index.sql
-```
+### 결정 C7 — memories document trigram index는 **보류**한다 (정정 2차)
 
-내용:
+원안은 `idx_memories_document_trgm`을 maintenance로 즉시 생성하는 것이었다. 교차 검증 실측(§8)으로 **보류**로 변경한다.
 
-```sql
--- 실행 조건:
--- 1. pg_trgm extension이 존재해야 한다.
--- 2. 일반 db-migrate manifest가 아니라 psql 직접 실행으로 수행한다.
--- 3. 운영 중 blocking을 줄이기 위해 CONCURRENTLY를 사용한다.
+- 단일 컬럼 문서 GIN은 chatbotgo의 현실 scope 분포(`user::<userid>`)에서 흔한 검색어에 대해 planner가 선택하지 않는다(C6 정정 2차). 지금 생성하면 write/vacuum 비용만 추가되고 `idx_scan`은 0으로 남는다.
+- 인덱스 도입 판정은 `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트로 미룬다: 실제 데이터·검색어 분포가 생긴 뒤 `EXPLAIN (ANALYZE)` 실측으로 필요성을 판정한다.
+- 인덱스가 필요해지면 검증된 후보는 단일 doc GIN이 아니라 **btree_gin 복합 GIN**이다: `CREATE EXTENSION btree_gin` 후 `gin (scope_key, (문서 expression) gin_trgm_ops)` — 교차 검증에서 힌트 없이 자연 선택됨을 확인했다(scope 동등 + trigram을 단일 Index Cond로 결합). 단, 0.1 threshold에서는 recheck 제거율이 높아 threshold 재조정과 함께 판단한다.
+- maintenance 파일(`pg18-create-memory-document-trgm-index.sql`)은 이번 PR에서 만들지 않는다. 활성화 게이트에서 인덱스 형태가 확정된 뒤 작성하며, 그때도 일반 migration이 아닌 maintenance(`CREATE INDEX CONCURRENTLY`, host `psql "$DATABASE_URL" -f ...` 직접 실행)로 수행한다. 컨테이너 내부 경로(`/workdir/...`) 실행은 postgres 서비스에 repo mount가 없어 불가능하므로 host 실행이 정본 경로다.
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_document_trgm
-ON memories
-USING gin ((coalesce(title, '') || E'\n' || coalesce(summary, '') || E'\n' || coalesce(body, '')) gin_trgm_ops);
-
-ANALYZE memories;
-```
-
-실행:
-
-```bash
-docker compose exec postgres psql \
-  -U postgres \
-  -d chatbot \
-  -f /workdir/scripts/db/maintenance/pg18-create-memory-document-trgm-index.sql
-```
-
-단, 컨테이너 안에 repo path가 없으면 host에서 실행한다.
-
-```bash
-psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-create-memory-document-trgm-index.sql
-```
-
-기존 개별 GIN 인덱스는 바로 제거하지 않는다.
-
-기존:
+기존 개별 GIN 인덱스 3개는 유지한다.
 
 ```sql
 idx_memories_body_trgm
@@ -336,13 +330,8 @@ idx_memories_title_trgm
 idx_memories_summary_trgm
 ```
 
-제거 조건:
-
-- `idx_memories_document_trgm.idx_scan > 0`
-- 7일 이상 운영 후 memory recall p95 악화 없음
-- `pg_stat_user_indexes`에서 기존 3개 인덱스의 `idx_scan`이 0 또는 충분히 낮음
-
-제거 maintenance:
+- C6 SQL 전환 후에는 새 문서 expression과 매칭되지 않아 어차피 사용되지 않지만(현재도 `idx_scan = 0`, 빈 테이블이라 유지 비용 0), §6.4 코드 롤백 시 검색 성능을 받치는 안전망이다.
+- 제거 시점: C6 코드가 안정화되어 롤백 가능성이 사라진 뒤(활성화 후 recall 정상 확인 또는 별도 결정), maintenance로 제거한다.
 
 ```sql
 DROP INDEX CONCURRENTLY IF EXISTS idx_memories_body_trgm;
@@ -514,33 +503,45 @@ ORDER BY relname;
 변경 파일:
 
 ```text
-docker-compose.yml
+docker-compose.yml                        # image pin + command 블록 + init-db mount + line 67 stale 주석 정정
 .env.example
-scripts/init-db/05-create-pg-stat-statements.sql
+scripts/init-db/05-create-pg-stat-statements.sql   # 디렉토리 신설 포함
 scripts/migrations/manifest.txt
 scripts/migrations/0009_pg18_autovacuum_policy.sql
-scripts/db/maintenance/pg18-observe-chatbotgo.sql
-scripts/db/maintenance/pg18-create-memory-document-trgm-index.sql
+scripts/db/maintenance/pg18-observe-chatbotgo.sql  # 디렉토리 신설 포함
+internal/dbmigrate/dbmigrate_test.go      # TestManifestOrder want 배열에 0009 추가 — 누락 시 go test ./... 확정 실패
 ```
 
-검증:
+정정(교차 검증): `TestManifestOrder`는 manifest 항목을 0002~0008로 하드코딩 단언하므로 0009 추가와 같은 PR에서 반드시 갱신한다. `docker-compose.yml:67`의 "pgdata18은 비어 있으므로 pg_dump→restore로 옮긴다" 주석은 라이브 실측(데이터가 이미 pgdata18에 있음)과 모순이므로 같이 정정한다. C7 보류에 따라 trigram index maintenance 파일은 이 목록에서 제외되었다.
+
+검증 (정정: `docker compose config`는 env_file 값을 펼치지 않으므로 pool 키는 파일에서 직접 확인한다):
 
 ```bash
-docker compose config | grep -E 'postgres:18.4|pg_stat_statements|io_method|shared_buffers|DATABASE_MAX_OPEN_CONNS'
+docker compose config | grep -E 'postgres:18.4|pg_stat_statements|io_method|shared_buffers'
+grep -E '^DATABASE_MAX_(OPEN|IDLE)_CONNS' .env.example .env
 go test ./...
 ```
 
 ### Phase 2 — PostgreSQL recreate 승인
 
-이미지 전환 가드가 있으므로, PG image가 바뀌는 경우 다음을 명시해야 한다.
+정정(라이브 실측): 운영 서버는 이미 18.4 바이너리이고 데이터도 `pgdata18`에 있으므로 `pg_dump -> restore`는 필요 없다. 그러나 `guard_postgres_image_transition`은 running image와 compose image의 **문자열** 비교라 `postgres:18` → `postgres:18.4` 태그 변경만으로 발동한다. GUC `command:` 블록 적용을 위해 recreate가 어차피 필요하므로 같은 창에서 진행한다.
 
 ```bash
-ALLOW_PG_IMAGE_SWAP=1 ./scripts/chatbotgo-redeploy.sh
+ALLOW_PG_IMAGE_SWAP=1 ./scripts/chatbotgo-redeploy.sh --no-build
 ```
 
-단, 기존 데이터가 PG17 volume에 있으면 먼저 `pg_dump -> restore` 절차를 완료해야 한다.
+recreate 동안 bot-chatbotgo의 DB 연결이 잠시 끊긴다. hololive Track A에서 동일 절차로 의존 서비스 5개의 재연결 백오프가 정상 동작함을 확인했고(A1), chatbotgo도 pool 재연결로 복구된다. redeploy 스크립트가 postgres healthy 대기 → `db-migrate` → bot recreate 순서를 보장한다.
 
-### Phase 3 — extension 확인
+### Phase 3 — extension 생성·확인
+
+기존 `pgdata18` 볼륨에는 init-db가 재실행되지 않으므로, recreate 직후 1회 수동 생성을 독립 단계로 실행한다 (라이브 실측: `to_regclass('pg_stat_statements')` = NULL).
+
+```bash
+docker compose exec postgres psql -U postgres -d chatbot \
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;'
+```
+
+확인:
 
 ```sql
 SHOW server_version;
@@ -572,24 +573,27 @@ WHERE extname IN ('pg_stat_statements', 'pg_trgm');
 docker compose -f docker-compose.chatbotgo.yml run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
 ```
 
-### Phase 5 — memory document trigram index 생성
+### Phase 5 — memory document trigram index 생성 (**보류**)
 
-운영 데이터가 충분히 작으면 maintenance window에서 실행한다.
+C7 정정 2차에 따라 이번 작업에서 실행하지 않는다. `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트에서 실제 데이터·검색어 분포로 `EXPLAIN (ANALYZE)`를 실측한 뒤, 인덱스 형태(btree_gin 복합 GIN 후보)를 확정하고 별도 maintenance로 진행한다. 활성화 게이트의 선행 조건: Phase 6 코드(AfterConnect threshold 포함)가 먼저 배포되어 있어야 한다.
 
-```bash
-psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-create-memory-document-trgm-index.sql
+### Phase 6 — 코드 변경 배포
+
+변경 파일:
+
+```text
+internal/agentmemory/store.go                    # recallCandidates() 문서 expression + % 전환 (C6)
+internal/agentmemory/store_integration_test.go   # 테스트 pool threshold 동일화 + 기존 랭킹 단언 재검토 + 희석 케이스 (아래)
+internal/app/app_storage.go                      # openMetadataRepo() AfterConnect로 pg_trgm.similarity_threshold=0.1 세션 고정 (C6)
+internal/config/load_memory.go                   # pool 기본값 20/10 → 8/4 하향 (C4)
+internal/config/*_test.go                        # 기본값 8/4 단언 테스트 추가 (C4)
 ```
 
-인덱스 생성 중에는 다음을 별도 세션에서 확인한다.
+테스트 요구사항 (교차 검증 반영):
 
-```sql
-SELECT pid, datname, relid::regclass, phase, blocks_done, blocks_total
-FROM pg_stat_progress_create_index;
-```
-
-### Phase 6 — 코드 쿼리 변경 배포
-
-`internal/agentmemory/store.go`의 `recallCandidates()`를 문서 expression 기반으로 바꾼다.
+- 통합 테스트의 pool 생성(`pgxpool.New`)은 `openMetadataRepo()`의 AfterConnect를 거치지 않아 `%`가 기본 threshold 0.3으로 평가된다 — 운영(0.1)과 불일치. 테스트 pool에도 동일한 `SET pg_trgm.similarity_threshold = 0.1`을 적용한다.
+- 기존 `TestStoreRecallRankingAndScopeIsolationIntegration`의 top-1 기대를 재검토한다. `GREATEST` → 문서 단위 sim 전환으로 sim 값이 바뀌며, 현재 기대가 통과하더라도 ILIKE 분기 매칭에 의존하는 우연일 수 있다.
+- "짧은 title 매치 + 긴 body" 희석 케이스를 추가하고, 흔한/희소 검색어 양쪽에서 **recall correctness**를 단언한다. GIN 플랜 형태는 단언하지 않는다 — 흔한 검색어에서는 인덱스가 선택되지 않으므로(C6 정정 2차) 플랜 단언은 통과 불가능한 테스트가 된다.
 
 배포 전 테스트:
 
@@ -615,11 +619,17 @@ psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-observe-chatbotgo.sql
 
 - `/ready` 정상
 - PostgreSQL OOMKilled=false
-- 일반 운영 중 `pg_stat_activity` active/idle 합 20 이하
-- memory recall query mean < 10ms
-- `idx_memories_document_trgm.idx_scan > 0`
+- 일반 운영 중 `pg_stat_activity` active/idle 합 16 이하 (pool cap 8+8)
+- bot-chatbotgo `docker inspect` Config.Env에 `DATABASE_MAX_OPEN_CONNS=8`, `DATABASE_MAX_IDLE_CONNS=4` 반영
 - temp block read/write 0 또는 무시 가능한 수준
 - `n_dead_tup`이 지속 증가하지 않음
+
+장기 메모리 관련 기준 (정정 2차 — 인덱스 플랜·idx_scan 기준 삭제):
+
+- 문서 GIN 관련 기준은 제거한다(C7 보류). `idx_scan > 0`은 검색어 분포 의존이라 무조건적 성공 기준으로 부적합하다는 것이 교차 검증 결론이다.
+- 비활성 동안: integration test의 recall correctness(흔한/희소 검색어 + 희석 케이스, threshold 0.1 동일화)가 통과 기준이다.
+- 활성화 게이트: `LONG_TERM_MEMORY_ENABLED=true` 전환 전에 Phase 6 코드가 배포되어 있어야 하고, 실제 데이터로 `EXPLAIN (ANALYZE)` 실측 후 인덱스 도입(btree_gin 복합 GIN 후보)을 별도 결정한다.
+- 활성화 후: memory recall query mean < 10ms를 `pg_stat_statements`로 관측한다.
 
 ## 6. 롤백
 
@@ -666,8 +676,10 @@ ALTER TABLE IF EXISTS memories RESET (
 
 ### 6.3. memory document trigram index 롤백
 
+C7 보류로 이번 작업에서는 해당 없음. 활성화 게이트에서 인덱스를 생성한 경우에만 적용한다.
+
 ```sql
-DROP INDEX CONCURRENTLY IF EXISTS idx_memories_document_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS <생성한 인덱스명>;
 ANALYZE memories;
 ```
 
@@ -681,13 +693,33 @@ ANALYZE memories;
 
 chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
-1. `postgres:18.4` pinning
+1. `postgres:18.4` pinning (라이브는 이미 18.4 바이너리 — 태그 고정만) + compose stale 주석 정정
 2. PG18 관측 GUC 추가
-3. `pg_stat_statements` extension init-db 추가
-4. DB pool cap을 8/4로 하향
-5. hot table autovacuum storage parameter migration 추가
-6. `memories` 검색 query를 단일 document expression 기준으로 변경
-7. `idx_memories_document_trgm`를 maintenance로 생성
-8. 7일 관측 후 기존 3개 개별 trigram index 제거 여부 결정
+3. `pg_stat_statements` extension init-db 추가 + 기존 볼륨 1회 수동 생성(Phase 3 독립 단계)
+4. DB pool cap을 8/4로 하향 — `.env.example`/운영 `.env` 명시 + `load_memory.go` 코드 기본값 하향 + 기본값 단언 테스트 (운영은 현재 코드 기본값 20/10에 의존 중)
+5. hot table autovacuum storage parameter migration 추가 + `TestManifestOrder` want 갱신 (누락 시 Phase 1 게이트 확정 실패)
+6. `memories` 검색 query를 단일 document expression + `%` 연산자 기준으로 변경 (`AfterConnect`로 threshold 세션 고정 — 1차 가치는 쿼리 정규화이며, 인덱스 사용은 검색어 분포 의존)
+7. 문서 trigram index는 **보류** — `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트에서 `EXPLAIN (ANALYZE)` 실측으로 인덱스 형태(btree_gin 복합 GIN 후보)를 별도 결정
+8. 기존 3개 개별 trigram index는 C6 롤백 안전망으로 유지 — 코드 안정화 후 제거 결정
 
-이 순서를 따르면 chatbotgo는 PG18의 관측, I/O, 메모리 envelope, 장기 메모리 검색 인덱스까지 전범위로 정리된다. 핵심은 “서버 튜닝만 하는 것”이 아니라, 검색 SQL과 인덱스 구조를 같이 정리하고, GIN index build는 일반 migration에서 분리하는 것이다.
+이 순서를 따르면 chatbotgo는 PG18의 관측, I/O, 메모리 envelope, 장기 메모리 검색 SQL까지 전범위로 정리된다. 핵심은 “서버 튜닝만 하는 것”이 아니라, 검색 SQL을 정규화하되 인덱스 도입은 실측 근거가 생길 때까지 보류하고, 모든 DDL성 작업을 일반 migration에서 분리하는 것이다.
+
+## 8. 교차 검증 노트 (2026-06-04)
+
+독립 리뷰어 3인 + 교차 반박 라운드로 이 문서를 검증했다. 전원 NEEDS-CHANGES 판정이었고, 반영 결과가 위 정정들이다.
+
+실측 확정된 사실:
+
+- §2 라이브 실측 전부 재확인 (18.4 바이너리, preload 부재, pool 코드 기본값 20/10 적용, `memories` 0행, 동시 커넥션 2).
+- C2/C9의 GUC·관측 SQL 컬럼 전부 PG18.4 유효 (`pg_stat_io`의 `read_bytes`/`write_bytes` 포함, `pg_stat_statements` 1.12, `track_wal_io_timing` 존재). C2 GUC 세트는 라이브 stock default와 대부분 동일 — 명시화가 본질.
+- `SET pg_trgm.similarity_threshold = 0.1` 세션 고정 + `%` 동작 검증 (`similarity('abcdef','abcxyz') = 0.2727`이 0.1에서 match, 0.3에서 non-match). `agentmemory.NewStore(MetadataPool)` wiring으로 AfterConnect 적용 지점 정확.
+- 단일 컬럼 문서 GIN은 scope 선필터 분포(scope당 5/50/100행, rpc 4.0/1.1, seqscan-off 강제 포함)에서 일관되게 미선택. 희소 검색어에서만 선택됨. `ORDER BY sim DESC`가 LIMIT early-stop을 봉쇄.
+- btree_gin 복합 GIN `gin(scope_key, (doc) gin_trgm_ops)`은 힌트 없이 자연 선택됨 (Index Cond에 scope 동등 + trigram 결합) — 활성화 게이트의 검증된 후보. 단 0.1 threshold에서 recheck 제거율 높음.
+- `TestManifestOrder`가 manifest 항목을 하드코딩 단언 — 0009 추가 시 미갱신이면 확정 실패 (베이스라인 그린 실측).
+- 호스트 메모리: 2×512MB PG 동시 가동에도 available 32GB로 비위험.
+
+미해결(비차단) 항목:
+
+- 운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인 — Phase 2 가드 비교 대상이 달라질 수 있으므로 적용 시 확인.
+- chatbotgo bot의 postgres recreate 중 재연결 동작은 hololive Track A 실측의 유추 — Phase 2 적용 시 직접 확인.
+- C8 대상에서 `chat_summary_cursors`/`user_preferences` 제외는 쓰기 빈도 근거 미기재 — 현 규모(각 수십 행)에서는 무해, 필요 시 후속.
