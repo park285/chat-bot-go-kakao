@@ -6,3 +6,4 @@
 0005 0005_image_quota_usage.sql
 0006 0006_nickname_history.sql
 0007 0007_agent_memory.sql
+0008 0008_chatbotgo_observed_rooms.sql

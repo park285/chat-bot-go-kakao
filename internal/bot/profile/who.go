@@ -176,9 +176,7 @@ func (c Controller) lookupNicknameHistory(ctx context.Context, meta *messageCont
 			return nil, fmt.Errorf("lookup stored nickname history: %w", err)
 		}
 
-		if len(history) > 0 {
-			return history, nil
-		}
+		return history, nil
 	}
 
 	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, 0)

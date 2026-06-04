@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
@@ -22,6 +23,8 @@ type Service struct {
 	downloadImageFn   func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
 	inlineCommandJobs bool
 	nicknameEvents    *memberidentity.NicknameEventDeduper
+	observedRoomsMu   sync.Mutex
+	observedRooms     map[string]struct{}
 }
 
 type replyPolicy struct {
@@ -120,5 +123,6 @@ func buildService(
 		serviceRuntimeConfig: runtime,
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
+		observedRooms:        make(map[string]struct{}),
 	}
 }

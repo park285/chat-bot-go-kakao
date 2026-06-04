@@ -28,6 +28,8 @@ type IrisConfig struct {
 	IrisDialTimeout           time.Duration
 	IrisResponseHeaderTimeout time.Duration
 	IrisIdleConnTimeout       time.Duration
+	NicknameReconcileInterval time.Duration
+	NicknameReconcileRooms    []string
 }
 
 type CLIProxyConfig struct {

@@ -140,6 +140,102 @@ func TestPostgresNicknameHistoryStore_SaveNicknameUpdateIsIdempotentByRoomAndSou
 	}
 }
 
+func TestPostgresNicknameHistoryStore_SaveNicknameUpdateLegacyRowPKConflictIsIgnored(t *testing.T) {
+	db := testDB(t)
+	ctx := t.Context()
+
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
+			t.Errorf("drop nickname_history: %v", err)
+		}
+	})
+
+	if err := MigrateNicknameHistorySchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := NewPostgresNicknameHistoryStore(db)
+	ts := time.Date(2026, time.June, 4, 7, 37, 23, 0, nicknameHistoryTimeZone).Unix()
+
+	if err := store.SaveNicknameHistory(ctx, testRoomID, "user-1", NicknameHistoryEntry{
+		OldNickname: "안영",
+		NewNickname: testFullNickname,
+		Timestamp:   ts,
+	}); err != nil {
+		t.Fatalf("SaveNicknameHistory() error = %v", err)
+	}
+
+	inserted, err := store.SaveNicknameUpdate(ctx, &NicknameUpdateRecord{
+		ChatID:              testRoomID,
+		UserID:              "user-1",
+		PreviousDisplayName: "안영",
+		CurrentDisplayName:  testFullNickname,
+		SourceLogID:         12345,
+		CreatedAtMs:         ts * 1000,
+	})
+	if err != nil {
+		t.Fatalf("SaveNicknameUpdate() error = %v", err)
+	}
+
+	if inserted {
+		t.Fatal("SaveNicknameUpdate() inserted = true, want false")
+	}
+}
+
+func TestPostgresNicknameHistoryStore_ObservedRoomsFeedReconcileRooms(t *testing.T) {
+	db := testDB(t)
+	ctx := t.Context()
+
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS chatbotgo_observed_rooms"); err != nil {
+			t.Errorf("drop chatbotgo_observed_rooms: %v", err)
+		}
+
+		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
+			t.Errorf("drop nickname_history: %v", err)
+		}
+	})
+
+	if err := MigrateNicknameHistorySchema(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := NewPostgresNicknameHistoryStore(db)
+	if err := store.ObserveRoom(ctx, "room-observed"); err != nil {
+		t.Fatalf("ObserveRoom(first) error = %v", err)
+	}
+
+	if err := store.ObserveRoom(ctx, "room-observed"); err != nil {
+		t.Fatalf("ObserveRoom(duplicate) error = %v", err)
+	}
+
+	if err := store.SaveNicknameHistory(ctx, "room-seeded", "user-1", NicknameHistoryEntry{
+		OldNickname: "초기닉",
+		NewNickname: "현재닉",
+		Timestamp:   time.Date(2026, time.June, 4, 7, 37, 23, 0, nicknameHistoryTimeZone).Unix(),
+	}); err != nil {
+		t.Fatalf("SaveNicknameHistory() error = %v", err)
+	}
+
+	got, err := store.ListReconcileRooms(ctx)
+	if err != nil {
+		t.Fatalf("ListReconcileRooms() error = %v", err)
+	}
+
+	want := map[string]bool{"room-observed": true, "room-seeded": true}
+	if len(got) != len(want) {
+		t.Fatalf("ListReconcileRooms() = %#v, want rooms %#v", got, want)
+	}
+
+	for _, roomID := range got {
+		if !want[roomID] {
+			t.Fatalf("ListReconcileRooms() returned unexpected room %q in %#v", roomID, got)
+		}
+	}
+}
+
 func TestPostgresNicknameHistoryStore_ListByNicknameMatchesOnlyLatestNickname(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()

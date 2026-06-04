@@ -60,6 +60,8 @@ func applyBotIrisEnvConfig(cfg *Config) {
 	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
 	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
 	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
+	cfg.NicknameReconcileInterval = envDuration("NICKNAME_HISTORY_RECONCILE_INTERVAL", 0)
+	cfg.NicknameReconcileRooms = envList("NICKNAME_HISTORY_RECONCILE_ROOMS")
 }
 
 func applyBotImageEnvConfig(cfg *Config) {

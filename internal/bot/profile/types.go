@@ -22,6 +22,10 @@ type NicknameUpdateStore interface {
 	SaveNicknameUpdate(ctx context.Context, event *NicknameUpdateRecord) (bool, error)
 }
 
+type ObservedRoomStore interface {
+	ObserveRoom(ctx context.Context, roomID string) error
+}
+
 type NicknameUpdateRecord struct {
 	ChatID              string
 	UserID              string
