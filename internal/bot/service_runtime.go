@@ -10,6 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -47,6 +48,8 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
+	s.observeIncomingRoom(ctx, msg)
+
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(messageContextFromIncoming(msg))) {
 		return
 	}
@@ -79,6 +82,55 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 		return
 	}
+}
+
+func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage) {
+	if s == nil || msg == nil {
+		return
+	}
+
+	roomID := strings.TrimSpace(msg.RoomID)
+	if roomID == "" {
+		return
+	}
+
+	s = ensureServiceNilGuards(s)
+
+	store, ok := s.nicknameHistoryStore.(profile.ObservedRoomStore)
+	if !ok || store == nil {
+		return
+	}
+
+	s.observedRoomsMu.Lock()
+
+	if s.observedRooms == nil {
+		s.observedRooms = make(map[string]struct{})
+	}
+
+	if _, seen := s.observedRooms[roomID]; seen {
+		s.observedRoomsMu.Unlock()
+
+		return
+	}
+
+	s.observedRoomsMu.Unlock()
+
+	if err := store.ObserveRoom(ctx, roomID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("chatbotgo_room_observe_failed", slog.String("room", roomID), slog.Any("error", err))
+		}
+
+		return
+	}
+
+	s.observedRoomsMu.Lock()
+
+	if s.observedRooms == nil {
+		s.observedRooms = make(map[string]struct{})
+	}
+
+	s.observedRooms[roomID] = struct{}{}
+	s.observedRoomsMu.Unlock()
 }
 
 func isPlainImageMessage(msg *IncomingMessage, parsed parse.ParsedCommand) bool {

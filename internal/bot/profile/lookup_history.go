@@ -182,13 +182,15 @@ type nicknameHistoryLimitConfig struct {
 	fetchAll       bool
 }
 
+const irisRoomEventsPageLimit = 500
+
 func nicknameHistoryLimits(limit int) nicknameHistoryLimitConfig {
 	if limit <= 0 {
-		return nicknameHistoryLimitConfig{eventScanLimit: 1000, fetchAll: true}
+		return nicknameHistoryLimitConfig{eventScanLimit: irisRoomEventsPageLimit, fetchAll: true}
 	}
 
 	return nicknameHistoryLimitConfig{
-		eventScanLimit: max(limit*20, 200),
+		eventScanLimit: min(max(limit*20, 200), irisRoomEventsPageLimit),
 		resultLimit:    limit,
 	}
 }
@@ -203,17 +205,26 @@ func (l *irisProfileLookup) listNicknameHistoryRecords(ctx context.Context, chat
 		return records, nil
 	}
 
-	records := make([]iris.RoomEventRecord, 0, limits.eventScanLimit)
+	records, err := fetchAllRoomEvents(ctx, l.client, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("fetch all room events: %w", err)
+	}
+
+	return records, nil
+}
+
+func fetchAllRoomEvents(ctx context.Context, client IrisRoomClient, chatID int64) ([]iris.RoomEventRecord, error) {
+	records := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
 	after := int64(0)
 
 	for {
-		page, err := l.client.GetRoomEvents(ctx, chatID, limits.eventScanLimit, after)
+		page, err := client.GetRoomEvents(ctx, chatID, irisRoomEventsPageLimit, after)
 		if err != nil {
 			return nil, fmt.Errorf("get paged room events after %d: %w", after, err)
 		}
 
 		records = append(records, page...)
-		if len(page) < limits.eventScanLimit {
+		if len(page) < irisRoomEventsPageLimit {
 			return records, nil
 		}
 

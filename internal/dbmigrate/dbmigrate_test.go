@@ -26,6 +26,7 @@ func TestManifestOrder(t *testing.T) {
 		"0005_image_quota_usage.sql",
 		"0006_nickname_history.sql",
 		"0007_agent_memory.sql",
+		"0008_chatbotgo_observed_rooms.sql",
 	}
 
 	if len(got) != len(want) {
@@ -114,6 +115,7 @@ func TestDriftBotTables(t *testing.T) {
 			"0004_chat_summary_cursors.sql",
 			"0005_image_quota_usage.sql",
 			"0006_nickname_history.sql",
+			"0008_chatbotgo_observed_rooms.sql",
 		),
 	); err != nil {
 		t.Fatalf("apply sql files: %v", err)

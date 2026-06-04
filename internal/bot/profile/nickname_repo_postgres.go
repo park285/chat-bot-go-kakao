@@ -44,6 +44,11 @@ CREATE INDEX IF NOT EXISTS idx_nickname_history_new_nickname
 CREATE UNIQUE INDEX IF NOT EXISTS idx_nickname_history_room_source_log
     ON nickname_history (room_id, source_log_id)
     WHERE source_log_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS chatbotgo_observed_rooms (
+    room_id       TEXT        PRIMARY KEY,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `
 
 type PostgresNicknameHistoryStore struct {
@@ -124,7 +129,7 @@ func (s *PostgresNicknameHistoryStore) SaveNicknameUpdate(ctx context.Context, e
              previous_display_name, current_display_name, source_log_id, created_at_ms
          )
          VALUES ($1, $2, $3, $4, $5, $6, $3, $4, $7, $8)
-         ON CONFLICT (room_id, source_log_id) WHERE source_log_id IS NOT NULL DO NOTHING`,
+         ON CONFLICT DO NOTHING`,
 		roomID, userID, previousDisplayName, currentDisplayName, eventTS, changedAt, event.SourceLogID, event.CreatedAtMs,
 	)
 	if err != nil {
@@ -137,6 +142,69 @@ func (s *PostgresNicknameHistoryStore) SaveNicknameUpdate(ctx context.Context, e
 	}
 
 	return rowsAffected > 0, nil
+}
+
+func (s *PostgresNicknameHistoryStore) ObserveRoom(ctx context.Context, roomID string) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return nil
+	}
+
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO chatbotgo_observed_rooms (room_id)
+         VALUES ($1)
+         ON CONFLICT DO NOTHING`,
+		roomID,
+	); err != nil {
+		return fmt.Errorf("observe chatbotgo room: %w", err)
+	}
+
+	return nil
+}
+
+func (s *PostgresNicknameHistoryStore) ListReconcileRooms(ctx context.Context) ([]string, error) {
+	if s == nil || s.db == nil {
+		return nil, nil
+	}
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT room_id FROM chatbotgo_observed_rooms
+         UNION
+         SELECT DISTINCT room_id FROM nickname_history
+         ORDER BY room_id`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("select nickname reconcile rooms: %w", err)
+	}
+
+	defer func() {
+		//nolint:gosec // rows.Err is checked below; close errors are not actionable for this read-only query.
+		rows.Close()
+	}()
+
+	rooms := make([]string, 0)
+
+	for rows.Next() {
+		var roomID string
+
+		if scanErr := rows.Scan(&roomID); scanErr != nil {
+			return nil, fmt.Errorf("scan nickname reconcile room: %w", scanErr)
+		}
+
+		if trimmed := strings.TrimSpace(roomID); trimmed != "" {
+			rooms = append(rooms, trimmed)
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate nickname reconcile rooms: %w", err)
+	}
+
+	return rooms, nil
 }
 
 func (s *PostgresNicknameHistoryStore) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
