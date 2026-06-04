@@ -198,7 +198,7 @@ func TestProcessImageQuestion_DownloadFailureSendsFailureReply(t *testing.T) {
 	}
 }
 
-func TestEnqueueImageQuestion_QueueFullSendsGenerationFailure(t *testing.T) {
+func TestEnqueueImageQuestion_QueueFullSendsQueueFullMessage(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
@@ -210,7 +210,7 @@ func TestEnqueueImageQuestion_QueueFullSendsGenerationFailure(t *testing.T) {
 		t.Fatal("EnqueueImageQuestion() = true, want false")
 	}
 
-	assertSingleImageReply(t, h.replies, "generation_failed")
+	assertSingleImageReply(t, h.replies, "queue_full")
 
 	if h.metrics.askAccepted != 0 {
 		t.Fatalf("askAccepted = %d, want 0", h.metrics.askAccepted)

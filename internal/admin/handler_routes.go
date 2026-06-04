@@ -17,7 +17,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	principal, status, ok := h.auth.Authorize(r, requiredRole)
 	if !ok {
-		slog.Warn("admin_request_denied",
+		h.deniedLogger().Warn("admin_request_denied",
 			slog.String("path", r.URL.Path),
 			slog.String("method", r.Method),
 			slog.Int("status", status),

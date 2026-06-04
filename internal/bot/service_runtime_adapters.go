@@ -172,7 +172,7 @@ func (r serviceSimRuntime) RenderAnswerOutput(text string) string {
 }
 
 func (r serviceSimRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
-	return enqueueCommandJob(ctx, r.Service, meta, release, run)
+	return enqueueCommandJob(ctx, r.Service, "sim", meta, release, run)
 }
 
 func (r serviceSimRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {

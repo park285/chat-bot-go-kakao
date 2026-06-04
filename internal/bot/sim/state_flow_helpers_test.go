@@ -30,6 +30,7 @@ func (g *simTestGuard) EnsureSafeFrom(input, source string) error {
 type simTestRuntime struct {
 	rejected          bool
 	lockDenied        bool
+	queueFull         bool
 	sendAnswerOK      bool
 	structured        bool
 	validationErr     error
@@ -116,7 +117,7 @@ func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *messageCon
 	_ = release
 	_ = run
 
-	return true
+	return !r.queueFull
 }
 
 func (r *simTestRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {

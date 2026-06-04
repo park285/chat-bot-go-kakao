@@ -59,6 +59,18 @@ func TestMigratedHandleLawCommandBanned(t *testing.T) {
 	assert.Equal(t, 1, h.rejected)
 }
 
+func TestMigratedHandleLawCommandQueueFullRepliesQueueFull(t *testing.T) {
+	t.Parallel()
+
+	h := newLawControllerHarness(t, func(h *lawControllerHarness) { h.queueFull = true })
+
+	h.controller.HandleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: testLawArticle})
+
+	assertSingleLawReply(t, h.replies, "queue_full")
+	assert.Equal(t, 0, h.metrics.askAccepted)
+	assert.Equal(t, int64(1), h.releaseCalls.Load())
+}
+
 func TestMigratedHandleLawCommandSuccess(t *testing.T) {
 	t.Parallel()
 

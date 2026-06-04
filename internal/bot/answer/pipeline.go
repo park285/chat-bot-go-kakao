@@ -10,6 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -114,7 +115,9 @@ func (s Controller) runWithProgressNotifiers(
 ) (cliproxy.CompletionResult, error) {
 	doneCh := make(chan struct{})
 
-	go s.runStreamNotifiers(ctx, meta, doneCh)
+	go runtimekit.RecoverLogged(s.Deps.Logger, "stream_notifiers", func() {
+		s.runStreamNotifiers(ctx, meta, doneCh)
+	})
 
 	defer close(doneCh)
 

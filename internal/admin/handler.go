@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -94,15 +95,16 @@ type Handler struct {
 	build     statusBuilder
 	sessions  SessionManager
 	auditLog  audit.AuditLogger
+	logger    *slog.Logger
 }
 
 type adminPrincipalContextKey struct{}
 
 func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
-	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, auditLogger)
+	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, auditLogger, nil)
 }
 
-func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
+func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger, logger *slog.Logger) *Handler {
 	return &Handler{
 		auth:      authorizer,
 		startedAt: startedAt.UTC(),
@@ -110,5 +112,14 @@ func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build
 		build:     build,
 		sessions:  sessions,
 		auditLog:  auditLogger,
+		logger:    logger,
 	}
+}
+
+func (h *Handler) deniedLogger() *slog.Logger {
+	if h.logger != nil {
+		return h.logger
+	}
+
+	return slog.Default()
 }

@@ -161,7 +161,7 @@ func TestAskCommandEnqueuesJob(t *testing.T) {
 	require.Empty(t, replier.messages)
 }
 
-func TestAskCommandQueueFullFallbackRepliesGenerationFailed(t *testing.T) {
+func TestAskCommandQueueFullFallbackRepliesQueueFull(t *testing.T) {
 	t.Parallel()
 
 	replier := &stubReplier{}
@@ -175,11 +175,12 @@ func TestAskCommandQueueFullFallbackRepliesGenerationFailed(t *testing.T) {
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, captureTestUserID))
 
-	require.Equal(t, 1, metrics.askAccepted)
+	require.Equal(t, 0, metrics.askAccepted)
+	require.Equal(t, 1, metrics.commandQueueFull)
 	require.Equal(t, 1, queue.submitCalls)
 	require.Empty(t, queue.tasks)
 	require.Zero(t, generator.calls)
-	require.Equal(t, []string{testGenerationFailedMessage}, replier.messages)
+	require.Equal(t, []string{"queue_full"}, replier.messages)
 
 	release, ok := svc.acquireUserLock(t.Context(), &messageContext{
 		RoomID: captureTestRoomID,

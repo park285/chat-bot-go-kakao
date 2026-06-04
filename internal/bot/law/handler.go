@@ -69,7 +69,7 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 		c.HandleLaw(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_law_queue_full_message_failed",
 		})
 

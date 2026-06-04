@@ -30,10 +30,14 @@ func main() {
 	}
 
 	if err := application.Run(ctx); err != nil {
-		slog.Error("app_run_failed", slog.Any("error", err))
+		reportAppRunFailure(err)
 		stop()
 		os.Exit(1)
 	}
 
 	stop()
+}
+
+func reportAppRunFailure(err error) {
+	slog.Error("app_run_failed", slog.Any("error", err))
 }

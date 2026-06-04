@@ -30,6 +30,7 @@ bot:
     download_failed: "image_download_failed"
   errors:
     generation_failed: "generation_failed"
+    queue_full: "queue_full"
     safety_blocked: "safety_blocked"
     already_processing: "already_processing"
 `
@@ -142,7 +143,7 @@ func (h *imageControllerHarness) controller() Controller {
 		NewJobContext: func(ctx context.Context) context.Context {
 			return ctx
 		},
-		EnqueueCommandJob: func(task func()) bool {
+		EnqueueCommandJob: func(_ context.Context, _ *MessageMeta, task func()) bool {
 			if h.queueReject {
 				return false
 			}

@@ -7,6 +7,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/ghostprune"
 )
@@ -32,6 +33,8 @@ func startGhostPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Con
 	go func() {
 		defer close(app.ghostPruneDone)
 
-		loop.Run(pruneCtx)
+		runtimekit.RecoverLogged(logger, "ghost_prune_loop", func() {
+			loop.Run(pruneCtx)
+		})
 	}()
 }

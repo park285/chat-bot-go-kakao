@@ -3,6 +3,7 @@ package draw
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,7 @@ type drawHandlerHarness struct {
 	guard        *drawTestGuard
 	metrics      *drawTestMetrics
 	drawStates   StateRepository
+	logger       *slog.Logger
 
 	mu                sync.Mutex
 	replies           []string
@@ -86,6 +88,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		Messages:                         testDrawMessages(t),
 		Prompts:                          testDrawPrompts(t),
 		Metrics:                          h.metrics,
+		Logger:                           h.logger,
 		DrawPool:                         h.queue,
 		DrawStates:                       h.drawStates,
 		DownloadImage:                    h.downloadImage,

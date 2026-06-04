@@ -28,7 +28,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 		jobCtx = c.newJobContext(ctx)
 	}
 
-	submitted := c.enqueueCommandJob(func() {
+	submitted := c.enqueueCommandJob(ctx, meta, func() {
 		defer release()
 
 		c.ProcessImageQuestion(jobCtx, meta, imageURL, prompt)
@@ -36,7 +36,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 
 	if !submitted {
 		release()
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_image_queue_full_message_failed",
 		})
 

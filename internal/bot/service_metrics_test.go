@@ -13,6 +13,7 @@ type stubMetrics struct {
 	alreadyProcessing    int
 	drawAccepted         int
 	drawQueueFull        int
+	commandQueueFull     int
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
@@ -38,5 +39,7 @@ func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }
 func (s *stubMetrics) ObserveDrawAccepted() { s.drawAccepted++ }
 
 func (s *stubMetrics) ObserveDrawQueueFull() { s.drawQueueFull++ }
+
+func (s *stubMetrics) ObserveCommandQueueFull() { s.commandQueueFull++ }
 
 var _ botMetrics = (*stubMetrics)(nil)
