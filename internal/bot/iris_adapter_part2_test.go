@@ -82,7 +82,7 @@ func assertConfirmedImageReplyMultipart(t *testing.T, w http.ResponseWriter, r *
 	t.Helper()
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader 이미 설정됨
+	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader 이미 설정됨.
 		t.Errorf("ParseMultipartForm() error = %v", err)
 		http.Error(w, "bad multipart", http.StatusBadRequest)
 
