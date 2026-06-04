@@ -157,14 +157,22 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 	// $2 = raw query(similarity/% 계산용), $3 = LIKE 메타문자 escape된 query(ILIKE 패턴용).
 	// 사용자 query의 %/_/\ 가 wildcard로 해석되지 않도록 분리한다.
 	// % 연산자의 컷오프는 세션 pg_trgm.similarity_threshold(운영: AfterConnect에서 0.1 고정)를 따른다.
+	// trigram 멤버십·랭킹은 컬럼별로 평가한다 — 문서 단위 sim은 긴 body가 title/summary 신호를
+	// 희석해 recall을 잃는다(실측: title sim 0.5, doc sim 0.029). 문서 expression은 ILIKE에만 쓴다.
 	matchSQL := `
 		SELECT ` + memoryColumns + `,
-			similarity((` + memorySearchDocumentSQL + `), $2) AS sim
+			GREATEST(
+				similarity(coalesce(title, ''), $2),
+				similarity(coalesce(summary, ''), $2),
+				similarity(coalesce(body, ''), $2)
+			) AS sim
 		FROM memories
 		WHERE scope_key = $1
 			AND (
 				(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
-				OR (` + memorySearchDocumentSQL + `) % $2
+				OR coalesce(title, '') % $2
+				OR coalesce(summary, '') % $2
+				OR coalesce(body, '') % $2
 			)
 		ORDER BY sim DESC, updated_at DESC
 		LIMIT $4
