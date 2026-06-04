@@ -265,7 +265,8 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 
 	defer func() { _ = sqlDB.Close() }()
 
-	if migErr := dbmigrate.Apply(ctx, sqlDB, dbmigrate.WithOnly("0002_user_preferences.sql", "0007_agent_memory.sql")); migErr != nil {
+	if migErr := dbmigrate.Apply(ctx, sqlDB, dbmigrate.WithOnly(
+		"0002_user_preferences.sql", "0007_agent_memory.sql", "0009_pg18_autovacuum_policy.sql")); migErr != nil {
 		t.Fatalf("dbmigrate.Apply() error = %v", migErr)
 	}
 

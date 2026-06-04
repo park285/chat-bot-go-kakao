@@ -196,7 +196,7 @@ guard_postgres_image_transition() {
   fi
 
   echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, compose=${desired}" >&2
-  echo "[chatbotgo-redeploy] refusing to recreate postgres; run the pg_dump->restore procedure, then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
+  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version (major upgrades need dump->restore), then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
   exit 1
 }
 
