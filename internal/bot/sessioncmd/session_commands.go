@@ -102,7 +102,7 @@ func (s Controller) rebindLoadedSessionMetadataBestEffort(ctx context.Context, m
 
 	updated.ThreadID = threadID
 
-	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &updated)
+	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &updated)
 }
 
 func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *messageContext, seq int) (*session.SessionMetadata, bool) {
@@ -338,7 +338,7 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *me
 		return 0, "", fmt.Errorf("create session: %w", createErr)
 	}
 
-	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &session.SessionMetadata{
+	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &session.SessionMetadata{
 		SessionID: ref.SessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,

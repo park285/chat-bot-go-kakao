@@ -36,9 +36,13 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 }
 
 func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {
+	var lastErr error
+
 	for _, path := range []string{"configs/law-index", filepath.Join("..", "..", "configs", "law-index")} {
 		index, err := lawindex.LoadIndex(path)
 		if err != nil {
+			lastErr = err
+
 			continue
 		}
 
@@ -46,7 +50,7 @@ func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {
 	}
 
 	if logger != nil {
-		logger.Warn("law_index_unavailable")
+		logger.Warn("law_index_unavailable", slog.Any("error", lastErr))
 	}
 
 	return nil
@@ -62,6 +66,8 @@ type lawPromptBundle struct {
 func loadLawPrompts() lawPromptBundle {
 	body, err := readLawPromptFile()
 	if err != nil {
+		slog.Warn("law_prompts_read_failed", slog.Any("error", err))
+
 		return lawPromptBundle{}
 	}
 
@@ -75,6 +81,8 @@ func loadLawPrompts() lawPromptBundle {
 	}
 
 	if unmarshalErr := yaml.Unmarshal(body, &cfg); unmarshalErr != nil {
+		slog.Warn("law_prompts_parse_failed", slog.Any("error", unmarshalErr))
+
 		return lawPromptBundle{}
 	}
 
