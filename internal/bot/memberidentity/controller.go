@@ -124,17 +124,6 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		)
 	}
 
-	if !c.saveNicknameUpdate(ctx, &profile.NicknameUpdateRecord{
-		ChatID:              roomID,
-		UserID:              targetUserID,
-		PreviousDisplayName: previousDisplayName,
-		CurrentDisplayName:  currentDisplayName,
-		SourceLogID:         event.SourceLogID,
-		CreatedAtMs:         event.CreatedAtMs,
-	}) {
-		return
-	}
-
 	message := c.Deps.Messages.Get(
 		"bot.profile.nickname_changed",
 		messageprovider.P("OldNickname", previousDisplayName),
@@ -161,52 +150,6 @@ func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {
 	c.Deps.NicknameEvents.seen[key] = struct{}{}
 
 	return true
-}
-
-func (c Controller) saveNicknameUpdate(ctx context.Context, event *profile.NicknameUpdateRecord) bool {
-	if event == nil {
-		return true
-	}
-
-	if c.Deps.NicknameUpdateStore != nil {
-		inserted, err := c.Deps.NicknameUpdateStore.SaveNicknameUpdate(ctx, event)
-		if err != nil {
-			c.logNicknameHistorySaveFailure(event, err)
-
-			return true
-		}
-
-		return inserted
-	}
-
-	if c.Deps.NicknameHistoryStore == nil {
-		return true
-	}
-
-	err := c.Deps.NicknameHistoryStore.SaveNicknameHistory(ctx, event.ChatID, event.UserID, profile.NicknameHistoryEntry{
-		OldNickname: event.PreviousDisplayName,
-		NewNickname: event.CurrentDisplayName,
-		Timestamp:   normalizeEventTimestamp(event.CreatedAtMs),
-	})
-	if err != nil {
-		c.logNicknameHistorySaveFailure(event, err)
-	}
-
-	return true
-}
-
-func (c Controller) logNicknameHistorySaveFailure(event *profile.NicknameUpdateRecord, err error) {
-	if c.Deps.Logger == nil || event == nil {
-		return
-	}
-
-	c.Deps.Logger.Warn(
-		"nickname_history_save_failed",
-		slog.String("room", event.ChatID),
-		slog.String("user_id", event.UserID),
-		slog.Int64("source_log_id", event.SourceLogID),
-		slog.Any("error", err),
-	)
 }
 
 func (c Controller) HandleIncomingProfileChange(msgText string, meta *MessageMeta) {
@@ -240,16 +183,6 @@ func decodeMemberIdentityEvent(raw string, target any) bool {
 	}
 
 	return json.Unmarshal([]byte(raw), target) == nil
-}
-
-func normalizeEventTimestamp(timestamp int64) int64 {
-	const millisecondEpochThreshold = int64(1_000_000_000_000)
-
-	if timestamp >= millisecondEpochThreshold || timestamp <= -millisecondEpochThreshold {
-		return timestamp / 1000
-	}
-
-	return timestamp
 }
 
 func (c Controller) logMemberIdentityDecodeFailure(meta *MessageMeta, eventType, raw string) {

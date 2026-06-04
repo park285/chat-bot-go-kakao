@@ -18,6 +18,7 @@ var (
 type IrisRoomClient interface {
 	GetMembers(ctx context.Context, chatID int64) (*iris.MemberListResponse, error)
 	GetRoomEvents(ctx context.Context, chatID int64, limit int, after int64) ([]iris.RoomEventRecord, error)
+	GetRoomEventsByType(ctx context.Context, chatID int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 
 type irisProfileLookup struct {

@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -10,13 +11,15 @@ import (
 )
 
 type stubIrisRoomClient struct {
-	members    *iris.MemberListResponse
-	events     []iris.RoomEventRecord
-	eventPages map[int64][]iris.RoomEventRecord
-	eventAfter []int64
-	err        error
-	eventsErr  error
-	eventLimit int
+	members         *iris.MemberListResponse
+	events          []iris.RoomEventRecord
+	eventPages      map[int64][]iris.RoomEventRecord
+	eventAfter      []int64
+	err             error
+	eventsErr       error
+	eventLimit      int
+	genericCalls    int
+	byTypeEventType []string
 }
 
 func (s *stubIrisRoomClient) GetMembers(context.Context, int64) (*iris.MemberListResponse, error) {
@@ -28,6 +31,28 @@ func (s *stubIrisRoomClient) GetMembers(context.Context, int64) (*iris.MemberLis
 }
 
 func (s *stubIrisRoomClient) GetRoomEvents(_ context.Context, _ int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
+	s.genericCalls++
+
+	events, err := s.serveRoomEvents(limit, after)
+	if err != nil {
+		return nil, fmt.Errorf("serve room events: %w", err)
+	}
+
+	return events, nil
+}
+
+func (s *stubIrisRoomClient) GetRoomEventsByType(_ context.Context, _ int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error) {
+	s.byTypeEventType = append(s.byTypeEventType, eventType)
+
+	events, err := s.serveRoomEvents(limit, after)
+	if err != nil {
+		return nil, fmt.Errorf("serve room events: %w", err)
+	}
+
+	return events, nil
+}
+
+func (s *stubIrisRoomClient) serveRoomEvents(limit int, after int64) ([]iris.RoomEventRecord, error) {
 	s.eventLimit = limit
 
 	s.eventAfter = append(s.eventAfter, after)

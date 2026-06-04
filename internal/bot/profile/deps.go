@@ -16,11 +16,11 @@ type Controller struct {
 }
 
 type Deps struct {
-	Runtime         Runtime
-	ProfileLookup   LookupClient
-	NicknameHistory NicknameHistoryStore
-	Messages        *messageprovider.Provider
-	Logger          *slog.Logger
+	Runtime              Runtime
+	ProfileLookup        LookupClient
+	NicknameHistoryCache NicknameHistoryStore
+	Messages             *messageprovider.Provider
+	Logger               *slog.Logger
 }
 
 //nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.

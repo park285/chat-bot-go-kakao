@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestLoadChatStatsNicknameHistoryUsesStoreAsSSOTWhenConfigured(t *testing.T) {
+func TestLoadChatStatsNicknameHistoryUsesIrisAsSSOTEvenWhenLocalStoreExists(t *testing.T) {
 	t.Parallel()
 
 	profileHistory := []NicknameHistoryEntry{
@@ -14,33 +14,40 @@ func TestLoadChatStatsNicknameHistoryUsesStoreAsSSOTWhenConfigured(t *testing.T)
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
 	ctrl := Controller{Deps: Deps{
-		NicknameHistory: &stubNicknameHistoryLookup{},
-		ProfileHistory:  &stubProfileHistoryLookup{history: profileHistory},
+		NicknameHistoryCache: &stubNicknameHistoryLookup{},
+		ProfileHistory:       &stubProfileHistoryLookup{history: profileHistory},
 	}}
 
 	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
-	if len(got) != 0 {
-		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want empty store result", got)
+	if len(got) != len(profileHistory) {
+		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want Iris history %#v", got, profileHistory)
+	}
+
+	for i := range profileHistory {
+		if got[i] != profileHistory[i] {
+			t.Fatalf("loadChatStatsNicknameHistory()[%d] = %#v, want %#v", i, got[i], profileHistory[i])
+		}
 	}
 }
 
-func TestLoadChatStatsNicknameHistoryDoesNotFallbackWhenStoreErrors(t *testing.T) {
+func TestLoadChatStatsNicknameHistoryUsesIrisAsSSOTEvenWhenLocalStoreErrors(t *testing.T) {
 	t.Parallel()
 
+	profileHistory := []NicknameHistoryEntry{
+		{OldNickname: "안영", NewNickname: "배부른 춘식이", Timestamp: 2},
+	}
 	ctrl := Controller{Deps: Deps{
-		NicknameHistory: &stubNicknameHistoryLookup{err: errors.New("pg unavailable")},
-		ProfileHistory: &stubProfileHistoryLookup{history: []NicknameHistoryEntry{
-			{OldNickname: "안영", NewNickname: "배부른 춘식이", Timestamp: 2},
-		}},
+		NicknameHistoryCache: &stubNicknameHistoryLookup{err: errors.New("pg unavailable")},
+		ProfileHistory:       &stubProfileHistoryLookup{history: profileHistory},
 	}}
 
 	got := ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
-	if len(got) != 0 {
-		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want nil/empty on store error", got)
+	if len(got) != len(profileHistory) {
+		t.Fatalf("loadChatStatsNicknameHistory() = %#v, want Iris history %#v", got, profileHistory)
 	}
 }
 
-func TestLoadChatStatsNicknameHistoryFallsBackWhenStoreIsMissing(t *testing.T) {
+func TestLoadChatStatsNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testing.T) {
 	t.Parallel()
 
 	profileHistory := []NicknameHistoryEntry{

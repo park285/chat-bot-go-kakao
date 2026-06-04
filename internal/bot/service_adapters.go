@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -239,19 +238,11 @@ func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, m
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	s = ensureServiceNilGuards(s)
 
-	var nicknameUpdateStore profile.NicknameUpdateStore
-
-	if store, ok := s.nicknameHistoryStore.(profile.NicknameUpdateStore); ok {
-		nicknameUpdateStore = store
-	}
-
 	return memberidentity.Deps{
-		Runtime:              serviceMemberIdentityRuntime{s},
-		NicknameHistoryStore: s.nicknameHistoryStore,
-		NicknameUpdateStore:  nicknameUpdateStore,
-		Messages:             s.messages,
-		Logger:               s.logger,
-		NicknameEvents:       s.nicknameEvents,
+		Runtime:        serviceMemberIdentityRuntime{s},
+		Messages:       s.messages,
+		Logger:         s.logger,
+		NicknameEvents: s.nicknameEvents,
 	}
 }
 

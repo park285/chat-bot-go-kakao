@@ -197,7 +197,7 @@ func nicknameHistoryLimits(limit int) nicknameHistoryLimitConfig {
 
 func (l *irisProfileLookup) listNicknameHistoryRecords(ctx context.Context, chatID int64, limits nicknameHistoryLimitConfig) ([]iris.RoomEventRecord, error) {
 	if !limits.fetchAll {
-		records, err := l.client.GetRoomEvents(ctx, chatID, limits.eventScanLimit, 0)
+		records, err := l.client.GetRoomEventsByType(ctx, chatID, memberNicknameUpdatedEventType, limits.eventScanLimit, 0)
 		if err != nil {
 			return nil, fmt.Errorf("get bounded room events: %w", err)
 		}
@@ -218,7 +218,7 @@ func fetchAllRoomEvents(ctx context.Context, client IrisRoomClient, chatID int64
 	after := int64(0)
 
 	for {
-		page, err := client.GetRoomEvents(ctx, chatID, irisRoomEventsPageLimit, after)
+		page, err := client.GetRoomEventsByType(ctx, chatID, memberNicknameUpdatedEventType, irisRoomEventsPageLimit, after)
 		if err != nil {
 			return nil, fmt.Errorf("get paged room events after %d: %w", after, err)
 		}

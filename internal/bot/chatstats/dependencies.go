@@ -96,17 +96,17 @@ type ProfileHistoryLookup interface {
 }
 
 type Deps struct {
-	Analytics         Analytics
-	Cursors           CursorStore
-	SummaryPool       TaskQueue
-	Generator         Generator
-	Messages          *messageprovider.Provider
-	Prompts           *prompt.Store
-	Metrics           Metrics
-	Logger            *slog.Logger
-	NicknameHistory   NicknameHistoryLookup
-	ProfileHistory    ProfileHistoryLookup
-	GenerationTimeout time.Duration
+	Analytics            Analytics
+	Cursors              CursorStore
+	SummaryPool          TaskQueue
+	Generator            Generator
+	Messages             *messageprovider.Provider
+	Prompts              *prompt.Store
+	Metrics              Metrics
+	Logger               *slog.Logger
+	NicknameHistoryCache NicknameHistoryLookup
+	ProfileHistory       ProfileHistoryLookup
+	GenerationTimeout    time.Duration
 
 	RejectIfBanned                func(meta *MessageMeta) bool
 	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
