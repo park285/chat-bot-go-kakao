@@ -129,7 +129,7 @@ func TestStoreRecallRespectsSessionSimilarityThresholdIntegration(t *testing.T) 
 		t.Fatalf("Upsert() error = %v", err)
 	}
 
-	// title의 연속 부분문자열이 아니라 ILIKE 비매칭, doc similarity ≈ 0.195 — 0.1과 0.9 threshold 사이.
+	// title의 연속 부분문자열이 아니라 ILIKE 비매칭, title similarity ≈ 0.577 — 0.1과 0.9 threshold 사이.
 	const fuzzyQuery = "sourdoug starter"
 
 	got, err := env.store.Recall(ctx, scope, fuzzyQuery, 5)
@@ -163,15 +163,14 @@ func TestStoreRecallSurvivesLongBodyDilutionIntegration(t *testing.T) {
 	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-dl"}
 
 	record := Record{
-		ID:       env.recordID("kimchi"),
-		ScopeKey: scope.Key(),
-		RoomID:   scope.RoomID,
-		UserID:   scope.UserID,
-		ThreadID: scope.ThreadID,
-		Title:    "kimchi recipe",
-		Summary:  "",
-		Body: strings.Repeat(
-			"Completely unrelated filler text about weather patterns, train schedules, and quarterly reports. ", 12),
+		ID:         env.recordID("kimchi"),
+		ScopeKey:   scope.Key(),
+		RoomID:     scope.RoomID,
+		UserID:     scope.UserID,
+		ThreadID:   scope.ThreadID,
+		Title:      "kimchi recipe",
+		Summary:    "",
+		Body:       diverseFillerBody(40),
 		Importance: 0.4,
 		CreatedAt:  now,
 		UpdatedAt:  now,
@@ -182,11 +181,21 @@ func TestStoreRecallSurvivesLongBodyDilutionIntegration(t *testing.T) {
 
 	got, err := env.store.Recall(ctx, scope, "kimchi recipe", 5)
 	if err != nil {
-		t.Fatalf("Recall() error = %v", err)
+		t.Fatalf("Recall(exact) error = %v", err)
 	}
 
 	if len(got) != 1 || got[0].ID != env.recordID("kimchi") {
-		t.Fatalf("Recall() = %#v, want kimchi record despite long-body dilution", got)
+		t.Fatalf("Recall(exact) = %#v, want kimchi record via ILIKE branch", got)
+	}
+
+	// ILIKE 비매칭 fuzzy query — title sim 0.5, 문서 단위 sim 0.029(0.1 미달). 컬럼별 trigram 멤버십이어야 recall이 유지된다.
+	got, err = env.store.Recall(ctx, scope, "kimchee recipie", 5)
+	if err != nil {
+		t.Fatalf("Recall(fuzzy) error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != env.recordID("kimchi") {
+		t.Fatalf("Recall(fuzzy) = %#v, want kimchi record despite long-body dilution", got)
 	}
 }
 
@@ -288,6 +297,15 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 
 func (e integrationStoreEnv) recordID(suffix string) string {
 	return e.prefix + "-" + suffix
+}
+
+func diverseFillerBody(tokens int) string {
+	parts := make([]string, tokens)
+	for i := range parts {
+		parts[i] = fmt.Sprintf("%08x", uint32(i)*2654435761)
+	}
+
+	return strings.Join(parts, " ")
 }
 
 func newThresholdPool(t *testing.T, dsn, threshold string) *pgxpool.Pool {

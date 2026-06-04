@@ -313,6 +313,37 @@ matchSQL := `
 - 따라서 이 변경의 1차 가치는 쿼리 구조 정규화(단일 expression + threshold 일원화)이며, 인덱스 전략은 C7에서 보류로 처리한다.
 - 의미 변화: `GREATEST(컬럼별 similarity)` → 문서 단위 similarity는 긴 body가 짧은 title 매치를 희석할 수 있다. 운영 `memories`는 현재 0 rows이고 `LONG_TERM_MEMORY_ENABLED=false`라 회귀 영향이 없다. integration test에 "짧은 title 매치 + 긴 body" 희석 케이스를 추가해 recall이 유지되는지 커버한다. 희석이 문제가 되면 SELECT의 sim만 `GREATEST` 형태로 되돌리는 선택지가 있다(WHERE는 문서 expression 유지).
 
+정정 3차 (교차 토론 2차 — 구현 검증 실측, §8 참고) — trigram 멤버십·랭킹을 **컬럼별로 복원**한다:
+
+- 정정 2차의 수용 근거("희석에도 recall 유지")가 실측으로 반증되었다. 다양(비반복) 본문 1.3KB에서 fuzzy query(ILIKE 비매칭)의 title sim은 0.5인데 문서 단위 sim은 0.029로 붕괴해 `%` 멤버십을 탈락한다 — 구 코드는 recall, 문서 단위 코드는 누락. 반복 filler는 unique trigram이 한 번만 늘어 희석이 약해(0.139) 이 회귀를 드러내지 못했고, 정확 일치 query는 ILIKE 분기에 가려 테스트가 통과해 버렸다.
+- title/summary는 증류된 검색 신호다. body 길이로 그 신호가 희석되는 것은 관련성 버그이므로, 멤버십은 `coalesce(col, '') % $2` 컬럼별 3분기, SELECT sim은 `GREATEST(컬럼별 similarity)`로 복원한다. ILIKE 분기는 문서 expression을 유지한다(컬럼별 ILIKE 3개의 상위집합 — 컬럼 경계를 걸치는 부분문자열도 매칭).
+- AfterConnect의 `SET pg_trgm.similarity_threshold = 0.1` 세션 고정은 그대로 유효하다 — 이제 컬럼별 `%`의 컷오프로 작동한다.
+- 경계 정정: `%`는 `similarity >= threshold`다 (threshold 1.0에서 sim 1.0이 match로 실측, 소스 `trgm_op.c`의 `res >= nlimit`). PG 공식 문서의 "greater than" 문구는 구현과 다르다. 정정 1차의 "기존 `> 0.1` 필터와 등가" 표현은 경계 포함 여부에서 부정확 — 영향은 measure-zero라 수용.
+- 인덱스 정합: 컬럼별 `%`는 롤백 안전망으로 보존한 기존 3개 컬럼별 GIN과 정합한다. C7의 btree_gin 복합 GIN 후보는 문서 ILIKE 분기 평가용으로 여전히 유효하다.
+
+최종 `matchSQL` 형태:
+
+```go
+matchSQL := `
+	SELECT ` + memoryColumns + `,
+		GREATEST(
+			similarity(coalesce(title, ''), $2),
+			similarity(coalesce(summary, ''), $2),
+			similarity(coalesce(body, ''), $2)
+		) AS sim
+	FROM memories
+	WHERE scope_key = $1
+		AND (
+			(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
+			OR coalesce(title, '') % $2
+			OR coalesce(summary, '') % $2
+			OR coalesce(body, '') % $2
+		)
+	ORDER BY sim DESC, updated_at DESC
+	LIMIT $4
+`
+```
+
 ### 결정 C7 — memories document trigram index는 **보류**한다 (정정 2차)
 
 원안은 `idx_memories_document_trgm`을 maintenance로 즉시 생성하는 것이었다. 교차 검증 실측(§8)으로 **보류**로 변경한다.
@@ -594,6 +625,7 @@ internal/config/*_test.go                        # 기본값 8/4 단언 테스�
 - 통합 테스트의 pool 생성(`pgxpool.New`)은 `openMetadataRepo()`의 AfterConnect를 거치지 않아 `%`가 기본 threshold 0.3으로 평가된다 — 운영(0.1)과 불일치. 테스트 pool에도 동일한 `SET pg_trgm.similarity_threshold = 0.1`을 적용한다.
 - 기존 `TestStoreRecallRankingAndScopeIsolationIntegration`의 top-1 기대를 재검토한다. `GREATEST` → 문서 단위 sim 전환으로 sim 값이 바뀌며, 현재 기대가 통과하더라도 ILIKE 분기 매칭에 의존하는 우연일 수 있다.
 - "짧은 title 매치 + 긴 body" 희석 케이스를 추가하고, 흔한/희소 검색어 양쪽에서 **recall correctness**를 단언한다. GIN 플랜 형태는 단언하지 않는다 — 흔한 검색어에서는 인덱스가 선택되지 않으므로(C6 정정 2차) 플랜 단언은 통과 불가능한 테스트가 된다.
+- 희석 케이스는 **ILIKE 비매칭 fuzzy query + 다양(비반복) 본문**이어야 trigram 분기를 단독 검증한다(정정 3차 실측). 정확 일치 query는 ILIKE 분기에 가려 무조건 통과하고, 반복 filler는 unique trigram이 한 번만 늘어 희석을 일으키지 못한다(반복 0.139 vs 다양 0.029).
 
 배포 전 테스트:
 
@@ -698,7 +730,7 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 3. `pg_stat_statements` extension init-db 추가 + 기존 볼륨 1회 수동 생성(Phase 3 독립 단계)
 4. DB pool cap을 8/4로 하향 — `.env.example`/운영 `.env` 명시 + `load_memory.go` 코드 기본값 하향 + 기본값 단언 테스트 (운영은 현재 코드 기본값 20/10에 의존 중)
 5. hot table autovacuum storage parameter migration 추가 + `TestManifestOrder` want 갱신 (누락 시 Phase 1 게이트 확정 실패)
-6. `memories` 검색 query를 단일 document expression + `%` 연산자 기준으로 변경 (`AfterConnect`로 threshold 세션 고정 — 1차 가치는 쿼리 정규화이며, 인덱스 사용은 검색어 분포 의존)
+6. `memories` 검색 query 정규화 — ILIKE는 문서 expression, trigram 멤버십·랭킹은 컬럼별 `%` + `GREATEST` (정정 3차; `AfterConnect`로 threshold 세션 고정)
 7. 문서 trigram index는 **보류** — `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트에서 `EXPLAIN (ANALYZE)` 실측으로 인덱스 형태(btree_gin 복합 GIN 후보)를 별도 결정
 8. 기존 3개 개별 trigram index는 C6 롤백 안전망으로 유지 — 코드 안정화 후 제거 결정
 
@@ -723,3 +755,21 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 - 운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인 — Phase 2 가드 비교 대상이 달라질 수 있으므로 적용 시 확인.
 - chatbotgo bot의 postgres recreate 중 재연결 동작은 hololive Track A 실측의 유추 — Phase 2 적용 시 직접 확인.
 - C8 대상에서 `chat_summary_cursors`/`user_preferences` 제외는 쓰기 빈도 근거 미기재 — 현 규모(각 수십 행)에서는 무해, 필요 시 후속.
+
+### 교차 토론 2차 — 구현 검증 (2026-06-04, 커밋 54855af1d 대상)
+
+독립 리뷰어 3인 + 교차 반박 라운드로 Phase 1+6 구현 커밋을 검증했다. 전원 NEEDS-CHANGES로 수렴했고, 반영 결과가 C6 정정 3차다.
+
+실측 확정된 사실:
+
+- 희석 회귀 실증: 다양(비반복) 본문 1.3KB + fuzzy query(ILIKE 비매칭)에서 title sim 0.5, 문서 단위 sim 0.029 — 구 코드(컬럼별 `> 0.1`)는 recall, 문서 단위 `%` 코드는 누락. 커밋 54855af1d의 희석 테스트는 query가 title과 정확 일치해 ILIKE 분기로 무조건 통과 — trigram 희석을 검증하지 못했다.
+- `%` 경계: `similarity >= threshold` (threshold 1.0에서 sim 1.0 match 실측, 소스 `trgm_op.c` `res >= nlimit`, 바이너리 디스어셈블 `setae` 일치). PG 공식 문서 "greater than" 문구는 구현과 괴리. 구 `> 0.1` 대비 경계 포함 — measure-zero.
+- `DATABASE_MAX_IDLE_CONNS`는 pgxpool에 적용되지 않는다(pgxpool은 `MaxConns`만 사용) — quota `database/sql` 풀에만 유효. C4 모델(metadata 8 + quota 8 = 16 cap)과는 일치.
+- AfterConnect GUC 부작용 봉쇄 재확인: `internal/session/`에 `%`/`similarity`/ILIKE 사용 0건, quota DB는 AfterConnect 없는 별도 풀.
+
+비차단 후속(활성화 게이트 이전 권장):
+
+- `escapeLikePattern` 단위 테스트 부재 (통합 DB 불필요한 순수 함수).
+- `chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale (라이브는 이미 pgdata18).
+- LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정.
+- 통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).
