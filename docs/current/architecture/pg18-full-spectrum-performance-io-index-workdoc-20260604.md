@@ -780,6 +780,12 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 - 실재 결함 2건과 해소: (1) `btree_gin` 1.3이 라이브에 미기록 잔존(플랜 교차 검증의 EXPLAIN 실험 잔재 — oid 순서상 Phase 3 이전 생성, 의존 인덱스 0건) → `DROP EXTENSION btree_gin`으로 C7 보류 상태 복원, extension 카탈로그 = plpgsql/pg_trgm/pg_stat_statements. (2) envelope 2GB·pool 16/8 변경 6개 파일이 미커밋 상태로 라이브 구동(dirty 빌드) → 본 커밋으로 SSOT 복원, `git revert` 롤백 경로 회복.
 - 잔여(비차단): C4 본문-정정 병존은 본문에 포인터 추가로 해소. `escapeLikePattern` 단위 테스트는 §8 후속 유지.
 
+활성화 게이트 개시 (2026-06-04 17:42 KST — `LONG_TERM_MEMORY_ENABLED=true`):
+
+- OpenBao KV `kv/prod/chatbotgo/bot-env` patch → agent 재렌더(`/run/chatbotgo/bot.env`) → bot recreate(`--no-build`). 컨테이너 env `LONG_TERM_MEMORY_ENABLED=true` 실측, healthy. 배포 바이너리는 `c90fd7598` clean 빌드(`vcs.modified=false`).
+- 베이스라인: bot 커넥션 2 idle(pool cap 16 대비 여유), `memories` 0 live/25 dead.
+- 게이트 판정 대기 항목(데이터 축적 후 실측): ① C7 인덱스 — 실제 검색어 분포로 `EXPLAIN (ANALYZE)` 후 btree_gin 복합 GIN 도입 여부 판정(필요 시 `CREATE EXTENSION btree_gin`부터 maintenance로), ② pool 경합 — capture worker 4 동시 write 부하에서 `pg_stat_activity` waiting 관측, ③ Phase 7 기준(`pg18-observe-chatbotgo.sql`) 재실행으로 recall/upsert 쿼리 latency 확인.
+
 ### 교차 토론 2차 — 구현 검증 (2026-06-04, 커밋 54855af1d 대상)
 
 독립 리뷰어 3인 + 교차 반박 라운드로 Phase 1+6 구현 커밋을 검증했다. 전원 NEEDS-CHANGES로 수렴했고, 반영 결과가 C6 정정 3차다.
