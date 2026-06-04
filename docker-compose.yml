@@ -19,7 +19,7 @@ x-app-runtime: &app-runtime
   volumes: ["./secrets:/run/secrets:ro", "./logs:/app/logs"]
   extra_hosts: ["host.docker.internal:host-gateway"]
   <<: *service-hardening
-  mem_limit: 256m
+  mem_limit: 512m
   cpus: 1.0
   logging: *default-logging
 
@@ -59,14 +59,14 @@ services:
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD", "valkey-cli", "ping"]
-    mem_limit: 128m
+    mem_limit: 512m
     cpus: 0.5
     logging: *default-logging
 
   postgres:
     # PG17 구 볼륨(pgdata)은 분리 보존 — 라이브 데이터는 pgdata18로 이전 완료(2026-06 PG18 전환).
     image: ${POSTGRES_IMAGE:-postgres:18.4}
-    shm_size: 128mb
+    shm_size: 512mb
     command:
       - postgres
       - "-c"
@@ -82,13 +82,13 @@ services:
       - "-c"
       - "track_wal_io_timing=on"
       - "-c"
-      - "shared_buffers=128MB"
+      - "shared_buffers=512MB"
       - "-c"
-      - "effective_cache_size=256MB"
+      - "effective_cache_size=1536MB"
       - "-c"
-      - "maintenance_work_mem=64MB"
+      - "maintenance_work_mem=256MB"
       - "-c"
-      - "work_mem=4MB"
+      - "work_mem=16MB"
       - "-c"
       - "io_method=worker"
       - "-c"
@@ -111,7 +111,7 @@ services:
     volumes:
       - "pgdata18:/var/lib/postgresql/data"
       - "./scripts/init-db:/docker-entrypoint-initdb.d:ro"
-    mem_limit: 512m
+    mem_limit: 2g
     cpus: 1.0
     logging: *default-logging
 

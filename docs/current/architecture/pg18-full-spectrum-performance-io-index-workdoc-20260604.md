@@ -98,6 +98,8 @@ postgres:
 
 chatbotgo의 postgres는 `mem_limit: 512m`, `cpus: 1.0`이다. 따라서 기본 정책은 “작게, 명시적으로, 관측 가능하게”이다.
 
+정정(2026-06-04 2차 적용): envelope를 **2GB**로 상향했다(호스트 61GB/available 32GB 실측). `mem_limit: 2g`, `shm_size: 512mb`, `shared_buffers=512MB`, `effective_cache_size=1536MB`, `work_mem=16MB`, `maintenance_work_mem=256MB`. valkey 512m, bot-chatbotgo 512m, `x-app-runtime` 512m로 동반 상향. “작게, 명시적으로, 관측 가능하게” 정책 자체는 유지 — 값만 새 envelope에 재산정.
+
 ## 4. 최종 결정 사항
 
 ### 결정 C1 — PostgreSQL image는 patch version까지 pinning한다
@@ -226,7 +228,9 @@ DATABASE_MAX_IDLE_CONNS=4
 
 정정(운영 실측): 운영 bot-chatbotgo 컨테이너에는 이 두 키가 설정되어 있지 않아 `internal/config/load_memory.go`의 코드 기본값 20/10이 적용 중이다. `.env.example`만 바꾸면 운영에는 아무 효과가 없다. 따라서 두 가지를 같이 한다.
 
-1. `internal/config/load_memory.go`의 기본값을 `envInt("DATABASE_MAX_OPEN_CONNS", 8)`, `envInt("DATABASE_MAX_IDLE_CONNS", 4)`로 내린다. 설정이 누락된 배포에서도 envelope가 안전해진다. 새 기본값 8/4를 단언하는 config 테스트를 추가한다 — 현재 기본값을 단언하는 테스트는 없고(env override 테스트만 존재), `validateMemoryDatabase`는 `LONG_TERM_MEMORY_ENABLED=false`에서 pool 값을 검증하지 않으므로 부팅 검증에도 의존할 수 없다.
+정정(2026-06-04 2차 적용): envelope 2GB 상향(§3.3 정정)과 함께 pool 기본값을 **16/8**로 재상향했다(코드 기본값 + `.env.example` + 기본값 단언 테스트 동기 갱신). 총 cap 32(= metadata pgxpool 16 + quota sql.DB 16), worst-case 백엔드 ~320MB로 2GB에서 여유. 참고: `DATABASE_MAX_IDLE_CONNS`는 pgxpool에 적용되지 않고 quota `database/sql` 풀에만 유효하다(§8 교차 토론 2차).
+
+1. `internal/config/load_memory.go`의 기본값을 `envInt("DATABASE_MAX_OPEN_CONNS", 8)`, `envInt("DATABASE_MAX_IDLE_CONNS", 4)`로 내린다(이후 2차 적용에서 16/8로 재상향 — 아래 정정). 설정이 누락된 배포에서도 envelope가 안전해진다. 새 기본값을 단언하는 config 테스트를 추가한다 — 현재 기본값을 단언하는 테스트는 없고(env override 테스트만 존재), `validateMemoryDatabase`는 `LONG_TERM_MEMORY_ENABLED=false`에서 pool 값을 검증하지 않으므로 부팅 검증에도 의존할 수 없다.
 2. 운영 `.env`에도 8/4를 명시하고, bot-chatbotgo recreate 후 `docker inspect` Config.Env로 반영을 확인한다.
 
 이유:
@@ -752,9 +756,29 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
 미해결(비차단) 항목:
 
-- 운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인 — Phase 2 가드 비교 대상이 달라질 수 있으므로 적용 시 확인.
-- chatbotgo bot의 postgres recreate 중 재연결 동작은 hololive Track A 실측의 유추 — Phase 2 적용 시 직접 확인.
+- ~~운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인~~ → 라이브 적용 시 실측 해소: 렌더링된 `.env`/`.env.chatbotgo`에 `POSTGRES_IMAGE`·`DATABASE_MAX_*` 키 부재 — compose 기본값 `postgres:18.4`와 코드 기본값 8/4가 적용된다.
+- ~~chatbotgo bot의 postgres recreate 중 재연결 동작~~ → 비쟁점으로 해소: redeploy 스크립트가 postgres 기동 완료 후 bot을 recreate하므로 bot은 항상 새 postgres에 신규 연결한다.
 - C8 대상에서 `chat_summary_cursors`/`user_preferences` 제외는 쓰기 빈도 근거 미기재 — 현 규모(각 수십 행)에서는 무해, 필요 시 후속.
+
+## 9. 라이브 적용 기록 (2026-06-04 16:16~16:18 KST)
+
+- Phase 2: postgres `postgres:18.4` + GUC 14개 `-c` 인자 전체로 recreate 완료 (`SHOW`로 `shared_preload_libraries=pg_stat_statements`, `io_method=worker`, `track_io_timing=on`, `track_wal_io_timing=on`, `shared_buffers=128MB` 확인).
+- Phase 4: migration 0009 적용 — 4개 테이블 `reloptions` 실측 확인. bot recreate 후 healthy, 바이너리 해시 host↔container 일치, `session_metadata_repo_ready`(AfterConnect 포함 pool 정상).
+- Phase 3: `CREATE EXTENSION pg_stat_statements` 수동 실행 — 1.12 생성, preload가 recreate 시점부터 활성이라 즉시 72개 쿼리 추적 중.
+- Phase 7 베이스라인: 동시 커넥션 2(여유), `pg_stat_io`에 `read_bytes`/`write_bytes` 정상 집계, `session_metadata` 577 live/4 dead, `memories` 0 live/25 dead(autovacuum threshold 100 미달 — 무해).
+- 잔여: LTM 활성화 게이트(C7 인덱스 판정·pool 경합 관측)는 계획대로 후속.
+
+2차 적용 (2026-06-04 16:27~16:28 KST — envelope 2GB + pool 16/8):
+
+- postgres recreate: `mem_limit` 2GiB·`shm_size` 512MB 실측, `SHOW`로 `shared_buffers=512MB`/`effective_cache_size=1536MB`/`work_mem=16MB`/`maintenance_work_mem=256MB`/`io_method=worker` 확인. `pg_stat_statements` 1.12는 카탈로그 잔존(통계만 리셋).
+- valkey 512MiB·bot-chatbotgo 512MiB 실측. migration 재실행 완료(멱등), bot healthy + 바이너리 해시 검증 통과 — pool 16/8은 새 바이너리 코드 기본값으로 적용(렌더링 `.env`에 키 부재).
+- recreate 직후 사용량: postgres 52.6MiB/2GiB, bot 19.7MiB/512MiB, valkey 3.6MiB/512MiB.
+
+3차 완결성 검증 (2026-06-04, 교차 토론 3차 — 전 범위 완결성):
+
+- 독립 리뷰어 3인 교차 반박 결과 INCOMPLETE 수렴 → 본 커밋으로 해소. "배포 바이너리가 구코드"라는 주장 1건은 이미지 `.Created`(BuildKit base-layer 고정 시각) 오독으로 판명되어 철회됨 — `docker history`의 바이너리 COPY 레이어(16:27:52), `go version -m`(vcs.revision=HEAD, vcs.modified=true), sha256 host↔container 일치, strings의 정정 3차 SQL 존재로 라이브 바이너리 최신성이 3중 확정.
+- 실재 결함 2건과 해소: (1) `btree_gin` 1.3이 라이브에 미기록 잔존(플랜 교차 검증의 EXPLAIN 실험 잔재 — oid 순서상 Phase 3 이전 생성, 의존 인덱스 0건) → `DROP EXTENSION btree_gin`으로 C7 보류 상태 복원, extension 카탈로그 = plpgsql/pg_trgm/pg_stat_statements. (2) envelope 2GB·pool 16/8 변경 6개 파일이 미커밋 상태로 라이브 구동(dirty 빌드) → 본 커밋으로 SSOT 복원, `git revert` 롤백 경로 회복.
+- 잔여(비차단): C4 본문-정정 병존은 본문에 포인터 추가로 해소. `escapeLikePattern` 단위 테스트는 §8 후속 유지.
 
 ### 교차 토론 2차 — 구현 검증 (2026-06-04, 커밋 54855af1d 대상)
 
