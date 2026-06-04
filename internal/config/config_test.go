@@ -66,6 +66,7 @@ func loadAdminEnvValues() map[string]string {
 		"ADMIN_USER_ROLES":         "admin-1:viewer,admin-2:operator",
 		"ADMIN_ROOM_IDS":           "room-admin-1,room-admin-2",
 		"BANNED_USER_IDS":          "banned-1,banned-2",
+		"DESIGNATED_USER_NAMES":    "5011091868391606111=고슴도치",
 		"IMAGE_THREAD_GRAFT_READY": testBoolTrue,
 		"ADMIN_RATE_LIMIT":         "15",
 		"ADMIN_RATE_WINDOW":        "2m",
@@ -315,6 +316,10 @@ func assertLoadedAdminListConfig(t *testing.T, cfg *Config) {
 
 	if len(cfg.BannedUserIDs) != 2 || cfg.BannedUserIDs[0] != "banned-1" || cfg.BannedUserIDs[1] != "banned-2" {
 		t.Fatalf("banned user config = %#v", cfg.BannedUserIDs)
+	}
+
+	if got := cfg.DesignatedUserNames["5011091868391606111"]; got != "고슴도치" {
+		t.Fatalf("DesignatedUserNames[5011091868391606111] = %q, want %q", got, "고슴도치")
 	}
 
 	if !cfg.ImageThreadGraftReady {

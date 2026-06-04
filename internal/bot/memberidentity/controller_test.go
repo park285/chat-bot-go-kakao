@@ -2,6 +2,7 @@ package memberidentity
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -137,5 +138,64 @@ func TestHandleMemberNicknameUpdatedDoesNotWriteCanonicalHistory(t *testing.T) {
 
 	if store.saveUpdateCalls != 0 {
 		t.Fatalf("SaveNicknameUpdate calls = %d, want 0 (handler must not write canonical history)", store.saveUpdateCalls)
+	}
+}
+
+func TestHandleMemberNicknameUpdatedAppendsDesignatedName(t *testing.T) {
+	runtime := &recordingRuntime{}
+
+	controller := Controller{Deps: Deps{
+		Runtime:         runtime,
+		Messages:        newTestMessages(t),
+		NicknameEvents:  NewNicknameEventDeduper(),
+		DesignatedNames: map[string]string{"8691114094424718810": "카푸"},
+	}}
+
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+
+	if len(runtime.messages) != 1 {
+		t.Fatalf("notification messages = %d, want 1", len(runtime.messages))
+	}
+
+	if !strings.HasSuffix(runtime.messages[0], "현재 닉네임: 카푸카푸\n고정닉 : [카푸]") {
+		t.Fatalf("message = %q, want designated line below current nickname", runtime.messages[0])
+	}
+
+	if !strings.Contains(runtime.messages[0], "이전 닉네임: 카푸치노") {
+		t.Fatalf("message = %q, want previous nickname unchanged", runtime.messages[0])
+	}
+}
+
+func TestHandleMemberNicknameUpdatedSkipsDesignatedNameWhenSameOrMissing(t *testing.T) {
+	tests := []struct {
+		name            string
+		designatedNames map[string]string
+	}{
+		{name: "지정이름 미등록 유저", designatedNames: map[string]string{"123": "다른유저"}},
+		{name: "지정이름이 현재 닉네임과 동일", designatedNames: map[string]string{"8691114094424718810": "카푸카푸"}},
+		{name: "지정이름 맵 없음", designatedNames: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runtime := &recordingRuntime{}
+
+			controller := Controller{Deps: Deps{
+				Runtime:         runtime,
+				Messages:        newTestMessages(t),
+				NicknameEvents:  NewNicknameEventDeduper(),
+				DesignatedNames: tt.designatedNames,
+			}}
+
+			controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+
+			if len(runtime.messages) != 1 {
+				t.Fatalf("notification messages = %d, want 1", len(runtime.messages))
+			}
+
+			if !strings.HasSuffix(runtime.messages[0], "현재 닉네임: 카푸카푸") {
+				t.Fatalf("message = %q, want plain current nickname without designated suffix", runtime.messages[0])
+			}
+		})
 	}
 }

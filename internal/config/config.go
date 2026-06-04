@@ -219,6 +219,7 @@ type Config struct {
 	Session            SessionConfig
 
 	BannedUserIDs            []string
+	DesignatedUserNames      map[string]string
 	LongTermMemoryEnabled    bool
 	PlaintextRenderEnabled   bool
 	PromptsStructuredOutputs bool

@@ -19,6 +19,7 @@ type Deps struct {
 	Runtime              Runtime
 	ProfileLookup        LookupClient
 	NicknameHistoryCache NicknameHistoryStore
+	DesignatedNames      map[string]string
 	Messages             *messageprovider.Provider
 	Logger               *slog.Logger
 }

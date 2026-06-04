@@ -159,6 +159,30 @@ func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
 	return normalizeStringSet(roomIDs)
 }
 
+func normalizeUserNameMap(names map[string]string) map[string]string {
+	if len(names) == 0 {
+		return nil
+	}
+
+	out := make(map[string]string, len(names))
+	for userID, name := range names {
+		userID = strings.TrimSpace(userID)
+		name = strings.TrimSpace(name)
+
+		if userID == "" || name == "" {
+			continue
+		}
+
+		out[userID] = name
+	}
+
+	if len(out) == 0 {
+		return nil
+	}
+
+	return out
+}
+
 func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool {
 	if len(bannedUserIDs) == 0 {
 		return false

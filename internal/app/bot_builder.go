@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -128,6 +129,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			},
 			LongTermMemoryEnabled:   in.Cfg.LongTermMemoryEnabled,
 			BannedUserIDs:           append([]string(nil), in.Cfg.BannedUserIDs...),
+			DesignatedUserNames:     maps.Clone(in.Cfg.DesignatedUserNames),
 			ImageQuotaExemptRoomIDs: append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
 			ImageQuotaExemptUserIDs: append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
 			ImageOptions: bot.ImageOptions{
