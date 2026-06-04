@@ -38,6 +38,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminUserRoles = envMap("ADMIN_USER_ROLES")
 	cfg.AdminRoomIDs = envList("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envList("BANNED_USER_IDS")
+	cfg.DesignatedUserNames = envMap("DESIGNATED_USER_NAMES")
 	cfg.ImageThreadGraftReady = envBool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.PlaintextRenderEnabled = envBool("PLAINTEXT_RENDER_ENABLED", false)
 	cfg.LongTermMemoryEnabled = envBool("LONG_TERM_MEMORY_ENABLED", false)

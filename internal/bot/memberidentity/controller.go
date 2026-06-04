@@ -52,6 +52,7 @@ type Deps struct {
 	Messages             *messageprovider.Provider
 	Logger               *slog.Logger
 	NicknameEvents       *NicknameEventDeduper
+	DesignatedNames      map[string]string
 }
 
 type Controller struct {
@@ -129,6 +130,10 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		messageprovider.P("OldNickname", previousDisplayName),
 		messageprovider.P("NewNickname", currentDisplayName),
 	)
+
+	if line := profile.DesignatedNameLine(targetUserID, currentDisplayName, c.Deps.DesignatedNames); line != "" {
+		message += "\n" + line
+	}
 
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send nickname change notification failed")
 }

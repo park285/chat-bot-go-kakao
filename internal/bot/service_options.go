@@ -32,6 +32,7 @@ type Options struct {
 	SessionAppendTimeout    time.Duration
 	LongTermMemoryEnabled   bool
 	BannedUserIDs           []string
+	DesignatedUserNames     map[string]string
 	ImageQuotaExemptRoomIDs []string
 	ImageQuotaExemptUserIDs []string
 	Hangang                 hangangReporter

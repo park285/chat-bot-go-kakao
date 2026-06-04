@@ -239,10 +239,11 @@ func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return memberidentity.Deps{
-		Runtime:        serviceMemberIdentityRuntime{s},
-		Messages:       s.messages,
-		Logger:         s.logger,
-		NicknameEvents: s.nicknameEvents,
+		Runtime:         serviceMemberIdentityRuntime{s},
+		Messages:        s.messages,
+		Logger:          s.logger,
+		NicknameEvents:  s.nicknameEvents,
+		DesignatedNames: s.designatedUserNames,
 	}
 }
 

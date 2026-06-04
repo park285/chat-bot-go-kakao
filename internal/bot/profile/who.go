@@ -43,7 +43,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 		return
 	}
 
-	for _, message := range renderWhoNicknameHistoryMessages(results) {
+	for _, message := range renderWhoNicknameHistoryMessages(results, c.Deps.DesignatedNames) {
 		if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send who nickname history message failed") {
 			return
 		}
@@ -182,10 +182,12 @@ func (c Controller) sendWhoReply(ctx context.Context, meta *messageContext, key,
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), failureLog)
 }
 
-func renderWhoNicknameHistoryMessages(results []NicknameLookupResult) []string {
+func renderWhoNicknameHistoryMessages(results []NicknameLookupResult, designatedNames map[string]string) []string {
 	messages := make([]string, 0, len(results))
 	for i := range results {
-		messages = append(messages, renderWhoNicknameHistoryMessage(whoResultTargetLabel(results[i]), results[i], i+1, len(results)))
+		designatedLine := DesignatedNameLine(results[i].UserID, results[i].Nickname, designatedNames)
+
+		messages = append(messages, renderWhoNicknameHistoryMessage(whoResultTargetLabel(results[i]), designatedLine, results[i], i+1, len(results)))
 	}
 
 	return messages
@@ -199,7 +201,16 @@ func whoResultTargetLabel(result NicknameLookupResult) string {
 	return "멘션 대상"
 }
 
-func renderWhoNicknameHistoryMessage(targetNickname string, result NicknameLookupResult, index, total int) string {
+func DesignatedNameLine(userID, nickname string, designatedNames map[string]string) string {
+	designated := strings.TrimSpace(designatedNames[strings.TrimSpace(userID)])
+	if designated == "" || designated == strings.TrimSpace(nickname) {
+		return ""
+	}
+
+	return "고정닉 : [" + designated + "]"
+}
+
+func renderWhoNicknameHistoryMessage(targetNickname, designatedLine string, result NicknameLookupResult, index, total int) string {
 	entries := buildFullNicknameHistoryEntries(result.History)
 
 	var builder strings.Builder
@@ -212,6 +223,11 @@ func renderWhoNicknameHistoryMessage(targetNickname string, result NicknameLooku
 
 	builder.WriteString("\n대상: ")
 	builder.WriteString(strings.TrimSpace(targetNickname))
+
+	if designatedLine != "" {
+		builder.WriteString("\n")
+		builder.WriteString(designatedLine)
+	}
 
 	fmt.Fprintf(&builder, "\n총 %d건 · 최신순", len(entries))
 
