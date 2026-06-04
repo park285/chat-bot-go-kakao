@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -105,6 +106,90 @@ func TestStoreRecallRankingAndScopeIsolationIntegration(t *testing.T) {
 	}
 }
 
+func TestStoreRecallRespectsSessionSimilarityThresholdIntegration(t *testing.T) {
+	env := newIntegrationStore(t, "threshold")
+	ctx := t.Context()
+	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
+	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-th"}
+
+	record := Record{
+		ID:         env.recordID("bread"),
+		ScopeKey:   scope.Key(),
+		RoomID:     scope.RoomID,
+		UserID:     scope.UserID,
+		ThreadID:   scope.ThreadID,
+		Title:      "sourdough starter schedule",
+		Summary:    "bread baking memory",
+		Body:       "The user feeds a sourdough starter every Saturday morning.",
+		Importance: 0.4,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+	if err := env.store.Upsert(ctx, record); err != nil {
+		t.Fatalf("Upsert() error = %v", err)
+	}
+
+	// title의 연속 부분문자열이 아니라 ILIKE 비매칭, doc similarity ≈ 0.195 — 0.1과 0.9 threshold 사이.
+	const fuzzyQuery = "sourdoug starter"
+
+	got, err := env.store.Recall(ctx, scope, fuzzyQuery, 5)
+	if err != nil {
+		t.Fatalf("Recall(threshold=0.1) error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != env.recordID("bread") {
+		t.Fatalf("Recall(threshold=0.1) = %#v, want fuzzy-matched bread record", got)
+	}
+
+	strictPool := newThresholdPool(t, strings.TrimSpace(os.Getenv("TEST_DATABASE_URL")), "0.9")
+	t.Cleanup(strictPool.Close)
+
+	strictStore := NewStore(strictPool)
+
+	got, err = strictStore.Recall(ctx, scope, fuzzyQuery, 5)
+	if err != nil {
+		t.Fatalf("Recall(threshold=0.9) error = %v", err)
+	}
+
+	if len(got) != 0 {
+		t.Fatalf("Recall(threshold=0.9) = %#v, want empty (session threshold must gate fuzzy match)", got)
+	}
+}
+
+func TestStoreRecallSurvivesLongBodyDilutionIntegration(t *testing.T) {
+	env := newIntegrationStore(t, "dilution")
+	ctx := t.Context()
+	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
+	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-dl"}
+
+	record := Record{
+		ID:       env.recordID("kimchi"),
+		ScopeKey: scope.Key(),
+		RoomID:   scope.RoomID,
+		UserID:   scope.UserID,
+		ThreadID: scope.ThreadID,
+		Title:    "kimchi recipe",
+		Summary:  "",
+		Body: strings.Repeat(
+			"Completely unrelated filler text about weather patterns, train schedules, and quarterly reports. ", 12),
+		Importance: 0.4,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+	if err := env.store.Upsert(ctx, record); err != nil {
+		t.Fatalf("Upsert() error = %v", err)
+	}
+
+	got, err := env.store.Recall(ctx, scope, "kimchi recipe", 5)
+	if err != nil {
+		t.Fatalf("Recall() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != env.recordID("kimchi") {
+		t.Fatalf("Recall() = %#v, want kimchi record despite long-body dilution", got)
+	}
+}
+
 func TestStorePreferencesIntegration(t *testing.T) {
 	env := newIntegrationStore(t, "prefs")
 	ctx := t.Context()
@@ -175,10 +260,8 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 		t.Fatalf("dbmigrate.Apply() error = %v", migErr)
 	}
 
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
+	// 운영 openMetadataRepo()의 AfterConnect(0.1)와 동기화 — 어긋나면 %가 다른 threshold로 평가된다.
+	pool := newThresholdPool(t, dsn, "0.1")
 
 	store := NewStore(pool)
 	idPrefix := fmt.Sprintf("agentmemory-%s-%d", prefix, time.Now().UnixNano())
@@ -205,6 +288,30 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 
 func (e integrationStoreEnv) recordID(suffix string) string {
 	return e.prefix + "-" + suffix
+}
+
+func newThresholdPool(t *testing.T, dsn, threshold string) *pgxpool.Pool {
+	t.Helper()
+
+	poolCfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
+	}
+
+	poolCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		if _, execErr := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = "+threshold); execErr != nil {
+			return fmt.Errorf("set pg_trgm.similarity_threshold: %w", execErr)
+		}
+
+		return nil
+	}
+
+	pool, err := pgxpool.NewWithConfig(t.Context(), poolCfg)
+	if err != nil {
+		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
+	}
+
+	return pool
 }
 
 func recallSeedRecords(env integrationStoreEnv, scopeA, scopeB Scope, now time.Time) []Record {

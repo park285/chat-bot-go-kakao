@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -67,6 +68,15 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 
 	if cfg.DatabaseConnMaxIdleTime > 0 {
 		poolCfg.MaxConnIdleTime = cfg.DatabaseConnMaxIdleTime
+	}
+
+	// agentmemory recall의 % 연산자가 기존 similarity > 0.1 필터와 등가가 되도록 세션 고정(서버 기본 0.3).
+	poolCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		if _, execErr := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = 0.1"); execErr != nil {
+			return fmt.Errorf("set pg_trgm.similarity_threshold: %w", execErr)
+		}
+
+		return nil
 	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)

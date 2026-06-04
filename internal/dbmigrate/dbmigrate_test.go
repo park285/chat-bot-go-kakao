@@ -27,6 +27,7 @@ func TestManifestOrder(t *testing.T) {
 		"0006_nickname_history.sql",
 		"0007_agent_memory.sql",
 		"0008_chatbotgo_observed_rooms.sql",
+		"0009_pg18_autovacuum_policy.sql",
 	}
 
 	if len(got) != len(want) {
