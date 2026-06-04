@@ -106,7 +106,7 @@ func (s Controller) ensureResolvedSessionMetadata(ctx context.Context, meta *mes
 		return
 	}
 
-	upsertSessionMetadataBestEffort(ctx, s.Deps.MetadataRepo, &session.SessionMetadata{
+	upsertSessionMetadataBestEffort(ctx, s.Deps.Logger, s.Deps.MetadataRepo, &session.SessionMetadata{
 		SessionID: sessionID,
 		RoomID:    meta.RoomID,
 		UserID:    meta.UserID,

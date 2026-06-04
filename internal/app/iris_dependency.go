@@ -28,7 +28,7 @@ func irisDependencyReady(ctx context.Context, cfg *config.Config, fallback appIr
 	client, err := newIrisDependencyClient(cfg)
 	if err != nil {
 		if logger != nil {
-			logger.Warn("iris_dependency_client_create_failed", "error", err)
+			logger.Warn("iris_dependency_client_create_failed", slog.Any("error", err))
 		}
 
 		return false

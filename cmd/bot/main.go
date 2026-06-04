@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,7 +30,7 @@ func main() {
 	}
 
 	if err := application.Run(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "app run error: %v\n", err)
+		slog.Error("app_run_failed", slog.Any("error", err))
 		stop()
 		os.Exit(1)
 	}
