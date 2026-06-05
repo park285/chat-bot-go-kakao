@@ -1,6 +1,8 @@
 # Iris H3 readiness and OpenBao render recovery - 2026-05-31
 
 > 성격: backend 운영/코드 closeout 기록. Iris live cutover smoke에서 드러난 중앙 Bot/OpenBao/ChatBotGo 문제의 원인, 수정, 검증을 기록한다.
+>
+> 후속 주의: 본 문서의 memory-service 항목(`memory-service.env`, `/health`, `/ready` 절차)은 당시 기록이다. memory-service는 2026-06-04 `fd8142230`에서 폐기되어 in-process PG agent memory로 대체됐다 — 현행 복구 절차에서 해당 단계는 건너뛴다.
 
 ## 결론
 

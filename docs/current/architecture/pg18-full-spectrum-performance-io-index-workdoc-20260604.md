@@ -799,10 +799,10 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
 비차단 후속(활성화 게이트 이전 권장):
 
-- `escapeLikePattern` 단위 테스트 부재 (통합 DB 불필요한 순수 함수).
-- `chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale (라이브는 이미 pgdata18).
-- LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정.
-- 통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).
+- ~~`escapeLikePattern` 단위 테스트 부재 (통합 DB 불필요한 순수 함수).~~ → 완료: `134be2664`가 `store_test.go`에 단위 테스트 추가.
+- ~~`chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale (라이브는 이미 pgdata18).~~ → 완료: `134be2664`에서 major upgrade 일반 문구로 정정.
+- LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정. (§10 런북으로 판정 — 데이터 축적 후)
+- ~~통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).~~ → 완료: `134be2664`가 `store_integration_test.go` `WithOnly(...)`에 0009 포함.
 
 ## 10. LTM 활성화 게이트 판정 런북
 
