@@ -14,6 +14,7 @@ iris-query-poc
 .runlogs/
 .tasklists/
 logs/*.log
+logs/*.log.gz
 logs/*.out
 logs/*.tmp
 logs/.daily-rollup.lock
