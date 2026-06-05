@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"time"
 )
 
 const nicknameHistoryDDL = `
@@ -69,79 +68,6 @@ func MigrateNicknameHistorySchema(ctx context.Context, db *sql.DB) error {
 	}
 
 	return nil
-}
-
-func (s *PostgresNicknameHistoryStore) SaveNicknameHistory(ctx context.Context, roomID, userID string, entry NicknameHistoryEntry) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-
-	roomID = strings.TrimSpace(roomID)
-	userID = strings.TrimSpace(userID)
-
-	oldNickname := strings.TrimSpace(entry.OldNickname)
-
-	newNickname := strings.TrimSpace(entry.NewNickname)
-	if roomID == "" || userID == "" || newNickname == "" {
-		return nil
-	}
-
-	eventTS := NormalizeEventTimestamp(entry.Timestamp)
-	changedAt := time.Unix(eventTS, 0).UTC()
-
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO nickname_history (room_id, user_id, old_nickname, new_nickname, event_ts, changed_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (room_id, user_id, event_ts, old_nickname, new_nickname) DO NOTHING`,
-		roomID, userID, oldNickname, newNickname, eventTS, changedAt,
-	)
-	if err != nil {
-		return fmt.Errorf("insert nickname_history: %w", err)
-	}
-
-	return nil
-}
-
-func (s *PostgresNicknameHistoryStore) SaveNicknameUpdate(ctx context.Context, event *NicknameUpdateRecord) (bool, error) {
-	if s == nil || s.db == nil {
-		return true, nil
-	}
-
-	if event == nil {
-		return false, nil
-	}
-
-	roomID := strings.TrimSpace(event.ChatID)
-	userID := strings.TrimSpace(event.UserID)
-	previousDisplayName := strings.TrimSpace(event.PreviousDisplayName)
-
-	currentDisplayName := strings.TrimSpace(event.CurrentDisplayName)
-	if roomID == "" || userID == "" || event.SourceLogID <= 0 || currentDisplayName == "" {
-		return false, nil
-	}
-
-	eventTS := NormalizeEventTimestamp(event.CreatedAtMs)
-	changedAt := time.Unix(eventTS, 0).UTC()
-
-	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO nickname_history (
-             room_id, user_id, old_nickname, new_nickname, event_ts, changed_at,
-             previous_display_name, current_display_name, source_log_id, created_at_ms
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $3, $4, $7, $8)
-         ON CONFLICT DO NOTHING`,
-		roomID, userID, previousDisplayName, currentDisplayName, eventTS, changedAt, event.SourceLogID, event.CreatedAtMs,
-	)
-	if err != nil {
-		return false, fmt.Errorf("insert nickname_history update: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return true, fmt.Errorf("read nickname_history rows affected: %w", err)
-	}
-
-	return rowsAffected > 0, nil
 }
 
 func (s *PostgresNicknameHistoryStore) ObserveRoom(ctx context.Context, roomID string) error {

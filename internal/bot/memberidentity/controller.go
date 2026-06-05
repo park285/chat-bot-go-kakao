@@ -46,13 +46,11 @@ type Runtime interface {
 }
 
 type Deps struct {
-	Runtime              Runtime
-	NicknameHistoryStore profile.NicknameHistoryStore
-	NicknameUpdateStore  profile.NicknameUpdateStore
-	Messages             *messageprovider.Provider
-	Logger               *slog.Logger
-	NicknameEvents       *NicknameEventDeduper
-	DesignatedNames      map[string]string
+	Runtime         Runtime
+	Messages        *messageprovider.Provider
+	Logger          *slog.Logger
+	NicknameEvents  *NicknameEventDeduper
+	DesignatedNames map[string]string
 }
 
 type Controller struct {

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -29,27 +28,6 @@ func (r *recordingRuntime) SendReplyWithPolicy(_ context.Context, _ *MessageMeta
 	r.messages = append(r.messages, message)
 
 	return true
-}
-
-type recordingHistoryStore struct {
-	saveHistoryCalls int
-	saveUpdateCalls  int
-}
-
-func (s *recordingHistoryStore) SaveNicknameHistory(context.Context, string, string, profile.NicknameHistoryEntry) error {
-	s.saveHistoryCalls++
-
-	return nil
-}
-
-func (s *recordingHistoryStore) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
-	return nil, nil
-}
-
-func (s *recordingHistoryStore) SaveNicknameUpdate(context.Context, *profile.NicknameUpdateRecord) (bool, error) {
-	s.saveUpdateCalls++
-
-	return true, nil
 }
 
 func newTestMessages(t *testing.T) *messageprovider.Provider {
@@ -111,33 +89,6 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (duplicate (chatId, sourceLogId) must be suppressed)", runtime.calls)
-	}
-}
-
-func TestHandleMemberNicknameUpdatedDoesNotWriteCanonicalHistory(t *testing.T) {
-	runtime := &recordingRuntime{}
-	store := &recordingHistoryStore{}
-
-	controller := Controller{Deps: Deps{
-		Runtime:              runtime,
-		NicknameHistoryStore: store,
-		NicknameUpdateStore:  store,
-		Messages:             newTestMessages(t),
-		NicknameEvents:       NewNicknameEventDeduper(),
-	}}
-
-	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
-
-	if runtime.calls != 1 {
-		t.Fatalf("notification calls = %d, want 1", runtime.calls)
-	}
-
-	if store.saveHistoryCalls != 0 {
-		t.Fatalf("SaveNicknameHistory calls = %d, want 0 (handler must not write canonical history)", store.saveHistoryCalls)
-	}
-
-	if store.saveUpdateCalls != 0 {
-		t.Fatalf("SaveNicknameUpdate calls = %d, want 0 (handler must not write canonical history)", store.saveUpdateCalls)
 	}
 }
 
