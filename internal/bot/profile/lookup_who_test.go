@@ -220,17 +220,15 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 	}
 }
 
-func TestControllerLookupNicknameHistoryUsesIrisAsSSOTEvenWhenLocalStoreExists(t *testing.T) {
+func TestControllerLookupNicknameHistoryUsesIrisAsSSOT(t *testing.T) {
 	t.Parallel()
 
 	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
-	localStore := &stubNicknameHistoryStore{}
 	ctrl := Controller{Deps: Deps{
-		NicknameHistoryCache: localStore,
-		ProfileLookup:        &stubProfileLookup{history: irisHistory},
+		ProfileLookup: &stubProfileLookup{history: irisHistory},
 	}}
 
 	got, err := ctrl.lookupNicknameHistory(t.Context(), &messageContext{RoomID: testRoomID}, "user-1")
@@ -297,19 +295,6 @@ func TestIrisProfileLookupListNicknameHistoriesByNicknameMatchesOnlyLatestNickna
 	if len(current) != 1 || current[0].UserID != "123" {
 		t.Fatalf("listNicknameHistoriesByNickname(current) = %#v, want user 123", current)
 	}
-}
-
-type stubNicknameHistoryStore struct {
-	history []NicknameHistoryEntry
-	err     error
-}
-
-func (s *stubNicknameHistoryStore) SaveNicknameHistory(context.Context, string, string, NicknameHistoryEntry) error {
-	return nil
-}
-
-func (s *stubNicknameHistoryStore) ListNicknameHistory(context.Context, string, string, int) ([]NicknameHistoryEntry, error) {
-	return append([]NicknameHistoryEntry(nil), s.history...), s.err
 }
 
 type stubProfileLookup struct {
