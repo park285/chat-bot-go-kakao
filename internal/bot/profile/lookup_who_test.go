@@ -14,6 +14,7 @@ const (
 	testConsecutiveChange = "하지만 3연속 바꾸기는"
 	testFullNickname      = "배부른 춘식이"
 	testWhy               = "왜 되냐"
+	testRoomID            = "18219201472247343"
 )
 
 func TestIrisProfileLookupListsMembersByNickname(t *testing.T) {

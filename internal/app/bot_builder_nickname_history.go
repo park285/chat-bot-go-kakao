@@ -7,7 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
-func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.NicknameHistoryStore {
+func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.ObservedRoomStore {
 	if in == nil || in.QuotaDB == nil {
 		return nil
 	}

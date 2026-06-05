@@ -87,26 +87,21 @@ type Metrics interface {
 	ObserveBotGenerationFailure()
 }
 
-type NicknameHistoryLookup interface {
-	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
-}
-
 type ProfileHistoryLookup interface {
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 }
 
 type Deps struct {
-	Analytics            Analytics
-	Cursors              CursorStore
-	SummaryPool          TaskQueue
-	Generator            Generator
-	Messages             *messageprovider.Provider
-	Prompts              *prompt.Store
-	Metrics              Metrics
-	Logger               *slog.Logger
-	NicknameHistoryCache NicknameHistoryLookup
-	ProfileHistory       ProfileHistoryLookup
-	GenerationTimeout    time.Duration
+	Analytics         Analytics
+	Cursors           CursorStore
+	SummaryPool       TaskQueue
+	Generator         Generator
+	Messages          *messageprovider.Provider
+	Prompts           *prompt.Store
+	Metrics           Metrics
+	Logger            *slog.Logger
+	ProfileHistory    ProfileHistoryLookup
+	GenerationTimeout time.Duration
 
 	RejectIfBanned                func(meta *MessageMeta) bool
 	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
