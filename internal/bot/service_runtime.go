@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -96,8 +95,8 @@ func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage)
 
 	s = ensureServiceNilGuards(s)
 
-	store, ok := s.nicknameHistoryStore.(profile.ObservedRoomStore)
-	if !ok || store == nil {
+	store := s.nicknameHistoryStore
+	if store == nil {
 		return
 	}
 

@@ -40,7 +40,7 @@ type Options struct {
 	ChatSummaryCursorStore  chatSummaryCursorStore
 	UserLocker              userLocker
 	ProfileLookup           profile.LookupClient
-	NicknameHistoryStore    profile.NicknameHistoryStore
+	NicknameHistoryStore    profile.ObservedRoomStore
 	QuotaEnforcer           *quota.Enforcer
 	Admin                   *AdminOptions
 	AnswerRenderer          func(string) string

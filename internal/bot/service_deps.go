@@ -105,7 +105,7 @@ type serviceFeatureDeps struct {
 	imageCreator               imageCreator
 	imageReplier               imageReplier
 	profileLookup              profile.LookupClient
-	nicknameHistoryStore       profile.NicknameHistoryStore
+	nicknameHistoryStore       profile.ObservedRoomStore
 	quotaEnforcer              *quota.Enforcer
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string

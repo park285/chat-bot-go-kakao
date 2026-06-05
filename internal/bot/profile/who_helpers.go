@@ -6,18 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-func latestLookupResultTimestamp(history []NicknameHistoryEntry) int64 {
-	var latest int64
-
-	for i := range history {
-		if ts := NormalizeEventTimestamp(history[i].Timestamp); ts > latest {
-			latest = ts
-		}
-	}
-
-	return latest
-}
-
 func truncateWhoNicknameHistoryReply(message string) string {
 	if utf8.RuneCountInString(message) <= maxWhoNicknameHistoryReplyRunes {
 		return message

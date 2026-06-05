@@ -13,10 +13,6 @@ type LookupClient interface {
 	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
 }
 
-type NicknameHistoryStore interface {
-	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
-}
-
 type ObservedRoomStore interface {
 	ObserveRoom(ctx context.Context, roomID string) error
 }
