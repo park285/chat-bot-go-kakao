@@ -804,6 +804,17 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 - LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정. (§10 런북으로 판정 — 데이터 축적 후)
 - ~~통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).~~ → 완료: `134be2664`가 `store_integration_test.go` `WithOnly(...)`에 0009 포함.
 
+2026-06-06 01:19 KST read-only 재관측:
+
+- `bot-chatbotgo` compose status healthy, `/health={"status":"ok"}`, `/ready={"status":"ready"}`.
+- 컨테이너 env `LONG_TERM_MEMORY_ENABLED=true` 유지.
+- Postgres 18.4, `shared_preload_libraries=pg_stat_statements`, `track_io_timing=on`, `track_wal_io_timing=on`, `shared_buffers=512MB`.
+- `memories`는 3 live / 25 dead, 2 scope뿐이라 §10의 "수백 행 이상 + 실사용 검색어 표본" 전제를 아직 충족하지 않는다.
+- 현재 규모의 recall 형태 `EXPLAIN (ANALYZE, BUFFERS)`는 3 rows sequential scan, shared hit 8, execution 0.772ms. 현 규모에서는 복합 GIN 도입 근거 없음.
+- `pg_stat_activity`는 bot idle 2 + 관측 query active 1, wait 상태 없음. `pg_stat_statements`의 `memories` 관련 쿼리 max는 1.548ms.
+
+판정: 활성화 직후 안정성 게이트는 정상으로 닫는다. C7 복합 인덱스와 pool 경합 판정은 데이터가 `memories` 수백 행 이상으로 축적된 뒤 §10 기준으로 재실행한다.
+
 ## 10. LTM 활성화 게이트 판정 런북
 
 활성화(2026-06-04 17:42 KST, §9) 이후 데이터가 축적되면 아래 절차로 게이트를 닫는다. 실행 전제: `memories` 수백 행 이상 + 실사용 검색어(흔한/희소) 표본 확보. 모든 판정 쿼리는 read-only이며 host에서 `docker compose -f docker-compose.yml exec -T postgres psql -U postgres -d chatbot` 으로 실행한다.
