@@ -208,11 +208,15 @@ type Config struct {
 	GuardConfig
 	LawBotConfig
 
-	ServerPort int
-	LogLevel   slog.Level
-	LogFormat  string
-	LogDir     string
-	LogFile    string
+	ServerPort    int
+	LogLevel      slog.Level
+	LogFormat     string
+	LogDir        string
+	LogFile       string
+	LogMaxSizeMB  int
+	LogMaxBackups int
+	LogMaxAgeDays int
+	LogCompress   bool
 
 	ValkeyURL          string
 	ValkeyDisableCache bool

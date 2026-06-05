@@ -25,6 +25,11 @@ func (c *Config) validateSharedBase() []string {
 	problems = appendRequiredString(problems, strings.TrimSpace(c.LogDir), "LOG_DIR must not be empty")
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.LogFile), "LOG_FILE must not be empty")
+
+	problems = appendMinInt(problems, c.LogMaxSizeMB, 1, "LOG_MAX_SIZE_MB must be >= 1")
+	problems = appendMinInt(problems, c.LogMaxBackups, 1, "LOG_MAX_BACKUPS must be >= 1")
+	problems = appendMinInt(problems, c.LogMaxAgeDays, 1, "LOG_MAX_AGE_DAYS must be >= 1")
+
 	if c.OTelExporterEndpoint != "" && c.OTelServiceName == "" {
 		problems = append(problems, "OTEL_SERVICE_NAME is required when OTEL_EXPORTER_OTLP_ENDPOINT is set")
 	}

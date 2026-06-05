@@ -313,6 +313,9 @@ func applyInvalidSharedValidationFields(cfg *Config) {
 	cfg.LogFormat = "yaml"
 	cfg.LogDir = ""
 	cfg.LogFile = ""
+	cfg.LogMaxSizeMB = 0
+	cfg.LogMaxBackups = -1
+	cfg.LogMaxAgeDays = 0
 	cfg.ResponseSchemaDir = ""
 	cfg.UILabelsPath = ""
 	cfg.ResponseRendererPath = ""

@@ -331,3 +331,39 @@ func setMemoryRoleEnvWithFailingIrisDiagnostics(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadDefaultsLogRotation(t *testing.T) {
+	setLoadTestEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.LogMaxSizeMB != 5 || cfg.LogMaxBackups != 5 || cfg.LogMaxAgeDays != 30 || !cfg.LogCompress {
+		t.Fatalf(
+			"log rotation = (%d,%d,%d,%t), want (5,5,30,true)",
+			cfg.LogMaxSizeMB, cfg.LogMaxBackups, cfg.LogMaxAgeDays, cfg.LogCompress,
+		)
+	}
+}
+
+func TestLoadCustomLogRotation(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("LOG_MAX_SIZE_MB", "10")
+	t.Setenv("LOG_MAX_BACKUPS", "7")
+	t.Setenv("LOG_MAX_AGE_DAYS", "14")
+	t.Setenv("LOG_COMPRESS", "false")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.LogMaxSizeMB != 10 || cfg.LogMaxBackups != 7 || cfg.LogMaxAgeDays != 14 || cfg.LogCompress {
+		t.Fatalf(
+			"log rotation = (%d,%d,%d,%t), want (10,7,14,false)",
+			cfg.LogMaxSizeMB, cfg.LogMaxBackups, cfg.LogMaxAgeDays, cfg.LogCompress,
+		)
+	}
+}

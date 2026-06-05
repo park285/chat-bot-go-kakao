@@ -1,0 +1,11 @@
+[Unit]
+Description=Run ChatBotGo daily log rollup after midnight
+
+[Timer]
+OnCalendar=*-*-* 00:05:00
+Persistent=true
+AccuracySec=1m
+Unit=chatbotgo-daily-log-rollup.service
+
+[Install]
+WantedBy=timers.target

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 //nolint:funlen // 재시도 경로 훅 교체가 많아 테스트가 길다.
@@ -43,7 +44,7 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	now := time.Unix(1, 0)
 	pingAttempts := 0
 
-	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
+	createLogger = func(slog.Level, string, string, string, runtimekit.LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), &trackingCloser{}, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
@@ -110,7 +111,7 @@ func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T)
 	closer := &trackingCloser{}
 	traceClosed := false
 
-	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
+	createLogger = func(slog.Level, string, string, string, runtimekit.LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), closer, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {

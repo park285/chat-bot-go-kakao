@@ -18,6 +18,10 @@ services:
       TZ: Asia/Seoul
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
+      LOG_MAX_SIZE_MB: ${LOG_MAX_SIZE_MB:-5}
+      LOG_MAX_BACKUPS: ${LOG_MAX_BACKUPS:-5}
+      LOG_MAX_AGE_DAYS: ${LOG_MAX_AGE_DAYS:-30}
+      LOG_COMPRESS: ${LOG_COMPRESS:-true}
     healthcheck:
       test: ["CMD", "/app/healthcheck", "http://localhost:31001/ready"]
       interval: 10s
@@ -51,8 +55,8 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: "10m"
-        max-file: "5"
+        max-size: "5m"
+        max-file: "3"
 
 networks:
   infra:

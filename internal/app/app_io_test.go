@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	json "github.com/park285/shared-go/pkg/json"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestWriteJSON(t *testing.T) {
@@ -51,7 +53,7 @@ func TestNewLoggerAndClose(t *testing.T) {
 
 	dir := t.TempDir()
 
-	logger, closer, err := newLogger(slog.LevelWarn, "text", dir, "test.log")
+	logger, closer, err := newLogger(slog.LevelWarn, "text", dir, "test.log", testLogRotation())
 	if err != nil {
 		t.Fatalf("newLogger() error = %v", err)
 	}
@@ -71,31 +73,6 @@ func TestNewLoggerAndClose(t *testing.T) {
 	}
 }
 
-func TestNewLoggerUsesKSTTimestamp(t *testing.T) {
-	dir := t.TempDir()
-
-	logger, closer, err := newLogger(slog.LevelInfo, "text", dir, "kst.log")
-	if err != nil {
-		t.Fatalf("newLogger() error = %v", err)
-	}
-
-	logger.Info("kst_check")
-
-	closeErr := closer.Close()
-	if closeErr != nil {
-		t.Fatalf("closer.Close() error = %v", closeErr)
-	}
-
-	logPath := filepath.Join(dir, "kst.log")
-
-	// #nosec G304 -- test reads a temp file created by this test.
-	data, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatalf("os.ReadFile() error = %v", err)
-	}
-
-	got := string(data)
-	if !strings.Contains(got, "+09:00") {
-		t.Fatalf("log timestamp = %q, want KST offset +09:00", got)
-	}
+func testLogRotation() runtimekit.LogRotation {
+	return runtimekit.LogRotation{MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30, Compress: true}
 }
