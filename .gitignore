@@ -16,6 +16,7 @@ iris-query-poc
 logs/*.log
 logs/*.out
 logs/*.tmp
+logs/.daily-rollup.lock
 logs/archive/
 !logs/.gitkeep
 /bot
