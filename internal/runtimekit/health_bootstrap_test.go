@@ -302,7 +302,7 @@ func TestBuildRuntimeBootstrapCleansUpOnTracingFailure(t *testing.T) {
 
 	logCloser := &runtimekitCloser{}
 
-	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
+	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return slog.New(slog.DiscardHandler), logCloser, nil
 	}
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
@@ -326,7 +326,7 @@ func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
 		createLogger = oldCreateLogger
 	})
 
-	createLogger = func(slog.Level, string, string, string) (*slog.Logger, io.Closer, error) {
+	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
 		return nil, nil, errors.New("logger setup failed")
 	}
 

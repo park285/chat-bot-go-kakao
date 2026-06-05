@@ -2,7 +2,14 @@ name: chat-bot-go-kakao
 
 x-logging: &default-logging
   driver: json-file
-  options: {max-size: "10m", max-file: "3"}
+  options: {max-size: "5m", max-file: "3"}
+
+x-app-file-log-env: &app-file-log-env
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  LOG_MAX_SIZE_MB: ${LOG_MAX_SIZE_MB:-5}
+  LOG_MAX_BACKUPS: ${LOG_MAX_BACKUPS:-5}
+  LOG_MAX_AGE_DAYS: ${LOG_MAX_AGE_DAYS:-30}
+  LOG_COMPRESS: ${LOG_COMPRESS:-true}
 
 x-service-hardening: &service-hardening
   read_only: true
@@ -43,6 +50,7 @@ services:
     image: chat-bot-go-kakao-bot:local
     ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
     environment:
+      <<: *app-file-log-env
       SERVER_PORT: 30001
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     depends_on:

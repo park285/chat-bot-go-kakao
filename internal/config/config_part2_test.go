@@ -258,11 +258,15 @@ func newValidConfig() *Config {
 
 func newValidSharedConfig() *Config {
 	return &Config{
-		ServerPort: 30001,
-		LogLevel:   slog.LevelInfo,
-		LogFormat:  "json",
-		LogDir:     "logs",
-		LogFile:    "bot.log",
+		ServerPort:    30001,
+		LogLevel:      slog.LevelInfo,
+		LogFormat:     "json",
+		LogDir:        "logs",
+		LogFile:       "bot.log",
+		LogMaxSizeMB:  5,
+		LogMaxBackups: 5,
+		LogMaxAgeDays: 30,
+		LogCompress:   true,
 
 		ValkeyURL: "redis://127.0.0.1:6379/0",
 

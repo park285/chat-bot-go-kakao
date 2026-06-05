@@ -11,12 +11,12 @@ import (
 
 const defaultLogFileName = "bot.log"
 
-func newLogger(level slog.Level, format, dir, fileName string) (*slog.Logger, io.Closer, error) {
+func newLogger(level slog.Level, format, dir, fileName string, rotation runtimekit.LogRotation) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(fileName) == "" {
 		fileName = defaultLogFileName
 	}
 
-	logger, closer, err := runtimekit.NewLogger(level, format, dir, fileName)
+	logger, closer, err := runtimekit.NewLogger(level, format, dir, fileName, rotation)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create app logger: %w", err)
 	}
@@ -24,8 +24,8 @@ func newLogger(level slog.Level, format, dir, fileName string) (*slog.Logger, io
 	return logger, closer, nil
 }
 
-func NewLoggerForReuse(level slog.Level, format, dir, fileName string) (*slog.Logger, io.Closer, error) {
-	logger, closer, err := newLogger(level, format, dir, fileName)
+func NewLoggerForReuse(level slog.Level, format, dir, fileName string, rotation runtimekit.LogRotation) (*slog.Logger, io.Closer, error) {
+	logger, closer, err := newLogger(level, format, dir, fileName, rotation)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reusable logger: %w", err)
 	}
