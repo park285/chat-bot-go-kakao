@@ -18,7 +18,8 @@ func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
 	}
 
 	composePath := filepath.Join("deploy", "compose", "chatbotgo.yml")
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath))
+
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath)) //nolint:gosec // 테스트용 고정 경로이므로 injection 위험 없음.
 	if err != nil {
 		t.Fatalf("ReadFile %s error = %v", composePath, err)
 	}
@@ -52,7 +53,8 @@ func TestChatbotgoComposeHealthcheckUsesH3(t *testing.T) {
 	}
 
 	composePath := filepath.Join("deploy", "compose", "chatbotgo.yml")
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath))
+
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath)) //nolint:gosec // 테스트용 고정 경로이므로 injection 위험 없음.
 	if err != nil {
 		t.Fatalf("ReadFile %s error = %v", composePath, err)
 	}
