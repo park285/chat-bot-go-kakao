@@ -2,6 +2,7 @@ package scripts
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -166,6 +167,7 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 	for _, required := range []string{
 		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}"`,
 		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}"`,
+		`. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"`,
 		`validate_rendered_env_file "$CHATBOTGO_COMMON_ENV_FILE" "${CHATBOTGO_COMMON_REQUIRED_KEYS[@]}"`,
 		`validate_rendered_env_file "$CHATBOTGO_BOT_ENV_FILE" "${CHATBOTGO_BOT_REQUIRED_KEYS[@]}"`,
 	} {
@@ -179,4 +181,125 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 			t.Fatalf("chatbotgo-redeploy.sh must not echo endpoint values: %s", line)
 		}
 	}
+}
+
+func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
+	valid := writeChatbotgoEnvFixture(t, map[string]string{
+		"DATABASE_URL":       "postgres://chatbotgo@postgres:5432/chatbotgo",
+		"IRIS_BASE_URL":      "https://iris.example.test",
+		"IRIS_BOT_TOKEN":     "botfixture",
+		"IRIS_WEBHOOK_TOKEN": "webhookfixture",
+		"SERVER_PORT":        "31001",
+		"VALKEY_URL":         "redis://valkey:6379/0",
+	})
+
+	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL")
+	runChatbotgoRuntimeEnvLib(t, "require_direct_infra_endpoints "+shellQuote(valid))
+}
+
+func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		script  string
+		want    string
+	}{
+		{
+			name: "missing required key",
+			content: strings.Join([]string{
+				"DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo",
+				"IRIS_BASE_URL=https://iris.example.test",
+				"IRIS_BOT_TOKEN=botfixture",
+				"VALKEY_URL=redis://valkey:6379/0",
+			}, "\n") + "\n",
+			script: "validate_rendered_env_file %s DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN VALKEY_URL",
+			want:   "missing required env key: IRIS_WEBHOOK_TOKEN",
+		},
+		{
+			name: "invalid env format",
+			content: strings.Join([]string{
+				"DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo",
+				"bad key=value",
+				"VALKEY_URL=redis://valkey:6379/0",
+			}, "\n") + "\n",
+			script: "validate_rendered_env_file %s DATABASE_URL VALKEY_URL",
+			want:   "invalid KEY=VALUE format",
+		},
+		{
+			name: "host docker internal valkey",
+			content: "DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo\n" +
+				"VALKEY_URL=redis://host.docker.internal:6379/0\n",
+			script: "require_direct_infra_endpoints %s",
+			want:   "uses host.docker.internal for VALKEY_URL",
+		},
+		{
+			name: "host docker internal postgres",
+			content: "DATABASE_URL=postgres://chatbotgo@host.docker.internal:5432/chatbotgo\n" +
+				"VALKEY_URL=redis://valkey:6379/0\n",
+			script: "require_direct_infra_endpoints %s",
+			want:   "uses host.docker.internal for DATABASE_URL",
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "runtime.env")
+			if err := os.WriteFile(path, []byte(tt.content), 0o600); err != nil {
+				t.Fatalf("WriteFile runtime.env error = %v", err)
+			}
+
+			output, err := runChatbotgoRuntimeEnvLibOutput(t, strings.Replace(tt.script, "%s", shellQuote(path), 1))
+			if err == nil {
+				t.Fatalf("expected validation to fail, output:\n%s", output)
+			}
+
+			if !strings.Contains(output, tt.want) {
+				t.Fatalf("expected output to contain %q, got:\n%s", tt.want, output)
+			}
+
+			for _, secretValue := range []string{"botfixture", "webhookfixture"} {
+				if strings.Contains(output, secretValue) {
+					t.Fatalf("validation output leaked secret value %q:\n%s", secretValue, output)
+				}
+			}
+		})
+	}
+}
+
+func writeChatbotgoEnvFixture(t *testing.T, values map[string]string) string {
+	t.Helper()
+
+	lines := make([]string, 0, len(values))
+
+	for _, key := range []string{"DATABASE_URL", "IRIS_BASE_URL", "IRIS_BOT_TOKEN", "IRIS_WEBHOOK_TOKEN", "SERVER_PORT", "VALKEY_URL"} {
+		if value, ok := values[key]; ok {
+			lines = append(lines, key+"="+value)
+		}
+	}
+
+	path := filepath.Join(t.TempDir(), "runtime.env")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile runtime.env error = %v", err)
+	}
+
+	return path
+}
+
+func runChatbotgoRuntimeEnvLib(t *testing.T, script string) {
+	t.Helper()
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t, script)
+	if err != nil {
+		t.Fatalf("runtime env lib command failed: %v\n%s", err, output)
+	}
+}
+
+func runChatbotgoRuntimeEnvLibOutput(t *testing.T, script string) (string, error) {
+	t.Helper()
+
+	lib := filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-runtime-env.sh")
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", "set -euo pipefail; source "+shellQuote(lib)+"; "+script) //nolint:gosec // 테스트 fixture 경로와 고정 script만 사용합니다.
+	output, err := cmd.CombinedOutput()
+
+	return string(output), err
 }

@@ -32,8 +32,8 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot
 ```bash
 cp .env.example .env   # 값 입력
 docker compose -f deploy/compose/infra.yml up -d valkey postgres
-go run ./cmd/db-migrate
-go run ./cmd/bot
+CHATBOTGO_LOAD_DOTENV=true go run ./cmd/db-migrate
+CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 ```
 
 ### Docker
