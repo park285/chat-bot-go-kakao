@@ -53,14 +53,15 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 
 ## 설정
 
-모든 설정은 환경 변수 기반. `.env.example` 참조.
+모든 설정은 환경 변수 기반입니다. 로컬 개발 예시는 `.env.example`을 참조합니다.
 
 - 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
 - 기본 채팅 모델은 `gpt-5.5`이며, 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
   예를 들어 CLIProxy가 `kimi-k2.6`을 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.6`을 추가한 뒤 `!모델 kimi-k2.6`으로 선택할 수 있습니다.
 - 사용자 명령 alias로 `gpt5.5`, `5.5`, `gpt55`, `kimi2.6`, `kimi26`, `k26`, `kimi`를 지원합니다.
-- lane 분리: `.env`(공통) + `.env.chatbotgo`(bot override)
-- 운영 정본은 위 env 파일이며, `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
+- 로컬 `.env` 로딩은 기본 비활성화이며, 필요할 때 `CHATBOTGO_LOAD_DOTENV=true`로 명시 opt-in합니다.
+- 운영 runtime input은 OpenBao Agent가 렌더한 `/run/chatbotgo/common.env`와 `/run/chatbotgo/bot.env`입니다.
+- `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
 - 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
 - `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용입니다.
 - `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.

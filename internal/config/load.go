@@ -64,8 +64,8 @@ func LoadMemoryMigrateContext(ctx context.Context) (*Config, error) {
 }
 
 func loadWithContext(ctx context.Context, role string) (*Config, error) {
-	if err := loadDotEnvFile(".env"); err != nil {
-		return nil, fmt.Errorf("load .env: %w", err)
+	if err := loadLocalDotEnvFileIfEnabled(); err != nil {
+		return nil, fmt.Errorf("load local dotenv: %w", err)
 	}
 
 	level, err := parseLogLevel(env("LOG_LEVEL", "info"))
@@ -79,6 +79,19 @@ func loadWithContext(ctx context.Context, role string) (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func loadLocalDotEnvFileIfEnabled() error {
+	if !envBool("CHATBOTGO_LOAD_DOTENV", false) {
+		return nil
+	}
+
+	path := env("CHATBOTGO_DOTENV_PATH", ".env")
+	if err := loadDotEnvFile(path); err != nil {
+		return fmt.Errorf("load %s: %w", path, err)
+	}
+
+	return nil
 }
 
 func loadRoleEnvConfig(role string, level slog.Level) *Config {

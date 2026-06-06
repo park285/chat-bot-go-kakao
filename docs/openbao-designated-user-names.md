@@ -11,7 +11,7 @@ Scope: ChatBotGo fixed display-name map (`DESIGNATED_USER_NAMES`)
 
 - Production source of truth: OpenBao `kv/prod/chatbotgo/bot-env`, key `DESIGNATED_USER_NAMES`
 - Rendered runtime file: `/run/chatbotgo/bot.env`
-- Compose input: `chat-bot-go-kakao/.env.chatbotgo` symlinked to the rendered file
+- Compose input: `deploy/compose/chatbotgo.yml` reads `/run/chatbotgo/common.env` and `/run/chatbotgo/bot.env`
 - Runtime effect: the bot container must be recreated after the rendered env changes
 
 Do not commit real user ids or the full map value. Treat the map as user identity data even though it is not a token.

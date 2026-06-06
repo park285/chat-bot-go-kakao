@@ -13,8 +13,8 @@ services:
     user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
     restart: unless-stopped
     env_file:
-      - ../../.env
-      - ../../.env.chatbotgo
+      - ${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}
+      - ${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}
     environment:
       TZ: Asia/Seoul
       LOG_DIR: /app/logs
@@ -43,7 +43,6 @@ services:
       - "vnic-kapu-iris-seoul-fk.tail742dd8.ts.net:100.100.1.5"
     volumes:
       - /run/chatbotgo/certs:/run/chatbotgo/certs:ro
-      - ../../secrets:/run/secrets:ro
       - ../../logs:/app/logs
     networks:
       - default

@@ -161,3 +161,45 @@ func TestLoadDotEnvFile(t *testing.T) {
 		t.Fatalf("EXISTING_KEY = %q, want %q", got, "keep")
 	}
 }
+
+func TestLoadWithContextDoesNotLoadDotEnvByDefault(t *testing.T) {
+	t.Setenv("CHATBOTGO_LOAD_DOTENV", "")
+
+	if err := os.Unsetenv("CHATBOTGO_LOAD_DOTENV"); err != nil {
+		t.Fatalf("Unsetenv(CHATBOTGO_LOAD_DOTENV) error = %v", err)
+	}
+
+	t.Chdir(t.TempDir())
+
+	if err := os.WriteFile(".env", []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(.env) error = %v", err)
+	}
+
+	cfg, err := loadWithContext(t.Context(), "memory")
+	if err != nil {
+		t.Fatalf("loadWithContext() error = %v", err)
+	}
+
+	if cfg.LogLevel != slog.LevelInfo {
+		t.Fatalf("LogLevel = %v, want default %v without dotenv opt-in", cfg.LogLevel, slog.LevelInfo)
+	}
+}
+
+func TestLoadWithContextLoadsDotEnvWithExplicitOptIn(t *testing.T) {
+	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
+	t.Setenv("CHATBOTGO_DOTENV_PATH", "local.env")
+	t.Chdir(t.TempDir())
+
+	if err := os.WriteFile("local.env", []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(local.env) error = %v", err)
+	}
+
+	cfg, err := loadWithContext(t.Context(), "memory")
+	if err != nil {
+		t.Fatalf("loadWithContext() error = %v", err)
+	}
+
+	if cfg.LogLevel != slog.LevelDebug {
+		t.Fatalf("LogLevel = %v, want %v with dotenv opt-in", cfg.LogLevel, slog.LevelDebug)
+	}
+}
