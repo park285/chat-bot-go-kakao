@@ -40,6 +40,25 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	}
 }
 
+func TestRunReturnsErrorWhenNoInboundTransportConfigured(t *testing.T) {
+	t.Parallel()
+
+	app := &App{
+		cfg: &config.Config{
+			HTTPServerConfig: config.HTTPServerConfig{
+				HTTPTransports:      []string{""},
+				HTTPShutdownTimeout: 20 * time.Millisecond,
+			},
+		},
+		logger: slog.New(slog.DiscardHandler),
+	}
+
+	err := app.Run(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "no inbound HTTP transport configured") {
+		t.Fatalf("Run() error = %v, want no inbound transport", err)
+	}
+}
+
 func TestAppShutdownClosesIrisClient(t *testing.T) {
 	t.Parallel()
 

@@ -4,7 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/deploy/compose/chatbotgo.yml"
 INFRA_COMPOSE_FILE="$ROOT_DIR/deploy/compose/infra.yml"
-BOT_INTERNAL_HEALTH_URL="https://127.0.0.1:31001/health"
 TIMEOUT_SECONDS=90
 BUILD_FLAG="--build"
 BUILD_NO_CACHE=0
@@ -12,8 +11,7 @@ FOLLOW_LOGS=0
 SKIP_HEALTH=0
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}"
 export CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}"
-CHATBOTGO_COMMON_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN VALKEY_URL)
-CHATBOTGO_BOT_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)
+CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)
 
 . "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
 
@@ -236,6 +234,10 @@ while (($# > 0)); do
         echo "[chatbotgo-redeploy] --timeout requires a value" >&2
         exit 1
       fi
+      if [[ ! "$TIMEOUT_SECONDS" =~ ^[0-9]+$ || "$TIMEOUT_SECONDS" -lt 1 ]]; then
+        echo "[chatbotgo-redeploy] --timeout must be a positive integer" >&2
+        exit 1
+      fi
       shift 2
       ;;
     -h|--help)
@@ -255,9 +257,10 @@ require_command curl
 
 cd "$ROOT_DIR"
 ensure_runtime_user_env
-validate_rendered_env_file "$CHATBOTGO_COMMON_ENV_FILE" "${CHATBOTGO_COMMON_REQUIRED_KEYS[@]}"
-validate_rendered_env_file "$CHATBOTGO_BOT_ENV_FILE" "${CHATBOTGO_BOT_REQUIRED_KEYS[@]}"
+validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
 require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
+BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"
+BOT_INTERNAL_READY_URL="$(chatbotgo_h3_probe_url /ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
@@ -287,7 +290,12 @@ compose up -d --force-recreate bot-chatbotgo
 log_step "current compose status"
 compose ps
 
-BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo)"
+BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo 2>/dev/null || true)"
+if [[ -z "$BOT_CONTAINER_ID" ]]; then
+  echo "[chatbotgo-redeploy] bot-chatbotgo container id not found after compose up" >&2
+  dump_failure_context
+  exit 1
+fi
 
 if (( SKIP_HEALTH == 0 )); then
   wait_for_bot_container_healthy || {
@@ -299,6 +307,11 @@ if (( SKIP_HEALTH == 0 )); then
     exit 1
   }
   echo "[chatbotgo-redeploy] bot /health (H3): ok"
+  docker exec "$BOT_CONTAINER_ID" /app/healthcheck "$BOT_INTERNAL_READY_URL" || {
+    dump_failure_context
+    exit 1
+  }
+  echo "[chatbotgo-redeploy] bot /ready (H3): ok"
 fi
 
 verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {

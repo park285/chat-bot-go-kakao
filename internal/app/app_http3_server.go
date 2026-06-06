@@ -15,8 +15,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server, error) {
-	certReloader, err := newReloadingTLSCertificate(cfg.H3CertFile, cfg.H3KeyFile, slog.Default())
+func newBotHTTP3Server(cfg *config.Config, handler http.Handler, logger *slog.Logger) (*http3.Server, error) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	certReloader, err := newReloadingTLSCertificate(cfg.H3CertFile, cfg.H3KeyFile, logger)
 	if err != nil {
 		return nil, fmt.Errorf("load h3 certificate: %w", err)
 	}

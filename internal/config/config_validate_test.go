@@ -90,6 +90,19 @@ func TestConfigRejectsH2CServerTransport(t *testing.T) {
 	}
 }
 
+func TestConfigRequiresH3ServerTransport(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.HTTPTransports = []string{""}
+
+	err := cfg.ValidateBot()
+	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_HTTP_TRANSPORTS must include h3") {
+		t.Fatalf("ValidateBot() error = %v, want h3 required", err)
+	}
+}
+
 func TestValidateRejectsAmbiguousGPT55ConvenienceAliases(t *testing.T) {
 	t.Parallel()
 
