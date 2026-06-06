@@ -94,9 +94,5 @@ func newApp(
 		metadataPool:    metadataPool,
 	}
 
-	if cfg.HTTPTransportEnabled("h2c") {
-		app.server = newBotHTTPServer(cfg, app.routes())
-	}
-
 	return app
 }

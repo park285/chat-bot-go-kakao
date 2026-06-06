@@ -21,19 +21,6 @@ func (a *App) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 2)
 
-	if a.server != nil {
-		go func() {
-			a.logger.Info("bot_server_started", slog.String("addr", a.server.Addr))
-
-			if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errCh <- err
-				return
-			}
-
-			errCh <- nil
-		}()
-	}
-
 	if a.h3Server != nil {
 		go func() {
 			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
@@ -120,10 +107,6 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 		steps = append(steps, a.irisClient.Close)
 	}
 
-	if a.server != nil {
-		steps = append(steps, func() error { return a.shutdownHTTPServer(ctx) })
-	}
-
 	if a.h3Server != nil {
 		steps = append(steps, func() error { return a.shutdownHTTP3Server(ctx) })
 	}
@@ -141,14 +124,6 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 	}
 
 	return steps
-}
-
-func (a *App) shutdownHTTPServer(ctx context.Context) error {
-	if err := a.server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown http server: %w", err)
-	}
-
-	return nil
 }
 
 func (a *App) shutdownHTTP3Server(ctx context.Context) error {

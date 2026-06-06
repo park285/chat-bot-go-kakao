@@ -25,11 +25,16 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
+	certFile, keyFile := writeH3ServerCertificate(t)
 	app := &App{
-		cfg:    &config.Config{ServerPort: 0, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h2c"}, HTTPShutdownTimeout: 20 * time.Millisecond}},
+		cfg: &config.Config{
+			ServerPort:       0,
+			HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPShutdownTimeout: 20 * time.Millisecond},
+			H3Config:         config.H3Config{H3Addr: "127.0.0.1:0", H3CertFile: certFile, H3KeyFile: keyFile},
+		},
 		logger: slog.New(slog.DiscardHandler),
-		server: &http.Server{Addr: testLocalhostAddr, Handler: http.NewServeMux(), ReadHeaderTimeout: time.Second},
 	}
+
 	if err := app.Run(ctx); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -100,35 +105,6 @@ func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("metrics status = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-}
-
-func TestNewBotHTTPServerAppliesReadAndWriteTimeouts(t *testing.T) {
-	t.Parallel()
-
-	server := newBotHTTPServer(&config.Config{
-		ServerPort: 31001, HTTPServerConfig: config.HTTPServerConfig{
-			HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPReadTimeout:       30 * time.Second,
-			HTTPWriteTimeout:      30 * time.Second,
-			HTTPIdleTimeout:       2 * time.Minute,
-		},
-	}, http.NewServeMux())
-
-	if server.ReadHeaderTimeout != 5*time.Second {
-		t.Fatalf("ReadHeaderTimeout = %v, want %v", server.ReadHeaderTimeout, 5*time.Second)
-	}
-
-	if server.ReadTimeout != 30*time.Second {
-		t.Fatalf("ReadTimeout = %v, want %v", server.ReadTimeout, 30*time.Second)
-	}
-
-	if server.WriteTimeout != 30*time.Second {
-		t.Fatalf("WriteTimeout = %v, want %v", server.WriteTimeout, 30*time.Second)
-	}
-
-	if server.IdleTimeout != 2*time.Minute {
-		t.Fatalf("IdleTimeout = %v, want %v", server.IdleTimeout, 2*time.Minute)
 	}
 }
 

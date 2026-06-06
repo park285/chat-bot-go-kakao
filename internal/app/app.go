@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,7 +21,6 @@ type App struct {
 	cfg             *config.Config
 	logger          *slog.Logger
 	logCloser       io.Closer
-	server          *http.Server
 	h3Server        *http3.Server
 	webhook         *iris.WebhookHandler
 	webhookTaskPool interface{ StopAndWait() }

@@ -77,18 +77,16 @@ func TestConfigHTTPTransportsRejectClientOnlyTransportValue(t *testing.T) {
 	)
 }
 
-func TestConfigH2COnlyDoesNotRequireH3Cert(t *testing.T) {
+func TestConfigRejectsH2CServerTransport(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
 
 	cfg.HTTPTransports = []string{testProtocolH2C}
-	cfg.H3Addr = ""
-	cfg.H3CertFile = ""
-	cfg.H3KeyFile = ""
 
-	if err := cfg.ValidateBot(); err != nil {
-		t.Fatalf("ValidateBot() error = %v", err)
+	err := cfg.ValidateBot()
+	if err == nil || !strings.Contains(err.Error(), "unsupported CHATBOTGO_HTTP_TRANSPORTS value: h2c") {
+		t.Fatalf("ValidateBot() error = %v, want unsupported h2c", err)
 	}
 }
 
