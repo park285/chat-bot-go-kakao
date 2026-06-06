@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/deploy/compose/chatbotgo.yml"
 INFRA_COMPOSE_FILE="$ROOT_DIR/deploy/compose/infra.yml"
-BOT_URL="http://127.0.0.1:31001"
+BOT_INTERNAL_HEALTH_URL="https://127.0.0.1:31001/health"
 TIMEOUT_SECONDS=90
 BUILD_FLAG="--build"
 BUILD_NO_CACHE=0
@@ -176,6 +176,32 @@ wait_for_infra_service_healthy() {
   done
 }
 
+# h3-only 컨테이너는 host TCP로 검증할 수 없어 컨테이너 내부 healthcheck(H3)에 위임한다.
+wait_for_bot_container_healthy() {
+  local deadline now container_id status
+
+  deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
+
+  while true; do
+    container_id="$(compose ps -q bot-chatbotgo 2>/dev/null || true)"
+    if [[ -n "$container_id" ]]; then
+      status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
+      if [[ "$status" == "healthy" ]]; then
+        echo "[chatbotgo-redeploy] bot container health: ${status}"
+        return 0
+      fi
+    fi
+
+    now="$(date +%s)"
+    if (( now >= deadline )); then
+      echo "[chatbotgo-redeploy] timed out waiting for bot container health (last: ${status:-unknown})" >&2
+      return 1
+    fi
+
+    sleep 2
+  done
+}
+
 guard_postgres_image_transition() {
   local container_id current desired
 
@@ -299,18 +325,19 @@ compose up -d --force-recreate bot-chatbotgo
 log_step "current compose status"
 compose ps
 
-if (( SKIP_HEALTH == 0 )); then
-  wait_for_http_ok "bot /health" "$BOT_URL/health" || {
-    dump_failure_context
-    exit 1
-  }
-  wait_for_http_ok "bot /ready" "$BOT_URL/ready" || {
-    dump_failure_context
-    exit 1
-  }
-fi
-
 BOT_CONTAINER_ID="$(compose ps -q bot-chatbotgo)"
+
+if (( SKIP_HEALTH == 0 )); then
+  wait_for_bot_container_healthy || {
+    dump_failure_context
+    exit 1
+  }
+  docker exec "$BOT_CONTAINER_ID" /app/healthcheck "$BOT_INTERNAL_HEALTH_URL" || {
+    dump_failure_context
+    exit 1
+  }
+  echo "[chatbotgo-redeploy] bot /health (H3): ok"
+fi
 
 verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {
   dump_failure_context
