@@ -182,7 +182,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 	defer func() { _ = app.Close(context.Background()) }()
 
-	server := httptest.NewServer(app.server.Handler)
+	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
 	reqBody := bytes.NewBufferString(`{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`)
