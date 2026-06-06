@@ -167,9 +167,11 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 	for _, required := range []string{
 		`CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}"`,
 		`CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}"`,
+		`CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)`,
 		`. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"`,
-		`validate_rendered_env_file "$CHATBOTGO_COMMON_ENV_FILE" "${CHATBOTGO_COMMON_REQUIRED_KEYS[@]}"`,
-		`validate_rendered_env_file "$CHATBOTGO_BOT_ENV_FILE" "${CHATBOTGO_BOT_REQUIRED_KEYS[@]}"`,
+		`validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"`,
+		`BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"`,
+		`BOT_INTERNAL_READY_URL="$(chatbotgo_h3_probe_url /ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"`,
 	} {
 		if !strings.Contains(content, required) {
 			t.Fatalf("chatbotgo-redeploy.sh missing rendered env contract %q", required)

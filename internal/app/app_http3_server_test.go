@@ -24,7 +24,7 @@ func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 		},
 	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
 	if err != nil {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}
@@ -70,7 +70,7 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 		},
 	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
 	if err != nil {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}
@@ -112,7 +112,7 @@ func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) 
 		},
 	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
 	if err != nil {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}
@@ -159,7 +159,7 @@ func TestNewBotHTTP3ServerIgnoresClientCAUnlessClientCertRequired(t *testing.T) 
 		},
 	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
 	if err != nil {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}
@@ -188,7 +188,7 @@ func TestNewBotHTTP3ServerLoadsClientCAWhenClientCertRequired(t *testing.T) {
 		},
 	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux())
+	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
 	if err != nil {
 		t.Fatalf("newBotHTTP3Server() error = %v", err)
 	}

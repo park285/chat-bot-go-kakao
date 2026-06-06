@@ -11,7 +11,7 @@ import (
 
 func (a *App) Run(ctx context.Context) error {
 	if a.cfg.HTTPTransportEnabled("h3") {
-		h3Server, err := newBotHTTP3Server(a.cfg, a.routes())
+		h3Server, err := newBotHTTP3Server(a.cfg, a.routes(), a.logger)
 		if err != nil {
 			return fmt.Errorf("create h3 server: %w", err)
 		}
@@ -19,7 +19,11 @@ func (a *App) Run(ctx context.Context) error {
 		a.h3Server = h3Server
 	}
 
-	errCh := make(chan error, 2)
+	if a.h3Server == nil {
+		return errors.New("no inbound HTTP transport configured; CHATBOTGO_HTTP_TRANSPORTS must include h3")
+	}
+
+	errCh := make(chan error, 1)
 
 	if a.h3Server != nil {
 		go func() {

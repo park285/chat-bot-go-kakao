@@ -53,7 +53,7 @@ func newH3TestEnv(t *testing.T) h3TestEnv {
 
 	t.Cleanup(func() { _ = udp.Close() })
 
-	srv, err := newBotHTTP3Server(cfg, handler)
+	srv, err := newBotHTTP3Server(cfg, handler, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
