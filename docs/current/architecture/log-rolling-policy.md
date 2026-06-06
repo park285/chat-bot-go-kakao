@@ -3,7 +3,7 @@
 hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 보존·회전 정책. 2026-06-05 수립.
 
 기준 출처(hololive-bot):
-- compose json-file 앵커: `hololive-bot/docker-compose.prod.yml` `x-logging`(5m/3), `x-app-file-log-env`(LOG_MAX_*)
+- compose json-file 앵커: `hololive-bot/deploy/compose/docker-compose.prod.yml` `x-logging`(5m/3), `x-app-file-log-env`(LOG_MAX_*)
 - 파일 로그 구현: `shared-go/pkg/logging` (`EnableFileLogging*`, lumberjack + archive)
 - 일일 롤업: `hololive-bot/scripts/logs/daily-rollup-logs.sh` + `hololive-daily-log-rollup.timer` (이 호스트에 설치·가동 중)
 
@@ -24,8 +24,8 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
   - SanitizeHandler(bearer 토큰·query secret·민감 키 마스킹)가 함께 적용된다.
   - 회전값이 0 이하면 부팅 에러(config validate + shared-go 이중 가드).
 - env 로드: `internal/config/load_shared.go` `LOG_MAX_*` (hololive-shared와 동일 키·기본값).
-- compose: `docker-compose.yml` `x-logging`/`x-app-file-log-env` 앵커, `docker-compose.chatbotgo.yml` 인라인 동일값.
-- 타임스탬프 KST는 코드 변환이 아니라 `Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 compose `TZ`)로 보장한다.
+- compose: `deploy/compose/infra.yml` `x-logging`/`x-app-file-log-env` 앵커, `deploy/compose/chatbotgo.yml` 인라인 동일값.
+- 타임스탬프 KST는 코드 변환이 아니라 `deploy/docker/Dockerfile`의 `ENV TZ=Asia/Seoul`(+운영 compose `TZ`)로 보장한다.
 
 ## 운영 절차
 

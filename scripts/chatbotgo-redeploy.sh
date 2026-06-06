@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/docker-compose.chatbotgo.yml"
-INFRA_COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
+COMPOSE_FILE="$ROOT_DIR/deploy/compose/chatbotgo.yml"
+INFRA_COMPOSE_FILE="$ROOT_DIR/deploy/compose/infra.yml"
 BOT_URL="http://127.0.0.1:31001"
 TIMEOUT_SECONDS=90
 BUILD_FLAG="--build"
