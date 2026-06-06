@@ -23,8 +23,10 @@ services:
       LOG_MAX_BACKUPS: ${LOG_MAX_BACKUPS:-5}
       LOG_MAX_AGE_DAYS: ${LOG_MAX_AGE_DAYS:-30}
       LOG_COMPRESS: ${LOG_COMPRESS:-true}
+      HEALTHCHECK_SERVER_NAME: ${CHATBOTGO_H3_SERVER_NAME:-chatbotgo.kapu.ts.net}
+      HEALTHCHECK_CA_CERT_FILE: ${CHATBOTGO_H3_CA_CERT_FILE:-/run/chatbotgo/certs/iris-ca.pem}
     healthcheck:
-      test: ["CMD", "/app/healthcheck", "http://localhost:31001/ready"]
+      test: ["CMD", "/app/healthcheck", "https://127.0.0.1:31001/ready"]
       interval: 10s
       timeout: 5s
       retries: 3
