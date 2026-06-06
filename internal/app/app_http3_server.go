@@ -8,9 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"time"
 
-	"github.com/quic-go/quic-go"
+	"github.com/park285/shared-go/pkg/h3"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -46,17 +45,7 @@ func newBotHTTP3Server(cfg *config.Config, handler http.Handler) (*http3.Server,
 		tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
 
-	quicCfg := &quic.Config{
-		InitialPacketSize: 1200,
-		KeepAlivePeriod:   10 * time.Second,
-		MaxIdleTimeout:    60 * time.Second,
-	}
+	server := h3.NewServerWithTLSConfig(cfg.H3Addr, handler, tlsCfg)
 
-	return &http3.Server{
-		Addr:           cfg.H3Addr,
-		Handler:        handler,
-		TLSConfig:      http3.ConfigureTLSConfig(tlsCfg),
-		QUICConfig:     quicCfg,
-		MaxHeaderBytes: http.DefaultMaxHeaderBytes,
-	}, nil
+	return server, nil
 }
