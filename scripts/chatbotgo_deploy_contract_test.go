@@ -287,6 +287,54 @@ func writeChatbotgoEnvFixture(t *testing.T, values map[string]string) string {
 	return path
 }
 
+func TestChatbotgoRuntimeEnvLibKeepsValueFromEarlierFileWhenLaterFileLacksKey(t *testing.T) {
+	dir := t.TempDir()
+	commonPath := filepath.Join(dir, "common.env")
+	botPath := filepath.Join(dir, "bot.env")
+
+	if err := os.WriteFile(commonPath, []byte("CHATBOTGO_H3_ADDR=:9999\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile common.env error = %v", err)
+	}
+
+	if err := os.WriteFile(botPath, []byte("SERVER_PORT=31001\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile bot.env error = %v", err)
+	}
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t,
+		"read_env_assignment_from_files CHATBOTGO_H3_ADDR "+shellQuote(commonPath)+" "+shellQuote(botPath))
+	if err != nil {
+		t.Fatalf("read_env_assignment_from_files error = %v\n%s", err, output)
+	}
+
+	if got := strings.TrimSpace(output); got != ":9999" {
+		t.Fatalf("effective CHATBOTGO_H3_ADDR = %q, want :9999 (later file without the key must not erase the earlier value)", got)
+	}
+}
+
+func TestChatbotgoRuntimeEnvLibLaterFileOverridesEarlierValue(t *testing.T) {
+	dir := t.TempDir()
+	commonPath := filepath.Join(dir, "common.env")
+	botPath := filepath.Join(dir, "bot.env")
+
+	if err := os.WriteFile(commonPath, []byte("CHATBOTGO_H3_ADDR=:9999\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile common.env error = %v", err)
+	}
+
+	if err := os.WriteFile(botPath, []byte("CHATBOTGO_H3_ADDR=:31001\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile bot.env error = %v", err)
+	}
+
+	output, err := runChatbotgoRuntimeEnvLibOutput(t,
+		"read_env_assignment_from_files CHATBOTGO_H3_ADDR "+shellQuote(commonPath)+" "+shellQuote(botPath))
+	if err != nil {
+		t.Fatalf("read_env_assignment_from_files error = %v\n%s", err, output)
+	}
+
+	if got := strings.TrimSpace(output); got != ":31001" {
+		t.Fatalf("effective CHATBOTGO_H3_ADDR = %q, want :31001 (later file with the key must win)", got)
+	}
+}
+
 func runChatbotgoRuntimeEnvLib(t *testing.T, script string) {
 	t.Helper()
 

@@ -27,10 +27,13 @@ strip_env_value_quotes() {
 }
 
 read_env_assignment_from_files() {
-  local key="$1" file value found=0
+  local key="$1" file candidate value found=0
   shift
   for file in "$@"; do
-    if value="$(read_env_assignment "$file" "$key" 2>/dev/null)"; then found=1; fi
+    if candidate="$(read_env_assignment "$file" "$key" 2>/dev/null)"; then
+      found=1
+      value="$candidate"
+    fi
   done
   (( found == 1 )) || return 1
   strip_env_value_quotes "$value"
