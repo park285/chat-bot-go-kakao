@@ -40,7 +40,6 @@ func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 
 func applyBotHTTPTransportEnvConfig(cfg *Config) {
 	cfg.HTTPTransports = envListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
-	cfg.H2CAddr = env("CHATBOTGO_H2C_ADDR", fmt.Sprintf(":%d", cfg.ServerPort))
 	cfg.H3Addr = env("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CERT_FILE"))
 	cfg.H3KeyFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_KEY_FILE"))

@@ -40,8 +40,7 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 	cfg := &Config{ServerPort: 30001}
 
-	t.Setenv("CHATBOTGO_HTTP_TRANSPORTS", "h2c,h3")
-	t.Setenv("CHATBOTGO_H2C_ADDR", ":30001")
+	t.Setenv("CHATBOTGO_HTTP_TRANSPORTS", "h3")
 	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/h3.crt")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/h3.key")
@@ -52,12 +51,8 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 
 	applyBotHTTPTransportEnvConfig(cfg)
 
-	if got, want := cfg.HTTPTransports, []string{testProtocolH2C, "h3"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
-	}
-
-	if cfg.H2CAddr != ":30001" {
-		t.Fatalf("H2CAddr = %q, want %q", cfg.H2CAddr, ":30001")
 	}
 
 	if cfg.H3Addr != ":31001" {
@@ -96,10 +91,6 @@ func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
 
 	if got, want := cfg.HTTPTransports, []string{"h3"}; len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("HTTPTransports = %#v, want %#v", got, want)
-	}
-
-	if cfg.H2CAddr != ":30001" {
-		t.Fatalf("H2CAddr = %q, want %q", cfg.H2CAddr, ":30001")
 	}
 }
 

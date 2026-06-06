@@ -115,7 +115,6 @@ type WebhookConfig struct {
 
 type HTTPServerConfig struct {
 	HTTPTransports        []string
-	H2CAddr               string
 	HTTPReadHeaderTimeout time.Duration
 	HTTPReadTimeout       time.Duration
 	HTTPWriteTimeout      time.Duration
