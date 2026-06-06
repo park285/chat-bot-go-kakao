@@ -14,7 +14,7 @@
 - 단일 Go bot 서비스가 Kakao/Iris webhook, 세션, 장기 메모리, 이미지 quota, 관리자 기능을 처리한다.
 - PostgreSQL은 `session_metadata`, `image_quota_usage`, `nickname_history`, `memories`, `chatbotgo_observed_rooms` 등을 담당한다.
 - 장기 메모리 검색은 `memories` 테이블 + `pg_trgm` + native SQL via `pgx` 구조다.
-- `docker-compose.yml`의 postgres는 이미 `postgres:18` 및 `pgdata18` 볼륨으로 전환되어 있다.
+- `deploy/compose/infra.yml`의 postgres는 이미 `postgres:18` 및 `pgdata18` 볼륨으로 전환되어 있다.
 
 이 문서의 최종 목표는 다음 5가지다.
 
@@ -35,7 +35,7 @@
 
 ## 2. 현재 상태 요약
 
-현재 `docker-compose.yml` 기준 PostgreSQL은 다음과 같다.
+현재 `deploy/compose/infra.yml` 기준 PostgreSQL은 다음과 같다.
 
 ```yaml
 postgres:
@@ -104,7 +104,7 @@ chatbotgo의 postgres는 `mem_limit: 512m`, `cpus: 1.0`이다. 따라서 기본 
 
 ### 결정 C1 — PostgreSQL image는 patch version까지 pinning한다
 
-`docker-compose.yml`의 postgres image를 다음처럼 바꾼다.
+`deploy/compose/infra.yml`의 postgres image를 다음처럼 바꾼다.
 
 ```yaml
 postgres:
@@ -126,7 +126,7 @@ POSTGRES_IMAGE=postgres:18.4
 
 ### 결정 C2 — chatbotgo postgres에도 PG18 관측 GUC를 명시한다
 
-`docker-compose.yml`의 postgres service에 다음을 추가한다.
+`deploy/compose/infra.yml`의 postgres service에 다음을 추가한다.
 
 ```yaml
 postgres:
@@ -189,7 +189,7 @@ scripts/init-db/05-create-pg-stat-statements.sql
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 ```
 
-그리고 `docker-compose.yml` postgres volumes에 init-db mount를 추가한다.
+그리고 `deploy/compose/infra.yml` postgres volumes에 init-db mount를 추가한다.
 
 ```yaml
 volumes:
@@ -202,7 +202,7 @@ volumes:
 기존 볼륨은 init-db가 재실행되지 않으므로, 운영 적용 시 1회 수동 생성한다 (라이브 실측: `to_regclass('pg_stat_statements')`가 현재 NULL — Phase 3에 독립 단계로 명시).
 
 ```bash
-docker compose exec postgres psql \
+docker compose -f deploy/compose/infra.yml exec postgres psql \
   -U postgres \
   -d chatbot \
   -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;'
@@ -538,7 +538,7 @@ ORDER BY relname;
 변경 파일:
 
 ```text
-docker-compose.yml                        # image pin + command 블록 + init-db mount + line 67 stale 주석 정정
+deploy/compose/infra.yml                        # image pin + command 블록 + init-db mount + line 67 stale 주석 정정
 .env.example
 scripts/init-db/05-create-pg-stat-statements.sql   # 디렉토리 신설 포함
 scripts/migrations/manifest.txt
@@ -547,12 +547,12 @@ scripts/db/maintenance/pg18-observe-chatbotgo.sql  # 디렉토리 신설 포함
 internal/dbmigrate/dbmigrate_test.go      # TestManifestOrder want 배열에 0009 추가 — 누락 시 go test ./... 확정 실패
 ```
 
-정정(교차 검증): `TestManifestOrder`는 manifest 항목을 0002~0008로 하드코딩 단언하므로 0009 추가와 같은 PR에서 반드시 갱신한다. `docker-compose.yml:67`의 "pgdata18은 비어 있으므로 pg_dump→restore로 옮긴다" 주석은 라이브 실측(데이터가 이미 pgdata18에 있음)과 모순이므로 같이 정정한다. C7 보류에 따라 trigram index maintenance 파일은 이 목록에서 제외되었다.
+정정(교차 검증): `TestManifestOrder`는 manifest 항목을 0002~0008로 하드코딩 단언하므로 0009 추가와 같은 PR에서 반드시 갱신한다. `deploy/compose/infra.yml:67`의 "pgdata18은 비어 있으므로 pg_dump→restore로 옮긴다" 주석은 라이브 실측(데이터가 이미 pgdata18에 있음)과 모순이므로 같이 정정한다. C7 보류에 따라 trigram index maintenance 파일은 이 목록에서 제외되었다.
 
-검증 (정정: `docker compose config`는 env_file 값을 펼치지 않으므로 pool 키는 파일에서 직접 확인한다):
+검증 (정정: `docker compose -f deploy/compose/infra.yml config`는 env_file 값을 펼치지 않으므로 pool 키는 파일에서 직접 확인한다):
 
 ```bash
-docker compose config | grep -E 'postgres:18.4|pg_stat_statements|io_method|shared_buffers'
+docker compose -f deploy/compose/infra.yml config | grep -E 'postgres:18.4|pg_stat_statements|io_method|shared_buffers'
 grep -E '^DATABASE_MAX_(OPEN|IDLE)_CONNS' .env.example .env
 go test ./...
 ```
@@ -572,7 +572,7 @@ recreate 동안 bot-chatbotgo의 DB 연결이 잠시 끊긴다. hololive Track A
 기존 `pgdata18` 볼륨에는 init-db가 재실행되지 않으므로, recreate 직후 1회 수동 생성을 독립 단계로 실행한다 (라이브 실측: `to_regclass('pg_stat_statements')` = NULL).
 
 ```bash
-docker compose exec postgres psql -U postgres -d chatbot \
+docker compose -f deploy/compose/infra.yml exec postgres psql -U postgres -d chatbot \
   -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;'
 ```
 
@@ -605,7 +605,7 @@ WHERE extname IN ('pg_stat_statements', 'pg_trgm');
 또는 migration만:
 
 ```bash
-docker compose -f docker-compose.chatbotgo.yml run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
+docker compose -f deploy/compose/chatbotgo.yml run --rm --no-deps --entrypoint /app/db-migrate bot-chatbotgo
 ```
 
 ### Phase 5 — memory document trigram index 생성 (**보류**)
@@ -817,7 +817,7 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
 ## 10. LTM 활성화 게이트 판정 런북
 
-활성화(2026-06-04 17:42 KST, §9) 이후 데이터가 축적되면 아래 절차로 게이트를 닫는다. 실행 전제: `memories` 수백 행 이상 + 실사용 검색어(흔한/희소) 표본 확보. 모든 판정 쿼리는 read-only이며 host에서 `docker compose -f docker-compose.yml exec -T postgres psql -U postgres -d chatbot` 으로 실행한다.
+활성화(2026-06-04 17:42 KST, §9) 이후 데이터가 축적되면 아래 절차로 게이트를 닫는다. 실행 전제: `memories` 수백 행 이상 + 실사용 검색어(흔한/희소) 표본 확보. 모든 판정 쿼리는 read-only이며 host에서 `docker compose -f deploy/compose/infra.yml exec -T postgres psql -U postgres -d chatbot` 으로 실행한다.
 
 ### 10.1. C7 인덱스 판정
 
@@ -866,7 +866,7 @@ GROUP BY 1,2,3 ORDER BY 4 DESC;
 ### 10.3. Phase 7 재관측
 
 ```bash
-docker compose -f docker-compose.yml exec -T postgres psql -U postgres -d chatbot -f - < scripts/db/maintenance/pg18-observe-chatbotgo.sql
+docker compose -f deploy/compose/infra.yml exec -T postgres psql -U postgres -d chatbot -f - < scripts/db/maintenance/pg18-observe-chatbotgo.sql
 ```
 
 확인 포인트: recall/upsert 쿼리 mean_ms, `memories` 인덱스 `idx_scan`(참고용 — 성공 기준 아님, §5 Phase 7), `n_dead_tup` 대비 autovacuum 동작(0009 threshold 100).

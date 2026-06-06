@@ -31,7 +31,7 @@ KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot
 
 ```bash
 cp .env.example .env   # 값 입력
-docker compose up -d valkey postgres
+docker compose -f deploy/compose/infra.yml up -d valkey postgres
 go run ./cmd/db-migrate
 go run ./cmd/bot
 ```
@@ -39,13 +39,13 @@ go run ./cmd/bot
 ### Docker
 
 ```bash
-docker compose up --build
+docker compose -f deploy/compose/infra.yml up --build
 ```
 
 ### chatbotgo lane
 
 ```bash
-CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f docker-compose.chatbotgo.yml up -d --build
+CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compose/chatbotgo.yml up -d --build
 ./scripts/chatbotgo-redeploy.sh              # 빌드 + 재시작 + 헬스체크
 ./scripts/chatbotgo-redeploy.sh --no-build   # 재시작만
 ./scripts/chatbotgo-redeploy.sh --follow-logs

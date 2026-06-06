@@ -17,18 +17,19 @@ func TestChatbotgoComposeMountsOpenBaoCerts(t *testing.T) {
 		} `yaml:"services"`
 	}
 
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), "docker-compose.chatbotgo.yml"))
+	composePath := filepath.Join("deploy", "compose", "chatbotgo.yml")
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), composePath))
 	if err != nil {
-		t.Fatalf("ReadFile docker-compose.chatbotgo.yml error = %v", err)
+		t.Fatalf("ReadFile %s error = %v", composePath, err)
 	}
 
 	if err := yaml.Unmarshal(data, &compose); err != nil {
-		t.Fatalf("Unmarshal docker-compose.chatbotgo.yml error = %v", err)
+		t.Fatalf("Unmarshal %s error = %v", composePath, err)
 	}
 
 	bot, ok := compose.Services["bot-chatbotgo"]
 	if !ok {
-		t.Fatal("bot-chatbotgo service missing from docker-compose.chatbotgo.yml")
+		t.Fatalf("bot-chatbotgo service missing from %s", composePath)
 	}
 
 	const want = "/run/chatbotgo/certs:/run/chatbotgo/certs:ro"
