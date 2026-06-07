@@ -85,7 +85,7 @@ cd /path/to/cliproxyapi
 - Gemini 기존 프로젝트를 재사용해야 하면 `--login --project_id <PROJECT_ID>`를 사용합니다.
 - OAuth callback 기본 포트는 Codex `1455`, Gemini `8085`, Claude `54545`입니다.
 - CLIProxyAPI는 `auth-dir` 변경을 hot reload 하므로 보통 **재로그인 후 서버 재시작이 필요 없습니다**.
-- `kimi-k2.6`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니며, 해당 경우는 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
+- `kimi-k2.6`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니므로 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
 - 확인 예시:
 
 ```bash
