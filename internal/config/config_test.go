@@ -81,8 +81,8 @@ func loadRuntimeEnvValues() map[string]string {
 	return map[string]string{
 		"IRIS_BASE_URL":                           "https://iris.example",
 		"IRIS_TRANSPORT":                          "h3",
-		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/h3.crt",
-		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/h3.key",
+		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/certs/chatbotgo-h3.crt",
+		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/certs/chatbotgo-h3.key",
 		"IRIS_REQUIRE_HTTP2":                      "yes",
 		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
 		"IRIS_BOT_TOKEN":                          "test-bot-token",

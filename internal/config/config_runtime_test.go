@@ -42,8 +42,8 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 
 	t.Setenv("CHATBOTGO_HTTP_TRANSPORTS", "h3")
 	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
-	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/h3.crt")
-	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/h3.key")
+	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/certs/chatbotgo-h3.crt")
+	t.Setenv("CHATBOTGO_H3_KEY_FILE", "/run/chatbotgo/certs/chatbotgo-h3.key")
 	t.Setenv("CHATBOTGO_H3_CLIENT_CA_FILE", "/run/chatbotgo/client-ca.crt")
 	t.Setenv("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", "1")
 	t.Setenv("CHATBOTGO_H3_REQUIRE_WEBHOOK", "1")
@@ -59,11 +59,11 @@ func TestApplyBotHTTPTransportEnvConfigLoadsH3Settings(t *testing.T) {
 		t.Fatalf("H3Addr = %q, want %q", cfg.H3Addr, ":31001")
 	}
 
-	if cfg.H3CertFile != "/run/chatbotgo/h3.crt" {
+	if cfg.H3CertFile != "/run/chatbotgo/certs/chatbotgo-h3.crt" {
 		t.Fatalf("H3CertFile = %q", cfg.H3CertFile)
 	}
 
-	if cfg.H3KeyFile != "/run/chatbotgo/h3.key" {
+	if cfg.H3KeyFile != "/run/chatbotgo/certs/chatbotgo-h3.key" {
 		t.Fatalf("H3KeyFile = %q", cfg.H3KeyFile)
 	}
 

@@ -8,7 +8,7 @@ Refusing to run live HTTP/3 control smoke without CHATBOTGO_HTTP3_LIVE_SMOKE=1.
 Required env:
   IRIS_TRANSPORT=h3
   IRIS_BASE_URL=https://iris.internal:3001
-  IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
+  IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
 MSG
   exit 2
 fi

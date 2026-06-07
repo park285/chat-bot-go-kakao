@@ -195,4 +195,4 @@ PATH=/usr/local/go/bin:$PATH GOWORK=off /usr/local/go/bin/go test ./... # in /ro
 
 - 두 명령 모두 통과했습니다.
 - 필수 테스트 6개와 local HTTP/3 server 기반 `TestHTTP3ClientPingsLocalServer`가 통과했습니다.
-- 2026-05-10 live smoke에서 `CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_CERT_FILE=/root/work/chat-bot-go-kakao/secrets/iris-ca.pem ./scripts/http3-control-smoke.sh`가 `HTTP/3 /ready ok`로 통과했습니다.
+- 2026-05-10 live smoke에서 `CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem ./scripts/http3-control-smoke.sh`가 `HTTP/3 /ready ok`로 통과했습니다.

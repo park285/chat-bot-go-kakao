@@ -25,7 +25,7 @@ production traffic을 h3로 넘기기 전에 h3 path를 별도로 검증하고, 
 ```bash
 IRIS_TRANSPORT=h3 \
 IRIS_BASE_URL=https://iris.internal:3001 \
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem \
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem \
 go test ./internal/app -run 'Live|HTTP3|H3' -count=1
 ```
 
@@ -53,7 +53,7 @@ IRIS_WEBHOOK_TRANSPORT=h3
 IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
 IRIS_TRANSPORT=h3
 IRIS_BASE_URL=https://iris.internal:3001
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
 ```
 
 재시작:
@@ -107,7 +107,7 @@ bash -n scripts/http3-control-smoke.sh
 bash -n /root/work/llm/scripts/iris-http3-webhook-smoke.sh
 rg -n "INSECURE_SKIP_VERIFY=1|ALLOW_CLEARTEXT_HTTP=1|PRIVATE_OVERLAY_HTTP_ALLOWED" \
   /root/work/llm/configs/iris /root/work/chat-bot-go-kakao/.env.example
-CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_CERT_FILE=/root/work/chat-bot-go-kakao/secrets/iris-ca.pem PATH=/usr/local/go/bin:$PATH GOWORK=off ./scripts/http3-control-smoke.sh
+CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem PATH=/usr/local/go/bin:$PATH GOWORK=off ./scripts/http3-control-smoke.sh
 PATH=/usr/local/go/bin:$PATH GOWORK=off ./scripts/chatbotgo-redeploy.sh --timeout 180
 curl -fsS http://127.0.0.1:31001/health
 curl -fsS http://127.0.0.1:31001/ready

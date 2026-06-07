@@ -8,7 +8,7 @@ Run the control/reply smoke only with explicit live opt-in:
 CHATBOTGO_HTTP3_LIVE_SMOKE=1 \
 IRIS_TRANSPORT=h3 \
 IRIS_BASE_URL=https://iris.internal:3001 \
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem \
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem \
 ./scripts/http3-control-smoke.sh
 ```
 
@@ -18,7 +18,7 @@ Run the Iris webhook prerequisite check on the Iris runtime host:
 IRIS_HTTP3_WEBHOOK_SMOKE=1 \
 IRIS_WEBHOOK_TRANSPORT=h3 \
 IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris \
-IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/chatbotgo-ca.pem \
+IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/certs/iris-ca.pem \
 /root/work/llm/scripts/iris-http3-webhook-smoke.sh
 ```
 
@@ -37,7 +37,7 @@ chatbotgo -> Iris:
 ```env
 IRIS_TRANSPORT=h3
 IRIS_BASE_URL=https://iris.internal:3001
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
 ```
 
 ## Recovery Env
@@ -51,7 +51,7 @@ IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
 IRIS_WEBHOOK_TRANSPORT_SECURITY_MODE=tls_required
 IRIS_TRANSPORT=h3
 IRIS_BASE_URL=https://iris.internal:3001
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
 ```
 
 Restart only after the H3 env has been rendered:

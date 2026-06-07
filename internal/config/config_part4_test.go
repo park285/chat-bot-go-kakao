@@ -162,8 +162,8 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.IrisTransport = "h3"
 	cfg.HTTPTransports = []string{"h3"}
 	cfg.H3Addr = ":31001"
-	cfg.H3CertFile = "/run/chatbotgo/h3.crt"
-	cfg.H3KeyFile = "/run/chatbotgo/h3.key"
+	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
+	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
 	cfg.IrisWebhookToken = "test-webhook-token"
 	cfg.IrisBotToken = "test-bot-token"
 	cfg.IrisMaxIdleConns = 10
