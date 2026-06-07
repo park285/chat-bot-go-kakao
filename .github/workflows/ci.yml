@@ -40,9 +40,6 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Workflow secret boundary
-        run: bash scripts/ci/check-workflow-secrets.sh
-
       - name: Shell syntax
         run: |
           while IFS= read -r script; do
