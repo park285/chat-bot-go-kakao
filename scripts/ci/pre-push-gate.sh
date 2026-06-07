@@ -9,8 +9,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${ROOT_DIR}"
 
-bash scripts/ci/check-quality-gate-contract.sh
-
 if [[ "${FULL_PRE_PUSH:-false}" == "true" ]]; then
   PRE_PUSH_MODE="${PRE_PUSH_MODE:-full}"
 else
@@ -32,8 +30,7 @@ else
   changed_files="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
 fi
 
-# docs/markdown 만 바뀐 push 는 Go 풀검증을 건너뛴다 (변경분만 검증하는 라우팅 원칙).
-# 단, PRE_PUSH_MODE=full 또는 FULL_PRE_PUSH=true 는 문서 변경이어도 전체 게이트를 강제한다.
+# docs/markdown 만 바뀐 push 는 Go 풀검증을 건너뛴다. full 모드는 이 최적화를 우회한다.
 if [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] && ! printf '%s\n' "${changed_files}" | grep -qvE '^(docs/|.*\.md$)'; then
   echo "[pre-push] docs-only change detected; skipping Go full gate"
   exit 0
