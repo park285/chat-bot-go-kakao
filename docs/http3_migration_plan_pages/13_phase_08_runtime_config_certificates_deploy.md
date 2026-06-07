@@ -27,15 +27,15 @@ OpenBao policy/template files if used
 @@
  IRIS_WEBHOOK_TRANSPORT=h3
  IRIS_WEBHOOK_CHATBOTGO=https://chatbotgo.internal:31001/webhook/iris
-+IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/chatbotgo-ca.pem
++IRIS_WEBHOOK_H3_CA_CERT_FILE=/run/iris/certs/iris-ca.pem
 +IRIS_WEBHOOK_H3_INSECURE_SKIP_VERIFY=0
 +IRIS_H3_MULTIPLEXING_ENABLED=on
 +
 +IRIS_HTTP_TRANSPORTS=h3
 +IRIS_H3_BIND_HOST=0.0.0.0
 +IRIS_H3_PORT=3001
-+IRIS_H3_CERT_FILE=/run/iris/h3.crt
-+IRIS_H3_KEY_FILE=/run/iris/h3.key
++IRIS_H3_CERT_FILE=/run/iris/certs/h3-server.pem
++IRIS_H3_KEY_FILE=/run/iris/certs/h3-server.key
 ```
 
 ### 코드 레벨 결정 diff — chatbotgo env
@@ -46,14 +46,14 @@ OpenBao policy/template files if used
 @@
 +CHATBOTGO_HTTP_TRANSPORTS=h3
 +CHATBOTGO_H3_ADDR=:31001
-+CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/h3.crt
-+CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/h3.key
++CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/certs/chatbotgo-h3.crt
++CHATBOTGO_H3_KEY_FILE=/run/chatbotgo/certs/chatbotgo-h3.key
 +CHATBOTGO_H3_CLIENT_CA_FILE=
 +CHATBOTGO_H3_REQUIRE_WEBHOOK=0
 +
 +IRIS_TRANSPORT=h3
 +IRIS_BASE_URL=https://iris.internal:3001
-+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/iris-ca.pem
++IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
 +IRIS_H3_INSECURE_SKIP_VERIFY=0
 ```
 
@@ -62,12 +62,12 @@ OpenBao policy/template files if used
 운영 권장:
 
 ```text
-/run/iris/h3.crt
-/run/iris/h3.key
-/run/iris/chatbotgo-ca.pem
-/run/chatbotgo/h3.crt
-/run/chatbotgo/h3.key
-/run/chatbotgo/iris-ca.pem
+/run/iris/certs/h3-server.pem
+/run/iris/certs/h3-server.key
+/run/iris/certs/iris-ca.pem
+/run/chatbotgo/certs/chatbotgo-h3.crt
+/run/chatbotgo/certs/chatbotgo-h3.key
+/run/chatbotgo/certs/iris-ca.pem
 ```
 
 - private key는 git에 커밋하지 않습니다.
