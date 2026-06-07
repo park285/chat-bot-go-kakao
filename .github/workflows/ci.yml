@@ -14,14 +14,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   fast-gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
         with:
           persist-credentials: false
+
+      - name: Quality gate contract
+        run: bash scripts/ci/check-quality-gate-contract.sh
 
       - name: Setup Go
         uses: actions/setup-go@v6.4.0
