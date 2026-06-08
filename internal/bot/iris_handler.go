@@ -7,6 +7,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 )
 
@@ -110,10 +111,10 @@ func semanticEventPayloadText(msg *webhook.MessageJSON) string {
 	}
 
 	switch strings.TrimSpace(msg.Type) {
-	case memberNicknameUpdatedEventType, memberIdentityEventProfileChange:
+	case memberidentity.MemberNicknameUpdatedEventType:
 		return strings.TrimSpace(string(msg.EventPayload))
 	default:
-		if eventPayloadType(msg.EventPayload) == memberNicknameUpdatedEventType {
+		if eventPayloadType(msg.EventPayload) == memberidentity.MemberNicknameUpdatedEventType {
 			return strings.TrimSpace(string(msg.EventPayload))
 		}
 

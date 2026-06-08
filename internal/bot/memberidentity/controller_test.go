@@ -75,6 +75,24 @@ func TestHandleMemberNicknameUpdatedInvalidPayloadDoesNotNotify(t *testing.T) {
 	}
 }
 
+func TestHandleMemberIdentityEventIgnoresRetiredProfileChange(t *testing.T) {
+	controller := Controller{Deps: Deps{
+		Runtime:  &recordingRuntime{},
+		Messages: newTestMessages(t),
+	}}
+
+	handled := controller.HandleMemberIdentityEvent(
+		t.Context(),
+		"profile_change",
+		`{"nickname":"카푸","oldProfileImageUrl":"old","newProfileImageUrl":"new"}`,
+		&MessageMeta{},
+	)
+
+	if handled {
+		t.Fatal("HandleMemberIdentityEvent() handled retired profile_change, want false")
+	}
+}
+
 func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 	runtime := &recordingRuntime{}
 

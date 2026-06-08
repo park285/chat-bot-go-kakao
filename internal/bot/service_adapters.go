@@ -224,11 +224,6 @@ func messageContextFromMemoryCmdMeta(meta *memorycmd.MessageMeta) *messageContex
 
 var _ memorycmd.Runtime = serviceMemoryCmdRuntime{}
 
-const (
-	memberNicknameUpdatedEventType   = memberidentity.MemberNicknameUpdatedEventType
-	memberIdentityEventProfileChange = memberidentity.MemberIdentityEventProfileChange
-)
-
 type serviceMemberIdentityRuntime struct{ *Service }
 
 func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *memberidentity.MessageMeta, message, failureLog string) bool {

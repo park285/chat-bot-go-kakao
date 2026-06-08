@@ -27,6 +27,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		iris.WithRequireHTTP2(cfg.IrisRequireHTTP2),
 		iris.WithDedupTTL(cfg.WebhookDedupTTL),
 		iris.WithDedupTimeout(cfg.WebhookDedupTimeout),
+		iris.WithDedupMode(iris.WebhookDedupModeAfterDecode),
 		iris.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
 	}
 

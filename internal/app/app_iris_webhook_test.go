@@ -146,6 +146,116 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	}
 }
 
+func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing.T) {
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
+	//nolint:gosec // 테스트용 webhook auth fixture다.
+	webhookToken := "cfg-webhook-token"
+	wh, called := newValkeyBackedIrisWebhookHandler(t, webhookToken)
+
+	messageID := "mid-unit-malformed-1"
+	malformedRec := serveIrisWebhookForTest(t, wh, webhookToken, messageID, `{"text":"!질문 hello"`)
+
+	if malformedRec.Code != http.StatusBadRequest {
+		t.Fatalf("malformed ServeHTTP() status = %d, want %d", malformedRec.Code, http.StatusBadRequest)
+	}
+
+	assertNoWebhookCallback(t, called)
+
+	validRec := serveIrisWebhookForTest(t, wh, webhookToken, messageID, validIrisWebhookBody)
+
+	if validRec.Code != http.StatusOK {
+		t.Fatalf("valid ServeHTTP() status = %d, want %d", validRec.Code, http.StatusOK)
+	}
+
+	assertWebhookCallbackRoom(t, called, testRoomID)
+}
+
+const validIrisWebhookBody = `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`
+
+func newValkeyBackedIrisWebhookHandler(t *testing.T, webhookToken string) (*iris.WebhookHandler, <-chan *iris.Message) {
+	t.Helper()
+
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	called := make(chan *iris.Message, 1)
+
+	wh, err := buildIrisWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		valkeyEnv.client,
+		&config.Config{
+			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken}, WebhookConfig: config.WebhookConfig{
+				WebhookWorkerCount:    1,
+				WebhookQueueSize:      1,
+				WebhookEnqueueTimeout: time.Second,
+				WebhookHandlerTimeout: time.Second,
+				WebhookDedupTTL:       time.Minute,
+				WebhookDedupTimeout:   time.Second,
+				WebhookMaxBodyBytes:   1 << 20,
+			},
+		},
+		signalMsgHandler{called: called},
+		&recordingWebhookTaskPool{},
+	)
+	if err != nil {
+		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		if closeErr := wh.Close(); closeErr != nil {
+			t.Errorf("wh.Close() error = %v", closeErr)
+		}
+	})
+
+	return wh, called
+}
+
+func serveIrisWebhookForTest(
+	t *testing.T,
+	wh *iris.WebhookHandler,
+	webhookToken string,
+	messageID string,
+	body string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, iris.PathWebhook, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(iris.HeaderIrisToken, webhookToken)
+	req.Header.Set(iris.HeaderIrisMessageID, messageID)
+
+	rec := httptest.NewRecorder()
+	wh.ServeHTTP(rec, req)
+
+	return rec
+}
+
+func assertNoWebhookCallback(t *testing.T, called <-chan *iris.Message) {
+	t.Helper()
+
+	select {
+	case msg := <-called:
+		t.Fatalf("malformed request unexpectedly handled msg = %#v", msg)
+	default:
+	}
+}
+
+func assertWebhookCallbackRoom(t *testing.T, called <-chan *iris.Message, roomID string) {
+	t.Helper()
+
+	select {
+	case msg := <-called:
+		if msg == nil || msg.Room != roomID {
+			t.Fatalf("handled msg = %#v", msg)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for webhook handler callback")
+	}
+}
+
 type recordingWebhookTaskPool struct {
 	calls atomic.Int32
 }

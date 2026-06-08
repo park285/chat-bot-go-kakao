@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/stretchr/testify/require"
@@ -64,6 +65,117 @@ func TestWithTransientReplyRetry_DoesNotRetryOnIrisErrPermanent(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, iris.ErrPermanent)
 	require.Equal(t, int32(1), attempts.Load(), "400 must not retry")
+}
+
+func TestWithTransientReplyRetry_UsesHTTPRetryAfterDelayWhenLonger(t *testing.T) {
+	t.Parallel()
+
+	for _, statusCode := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(statusCode), func(t *testing.T) {
+			t.Parallel()
+
+			delays := make([]time.Duration, 0, 1)
+			sender := NewSender(&fakeIrisClient{})
+
+			sender.retry = retryPolicy{
+				maxAttempts: 2,
+				baseDelay:   200 * time.Millisecond,
+				maxDelay:    5 * time.Second,
+				sleep: func(_ context.Context, delay time.Duration) bool {
+					delays = append(delays, delay)
+
+					return true
+				},
+			}
+
+			attempts := 0
+			err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
+				attempts++
+				if attempts == 1 {
+					return fmt.Errorf("wrap: %w", &iris.HTTPError{
+						StatusCode: statusCode,
+						URL:        "x",
+						RetryAfter: 2 * time.Second,
+					})
+				}
+
+				return nil
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, []time.Duration{2 * time.Second}, delays)
+		})
+	}
+}
+
+func TestWithTransientReplyRetry_KeepsPolicyDelayWhenHTTPRetryAfterIsShorter(t *testing.T) {
+	t.Parallel()
+
+	delays := make([]time.Duration, 0, 1)
+	sender := NewSender(&fakeIrisClient{})
+
+	sender.retry = retryPolicy{
+		maxAttempts: 2,
+		baseDelay:   200 * time.Millisecond,
+		maxDelay:    5 * time.Second,
+		sleep: func(_ context.Context, delay time.Duration) bool {
+			delays = append(delays, delay)
+
+			return true
+		},
+	}
+
+	attempts := 0
+	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
+		attempts++
+		if attempts == 1 {
+			return fmt.Errorf("wrap: %w", &iris.HTTPError{
+				StatusCode: http.StatusTooManyRequests,
+				URL:        "x",
+				RetryAfter: 50 * time.Millisecond,
+			})
+		}
+
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []time.Duration{200 * time.Millisecond}, delays)
+}
+
+func TestWithTransientReplyRetry_CapsHTTPRetryAfterDelayAtPolicyMax(t *testing.T) {
+	t.Parallel()
+
+	delays := make([]time.Duration, 0, 1)
+	sender := NewSender(&fakeIrisClient{})
+
+	sender.retry = retryPolicy{
+		maxAttempts: 2,
+		baseDelay:   200 * time.Millisecond,
+		maxDelay:    time.Second,
+		sleep: func(_ context.Context, delay time.Duration) bool {
+			delays = append(delays, delay)
+
+			return true
+		},
+	}
+
+	attempts := 0
+	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
+		attempts++
+		if attempts == 1 {
+			return fmt.Errorf("wrap: %w", &iris.HTTPError{
+				StatusCode: http.StatusServiceUnavailable,
+				URL:        "x",
+				RetryAfter: 2 * time.Second,
+			})
+		}
+
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []time.Duration{time.Second}, delays)
 }
 
 func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {

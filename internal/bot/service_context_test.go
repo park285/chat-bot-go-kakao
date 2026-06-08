@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 )
 
 func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
@@ -249,8 +251,27 @@ func TestIncomingMessageFromIrisUsesEventPayloadForMemberNicknameUpdated(t *test
 		t.Fatalf("Text = %q, want event payload", incoming.Text)
 	}
 
-	if incoming.Type != memberNicknameUpdatedEventType {
-		t.Fatalf("Type = %q, want %q", incoming.Type, memberNicknameUpdatedEventType)
+	if incoming.Type != memberidentity.MemberNicknameUpdatedEventType {
+		t.Fatalf("Type = %q, want %q", incoming.Type, memberidentity.MemberNicknameUpdatedEventType)
+	}
+}
+
+func TestIncomingMessageFromIrisIgnoresRetiredProfileChangeEventPayload(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"type":"profile_change","nickname":"카푸","oldProfileImageUrl":"old","newProfileImageUrl":"new"}`
+	incoming := incomingMessageFromIris(&webhook.Message{
+		Msg:  `original text`,
+		Room: captureTestRoomID,
+		JSON: &webhook.MessageJSON{
+			UserID:       "1234567890",
+			Type:         "profile_change",
+			EventPayload: json.RawMessage(payload),
+		},
+	})
+
+	if incoming.Text != "original text" {
+		t.Fatalf("Text = %q, want original message text", incoming.Text)
 	}
 }
 

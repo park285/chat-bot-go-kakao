@@ -33,7 +33,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	history := make([]NicknameHistoryEntry, 0, len(records))
 	for i := range records {
 		record := records[i]
-		if record.EventType != memberNicknameUpdatedEventType {
+		if record.EventType != iris.EventTypeMemberNicknameUpdated {
 			continue
 		}
 
@@ -76,7 +76,7 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 
 	for i := range records {
 		record := records[i]
-		if record.EventType != memberNicknameUpdatedEventType {
+		if record.EventType != iris.EventTypeMemberNicknameUpdated {
 			continue
 		}
 
@@ -117,12 +117,8 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 	return results, nil
 }
 
-const memberNicknameUpdatedEventType = "member_nickname_updated"
-
-type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
-
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
-	var payload memberNicknameUpdatedEvent
+	var payload iris.MemberNicknameUpdatedEvent
 
 	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
 		return 0, NicknameHistoryEntry{}, false
@@ -197,7 +193,7 @@ func nicknameHistoryLimits(limit int) nicknameHistoryLimitConfig {
 
 func (l *irisProfileLookup) listNicknameHistoryRecords(ctx context.Context, chatID int64, limits nicknameHistoryLimitConfig) ([]iris.RoomEventRecord, error) {
 	if !limits.fetchAll {
-		records, err := l.client.GetRoomEventsByType(ctx, chatID, memberNicknameUpdatedEventType, limits.eventScanLimit, 0)
+		records, err := l.client.GetRoomEventsByType(ctx, chatID, iris.EventTypeMemberNicknameUpdated, limits.eventScanLimit, 0)
 		if err != nil {
 			return nil, fmt.Errorf("get bounded room events: %w", err)
 		}
@@ -218,7 +214,7 @@ func fetchAllRoomEvents(ctx context.Context, client IrisRoomClient, chatID int64
 	after := int64(0)
 
 	for {
-		page, err := client.GetRoomEventsByType(ctx, chatID, memberNicknameUpdatedEventType, irisRoomEventsPageLimit, after)
+		page, err := client.GetRoomEventsByType(ctx, chatID, iris.EventTypeMemberNicknameUpdated, irisRoomEventsPageLimit, after)
 		if err != nil {
 			return nil, fmt.Errorf("get paged room events after %d: %w", after, err)
 		}

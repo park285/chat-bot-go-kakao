@@ -66,12 +66,12 @@ func assertByTypeOnlyForNicknameUpdated(t *testing.T, client *stubIrisRoomClient
 	}
 
 	if len(client.byTypeEventType) == 0 {
-		t.Fatalf("nickname history never called GetRoomEventsByType; want at least one call with eventType=%q", memberNicknameUpdatedEventType)
+		t.Fatalf("nickname history never called GetRoomEventsByType; want at least one call with eventType=%q", iris.EventTypeMemberNicknameUpdated)
 	}
 
 	for i, eventType := range client.byTypeEventType {
-		if eventType != memberNicknameUpdatedEventType {
-			t.Fatalf("GetRoomEventsByType call[%d] eventType = %q, want %q", i, eventType, memberNicknameUpdatedEventType)
+		if eventType != iris.EventTypeMemberNicknameUpdated {
+			t.Fatalf("GetRoomEventsByType call[%d] eventType = %q, want %q", i, eventType, iris.EventTypeMemberNicknameUpdated)
 		}
 	}
 }

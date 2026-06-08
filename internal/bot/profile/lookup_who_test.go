@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -129,7 +130,7 @@ func TestIrisProfileLookupFetchAllStopsOnNonAdvancingPageID(t *testing.T) {
 
 	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
 	for id := int64(1); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, iris.RoomEventRecord{ID: id, ChatID: 18478615493603057, EventType: "member_event", UserID: 999, Payload: "{}", CreatedAt: id})
+		firstPage = append(firstPage, nonMatchingNicknameRoomEvent(id, 999))
 	}
 
 	regressingPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
@@ -137,14 +138,7 @@ func TestIrisProfileLookupFetchAllStopsOnNonAdvancingPageID(t *testing.T) {
 	regressingPage = append(regressingPage, nicknameChangeRoomEvent(499, 123, "처음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, nicknameHistoryTimeZone).Unix()))
 
 	for range irisRoomEventsPageLimit - 1 {
-		regressingPage = append(regressingPage, iris.RoomEventRecord{
-			ID:        498,
-			ChatID:    18478615493603057,
-			EventType: "member_event",
-			UserID:    999,
-			Payload:   "{}",
-			CreatedAt: 498,
-		})
+		regressingPage = append(regressingPage, nonMatchingNicknameRoomEvent(498, 999))
 	}
 
 	client := &stubIrisRoomClient{
@@ -180,14 +174,7 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 	)
 
 	for id := int64(3); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, iris.RoomEventRecord{
-			ID:        id,
-			ChatID:    18478615493603057,
-			EventType: "member_event",
-			UserID:    999,
-			Payload:   "{}",
-			CreatedAt: id,
-		})
+		firstPage = append(firstPage, nonMatchingNicknameRoomEvent(id, 999))
 	}
 
 	client := &stubIrisRoomClient{
@@ -218,6 +205,17 @@ func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *test
 		if client.eventAfter[i] != wantAfter[i] {
 			t.Fatalf("GetRoomEvents after calls = %#v, want %#v", client.eventAfter, wantAfter)
 		}
+	}
+}
+
+func nonMatchingNicknameRoomEvent(id, userID int64) iris.RoomEventRecord {
+	return iris.RoomEventRecord{
+		ID:          id,
+		ChatID:      18478615493603057,
+		EventType:   iris.EventTypeMemberNicknameUpdated,
+		UserID:      userID,
+		Payload:     `{"type":"` + iris.EventTypeMemberNicknameUpdated + `","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"","currentDisplayName":"","createdAtMs":` + strconv.FormatInt(id*1000, 10) + `}`,
+		CreatedAtMs: id * 1000,
 	}
 }
 

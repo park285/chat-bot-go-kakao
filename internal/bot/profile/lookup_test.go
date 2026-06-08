@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -132,13 +133,42 @@ func newTestIrisProfileLookup() (string, LookupClient) {
 	return profileURL, lookup
 }
 
+func TestNicknameChangeRoomEventUsesCurrentRoomEventContract(t *testing.T) {
+	t.Parallel()
+
+	timestamp := int64(1778226335)
+	record := nicknameChangeRoomEvent(165595, 123, "카푸치노", "카푸카푸", timestamp)
+
+	if record.EventType != iris.EventTypeMemberNicknameUpdated {
+		t.Fatalf("EventType = %q, want %q", record.EventType, iris.EventTypeMemberNicknameUpdated)
+	}
+
+	if record.CreatedAtMs != timestamp*1000 {
+		t.Fatalf("CreatedAtMs = %d, want %d", record.CreatedAtMs, timestamp*1000)
+	}
+
+	var payload iris.MemberNicknameUpdatedEvent
+
+	if err := json.Unmarshal([]byte(record.Payload), &payload); err != nil {
+		t.Fatalf("payload decode error = %v", err)
+	}
+
+	if payload.Type != iris.EventTypeMemberNicknameUpdated {
+		t.Fatalf("payload.Type = %q, want %q", payload.Type, iris.EventTypeMemberNicknameUpdated)
+	}
+
+	if payload.CreatedAtMs != timestamp*1000 {
+		t.Fatalf("payload.CreatedAtMs = %d, want %d", payload.CreatedAtMs, timestamp*1000)
+	}
+}
+
 func nicknameChangeRoomEvent(id, userID int64, previousDisplayName, currentDisplayName string, timestamp int64) iris.RoomEventRecord {
 	return iris.RoomEventRecord{
-		ID:        id,
-		ChatID:    18478615493603057,
-		EventType: memberNicknameUpdatedEventType,
-		UserID:    userID,
-		Payload:   `{"type":"member_nickname_updated","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"` + previousDisplayName + `","currentDisplayName":"` + currentDisplayName + `","createdAtMs":` + strconv.FormatInt(timestamp*1000, 10) + `}`,
-		CreatedAt: timestamp,
+		ID:          id,
+		ChatID:      18478615493603057,
+		EventType:   iris.EventTypeMemberNicknameUpdated,
+		UserID:      userID,
+		Payload:     `{"type":"` + iris.EventTypeMemberNicknameUpdated + `","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"` + previousDisplayName + `","currentDisplayName":"` + currentDisplayName + `","createdAtMs":` + strconv.FormatInt(timestamp*1000, 10) + `}`,
+		CreatedAtMs: timestamp * 1000,
 	}
 }

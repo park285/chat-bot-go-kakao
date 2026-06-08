@@ -166,7 +166,7 @@ func checkSelectorExpr(violations []Violation, fset *token.FileSet, path string,
 	case "cipher":
 		switch n.Sel.Name {
 		case "NewCFBEncrypter", "NewCFBDecrypter", "NewOFB":
-			violations = appendViolation(violations, fset, path, n.Pos(), "crypto/cipher-legacy-stream", "avoid deprecated unauthenticated stream modes", allows)
+			violations = appendViolation(violations, fset, path, n.Pos(), "crypto/cipher-legacy-stream", "avoid legacy unauthenticated stream modes", allows)
 		}
 	}
 

@@ -17,20 +17,8 @@ import (
 )
 
 const (
-	MemberNicknameUpdatedEventType   = "member_nickname_updated"
-	MemberIdentityEventProfileChange = "profile_change"
-
-	memberNicknameUpdatedEventType   = MemberNicknameUpdatedEventType
-	memberIdentityEventProfileChange = MemberIdentityEventProfileChange
+	MemberNicknameUpdatedEventType = iris.EventTypeMemberNicknameUpdated
 )
-
-type memberNicknameUpdatedEvent = iris.MemberNicknameUpdatedEvent
-
-type profileChangeEvent struct {
-	Nickname           string `json:"nickname"`
-	OldProfileImageURL string `json:"oldProfileImageUrl"`
-	NewProfileImageURL string `json:"newProfileImageUrl"`
-}
 
 type MessageMeta struct {
 	RoomID      string
@@ -70,12 +58,8 @@ func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgT
 	meta = ensureMeta(meta)
 
 	switch strings.TrimSpace(msgType) {
-	case memberNicknameUpdatedEventType:
+	case MemberNicknameUpdatedEventType:
 		c.HandleMemberNicknameUpdated(ctx, msgText, meta)
-
-		return true
-	case memberIdentityEventProfileChange:
-		c.HandleIncomingProfileChange(msgText, meta)
 
 		return true
 	default:
@@ -86,10 +70,10 @@ func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgT
 func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText string, meta *MessageMeta) {
 	meta = ensureMeta(meta)
 
-	var event memberNicknameUpdatedEvent
+	var event iris.MemberNicknameUpdatedEvent
 
 	if !decodeMemberIdentityEvent(msgText, &event) {
-		c.logMemberIdentityDecodeFailure(meta, memberNicknameUpdatedEventType, msgText)
+		c.logMemberIdentityDecodeFailure(meta, MemberNicknameUpdatedEventType, msgText)
 
 		return
 	}
@@ -153,31 +137,6 @@ func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {
 	c.Deps.NicknameEvents.seen[key] = struct{}{}
 
 	return true
-}
-
-func (c Controller) HandleIncomingProfileChange(msgText string, meta *MessageMeta) {
-	meta = ensureMeta(meta)
-
-	var event profileChangeEvent
-
-	if !decodeMemberIdentityEvent(msgText, &event) {
-		c.logMemberIdentityDecodeFailure(meta, memberIdentityEventProfileChange, msgText)
-
-		return
-	}
-
-	if c.Deps.Logger == nil {
-		return
-	}
-
-	c.Deps.Logger.Info(
-		"member_identity_profile_change_received",
-		slog.String("room", meta.RoomID),
-		slog.String("user_id", meta.UserID),
-		slog.String("nickname", strings.TrimSpace(event.Nickname)),
-		slog.String("old_profile_image_url", strings.TrimSpace(event.OldProfileImageURL)),
-		slog.String("new_profile_image_url", strings.TrimSpace(event.NewProfileImageURL)),
-	)
 }
 
 func decodeMemberIdentityEvent(raw string, target any) bool {

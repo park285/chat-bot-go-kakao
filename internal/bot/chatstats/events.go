@@ -66,7 +66,7 @@ func chatStatsEventTime(record iris.RoomEventRecord, payload chatStatsEventPaylo
 		return chatStatsUnixTime(record.CreatedAtMs)
 	}
 
-	return chatStatsUnixTime(record.CreatedAt)
+	return chatStatsUnixTime(0)
 }
 
 func chatStatsPayloadTimestamp(payload chatStatsEventPayload) (int64, bool) {

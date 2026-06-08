@@ -1,5 +1,3 @@
-// Package irisreply는 Iris 플랫폼으로의 응답 전송(텍스트/이미지/마크다운) transport를 담당한다.
-// bot 루트의 Service 내부에 의존하지 않는 self-contained transport이므로 별도 패키지로 분리한다.
 package irisreply
 
 import (
@@ -38,7 +36,6 @@ type retryPolicy struct {
 	sleep       func(context.Context, time.Duration) bool
 }
 
-// 컴파일 타임에 Sender가 draw.ReplySender(이미지 전송) 계약을 만족함을 보장한다.
 var _ draw.ReplySender = (*Sender)(nil)
 
 func NewSender(c Client) *Sender {
@@ -66,7 +63,6 @@ func (a *Sender) SendReply(ctx context.Context, command bottypes.ReplyCommand) e
 	return nil
 }
 
-// SendImageReply는 Iris를 통해 이미지를 발송한다.
 func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyCommand) error {
 	if a == nil {
 		return nil
@@ -208,7 +204,7 @@ func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.
 			return fmt.Errorf("send iris reply attempt %d: %w", attempt, err)
 		}
 
-		if !policy.sleep(ctx, policy.delayFor(attempt)) {
+		if !policy.sleep(ctx, policy.delayForError(attempt, err)) {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return fmt.Errorf("wait iris reply retry delay: %w", ctxErr)
 			}
@@ -244,6 +240,22 @@ func (p retryPolicy) delayFor(attempt int) time.Duration {
 		if delay >= p.maxDelay {
 			return p.maxDelay
 		}
+	}
+
+	return delay
+}
+
+func (p retryPolicy) delayForError(attempt int, err error) time.Duration {
+	delay := p.delayFor(attempt)
+
+	var httpErr *iris.HTTPError
+
+	if errors.As(err, &httpErr) && httpErr != nil && httpErr.RetryAfter > delay {
+		delay = httpErr.RetryAfter
+	}
+
+	if delay > p.maxDelay {
+		return p.maxDelay
 	}
 
 	return delay
