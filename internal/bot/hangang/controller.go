@@ -4,15 +4,10 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type MessageMeta struct {
-	RoomID      string
-	ThreadID    string
-	UserID      string
-	ThreadScope int
-	ChatLogID   string
-}
+type MessageMeta = bottypes.MessageContext
 
 type Runtime interface {
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message, failureLog string) bool

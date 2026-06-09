@@ -105,13 +105,13 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleResetMemoryCommand(ctx, meta, parsed)
 	},
 	parse.CommandMemoryOff: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOffCommand(ctx, memoryCmdMetaFrom(meta), parsed)
+		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOffCommand(ctx, meta, parsed)
 	},
 	parse.CommandMemoryOn: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOnCommand(ctx, memoryCmdMetaFrom(meta), parsed)
+		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOnCommand(ctx, meta, parsed)
 	},
 	parse.CommandHangang: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, hangangMetaFrom(meta), parsed)
+		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
@@ -129,13 +129,13 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		newLawPackageController(s).HandleLawTipCommand(ctx, lawMetaFromMessageContext(meta), parsed)
 	},
 	parse.CommandConvert: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertCommand(ctx, convertMetaFrom(meta), parsed)
+		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvertTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertTipCommand(ctx, convertMetaFrom(meta), parsed)
+		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandAdmin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		adminchat.NewController(adminchatDepsVal(s)).HandleAdminCommand(ctx, adminchatMetaFromMessageContext(meta), parsed.Admin)
+		adminchat.NewController(adminchatDepsVal(s)).HandleAdminCommand(ctx, meta, parsed.Admin)
 	},
 	parse.CommandSessionList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionListCommand(ctx, meta, parsed)

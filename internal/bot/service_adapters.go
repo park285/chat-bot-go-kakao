@@ -17,17 +17,6 @@ type (
 	AdminMemoryItem       = adminchat.MemoryItem
 )
 
-func adminchatMetaFromMessageContext(meta *messageContext) *adminchat.MessageMeta {
-	if meta == nil {
-		return &adminchat.MessageMeta{}
-	}
-
-	return &adminchat.MessageMeta{
-		RoomID: meta.RoomID,
-		UserID: meta.UserID,
-	}
-}
-
 func adminchatDepsVal(s *Service) adminchat.Dependencies {
 	s = ensureServiceNilGuards(s)
 
@@ -37,26 +26,15 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		Messages: s.messages,
 		Logger:   s.logger,
 		SendReplyWithPolicy: func(ctx context.Context, meta *adminchat.MessageMeta, message string, policy adminchat.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, messageContextFromAdminchatMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
-	}
-}
-
-func messageContextFromAdminchatMeta(meta *adminchat.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
-		RoomID: meta.RoomID,
-		UserID: meta.UserID,
 	}
 }
 
 type serviceConvertRuntime struct{ *Service }
 
 func (r serviceConvertRuntime) RejectIfBanned(meta *convert.MessageMeta) bool {
-	return r.rejectIfBanned(messageContextFromConvertMeta(meta))
+	return r.rejectIfBanned(meta)
 }
 
 func (r serviceConvertRuntime) SendMarkdownReplyWithPolicy(
@@ -64,11 +42,11 @@ func (r serviceConvertRuntime) SendMarkdownReplyWithPolicy(
 	meta *convert.MessageMeta,
 	markdown, failureLog string,
 ) bool {
-	return r.sendMarkdownReplyWithPolicy(ctx, messageContextFromConvertMeta(meta), markdown, replyPolicy{failureLog: failureLog})
+	return r.sendMarkdownReplyWithPolicy(ctx, meta, markdown, replyPolicy{failureLog: failureLog})
 }
 
 func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *convert.MessageMeta, markdown string) bool {
-	return r.sendMarkdownReplyWithPolicy(ctx, messageContextFromConvertMeta(meta), markdown, replyPolicy{
+	return r.sendMarkdownReplyWithPolicy(ctx, meta, markdown, replyPolicy{
 		failureLog: "send_convert_usage_message_failed",
 		observeSuccess: func(m botMetrics) {
 			m.ObserveBotUsageReply()
@@ -85,40 +63,12 @@ func convertDepsVal(s *Service) convert.Deps {
 	}
 }
 
-func convertMetaFrom(meta *messageContext) *convert.MessageMeta {
-	if meta == nil {
-		return &convert.MessageMeta{}
-	}
-
-	return &convert.MessageMeta{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-		UserID:      meta.UserID,
-	}
-}
-
-func messageContextFromConvertMeta(meta *convert.MessageMeta) *messageContext {
-	if meta == nil {
-		return nil
-	}
-
-	return &messageContext{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-		UserID:      meta.UserID,
-	}
-}
-
 var _ convert.Runtime = serviceConvertRuntime{}
 
 type serviceHangangRuntime struct{ *Service }
 
 func (r serviceHangangRuntime) SendReplyWithPolicy(ctx context.Context, meta *hangang.MessageMeta, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, messageContextFromHangangMeta(meta), message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
 func (r serviceHangangRuntime) SendLoggedFailureReply(
@@ -126,7 +76,7 @@ func (r serviceHangangRuntime) SendLoggedFailureReply(
 	meta *hangang.MessageMeta,
 	logKey, detail, messageKey, failureLog string,
 ) {
-	r.sendLoggedFailureReply(ctx, messageContextFromHangangMeta(meta), logKey, detail, messageKey, failureLog)
+	r.sendLoggedFailureReply(ctx, meta, logKey, detail, messageKey, failureLog)
 }
 
 func hangangDepsVal(s *Service) hangang.Deps {
@@ -138,40 +88,12 @@ func hangangDepsVal(s *Service) hangang.Deps {
 	}
 }
 
-func hangangMetaFrom(meta *messageContext) *hangang.MessageMeta {
-	if meta == nil {
-		return &hangang.MessageMeta{}
-	}
-
-	return &hangang.MessageMeta{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		UserID:      meta.UserID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-	}
-}
-
-func messageContextFromHangangMeta(meta *hangang.MessageMeta) *messageContext {
-	if meta == nil {
-		return nil
-	}
-
-	return &messageContext{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		UserID:      meta.UserID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-	}
-}
-
 var _ hangang.Runtime = serviceHangangRuntime{}
 
 type serviceMemoryCmdRuntime struct{ *Service }
 
 func (r serviceMemoryCmdRuntime) SendReplyWithPolicy(ctx context.Context, meta *memorycmd.MessageMeta, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, messageContextFromMemoryCmdMeta(meta), message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
 type serviceMemoryCmdMessages struct {
@@ -194,40 +116,12 @@ func memoryCmdDepsVal(s *Service) memorycmd.Deps {
 	}
 }
 
-func memoryCmdMetaFrom(meta *messageContext) *memorycmd.MessageMeta {
-	if meta == nil {
-		return &memorycmd.MessageMeta{}
-	}
-
-	return &memorycmd.MessageMeta{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		UserID:      meta.UserID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-	}
-}
-
-func messageContextFromMemoryCmdMeta(meta *memorycmd.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		UserID:      meta.UserID,
-		ThreadScope: meta.ThreadScope,
-		ChatLogID:   meta.ChatLogID,
-	}
-}
-
 var _ memorycmd.Runtime = serviceMemoryCmdRuntime{}
 
 type serviceMemberIdentityRuntime struct{ *Service }
 
 func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, meta *memberidentity.MessageMeta, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, messageContextFromMemberIdentityMeta(meta), message, replyPolicy{failureLog: failureLog})
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {
@@ -248,21 +142,6 @@ func memberIdentityMetaFrom(meta *messageContext) *memberidentity.MessageMeta {
 	}
 
 	return &memberidentity.MessageMeta{
-		RoomID:      meta.RoomID,
-		ThreadID:    meta.ThreadID,
-		UserID:      meta.UserID,
-		SenderName:  meta.SenderName,
-		ChatLogID:   meta.ChatLogID,
-		ThreadScope: meta.ThreadScope,
-	}
-}
-
-func messageContextFromMemberIdentityMeta(meta *memberidentity.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
 		RoomID:      meta.RoomID,
 		ThreadID:    meta.ThreadID,
 		UserID:      meta.UserID,

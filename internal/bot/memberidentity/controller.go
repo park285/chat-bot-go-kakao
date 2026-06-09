@@ -13,6 +13,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -20,14 +21,7 @@ const (
 	MemberNicknameUpdatedEventType = iris.EventTypeMemberNicknameUpdated
 )
 
-type MessageMeta struct {
-	RoomID      string
-	ThreadID    string
-	UserID      string
-	SenderName  string
-	ChatLogID   string
-	ThreadScope int
-}
+type MessageMeta = bottypes.MessageContext
 
 type Runtime interface {
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message, failureLog string) bool

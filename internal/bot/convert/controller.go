@@ -4,17 +4,12 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
-type MessageMeta struct {
-	RoomID      string
-	ThreadID    string
-	ThreadScope int
-	ChatLogID   string
-	UserID      string
-}
+type MessageMeta = bottypes.MessageContext
 
 type Runtime interface {
 	RejectIfBanned(meta *MessageMeta) bool

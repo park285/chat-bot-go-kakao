@@ -15,10 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-type MessageMeta struct {
-	RoomID string
-	UserID string
-}
+type MessageMeta = bottypes.MessageContext
 
 type ReplyPolicy = bottypes.ReplyPolicy
 
