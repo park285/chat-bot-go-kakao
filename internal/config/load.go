@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+
+	"github.com/park285/shared-go/pkg/envutil"
 )
 
 func Load() (*Config, error) {
@@ -68,7 +70,7 @@ func loadWithContext(ctx context.Context, role string) (*Config, error) {
 		return nil, fmt.Errorf("load local dotenv: %w", err)
 	}
 
-	level, err := parseLogLevel(env("LOG_LEVEL", "info"))
+	level, err := parseLogLevel(envutil.String("LOG_LEVEL", "info"))
 	if err != nil {
 		return nil, fmt.Errorf("parse LOG_LEVEL: %w", err)
 	}
@@ -82,11 +84,11 @@ func loadWithContext(ctx context.Context, role string) (*Config, error) {
 }
 
 func loadLocalDotEnvFileIfEnabled() error {
-	if !envBool("CHATBOTGO_LOAD_DOTENV", false) {
+	if !envutil.Bool("CHATBOTGO_LOAD_DOTENV", false) {
 		return nil
 	}
 
-	path := env("CHATBOTGO_DOTENV_PATH", ".env")
+	path := envutil.String("CHATBOTGO_DOTENV_PATH", ".env")
 	if err := loadDotEnvFile(path); err != nil {
 		return fmt.Errorf("load %s: %w", path, err)
 	}

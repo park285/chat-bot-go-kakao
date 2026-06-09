@@ -11,6 +11,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/envutil"
 	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
@@ -45,38 +46,38 @@ func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 }
 
 func applyBotHTTPTransportEnvConfig(cfg *Config) {
-	cfg.HTTPTransports = envListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
-	cfg.H3Addr = env("CHATBOTGO_H3_ADDR", ":31001")
+	cfg.HTTPTransports = envutil.ListWithFallback("CHATBOTGO_HTTP_TRANSPORTS", "h3")
+	cfg.H3Addr = envutil.String("CHATBOTGO_H3_ADDR", ":31001")
 	cfg.H3CertFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CERT_FILE"))
 	cfg.H3KeyFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_KEY_FILE"))
 	cfg.H3ClientCAFile = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_CLIENT_CA_FILE"))
-	cfg.H3RequireClientCert = envBool("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", false)
-	cfg.H3RequireWebhook = envBool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
+	cfg.H3RequireClientCert = envutil.Bool("CHATBOTGO_H3_REQUIRE_CLIENT_CERT", false)
+	cfg.H3RequireWebhook = envutil.Bool("CHATBOTGO_H3_REQUIRE_WEBHOOK", false)
 	cfg.H3QlogDir = strings.TrimSpace(os.Getenv("CHATBOTGO_H3_QLOG_DIR"))
 }
 
 func applyBotIrisEnvConfig(cfg *Config) {
-	cfg.IrisBaseURL = env("IRIS_BASE_URL", "")
-	cfg.IrisTransport = env("IRIS_TRANSPORT", "h3")
-	cfg.IrisRequireHTTP2 = envBool("IRIS_REQUIRE_HTTP2", false)
+	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
+	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
+	cfg.IrisRequireHTTP2 = envutil.Bool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisH3CACertFile = strings.TrimSpace(os.Getenv("IRIS_H3_CA_CERT_FILE"))
 	cfg.IrisH3ServerName = strings.TrimSpace(os.Getenv("IRIS_H3_SERVER_NAME"))
-	cfg.IrisMaxIdleConns = envInt("IRIS_MAX_IDLE_CONNS", 10)
-	cfg.IrisMaxIdleConnsPerHost = envInt("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
-	cfg.IrisWebhookToken = envOrFile("IRIS_WEBHOOK_TOKEN", "")
-	cfg.IrisBotToken = envOrFile("IRIS_BOT_TOKEN", "")
+	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
+	cfg.IrisMaxIdleConnsPerHost = envutil.Int("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
+	cfg.IrisWebhookToken = envutil.StringOrFile("IRIS_WEBHOOK_TOKEN", "")
+	cfg.IrisBotToken = envutil.StringOrFile("IRIS_BOT_TOKEN", "")
 }
 
 func applyBotImageEnvConfig(cfg *Config) {
-	cfg.ImageBackends = envListWithFallback("IMAGE_BACKENDS", DefaultImageBackends)
-	cfg.IMA2ServerURL = env("IMA2_SERVER_URL", "")
-	cfg.IMA2ImageSize = env("IMA2_IMAGE_SIZE", DefaultIMA2ImageSize)
-	cfg.ImageQuotaDaily = envInt("IMAGE_QUOTA_DAILY", 0)
-	cfg.ImageQuotaFailOpen = envBool("IMAGE_QUOTA_FAIL_OPEN", false)
-	cfg.ImageQuotaExemptRoomIDs = envList("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
-	cfg.ImageQuotaExemptUserIDs = envList("IMAGE_QUOTA_EXEMPT_USER_IDS")
-	cfg.DrawWorkers = envInt("DRAW_WORKERS", defaultDrawWorkers)
-	cfg.DrawQueueSize = envInt("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
+	cfg.ImageBackends = envutil.ListWithFallback("IMAGE_BACKENDS", DefaultImageBackends)
+	cfg.IMA2ServerURL = envutil.String("IMA2_SERVER_URL", "")
+	cfg.IMA2ImageSize = envutil.String("IMA2_IMAGE_SIZE", DefaultIMA2ImageSize)
+	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
+	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
+	cfg.ImageQuotaExemptRoomIDs = envutil.List("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
+	cfg.ImageQuotaExemptUserIDs = envutil.List("IMAGE_QUOTA_EXEMPT_USER_IDS")
+	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
+	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
 }
 
 func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
@@ -93,19 +94,19 @@ func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) {
-	cfg.CLIProxyBaseURL = env("CLIPROXY_BASE_URL", "")
-	cfg.CLIProxyAPIKey = envOrFile("CLIPROXY_API_KEY", "")
-	cfg.CLIProxyModel = env("CHAT_MODEL", "gpt-5.5")
+	cfg.CLIProxyBaseURL = envutil.String("CLIPROXY_BASE_URL", "")
+	cfg.CLIProxyAPIKey = envutil.StringOrFile("CLIPROXY_API_KEY", "")
+	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", "gpt-5.5")
 	cfg.CLIProxyProvider = strings.TrimSpace(os.Getenv("CLIPROXY_PROVIDER"))
-	cfg.FallbackChatModel = strings.TrimSpace(env("FALLBACK_CHAT_MODEL", ""))
-	cfg.FallbackChatProvider = strings.TrimSpace(env("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
+	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
+	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
 	cfg.CLIProxyReasoningEffort = strings.TrimSpace(os.Getenv("CLIPROXY_REASONING_EFFORT"))
 	cfg.CLIProxyTemperature = 1.0
-	cfg.CLIProxyMaxIdleConns = envInt("CLIPROXY_MAX_IDLE_CONNS", 20)
-	cfg.CLIProxyMaxIdleConnsPerHost = envInt("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
-	cfg.CLIProxyBreakerEnabled = envBool("CLIPROXY_BREAKER_ENABLED", true)
-	cfg.CLIProxyBreakerInterval = envDuration("CLIPROXY_BREAKER_INTERVAL", time.Minute)
-	cfg.CLIProxyBreakerOpenTimeout = envDuration("CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second)
+	cfg.CLIProxyMaxIdleConns = envutil.Int("CLIPROXY_MAX_IDLE_CONNS", 20)
+	cfg.CLIProxyMaxIdleConnsPerHost = envutil.Int("CLIPROXY_MAX_IDLE_CONNS_PER_HOST", 20)
+	cfg.CLIProxyBreakerEnabled = envutil.Bool("CLIPROXY_BREAKER_ENABLED", true)
+	cfg.CLIProxyBreakerInterval = envutil.Duration("CLIPROXY_BREAKER_INTERVAL", time.Minute)
+	cfg.CLIProxyBreakerOpenTimeout = envutil.Duration("CLIPROXY_BREAKER_OPEN_TIMEOUT", 30*time.Second)
 	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
 	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
 
@@ -113,25 +114,25 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
-	cfg.Session.TTL = envDuration("SESSION_TTL", 24*time.Hour)
-	cfg.Session.MaxTurns = envInt("SESSION_MAX_TURNS", 30)
-	cfg.Session.MaxCount = envInt("SESSION_MAX_COUNT", 50)
-	cfg.Session.MaxPinned = envInt("SESSION_MAX_PINNED", 10)
-	cfg.Session.MaxListSize = envInt("SESSION_MAX_LIST_SIZE", 20)
-	cfg.Session.IndexPruneInterval = envDuration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
+	cfg.Session.TTL = envutil.Duration("SESSION_TTL", 24*time.Hour)
+	cfg.Session.MaxTurns = envutil.Int("SESSION_MAX_TURNS", 30)
+	cfg.Session.MaxCount = envutil.Int("SESSION_MAX_COUNT", 50)
+	cfg.Session.MaxPinned = envutil.Int("SESSION_MAX_PINNED", 10)
+	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
+	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
+	cfg.Session.AllowedModels = envutil.ListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
 	cfg.Session.TemperatureMin = 1.0
 	cfg.Session.TemperatureMax = 1.0
 
-	cfg.MessagesPath = env("MESSAGES_PATH", "configs/messages.ko.yml")
-	cfg.HangangCommentsPath = env("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
-	cfg.HangangAPITimeout = envDuration("HANGANG_API_TIMEOUT", 5*time.Second)
+	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
+	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
+	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 
 func applyKimiCLIProxyFallback(cfg *Config) {
-	kimiAPIKey := envOrFile("KIMI_API_KEY", "")
+	kimiAPIKey := envutil.StringOrFile("KIMI_API_KEY", "")
 	if strings.TrimSpace(kimiAPIKey) == "" {
-		kimiAPIKey = envOrFile("MOONSHOT_API_KEY", "")
+		kimiAPIKey = envutil.StringOrFile("MOONSHOT_API_KEY", "")
 	}
 
 	if strings.TrimSpace(kimiAPIKey) == "" {
@@ -139,7 +140,7 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 	}
 
 	if strings.TrimSpace(cfg.CLIProxyBaseURL) == "" && strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
-		cfg.CLIProxyBaseURL = env("KIMI_BASE_URL", env("MOONSHOT_BASE_URL", "https://api.moonshot.ai"))
+		cfg.CLIProxyBaseURL = envutil.String("KIMI_BASE_URL", envutil.String("MOONSHOT_BASE_URL", "https://api.moonshot.ai"))
 	}
 
 	if !isMoonshotBaseURL(cfg.CLIProxyBaseURL) {
@@ -185,7 +186,7 @@ func isMoonshotBaseURL(raw string) bool {
 }
 
 func safeUint32FromEnv(key string, fallback int) uint32 {
-	value := envInt(key, fallback)
+	value := envutil.Int(key, fallback)
 	if value < 0 {
 		return 0
 	}
@@ -229,7 +230,7 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 
 func resolveIrisWorkerProfileMode() string {
 	// Backward-compatible override for existing deployments that already set the bool.
-	if envBool(irisWorkerProfileStrictEnv, false) {
+	if envutil.Bool(irisWorkerProfileStrictEnv, false) {
 		return irisWorkerProfileModeStrict
 	}
 
@@ -300,18 +301,18 @@ func applyIrisBotWebhookWorkerProfile(cfg *Config, profile workerconfig.IrisBotW
 }
 
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
-	cfg.IrisClientTimeout = envDuration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
-	cfg.IrisDialTimeout = envDuration("IRIS_DIAL_TIMEOUT", 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = envDuration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
-	cfg.IrisIdleConnTimeout = envDuration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyTimeout = envDuration("CLIPROXY_TIMEOUT", time.Minute)
-	cfg.ImageVisionTimeout = envDuration("IMAGE_VISION_TIMEOUT", 90*time.Second)
-	cfg.ImageVisionMinBudget = envDuration("IMAGE_VISION_MIN_BUDGET", 30*time.Second)
-	cfg.LawKeywordExtractionTimeout = envDuration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
-	cfg.CLIProxyDialTimeout = envDuration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
-	cfg.CLIProxyResponseHeaderTimeout = envDuration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
-	cfg.CLIProxyIdleConnTimeout = envDuration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyStreamTimeout = envDuration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
-	cfg.StreamNotifyFirstDelay = envDuration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
-	cfg.StreamNotifySecondDelay = envDuration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
+	cfg.IrisClientTimeout = envutil.Duration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
+	cfg.IrisDialTimeout = envutil.Duration("IRIS_DIAL_TIMEOUT", 3*time.Second)
+	cfg.IrisResponseHeaderTimeout = envutil.Duration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
+	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
+	cfg.ImageVisionMinBudget = envutil.Duration("IMAGE_VISION_MIN_BUDGET", 30*time.Second)
+	cfg.LawKeywordExtractionTimeout = envutil.Duration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
+	cfg.CLIProxyDialTimeout = envutil.Duration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
+	cfg.CLIProxyResponseHeaderTimeout = envutil.Duration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.CLIProxyIdleConnTimeout = envutil.Duration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
+	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
+	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
+	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 }
