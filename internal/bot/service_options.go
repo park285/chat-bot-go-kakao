@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -39,6 +40,7 @@ type Options struct {
 	ChatAnalytics           chatAnalyticsClient
 	ChatSummaryCursorStore  chatSummaryCursorStore
 	UserLocker              userLocker
+	EscalationTracker       abuse.Tracker
 	ProfileLookup           profile.LookupClient
 	NicknameHistoryStore    profile.ObservedRoomStore
 	QuotaEnforcer           *quota.Enforcer

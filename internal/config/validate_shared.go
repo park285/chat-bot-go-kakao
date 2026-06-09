@@ -57,6 +57,25 @@ func (c *Config) validateSharedBase() []string {
 		problems = append(problems, "GUARD_RULEPACKS_DIR is required when guard is enabled")
 	}
 
+	problems = c.validateGuardEscalation(problems)
+
+	return problems
+}
+
+func (c *Config) validateGuardEscalation(problems []string) []string {
+	if !c.GuardEscalationEnabled {
+		return problems
+	}
+
+	problems = appendMinInt(problems, c.GuardEscalationThreshold, 1, "GUARD_ESCALATION_THRESHOLD must be >= 1")
+	problems = appendPositiveDuration(problems, int64(c.GuardEscalationWindow), "GUARD_ESCALATION_WINDOW must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.GuardEscalationBaseMute), "GUARD_ESCALATION_BASE_MUTE must be > 0")
+	problems = appendPositiveDuration(problems, int64(c.GuardEscalationMaxMute), "GUARD_ESCALATION_MAX_MUTE must be > 0")
+
+	if c.GuardEscalationMaxMute < c.GuardEscalationBaseMute {
+		problems = append(problems, "GUARD_ESCALATION_MAX_MUTE must be >= GUARD_ESCALATION_BASE_MUTE")
+	}
+
 	return problems
 }
 

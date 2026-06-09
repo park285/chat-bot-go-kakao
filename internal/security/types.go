@@ -47,6 +47,9 @@ func (e *Evaluation) Malicious() bool {
 type BlockedError struct {
 	Score     float64
 	Threshold float64
+	Families  []string
+	Rules     []string
+	Source    string
 }
 
 func (e *BlockedError) Error() string {

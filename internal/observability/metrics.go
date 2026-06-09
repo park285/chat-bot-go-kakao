@@ -21,6 +21,7 @@ type Metrics struct {
 	botIgnored                      atomic.Uint64
 	botUsageReplies                 atomic.Uint64
 	guardReviews                    atomic.Uint64
+	guardBlocks                     atomic.Uint64
 	botSafetyBlocked                atomic.Uint64
 	botTemplateFailures             atomic.Uint64
 	botGenerationFailed             atomic.Uint64
@@ -101,6 +102,12 @@ func (m *Metrics) ObserveBotUsageReply() {
 func (m *Metrics) ObserveGuardReview() {
 	if m != nil {
 		m.guardReviews.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveGuardBlock() {
+	if m != nil {
+		m.guardBlocks.Add(1)
 	}
 }
 
@@ -196,6 +203,7 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_ignored_total", help: "Total number of inbound messages ignored because they do not match !질문.", value: m.botIgnored.Load()},
 			{name: "chat_bot_bot_usage_replies_total", help: "Total number of usage replies sent for empty !질문 commands.", value: m.botUsageReplies.Load()},
 			{name: "chat_bot_guard_reviews_total", help: "Total number of inputs flagged for non-blocking guard review.", value: m.guardReviews.Load()},
+			{name: "chat_bot_guard_blocks_total", help: "Total number of inputs blocked by the injection guard.", value: m.guardBlocks.Load()},
 			{name: "chat_bot_bot_safety_blocked_total", help: "Total number of prompts blocked by the guard.", value: m.botSafetyBlocked.Load()},
 			{name: "chat_bot_bot_template_failures_total", help: "Total number of template rendering or guard failure fallbacks.", value: m.botTemplateFailures.Load()},
 			{name: "chat_bot_bot_generation_failures_total", help: "Total number of generation failures returned by CLIProxy.", value: m.botGenerationFailed.Load()},

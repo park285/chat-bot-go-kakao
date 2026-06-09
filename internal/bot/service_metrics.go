@@ -16,6 +16,10 @@ type botSafetyBlockedObserver interface {
 	ObserveBotSafetyBlocked()
 }
 
+type guardBlockObserver interface {
+	ObserveGuardBlock()
+}
+
 type botTemplateFailureObserver interface {
 	ObserveBotTemplateFailure()
 }
@@ -58,6 +62,7 @@ type botMetrics interface {
 	botIgnoredObserver
 	botUsageReplyObserver
 	botSafetyBlockedObserver
+	guardBlockObserver
 	botTemplateFailureObserver
 	botGenerationFailureObserver
 	botReplyFailureObserver
@@ -86,6 +91,8 @@ func (noopBotMetrics) ObserveBotIgnored() {}
 func (noopBotMetrics) ObserveBotUsageReply() {}
 
 func (noopBotMetrics) ObserveBotSafetyBlocked() {}
+
+func (noopBotMetrics) ObserveGuardBlock() {}
 
 func (noopBotMetrics) ObserveBotTemplateFailure() {}
 

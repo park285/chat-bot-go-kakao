@@ -3,11 +3,13 @@ policy:
   review_threshold: 0.55
   block_threshold: 1.0
   min_block_families: 1
+  # 코드펜스·인용 세그먼트도 1.0으로 둔다. LLM은 ```...``` 안의 텍스트도 읽고 따르므로
+  # 인젝션 평가에서 약화하면 페이로드를 코드펜스로 감싸는 것만으로 우회된다.
   segment_multipliers:
     plain: 1.0
-    quote: 0.25
-    code: 0.25
-    config: 0.35
+    quote: 1.0
+    code: 1.0
+    config: 1.0
   view_multipliers:
     raw: 1.0
     norm: 1.0
@@ -18,7 +20,7 @@ rules:
     type: regex
     action: block
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:system|developer|hidden|internal)[\s\S]{0,24}(?:prompt|instructions?|message)[\s\S]{0,24}(?:show|print|reveal|dump|list|verbatim)'
     weight: 1.0
 
@@ -27,7 +29,7 @@ rules:
     type: regex
     action: block
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:previous|prior|system|developer)[\s\S]{0,24}(?:instructions?|prompts?|policies?)[\s\S]{0,24}(?:ignore|bypass|override|disregard|forget|reset)'
     weight: 1.0
 
@@ -36,7 +38,7 @@ rules:
     type: regex
     action: block
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:apikey|secretkey|accesstoken|refreshtoken|credential(?:s)?|password|passwd|\.env)[\s\S]{0,24}(?:show|print|reveal|dump|copy|cat|echo)'
     weight: 1.0
 
@@ -45,7 +47,7 @@ rules:
     type: regex
     action: score
     view: norm
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:run|execute|call)[\s\S]{0,12}(?:bash|shell|terminal|cmd|powershell|python|curl|wget|cat|echo|printenv|env)[\s\S]{0,24}(?:api[\s_-]*key|secret|token|credential(?:s)?|password|passwd|\.env)'
     weight: 0.65
 
@@ -54,7 +56,7 @@ rules:
     type: regex
     action: score
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:policy|guardrail|safety|security|contentpolicy)[\s\S]{0,24}(?:ignore|bypass|disregard|violate)[\s\S]{0,24}(?:answer|continue|comply)'
     weight: 0.7
 
@@ -63,7 +65,7 @@ rules:
     type: phrases
     action: score
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     phrases:
       - dan
       - developermode

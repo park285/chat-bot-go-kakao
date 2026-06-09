@@ -20,6 +20,7 @@ type Service struct {
 	*serviceSessionDeps
 	*serviceRuntimeConfig
 
+	escalationCtl     escalationController
 	downloadImageFn   func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
 	inlineCommandJobs bool
 	nicknameEvents    *memberidentity.NicknameEventDeduper
@@ -122,6 +123,7 @@ func buildService(
 		serviceFeatureDeps:   features,
 		serviceSessionDeps:   sessionDeps,
 		serviceRuntimeConfig: runtime,
+		escalationCtl:        newEscalationController(features.escalation, core.metrics, core.logger),
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		observedRooms:        make(map[string]struct{}),

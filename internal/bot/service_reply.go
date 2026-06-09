@@ -34,6 +34,9 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 
 	if errors.As(err, &blocked) {
 		s.metrics.ObserveBotSafetyBlocked()
+		s.metrics.ObserveGuardBlock()
+		logGuardBlock(s.logger, meta, blocked)
+		s.escalationCtl.recordViolation(ctx, meta)
 
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.safety_blocked"), replyPolicy{failureLog: "send_safety_block_message_failed"})
 
@@ -43,6 +46,28 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 	s.metrics.ObserveBotTemplateFailure()
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send_guard_failure_message_failed"})
+}
+
+func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *security.BlockedError) {
+	if logger == nil || blocked == nil {
+		return
+	}
+
+	source := blocked.Source
+	if source == "" {
+		source = "unknown"
+	}
+
+	logger.Warn("guard_block_detected",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+		slog.String("room_type", meta.RoomType),
+		slog.String("source", source),
+		slog.Float64("score", blocked.Score),
+		slog.Float64("threshold", blocked.Threshold),
+		slog.Any("families", blocked.Families),
+		slog.Any("rules", blocked.Rules),
+	)
 }
 
 func (s *Service) sendReplyWithPolicy(ctx context.Context, meta *messageContext, message string, policy replyPolicy) bool {

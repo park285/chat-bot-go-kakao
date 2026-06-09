@@ -69,6 +69,11 @@ func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.GuardRulepacksDir = env("GUARD_RULEPACKS_DIR", "configs/rulepacks")
 	cfg.GuardCacheSize = envInt("GUARD_CACHE_SIZE", 10000)
 	cfg.GuardCacheTTL = envDuration("GUARD_CACHE_TTL", time.Hour)
+	cfg.GuardEscalationEnabled = envBool("GUARD_ESCALATION_ENABLED", false)
+	cfg.GuardEscalationWindow = envDuration("GUARD_ESCALATION_WINDOW", time.Minute)
+	cfg.GuardEscalationThreshold = envInt("GUARD_ESCALATION_THRESHOLD", 5)
+	cfg.GuardEscalationBaseMute = envDuration("GUARD_ESCALATION_BASE_MUTE", 5*time.Minute)
+	cfg.GuardEscalationMaxMute = envDuration("GUARD_ESCALATION_MAX_MUTE", time.Hour)
 }
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {

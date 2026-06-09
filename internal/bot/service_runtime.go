@@ -76,6 +76,10 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
+	if s.escalationCtl.rejectIfMuted(ctx, meta) {
+		return
+	}
+
 	if !newCommandRouter().dispatch(ctx, s, meta, parsed) {
 		s.observeIgnoredCommand()
 

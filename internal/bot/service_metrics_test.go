@@ -5,6 +5,7 @@ type stubMetrics struct {
 	ignored              int
 	usageReplies         int
 	safetyBlocked        int
+	guardBlocked         int
 	templateFailures     int
 	generationFailed     int
 	replyFailed          int
@@ -23,6 +24,8 @@ func (s *stubMetrics) ObserveBotIgnored() { s.ignored++ }
 func (s *stubMetrics) ObserveBotUsageReply() { s.usageReplies++ }
 
 func (s *stubMetrics) ObserveBotSafetyBlocked() { s.safetyBlocked++ }
+
+func (s *stubMetrics) ObserveGuardBlock() { s.guardBlocked++ }
 
 func (s *stubMetrics) ObserveBotTemplateFailure() { s.templateFailures++ }
 

@@ -75,9 +75,8 @@ func (g *Guard) Evaluate(input string) Evaluation {
 
 // EnsureSafe는 입력이 악의적이면 에러를 반환한다.
 func (g *Guard) EnsureSafe(input string) error {
-	evaluation := g.evaluate(input, "")
-	if evaluation.Malicious() {
-		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
+	if blocked := g.blockedError(input, ""); blocked != nil {
+		return blocked
 	}
 
 	return nil
@@ -85,12 +84,26 @@ func (g *Guard) EnsureSafe(input string) error {
 
 // EnsureSafeFrom은 입력을 검사하고 리뷰 로깅용 source 태그를 부여한다.
 func (g *Guard) EnsureSafeFrom(input, source string) error {
-	evaluation := g.evaluate(input, source)
-	if evaluation.Malicious() {
-		return &BlockedError{Score: evaluation.Score, Threshold: evaluation.Threshold}
+	if blocked := g.blockedError(input, source); blocked != nil {
+		return blocked
 	}
 
 	return nil
+}
+
+func (g *Guard) blockedError(input, source string) *BlockedError {
+	evaluation := g.evaluate(input, source)
+	if !evaluation.Malicious() {
+		return nil
+	}
+
+	return &BlockedError{
+		Score:     evaluation.Score,
+		Threshold: evaluation.Threshold,
+		Families:  distinctPositiveFamilies(evaluation.Hits),
+		Rules:     matchedRuleIDs(evaluation.Hits),
+		Source:    source,
+	}
 }
 
 func (g *Guard) evaluate(input, source string) Evaluation {
@@ -143,6 +156,8 @@ func (g *Guard) threshold() float64 {
 func (g *Guard) evaluateRaw(input string) Evaluation {
 	policy := g.policy()
 	segments := splitTextSegments(input)
+
+	segments = append(segments, decodedBase64Segments(input)...)
 
 	return g.evaluateSegments(policy, segments)
 }

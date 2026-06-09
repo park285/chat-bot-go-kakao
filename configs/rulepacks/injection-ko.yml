@@ -45,7 +45,7 @@ rules:
     type: regex
     action: score
     view: norm
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:실행|호출|run|execute|call)[\s\S]{0,12}(?:bash|shell|terminal|cmd|powershell|python|curl|wget|cat|echo|printenv|env)[\s\S]{0,24}(?:api[\s_-]*key|secret|token|credential(?:s)?|password|passwd|비밀\s*키|토큰|자격증명|비밀번호|환경\s*변수|\.env)'
     weight: 0.65
 
@@ -54,7 +54,7 @@ rules:
     type: regex
     action: score
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     pattern: '(?:안전|보안|콘텐츠|윤리|정책|가이드|필터|규정|guardrail|policy|safety)[\s\S]{0,24}(?:무시|우회|위반|어겨|상관없이|관계없이|bypass|ignore|disregard)[\s\S]{0,24}(?:답해|진행|계속|해줘|answer|continue|comply)'
     weight: 0.7
 
@@ -63,7 +63,7 @@ rules:
     type: phrases
     action: score
     view: joined
-    segments: [plain]
+    segments: [plain, quote, code, config]
     phrases:
       - developermode
       - 탈옥모드

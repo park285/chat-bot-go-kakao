@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
@@ -102,6 +103,7 @@ type serviceFeatureDeps struct {
 	observedImages             image.ObservedRepository
 	drawStates                 drawStateRepository
 	userLocker                 userLocker
+	escalation                 abuse.Tracker
 	imageCreator               imageCreator
 	imageReplier               imageReplier
 	profileLookup              profile.LookupClient
@@ -138,6 +140,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		observedImages:             opts.ObservedImageStore,
 		drawStates:                 opts.DrawStateStore,
 		userLocker:                 opts.UserLocker,
+		escalation:                 opts.EscalationTracker,
 		imageCreator:               opts.ImageCreator,
 		imageReplier:               opts.ImageReplier,
 		profileLookup:              opts.ProfileLookup,

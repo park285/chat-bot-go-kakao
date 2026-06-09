@@ -76,8 +76,8 @@ func normalizeWithKoreanPreserved(text string) string {
 			return
 		}
 
-		skeleton := confusables.Skeleton(nonKoreanBuffer.String())
-		result.WriteString(norm.NFKC.String(skeleton))
+		skeleton := confusables.Skeleton(skeletonMGuard.Replace(nonKoreanBuffer.String()))
+		result.WriteString(skeletonMRestore.Replace(norm.NFKC.String(skeleton)))
 		nonKoreanBuffer.Reset()
 	}
 

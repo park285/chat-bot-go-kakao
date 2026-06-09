@@ -163,6 +163,12 @@ type GuardConfig struct {
 	GuardRulepacksDir string
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
+
+	GuardEscalationEnabled   bool
+	GuardEscalationWindow    time.Duration
+	GuardEscalationThreshold int
+	GuardEscalationBaseMute  time.Duration
+	GuardEscalationMaxMute   time.Duration
 }
 
 type AssetPathsConfig struct {
