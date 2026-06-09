@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -206,8 +207,16 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 
 	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, cfg)
 	if err != nil {
-		if !errors.Is(err, workerconfig.ErrWorkerProfileDisabled) && mode == irisWorkerProfileModeStrict {
-			return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
+		if !errors.Is(err, workerconfig.ErrWorkerProfileDisabled) {
+			if mode == irisWorkerProfileModeStrict {
+				return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
+			}
+
+			slog.Warn("iris worker profile fetch failed; falling back to legacy worker profile",
+				slog.String("mode", mode),
+				slog.String("iris_base_url", strings.TrimSpace(cfg.IrisBaseURL)),
+				slog.Any("error", err),
+			)
 		}
 
 		profile = workerconfig.LegacyIrisBotWebhookWorkerProfile()
