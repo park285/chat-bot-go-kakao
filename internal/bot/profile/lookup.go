@@ -87,15 +87,10 @@ func profileImageURLFromMember(member iris.MemberInfo) string {
 	return strings.TrimSpace(*member.ProfileImageURL)
 }
 
-func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, nickname string) ([]NicknameMember, error) {
+func (l *irisProfileLookup) ListMembers(ctx context.Context, roomID string) ([]NicknameMember, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve chat id for nickname member lookup: %w", err)
-	}
-
-	target := strings.TrimSpace(nickname)
-	if target == "" {
-		return nil, nil
+		return nil, fmt.Errorf("resolve chat id for member listing: %w", err)
 	}
 
 	members, err := l.client.GetMembers(ctx, chatID)
@@ -107,21 +102,24 @@ func (l *irisProfileLookup) ListMembersByNickname(ctx context.Context, roomID, n
 		return nil, nil
 	}
 
-	matches := make([]NicknameMember, 0)
+	out := make([]NicknameMember, 0, len(members.Members))
 
 	for i := range members.Members {
 		member := members.Members[i]
-		if member.Nickname == nil || strings.TrimSpace(*member.Nickname) != target {
-			continue
+
+		nickname := ""
+
+		if member.Nickname != nil {
+			nickname = strings.TrimSpace(*member.Nickname)
 		}
 
-		matches = append(matches, NicknameMember{
+		out = append(out, NicknameMember{
 			UserID:   strconv.FormatInt(member.UserID, 10),
-			Nickname: strings.TrimSpace(*member.Nickname),
+			Nickname: nickname,
 		})
 	}
 
-	return matches, nil
+	return out, nil
 }
 
 func (l *irisProfileLookup) ListMembersByUserID(ctx context.Context, roomID string, userIDs []string) ([]NicknameMember, error) {

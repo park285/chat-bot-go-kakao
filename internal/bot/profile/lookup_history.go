@@ -54,10 +54,13 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	return history, nil
 }
 
-func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context, roomID, nickname string, limit int) ([]NicknameLookupResult, error) {
+// SearchNicknameByExact는 닉네임 변경 이력에서 과거·현재 닉이 target과 정확히 일치하는
+// 멤버를 찾아 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다. 역방향 닉 검색의
+// 과거닉 소스를 담당한다.
+func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve chat id for nickname history lookup: %w", err)
+		return nil, fmt.Errorf("resolve chat id for nickname search: %w", err)
 	}
 
 	target := strings.TrimSpace(nickname)
@@ -65,9 +68,7 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 		return nil, nil
 	}
 
-	limits := nicknameHistoryLimits(limit)
-
-	records, err := l.listNicknameHistoryRecords(ctx, chatID, limits)
+	records, err := l.listNicknameHistoryRecords(ctx, chatID, nicknameHistoryLimits(0))
 	if err != nil {
 		return nil, fmt.Errorf("get room events: %w", err)
 	}
@@ -95,12 +96,8 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 		history := historiesByUserID[userID]
 		sortNicknameHistory(history)
 
-		if strings.TrimSpace(latestNicknameFromHistory(history)) != target {
+		if !nicknameHistoryContains(history, target) {
 			continue
-		}
-
-		if limits.resultLimit > 0 && len(history) > limits.resultLimit {
-			history = history[:limits.resultLimit]
 		}
 
 		results = append(results, NicknameLookupResult{
@@ -115,6 +112,16 @@ func (l *irisProfileLookup) listNicknameHistoriesByNickname(ctx context.Context,
 	})
 
 	return results, nil
+}
+
+func nicknameHistoryContains(history []NicknameHistoryEntry, target string) bool {
+	for i := range history {
+		if strings.TrimSpace(history[i].OldNickname) == target || strings.TrimSpace(history[i].NewNickname) == target {
+			return true
+		}
+	}
+
+	return false
 }
 
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {

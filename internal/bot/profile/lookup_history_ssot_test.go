@@ -41,7 +41,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 	assertByTypeOnlyForNicknameUpdated(t, client)
 }
 
-func TestListNicknameHistoriesByNicknameUsesLedgerBackedByTypeAPI(t *testing.T) {
+func TestSearchNicknameByExactUsesLedgerBackedByTypeAPI(t *testing.T) {
 	t.Parallel()
 
 	client := &stubIrisRoomClient{
@@ -51,8 +51,8 @@ func TestListNicknameHistoriesByNicknameUsesLedgerBackedByTypeAPI(t *testing.T) 
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
 
-	if _, err := lookup.listNicknameHistoriesByNickname(t.Context(), "18478615493603057", "현재닉", 0); err != nil {
-		t.Fatalf("listNicknameHistoriesByNickname() error = %v", err)
+	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "현재닉"); err != nil {
+		t.Fatalf("SearchNicknameByExact() error = %v", err)
 	}
 
 	assertByTypeOnlyForNicknameUpdated(t, client)

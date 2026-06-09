@@ -68,6 +68,15 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandWhoTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(profile.Controller{Deps: profileDepsVal(s)}).HandleWhoTipCommand(ctx, meta, parsed)
 	},
+	parse.CommandNickSearch: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		(profile.Controller{Deps: profileDepsVal(s)}).HandleNickSearchCommand(ctx, meta, parsed)
+	},
+	parse.CommandNickSearchTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		(profile.Controller{Deps: profileDepsVal(s)}).HandleNickSearchTipCommand(ctx, meta, parsed)
+	},
+	parse.CommandDesignatedList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		(profile.Controller{Deps: profileDepsVal(s)}).HandleDesignatedListCommand(ctx, meta, parsed)
+	},
 	parse.CommandSim: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(sim.Controller{Deps: simDepsVal(s)}).HandleSimHelpCommand(ctx, meta, parsed)
 	},

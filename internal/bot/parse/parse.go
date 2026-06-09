@@ -58,6 +58,23 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
+	if rest, ok := parseCommandRest(raw, "!닉검색"); ok {
+		query := strings.TrimSpace(rest)
+		if query == "" {
+			return ParsedCommand{Accepted: true, Kind: CommandNickSearchTip}
+		}
+
+		return ParsedCommand{
+			Accepted: true,
+			Kind:     CommandNickSearch,
+			Prompt:   query,
+		}
+	}
+
+	if _, ok := parseCommandRest(raw, "!고정닉"); ok {
+		return ParsedCommand{Accepted: true, Kind: CommandDesignatedList}
+	}
+
 	if rest, ok := parseCommandRest(raw, "!세션"); ok {
 		return parseSessionSubcommand(rest)
 	}

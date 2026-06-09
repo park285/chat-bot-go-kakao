@@ -16,9 +16,10 @@ const (
 	testFullNickname      = "배부른 춘식이"
 	testWhy               = "왜 되냐"
 	testRoomID            = "18219201472247343"
+	testPastNickname      = "거쳐간닉"
 )
 
-func TestIrisProfileLookupListsMembersByNickname(t *testing.T) {
+func TestIrisProfileLookupListsMembers(t *testing.T) {
 	t.Parallel()
 
 	nickname := testConsecutiveChange
@@ -33,22 +34,23 @@ func TestIrisProfileLookupListsMembersByNickname(t *testing.T) {
 		},
 	})
 
-	got, err := lookup.ListMembersByNickname(t.Context(), "18478615493603057", nickname)
+	got, err := lookup.ListMembers(t.Context(), "18478615493603057")
 	if err != nil {
-		t.Fatalf("ListMembersByNickname() error = %v", err)
+		t.Fatalf("ListMembers() error = %v", err)
 	}
 
 	want := []NicknameMember{
 		{UserID: "111", Nickname: nickname},
+		{UserID: "222", Nickname: otherNickname},
 		{UserID: "333", Nickname: nickname},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("ListMembersByNickname() = %#v, want %#v", got, want)
+		t.Fatalf("ListMembers() = %#v, want %#v", got, want)
 	}
 
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("ListMembersByNickname()[%d] = %#v, want %#v", i, got[i], want[i])
+			t.Fatalf("ListMembers()[%d] = %#v, want %#v", i, got[i], want[i])
 		}
 	}
 }
@@ -266,52 +268,86 @@ func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testi
 	}
 }
 
-func TestIrisProfileLookupListNicknameHistoriesByNicknameMatchesOnlyLatestNickname(t *testing.T) {
+func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	t.Parallel()
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", "거쳐간닉", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
-			nicknameChangeRoomEvent(2, 123, "거쳐간닉", "현재닉", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, 123, "초기닉", testPastNickname, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(2, 123, testPastNickname, "현재닉", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
 
-	past, err := lookup.listNicknameHistoriesByNickname(t.Context(), "18478615493603057", "거쳐간닉", 0)
+	// 과거 닉으로도 매칭되어야 한다 (이전 동작은 latest만 매칭해 0건이었음).
+	past, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testPastNickname)
 	if err != nil {
-		t.Fatalf("listNicknameHistoriesByNickname(past) error = %v", err)
+		t.Fatalf("SearchNicknameByExact(past) error = %v", err)
 	}
 
-	if len(past) != 0 {
-		t.Fatalf("listNicknameHistoriesByNickname(past) = %#v, want none", past)
+	if len(past) != 1 || past[0].UserID != "123" || past[0].Nickname != "현재닉" {
+		t.Fatalf("SearchNicknameByExact(past) = %#v, want user 123 with current 현재닉", past)
 	}
 
-	current, err := lookup.listNicknameHistoriesByNickname(t.Context(), "18478615493603057", "현재닉", 0)
+	// 현재 닉으로도 매칭된다.
+	current, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "현재닉")
 	if err != nil {
-		t.Fatalf("listNicknameHistoriesByNickname(current) error = %v", err)
+		t.Fatalf("SearchNicknameByExact(current) error = %v", err)
 	}
 
 	if len(current) != 1 || current[0].UserID != "123" {
-		t.Fatalf("listNicknameHistoriesByNickname(current) = %#v, want user 123", current)
+		t.Fatalf("SearchNicknameByExact(current) = %#v, want user 123", current)
+	}
+
+	// 최초 닉(초기닉)도 이력에 남아 있으므로 매칭된다.
+	initial, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "초기닉")
+	if err != nil {
+		t.Fatalf("SearchNicknameByExact(initial) error = %v", err)
+	}
+
+	if len(initial) != 1 || initial[0].UserID != "123" {
+		t.Fatalf("SearchNicknameByExact(initial) = %#v, want user 123", initial)
+	}
+
+	// 어디에도 없는 닉은 매칭되지 않는다.
+	none, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "없는닉")
+	if err != nil {
+		t.Fatalf("SearchNicknameByExact(none) error = %v", err)
+	}
+
+	if len(none) != 0 {
+		t.Fatalf("SearchNicknameByExact(none) = %#v, want none", none)
 	}
 }
 
 type stubProfileLookup struct {
-	history []NicknameHistoryEntry
+	history           []NicknameHistoryEntry
+	members           []NicknameMember
+	searchResults     []NicknameLookupResult
+	listMembersCalls  int
+	listByUserIDCalls int
 }
 
 func (s *stubProfileLookup) LookupProfileImages(context.Context, string, string) ([]string, error) {
 	return nil, nil
 }
 
-func (s *stubProfileLookup) ListMembersByNickname(context.Context, string, string) ([]NicknameMember, error) {
-	return nil, nil
+func (s *stubProfileLookup) ListMembers(context.Context, string) ([]NicknameMember, error) {
+	s.listMembersCalls++
+
+	return append([]NicknameMember(nil), s.members...), nil
 }
 
 func (s *stubProfileLookup) ListMembersByUserID(context.Context, string, []string) ([]NicknameMember, error) {
+	s.listByUserIDCalls++
+
 	return nil, nil
 }
 
 func (s *stubProfileLookup) ListNicknameHistory(context.Context, string, string, int) ([]chatstats.NicknameHistoryEntry, error) {
 	return append([]NicknameHistoryEntry(nil), s.history...), nil
+}
+
+func (s *stubProfileLookup) SearchNicknameByExact(context.Context, string, string) ([]NicknameLookupResult, error) {
+	return append([]NicknameLookupResult(nil), s.searchResults...), nil
 }
