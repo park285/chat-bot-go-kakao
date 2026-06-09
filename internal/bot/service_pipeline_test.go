@@ -288,12 +288,12 @@ func TestServiceLogsPlainImageMessageAtDebug(t *testing.T) {
 	}
 }
 
-func TestAnswerPipelineStageLogsAtInfoLevel(t *testing.T) {
+func TestAnswerPipelineStageLogLevels(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
 
-	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	svc.logger = logger
@@ -304,25 +304,28 @@ func TestAnswerPipelineStageLogsAtInfoLevel(t *testing.T) {
 		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
 
-	stages := map[string]bool{}
+	stageLevels := map[string]string{}
 
 	for _, entry := range logEntries(t, &buf) {
 		if entry["msg"] != "answer_pipeline_stage" {
 			continue
 		}
 
-		if entry["level"] != "INFO" {
-			t.Fatalf("answer_pipeline_stage level = %#v, want INFO", entry["level"])
-		}
-
 		stage, _ := entry["stage"].(string)
+		level, _ := entry["level"].(string)
 
-		stages[stage] = true
+		stageLevels[stage] = level
 	}
 
-	for _, want := range []string{"start", "generation_started", "generation_succeeded", "reply_sent"} {
-		if !stages[want] {
-			t.Fatalf("stages = %#v, want %q logged at info", stages, want)
+	for _, want := range []string{"generation_started", "generation_succeeded", "reply_sent"} {
+		if stageLevels[want] != "INFO" {
+			t.Fatalf("stage %q level = %#v, want INFO (stages = %#v)", want, stageLevels[want], stageLevels)
+		}
+	}
+
+	for _, want := range []string{"start", "prompt_inputs_loaded", "prompt_composed"} {
+		if stageLevels[want] != "DEBUG" {
+			t.Fatalf("stage %q level = %#v, want DEBUG (stages = %#v)", want, stageLevels[want], stageLevels)
 		}
 	}
 }
