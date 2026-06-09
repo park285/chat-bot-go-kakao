@@ -205,22 +205,17 @@ func buildIrisClient(in *botBuildInput) (*iris.H2CClient, error) {
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 
-	irisClient, err := iris.NewClient(
+	options := append([]iris.ClientOption{
 		iris.WithBaseURL(baseURL),
 		iris.WithBotToken(botToken),
-		iris.WithLogger(in.Logger),
-		iris.WithTransport(in.Cfg.IrisTransport),
-		iris.WithH3CACertFile(in.Cfg.IrisH3CACertFile),
-		iris.WithH3ServerName(in.Cfg.IrisH3ServerName),
-		iris.WithTimeout(in.Cfg.IrisClientTimeout),
-		iris.WithDialTimeout(in.Cfg.IrisDialTimeout),
-		iris.WithResponseHeaderTimeout(in.Cfg.IrisResponseHeaderTimeout),
-		iris.WithIdleConnTimeout(in.Cfg.IrisIdleConnTimeout),
-		iris.WithMaxIdleConns(in.Cfg.IrisMaxIdleConns),
-		iris.WithMaxIdleConnsPerHost(in.Cfg.IrisMaxIdleConnsPerHost),
-		iris.WithHMACSecret(botToken),
+	}, irisClientOptionsFromConfig(
+		in.Cfg,
+		in.Logger,
+		botToken,
 		iris.WithReplyRetry(3),
-	)
+	)...)
+
+	irisClient, err := iris.NewClient(options...)
 	if err != nil {
 		return nil, fmt.Errorf("create iris client: %w", err)
 	}

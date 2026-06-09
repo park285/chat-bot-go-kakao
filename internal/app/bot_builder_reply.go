@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -11,6 +12,14 @@ import (
 )
 
 func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRuntime, error) {
+	if in == nil || in.Cfg == nil {
+		return replyRuntime{}, errors.New("reply runtime: config is required")
+	}
+
+	if irisClient == nil {
+		return replyRuntime{}, errors.New("reply runtime: iris client is required")
+	}
+
 	runtime := replyRuntime{
 		ReplySender:     irisreply.NewSender(irisClient),
 		ImageReplier:    irisreply.NewSender(irisClient),
@@ -18,28 +27,8 @@ func buildReplyRuntime(in *botBuildInput, irisClient *iris.H2CClient) (replyRunt
 	}
 
 	if irisBaseURL := strings.TrimSpace(in.Cfg.IrisBaseURL); irisBaseURL != "" {
-		botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
-		replyClient := iris.NewH2CClient(
-			irisBaseURL,
-			botToken,
-			iris.WithLogger(in.Logger),
-			iris.WithTransport(in.Cfg.IrisTransport),
-			iris.WithH3CACertFile(in.Cfg.IrisH3CACertFile),
-			iris.WithH3ServerName(in.Cfg.IrisH3ServerName),
-			iris.WithTimeout(in.Cfg.IrisClientTimeout),
-			iris.WithDialTimeout(in.Cfg.IrisDialTimeout),
-			iris.WithResponseHeaderTimeout(in.Cfg.IrisResponseHeaderTimeout),
-			iris.WithIdleConnTimeout(in.Cfg.IrisIdleConnTimeout),
-			iris.WithMaxIdleConns(in.Cfg.IrisMaxIdleConns),
-			iris.WithMaxIdleConnsPerHost(in.Cfg.IrisMaxIdleConnsPerHost),
-			iris.WithHMACSecret(botToken),
-			iris.WithReplyRetry(3),
-		)
-
-		runtime.ReplySender = irisreply.NewSender(replyClient)
-		runtime.ImageReplier = botimage.NewConfirmedIrisImageReplySender(replyClient, in.Logger)
-		runtime.MarkdownReplier = irisreply.NewSender(replyClient)
-	} else {
+		runtime.ImageReplier = botimage.NewConfirmedIrisImageReplySender(irisClient, in.Logger)
+	} else if in.Logger != nil {
 		in.Logger.Warn("iris_image_delivery_confirmation_disabled", slog.String("reason", "missing_base_url"))
 	}
 

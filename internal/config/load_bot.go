@@ -14,8 +14,13 @@ import (
 )
 
 const (
-	defaultModelKimi = "kimi-k2.6"
-	defaultModelMini = "gpt-5.4-mini"
+	defaultModelKimi            = "kimi-k2.6"
+	defaultModelMini            = "gpt-5.4-mini"
+	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
+	irisWorkerProfileStrictEnv  = "IRIS_WORKER_PROFILE_STRICT"
+	irisWorkerProfileModeAuto   = "auto"
+	irisWorkerProfileModeStrict = "strict"
+	irisWorkerProfileModeLegacy = "legacy"
 )
 
 func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
@@ -192,14 +197,41 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 }
 
 func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
+	mode := resolveIrisWorkerProfileMode()
+	if mode == irisWorkerProfileModeLegacy {
+		applyIrisBotWebhookWorkerProfile(cfg, workerconfig.LegacyIrisBotWebhookWorkerProfile())
+
+		return nil
+	}
+
 	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, cfg)
-	if err != nil && !errors.Is(err, workerconfig.ErrWorkerProfileDisabled) {
-		return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
+	if err != nil {
+		if !errors.Is(err, workerconfig.ErrWorkerProfileDisabled) && mode == irisWorkerProfileModeStrict {
+			return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
+		}
+
+		profile = workerconfig.LegacyIrisBotWebhookWorkerProfile()
 	}
 
 	applyIrisBotWebhookWorkerProfile(cfg, profile)
 
 	return nil
+}
+
+func resolveIrisWorkerProfileMode() string {
+	// Backward-compatible override for existing deployments that already set the bool.
+	if envBool(irisWorkerProfileStrictEnv, false) {
+		return irisWorkerProfileModeStrict
+	}
+
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(irisWorkerProfileModeEnv))) {
+	case irisWorkerProfileModeStrict:
+		return irisWorkerProfileModeStrict
+	case irisWorkerProfileModeLegacy, "off", "disabled":
+		return irisWorkerProfileModeLegacy
+	default:
+		return irisWorkerProfileModeAuto
+	}
 }
 
 func fetchIrisBotWebhookWorkerProfile(ctx context.Context, cfg *Config) (workerconfig.IrisBotWebhookWorkerProfile, error) {

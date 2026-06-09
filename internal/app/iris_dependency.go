@@ -48,20 +48,16 @@ func newIrisDependencyClient(cfg *config.Config) (*iris.H2CClient, error) {
 
 	botToken := strings.TrimSpace(cfg.IrisBotToken)
 
-	client, err := iris.NewClient(
+	options := append([]iris.ClientOption{
 		iris.WithBaseURL(strings.TrimSpace(cfg.IrisBaseURL)),
 		iris.WithBotToken(botToken),
-		iris.WithTransport(cfg.IrisTransport),
-		iris.WithH3CACertFile(cfg.IrisH3CACertFile),
-		iris.WithH3ServerName(cfg.IrisH3ServerName),
-		iris.WithTimeout(cfg.IrisClientTimeout),
-		iris.WithDialTimeout(cfg.IrisDialTimeout),
-		iris.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
-		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
-		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
-		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-		iris.WithHMACSecret(botToken),
-	)
+	}, irisClientOptionsFromConfig(
+		cfg,
+		nil,
+		botToken,
+	)...)
+
+	client, err := iris.NewClient(options...)
 	if err != nil {
 		return nil, fmt.Errorf("create Iris dependency client: %w", err)
 	}
