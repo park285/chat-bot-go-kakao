@@ -63,6 +63,9 @@ main() {
   log_step "running responsibility gate"
   ./scripts/check-responsibility-gate.sh
 
+  log_step "running cross-cutting boundary guardrail"
+  ./scripts/check-crosscutting-boundaries.sh
+
   log_step "running go fix drift gate"
   check_go_fix_drift
 
