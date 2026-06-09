@@ -71,7 +71,11 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
-	if _, ok := parseCommandRest(raw, "!고정닉"); ok {
+	if rest, ok := parseCommandRest(raw, "!고정닉"); ok {
+		if query := strings.TrimSpace(rest); query != "" {
+			return ParsedCommand{Accepted: true, Kind: CommandDesignatedSearch, Prompt: query}
+		}
+
 		return ParsedCommand{Accepted: true, Kind: CommandDesignatedList}
 	}
 

@@ -117,7 +117,7 @@ func TestHandleMemberNicknameUpdatedAppendsDesignatedName(t *testing.T) {
 		Runtime:         runtime,
 		Messages:        newTestMessages(t),
 		NicknameEvents:  NewNicknameEventDeduper(),
-		DesignatedNames: map[string]string{"8691114094424718810": "카푸"},
+		DesignatedNames: map[string]map[string]string{"18479861808840308": {"8691114094424718810": "카푸"}},
 	}}
 
 	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
@@ -138,10 +138,11 @@ func TestHandleMemberNicknameUpdatedAppendsDesignatedName(t *testing.T) {
 func TestHandleMemberNicknameUpdatedSkipsDesignatedNameWhenSameOrMissing(t *testing.T) {
 	tests := []struct {
 		name            string
-		designatedNames map[string]string
+		designatedNames map[string]map[string]string
 	}{
-		{name: "지정이름 미등록 유저", designatedNames: map[string]string{"123": "다른유저"}},
-		{name: "지정이름이 현재 닉네임과 동일", designatedNames: map[string]string{"8691114094424718810": "카푸카푸"}},
+		{name: "지정이름 미등록 유저", designatedNames: map[string]map[string]string{"18479861808840308": {"123": "다른유저"}}},
+		{name: "지정이름이 현재 닉네임과 동일", designatedNames: map[string]map[string]string{"18479861808840308": {"8691114094424718810": "카푸카푸"}}},
+		{name: "다른 방 고정닉은 누수 금지", designatedNames: map[string]map[string]string{"99999999999999999": {"8691114094424718810": "카푸"}}},
 		{name: "지정이름 맵 없음", designatedNames: nil},
 	}
 

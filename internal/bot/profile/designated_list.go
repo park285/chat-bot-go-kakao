@@ -16,33 +16,34 @@ func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *messa
 		return
 	}
 
-	if len(c.Deps.DesignatedNames) == 0 {
+	roomNames := c.designatedNamesForRoom(meta.RoomID)
+	if len(roomNames) == 0 {
 		c.sendNickSearchReply(ctx, meta, "bot.designated.empty", "send_designated_empty_message_failed")
 
 		return
 	}
 
-	currentByID := c.lookupDesignatedCurrentNicknames(ctx, meta)
+	currentByID := c.lookupDesignatedCurrentNicknames(ctx, meta, roomNames)
 
-	message := renderDesignatedList(c.Deps.DesignatedNames, currentByID)
+	message := renderDesignatedList(roomNames, currentByID)
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_designated_list_message_failed")
 }
 
-func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *messageContext) map[string]string {
-	resolved := make(map[string]string)
-
-	if c.Deps.ProfileLookup == nil {
-		return resolved
-	}
-
-	userIDs := make([]string, 0, len(c.Deps.DesignatedNames))
-	for userID := range c.Deps.DesignatedNames {
+func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *messageContext, roomNames map[string]string) map[string]string {
+	userIDs := make([]string, 0, len(roomNames))
+	for userID := range roomNames {
 		if trimmed := strings.TrimSpace(userID); trimmed != "" {
 			userIDs = append(userIDs, trimmed)
 		}
 	}
 
-	if len(userIDs) == 0 {
+	return c.lookupCurrentNicknamesByUserID(ctx, meta, userIDs)
+}
+
+func (c Controller) lookupCurrentNicknamesByUserID(ctx context.Context, meta *messageContext, userIDs []string) map[string]string {
+	resolved := make(map[string]string)
+
+	if c.Deps.ProfileLookup == nil || len(userIDs) == 0 {
 		return resolved
 	}
 

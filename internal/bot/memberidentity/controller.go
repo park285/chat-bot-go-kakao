@@ -38,7 +38,7 @@ type Deps struct {
 	Messages        *messageprovider.Provider
 	Logger          *slog.Logger
 	NicknameEvents  *NicknameEventDeduper
-	DesignatedNames map[string]string
+	DesignatedNames map[string]map[string]string
 }
 
 type Controller struct {
@@ -113,7 +113,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		messageprovider.P("NewNickname", currentDisplayName),
 	)
 
-	if line := profile.DesignatedNameLine(targetUserID, currentDisplayName, c.Deps.DesignatedNames); line != "" {
+	if line := profile.DesignatedNameLine(targetUserID, currentDisplayName, c.Deps.DesignatedNames[meta.RoomID]); line != "" {
 		message += "\n" + line
 	}
 

@@ -159,21 +159,34 @@ func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
 	return normalizeStringSet(roomIDs)
 }
 
-func normalizeUserNameMap(names map[string]string) map[string]string {
-	if len(names) == 0 {
+// normalizeRoomScopedUserNames는 평면 "roomID/userID:name" 항목을 방별 맵으로 분해한다.
+// 항목에 roomID 구분자('/')가 없으면 방을 특정하지 못하므로 버린다(방별 격리 — 전역 fallback 없음).
+func normalizeRoomScopedUserNames(flat map[string]string) map[string]map[string]string {
+	if len(flat) == 0 {
 		return nil
 	}
 
-	out := make(map[string]string, len(names))
-	for userID, name := range names {
-		userID = strings.TrimSpace(userID)
-		name = strings.TrimSpace(name)
+	out := make(map[string]map[string]string)
 
-		if userID == "" || name == "" {
+	for composite, name := range flat {
+		roomID, userID, ok := strings.Cut(strings.TrimSpace(composite), "/")
+		if !ok {
 			continue
 		}
 
-		out[userID] = name
+		roomID = strings.TrimSpace(roomID)
+		userID = strings.TrimSpace(userID)
+		name = strings.TrimSpace(name)
+
+		if roomID == "" || userID == "" || name == "" {
+			continue
+		}
+
+		if out[roomID] == nil {
+			out[roomID] = make(map[string]string)
+		}
+
+		out[roomID][userID] = name
 	}
 
 	if len(out) == 0 {
@@ -181,6 +194,32 @@ func normalizeUserNameMap(names map[string]string) map[string]string {
 	}
 
 	return out
+}
+
+// warnIfDesignatedNamesDropped는 입력 항목 중 방별 맵으로 살아남지 못한 수를 startup에 알린다.
+// 구형 전역 포맷(userID:name)이 KV에 남은 채 배포되면 모든 고정닉이 조용히 사라지므로,
+// 마이그레이션 누락을 로그로 드러낸다. 식별 정보(user id·이름·room id)는 남기지 않고 count만 찍는다.
+func warnIfDesignatedNamesDropped(logger *slog.Logger, input map[string]string, scoped map[string]map[string]string) {
+	if logger == nil || len(input) == 0 {
+		return
+	}
+
+	loaded := 0
+
+	for _, room := range scoped {
+		loaded += len(room)
+	}
+
+	if loaded == len(input) {
+		return
+	}
+
+	logger.Warn("designated_user_names_entries_dropped",
+		slog.Int("input_entries", len(input)),
+		slog.Int("loaded_entries", loaded),
+		slog.Int("rooms", len(scoped)),
+		slog.String("hint", "entries without a roomID/userID '/' separator are dropped (room isolation, no global fallback) — check DESIGNATED_USER_NAMES migration"),
+	)
 }
 
 func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool {

@@ -201,7 +201,7 @@ func TestParseCommand(t *testing.T) {
 		{name: "accepts nicksearch with query", input: "!닉검색 거쳐간닉", accepted: true, kind: CommandNickSearch, prompt: "거쳐간닉"},
 		{name: "rejects nicksearch prefixed word", input: "!닉검색어", accepted: false},
 		{name: "accepts bare designated list", input: "!고정닉", accepted: true, kind: CommandDesignatedList},
-		{name: "designated list ignores trailing args", input: "!고정닉 거쳐간닉", accepted: true, kind: CommandDesignatedList},
+		{name: "designated with query is reverse search", input: "!고정닉 거쳐간닉", accepted: true, kind: CommandDesignatedSearch, prompt: "거쳐간닉"},
 		{name: "rejects designated prefixed word", input: "!고정닉네임", accepted: false},
 		{name: "rejects ask prefixed word", input: "!질문hello", accepted: false},
 		{name: "keeps ask reset as normal question", input: "!질문 reset my session", accepted: true, kind: CommandAsk, prompt: "reset my session"},

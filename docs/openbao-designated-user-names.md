@@ -5,7 +5,23 @@ Scope: ChatBotGo fixed display-name map (`DESIGNATED_USER_NAMES`)
 
 ## Purpose
 
-`DESIGNATED_USER_NAMES` maps a Kakao user id to a designated display name. ChatBotGo uses it to render the `고정닉 : [...]` line in nickname-history and member-identity responses.
+`DESIGNATED_USER_NAMES` maps a `(Kakao room id, Kakao user id)` pair to a designated display name. ChatBotGo uses it to render the `고정닉 : [...]` line in nickname-history and member-identity responses, the `!고정닉` list, the `!고정닉 <name>` reverse search, and the designated-name source in `!닉검색`.
+
+Designated names are **room-isolated**: the same user id can carry a different designated name per room, and a name registered in one room is never shown in another.
+
+## Format
+
+Each entry is `roomID/userID:name`, comma- or newline-separated. The `roomID` and `userID` are split on the first `/`.
+
+```text
+DESIGNATED_USER_NAMES=18398765/5011091868391606111:철수,18398765/8738027510818023917:영희,99887766/5011091868391606111:카푸치노
+```
+
+- `18398765/5011091868391606111:철수` — in room `18398765`, user `5011091868391606111` shows as `철수`.
+- `99887766/5011091868391606111:카푸치노` — the same user id shows differently in room `99887766`.
+
+`roomID` and `userID` are numeric Kakao ids; the OpenBao update helper validates this shape (`[0-9]+/[0-9]+:name`).
+- An entry **without** a `/` (legacy global `userID:name`) is dropped — there is no global fallback. A slash-less value silently disappears.
 
 ## Source of Truth
 
@@ -15,6 +31,10 @@ Scope: ChatBotGo fixed display-name map (`DESIGNATED_USER_NAMES`)
 - Runtime effect: the bot container must be recreated after the rendered env changes
 
 Do not commit real user ids or the full map value. Treat the map as user identity data even though it is not a token.
+
+## Migration from the global format
+
+The room-isolation change is a breaking value-format change. Before (or together with) the deploy that ships this code, the KV value must be rewritten from `userID:name` to `roomID/userID:name`. **If the old flat value is left in place, every designated name is dropped at startup and the `고정닉` line disappears for all rooms.** Prefix each existing entry with the intended room id; an entry that should apply to several rooms must be duplicated once per room id.
 
 ## Update Rules
 

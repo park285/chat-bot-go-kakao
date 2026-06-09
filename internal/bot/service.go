@@ -74,6 +74,7 @@ func NewService(
 	featureDeps := newServiceFeatureDeps(opts)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
+	warnIfDesignatedNamesDropped(logger, opts.DesignatedUserNames, runtimeConfig.designatedUserNames)
 
 	return buildService(
 		coreDeps,

@@ -43,7 +43,7 @@ func (c Controller) HandleWhoCommand(ctx context.Context, meta *messageContext, 
 		return
 	}
 
-	for _, message := range renderWhoNicknameHistoryMessages(results, c.Deps.DesignatedNames) {
+	for _, message := range renderWhoNicknameHistoryMessages(results, c.designatedNamesForRoom(meta.RoomID)) {
 		if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_who_nickname_history_message_failed") {
 			return
 		}

@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -18,9 +19,13 @@ type Controller struct {
 type Deps struct {
 	Runtime         Runtime
 	ProfileLookup   LookupClient
-	DesignatedNames map[string]string
+	DesignatedNames map[string]map[string]string
 	Messages        *messageprovider.Provider
 	Logger          *slog.Logger
+}
+
+func (c Controller) designatedNamesForRoom(roomID string) map[string]string {
+	return c.Deps.DesignatedNames[strings.TrimSpace(roomID)]
 }
 
 //nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.

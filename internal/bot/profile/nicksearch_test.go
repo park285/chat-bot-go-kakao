@@ -55,7 +55,7 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 			}},
 		},
 	}
-	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]string{}}}
+	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]map[string]string{}}}
 
 	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testPastNickname)
 	if !ok {
@@ -76,6 +76,38 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 	}
 }
 
+func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
+	t.Parallel()
+
+	ctrl := Controller{Deps: Deps{
+		ProfileLookup: &stubProfileLookup{},
+		DesignatedNames: map[string]map[string]string{
+			testRoomID:  {"777": testDesignatedName},
+			"otherroom": {"888": "남의방고정닉"},
+		},
+	}}
+
+	// 현재 방의 고정닉은 역검색된다.
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testDesignatedName)
+	if !ok {
+		t.Fatal("collectNickSearchMatches() ok = false, want true")
+	}
+
+	if len(matches) != 1 || matches[0].UserID != "777" {
+		t.Fatalf("matches = %#v, want single user 777", matches)
+	}
+
+	// 다른 방에만 등록된 고정닉은 이 방에서 검색되지 않는다(방별 격리).
+	leaked, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, "남의방고정닉")
+	if !ok {
+		t.Fatal("collectNickSearchMatches() ok = false, want true")
+	}
+
+	if len(leaked) != 0 {
+		t.Fatalf("matches = %#v, want 0 — designated name from another room must not leak", leaked)
+	}
+}
+
 func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T) {
 	t.Parallel()
 
@@ -88,7 +120,7 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 			}},
 		},
 	}
-	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]string{}}}
+	ctrl := Controller{Deps: Deps{ProfileLookup: stub, DesignatedNames: map[string]map[string]string{}}}
 
 	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, testPastNickname)
 	if !ok {

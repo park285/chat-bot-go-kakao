@@ -16,6 +16,7 @@ const (
 	CommandNickSearch        CommandKind = "nick_search"
 	CommandNickSearchTip     CommandKind = "nick_search_tip"
 	CommandDesignatedList    CommandKind = "designated_list"
+	CommandDesignatedSearch  CommandKind = "designated_search"
 	CommandReset             CommandKind = "reset"
 	CommandResetMemory       CommandKind = "reset_memory"
 	CommandMemoryOff         CommandKind = "memory_off"

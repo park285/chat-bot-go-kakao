@@ -195,7 +195,7 @@ type serviceRuntimeConfig struct {
 	sessionAppendTimeout        time.Duration
 	lawKeywordExtractionTimeout time.Duration
 	bannedUserIDs               map[string]struct{}
-	designatedUserNames         map[string]string
+	designatedUserNames         map[string]map[string]string
 	imageQuotaExemptRooms       map[string]struct{}
 	imageQuotaExemptUsers       map[string]struct{}
 	imageThreadGraftReady       bool
@@ -216,7 +216,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		sessionAppendTimeout:        opts.SessionAppendTimeout,
 		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
-		designatedUserNames:         normalizeUserNameMap(opts.DesignatedUserNames),
+		designatedUserNames:         normalizeRoomScopedUserNames(opts.DesignatedUserNames),
 		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
 		imageQuotaExemptUsers:       normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:       opts.ImageThreadGraftReady,

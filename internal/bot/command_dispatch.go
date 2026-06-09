@@ -77,6 +77,9 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandDesignatedList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(profile.Controller{Deps: profileDepsVal(s)}).HandleDesignatedListCommand(ctx, meta, parsed)
 	},
+	parse.CommandDesignatedSearch: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		(profile.Controller{Deps: profileDepsVal(s)}).HandleDesignatedSearchCommand(ctx, meta, parsed)
+	},
 	parse.CommandSim: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(sim.Controller{Deps: simDepsVal(s)}).HandleSimHelpCommand(ctx, meta, parsed)
 	},

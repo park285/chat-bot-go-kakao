@@ -46,7 +46,7 @@ func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *messageCo
 		return
 	}
 
-	message := renderNickSearchMessage(query, matches, c.Deps.DesignatedNames)
+	message := renderNickSearchMessage(query, matches, c.designatedNamesForRoom(meta.RoomID))
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nicksearch_result_message_failed")
 }
 
@@ -74,7 +74,7 @@ func (c Controller) collectNickSearchMatches(ctx context.Context, meta *messageC
 		return match
 	}
 
-	for _, userID := range reverseDesignatedLookup(c.Deps.DesignatedNames, query) {
+	for _, userID := range reverseDesignatedLookup(c.designatedNamesForRoom(meta.RoomID), query) {
 		add(userID, NickSearchSourceDesignated)
 	}
 
