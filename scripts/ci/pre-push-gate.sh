@@ -49,13 +49,19 @@ go test -count=1 ./...
 
 # 의존성 취약점 스캔. GitHub CI(fast gate)에는 두지 않고 로컬 풀게이트가 책임진다.
 GOVULNCHECK_VERSION="v1.3.0"
-if ! command -v govulncheck >/dev/null 2>&1; then
+gobin="$(go env GOBIN)"
+go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
+govulncheck_bin="$(command -v govulncheck || true)"
+if [[ -z "${govulncheck_bin}" && -x "${go_tool_dir}/govulncheck" ]]; then
+  govulncheck_bin="${go_tool_dir}/govulncheck"
+fi
+if [[ -z "${govulncheck_bin}" ]] || [[ "$("${govulncheck_bin}" -version 2>/dev/null || true)" != *"govulncheck@${GOVULNCHECK_VERSION}"* ]]; then
   echo "[pre-push] installing govulncheck ${GOVULNCHECK_VERSION}"
   go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
-  export PATH="$(go env GOPATH)/bin:${PATH}"
+  govulncheck_bin="${go_tool_dir}/govulncheck"
 fi
 echo "[pre-push] govulncheck ./..."
-govulncheck ./...
+"${govulncheck_bin}" ./...
 
 echo "════════════════════════════════════════"
 echo "  chatbotgo pre-push full gate passed"
