@@ -16,38 +16,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-type MessageMeta struct {
-	RoomID           string
-	ThreadID         string
-	UserID           string
-	SenderName       string
-	ChatLogID        string
-	RoomType         string
-	RoomLinkID       string
-	ObservedThreadID string
-	ThreadScope      int
-	Mentions         []MentionTarget
-	sessionModel     string
-}
+type MessageMeta = bottypes.MessageContext
 
 func NewMessageMeta() *MessageMeta { return &MessageMeta{} }
 
-func (m *MessageMeta) SetSessionModel(model string) { m.sessionModel = model }
-
-func (m *MessageMeta) SessionModel() string {
-	if m == nil {
-		return ""
-	}
-
-	return m.sessionModel
-}
-
-type MentionTarget struct {
-	UserID   string
-	Nickname string
-	At       []int
-	Len      int
-}
+type MentionTarget = bottypes.IncomingMentionTarget
 
 type NicknameHistoryEntry struct {
 	OldNickname string

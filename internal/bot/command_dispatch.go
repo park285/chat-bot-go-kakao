@@ -45,16 +45,16 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		s.handleAskCommand(ctx, meta, parsed)
 	},
 	parse.CommandAskImage: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newImagePackageController(s).HandleAskImageCommand(ctx, imageMetaFromMessageContext(meta), parsed)
+		newImagePackageController(s).HandleAskImageCommand(ctx, meta, parsed)
 	},
 	parse.CommandAskImageTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newImagePackageController(s).HandleAskImageTipCommand(ctx, imageMetaFromMessageContext(meta), parsed)
+		newImagePackageController(s).HandleAskImageTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandDrawImage: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newDrawPackageController(s).HandleDrawImageCommand(ctx, drawMetaFromMessageContext(meta), parsed)
+		newDrawPackageController(s).HandleDrawImageCommand(ctx, meta, parsed)
 	},
 	parse.CommandDrawImageTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newDrawPackageController(s).HandleDrawImageTipCommand(ctx, drawMetaFromMessageContext(meta), parsed)
+		newDrawPackageController(s).HandleDrawImageTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandProfile: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(profile.Controller{Deps: profileDepsVal(s)}).HandleProfileCommand(ctx, meta, parsed)
@@ -114,19 +114,19 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
+		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatVolume: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatVolumeCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
+		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatVolumeCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatStats: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatStatsCommand(ctx, chatstatsMetaFromMessageContext(meta), parsed)
+		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatStatsCommand(ctx, meta, parsed)
 	},
 	parse.CommandLaw: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newLawPackageController(s).HandleLawCommand(ctx, lawMetaFromMessageContext(meta), parsed)
+		newLawPackageController(s).HandleLawCommand(ctx, meta, parsed)
 	},
 	parse.CommandLawTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newLawPackageController(s).HandleLawTipCommand(ctx, lawMetaFromMessageContext(meta), parsed)
+		newLawPackageController(s).HandleLawTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvert: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertCommand(ctx, meta, parsed)

@@ -6,7 +6,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 type (
@@ -24,84 +23,6 @@ func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {
 	return chatstats.NewInMemoryCursorStore()
 }
 
-func chatstatsMetaFromMessageContext(meta *messageContext) *chatstats.MessageMeta {
-	if meta == nil {
-		return &chatstats.MessageMeta{}
-	}
-
-	m := &chatstats.MessageMeta{
-		RoomID:           meta.RoomID,
-		ThreadID:         meta.ThreadID,
-		UserID:           meta.UserID,
-		SenderName:       meta.SenderName,
-		ChatLogID:        meta.ChatLogID,
-		RoomType:         meta.RoomType,
-		RoomLinkID:       meta.RoomLinkID,
-		ObservedThreadID: meta.ObservedThreadID,
-		ThreadScope:      meta.ThreadScope,
-		Mentions:         chatstatsMentionsFromBot(meta.Mentions),
-	}
-	m.SetSessionModel(meta.SessionModel)
-
-	return m
-}
-
-func messageContextFromChatstatsMeta(meta *chatstats.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
-		RoomID:           meta.RoomID,
-		ThreadID:         meta.ThreadID,
-		UserID:           meta.UserID,
-		SenderName:       meta.SenderName,
-		ChatLogID:        meta.ChatLogID,
-		RoomType:         meta.RoomType,
-		RoomLinkID:       meta.RoomLinkID,
-		ObservedThreadID: meta.ObservedThreadID,
-		ThreadScope:      meta.ThreadScope,
-		SessionModel:     meta.SessionModel(),
-		Mentions:         botMentionsFromChatstats(meta.Mentions),
-	}
-}
-
-func chatstatsMentionsFromBot(targets []IncomingMentionTarget) []chatstats.MentionTarget {
-	if len(targets) == 0 {
-		return nil
-	}
-
-	out := make([]chatstats.MentionTarget, len(targets))
-	for i, m := range targets {
-		out[i] = chatstats.MentionTarget{
-			UserID:   m.UserID,
-			Nickname: m.Nickname,
-			At:       m.At,
-			Len:      m.Len,
-		}
-	}
-
-	return out
-}
-
-func botMentionsFromChatstats(targets []chatstats.MentionTarget) []IncomingMentionTarget {
-	if len(targets) == 0 {
-		return nil
-	}
-
-	out := make([]IncomingMentionTarget, len(targets))
-	for i, m := range targets {
-		out[i] = IncomingMentionTarget{
-			UserID:   m.UserID,
-			Nickname: m.Nickname,
-			At:       m.At,
-			Len:      m.Len,
-		}
-	}
-
-	return out
-}
-
 func chatstatsDepsVal(s *Service) chatstats.Deps {
 	s = ensureServiceNilGuards(s)
 
@@ -117,25 +38,20 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
 		GenerationTimeout: s.generationTimeout,
 		RejectIfBanned: func(meta *chatstats.MessageMeta) bool {
-			return s.rejectIfBanned(messageContextFromChatstatsMeta(meta))
+			return s.rejectIfBanned(meta)
 		},
 		SendReplyWithPolicy: func(ctx context.Context, meta *chatstats.MessageMeta, message string, policy chatstats.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, messageContextFromChatstatsMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
 		SendChatAnalyticsError: func(ctx context.Context, meta *chatstats.MessageMeta, detail string) {
-			s.sendLoggedFailureReply(ctx, messageContextFromChatstatsMeta(meta), "chat_analytics_failed", detail, "bot.errors.generation_failed", "send_chat_analytics_error_failed")
+			s.sendLoggedFailureReply(ctx, meta, "chat_analytics_failed", detail, "bot.errors.generation_failed", "send_chat_analytics_error_failed")
 		},
 		HandleAnswerBlocked: func(ctx context.Context, meta *chatstats.MessageMeta, err error) {
-			s.handleAnswerBlocked(ctx, messageContextFromChatstatsMeta(meta), err)
+			s.handleAnswerBlocked(ctx, meta, err)
 		},
-		ValidateGeneratedAnswer: validateGeneratedAnswer,
-		NewGenerationContext:    s.newGenerationContext,
-		MentionTargetsWithPromptNames: func(prompt string, targets []chatstats.MentionTarget) []chatstats.MentionTarget {
-			botTargets := botMentionsFromChatstats(targets)
-			result := mentions.TargetsWithPromptNames(prompt, botTargets)
-
-			return chatstatsMentionsFromBot(result)
-		},
+		ValidateGeneratedAnswer:       validateGeneratedAnswer,
+		NewGenerationContext:          s.newGenerationContext,
+		MentionTargetsWithPromptNames: mentions.TargetsWithPromptNames,
 	}
 }
 
@@ -163,9 +79,5 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 		return nil, fmt.Errorf("list profile nickname history: %w", err)
 	}
 
-	return chatstatsHistoryFromBot(history), nil
-}
-
-func chatstatsHistoryFromBot(history []profile.NicknameHistoryEntry) []chatstats.NicknameHistoryEntry {
-	return history
+	return history, nil
 }

@@ -44,57 +44,26 @@ func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
 	}
 }
 
-func messageContextFromImageMeta(meta *image.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
-		RoomID:             meta.RoomID,
-		ThreadID:           meta.ThreadID,
-		ActiveSessionID:    meta.ActiveSessionID,
-		ActiveThreadID:     meta.ActiveThreadID,
-		SessionModel:       meta.SessionModel,
-		SessionTemperature: meta.SessionTemperature,
-		ThreadScope:        meta.ThreadScope,
-		ObservedThreadID:   meta.ObservedThreadID,
-		ChatLogID:          meta.ChatLogID,
-		RoomType:           meta.RoomType,
-		RoomLinkID:         meta.RoomLinkID,
-		UserID:             meta.UserID,
-		SenderName:         meta.SenderName,
-	}
-}
-
-func syncImageMeta(dst *image.MessageMeta, src *messageContext) {
-	if dst == nil || src == nil {
-		return
-	}
-
-	*dst = *imageMetaFromMessageContext(src)
-}
-
 type imageDrawBridgeAdapter struct{ s *Service }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string, observeAccepted bool) {
-	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), imageURL, prompt, observeAccepted)
+	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
 }
 
 func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta, prompt string) bool {
-	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), prompt)
+	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, meta, prompt)
 
 	return hasState
 }
 
 func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *image.MessageMeta, parsed parse.ParsedCommand) {
-	newDrawPackageController(a.s).HandleDrawImageCommand(ctx, drawMetaFromMessageContext(messageContextFromImageMeta(meta)), parsed)
+	newDrawPackageController(a.s).HandleDrawImageCommand(ctx, meta, parsed)
 }
 
 type imageAnswerBridgeAdapter struct{ s *Service }
 
 func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, meta *image.MessageMeta, prompt string, imageData []byte, mimeType string) {
-	botMeta := messageContextFromImageMeta(meta)
-	a.s.runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *botMeta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
+	a.s.runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *meta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
 }
 
 type pendingImageQuestionCompat struct {
@@ -127,32 +96,28 @@ func newImagePackageController(s *Service) image.Controller {
 			return &image.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
 		},
 		RejectIfBanned: func(meta *image.MessageMeta) bool {
-			return s.rejectIfBanned(messageContextFromImageMeta(meta))
+			return s.rejectIfBanned(meta)
 		},
 		ObserveIgnoredCommand: s.observeIgnoredCommand,
 		SendReplyWithPolicy: func(ctx context.Context, meta *image.MessageMeta, message string, policy image.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, messageContextFromImageMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
 		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *image.MessageMeta) bool {
-			botMeta := messageContextFromImageMeta(meta)
-			ok := s.resolveActiveSessionUnderLock(ctx, botMeta)
-			syncImageMeta(meta, botMeta)
-
-			return ok
+			return s.resolveActiveSessionUnderLock(ctx, meta)
 		},
 		NewDependencyContext: s.newDependencyContext,
 		AcquireUserLock: func(ctx context.Context, meta *image.MessageMeta, scope image.LockScope, ttl time.Duration) (func(), bool) {
-			return s.acquireUserLock(ctx, messageContextFromImageMeta(meta), userLockScope(scope), ttl)
+			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 		},
 		ImageLockTimeout: s.imageLockTimeout,
 		NewJobContext:    withoutCancelWithRequestDeadlineValue,
 		EnqueueCommandJob: func(ctx context.Context, meta *image.MessageMeta, task func()) bool {
-			return enqueueCommandJob(ctx, s, "image", messageContextFromImageMeta(meta), nil, func(context.Context, *messageContext) {
+			return enqueueCommandJob(ctx, s, "image", meta, nil, func(context.Context, *messageContext) {
 				task()
 			})
 		},
 		HandleGuardFailure: func(ctx context.Context, meta *image.MessageMeta, err error) {
-			s.handleGuardFailure(ctx, messageContextFromImageMeta(meta), err)
+			s.handleGuardFailure(ctx, meta, err)
 		},
 		EnsureSafeFrom: func(input, source string) error {
 			return s.guard.EnsureSafeFrom(input, source)

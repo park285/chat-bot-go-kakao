@@ -95,7 +95,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error
 	nicknames := c.loadChatSummaryNicknames(ctx, meta, roomID)
 	sourceMessages := buildChatSummarySourceMessages(messages, nicknames)
 
-	summary, err := c.generateChatSummary(ctx, scope, sourceMessages, meta.sessionModel)
+	summary, err := c.generateChatSummary(ctx, scope, sourceMessages, meta.SessionModel)
 	if err != nil {
 		return fmt.Errorf("generate chat summary answer: %w", err)
 	}

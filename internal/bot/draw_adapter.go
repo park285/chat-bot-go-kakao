@@ -20,58 +20,6 @@ func newInMemoryDrawStateStore() draw.StateRepository {
 	return draw.NewInMemoryStateStore()
 }
 
-func drawMetaFromMessageContext(meta *messageContext) *draw.MessageMeta {
-	if meta == nil {
-		return &draw.MessageMeta{}
-	}
-
-	return &draw.MessageMeta{
-		RoomID:             meta.RoomID,
-		ThreadID:           meta.ThreadID,
-		ActiveSessionID:    meta.ActiveSessionID,
-		ActiveThreadID:     meta.ActiveThreadID,
-		SessionModel:       meta.SessionModel,
-		SessionTemperature: meta.SessionTemperature,
-		ThreadScope:        meta.ThreadScope,
-		ObservedThreadID:   meta.ObservedThreadID,
-		ChatLogID:          meta.ChatLogID,
-		RoomType:           meta.RoomType,
-		RoomLinkID:         meta.RoomLinkID,
-		UserID:             meta.UserID,
-		SenderName:         meta.SenderName,
-	}
-}
-
-func messageContextFromDrawMeta(meta *draw.MessageMeta) *messageContext {
-	if meta == nil {
-		return &messageContext{}
-	}
-
-	return &messageContext{
-		RoomID:             meta.RoomID,
-		ThreadID:           meta.ThreadID,
-		ActiveSessionID:    meta.ActiveSessionID,
-		ActiveThreadID:     meta.ActiveThreadID,
-		SessionModel:       meta.SessionModel,
-		SessionTemperature: meta.SessionTemperature,
-		ThreadScope:        meta.ThreadScope,
-		ObservedThreadID:   meta.ObservedThreadID,
-		ChatLogID:          meta.ChatLogID,
-		RoomType:           meta.RoomType,
-		RoomLinkID:         meta.RoomLinkID,
-		UserID:             meta.UserID,
-		SenderName:         meta.SenderName,
-	}
-}
-
-func syncDrawMeta(dst *draw.MessageMeta, src *messageContext) {
-	if dst == nil || src == nil {
-		return
-	}
-
-	*dst = *drawMetaFromMessageContext(src)
-}
-
 func cloneMessageContext(meta *messageContext) *messageContext {
 	if meta == nil {
 		return &messageContext{}
@@ -165,44 +113,40 @@ func newDrawPackageController(s *Service) draw.Controller {
 		NewGenerationContext: s.newGenerationContext,
 		NewDependencyContext: s.newDependencyContext,
 		AcquireUserLock: func(ctx context.Context, meta *draw.MessageMeta, scope draw.LockScope, ttl time.Duration) (func(), bool) {
-			return s.acquireUserLock(ctx, messageContextFromDrawMeta(meta), userLockScope(scope), ttl)
+			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 		},
 		AskLockTimeout:   s.askLockTimeout,
 		ImageLockTimeout: s.imageLockTimeout,
 		RejectIfBanned: func(meta *draw.MessageMeta) bool {
-			return s.rejectIfBanned(messageContextFromDrawMeta(meta))
+			return s.rejectIfBanned(meta)
 		},
 		SkipThreadedImageIfGraftNotReady: func(meta *draw.MessageMeta) bool {
-			return s.skipThreadedImageIfGraftNotReady(messageContextFromDrawMeta(meta))
+			return s.skipThreadedImageIfGraftNotReady(meta)
 		},
 		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *draw.MessageMeta) bool {
-			botMeta := messageContextFromDrawMeta(meta)
-			ok := s.resolveActiveSessionUnderLock(ctx, botMeta)
-			syncDrawMeta(meta, botMeta)
-
-			return ok
+			return s.resolveActiveSessionUnderLock(ctx, meta)
 		},
 		ObserveIgnoredCommand: s.observeIgnoredCommand,
 		SendReplyWithPolicy: func(ctx context.Context, meta *draw.MessageMeta, message string, policy draw.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, messageContextFromDrawMeta(meta), message, replyPolicy{failureLog: policy.FailureLog})
+			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 		},
 		SendResponseMention: func(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
-			s.sendResponseMention(ctx, messageContextFromDrawMeta(meta), failureLog)
+			s.sendResponseMention(ctx, meta, failureLog)
 		},
 		HandleGuardFailure: func(ctx context.Context, meta *draw.MessageMeta, err error) {
-			s.handleGuardFailure(ctx, messageContextFromDrawMeta(meta), err)
+			s.handleGuardFailure(ctx, meta, err)
 		},
 		FinalizeAnswer: func(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, messageContextFromDrawMeta(meta), promptText, answer, modelAnswer, usage, model)
+			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
 		},
 		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
 			newImagePackageController(s).LogImageDownloadFailure(userID, err, imageURL)
 		},
 		IsImageQuotaExemptRoom: func(meta *draw.MessageMeta) bool {
-			return isImageQuotaExemptRoom(s.imageQuotaExemptRooms, messageContextFromDrawMeta(meta))
+			return isImageQuotaExemptRoom(s.imageQuotaExemptRooms, meta)
 		},
 		IsImageQuotaExemptUser: func(meta *draw.MessageMeta) bool {
-			return isImageQuotaExemptUser(s.imageQuotaExemptUsers, messageContextFromDrawMeta(meta))
+			return isImageQuotaExemptUser(s.imageQuotaExemptUsers, meta)
 		},
 	})
 }

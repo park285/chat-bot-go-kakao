@@ -9,91 +9,16 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func TestLawMetaFromMessageContext(t *testing.T) {
+func TestLawMetaIsMessageContext(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nil", func(t *testing.T) {
-		t.Parallel()
+	meta := richLawAdapterMessageContext()
 
-		require.Equal(t, &law.MessageMeta{}, lawMetaFromMessageContext(nil))
-	})
+	got := meta
 
-	t.Run("all_fields", func(t *testing.T) {
-		t.Parallel()
-
-		meta := richLawAdapterMessageContext()
-
-		got := lawMetaFromMessageContext(meta)
-
-		requireLawMetaMatchesMessageContext(t, got, meta)
-	})
+	require.Same(t, meta, got)
+	requireLawMetaMatchesMessageContext(t, got, meta)
 }
-
-func TestMessageContextFromLawMeta(t *testing.T) {
-	t.Parallel()
-
-	t.Run("nil", func(t *testing.T) {
-		t.Parallel()
-
-		require.Equal(t, &messageContext{}, messageContextFromLawMeta(nil))
-	})
-
-	t.Run("all_fields", func(t *testing.T) {
-		t.Parallel()
-
-		meta := richLawAdapterMeta()
-
-		got := messageContextFromLawMeta(meta)
-
-		requireMessageContextMatchesLawMeta(t, got, meta)
-	})
-}
-
-func TestSyncLawMeta(t *testing.T) {
-	t.Parallel()
-
-	t.Run("syncs_all_fields", func(t *testing.T) {
-		t.Parallel()
-
-		oldTemp := 0.1
-		dst := &law.MessageMeta{
-			RoomID:             "old-room",
-			ThreadID:           "old-thread",
-			ActiveSessionID:    "old-session",
-			ActiveThreadID:     "old-active-thread",
-			SessionModel:       "old-model",
-			SessionTemperature: &oldTemp,
-			ThreadScope:        1,
-			ObservedThreadID:   "old-observed-thread",
-			ChatLogID:          "old-chat-log",
-			RoomType:           "old-room-type",
-			RoomLinkID:         "old-room-link",
-			UserID:             "old-user",
-			SenderName:         "old-sender",
-		}
-		src := richLawAdapterMessageContext()
-
-		syncLawMeta(dst, src)
-
-		requireLawMetaMatchesMessageContext(t, dst, src)
-	})
-
-	t.Run("nil_operands_are_noops", func(t *testing.T) {
-		t.Parallel()
-
-		dst := richLawAdapterMeta()
-		original := *dst
-
-		syncLawMeta(nil, richLawAdapterMessageContext())
-		syncLawMeta(dst, nil)
-
-		require.Equal(t, original, *dst)
-	})
-}
-
-// dead code: no callers outside law_adapter.go
-// Existing TestHandleLaw*, TestRouteLawQuery*, TestBuildLawContext*, and
-// TestGenerateLawAnswer* cover these legacy wrapper paths.
 
 func TestLawControllerHandleLawCommand(t *testing.T) {
 	t.Parallel()
@@ -101,7 +26,7 @@ func TestLawControllerHandleLawCommand(t *testing.T) {
 	h := newLawTestService(t)
 	meta := richLawAdapterMessageContext()
 
-	newLawPackageController(h.service).HandleLawCommand(t.Context(), lawMetaFromMessageContext(meta), parse.ParsedCommand{Prompt: testLawArticle})
+	newLawPackageController(h.service).HandleLawCommand(t.Context(), meta, parse.ParsedCommand{Prompt: testLawArticle})
 
 	assertSingleReply(t, h.replier.messages, testLawAnswer)
 	require.Equal(t, 1, h.metrics.askAccepted)
@@ -127,7 +52,7 @@ func TestLawControllerHandleLawTipCommand(t *testing.T) {
 	h := newLawTestService(t)
 	meta := richLawAdapterMessageContext()
 
-	newLawPackageController(h.service).HandleLawTipCommand(t.Context(), lawMetaFromMessageContext(meta), parse.ParsedCommand{})
+	newLawPackageController(h.service).HandleLawTipCommand(t.Context(), meta, parse.ParsedCommand{})
 
 	assertSingleReply(t, h.replier.messages, law.LawUsageTip)
 	require.Equal(t, 1, h.metrics.askAccepted)
@@ -157,46 +82,7 @@ func richLawAdapterMessageContext() *messageContext {
 	}
 }
 
-func richLawAdapterMeta() *law.MessageMeta {
-	temp := 0.41
-
-	return &law.MessageMeta{
-		RoomID:             "room-law-meta",
-		ThreadID:           "thread-law-meta",
-		ActiveSessionID:    "session-law-meta",
-		ActiveThreadID:     "active-thread-law-meta",
-		SessionModel:       "model-law-meta",
-		SessionTemperature: &temp,
-		ThreadScope:        3,
-		ObservedThreadID:   "observed-thread-law-meta",
-		ChatLogID:          "chat-log-law-meta",
-		RoomType:           "direct",
-		RoomLinkID:         "room-link-law-meta",
-		UserID:             "user-law-meta",
-		SenderName:         "sender-law-meta",
-	}
-}
-
 func requireLawMetaMatchesMessageContext(t *testing.T, got *law.MessageMeta, want *messageContext) {
-	t.Helper()
-
-	require.NotNil(t, got)
-	require.Equal(t, want.RoomID, got.RoomID)
-	require.Equal(t, want.ThreadID, got.ThreadID)
-	require.Equal(t, want.ActiveSessionID, got.ActiveSessionID)
-	require.Equal(t, want.ActiveThreadID, got.ActiveThreadID)
-	require.Equal(t, want.SessionModel, got.SessionModel)
-	require.Same(t, want.SessionTemperature, got.SessionTemperature)
-	require.Equal(t, want.ThreadScope, got.ThreadScope)
-	require.Equal(t, want.ObservedThreadID, got.ObservedThreadID)
-	require.Equal(t, want.ChatLogID, got.ChatLogID)
-	require.Equal(t, want.RoomType, got.RoomType)
-	require.Equal(t, want.RoomLinkID, got.RoomLinkID)
-	require.Equal(t, want.UserID, got.UserID)
-	require.Equal(t, want.SenderName, got.SenderName)
-}
-
-func requireMessageContextMatchesLawMeta(t *testing.T, got *messageContext, want *law.MessageMeta) {
 	t.Helper()
 
 	require.NotNil(t, got)
