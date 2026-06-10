@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -33,18 +32,6 @@ type ValkeySessionCatalog struct {
 // NewValkeySessionCatalog는 Valkey 세션 카탈로그를 생성한다.
 func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *ValkeySessionCatalog {
 	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL}
-}
-
-func sessionIndexKey(roomID, userID string) string {
-	return "chatbot:session-index:{" + strings.TrimSpace(roomID) + "}:" + strings.TrimSpace(userID)
-}
-
-func activeSessionKey(roomID, userID string) string {
-	return "chatbot:active-session:{" + strings.TrimSpace(roomID) + "}:" + strings.TrimSpace(userID)
-}
-
-func pinnedSessionKey(sessionID string) string {
-	return "chatbot:session-pinned:{" + strings.TrimSpace(sessionID) + "}"
 }
 
 func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID string) (SessionRef, error) {
@@ -78,10 +65,10 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 		return fmt.Errorf("delete session client: %w", err)
 	}
 
-	deleteKeys := append(sessionStorageKeys(sessionID), pinnedSessionKey(sessionID))
+	deleteKeys := append(sessionStorageKeys(sessionID), memoryv2.PinnedKey(sessionID))
 
 	results := client.DoMulti(ctx,
-		client.B().Zrem().Key(sessionIndexKey(roomID, userID)).Member(sessionID).Build(),
+		client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build(),
 		client.B().Del().Key(deleteKeys...).Build(),
 	)
 	for _, result := range results {
@@ -90,7 +77,7 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 		}
 	}
 
-	resp := luaDeleteActiveSessionIfSame.Exec(ctx, client, []string{activeSessionKey(roomID, userID)}, []string{sessionID})
+	resp := luaDeleteActiveSessionIfSame.Exec(ctx, client, []string{memoryv2.ActiveSessionKey(roomID, userID)}, []string{sessionID})
 	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
 		return fmt.Errorf("delete active session pointer: %w", respErr)
 	}
@@ -108,7 +95,7 @@ func (c *ValkeySessionCatalog) ListSessions(ctx context.Context, roomID, userID 
 		return []SessionRef{}, nil
 	}
 
-	resp := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey(roomID, userID)).Min("0").Max(strconv.Itoa(limit-1)).Rev().Withscores().Build())
+	resp := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey(roomID, userID)).Min("0").Max(strconv.Itoa(limit-1)).Rev().Withscores().Build())
 	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
 		return nil, fmt.Errorf("list sessions: %w", respErr)
 	}
@@ -139,7 +126,7 @@ func (c *ValkeySessionCatalog) GetActiveSession(ctx context.Context, roomID, use
 		return "", fmt.Errorf("get active session client: %w", err)
 	}
 
-	resp := client.Do(ctx, client.B().Get().Key(activeSessionKey(roomID, userID)).Build())
+	resp := client.Do(ctx, client.B().Get().Key(memoryv2.ActiveSessionKey(roomID, userID)).Build())
 	if respErr := resp.Error(); respErr != nil {
 		if valkey.IsValkeyNil(respErr) {
 			return "", nil
@@ -166,7 +153,7 @@ func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, use
 		return fmt.Errorf("set active session client: %w", err)
 	}
 
-	builder := client.B().Set().Key(activeSessionKey(roomID, userID)).Value(sessionID)
+	builder := client.B().Set().Key(memoryv2.ActiveSessionKey(roomID, userID)).Value(sessionID)
 
 	resp := client.Do(ctx, builder.Px(c.sessionTTL).Build())
 	if respErr := resp.Error(); respErr != nil {
@@ -182,7 +169,7 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 		return fmt.Errorf("clear active session client: %w", err)
 	}
 
-	if respErr := client.Do(ctx, client.B().Del().Key(activeSessionKey(roomID, userID)).Build()).Error(); respErr != nil {
+	if respErr := client.Do(ctx, client.B().Del().Key(memoryv2.ActiveSessionKey(roomID, userID)).Build()).Error(); respErr != nil {
 		return fmt.Errorf("clear active session: %w", respErr)
 	}
 
@@ -199,7 +186,7 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	builder := client.B()
 
 	commands := []valkey.Completed{
-		builder.Set().Key(pinnedSessionKey(sessionID)).Value("1").Build(),
+		builder.Set().Key(memoryv2.PinnedKey(sessionID)).Value("1").Build(),
 	}
 	for _, key := range sessionStorageKeys(sessionID) {
 		commands = append(commands, builder.Persist().Key(key).Build())
@@ -227,7 +214,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	builder := client.B()
 
 	commands := []valkey.Completed{
-		builder.Del().Key(pinnedSessionKey(sessionID)).Build(),
+		builder.Del().Key(memoryv2.PinnedKey(sessionID)).Build(),
 	}
 	for _, key := range sessionStorageKeys(sessionID) {
 		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
@@ -268,7 +255,7 @@ func (c *ValkeySessionCatalog) MigrateLegacySession(ctx context.Context, roomID,
 	now := time.Now().UTC().Truncate(time.Second)
 	legacyKey := sessionKey(roomID, threadID, userID)
 	newKey := memoryv2.RecentKey(sessionID)
-	indexKey := sessionIndexKey(roomID, userID)
+	indexKey := memoryv2.SessionIndexKey(roomID, userID)
 
 	migrated, err := c.execMigrateLegacySession(ctx, client, legacyKey, newKey, indexKey, sessionID, now)
 	if err != nil {
@@ -302,7 +289,7 @@ func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID st
 		return 0, fmt.Errorf("ghost prune client: %w", err)
 	}
 
-	resp := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey(roomID, userID)).Min("0").Max("-1").Build())
+	resp := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey(roomID, userID)).Min("0").Max("-1").Build())
 	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
 		return 0, fmt.Errorf("ghost prune list sessions: %w", respErr)
 	}
@@ -323,7 +310,7 @@ func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID st
 			continue
 		}
 
-		removeResp := client.Do(ctx, client.B().Zrem().Key(sessionIndexKey(roomID, userID)).Member(sessionID).Build())
+		removeResp := client.Do(ctx, client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build())
 		if removeErr := removeResp.Error(); removeErr != nil {
 			return pruned, fmt.Errorf("ghost prune remove session: %w", removeErr)
 		}
@@ -348,7 +335,7 @@ func (c *ValkeySessionCatalog) clientOrError() (valkey.Client, error) {
 }
 
 func (c *ValkeySessionCatalog) upsertSessionIndex(ctx context.Context, client valkey.Client, roomID, userID, sessionID string, at time.Time) error {
-	if err := client.Do(ctx, client.B().Zadd().Key(sessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(at.Unix()), sessionID).Build()).Error(); err != nil {
+	if err := client.Do(ctx, client.B().Zadd().Key(memoryv2.SessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(at.Unix()), sessionID).Build()).Error(); err != nil {
 		return fmt.Errorf("update session index: %w", err)
 	}
 

@@ -35,7 +35,7 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 		t.Fatalf("GhostPrune() = %d, want 2", pruned)
 	}
 
-	index, err := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
+	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}
@@ -77,7 +77,7 @@ func mustNewSessionID(t *testing.T) string {
 func seedSessionIndex(ctx context.Context, t *testing.T, client valkey.Client, roomID, userID, sessionID string, ts time.Time) {
 	t.Helper()
 
-	if err := client.Do(ctx, client.B().Zadd().Key(sessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(ts.Unix()), sessionID).Build()).Error(); err != nil {
+	if err := client.Do(ctx, client.B().Zadd().Key(memoryv2.SessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(ts.Unix()), sessionID).Build()).Error(); err != nil {
 		t.Fatalf("Zadd(index) error = %v", err)
 	}
 }
@@ -135,7 +135,7 @@ func assertMigratedRecentKey(t *testing.T, ctx context.Context, client valkey.Cl
 func assertIndexedActiveSession(t *testing.T, ctx context.Context, catalog *ValkeySessionCatalog, client valkey.Client, roomID, userID, sessionID string) {
 	t.Helper()
 
-	index, err := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey(roomID, userID)).Min("0").Max("-1").Build()).AsStrSlice()
+	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey(roomID, userID)).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}

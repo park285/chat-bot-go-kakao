@@ -26,7 +26,7 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 		t.Fatal("CreateSession() LastActivity is zero")
 	}
 
-	index, err := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey("room", "user")).Min("0").Max("-1").Withscores().Build()).AsZScores()
+	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Withscores().Build()).AsZScores()
 	if err != nil {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 	assertKeyMissing(t, ctx, client, sessionKey(sessionID, "", ""))
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
 
-	index, err := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
+	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}
@@ -85,7 +85,7 @@ func TestDeleteSessionClearsActivePointerWhenMatching(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedSessionIndex(ctx, t, client, "room", "user", sessionID, time.Now().UTC())
-	seedStringKey(t, ctx, client, activeSessionKey("room", "user"), sessionID)
+	seedStringKey(t, ctx, client, memoryv2.ActiveSessionKey("room", "user"), sessionID)
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
 		t.Fatalf("DeleteSession() error = %v", err)
@@ -209,12 +209,12 @@ func TestSetAndGetActiveSession(t *testing.T) {
 		t.Fatalf("GetActiveSession() = %q, want %q", active, sessionID)
 	}
 
-	ttl := server.TTL(activeSessionKey("room", "user"))
+	ttl := server.TTL(memoryv2.ActiveSessionKey("room", "user"))
 	if ttl <= 0 {
 		t.Fatalf("TTL(active) = %v, want > 0", ttl)
 	}
 
-	stored, err := client.Do(ctx, client.B().Get().Key(activeSessionKey("room", "user")).Build()).ToString()
+	stored, err := client.Do(ctx, client.B().Get().Key(memoryv2.ActiveSessionKey("room", "user")).Build()).ToString()
 	if err != nil {
 		t.Fatalf("Get(active key) error = %v", err)
 	}
@@ -230,7 +230,7 @@ func TestClearActiveSession(t *testing.T) {
 	catalog, _, client := newTestCatalog(t)
 	ctx := t.Context()
 
-	seedStringKey(t, ctx, client, activeSessionKey("room", "user"), mustNewSessionID(t))
+	seedStringKey(t, ctx, client, memoryv2.ActiveSessionKey("room", "user"), mustNewSessionID(t))
 
 	if err := catalog.ClearActiveSession(ctx, "room", "user"); err != nil {
 		t.Fatalf("ClearActiveSession() error = %v", err)
@@ -328,7 +328,7 @@ func TestMigrateLegacySessionFallsBackToCreate(t *testing.T) {
 		t.Fatalf("MigrateLegacySession() sessionID = %q, want valid ULID", ref.SessionID)
 	}
 
-	index, err := client.Do(ctx, client.B().Zrange().Key(sessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
+	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
 	if err != nil {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}
