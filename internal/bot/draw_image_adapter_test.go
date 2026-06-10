@@ -10,23 +10,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func TestDrawMetaIsMessageContext(t *testing.T) {
-	meta := newAdapterMessageContextFixture("source", 0.42)
-
-	got := meta
-
-	require.Same(t, meta, got)
-	assertDrawMetaMatchesMessageContext(t, got, meta)
-}
-
-func TestImageMetaIsMessageContext(t *testing.T) {
-	meta := newAdapterMessageContextFixture("source", 0.42)
-
-	got := meta
-
-	require.Same(t, meta, got)
-	assertImageMetaMatchesMessageContext(t, got, meta)
-}
+// 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
+var (
+	_ *draw.MessageMeta  = (*messageContext)(nil)
+	_ *image.MessageMeta = (*messageContext)(nil)
+)
 
 func TestDrawControllerDelegation(t *testing.T) {
 	ctx := t.Context()
@@ -92,42 +80,4 @@ func newAdapterDelegationService(t *testing.T) (*Service, *stubReplier) {
 	svc.imageThreadGraftReady = true
 
 	return svc, replier
-}
-
-func assertDrawMetaMatchesMessageContext(t *testing.T, got *draw.MessageMeta, want *messageContext) {
-	t.Helper()
-
-	require.NotNil(t, got)
-	require.Equal(t, want.RoomID, got.RoomID)
-	require.Equal(t, want.ThreadID, got.ThreadID)
-	require.Equal(t, want.ActiveSessionID, got.ActiveSessionID)
-	require.Equal(t, want.ActiveThreadID, got.ActiveThreadID)
-	require.Equal(t, want.SessionModel, got.SessionModel)
-	require.Equal(t, want.SessionTemperature, got.SessionTemperature)
-	require.Equal(t, want.ThreadScope, got.ThreadScope)
-	require.Equal(t, want.ObservedThreadID, got.ObservedThreadID)
-	require.Equal(t, want.ChatLogID, got.ChatLogID)
-	require.Equal(t, want.RoomType, got.RoomType)
-	require.Equal(t, want.RoomLinkID, got.RoomLinkID)
-	require.Equal(t, want.UserID, got.UserID)
-	require.Equal(t, want.SenderName, got.SenderName)
-}
-
-func assertImageMetaMatchesMessageContext(t *testing.T, got *image.MessageMeta, want *messageContext) {
-	t.Helper()
-
-	require.NotNil(t, got)
-	require.Equal(t, want.RoomID, got.RoomID)
-	require.Equal(t, want.ThreadID, got.ThreadID)
-	require.Equal(t, want.ActiveSessionID, got.ActiveSessionID)
-	require.Equal(t, want.ActiveThreadID, got.ActiveThreadID)
-	require.Equal(t, want.SessionModel, got.SessionModel)
-	require.Equal(t, want.SessionTemperature, got.SessionTemperature)
-	require.Equal(t, want.ThreadScope, got.ThreadScope)
-	require.Equal(t, want.ObservedThreadID, got.ObservedThreadID)
-	require.Equal(t, want.ChatLogID, got.ChatLogID)
-	require.Equal(t, want.RoomType, got.RoomType)
-	require.Equal(t, want.RoomLinkID, got.RoomLinkID)
-	require.Equal(t, want.UserID, got.UserID)
-	require.Equal(t, want.SenderName, got.SenderName)
 }

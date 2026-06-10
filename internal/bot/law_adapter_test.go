@@ -9,16 +9,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-func TestLawMetaIsMessageContext(t *testing.T) {
-	t.Parallel()
-
-	meta := richLawAdapterMessageContext()
-
-	got := meta
-
-	require.Same(t, meta, got)
-	requireLawMetaMatchesMessageContext(t, got, meta)
-}
+// 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
+var _ *law.MessageMeta = (*messageContext)(nil)
 
 func TestLawControllerHandleLawCommand(t *testing.T) {
 	t.Parallel()
@@ -80,25 +72,6 @@ func richLawAdapterMessageContext() *messageContext {
 		UserID:             "user-law-adapter",
 		SenderName:         "sender-law-adapter",
 	}
-}
-
-func requireLawMetaMatchesMessageContext(t *testing.T, got *law.MessageMeta, want *messageContext) {
-	t.Helper()
-
-	require.NotNil(t, got)
-	require.Equal(t, want.RoomID, got.RoomID)
-	require.Equal(t, want.ThreadID, got.ThreadID)
-	require.Equal(t, want.ActiveSessionID, got.ActiveSessionID)
-	require.Equal(t, want.ActiveThreadID, got.ActiveThreadID)
-	require.Equal(t, want.SessionModel, got.SessionModel)
-	require.Same(t, want.SessionTemperature, got.SessionTemperature)
-	require.Equal(t, want.ThreadScope, got.ThreadScope)
-	require.Equal(t, want.ObservedThreadID, got.ObservedThreadID)
-	require.Equal(t, want.ChatLogID, got.ChatLogID)
-	require.Equal(t, want.RoomType, got.RoomType)
-	require.Equal(t, want.RoomLinkID, got.RoomLinkID)
-	require.Equal(t, want.UserID, got.UserID)
-	require.Equal(t, want.SenderName, got.SenderName)
 }
 
 func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got ReplyCommand, meta *messageContext, message string) {
