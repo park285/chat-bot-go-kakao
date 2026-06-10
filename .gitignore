@@ -10,7 +10,6 @@ out/
 .claude/
 .gocache/
 .tmp/
-iris-query-poc
 .runlogs/
 .tasklists/
 logs/*.log

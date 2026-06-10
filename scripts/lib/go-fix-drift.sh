@@ -27,7 +27,6 @@ check_go_fix_drift() {
     --exclude='./bin' \
     --exclude='./bot' \
     --exclude='./dist' \
-    --exclude='./iris-query-poc' \
     --exclude='./logs' \
     --exclude='./out' \
     --exclude='./tmp' \
