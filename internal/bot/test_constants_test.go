@@ -52,6 +52,9 @@ const (
 	testWhitespace       = "   "
 	testPrevAssistant    = "previous assistant"
 
+	testRoomTypeDirectChat = "DirectChat"
+	testMessageTypeText    = "text"
+
 	testLawSystemPrompt = "system\n{law_text}"
 	testManualSave      = "manual_save"
 	testSimNarrative    = "서사 본문"

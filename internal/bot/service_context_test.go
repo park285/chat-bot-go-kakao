@@ -52,7 +52,7 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 		JSON: &webhook.MessageJSON{
 			UserID:    captureTestUserID,
 			ChatLogID: "3796822474849894401",
-			RoomType:  "DirectChat",
+			RoomType:  testRoomTypeDirectChat,
 		},
 	})
 
@@ -101,7 +101,7 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 		JSON: &webhook.MessageJSON{
 			UserID:    captureTestUserID,
 			ChatLogID: "3796822474849894401",
-			RoomType:  "DirectChat",
+			RoomType:  testRoomTypeDirectChat,
 		},
 	})
 
@@ -126,7 +126,7 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 	t.Parallel()
 
-	for _, roomType := range []string{"OD", "OM", "open", "DirectChat", "MultiChat"} {
+	for _, roomType := range []string{"OD", "OM", "open", testRoomTypeDirectChat, "MultiChat"} {
 		t.Run(roomType, func(t *testing.T) {
 			t.Parallel()
 
@@ -164,7 +164,7 @@ func TestMessageContextLeavesNonOpenChatWithoutThreadWhenNoThreadSignal(t *testi
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID:   captureTestUserID,
-			RoomType: "DirectChat",
+			RoomType: testRoomTypeDirectChat,
 		},
 	})
 	meta := messageContextFromIncoming(&incoming)
