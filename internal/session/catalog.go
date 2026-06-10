@@ -13,7 +13,10 @@ import (
 )
 
 var (
-	errCatalogUnavailable        = errors.New("session catalog unavailable")
+	errCatalogUnavailable = errors.New("session catalog unavailable")
+	// 키 스키마가 비정규 sessionID로 오염되는 것을 경계에서 차단한다 —
+	// 정상 경로는 전부 NewSessionID() ULID라 운영 입력에서는 no-op 가드다.
+	errInvalidSessionID          = errors.New("invalid session id: not a ULID")
 	luaMigrateLegacySessionExec  = valkey.NewLuaScript(luaMigrateLegacySession)
 	luaDeleteActiveSessionIfSame = valkey.NewLuaScript(`
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -60,6 +63,10 @@ func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID
 }
 
 func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID, sessionID string) error {
+	if !ValidateSessionID(sessionID) {
+		return fmt.Errorf("delete session: %w", errInvalidSessionID)
+	}
+
 	client, err := c.clientOrError()
 	if err != nil {
 		return fmt.Errorf("delete session client: %w", err)
@@ -148,6 +155,10 @@ func (c *ValkeySessionCatalog) GetActiveSession(ctx context.Context, roomID, use
 }
 
 func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error {
+	if !ValidateSessionID(sessionID) {
+		return fmt.Errorf("set active session: %w", errInvalidSessionID)
+	}
+
 	client, err := c.clientOrError()
 	if err != nil {
 		return fmt.Errorf("set active session client: %w", err)
@@ -178,6 +189,10 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 
 // PinSession은 세션을 고정하여 자동 만료를 방지한다.
 func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string) error {
+	if !ValidateSessionID(sessionID) {
+		return fmt.Errorf("pin session: %w", errInvalidSessionID)
+	}
+
 	client, err := c.clientOrError()
 	if err != nil {
 		return fmt.Errorf("pin session client: %w", err)
@@ -205,6 +220,10 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 
 // UnpinSession은 세션 고정을 해제하고 TTL을 재설정한다.
 func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID string) error {
+	if !ValidateSessionID(sessionID) {
+		return fmt.Errorf("unpin session: %w", errInvalidSessionID)
+	}
+
 	client, err := c.clientOrError()
 	if err != nil {
 		return fmt.Errorf("unpin session client: %w", err)
