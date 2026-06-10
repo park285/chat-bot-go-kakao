@@ -2,12 +2,14 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -112,6 +114,19 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 	}
 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.generation_failed"), replyPolicy{failureLog: "send_failure_message_failed"})
+}
+
+func classifyGenerationError(err error) string {
+	switch {
+	case errors.Is(err, answer.ErrInsufficientImageVisionBudget):
+		return "insufficient_generation_budget"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	default:
+		return "generator_error"
+	}
 }
 
 func appendRequestTimeoutRemaining(ctx context.Context, attrs []any) []any {

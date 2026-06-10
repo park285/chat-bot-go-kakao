@@ -1,15 +1,9 @@
 package bot
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
 	"log/slog"
-	"strconv"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 )
 
@@ -60,73 +54,6 @@ func normalizeMessageThreadContext(meta *messageContext) {
 			meta.ThreadScope = 2
 		}
 	}
-}
-
-func replyCommand(meta *messageContext, message string) ReplyCommand {
-	if meta == nil {
-		return ReplyCommand{Message: message}
-	}
-
-	return ReplyCommand{
-		RoomID:          meta.RoomID,
-		Message:         message,
-		ClientRequestID: replyClientRequestID(meta, "reply", message),
-		ThreadID:        meta.ThreadID,
-		ThreadScope:     meta.ThreadScope,
-	}
-}
-
-func replyClientRequestID(meta *messageContext, kind, payload string) string {
-	if meta == nil {
-		return ""
-	}
-
-	chatLogID := strings.TrimSpace(meta.ChatLogID)
-	if chatLogID == "" {
-		return ""
-	}
-
-	parts := []string{
-		"chatbotgo",
-		truncatedHash(chatLogID),
-		strings.TrimSpace(kind),
-		truncatedHash(payload),
-	}
-
-	return strings.Join(parts, ":")
-}
-
-func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
-	target, ok := mentionTargetFromContext(meta)
-	if !ok {
-		return ReplyCommand{}, false
-	}
-
-	cmd := replyCommand(meta, "@"+target.Nickname+" ")
-
-	cmd.Mention = target
-
-	return cmd, true
-}
-
-func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
-	if meta == nil {
-		return nil, false
-	}
-
-	userIDText := strings.TrimSpace(meta.UserID)
-	nickname := strings.TrimSpace(meta.SenderName)
-
-	if userIDText == "" || nickname == "" {
-		return nil, false
-	}
-
-	userID, err := strconv.ParseInt(userIDText, 10, 64)
-	if err != nil || userID <= 0 {
-		return nil, false
-	}
-
-	return &MentionTarget{UserID: userID, Nickname: nickname}, true
 }
 
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
@@ -295,83 +222,4 @@ func (s *Service) logBannedUser(meta *messageContext) {
 		slog.String("room_type", meta.RoomType),
 		slog.String("room_link_id", meta.RoomLinkID),
 	)
-}
-
-func normalizeForLog(value string) string {
-	value = strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
-	return value
-}
-
-func hashForLog(value string) string {
-	normalized := normalizeForLog(value)
-	if normalized == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(normalized))
-
-	return hex.EncodeToString(sum[:])
-}
-
-// 레벨 미달로 버려지는 레코드에서 SHA-256 선평가를 피하기 위해 emit 시점에 해시한다.
-type lazyHash string
-
-func (h lazyHash) LogValue() slog.Value {
-	return slog.StringValue(hashForLog(string(h)))
-}
-
-func classifyGenerationError(err error) string {
-	switch {
-	case errors.Is(err, answer.ErrInsufficientImageVisionBudget):
-		return "insufficient_generation_budget"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline_exceeded"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "generator_error"
-	}
-}
-
-func promptCacheKey(meta *messageContext) string {
-	if meta.ActiveSessionID != "" {
-		parts := []string{meta.ActiveSessionID}
-		if meta.SessionModel != "" {
-			parts = append(parts, meta.SessionModel)
-		}
-
-		return "kakao:" + truncatedHash(strings.Join(parts, ":"))
-	}
-
-	parts := []string{
-		strings.TrimSpace(meta.RoomID),
-		meta.SessionThreadKey(),
-		strings.TrimSpace(meta.UserID),
-	}
-
-	filtered := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-
-		filtered = append(filtered, part)
-	}
-
-	if len(filtered) == 0 {
-		return ""
-	}
-
-	return "kakao:" + truncatedHash(strings.Join(filtered, ":"))
-}
-
-func truncatedHash(input string) string {
-	const maxHexChars = 32
-
-	sum := hashForLog(input)
-	if len(sum) <= maxHexChars {
-		return sum
-	}
-
-	return sum[:maxHexChars]
 }

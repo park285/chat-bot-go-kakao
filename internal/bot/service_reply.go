@@ -5,9 +5,78 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
+
+func replyCommand(meta *messageContext, message string) ReplyCommand {
+	if meta == nil {
+		return ReplyCommand{Message: message}
+	}
+
+	return ReplyCommand{
+		RoomID:          meta.RoomID,
+		Message:         message,
+		ClientRequestID: replyClientRequestID(meta, "reply", message),
+		ThreadID:        meta.ThreadID,
+		ThreadScope:     meta.ThreadScope,
+	}
+}
+
+func replyClientRequestID(meta *messageContext, kind, payload string) string {
+	if meta == nil {
+		return ""
+	}
+
+	chatLogID := strings.TrimSpace(meta.ChatLogID)
+	if chatLogID == "" {
+		return ""
+	}
+
+	parts := []string{
+		"chatbotgo",
+		truncatedHash(chatLogID),
+		strings.TrimSpace(kind),
+		truncatedHash(payload),
+	}
+
+	return strings.Join(parts, ":")
+}
+
+func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
+	target, ok := mentionTargetFromContext(meta)
+	if !ok {
+		return ReplyCommand{}, false
+	}
+
+	cmd := replyCommand(meta, "@"+target.Nickname+" ")
+
+	cmd.Mention = target
+
+	return cmd, true
+}
+
+func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
+	if meta == nil {
+		return nil, false
+	}
+
+	userIDText := strings.TrimSpace(meta.UserID)
+	nickname := strings.TrimSpace(meta.SenderName)
+
+	if userIDText == "" || nickname == "" {
+		return nil, false
+	}
+
+	userID, err := strconv.ParseInt(userIDText, 10, 64)
+	if err != nil || userID <= 0 {
+		return nil, false
+	}
+
+	return &MentionTarget{UserID: userID, Nickname: nickname}, true
+}
 
 func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
 	return s.sendMarkdownReplyWithPolicy(ctx, meta, answer, replyPolicy{
