@@ -3,10 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
-	"maps"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
@@ -61,10 +59,7 @@ func buildSimStores(in *botBuildInput) simStores {
 	}
 }
 
-//nolint:funlen,maintidx // 의존성 와이어링 함수라 길어질 수밖에 없다.
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
-	hangangReporter := deps.Boundary.HangangReporter
-	answerRenderer := buildAnswerRenderer(in.Cfg)
 	patchClient := deps.Boundary.CLIProxyClient
 	structuredOutputsEnabled := in.Cfg.PromptsStructuredOutputs
 
@@ -79,7 +74,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 		}
 	}
 
-	structuredOutputRuntime, err := buildStructuredOutputRuntime(in.Cfg)
+	soRuntime, err := buildStructuredOutputRuntime(in.Cfg)
 	if err != nil {
 		return nil, fmt.Errorf("build structured output runtime: %w", err)
 	}
@@ -104,84 +99,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 		in.MsgProvider,
 		in.PromptStore,
 		in.Metrics,
-		&bot.Options{
-			GenerationTimeout:    in.Cfg.CLIProxyTimeout,
-			ImageVisionTimeout:   in.Cfg.ImageVisionTimeout,
-			ImageVisionMinBudget: in.Cfg.ImageVisionMinBudget,
-			AsyncOptions: bot.AsyncOptions{
-				CaptureTimeout:   in.Cfg.IndexingTimeout,
-				CaptureWorkers:   in.Cfg.MemoryIndexWorkers,
-				CaptureQueueSize: in.Cfg.MemoryIndexQueueSize,
-				CommandWorkers:   in.Cfg.CommandWorkers,
-				CommandQueueSize: in.Cfg.CommandQueueSize,
-				DrawWorkers:      in.Cfg.DrawWorkers,
-				DrawQueueSize:    in.Cfg.DrawQueueSize,
-				CaptureRateLimit: in.Cfg.MemoryIndexRateLimit,
-				CaptureRateBurst: in.Cfg.MemoryIndexRateBurst,
-			},
-			LawOptions: bot.LawOptions{
-				LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
-				LawProvider:                 in.LawProvider,
-				LawSystemPrompt:             in.LawSystemPrompt,
-				LawStructuredSystemPrompt:   in.LawStructuredSystemPrompt,
-				LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
-				LawNoResultsMsg:             in.LawNoResultsMsg,
-			},
-			LongTermMemoryEnabled:   in.Cfg.LongTermMemoryEnabled,
-			BannedUserIDs:           append([]string(nil), in.Cfg.BannedUserIDs...),
-			DesignatedUserNames:     maps.Clone(in.Cfg.DesignatedUserNames),
-			ImageQuotaExemptRoomIDs: append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
-			ImageQuotaExemptUserIDs: append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
-			ImageOptions: bot.ImageOptions{
-				ImageThreadGraftReady: in.Cfg.ImageThreadGraftReady,
-				ImageCreator:          deps.Image.ImageCreator,
-				ImageReplier:          deps.Reply.ImageReplier,
-				PendingImageStore:     deps.Image.PendingStore,
-				ObservedImageStore:    deps.Image.ObservedStore,
-				DrawStateStore:        deps.Image.DrawStateStore,
-			},
-			SimOptions: bot.SimOptions{
-				SimSessionStore:    deps.Sim.SessionStore,
-				SimStateStore:      deps.Sim.StateStore,
-				SimStateSerializer: deps.Sim.StateStore,
-				SimCheckpointStore: deps.Sim.CheckpointStore,
-				SimHistoryStore:    deps.Sim.HistoryStore,
-			},
-			ChatAnalytics:          deps.Boundary.IrisClient,
-			ChatSummaryCursorStore: buildChatSummaryCursorStore(ctx, in),
-			ProfileLookup:          profile.NewIrisProfileLookup(deps.Boundary.IrisClient),
-			NicknameHistoryStore:   buildNicknameHistoryStore(ctx, in),
-			UserLocker:             deps.Image.UserLocker,
-			EscalationTracker:      buildEscalationTracker(in),
-			QuotaEnforcer:          deps.Image.QuotaEnforcer,
-			AnswerRenderer:         answerRenderer,
-			UserTemplateStore:      in.UserTemplateStore,
-			StructuredOutputOptions: bot.StructuredOutputOptions{
-				StructuredOutputsEnabled:  structuredOutputsEnabled,
-				StructuredOutputSchema:    structuredOutputRuntime.botSchema,
-				StructuredOutputLawSchema: structuredOutputRuntime.lawSchema,
-				StructuredOutputSimSchema: structuredOutputRuntime.simSchema,
-				StructuredOutputRenderer:  structuredOutputRuntime.renderer,
-			},
-			MarkdownReplier: deps.Reply.MarkdownReplier,
-			Hangang:         hangangReporter,
-			Admin:           deps.Admin,
-			StreamOptions: bot.StreamOptions{
-				StreamGenerationTimeout: in.Cfg.CLIProxyStreamTimeout,
-				StreamNotifyFirstDelay:  in.Cfg.StreamNotifyFirstDelay,
-				StreamNotifySecondDelay: in.Cfg.StreamNotifySecondDelay,
-			},
-			SessionManagementOptions: bot.SessionManagementOptions{
-				Catalog:               in.Catalog,
-				MetadataRepo:          in.MetadataRepo,
-				SessionMaxListSize:    in.Cfg.Session.MaxListSize,
-				SessionMaxPinned:      in.Cfg.Session.MaxPinned,
-				SessionAllowedModels:  append([]string(nil), in.Cfg.Session.AllowedModels...),
-				DefaultChatModel:      in.Cfg.CLIProxyModel,
-				SessionTemperatureMin: in.Cfg.Session.TemperatureMin,
-				SessionTemperatureMax: in.Cfg.Session.TemperatureMax,
-			},
-		},
+		buildBotOptions(ctx, in, deps, structuredOutputsEnabled, soRuntime),
 		in.Logger,
 	)
 	if err != nil {

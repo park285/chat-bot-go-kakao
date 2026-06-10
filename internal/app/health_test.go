@@ -11,12 +11,23 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 type boolPingStub bool
 
 func (s boolPingStub) Ping(context.Context) bool {
 	return bool(s)
+}
+
+type boolCloserStub bool
+
+func (s boolCloserStub) Ping(context.Context) bool {
+	return bool(s)
+}
+
+func (s boolCloserStub) Close() error {
+	return nil
 }
 
 type errorPingStub struct {
@@ -205,6 +216,77 @@ func assertReadyPayloadShape(t *testing.T, includeDeps bool, problems []string, 
 	if hasDeps != wantDependencies {
 		t.Fatalf("has dependencies = %t, want %t; body=%s", hasDeps, wantDependencies, readyRec.Body.String())
 	}
+}
+
+func TestAppDependencyStatusMapsFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name              string
+		irisFallbackReady bool
+		wantIris          bool
+		wantProblems      []string
+	}{
+		{
+			name:              "iris fallback ready",
+			irisFallbackReady: true,
+			wantIris:          true,
+			wantProblems:      []string{"valkey"},
+		},
+		{
+			name:              "iris fallback fails",
+			irisFallbackReady: false,
+			wantIris:          false,
+			wantProblems:      []string{"valkey", "iris"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			app := &App{
+				cfg:        &config.Config{LongTermMemoryEnabled: false},
+				irisClient: boolCloserStub(tt.irisFallbackReady),
+			}
+
+			status := app.dependencyStatus(t.Context())
+
+			if status.Deps.Iris != tt.wantIris {
+				t.Fatalf("Deps.Iris = %t, want %t", status.Deps.Iris, tt.wantIris)
+			}
+
+			if status.Deps.Postgres {
+				t.Fatal("Deps.Postgres = true, want false (memory disabled)")
+			}
+
+			if status.Deps.Valkey {
+				t.Fatal("Deps.Valkey = true, want false (nil client)")
+			}
+
+			if status.Deps.QuotaDB {
+				t.Fatal("Deps.QuotaDB = true, want false (nil quotaDB)")
+			}
+
+			if !equalStringSlices(status.Problems, tt.wantProblems) {
+				t.Fatalf("Problems = %#v, want %#v", status.Problems, tt.wantProblems)
+			}
+		})
+	}
+}
+
+func equalStringSlices(got, want []string) bool {
+	if len(got) != len(want) {
+		return false
+	}
+
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+
+	return true
 }
 
 func TestReadyStatusText(t *testing.T) {

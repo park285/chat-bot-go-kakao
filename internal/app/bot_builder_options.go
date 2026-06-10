@@ -1,0 +1,125 @@
+package app
+
+import (
+	"context"
+	"maps"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+)
+
+func buildBotOptions(
+	ctx context.Context,
+	in *botBuildInput,
+	deps *botCoreDeps,
+	structuredOutputsEnabled bool,
+	soRuntime structuredOutputRuntime,
+) *bot.Options {
+	return &bot.Options{
+		GenerationTimeout:        in.Cfg.CLIProxyTimeout,
+		ImageVisionTimeout:       in.Cfg.ImageVisionTimeout,
+		ImageVisionMinBudget:     in.Cfg.ImageVisionMinBudget,
+		AsyncOptions:             buildAsyncOptions(in.Cfg),
+		LawOptions:               buildLawOptions(in),
+		LongTermMemoryEnabled:    in.Cfg.LongTermMemoryEnabled,
+		BannedUserIDs:            append([]string(nil), in.Cfg.BannedUserIDs...),
+		DesignatedUserNames:      maps.Clone(in.Cfg.DesignatedUserNames),
+		ImageQuotaExemptRoomIDs:  append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),
+		ImageQuotaExemptUserIDs:  append([]string(nil), in.Cfg.ImageQuotaExemptUserIDs...),
+		ImageOptions:             buildBotImageOptions(in, deps),
+		SimOptions:               buildBotSimOptions(deps),
+		ChatAnalytics:            deps.Boundary.IrisClient,
+		ChatSummaryCursorStore:   buildChatSummaryCursorStore(ctx, in),
+		ProfileLookup:            profile.NewIrisProfileLookup(deps.Boundary.IrisClient),
+		NicknameHistoryStore:     buildNicknameHistoryStore(ctx, in),
+		UserLocker:               deps.Image.UserLocker,
+		EscalationTracker:        buildEscalationTracker(in),
+		QuotaEnforcer:            deps.Image.QuotaEnforcer,
+		AnswerRenderer:           buildAnswerRenderer(in.Cfg),
+		UserTemplateStore:        in.UserTemplateStore,
+		StructuredOutputOptions:  buildBotStructuredOutputOptions(structuredOutputsEnabled, soRuntime),
+		MarkdownReplier:          deps.Reply.MarkdownReplier,
+		Hangang:                  deps.Boundary.HangangReporter,
+		Admin:                    deps.Admin,
+		StreamOptions:            buildBotStreamOptions(in.Cfg),
+		SessionManagementOptions: buildSessionManagementOptions(in),
+	}
+}
+
+func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
+	return bot.AsyncOptions{
+		CaptureTimeout:   cfg.IndexingTimeout,
+		CaptureWorkers:   cfg.MemoryIndexWorkers,
+		CaptureQueueSize: cfg.MemoryIndexQueueSize,
+		CaptureRateLimit: cfg.MemoryIndexRateLimit,
+		CaptureRateBurst: cfg.MemoryIndexRateBurst,
+		CommandWorkers:   cfg.CommandWorkers,
+		CommandQueueSize: cfg.CommandQueueSize,
+		DrawWorkers:      cfg.DrawWorkers,
+		DrawQueueSize:    cfg.DrawQueueSize,
+	}
+}
+
+func buildLawOptions(in *botBuildInput) bot.LawOptions {
+	return bot.LawOptions{
+		LawProvider:                 in.LawProvider,
+		LawSystemPrompt:             in.LawSystemPrompt,
+		LawStructuredSystemPrompt:   in.LawStructuredSystemPrompt,
+		LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
+		LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
+		LawNoResultsMsg:             in.LawNoResultsMsg,
+	}
+}
+
+func buildBotImageOptions(in *botBuildInput, deps *botCoreDeps) bot.ImageOptions {
+	return bot.ImageOptions{
+		ImageCreator:          deps.Image.ImageCreator,
+		ImageReplier:          deps.Reply.ImageReplier,
+		PendingImageStore:     deps.Image.PendingStore,
+		ObservedImageStore:    deps.Image.ObservedStore,
+		DrawStateStore:        deps.Image.DrawStateStore,
+		ImageThreadGraftReady: in.Cfg.ImageThreadGraftReady,
+	}
+}
+
+func buildBotSimOptions(deps *botCoreDeps) bot.SimOptions {
+	return bot.SimOptions{
+		SimSessionStore:    deps.Sim.SessionStore,
+		SimStateStore:      deps.Sim.StateStore,
+		SimStateSerializer: deps.Sim.StateStore,
+		SimCheckpointStore: deps.Sim.CheckpointStore,
+		SimHistoryStore:    deps.Sim.HistoryStore,
+	}
+}
+
+func buildBotStructuredOutputOptions(enabled bool, rt structuredOutputRuntime) bot.StructuredOutputOptions {
+	return bot.StructuredOutputOptions{
+		StructuredOutputsEnabled:  enabled,
+		StructuredOutputSchema:    rt.botSchema,
+		StructuredOutputLawSchema: rt.lawSchema,
+		StructuredOutputSimSchema: rt.simSchema,
+		StructuredOutputRenderer:  rt.renderer,
+	}
+}
+
+func buildBotStreamOptions(cfg *config.Config) bot.StreamOptions {
+	return bot.StreamOptions{
+		StreamGenerationTimeout: cfg.CLIProxyStreamTimeout,
+		StreamNotifyFirstDelay:  cfg.StreamNotifyFirstDelay,
+		StreamNotifySecondDelay: cfg.StreamNotifySecondDelay,
+	}
+}
+
+func buildSessionManagementOptions(in *botBuildInput) bot.SessionManagementOptions {
+	return bot.SessionManagementOptions{
+		Catalog:               in.Catalog,
+		MetadataRepo:          in.MetadataRepo,
+		SessionMaxListSize:    in.Cfg.Session.MaxListSize,
+		SessionMaxPinned:      in.Cfg.Session.MaxPinned,
+		SessionAllowedModels:  append([]string(nil), in.Cfg.Session.AllowedModels...),
+		DefaultChatModel:      in.Cfg.CLIProxyModel,
+		SessionTemperatureMin: in.Cfg.Session.TemperatureMin,
+		SessionTemperatureMax: in.Cfg.Session.TemperatureMax,
+	}
+}

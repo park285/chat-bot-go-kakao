@@ -114,24 +114,9 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
-	checks := []DependencyCheck{
-		NewValkeyDependencyCheck(a.valkeyClient),
-		NewDependencyCheck("iris", a.irisDependencyReady, func(report *admin.DependencyStatus) { report.Iris = true }),
-	}
+	memoryEnabled := a.cfg != nil && a.cfg.LongTermMemoryEnabled
 
-	if a.cfg != nil && a.cfg.LongTermMemoryEnabled {
-		checks = append(checks, NewErrorPingDependencyCheck("postgres", a.metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
-	}
-
-	if a.quotaDB != nil {
-		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
-			return a.quotaDB.PingContext(checkCtx) == nil
-		}, func(report *admin.DependencyStatus) {
-			report.QuotaDB = true
-		}))
-	}
-
-	return EvaluateDependencyStatus(ctx, checks...)
+	return evaluateBotDependencyStatusWithIrisReady(ctx, memoryEnabled, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {
