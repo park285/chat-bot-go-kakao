@@ -1,8 +1,6 @@
 package config
 
 import (
-	"os"
-	"strings"
 	"time"
 
 	"github.com/park285/shared-go/pkg/envutil"
@@ -26,9 +24,9 @@ func applySharedBaseEnvConfig(cfg *Config) {
 	cfg.LogMaxAgeDays = envutil.Int("LOG_MAX_AGE_DAYS", 30)
 	cfg.LogCompress = envutil.Bool("LOG_COMPRESS", true)
 	cfg.OTelServiceName = envutil.String("OTEL_SERVICE_NAME", "chat-bot-go-kakao")
-	cfg.OTelServiceVersion = strings.TrimSpace(os.Getenv("OTEL_SERVICE_VERSION"))
-	cfg.OTelEnvironment = strings.TrimSpace(os.Getenv("OTEL_ENVIRONMENT"))
-	cfg.OTelExporterEndpoint = strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	cfg.OTelServiceVersion = envutil.String("OTEL_SERVICE_VERSION", "")
+	cfg.OTelEnvironment = envutil.String("OTEL_ENVIRONMENT", "")
+	cfg.OTelExporterEndpoint = envutil.String("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	cfg.OTelExporterInsecure = envutil.Bool("OTEL_EXPORTER_OTLP_INSECURE", false)
 	cfg.OTelTraceSampleRatio = envutil.Float("OTEL_TRACE_SAMPLE_RATIO", 0.1)
 	cfg.MetricsEnabled = envutil.Bool("METRICS_ENABLED", false)
