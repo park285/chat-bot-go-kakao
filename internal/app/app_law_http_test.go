@@ -49,4 +49,8 @@ func TestNewBeopmangHTTPClientTuned(t *testing.T) {
 	if transport.DialContext == nil {
 		t.Fatal("transport.DialContext = nil, want a dialer with a connect timeout")
 	}
+
+	if transport.Proxy == nil {
+		t.Fatal("transport.Proxy = nil, want http.ProxyFromEnvironment so HTTP(S)_PROXY env vars are honored")
+	}
 }
