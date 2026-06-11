@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"unicode/utf8"
@@ -15,27 +16,41 @@ import (
 )
 
 func (s *Service) Close() error {
+	if err := s.CloseContext(context.Background()); err != nil {
+		return fmt.Errorf("close service: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Service) CloseContext(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
 
-	if s.commandPool != nil {
-		s.commandPool.StopAndWait()
+	pools := []struct {
+		name string
+		pool captureTaskQueue
+	}{
+		{"command pool", s.commandPool},
+		{"draw pool", s.drawPool},
+		{"chat summary pool", s.chatSummaryPool},
+		{"index pool", s.indexPool},
 	}
 
-	if s.drawPool != nil {
-		s.drawPool.StopAndWait()
+	var firstErr error
+
+	for _, p := range pools {
+		if p.pool == nil {
+			continue
+		}
+
+		if err := p.pool.StopAndWaitContext(ctx); err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("stop %s: %w", p.name, err)
+		}
 	}
 
-	if s.chatSummaryPool != nil {
-		s.chatSummaryPool.StopAndWait()
-	}
-
-	if s.indexPool != nil {
-		s.indexPool.StopAndWait()
-	}
-
-	return nil
+	return firstErr
 }
 
 func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {

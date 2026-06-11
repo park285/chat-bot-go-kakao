@@ -32,6 +32,22 @@ func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context 
 	return context.WithValue(base, detachedRequestDeadlineContextKey{}, deadline)
 }
 
+func detachedJobContextWithCeiling(ctx context.Context, ceiling time.Duration) (context.Context, context.CancelFunc) {
+	base := withoutCancelWithRequestDeadlineValue(ctx)
+
+	if ceiling <= 0 {
+		return base, func() {}
+	}
+
+	jobDeadline := time.Now().Add(ceiling)
+
+	if inbound, ok := ctx.Deadline(); ok && inbound.Before(jobDeadline) {
+		jobDeadline = inbound
+	}
+
+	return context.WithDeadline(base, jobDeadline)
+}
+
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageContext, logKey, detail, messageKey, failureLog string) {
 	if s.logger != nil {
 		s.logger.Warn(logKey,
@@ -48,6 +64,7 @@ func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageConte
 type captureTaskQueue interface {
 	TrySubmit(task func()) bool
 	StopAndWait()
+	StopAndWaitContext(ctx context.Context) error
 }
 
 type IncomingMessage = bottypes.IncomingMessage
