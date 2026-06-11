@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -121,21 +120,21 @@ func withDefaultOptions(opts *Options) *Options {
 		opts = &Options{}
 	}
 
-	opts.CaptureTimeout = defaults.PositiveDuration(opts.CaptureTimeout, 20*time.Second)
-	opts.GenerationTimeout = defaults.PositiveDuration(opts.GenerationTimeout, 45*time.Second)
-	opts.ImageVisionTimeout = defaults.PositiveDuration(opts.ImageVisionTimeout, 90*time.Second)
-	opts.ImageVisionMinBudget = defaults.PositiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
-	opts.SessionAppendTimeout = defaults.PositiveDuration(opts.SessionAppendTimeout, 3*time.Second)
-	opts.LawKeywordExtractionTimeout = defaults.PositiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
-	opts.CaptureWorkers = defaults.PositiveInt(opts.CaptureWorkers, 4)
-	opts.CaptureQueueSize = defaults.PositiveInt(opts.CaptureQueueSize, 256)
-	opts.CommandWorkers = defaults.PositiveInt(opts.CommandWorkers, 4)
-	opts.CommandQueueSize = defaults.PositiveInt(opts.CommandQueueSize, 128)
-	opts.ChatSummaryWorkers = defaults.PositiveInt(opts.ChatSummaryWorkers, 4)
-	opts.ChatSummaryQueueSize = defaults.PositiveInt(opts.ChatSummaryQueueSize, 64)
-	opts.DrawWorkers = defaults.PositiveInt(opts.DrawWorkers, 2)
-	opts.DrawQueueSize = defaults.PositiveInt(opts.DrawQueueSize, 32)
-	opts.CaptureRateBurst = defaults.PositiveInt(opts.CaptureRateBurst, 1)
+	opts.CaptureTimeout = positiveDuration(opts.CaptureTimeout, 20*time.Second)
+	opts.GenerationTimeout = positiveDuration(opts.GenerationTimeout, 45*time.Second)
+	opts.ImageVisionTimeout = positiveDuration(opts.ImageVisionTimeout, 90*time.Second)
+	opts.ImageVisionMinBudget = positiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
+	opts.SessionAppendTimeout = positiveDuration(opts.SessionAppendTimeout, 3*time.Second)
+	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
+	opts.CaptureWorkers = positiveInt(opts.CaptureWorkers, 4)
+	opts.CaptureQueueSize = positiveInt(opts.CaptureQueueSize, 256)
+	opts.CommandWorkers = positiveInt(opts.CommandWorkers, 4)
+	opts.CommandQueueSize = positiveInt(opts.CommandQueueSize, 128)
+	opts.ChatSummaryWorkers = positiveInt(opts.ChatSummaryWorkers, 4)
+	opts.ChatSummaryQueueSize = positiveInt(opts.ChatSummaryQueueSize, 64)
+	opts.DrawWorkers = positiveInt(opts.DrawWorkers, 2)
+	opts.DrawQueueSize = positiveInt(opts.DrawQueueSize, 32)
+	opts.CaptureRateBurst = positiveInt(opts.CaptureRateBurst, 1)
 
 	if opts.PendingImageStore == nil {
 		opts.PendingImageStore = newInMemoryPendingImageStore()

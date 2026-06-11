@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 type userLockHandle = userlock.Handle
@@ -80,7 +79,7 @@ func (s *Service) acquireUserLock(ctx context.Context, meta *messageContext, sco
 		return s.rejectUserLockFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
 	}
 
-	handle, ok, err := s.userLocker.Acquire(ctx, key, defaults.PositiveDuration(ttl, time.Minute))
+	handle, ok, err := s.userLocker.Acquire(ctx, key, positiveDuration(ttl, time.Minute))
 	if err != nil {
 		return s.rejectUserLockFailure(ctx, meta, scope, key, "bot_user_lock_acquire_failed", err)
 	}
