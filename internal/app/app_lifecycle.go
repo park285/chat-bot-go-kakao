@@ -55,7 +55,7 @@ func (a *App) Run(ctx context.Context) error {
 
 func (a *App) Close(ctx context.Context) error {
 	// 백그라운드 goroutine을 먼저 중지하고 종료를 대기하여 닫힌 리소스 접근을 방지한다.
-	a.stopGhostPruneLoop()
+	a.stopGhostPruneLoop(ctx)
 
 	var errs []string
 
@@ -78,13 +78,21 @@ func (a *App) Close(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) stopGhostPruneLoop() {
+func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	if a.stopGhostPrune != nil {
 		a.stopGhostPrune()
 	}
 
-	if a.ghostPruneDone != nil {
-		<-a.ghostPruneDone
+	if a.ghostPruneDone == nil {
+		return
+	}
+
+	select {
+	case <-a.ghostPruneDone:
+	case <-ctx.Done():
+		if a.logger != nil {
+			a.logger.Warn("ghost_prune_stop_timeout", slog.Any("error", ctx.Err()))
+		}
 	}
 }
 
