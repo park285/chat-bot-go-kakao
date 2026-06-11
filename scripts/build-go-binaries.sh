@@ -13,6 +13,9 @@ GO_FIX_LOG_PREFIX="build"
 # 2013+)면 GOAMD64=v3, 이미지 축소가 필요하면 UPX_ENABLE=1 환경변수로 켠다. 빼면 즉시 비활성.
 GOAMD64="${GOAMD64:-v1}"
 UPX_ENABLE="${UPX_ENABLE:-}"
+# PGO opt-in: 비우면 -pgo 플래그가 빠져 기존 빌드와 동일하다. profile 경로(또는 auto)를
+# 주면 -pgo=$GO_PGO_FILE로 빌드한다.
+GO_PGO_FILE="${GO_PGO_FILE:-}"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
 
 require_command() {
@@ -42,8 +45,12 @@ build_binary() {
   log_step "building ${pkg} -> ${output}"
   # timetzdata: distroless 런타임에는 zoneinfo가 없어 time.LoadLocation("Asia/Seoul")가
   # 실패한다. tzdata를 바이너리에 임베드해 런타임 의존성을 제거한다.
+  local pgo_flag=()
+  if [[ -n "$GO_PGO_FILE" ]]; then
+    pgo_flag=("-pgo=$GO_PGO_FILE")
+  fi
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="$GOAMD64" GOWORK=off \
-    go build -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
+    go build "${pgo_flag[@]}" -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
   if [[ -n "$UPX_ENABLE" ]]; then
     require_command upx
     log_step "compressing ${output} with upx"
