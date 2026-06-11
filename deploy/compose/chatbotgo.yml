@@ -17,6 +17,8 @@ services:
       - ${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}
     environment:
       TZ: Asia/Seoul
+      GOMEMLIMIT: 450MiB
+      GOMAXPROCS: 1
       LOG_DIR: /app/logs
       LOG_FILE: bot-chatbotgo.log
       LOG_MAX_SIZE_MB: ${LOG_MAX_SIZE_MB:-5}
