@@ -70,6 +70,44 @@ func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
 	assert.Equal(t, 1, sessions.appendCalls)
 }
 
+func TestFinalizeAnswer_AppendError_IncrementsCounter(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{appendErr: errors.New("store unavailable")}
+	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
+
+	ctrl := Controller{Deps: Deps{
+		Runtime:  runtime,
+		Sessions: sessions,
+		Metrics:  metrics,
+		Logger:   testLogger(),
+	}}
+
+	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+
+	assert.Equal(t, 1, metrics.sessionAppendFailed)
+}
+
+func TestFinalizeAnswer_AppendSuccess_NoCounter(t *testing.T) {
+	t.Parallel()
+
+	sessions := &stubSessionStore{}
+	runtime := &stubRuntime{}
+	metrics := &stubMetrics{}
+
+	ctrl := Controller{Deps: Deps{
+		Runtime:  runtime,
+		Sessions: sessions,
+		Metrics:  metrics,
+		Logger:   testLogger(),
+	}}
+
+	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+
+	assert.Equal(t, 0, metrics.sessionAppendFailed)
+}
+
 func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 	t.Parallel()
 

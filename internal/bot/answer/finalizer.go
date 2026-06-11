@@ -24,8 +24,14 @@ func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, pr
 		appendErr = s.Deps.Sessions.AppendTurnPair(appendCtx, keys.RoomID, keys.ThreadID, keys.UserID, promptText, answer, usage, model)
 	}
 
-	if appendErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("session_append_failed", slog.Any("error", appendErr))
+	if appendErr != nil {
+		if s.Deps.Metrics != nil {
+			s.Deps.Metrics.ObserveBotSessionAppendFailure()
+		}
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_append_failed", slog.Any("error", appendErr))
+		}
 	}
 
 	if meta.ActiveSessionID != "" && s.Deps.MetadataRepo != nil && appendErr == nil {
