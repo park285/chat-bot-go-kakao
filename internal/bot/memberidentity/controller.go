@@ -39,13 +39,62 @@ type Controller struct {
 	Deps Deps
 }
 
+const nicknameDeduperCapacity = 4096
+
 type NicknameEventDeduper struct {
-	mu   sync.Mutex
-	seen map[string]struct{}
+	mu    sync.Mutex
+	seen  map[string]struct{}
+	order []string
+	next  int
 }
 
 func NewNicknameEventDeduper() *NicknameEventDeduper {
-	return &NicknameEventDeduper{seen: make(map[string]struct{})}
+	return &NicknameEventDeduper{
+		seen:  make(map[string]struct{}, nicknameDeduperCapacity),
+		order: make([]string, 0, nicknameDeduperCapacity),
+	}
+}
+
+func (d *NicknameEventDeduper) markUnseen(chatID, sourceLogID int64) bool {
+	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if _, ok := d.seen[key]; ok {
+		return false
+	}
+
+	if len(d.order) < nicknameDeduperCapacity {
+		d.order = append(d.order, key)
+	} else {
+		delete(d.seen, d.order[d.next])
+
+		d.order[d.next] = key
+		d.next = (d.next + 1) % nicknameDeduperCapacity
+	}
+
+	d.seen[key] = struct{}{}
+
+	return true
+}
+
+func (d *NicknameEventDeduper) size() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	return len(d.seen)
+}
+
+func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
+	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	_, ok := d.seen[key]
+
+	return ok
 }
 
 func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgText string, meta *MessageMeta) bool {
@@ -119,18 +168,7 @@ func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {
 		return true
 	}
 
-	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
-
-	c.Deps.NicknameEvents.mu.Lock()
-	defer c.Deps.NicknameEvents.mu.Unlock()
-
-	if _, ok := c.Deps.NicknameEvents.seen[key]; ok {
-		return false
-	}
-
-	c.Deps.NicknameEvents.seen[key] = struct{}{}
-
-	return true
+	return c.Deps.NicknameEvents.markUnseen(chatID, sourceLogID)
 }
 
 func decodeMemberIdentityEvent(raw string, target any) bool {

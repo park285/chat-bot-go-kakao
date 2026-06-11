@@ -3,6 +3,7 @@ package memberidentity
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -107,6 +108,87 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (duplicate (chatId, sourceLogId) must be suppressed)", runtime.calls)
+	}
+}
+
+func TestNicknameEventDeduperBoundsSize(t *testing.T) {
+	d := NewNicknameEventDeduper()
+
+	const extra = 1000
+
+	for i := range nicknameDeduperCapacity + extra {
+		d.markUnseen(int64(i), int64(i))
+
+		if got := d.size(); got > nicknameDeduperCapacity {
+			t.Fatalf("size() = %d after %d inserts, want <= capacity %d", got, i+1, nicknameDeduperCapacity)
+		}
+	}
+
+	if got := d.size(); got != nicknameDeduperCapacity {
+		t.Fatalf("size() = %d, want exactly capacity %d once saturated", got, nicknameDeduperCapacity)
+	}
+}
+
+func TestNicknameEventDeduperRecentKeyStillDedups(t *testing.T) {
+	d := NewNicknameEventDeduper()
+
+	for i := range nicknameDeduperCapacity - 1 {
+		d.markUnseen(int64(i), int64(i))
+	}
+
+	if !d.markUnseen(7777, 7777) {
+		t.Fatal("markUnseen() for a fresh key returned false, want true (first sighting)")
+	}
+
+	if d.markUnseen(7777, 7777) {
+		t.Fatal("markUnseen() for a recent key returned true, want false (must still be a duplicate)")
+	}
+}
+
+func TestNicknameEventDeduperEvictsOldestFirst(t *testing.T) {
+	d := NewNicknameEventDeduper()
+
+	for i := range nicknameDeduperCapacity {
+		d.markUnseen(int64(i), int64(i))
+	}
+
+	d.markUnseen(int64(nicknameDeduperCapacity), int64(nicknameDeduperCapacity))
+
+	if d.contains(0, 0) {
+		t.Fatal("oldest key (0,0) still present after one overflow, want evicted first")
+	}
+
+	if !d.contains(1, 1) {
+		t.Fatal("second-oldest key (1,1) evicted too early, want retained until it becomes the oldest")
+	}
+}
+
+func TestNicknameEventDeduperConcurrentMarkUnseenStaysBounded(t *testing.T) {
+	d := NewNicknameEventDeduper()
+
+	const goroutines = 16
+
+	const perGoroutine = 2000
+
+	var wg sync.WaitGroup
+
+	wg.Add(goroutines)
+
+	for g := range goroutines {
+		go func(base int) {
+			defer wg.Done()
+
+			for i := range perGoroutine {
+				k := int64(base*perGoroutine + i)
+				d.markUnseen(k, k)
+			}
+		}(g)
+	}
+
+	wg.Wait()
+
+	if got := d.size(); got > nicknameDeduperCapacity {
+		t.Fatalf("size() = %d after concurrent inserts, want <= capacity %d", got, nicknameDeduperCapacity)
 	}
 }
 
