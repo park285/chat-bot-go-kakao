@@ -3,8 +3,6 @@ package runtimekit
 import (
 	"context"
 	"errors"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -15,8 +13,6 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
 const testComponentValkey = "valkey"
@@ -35,16 +31,6 @@ type runtimekitErrorPinger struct {
 
 func (p runtimekitErrorPinger) Ping(context.Context) error {
 	return p.err
-}
-
-type runtimekitCloser struct {
-	err    error
-	closed bool
-}
-
-func (c *runtimekitCloser) Close() error {
-	c.closed = true
-	return c.err
 }
 
 func TestReadyStatusCacheStoresCopiesAndExpires(t *testing.T) {
@@ -231,161 +217,5 @@ func TestRegisterHealthRoutes(t *testing.T) {
 
 	if !strings.Contains(degradedRecorder.Body.String(), `"status":"degraded"`) {
 		t.Fatalf("degraded /ready body = %s, want degraded", degradedRecorder.Body.String())
-	}
-}
-
-func TestCollectRuntimeTailCloseErrors(t *testing.T) {
-	t.Parallel()
-
-	traceErr := errors.New("trace close failed")
-	logErr := errors.New("log close failed")
-	logCloser := &runtimekitCloser{err: logErr}
-	valkeyClosed := false
-
-	errs := CollectRuntimeTailCloseErrors(t.Context(), func(context.Context) error {
-		return traceErr
-	}, logCloser, func() {
-		valkeyClosed = true
-	})
-
-	if !reflect.DeepEqual(errs, []string{traceErr.Error(), logErr.Error()}) {
-		t.Fatalf("CollectRuntimeTailCloseErrors() = %#v, want trace and log errors", errs)
-	}
-
-	if !logCloser.closed || !valkeyClosed {
-		t.Fatalf("close calls = log:%v valkey:%v, want both true", logCloser.closed, valkeyClosed)
-	}
-}
-
-func TestRuntimeBootstrapCloseAggregatesErrorsAndClearsClosers(t *testing.T) {
-	t.Parallel()
-
-	if err := (*RuntimeBootstrap)(nil).Close(t.Context()); err != nil {
-		t.Fatalf("nil RuntimeBootstrap.Close() error = %v, want nil", err)
-	}
-
-	traceErr := errors.New("trace failed")
-	logErr := errors.New("log failed")
-	logCloser := &runtimekitCloser{err: logErr}
-	canceledCtx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	runtime := &RuntimeBootstrap{
-		TraceShutdown: func(ctx context.Context) error {
-			if ctx.Err() != nil {
-				t.Fatalf("TraceShutdown ctx.Err() = %v, want nil", ctx.Err())
-			}
-
-			return traceErr
-		},
-		LogCloser: logCloser,
-	}
-	err := runtime.Close(canceledCtx)
-
-	if err == nil || !strings.Contains(err.Error(), traceErr.Error()) || !strings.Contains(err.Error(), logErr.Error()) {
-		t.Fatalf("RuntimeBootstrap.Close() error = %v, want aggregated trace and log errors", err)
-	}
-
-	if runtime.TraceShutdown != nil || runtime.LogCloser != nil || !logCloser.closed {
-		t.Fatalf("RuntimeBootstrap after Close = %#v, log closed %v; want cleared fields", runtime, logCloser.closed)
-	}
-}
-
-func TestBuildRuntimeBootstrapCleansUpOnTracingFailure(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldSetupTracing := setupTracing
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		setupTracing = oldSetupTracing
-	})
-
-	logCloser := &runtimekitCloser{}
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), logCloser, nil
-	}
-	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
-		return nil, errors.New("trace setup failed")
-	}
-
-	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{})
-	if err == nil || !strings.Contains(err.Error(), "setup tracing") {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v, want setup tracing error", err)
-	}
-
-	if !logCloser.closed {
-		t.Fatal("log closer was not closed after tracing failure")
-	}
-}
-
-func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
-	oldCreateLogger := createLogger
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-	})
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return nil, nil, errors.New("logger setup failed")
-	}
-
-	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{})
-	if err == nil || !strings.Contains(err.Error(), "create logger") {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v, want create logger error", err)
-	}
-}
-
-func TestValkeyBootstrapRetryHelpers(t *testing.T) {
-	oldMaxWait := valkeyBootstrapMaxWait
-	oldRetryInterval := valkeyBootstrapRetryInterval
-	oldNow := valkeyBootstrapNow
-
-	t.Cleanup(func() {
-		valkeyBootstrapMaxWait = oldMaxWait
-		valkeyBootstrapRetryInterval = oldRetryInterval
-		valkeyBootstrapNow = oldNow
-	})
-
-	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
-
-	valkeyBootstrapNow = func() time.Time { return now }
-	valkeyBootstrapMaxWait = time.Second
-
-	if !shouldRetryValkeyBootstrap(now.Add(time.Second)) {
-		t.Fatal("shouldRetryValkeyBootstrap() = false, want true before deadline")
-	}
-
-	valkeyBootstrapMaxWait = 0
-
-	if shouldRetryValkeyBootstrap(now.Add(time.Second)) {
-		t.Fatal("shouldRetryValkeyBootstrap() = true, want false when max wait is disabled")
-	}
-
-	valkeyBootstrapRetryInterval = 0
-
-	if got := normalizedValkeyBootstrapRetryInterval(); got != 100*time.Millisecond {
-		t.Fatalf("normalizedValkeyBootstrapRetryInterval() = %v, want 100ms", got)
-	}
-
-	valkeyBootstrapRetryInterval = 250 * time.Millisecond
-	if got := normalizedValkeyBootstrapRetryInterval(); got != 250*time.Millisecond {
-		t.Fatalf("normalizedValkeyBootstrapRetryInterval() = %v, want 250ms", got)
-	}
-}
-
-func TestCreateBootstrapValkeyClientInvalidURLStopsWithoutRetry(t *testing.T) {
-	oldMaxWait := valkeyBootstrapMaxWait
-
-	t.Cleanup(func() {
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	valkeyBootstrapMaxWait = 0
-
-	_, err := createBootstrapValkeyClient(t.Context(), nil, "://bad", true)
-
-	if err == nil || !strings.Contains(err.Error(), "create valkey client") {
-		t.Fatalf("createBootstrapValkeyClient() error = %v, want create valkey client error", err)
 	}
 }

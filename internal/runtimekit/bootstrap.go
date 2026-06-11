@@ -16,9 +16,10 @@ import (
 )
 
 var (
-	createLogger     = NewLogger
-	setupTracing     = observability.SetupTracing
-	pingValkeyClient = func(ctx context.Context, client valkey.Client) error {
+	createLogger       = NewLogger
+	createValkeyClient = NewValkeyClient
+	setupTracing       = observability.SetupTracing
+	pingValkeyClient   = func(ctx context.Context, client valkey.Client) error {
 		if client == nil {
 			return errors.New("valkey client unavailable")
 		}
@@ -39,7 +40,39 @@ type RuntimeBootstrap struct {
 	ValkeyClient  valkey.Client
 }
 
-func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBootstrap, error) {
+type buildConfig struct {
+	metricsFactory func(*config.Config) *observability.Metrics
+	valkeyFactory  func(rawURL string, disableCache bool) (valkey.Client, error)
+}
+
+type BuildOption func(*buildConfig)
+
+func WithMetricsFactory(factory func(*config.Config) *observability.Metrics) BuildOption {
+	return func(c *buildConfig) {
+		c.metricsFactory = factory
+	}
+}
+
+func WithValkeyClientFactory(factory func(rawURL string, disableCache bool) (valkey.Client, error)) BuildOption {
+	return func(c *buildConfig) {
+		c.valkeyFactory = factory
+	}
+}
+
+func defaultMetricsFactory(cfg *config.Config) *observability.Metrics {
+	if cfg.MetricsEnabled {
+		return observability.NewMetrics()
+	}
+
+	return nil
+}
+
+func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...BuildOption) (*RuntimeBootstrap, error) {
+	build := buildConfig{metricsFactory: defaultMetricsFactory, valkeyFactory: createValkeyClient}
+	for _, opt := range opts {
+		opt(&build)
+	}
+
 	runtime := &RuntimeBootstrap{}
 
 	logger, logCloser, err := createLogger(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile, LogRotation{
@@ -55,9 +88,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	runtime.Logger = logger
 	runtime.LogCloser = logCloser
 
-	if cfg.MetricsEnabled {
-		runtime.Metrics = observability.NewMetrics()
-	}
+	runtime.Metrics = build.metricsFactory(cfg)
 
 	traceShutdown, err := setupTracing(ctx, observability.TracingConfig{
 		ServiceName:      cfg.OTelServiceName,
@@ -75,7 +106,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 
 	runtime.TraceShutdown = traceShutdown
 
-	valkeyClient, err := createBootstrapValkeyClient(ctx, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
+	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyURL, cfg.ValkeyDisableCache)
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
 
@@ -87,14 +118,18 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	return runtime, nil
 }
 
-func createBootstrapValkeyClient(ctx context.Context, logger *slog.Logger, rawURL string, disableCache bool) (valkey.Client, error) {
+func createBootstrapValkeyClient(ctx context.Context, factory func(string, bool) (valkey.Client, error), logger *slog.Logger, rawURL string, disableCache bool) (valkey.Client, error) {
+	if factory == nil {
+		factory = createValkeyClient
+	}
+
 	deadline := valkeyBootstrapNow().Add(valkeyBootstrapMaxWait)
 	attempt := 0
 
 	for {
 		attempt++
 
-		client, err := NewValkeyClient(rawURL, disableCache)
+		client, err := factory(rawURL, disableCache)
 		if err == nil {
 			pingErr := pingValkeyClient(ctx, client)
 			if pingErr == nil {
