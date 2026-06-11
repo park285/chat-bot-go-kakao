@@ -45,6 +45,7 @@ type simTestRuntime struct {
 	responseFormat    *cliproxy.ResponseFormat
 	renderAnswerFunc  func(string) string
 	validateAnswerLog []string
+	sessionAppendFail int
 }
 
 func (r *simTestRuntime) SendSimReply(_ context.Context, _ *messageContext, message, _ string) bool {
@@ -131,6 +132,10 @@ func (r *simTestRuntime) PromptCacheKey(*messageContext) string {
 func (r *simTestRuntime) ValidateGeneratedAnswer(answer string) error {
 	r.validateAnswerLog = append(r.validateAnswerLog, answer)
 	return r.validationErr
+}
+
+func (r *simTestRuntime) ObserveSessionAppendFailure() {
+	r.sessionAppendFail++
 }
 
 type simTestGenerator struct {

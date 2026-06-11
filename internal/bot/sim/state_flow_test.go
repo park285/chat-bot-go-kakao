@@ -13,7 +13,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-const testThread = "thread"
+const (
+	testThread = "thread"
+	testRoom   = "room"
+)
 
 func TestHydrateSimulationStateMergesPreviousValues(t *testing.T) {
 	prev := simTestState()
@@ -195,7 +198,7 @@ func TestGenerateSimulationStateUpdateHydratesGeneratorOutput(t *testing.T) {
 		Guard:     &simTestGuard{},
 		Prompts:   simTestPrompts(t),
 	}}
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	next, ok := ctrl.generateSimulationStateUpdate(t.Context(), meta, &prev, "go", "narrative")
 	if !ok {
@@ -229,7 +232,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 		SimSessions: sessionStore,
 		SimHistory:  historyStore,
 	}}
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	next := simTestState()
 
 	next.Session.Turn = 20
@@ -261,8 +264,50 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 	}
 }
 
+func TestCommitSimulationTurnObservesSessionAppendFailure(t *testing.T) {
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+	next := simTestState()
+
+	next.Session.Turn = 20
+
+	turnState := &simulationTurnState{state: simTestState(), hasState: true}
+	turnResult := &simulationTurnResult{narrative: "answer", nextState: next, stateUpdated: true}
+
+	t.Run("failure increments counter once", func(t *testing.T) {
+		runtime := &simTestRuntime{sendAnswerOK: true}
+		ctrl := Controller{Deps: Deps{
+			Runtime:     runtime,
+			SimStates:   &simTestStateStore{state: simTestState(), has: true},
+			SimSessions: &simTestSessionStore{appendErr: errors.New("append failed")},
+			SimHistory:  &simTestHistoryStore{},
+		}}
+
+		ctrl.commitSimulationTurn(t.Context(), meta, "prompt", turnState, turnResult)
+
+		if runtime.sessionAppendFail != 1 {
+			t.Fatalf("sessionAppendFail = %d, want 1", runtime.sessionAppendFail)
+		}
+	})
+
+	t.Run("success does not increment counter", func(t *testing.T) {
+		runtime := &simTestRuntime{sendAnswerOK: true}
+		ctrl := Controller{Deps: Deps{
+			Runtime:     runtime,
+			SimStates:   &simTestStateStore{state: simTestState(), has: true},
+			SimSessions: &simTestSessionStore{},
+			SimHistory:  &simTestHistoryStore{},
+		}}
+
+		ctrl.commitSimulationTurn(t.Context(), meta, "prompt", turnState, turnResult)
+
+		if runtime.sessionAppendFail != 0 {
+			t.Fatalf("sessionAppendFail = %d, want 0", runtime.sessionAppendFail)
+		}
+	})
+}
+
 func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testing.T) {
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	previous := simTestState()
 	checkpoint := &simstate.Checkpoint{
 		Version:    simstate.SaveVersion,
@@ -315,7 +360,7 @@ func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testin
 }
 
 func TestLoadSimulationTurnStateAndResetCommand(t *testing.T) {
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	runtime := &simTestRuntime{sendAnswerOK: true}
 	ctrl := Controller{Deps: Deps{
 		Runtime: runtime,
