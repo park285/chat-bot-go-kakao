@@ -1,0 +1,41 @@
+package bot
+
+import (
+	"testing"
+
+	"github.com/park285/iris-client-go/webhook"
+)
+
+func BenchmarkIncomingMessageFromIris(b *testing.B) {
+	sender := "테스트유저"
+	threadID := "thread-1"
+	threadScope := 2
+	msg := &webhook.Message{
+		Msg:    "오늘 회의록 정리해서 공유드립니다. 확인 부탁드려요.",
+		Room:   "room-name",
+		Sender: &sender,
+		JSON: &webhook.MessageJSON{
+			UserID:      "123456789",
+			ChatID:      "987654321",
+			Type:        "1",
+			ChatLogID:   "10101010",
+			RoomType:    "OM",
+			RoomLinkID:  "55555",
+			ThreadID:    &threadID,
+			ThreadScope: &threadScope,
+			Mentions: []webhook.WebhookMention{
+				{UserID: "111", Nickname: "유저A", At: []int{3}, Len: 3},
+				{UserID: "222", Nickname: "유저B", At: []int{10}, Len: 3},
+			},
+		},
+	}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		incoming := incomingMessageFromIris(msg)
+		if incoming.UserID != "123456789" || len(incoming.Mentions) != 2 {
+			b.Fatalf("incomingMessageFromIris = %+v, want converted message", incoming)
+		}
+	}
+}
