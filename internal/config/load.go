@@ -18,6 +18,8 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("validate loaded default bot config: %w", err)
 	}
 
+	cfg.warnSharedListenerHardening(slog.Default())
+
 	return cfg, nil
 }
 
@@ -30,6 +32,8 @@ func LoadBot() (*Config, error) {
 	if err := cfg.ValidateBot(); err != nil {
 		return nil, fmt.Errorf("validate loaded bot config: %w", err)
 	}
+
+	cfg.warnSharedListenerHardening(slog.Default())
 
 	return cfg, nil
 }

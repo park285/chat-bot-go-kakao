@@ -33,6 +33,7 @@ func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 func applyValidDatabaseRuntimeConfig(cfg *Config) {
 	cfg.DatabaseURL = testPostgresURL
 	cfg.DatabaseMaxOpenConns = 20
+	cfg.DatabaseQuotaMaxOpenConns = 4
 	cfg.DatabaseMaxIdleConns = 10
 	cfg.DatabaseConnMaxLifetime = time.Hour
 	cfg.DatabaseConnMaxIdleTime = 15 * time.Minute

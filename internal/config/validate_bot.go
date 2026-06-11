@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
+	"net"
 	"net/url"
 	"strings"
 
@@ -354,6 +356,57 @@ func (c *Config) validateDrawWorkerPool() []string {
 	return validateDrawWorkerProfile(profile, false)
 }
 
+func (c *Config) warnSharedListenerHardening(logger *slog.Logger) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	if !shouldWarnSharedListenerNoClientCert(c.AdminEnabled, c.H3Addr, c.H3RequireClientCert) {
+		return
+	}
+
+	logger.Warn("admin API exposed on shared non-loopback H3 listener without client-certificate verification",
+		slog.String("h3_addr", strings.TrimSpace(c.H3Addr)),
+		slog.Bool("require_client_cert", c.H3RequireClientCert),
+		slog.String("remediation", "set CHATBOTGO_H3_REQUIRE_CLIENT_CERT=true or bind H3 to loopback"),
+	)
+}
+
+func shouldWarnSharedListenerNoClientCert(adminEnabled bool, h3Addr string, requireClientCert bool) bool {
+	if !adminEnabled || requireClientCert {
+		return false
+	}
+
+	return !isLoopbackBindAddr(h3Addr)
+}
+
+func isLoopbackBindAddr(addr string) bool {
+	trimmed := strings.TrimSpace(addr)
+	if trimmed == "" {
+		return false
+	}
+
+	host, _, err := net.SplitHostPort(trimmed)
+	if err != nil {
+		host = trimmed
+	}
+
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return false
+	}
+
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+
+	return false
+}
+
 func (c *Config) validateBotCaptureProducer() []string {
 	var problems []string
 
@@ -364,9 +417,8 @@ func (c *Config) validateBotCaptureProducer() []string {
 	problems = appendPositiveDuration(problems, int64(c.IndexingTimeout), "MEMORY_INDEX_TIMEOUT must be > 0")
 
 	problems = appendMinInt(problems, c.MemoryIndexWorkers, 1, "MEMORY_INDEX_WORKERS must be >= 1")
-	if c.MemoryIndexQueueSize < 0 {
-		problems = append(problems, "MEMORY_INDEX_QUEUE_SIZE must be >= 0")
-	}
+	problems = appendMinInt(problems, c.MemoryIndexQueueSize, 1, "MEMORY_INDEX_QUEUE_SIZE must be >= 1")
+	problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
 
 	if c.MemoryIndexRateLimit < 0 {
 		problems = append(problems, "MEMORY_INDEX_RATE_LIMIT must be >= 0")

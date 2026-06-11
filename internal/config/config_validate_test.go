@@ -182,7 +182,7 @@ func TestValidate(t *testing.T) {
 		"IRIS_MAX_IDLE_CONNS_PER_HOST must be <= IRIS_MAX_IDLE_CONNS",
 		"CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
 		"MEMORY_INDEX_WORKERS must be >= 1",
-		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
+		"MEMORY_INDEX_QUEUE_SIZE must be >= 1",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
 		"receive.max_body_bytes must be >= 1",
 		"LAW_KEYWORD_EXTRACTION_TIMEOUT must be > 0",
