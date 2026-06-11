@@ -64,20 +64,20 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	s.observeIncomingRoom(ctx, msg)
 
-	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(messageContextFromIncoming(msg))) {
-		return
-	}
-
-	if s.handleIncomingAttachedImage(ctx, msg) {
-		return
-	}
-
-	if s.handleIncomingReferencedImage(ctx, msg) {
-		return
-	}
-
-	parsed := parse.ParseCommand(msg.Text)
 	meta := messageContextFromIncoming(msg)
+	parsed := parse.ParseCommand(msg.Text)
+
+	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
+		return
+	}
+
+	if s.handleIncomingAttachedImage(ctx, msg, meta, parsed) {
+		return
+	}
+
+	if s.handleIncomingReferencedImage(ctx, msg, meta, parsed) {
+		return
+	}
 
 	logIncomingMessage(s.logger, msg, meta, parsed)
 
@@ -131,24 +131,20 @@ func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage)
 		return
 	}
 
+	s.observedRooms[roomID] = struct{}{}
 	s.observedRoomsMu.Unlock()
 
 	if err := store.ObserveRoom(ctx, roomID); err != nil {
+		s.observedRoomsMu.Lock()
+		delete(s.observedRooms, roomID)
+		s.observedRoomsMu.Unlock()
+
 		if s.logger != nil {
 			s.logger.Warn("chatbotgo_room_observe_failed", slog.String("room", roomID), slog.Any("error", err))
 		}
 
 		return
 	}
-
-	s.observedRoomsMu.Lock()
-
-	if s.observedRooms == nil {
-		s.observedRooms = make(map[string]struct{})
-	}
-
-	s.observedRooms[roomID] = struct{}{}
-	s.observedRoomsMu.Unlock()
 }
 
 func isPlainImageMessage(msg *IncomingMessage, parsed parse.ParsedCommand) bool {
@@ -193,7 +189,7 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 	logger.Info("bot_message_received", attrs...)
 }
 
-func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage) bool {
+func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) bool {
 	if msg == nil {
 		return false
 	}
@@ -203,11 +199,9 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 		return false
 	}
 
-	meta := messageContextFromIncoming(msg)
 	imageMeta := imageMetaFromMessageContext(meta)
 	newImagePackageController(s).RememberObservedImage(ctx, imageMeta, imageURL)
 
-	parsed := parse.ParseCommand(msg.Text)
 	if newImagePackageController(s).HandleIncomingImageCommand(ctx, imageMeta, imageURL, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)
 
@@ -219,7 +213,7 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 	return true
 }
 
-func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage) bool {
+func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) bool {
 	if msg == nil {
 		return false
 	}
@@ -228,9 +222,6 @@ func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *Incomi
 	if imageURL == "" {
 		return false
 	}
-
-	meta := messageContextFromIncoming(msg)
-	parsed := parse.ParseCommand(msg.Text)
 
 	if newImagePackageController(s).HandleIncomingReferencedImageCommand(ctx, imageMetaFromMessageContext(meta), imageURL, parsed) {
 		logHandledImageCommand(s.logger, msg, meta, parsed)

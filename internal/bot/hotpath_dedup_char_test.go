@@ -1,0 +1,205 @@
+package bot
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+)
+
+func newHotPathTestService(t *testing.T, replier *stubReplier, metrics *stubMetrics) *Service {
+	t.Helper()
+
+	svc := newTestService(t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: testActionAnswer},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+	)
+	t.Cleanup(func() { _ = svc.Close() })
+
+	svc.downloadImageFn = func(context.Context, string) (*image.ImageDownloadResult, error) {
+		return &image.ImageDownloadResult{Data: []byte("png-bytes"), MIMEType: testMIMEImagePNG}, nil
+	}
+
+	return svc
+}
+
+func TestHandleIncomingPlainCommandPathCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+		Text:   testAskHello,
+		RoomID: captureTestRoomID,
+		UserID: captureTestUserID,
+	})
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1 (plain ask command accepted)", metrics.askAccepted)
+	}
+
+	if metrics.ignored != 0 {
+		t.Fatalf("ignored = %d, want 0", metrics.ignored)
+	}
+}
+
+func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+		Text:       "!질문 이 사진 뭐야",
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		Type:       image.ImageMessageType,
+		Attachment: `{"url":"https://dn.kakaocdn.net/x.jpg"}`,
+	})
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1 (attached-image ask enqueued)", metrics.askAccepted)
+	}
+}
+
+func TestHandleIncomingAttachedImageNoCommandPathCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+		Text:       "그냥 사진",
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		Type:       image.ImageMessageType,
+		Attachment: `{"url":"https://dn.kakaocdn.net/x.jpg"}`,
+	})
+
+	if metrics.askAccepted != 0 {
+		t.Fatalf("askAccepted = %d, want 0 (no command on attached image)", metrics.askAccepted)
+	}
+
+	if metrics.ignored != 0 {
+		t.Fatalf("ignored = %d, want 0 (attached image without command is observed, not ignored-counted)", metrics.ignored)
+	}
+}
+
+func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+		Text:        "!질문 원본 이미지 분석",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		Type:        image.ReplyMessageType,
+		Attachment:  `{"src_type":"image","src_url":"https://dn.kakaocdn.net/ref.jpg"}`,
+		ThreadID:    captureTestThreadID,
+		ThreadScope: 2,
+	})
+
+	if metrics.askAccepted != 1 {
+		t.Fatalf("askAccepted = %d, want 1 (referenced-image ask enqueued)", metrics.askAccepted)
+	}
+}
+
+func TestMessageContextMentionAttachmentFallbackCharacterization(t *testing.T) {
+	t.Parallel()
+
+	attachment := `{"mentions":[{"user_id":"8691114094424718810","name":"카푸치노","at":[4],"len":4}]}`
+
+	fromAttachment := messageContextFromIncoming(&IncomingMessage{
+		Text:       "!누구 @카푸치노",
+		RoomID:     captureTestRoomID,
+		UserID:     testOperatorID,
+		Attachment: attachment,
+	})
+
+	if len(fromAttachment.Mentions) != 1 {
+		t.Fatalf("attachment-only Mentions len = %d, want 1 (fallback parse)", len(fromAttachment.Mentions))
+	}
+
+	if got := fromAttachment.Mentions[0]; got.UserID != "8691114094424718810" || got.Nickname != "카푸치노" || got.Len != 4 {
+		t.Fatalf("attachment-only Mentions[0] = %#v, want attachment-derived mention", got)
+	}
+
+	explicit := messageContextFromIncoming(&IncomingMessage{
+		Text:       "@x",
+		RoomID:     captureTestRoomID,
+		UserID:     testOperatorID,
+		Attachment: attachment,
+		Mentions: []IncomingMentionTarget{
+			{UserID: "222", Nickname: "fromExplicit", At: []int{0}, Len: 1},
+		},
+	})
+
+	if len(explicit.Mentions) != 1 {
+		t.Fatalf("explicit Mentions len = %d, want 1", len(explicit.Mentions))
+	}
+
+	if got := explicit.Mentions[0]; got.UserID != "222" || got.Nickname != "fromExplicit" {
+		t.Fatalf("explicit Mentions[0] = %#v, want explicit mention preserved over attachment", got)
+	}
+
+	none := messageContextFromIncoming(&IncomingMessage{
+		Text:   "hello",
+		RoomID: captureTestRoomID,
+		UserID: testOperatorID,
+	})
+
+	if none.Mentions != nil {
+		t.Fatalf("no-mention Mentions = %#v, want nil", none.Mentions)
+	}
+
+	malformed := messageContextFromIncoming(&IncomingMessage{
+		Text:       "hello",
+		RoomID:     captureTestRoomID,
+		UserID:     testOperatorID,
+		Attachment: `{not json`,
+	})
+
+	if malformed.Mentions != nil {
+		t.Fatalf("malformed-attachment Mentions = %#v, want nil", malformed.Mentions)
+	}
+}
+
+func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	svc := newHotPathTestService(t, replier, metrics)
+
+	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &IncomingMessage{
+		Text:        "그냥 답글",
+		RoomID:      captureTestRoomID,
+		UserID:      captureTestUserID,
+		Type:        image.ReplyMessageType,
+		Attachment:  `{"src_type":"image","src_url":"https://dn.kakaocdn.net/ref.jpg"}`,
+		ThreadID:    captureTestThreadID,
+		ThreadScope: 2,
+	})
+
+	if metrics.askAccepted != 0 {
+		t.Fatalf("askAccepted = %d, want 0 (referenced image without command)", metrics.askAccepted)
+	}
+
+	if metrics.ignored != 1 {
+		t.Fatalf("ignored = %d, want 1 (referenced non-command falls through to ignored)", metrics.ignored)
+	}
+}
