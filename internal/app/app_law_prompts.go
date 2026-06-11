@@ -39,6 +39,7 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 // newBeopmangHTTPClient는 법망 API 전용으로 튜닝된 HTTP 클라이언트를 만들며, lawbot이 단일 호스트로 최대 4개의 goroutine을 fan-out할 때 DefaultTransport의 MaxIdleConnsPerHost=2 초과로 인한 TLS churn과 ResponseHeaderTimeout 부재로 인한 header-stall goroutine 블로킹(전체 Timeout 3m까지)을 방지한다.
 func newBeopmangHTTPClient() *http.Client {
 	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
 		MaxIdleConns:          16,
 		MaxIdleConnsPerHost:   8,
 		IdleConnTimeout:       90 * time.Second,
