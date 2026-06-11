@@ -180,10 +180,15 @@ func readLatexBracketContent(input string, open, closeMark byte) (content string
 	return "", 0, false
 }
 
+var (
+	latexBraceStripper     = strings.NewReplacer("{", "", "}", "", `\`, "")
+	latexBigOperatorJoiner = strings.NewReplacer("Σ [", "Σ[", "Π [", "Π[")
+)
+
 func cleanupLatexText(input string) string {
-	text := strings.NewReplacer("{", "", "}", "", `\`, "").Replace(input)
+	text := latexBraceStripper.Replace(input)
 	text = reLatexOperators.ReplaceAllString(text, " $1 ")
 	text = reLatexWhitespace.ReplaceAllString(text, " ")
-	text = strings.NewReplacer("Σ [", "Σ[", "Π [", "Π[").Replace(text)
+	text = latexBigOperatorJoiner.Replace(text)
 	return strings.TrimSpace(text)
 }
