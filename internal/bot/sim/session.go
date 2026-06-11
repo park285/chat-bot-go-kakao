@@ -178,8 +178,14 @@ func (s Controller) commitSimulationTurn(
 	appendCtx, appendCancel := s.Deps.Runtime.NewSessionAppendContext(ctx)
 	defer appendCancel()
 
-	if err := s.Deps.SimSessions.AppendTurnPair(appendCtx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, promptText, turnResult.narrative, cliproxy.TokenUsage{}, ""); err != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("sim_session_append_failed", slog.Any("error", err))
+	if err := s.Deps.SimSessions.AppendTurnPair(appendCtx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, promptText, turnResult.narrative, cliproxy.TokenUsage{}, ""); err != nil {
+		if s.Deps.Runtime != nil {
+			s.Deps.Runtime.ObserveSessionAppendFailure()
+		}
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("sim_session_append_failed", slog.Any("error", err))
+		}
 	}
 
 	if turnResult.stateUpdated {
