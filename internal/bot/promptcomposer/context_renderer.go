@@ -139,13 +139,13 @@ func memoryDisplayTime(record *memcapture.Record) time.Time {
 	return record.CreatedAt
 }
 
+var memoryTemplateValueSanitizer = strings.NewReplacer("\r", " ", "\n", " ", "|", " ", "\t", " ")
+
 func sanitizeMemoryTemplateValue(value string) string {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return ""
 	}
 
-	replacer := strings.NewReplacer("\r", " ", "\n", " ", "|", " ", "\t", " ")
-
-	return strings.Join(strings.Fields(replacer.Replace(trimmed)), " ")
+	return strings.Join(strings.Fields(memoryTemplateValueSanitizer.Replace(trimmed)), " ")
 }

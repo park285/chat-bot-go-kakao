@@ -127,18 +127,18 @@ func normalizeCasualAnswerBody(body string) string {
 	return cleaned
 }
 
-func stripServiceHonorifics(body string) string {
-	replacer := strings.NewReplacer(
-		"고객님께서", "",
-		"고객님께", "",
-		"고객님을", "",
-		"고객님은", "",
-		"고객님,", "",
-		"고객님", "",
-		"사용자님", "",
-	)
+var serviceHonorificStripper = strings.NewReplacer(
+	"고객님께서", "",
+	"고객님께", "",
+	"고객님을", "",
+	"고객님은", "",
+	"고객님,", "",
+	"고객님", "",
+	"사용자님", "",
+)
 
-	return replacer.Replace(body)
+func stripServiceHonorifics(body string) string {
+	return serviceHonorificStripper.Replace(body)
 }
 
 func collapseLineWhitespace(body string) string {
