@@ -16,6 +16,17 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+// 검증을 건너뛴 경로에서 quota 풀이 무제한 연결로 떨어지지 않도록 하는 방어용 하한값.
+const defaultQuotaMaxOpenConns = 4
+
+func resolveQuotaMaxOpenConns(configured int) int {
+	if configured <= 0 {
+		return defaultQuotaMaxOpenConns
+	}
+
+	return configured
+}
+
 func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) *sql.DB {
 	if databaseURL == "" {
 		return nil
@@ -29,8 +40,9 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 	}
 
 	dbpool.Configure(db, dbpool.PoolConfig{
-		MaxOpenConns:    cfg.DatabaseMaxOpenConns,
-		MaxIdleConns:    cfg.DatabaseMaxIdleConns,
+		MaxOpenConns:    resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns),
+		MaxIdleConns:    1,
+		MaxIdleConnsSet: true,
 		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
 		ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
 	})

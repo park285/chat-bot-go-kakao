@@ -79,10 +79,37 @@ func TestConfigure_PartialConfigOnlyAppliesSetFields(t *testing.T) {
 	db.SetMaxOpenConns(50)
 
 	// MaxIdleConns만 설정, MaxOpenConns는 zero → 기존 값 유지
-	Configure(db, PoolConfig{MaxIdleConns: 5})
+	Configure(db, PoolConfig{MaxIdleConns: 5, MaxIdleConnsSet: true})
 
 	stats := db.Stats()
 	if stats.MaxOpenConnections != 50 {
 		t.Fatalf("MaxOpenConnections = %d, want 50 (unset field should preserve)", stats.MaxOpenConnections)
+	}
+}
+
+func TestResolveMaxIdleConns_ExplicitZeroApplies(t *testing.T) {
+	t.Parallel()
+
+	value, apply := resolveMaxIdleConns(PoolConfig{MaxIdleConns: 0, MaxIdleConnsSet: true})
+	if !apply || value != 0 {
+		t.Fatalf("resolveMaxIdleConns(explicit 0) = (%d, %v), want (0, true)", value, apply)
+	}
+}
+
+func TestResolveMaxIdleConns_UnsetZeroDoesNotApply(t *testing.T) {
+	t.Parallel()
+
+	_, apply := resolveMaxIdleConns(PoolConfig{MaxIdleConns: 0})
+	if apply {
+		t.Fatal("resolveMaxIdleConns(unset 0) apply = true, want false")
+	}
+}
+
+func TestResolveMaxIdleConns_PositiveAppliesEvenWhenUnsetFlag(t *testing.T) {
+	t.Parallel()
+
+	value, apply := resolveMaxIdleConns(PoolConfig{MaxIdleConns: 5})
+	if !apply || value != 5 {
+		t.Fatalf("resolveMaxIdleConns(positive, no flag) = (%d, %v), want (5, true)", value, apply)
 	}
 }
