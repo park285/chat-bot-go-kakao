@@ -51,14 +51,14 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutputRenderer == nil {
-		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
+		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
 	}
 
 	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
 	if err != nil {
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
 
-		return s.finalizePreparedOutput(storageText, replyText, compactCasual)
+		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
 	}
 
 	if parseMeta.UsedFallback {
@@ -89,9 +89,9 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	}
 }
 
-func (s *Service) finalizePreparedOutput(storageText, replyText string, compactCasual bool) answerOutput {
+func finalizePreparedOutput(storageText, replyText string, compactCasual bool, renderAnswerOutput func(string) string) answerOutput {
 	if compactCasual {
-		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)
+		return compactCasualAnswerOutput(storageText, renderAnswerOutput)
 	}
 
 	return answerOutput{ReplyText: replyText, StorageText: storageText}
