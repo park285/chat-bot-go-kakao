@@ -140,22 +140,19 @@ func (h *imageControllerHarness) controller() Controller {
 		ImageLockTimeout: func() time.Duration {
 			return time.Minute
 		},
-		NewJobContext: func(ctx context.Context) context.Context {
-			return ctx
-		},
-		EnqueueCommandJob: func(_ context.Context, _ *MessageMeta, task func()) bool {
+		EnqueueCommandJob: func(ctx context.Context, _ *MessageMeta, task func(jobCtx context.Context)) bool {
 			if h.queueReject {
 				return false
 			}
 
 			if h.inlineJobs {
-				task()
+				task(ctx)
 
 				return true
 			}
 
 			h.jobWG.Go(func() {
-				task()
+				task(ctx)
 			})
 
 			return true

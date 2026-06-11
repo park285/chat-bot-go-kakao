@@ -22,13 +22,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 		releaseAsk()
 	}
 
-	jobCtx := ctx
-
-	if c.newJobContext != nil {
-		jobCtx = c.newJobContext(ctx)
-	}
-
-	submitted := c.enqueueCommandJob(ctx, meta, func() {
+	submitted := c.enqueueCommandJob(ctx, meta, func(jobCtx context.Context) {
 		defer release()
 
 		c.ProcessImageQuestion(jobCtx, meta, imageURL, prompt)
