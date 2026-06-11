@@ -97,6 +97,12 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 
 	if a.webhookTaskPool != nil {
 		steps = append(steps, func() error {
+			if ctxPool, ok := a.webhookTaskPool.(interface {
+				StopAndWaitContext(context.Context) error
+			}); ok {
+				return ctxPool.StopAndWaitContext(ctx)
+			}
+
 			a.webhookTaskPool.StopAndWait()
 
 			return nil
@@ -104,7 +110,15 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 	}
 
 	if a.botCloser != nil {
-		steps = append(steps, a.botCloser.Close)
+		steps = append(steps, func() error {
+			if ctxCloser, ok := a.botCloser.(interface {
+				CloseContext(context.Context) error
+			}); ok {
+				return ctxCloser.CloseContext(ctx)
+			}
+
+			return a.botCloser.Close()
+		})
 	}
 
 	if a.irisClient != nil {
