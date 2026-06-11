@@ -6,11 +6,12 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
-func BenchmarkIncomingMessageFromIris(b *testing.B) {
+func benchIrisMessage() *webhook.Message {
 	sender := "테스트유저"
 	threadID := "thread-1"
 	threadScope := 2
-	msg := &webhook.Message{
+
+	return &webhook.Message{
 		Msg:    "오늘 회의록 정리해서 공유드립니다. 확인 부탁드려요.",
 		Room:   "room-name",
 		Sender: &sender,
@@ -29,6 +30,24 @@ func BenchmarkIncomingMessageFromIris(b *testing.B) {
 			},
 		},
 	}
+}
+
+func TestIncomingMessageFromIrisAllocationBudget(t *testing.T) {
+	msg := benchIrisMessage()
+
+	allocs := testing.AllocsPerRun(100, func() {
+		incoming := incomingMessageFromIris(msg)
+		if incoming.UserID != "123456789" {
+			t.Fatalf("incomingMessageFromIris UserID = %q, want 123456789", incoming.UserID)
+		}
+	})
+	if allocs > 3 {
+		t.Errorf("incomingMessageFromIris allocs/op = %.1f, want <= 3", allocs)
+	}
+}
+
+func BenchmarkIncomingMessageFromIris(b *testing.B) {
+	msg := benchIrisMessage()
 
 	b.ReportAllocs()
 
