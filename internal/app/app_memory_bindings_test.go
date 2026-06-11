@@ -37,7 +37,10 @@ type fakeAgentMemoryStore struct {
 	listOut   []agentmemory.Record
 	deleteID  string
 
-	upserts []agentmemory.Record
+	upserts     []agentmemory.Record
+	batchCalls  [][]agentmemory.Record
+	batchErr    error
+	upsertErrID map[string]error
 }
 
 func (s *fakeAgentMemoryStore) Recall(_ context.Context, scope agentmemory.Scope, query string, limit int) ([]agentmemory.Record, error) {
@@ -96,7 +99,23 @@ func (s *fakeAgentMemoryStore) Delete(_ context.Context, id string) error {
 }
 
 func (s *fakeAgentMemoryStore) Upsert(_ context.Context, record agentmemory.Record) error {
+	if err, ok := s.upsertErrID[record.ID]; ok {
+		return err
+	}
+
 	s.upserts = append(s.upserts, record)
+
+	return nil
+}
+
+func (s *fakeAgentMemoryStore) UpsertBatch(_ context.Context, records []agentmemory.Record) error {
+	s.batchCalls = append(s.batchCalls, append([]agentmemory.Record(nil), records...))
+
+	if s.batchErr != nil {
+		return s.batchErr
+	}
+
+	s.upserts = append(s.upserts, records...)
 
 	return nil
 }

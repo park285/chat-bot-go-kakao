@@ -26,6 +26,7 @@ type agentMemoryStore interface {
 	List(ctx context.Context, scope agentmemory.Scope, limit int) ([]agentmemory.Record, error)
 	Delete(ctx context.Context, id string) error
 	Upsert(ctx context.Context, record agentmemory.Record) error
+	UpsertBatch(ctx context.Context, records []agentmemory.Record) error
 }
 
 type botMemoryContextClient struct {

@@ -97,11 +97,24 @@ func (disabledCapturePublisher) Publish(context.Context, *memcapture.CaptureRequ
 }
 
 func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) (int, []error) {
+	records := p.capturedRecords(input, candidates)
+	if len(records) == 0 {
+		return 0, nil
+	}
+
+	if err := p.store.UpsertBatch(ctx, records); err == nil {
+		return len(records), nil
+	}
+
+	// batch 실패 시 per-record로 fallback한다. captureRecordID가 결정적이고 upsert가
+	// ON CONFLICT (id) DO UPDATE라 일부 성공 후 재실행해도 멱등하므로 중복이 생기지 않는다.
+	return upsertRecordsIndividually(ctx, p.store, records)
+}
+
+func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) []agentmemory.Record {
 	scope := agentmemory.Scope{RoomID: input.RoomID, UserID: input.UserID, ThreadID: input.ThreadID}
 
-	var errs []error
-
-	stored := 0
+	records := make([]agentmemory.Record, 0, len(candidates))
 
 	for i := range candidates {
 		normalized := normalizeAgentMemoryCandidate(&candidates[i])
@@ -114,7 +127,7 @@ func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, inpu
 			continue
 		}
 
-		record := agentmemory.Record{
+		records = append(records, agentmemory.Record{
 			ID:         captureRecordID(input.CaptureID, i),
 			ScopeKey:   scope.Key(),
 			RoomID:     strings.TrimSpace(input.RoomID),
@@ -127,9 +140,21 @@ func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, inpu
 			Importance: candidates[i].Importance,
 			SourceKind: captureTypeChatTurn,
 			CreatedAt:  input.When.UTC(),
-		}
-		if err := p.store.Upsert(ctx, record); err != nil {
-			errs = append(errs, fmt.Errorf("upsert memory document for %q: %w", normalized.title, err))
+		})
+	}
+
+	return records
+}
+
+func upsertRecordsIndividually(ctx context.Context, store agentMemoryStore, records []agentmemory.Record) (int, []error) {
+	var errs []error
+
+	stored := 0
+
+	for i := range records {
+		if err := store.Upsert(ctx, records[i]); err != nil {
+			errs = append(errs, fmt.Errorf("upsert memory document for %q: %w", records[i].Title, err))
+
 			continue
 		}
 

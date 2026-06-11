@@ -29,13 +29,26 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-func (s *Store) Upsert(ctx context.Context, record Record) error {
-	if s == nil || s.pool == nil {
-		return errors.New("agentmemory store unavailable")
-	}
+const upsertMemorySQL = `
+	INSERT INTO memories (id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+	ON CONFLICT (id) DO UPDATE SET
+		scope_key   = EXCLUDED.scope_key,
+		room_id     = EXCLUDED.room_id,
+		user_id     = EXCLUDED.user_id,
+		thread_id   = EXCLUDED.thread_id,
+		title       = EXCLUDED.title,
+		summary     = EXCLUDED.summary,
+		body        = EXCLUDED.body,
+		tags        = EXCLUDED.tags,
+		importance  = EXCLUDED.importance,
+		source_kind = EXCLUDED.source_kind,
+		updated_at  = EXCLUDED.updated_at
+`
 
-	now := time.Now().UTC()
-
+// normalizeRecord는 Upsert/UpsertBatch 공용 정규화다 — 기본 타임스탬프, scope_key 채움,
+// tags nil→[] 후 JSON marshal까지 한 곳에서 처리해 두 경로의 저장 의미를 동일하게 유지한다.
+func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
 	if record.CreatedAt.IsZero() {
 		record.CreatedAt = now
 	}
@@ -55,32 +68,68 @@ func (s *Store) Upsert(ctx context.Context, record Record) error {
 
 	tags, err := json.Marshal(tagList)
 	if err != nil {
-		return fmt.Errorf("marshal memory tags: %w", err)
+		return Record{}, nil, fmt.Errorf("marshal memory tags: %w", err)
 	}
 
-	const query = `
-		INSERT INTO memories (id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (id) DO UPDATE SET
-			scope_key   = EXCLUDED.scope_key,
-			room_id     = EXCLUDED.room_id,
-			user_id     = EXCLUDED.user_id,
-			thread_id   = EXCLUDED.thread_id,
-			title       = EXCLUDED.title,
-			summary     = EXCLUDED.summary,
-			body        = EXCLUDED.body,
-			tags        = EXCLUDED.tags,
-			importance  = EXCLUDED.importance,
-			source_kind = EXCLUDED.source_kind,
-			updated_at  = EXCLUDED.updated_at
-	`
+	return record, tags, nil
+}
 
-	if _, err := s.pool.Exec(ctx, query,
+func upsertArgs(record Record, tags []byte) []any {
+	return []any{
 		record.ID, record.ScopeKey, record.RoomID, record.UserID, record.ThreadID,
 		record.Title, record.Summary, record.Body, tags, record.Importance,
 		record.SourceKind, record.CreatedAt, record.UpdatedAt,
-	); err != nil {
+	}
+}
+
+func (s *Store) Upsert(ctx context.Context, record Record) error {
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	normalized, tags, err := normalizeRecord(record, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+
+	if _, err := s.pool.Exec(ctx, upsertMemorySQL, upsertArgs(normalized, tags)...); err != nil {
 		return fmt.Errorf("upsert memory: %w", err)
+	}
+
+	return nil
+}
+
+// UpsertBatch는 여러 record를 pgx.Batch로 단일 round-trip에 upsert한다. 정규화는 Upsert와
+// 동일(normalizeRecord)하며, record별 결과를 순서대로 읽어 실패한 record를 식별해 wrap한다.
+func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
+	if len(records) == 0 {
+		return nil
+	}
+
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	now := time.Now().UTC()
+
+	batch := &pgx.Batch{}
+
+	for i := range records {
+		normalized, tags, err := normalizeRecord(records[i], now)
+		if err != nil {
+			return fmt.Errorf("normalize memory %d (%q): %w", i, records[i].Title, err)
+		}
+
+		batch.Queue(upsertMemorySQL, upsertArgs(normalized, tags)...)
+	}
+
+	results := s.pool.SendBatch(ctx, batch)
+	defer func() { _ = results.Close() }()
+
+	for i := range records {
+		if _, err := results.Exec(); err != nil {
+			return fmt.Errorf("upsert memory batch %d (%q): %w", i, records[i].Title, err)
+		}
 	}
 
 	return nil
