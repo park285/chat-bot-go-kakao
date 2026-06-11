@@ -296,6 +296,10 @@ func (c *Client) executeGet(ctx context.Context, endpoint string, headers http.H
 // 챌린지가 아닌 일반 429이면 원본 body로 APIError를 반환한다.
 func (c *Client) retryWithChallenge(ctx context.Context, endpoint string, origResp *http.Response) (*http.Response, error) {
 	bodyBytes, readErr := io.ReadAll(io.LimitReader(origResp.Body, 1024))
+	// 챌린지 본문 앞부분만 읽으므로 남은 본문을 bounded drain해야 net/http가
+	// 연결을 idle pool로 반환하여 keep-alive 재사용이 유지된다.
+	drainBody(origResp.Body)
+
 	if readErr != nil {
 		return nil, &APIError{StatusCode: origResp.StatusCode, Body: ""}
 	}
@@ -389,4 +393,15 @@ func readLimitedBody(r io.Reader, limit int64) string {
 	}
 
 	return strings.TrimSpace(string(body))
+}
+
+// maxDrainBytes는 연결 재사용을 위해 본문을 비울 때 읽는 최대 바이트 수이다.
+// 거대한/무한 본문에서 무한 읽기를 막는 상한이다.
+const maxDrainBytes = 1 << 20
+
+// drainBody는 본문의 남은 내용을 bounded 범위에서 비운다.
+// EOF까지 읽힌 본문만 Close 시 연결이 idle pool로 반환되므로, 부분 소비된 응답의
+// keep-alive 재사용을 위해 호출한다.
+func drainBody(r io.Reader) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(r, maxDrainBytes))
 }
