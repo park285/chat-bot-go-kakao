@@ -110,10 +110,9 @@ func newImagePackageController(s *Service) image.Controller {
 			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 		},
 		ImageLockTimeout: s.imageLockTimeout,
-		NewJobContext:    withoutCancelWithRequestDeadlineValue,
-		EnqueueCommandJob: func(ctx context.Context, meta *image.MessageMeta, task func()) bool {
-			return enqueueCommandJob(ctx, s, "image", meta, nil, func(context.Context, *messageContext) {
-				task()
+		EnqueueCommandJob: func(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
+			return enqueueCommandJob(ctx, s, "image", meta, nil, func(jobCtx context.Context, _ *messageContext) {
+				task(jobCtx)
 			})
 		},
 		HandleGuardFailure: func(ctx context.Context, meta *image.MessageMeta, err error) {
