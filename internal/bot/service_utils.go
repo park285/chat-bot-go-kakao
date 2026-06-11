@@ -11,6 +11,22 @@ import (
 
 type detachedRequestDeadlineContextKey = bottypes.DetachedRequestDeadlineContextKey
 
+func positiveDuration(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+
+	return fallback
+}
+
+func positiveInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+
+	return fallback
+}
+
 func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	base := context.WithoutCancel(ctx)
 

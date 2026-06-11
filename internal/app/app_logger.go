@@ -23,12 +23,3 @@ func newLogger(level slog.Level, format, dir, fileName string, rotation runtimek
 
 	return logger, closer, nil
 }
-
-func NewLoggerForReuse(level slog.Level, format, dir, fileName string, rotation runtimekit.LogRotation) (*slog.Logger, io.Closer, error) {
-	logger, closer, err := newLogger(level, format, dir, fileName, rotation)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create reusable logger: %w", err)
-	}
-
-	return logger, closer, nil
-}

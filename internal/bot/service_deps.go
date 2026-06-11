@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -213,9 +212,9 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		commandWorkers:              opts.CommandWorkers,
 		commandQueueSize:            opts.CommandQueueSize,
 		streamGen:                   resolveStreamGenerator(generator),
-		streamGenerationTimeout:     defaults.PositiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
-		streamNotifyFirstDelay:      defaults.PositiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
-		streamNotifySecondDelay:     defaults.PositiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
+		streamGenerationTimeout:     positiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
+		streamNotifyFirstDelay:      positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
+		streamNotifySecondDelay:     positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
 		sessionAppendTimeout:        opts.SessionAppendTimeout,
 		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),

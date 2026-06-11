@@ -1,10 +1,8 @@
-package defaults_test
+package bot
 
 import (
 	"testing"
 	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/defaults"
 )
 
 func TestPositiveDuration(t *testing.T) {
@@ -40,9 +38,9 @@ func TestPositiveDuration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := defaults.PositiveDuration(tt.value, tt.fallback)
+			got := positiveDuration(tt.value, tt.fallback)
 			if got != tt.want {
-				t.Fatalf("PositiveDuration(%v, %v) = %v, want %v", tt.value, tt.fallback, got, tt.want)
+				t.Fatalf("positiveDuration(%v, %v) = %v, want %v", tt.value, tt.fallback, got, tt.want)
 			}
 		})
 	}
@@ -81,9 +79,9 @@ func TestPositiveInt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := defaults.PositiveInt(tt.value, tt.fallback)
+			got := positiveInt(tt.value, tt.fallback)
 			if got != tt.want {
-				t.Fatalf("PositiveInt(%d, %d) = %d, want %d", tt.value, tt.fallback, got, tt.want)
+				t.Fatalf("positiveInt(%d, %d) = %d, want %d", tt.value, tt.fallback, got, tt.want)
 			}
 		})
 	}
