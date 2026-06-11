@@ -124,9 +124,7 @@ func (g *Guard) evaluate(input, source string) Evaluation {
 		return result, nil
 	})
 	if err != nil {
-		policy := g.policy()
-
-		return Evaluation{Decision: DecisionAllow, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold}
+		return g.fallbackEvaluation(g.policy(), source, err.Error())
 	}
 
 	if evaluation, ok := value.(Evaluation); ok {
@@ -136,9 +134,24 @@ func (g *Guard) evaluate(input, source string) Evaluation {
 		return evaluation
 	}
 
-	policy := g.policy()
+	return g.fallbackEvaluation(g.policy(), source, "evaluation type assertion failed")
+}
 
-	return Evaluation{Decision: DecisionAllow, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold}
+// fallbackEvaluation은 guard 평가가 실패했을 때의 conservative fallback이다.
+// Review는 EnsureSafe/EnsureSafeFrom에서 차단되지 않으므로(Malicious는 Block만 true)
+// 사용자를 hard-block하지 않으면서 운영이 인지할 수 있도록 Error 로깅 후 Review를 반환한다.
+func (g *Guard) fallbackEvaluation(policy compiledPolicy, source, reason string) Evaluation {
+	if g != nil && g.logger != nil {
+		attrs := []any{slog.String("reason", reason)}
+
+		if source != "" {
+			attrs = append(attrs, slog.String("source", source))
+		}
+
+		g.logger.Error("guard_evaluation_fallback", attrs...)
+	}
+
+	return Evaluation{Decision: DecisionReview, Score: 0, Hits: nil, Threshold: policy.BlockThreshold, ReviewThreshold: policy.ReviewThreshold, Source: source}
 }
 
 func (g *Guard) policy() compiledPolicy {
