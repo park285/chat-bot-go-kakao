@@ -178,9 +178,11 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	jobMeta := cloneMessageContext(meta)
-	jobCtx, cancel := detachedJobContextWithCeiling(ctx, maxCommandJobTimeout(s))
+	ceiling := maxCommandJobTimeout(s)
 
 	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
+		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+
 		defer cancel()
 		defer releaseCommandLock(release)
 
@@ -192,13 +194,14 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	s.commandJobs.Add(1)
 
 	if ok := s.commandPool.TrySubmit(func() {
+		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+
 		defer cancel()
 		defer s.commandJobs.Done()
 		defer releaseCommandLock(release)
 
 		run(jobCtx, jobMeta)
 	}); !ok {
-		cancel()
 		s.commandJobs.Done()
 		s.observeCommandQueueFull(commandKind, meta)
 

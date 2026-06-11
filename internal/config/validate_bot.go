@@ -178,6 +178,10 @@ func (c *Config) validateBotImageQuota() []string {
 		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
 	}
 
+	if c.LongTermMemoryEnabled || strings.TrimSpace(c.DatabaseURL) != "" {
+		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
+	}
+
 	return problems
 }
 
@@ -365,7 +369,6 @@ func (c *Config) validateBotCaptureProducer() []string {
 
 	problems = appendMinInt(problems, c.MemoryIndexWorkers, 1, "MEMORY_INDEX_WORKERS must be >= 1")
 	problems = appendMinInt(problems, c.MemoryIndexQueueSize, 1, "MEMORY_INDEX_QUEUE_SIZE must be >= 1")
-	problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
 
 	if c.MemoryIndexRateLimit < 0 {
 		problems = append(problems, "MEMORY_INDEX_RATE_LIMIT must be >= 0")

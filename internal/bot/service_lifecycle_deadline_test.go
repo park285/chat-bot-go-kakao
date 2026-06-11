@@ -109,3 +109,54 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 		t.Fatal("command job did not run within 2s")
 	}
 }
+
+func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+		GenerationTimeout: 45 * time.Second,
+	})
+
+	svc.inlineCommandJobs = false
+
+	pool := workerpool.NewQueued(workerpool.QueuedConfig{Workers: 1, QueueSize: 1})
+
+	t.Cleanup(pool.StopAndWait)
+
+	svc.commandPool = pool
+
+	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancelExpired()
+
+	type observed struct {
+		err       error
+		remaining time.Duration
+		ok        bool
+	}
+
+	result := make(chan observed, 1)
+
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+
+	if ok := enqueueCommandJob(expired, svc, "ask", meta, func() {}, func(jobCtx context.Context, _ *messageContext) {
+		dl, has := jobCtx.Deadline()
+		result <- observed{err: jobCtx.Err(), remaining: time.Until(dl), ok: has}
+	}); !ok {
+		t.Fatal("enqueueCommandJob() = false, want true")
+	}
+
+	want := maxCommandJobTimeout(svc)
+
+	select {
+	case got := <-result:
+		if got.err != nil {
+			t.Fatalf("job ctx already expired at start (%v); queue wait must not consume the job ceiling", got.err)
+		}
+
+		if !got.ok || got.remaining < want-time.Second || got.remaining > want+5*time.Second {
+			t.Fatalf("job ceiling remaining = %v, want ~%v measured from job start", got.remaining, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("command job did not run within 2s")
+	}
+}

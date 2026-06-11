@@ -131,3 +131,17 @@ func TestValidateMemoryIgnoresQuotaMaxOpenConns(t *testing.T) {
 		t.Fatalf("ValidateMemory() = %v, want nil (quota budget is a bot-only concern)", err)
 	}
 }
+
+func TestValidateBotRejectsZeroQuotaConnsWhenMemoryDisabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.LongTermMemoryEnabled = false
+	cfg.DatabaseURL = "postgres://localhost:5432/chatbot"
+	cfg.DatabaseQuotaMaxOpenConns = 0
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1",
+	)
+}
