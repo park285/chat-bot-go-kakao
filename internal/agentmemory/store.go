@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -136,8 +137,12 @@ func (s *Store) Recall(ctx context.Context, scope Scope, query string, limit int
 	}), nil
 }
 
+func shouldUseTrigramRecall(query string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(query)) >= 2
+}
+
 func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string, limit int) ([]rankCandidate, error) {
-	if query == "" {
+	if !shouldUseTrigramRecall(query) {
 		recentSQL := `SELECT ` + memoryColumns + `, 0::float8 AS sim FROM memories WHERE scope_key = $1 ORDER BY updated_at DESC LIMIT $2`
 
 		rows, err := s.pool.Query(ctx, recentSQL, scope.Key(), limit)
