@@ -40,6 +40,10 @@ type botMemoryCaptureEnqueueFailureObserver interface {
 	ObserveBotMemoryCaptureEnqueueFailure()
 }
 
+type botSessionAppendFailureObserver interface {
+	ObserveBotSessionAppendFailure()
+}
+
 type botAlreadyProcessingObserver interface {
 	ObserveBotAlreadyProcessing()
 }
@@ -68,6 +72,7 @@ type botMetrics interface {
 	botReplyFailureObserver
 	botAnswerReplyObserver
 	botMemoryCaptureEnqueueFailureObserver
+	botSessionAppendFailureObserver
 	botAlreadyProcessingObserver
 	drawAcceptedObserver
 	drawQueueFullObserver
@@ -103,6 +108,8 @@ func (noopBotMetrics) ObserveBotReplyFailure() {}
 func (noopBotMetrics) ObserveBotAnswerReply() {}
 
 func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+
+func (noopBotMetrics) ObserveBotSessionAppendFailure() {}
 
 func (noopBotMetrics) ObserveBotAlreadyProcessing() {}
 

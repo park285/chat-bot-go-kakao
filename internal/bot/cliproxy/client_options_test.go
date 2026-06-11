@@ -158,3 +158,13 @@ func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
 		t.Fatalf("withDefaultClientOptions() = %#v, want %#v", got, want)
 	}
 }
+
+func TestNewTransportHonorsEnvironmentProxy(t *testing.T) {
+	t.Parallel()
+
+	transport := newTransport(nil)
+
+	if transport.Proxy == nil {
+		t.Fatal("transport.Proxy = nil, want http.ProxyFromEnvironment so HTTP(S)_PROXY env vars are honored")
+	}
+}

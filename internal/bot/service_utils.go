@@ -32,6 +32,18 @@ func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context 
 	return context.WithValue(base, detachedRequestDeadlineContextKey{}, deadline)
 }
 
+// detachedJobContextWithCeiling은 job 실행 시작 시점에 호출해야 한다 —
+// enqueue 시점에 만들면 큐 대기가 ceiling을 소모해 dequeue 직후 만료된 ctx로 실행된다.
+func detachedJobContextWithCeiling(ctx context.Context, ceiling time.Duration) (context.Context, context.CancelFunc) {
+	base := withoutCancelWithRequestDeadlineValue(ctx)
+
+	if ceiling <= 0 {
+		return base, func() {}
+	}
+
+	return context.WithTimeout(base, ceiling)
+}
+
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageContext, logKey, detail, messageKey, failureLog string) {
 	if s.logger != nil {
 		s.logger.Warn(logKey,
@@ -48,6 +60,7 @@ func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageConte
 type captureTaskQueue interface {
 	TrySubmit(task func()) bool
 	StopAndWait()
+	StopAndWaitContext(ctx context.Context) error
 }
 
 type IncomingMessage = bottypes.IncomingMessage

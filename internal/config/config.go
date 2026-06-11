@@ -86,19 +86,20 @@ type ImageConfig struct {
 }
 
 type MemoryStoreConfig struct {
-	DatabaseURL              string
-	DatabaseBootstrapEnabled bool
-	DatabaseMaxOpenConns     int
-	DatabaseMaxIdleConns     int
-	DatabaseConnMaxLifetime  time.Duration
-	DatabaseConnMaxIdleTime  time.Duration
-	MemoryTopK               int
-	MemoryContextLimit       int
-	IndexingTimeout          time.Duration
-	MemoryIndexWorkers       int
-	MemoryIndexQueueSize     int
-	MemoryIndexRateLimit     float64
-	MemoryIndexRateBurst     int
+	DatabaseURL               string
+	DatabaseBootstrapEnabled  bool
+	DatabaseMaxOpenConns      int
+	DatabaseQuotaMaxOpenConns int
+	DatabaseMaxIdleConns      int
+	DatabaseConnMaxLifetime   time.Duration
+	DatabaseConnMaxIdleTime   time.Duration
+	MemoryTopK                int
+	MemoryContextLimit        int
+	IndexingTimeout           time.Duration
+	MemoryIndexWorkers        int
+	MemoryIndexQueueSize      int
+	MemoryIndexRateLimit      float64
+	MemoryIndexRateBurst      int
 }
 
 type WebhookConfig struct {

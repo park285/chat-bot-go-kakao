@@ -13,7 +13,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
-const testThread = "thread"
+const (
+	testThread = "thread"
+	testRoom   = "room"
+)
 
 func TestHydrateSimulationStateMergesPreviousValues(t *testing.T) {
 	prev := simTestState()
@@ -195,7 +198,7 @@ func TestGenerateSimulationStateUpdateHydratesGeneratorOutput(t *testing.T) {
 		Guard:     &simTestGuard{},
 		Prompts:   simTestPrompts(t),
 	}}
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 
 	next, ok := ctrl.generateSimulationStateUpdate(t.Context(), meta, &prev, "go", "narrative")
 	if !ok {
@@ -229,7 +232,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 		SimSessions: sessionStore,
 		SimHistory:  historyStore,
 	}}
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	next := simTestState()
 
 	next.Session.Turn = 20
@@ -262,7 +265,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 }
 
 func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testing.T) {
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	previous := simTestState()
 	checkpoint := &simstate.Checkpoint{
 		Version:    simstate.SaveVersion,
@@ -315,7 +318,7 @@ func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testin
 }
 
 func TestLoadSimulationTurnStateAndResetCommand(t *testing.T) {
-	meta := &messageContext{RoomID: "room", ThreadID: testThread, UserID: messageRoleUser}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
 	runtime := &simTestRuntime{sendAnswerOK: true}
 	ctrl := Controller{Deps: Deps{
 		Runtime: runtime,

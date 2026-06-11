@@ -191,6 +191,12 @@ func (r serviceSimRuntime) ValidateGeneratedAnswer(text string) error {
 	return nil
 }
 
+func (r serviceSimRuntime) ObserveSessionAppendFailure() {
+	if r.metrics != nil {
+		r.metrics.ObserveBotSessionAppendFailure()
+	}
+}
+
 func simDepsVal(s *Service) sim.Deps {
 	s = ensureServiceNilGuards(s)
 

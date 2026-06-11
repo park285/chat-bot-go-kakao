@@ -65,6 +65,7 @@ func newTransport(opt *ClientOptions) *http.Transport {
 	normalizedOpt := withDefaultClientOptions(opt)
 
 	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
 		MaxIdleConns:          normalizedOpt.MaxIdleConns,
 		MaxIdleConnsPerHost:   normalizedOpt.MaxIdleConnsPerHost,
 		IdleConnTimeout:       normalizedOpt.IdleConnTimeout,

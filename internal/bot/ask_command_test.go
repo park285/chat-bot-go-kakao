@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,8 @@ func (q *askCommandRecordingQueue) TrySubmit(task func()) bool {
 }
 
 func (q *askCommandRecordingQueue) StopAndWait() {}
+
+func (q *askCommandRecordingQueue) StopAndWaitContext(context.Context) error { return nil }
 
 func TestAskCommandUsageRejectsBannedUserEarly(t *testing.T) {
 	t.Parallel()

@@ -29,21 +29,88 @@ type Metrics struct {
 	botAnswerReplies                atomic.Uint64
 	botMemoryCaptureEnqueueFailures atomic.Uint64
 	botAlreadyProcessing            atomic.Uint64
+	botSessionAppendFailures        atomic.Uint64
 	drawAccepted                    atomic.Uint64
 	drawQueueFull                   atomic.Uint64
 	commandQueueFull                atomic.Uint64
+
+	handlerDuration *histogram
+	enqueueWait     *histogram
+	dedupLatency    *histogram
+	queueDepth      atomic.Int64
+
+	diagnosticsSource atomic.Pointer[func() WebhookDiagnostics]
+}
+
+// WebhookDiagnostics는 webhook 핸들러 진단 스냅샷을 /metrics로 노출하기 위한 운영 값입니다.
+type WebhookDiagnostics struct {
+	WorkersConfigured int
+	QueueSize         int
+	Pending           int
+	InFlight          int
+	EnqueueRejected   uint64
+	QueueFullCount    uint64
+	HandlerTimeouts   uint64
+}
+
+// webhookLatencyBuckets는 ms~분 범위를 덮는 초 단위 경계입니다.
+var webhookLatencyBuckets = []float64{
+	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120,
 }
 
 func NewMetrics() *Metrics {
-	return &Metrics{}
+	return &Metrics{
+		handlerDuration: newHistogram(webhookLatencyBuckets),
+		enqueueWait:     newHistogram(webhookLatencyBuckets),
+		dedupLatency:    newHistogram(webhookLatencyBuckets),
+	}
 }
 
-// iris-client-go webhook.Metrics 인터페이스 충족용 (latency/depth 관측은 미구현).
-func (m *Metrics) ObserveDecodeLatency(_ time.Duration)   {}
-func (m *Metrics) ObserveDedupLatency(_ time.Duration)    {}
-func (m *Metrics) ObserveEnqueueWait(_ time.Duration)     {}
-func (m *Metrics) ObserveQueueDepth(_ int)                {}
-func (m *Metrics) ObserveHandlerDuration(_ time.Duration) {}
+func (m *Metrics) SetWebhookDiagnosticsSource(source func() WebhookDiagnostics) {
+	if m == nil {
+		return
+	}
+
+	if source == nil {
+		m.diagnosticsSource.Store(nil)
+
+		return
+	}
+
+	m.diagnosticsSource.Store(&source)
+}
+
+func (m *Metrics) ObserveDecodeLatency(_ time.Duration) {}
+
+func (m *Metrics) ObserveDedupLatency(d time.Duration) {
+	if m != nil && m.dedupLatency != nil {
+		m.dedupLatency.observe(d.Seconds())
+	}
+}
+
+func (m *Metrics) ObserveEnqueueWait(d time.Duration) {
+	if m != nil && m.enqueueWait != nil {
+		m.enqueueWait.observe(d.Seconds())
+	}
+}
+
+func (m *Metrics) ObserveQueueDepth(depth int) {
+	if m != nil {
+		m.queueDepth.Store(int64(depth))
+	}
+}
+
+func (m *Metrics) ObserveHandlerDuration(d time.Duration) {
+	if m != nil && m.handlerDuration != nil {
+		m.handlerDuration.observe(d.Seconds())
+	}
+}
+
+func (m *Metrics) ObserveBotSessionAppendFailure() {
+	if m != nil {
+		m.botSessionAppendFailures.Add(1)
+	}
+}
 
 func (m *Metrics) ObserveRequest() {
 	if m != nil {
@@ -211,6 +278,7 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_answer_replies_total", help: "Total number of successful answer replies sent back to Iris.", value: m.botAnswerReplies.Load()},
 			{name: "chat_bot_bot_memory_capture_enqueue_failures_total", help: "Total number of long-term memory capture publish failures.", value: m.botMemoryCaptureEnqueueFailures.Load()},
 			{name: "chat_bot_bot_already_processing_total", help: "Total number of ask requests rejected because the user already has an active question.", value: m.botAlreadyProcessing.Load()},
+			{name: "chat_bot_bot_session_append_failures_total", help: "Total number of session-history append failures after a reply was already sent.", value: m.botSessionAppendFailures.Load()},
 			{name: "chat_bot_command_queue_full_total", help: "Total number of command jobs dropped because the command pool queue was full.", value: m.commandQueueFull.Load()},
 		}
 
@@ -227,6 +295,16 @@ func (m *Metrics) Handler() http.Handler {
 				return
 			}
 		}
+
+		if !m.writeHistograms(w) {
+			return
+		}
+
+		if !m.writeQueueDepth(w) {
+			return
+		}
+
+		m.writeDiagnostics(w)
 	})
 }
 

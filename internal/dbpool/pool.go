@@ -6,10 +6,25 @@ import (
 )
 
 type PoolConfig struct {
-	MaxOpenConns    int
-	MaxIdleConns    int // 양수만 적용. 유휴 연결을 0으로 설정하려면 SetMaxIdleConns 직접 호출.
+	MaxOpenConns int
+	MaxIdleConns int
+	// MaxIdleConnsSet이 true면 MaxIdleConns가 0이어도 그대로 적용해 유휴 풀을 비활성화한다.
+	// false면 기존 동작과 동일하게 양수일 때만 적용한다.
+	MaxIdleConnsSet bool
 	ConnMaxLifetime time.Duration
 	ConnMaxIdleTime time.Duration
+}
+
+func resolveMaxIdleConns(cfg PoolConfig) (int, bool) {
+	if cfg.MaxIdleConnsSet {
+		return cfg.MaxIdleConns, true
+	}
+
+	if cfg.MaxIdleConns > 0 {
+		return cfg.MaxIdleConns, true
+	}
+
+	return 0, false
 }
 
 func Configure(db *sql.DB, cfg PoolConfig) {
@@ -21,8 +36,8 @@ func Configure(db *sql.DB, cfg PoolConfig) {
 		db.SetMaxOpenConns(cfg.MaxOpenConns)
 	}
 
-	if cfg.MaxIdleConns > 0 {
-		db.SetMaxIdleConns(cfg.MaxIdleConns)
+	if value, apply := resolveMaxIdleConns(cfg); apply {
+		db.SetMaxIdleConns(value)
 	}
 
 	if cfg.ConnMaxLifetime > 0 {

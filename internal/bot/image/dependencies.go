@@ -64,8 +64,7 @@ type Dependencies struct {
 	NewDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout              func() time.Duration
-	NewJobContext                 func(ctx context.Context) context.Context
-	EnqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func()) bool
+	EnqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
 	HandleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
 	EnsureSafeFrom                func(input, source string) error
 	DownloadImage                 func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
@@ -90,8 +89,7 @@ type Controller struct {
 	newDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
 	acquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	imageLockTimeout              func() time.Duration
-	newJobContext                 func(ctx context.Context) context.Context
-	enqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func()) bool
+	enqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
 	handleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
 	ensureSafeFrom                func(input, source string) error
 	downloadImageFn               func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
@@ -115,7 +113,6 @@ func NewController(deps Dependencies) Controller {
 		newDependencyContext:          deps.NewDependencyContext,
 		acquireUserLock:               deps.AcquireUserLock,
 		imageLockTimeout:              deps.ImageLockTimeout,
-		newJobContext:                 deps.NewJobContext,
 		enqueueCommandJob:             deps.EnqueueCommandJob,
 		handleGuardFailure:            deps.HandleGuardFailure,
 		ensureSafeFrom:                deps.EnsureSafeFrom,

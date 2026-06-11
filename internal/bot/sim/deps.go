@@ -56,6 +56,7 @@ type Runtime interface {
 	CommandLockTimeout(jobTimeout time.Duration) time.Duration
 	PromptCacheKey(meta *messageContext) string
 	ValidateGeneratedAnswer(answer string) error
+	ObserveSessionAppendFailure()
 }
 
 type UserLockScope string

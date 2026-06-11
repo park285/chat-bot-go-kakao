@@ -172,16 +172,18 @@ var _ PromptGuard = (*stubGuard)(nil)
 // -- stubMetrics --
 
 type stubMetrics struct {
-	askAccepted      int
-	templateFailures int
-	generationFailed int
-	safetyBlocked    int
+	askAccepted         int
+	templateFailures    int
+	generationFailed    int
+	safetyBlocked       int
+	sessionAppendFailed int
 }
 
-func (s *stubMetrics) ObserveBotAskAccepted()       { s.askAccepted++ }
-func (s *stubMetrics) ObserveBotTemplateFailure()   { s.templateFailures++ }
-func (s *stubMetrics) ObserveBotGenerationFailure() { s.generationFailed++ }
-func (s *stubMetrics) ObserveBotSafetyBlocked()     { s.safetyBlocked++ }
+func (s *stubMetrics) ObserveBotAskAccepted()          { s.askAccepted++ }
+func (s *stubMetrics) ObserveBotTemplateFailure()      { s.templateFailures++ }
+func (s *stubMetrics) ObserveBotGenerationFailure()    { s.generationFailed++ }
+func (s *stubMetrics) ObserveBotSafetyBlocked()        { s.safetyBlocked++ }
+func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++ }
 
 var _ BotMetrics = (*stubMetrics)(nil)
 

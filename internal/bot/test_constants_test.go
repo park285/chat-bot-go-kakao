@@ -19,6 +19,7 @@ const (
 	testDrawCommand    = "!그림 cat"
 	testAskCommand     = "!질문 hello"
 	testAskTestCommand = "!질문 테스트"
+	testAskHello       = "!질문 안녕"
 
 	testRoleUser      = "user"
 	testRoleAssistant = "assistant"

@@ -88,6 +88,7 @@ type BotMetrics interface {
 	ObserveBotTemplateFailure()
 	ObserveBotGenerationFailure()
 	ObserveBotSafetyBlocked()
+	ObserveBotSessionAppendFailure()
 }
 
 type SessionStore interface {

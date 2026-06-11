@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 		return nil
 	}
 
-	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, &http.Client{Timeout: 3 * time.Minute})
+	beopmangClient := beopmang.NewClient(cfg.LawBotBeopmangURL, newBeopmangHTTPClient())
 	provider := lawbot.NewProvider(beopmangClient, cfg.LawBotMaxArticles, cfg.LawBotMaxCases, logger)
 
 	if resolver := loadLawIndexResolver(logger); resolver != nil {
@@ -33,6 +34,27 @@ func buildLawProvider(cfg *config.Config, logger *slog.Logger) *lawbot.Provider 
 	}
 
 	return provider
+}
+
+// newBeopmangHTTPClient는 법망 API 전용으로 튜닝된 HTTP 클라이언트를 만들며, lawbot이 단일 호스트로 최대 4개의 goroutine을 fan-out할 때 DefaultTransport의 MaxIdleConnsPerHost=2 초과로 인한 TLS churn과 ResponseHeaderTimeout 부재로 인한 header-stall goroutine 블로킹(전체 Timeout 3m까지)을 방지한다.
+func newBeopmangHTTPClient() *http.Client {
+	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+	}
+
+	return &http.Client{
+		Timeout:   3 * time.Minute,
+		Transport: transport,
+	}
 }
 
 func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {

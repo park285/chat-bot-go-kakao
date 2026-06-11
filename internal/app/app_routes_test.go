@@ -113,6 +113,39 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 	}
 }
 
+func TestRoutesMetricsExposeWebhookDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	wh := newTestWebhook(t.Context())
+	bindWebhookDiagnostics(metrics, wh)
+
+	app := &App{cfg: &config.Config{ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true, MetricsPublicEnabled: true}}, webhook: wh, metrics: metrics}
+	handler := app.routes()
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+
+	for _, want := range []string{
+		"chat_bot_webhook_workers_configured ",
+		"chat_bot_webhook_queue_size ",
+		"chat_bot_webhook_pending ",
+		"chat_bot_webhook_inflight ",
+		"chat_bot_webhook_queue_full_total ",
+		"chat_bot_webhook_handler_timeouts_total ",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	t.Parallel()
 

@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+var reMarkdownBlankRun = regexp.MustCompile(`\n{3,}`)
+
 func cleanupMarkdownSpacing(input string) string {
 	lines := strings.Split(input, "\n")
 	for index, line := range lines {
@@ -15,6 +17,6 @@ func cleanupMarkdownSpacing(input string) string {
 	}
 
 	result := strings.Join(lines, "\n")
-	result = regexp.MustCompile(`\n{3,}`).ReplaceAllString(result, "\n\n")
+	result = reMarkdownBlankRun.ReplaceAllString(result, "\n\n")
 	return result
 }

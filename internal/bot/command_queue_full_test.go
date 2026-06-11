@@ -22,6 +22,8 @@ func (q *rejectingTaskQueue) TrySubmit(func()) bool {
 
 func (q *rejectingTaskQueue) StopAndWait() {}
 
+func (q *rejectingTaskQueue) StopAndWaitContext(context.Context) error { return nil }
+
 func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 	t.Parallel()
 

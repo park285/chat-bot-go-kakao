@@ -191,6 +191,35 @@ func TestEscapeLikePatternEscapesMetacharacters(t *testing.T) {
 	}
 }
 
+func TestShouldUseTrigramRecallRejectsDegenerateQueries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		query string
+		want  bool
+	}{
+		{name: "empty", query: "", want: false},
+		{name: "whitespace only", query: "   ", want: false},
+		{name: "single korean rune", query: "안", want: false},
+		{name: "single ascii rune", query: "a", want: false},
+		{name: "single rune with surrounding space", query: " a ", want: false},
+		{name: "two korean runes", query: "안녕", want: true},
+		{name: "two ascii runes", query: "ab", want: true},
+		{name: "long query", query: "kimchi recipe", want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := shouldUseTrigramRecall(tt.query); got != tt.want {
+				t.Fatalf("shouldUseTrigramRecall(%q) = %v, want %v", tt.query, got, tt.want)
+			}
+		})
+	}
+}
+
 func equalMemcaptureRecord(a, b memcapture.Record) bool {
 	if a.ID != b.ID || a.Title != b.Title || a.Summary != b.Summary || a.Body != b.Body ||
 		a.Importance != b.Importance || !a.CreatedAt.Equal(b.CreatedAt) || !a.UpdatedAt.Equal(b.UpdatedAt) {

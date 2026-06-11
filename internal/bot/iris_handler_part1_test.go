@@ -190,13 +190,18 @@ func TestIncomingMessageFromIrisFallsBackToAttachmentMentions(t *testing.T) {
 		t.Fatalf("Attachment = %q, want raw attachment preserved", incoming.Attachment)
 	}
 
-	if len(incoming.Mentions) != 1 {
-		t.Fatalf("Mentions len = %d, want 1 from attachment fallback", len(incoming.Mentions))
+	if incoming.Mentions != nil {
+		t.Fatalf("Mentions = %#v, want nil (attachment fallback deferred to messageContextFromIncoming)", incoming.Mentions)
 	}
 
-	got := incoming.Mentions[0]
+	meta := messageContextFromIncoming(&incoming)
+	if len(meta.Mentions) != 1 {
+		t.Fatalf("meta.Mentions len = %d, want 1 from attachment fallback", len(meta.Mentions))
+	}
+
+	got := meta.Mentions[0]
 	if got.UserID != "8691114094424718810" || got.Nickname != "카푸치노" || got.Len != 4 {
-		t.Fatalf("Mentions[0] = %#v, want attachment-derived mention", got)
+		t.Fatalf("meta.Mentions[0] = %#v, want attachment-derived mention", got)
 	}
 }
 

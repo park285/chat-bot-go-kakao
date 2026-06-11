@@ -170,7 +170,7 @@ func TestValidateBotRequiresCaptureProducerSettings(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"MEMORY_INDEX_TIMEOUT must be > 0",
 		"MEMORY_INDEX_WORKERS must be >= 1",
-		"MEMORY_INDEX_QUEUE_SIZE must be >= 0",
+		"MEMORY_INDEX_QUEUE_SIZE must be >= 1",
 		"MEMORY_INDEX_RATE_LIMIT must be >= 0",
 		"MEMORY_INDEX_RATE_BURST must be >= 1",
 	)

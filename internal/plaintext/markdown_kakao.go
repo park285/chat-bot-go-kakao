@@ -34,10 +34,11 @@ func replaceKakaoQuoteInlineCode(line string) string {
 	return reMarkdownInlineCode.ReplaceAllString(line, "⦗ $1 ⦘")
 }
 
+var reKakaoBacktickRun = regexp.MustCompile("`+")
+
 func renderKakaoCodeLines(code string) string {
 	lines := strings.Split(code, "\n")
 	rendered := make([]string, 0, len(lines))
-	reBackticks := regexp.MustCompile("`+")
 	for _, line := range lines {
 		if line == "" {
 			rendered = append(rendered, "")
@@ -45,7 +46,7 @@ func renderKakaoCodeLines(code string) string {
 		}
 
 		maxBackticks := 0
-		for _, segment := range reBackticks.FindAllString(line, -1) {
+		for _, segment := range reKakaoBacktickRun.FindAllString(line, -1) {
 			if len(segment) > maxBackticks {
 				maxBackticks = len(segment)
 			}

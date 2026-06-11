@@ -178,9 +178,12 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	jobMeta := cloneMessageContext(meta)
-	jobCtx := withoutCancelWithRequestDeadlineValue(ctx)
+	ceiling := maxCommandJobTimeout(s)
 
 	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
+		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+
+		defer cancel()
 		defer releaseCommandLock(release)
 
 		run(jobCtx, jobMeta)
@@ -191,6 +194,9 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	s.commandJobs.Add(1)
 
 	if ok := s.commandPool.TrySubmit(func() {
+		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+
+		defer cancel()
 		defer s.commandJobs.Done()
 		defer releaseCommandLock(release)
 
@@ -258,6 +264,9 @@ func commandLockTimeout(s *Service, jobTimeout time.Duration) time.Duration {
 	return time.Duration(queuedBatches+2)*max(jobTimeout, maxJobTimeout) + userLockSlack
 }
 
+// maxCommandJobTimeout은 jobCtx의 상한 ceiling이며 두 불변을 전제한다.
+// 이 ceiling은 jobCtx에서 직접 도는 소비자(sim store I/O, stage 간 glue)만 묶는다 — answer pipeline의 generation/reply/append는 context.WithoutCancel로 재분리해 각자 budget을 쓴다.
+// 또한 ceiling은 commandLockTimeout이 산출하는 user-lock TTL 이하여야 한다(job은 자기 lock보다 먼저 죽어야 한다).
 func maxCommandJobTimeout(s *Service) time.Duration {
 	maxTimeout := max(s.generationTimeout, s.imageVisionTimeout+s.generationTimeout)
 	if s.streamGen != nil {

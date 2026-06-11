@@ -8,7 +8,6 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 )
 
 type irisMessageHandlerAdapter struct {
@@ -66,10 +65,6 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
-
-	if len(incoming.Mentions) == 0 {
-		incoming.Mentions = mentions.TargetsFromAttachment(msg.JSON.Attachment)
-	}
 
 	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
 		incoming.Type = payloadType
