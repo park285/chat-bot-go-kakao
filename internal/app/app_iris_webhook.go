@@ -42,3 +42,23 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 
 	return wh, nil
 }
+
+func bindWebhookDiagnostics(metrics *observability.Metrics, wh *iris.WebhookHandler) {
+	if metrics == nil || wh == nil {
+		return
+	}
+
+	metrics.SetWebhookDiagnosticsSource(func() observability.WebhookDiagnostics {
+		d := wh.Diagnostics()
+
+		return observability.WebhookDiagnostics{
+			WorkersConfigured: d.WorkersConfigured,
+			QueueSize:         d.QueueSize,
+			Pending:           d.Pending,
+			InFlight:          d.InFlight,
+			EnqueueRejected:   d.EnqueueRejected,
+			QueueFullCount:    d.QueueFullCount,
+			HandlerTimeouts:   d.HandlerTimeouts,
+		}
+	})
+}

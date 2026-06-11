@@ -11,6 +11,7 @@ type stubMetrics struct {
 	replyFailed          int
 	answerReplies        int
 	captureEnqueueFailed int
+	sessionAppendFailed  int
 	alreadyProcessing    int
 	drawAccepted         int
 	drawQueueFull        int
@@ -36,6 +37,8 @@ func (s *stubMetrics) ObserveBotReplyFailure() { s.replyFailed++ }
 func (s *stubMetrics) ObserveBotAnswerReply() { s.answerReplies++ }
 
 func (s *stubMetrics) ObserveBotMemoryCaptureEnqueueFailure() { s.captureEnqueueFailed++ }
+
+func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++ }
 
 func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }
 

@@ -55,6 +55,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
+	bindWebhookDiagnostics(metrics, wh)
+
 	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger)
 
