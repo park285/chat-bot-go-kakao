@@ -52,7 +52,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
 	}
 
-	agentStore := agentmemory.NewStore(in.MetadataPool)
+	agentStore := agentmemory.NewStoreWithMetrics(in.MetadataPool, in.Metrics)
 	contextClient := botMemoryContextContract(&botMemoryContextClient{
 		store:    agentStore,
 		limit:    configuredMemoryContextLimit(in),

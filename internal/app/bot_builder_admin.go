@@ -24,7 +24,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.Admin
 	}
 
 	adminAuditLog := audit.NewValkeyAuditLog(in.ValkeyClient, in.Cfg.AdminAuditMaxEntries, in.Cfg.AdminAuditRetention)
-	adminMemoryClient := &botAdminMemoryClient{store: agentmemory.NewStore(in.MetadataPool)}
+	adminMemoryClient := &botAdminMemoryClient{store: agentmemory.NewStoreWithMetrics(in.MetadataPool, in.Metrics)}
 
 	return &bot.AdminOptions{
 		RoomIDs:    append([]string(nil), in.Cfg.AdminRoomIDs...),

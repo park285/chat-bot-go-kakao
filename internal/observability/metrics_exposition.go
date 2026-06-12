@@ -15,6 +15,7 @@ func (m *Metrics) writeHistograms(w io.Writer) bool {
 		{"chat_bot_webhook_handler_duration_seconds", "Webhook message handler execution duration in seconds.", m.handlerDuration},
 		{"chat_bot_webhook_enqueue_wait_seconds", "Time a webhook request waited before being enqueued, in seconds.", m.enqueueWait},
 		{"chat_bot_webhook_dedup_latency_seconds", "Deduplication check latency in seconds.", m.dedupLatency},
+		{"chat_bot_agentmemory_upsert_batch_size", "Number of records submitted per agent memory UpsertBatch call.", m.agentMemoryUpsertBatchSize},
 	}
 
 	for _, h := range histograms {

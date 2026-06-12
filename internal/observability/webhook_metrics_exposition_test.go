@@ -134,44 +134,53 @@ func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name    string
-		metric  string
-		observe func(*Metrics, time.Duration)
-		values  []time.Duration
+		name   string
+		metric string
+		record func(*Metrics) (uint64, float64)
 	}{
 		{
-			name:    "handler_duration",
-			metric:  "chat_bot_webhook_handler_duration_seconds",
-			observe: (*Metrics).ObserveHandlerDuration,
-			values: []time.Duration{
-				3 * time.Millisecond,   // <= 0.005
-				40 * time.Millisecond,  // <= 0.05
-				150 * time.Millisecond, // <= 0.25
-				2 * time.Second,        // <= 2.5
-				45 * time.Second,       // <= 60
-				200 * time.Second,      // > 120 (only +Inf)
+			name:   "handler_duration",
+			metric: "chat_bot_webhook_handler_duration_seconds",
+			record: func(m *Metrics) (uint64, float64) {
+				return observeDurations(m, (*Metrics).ObserveHandlerDuration, []time.Duration{
+					3 * time.Millisecond,   // <= 0.005
+					40 * time.Millisecond,  // <= 0.05
+					150 * time.Millisecond, // <= 0.25
+					2 * time.Second,        // <= 2.5
+					45 * time.Second,       // <= 60
+					200 * time.Second,      // > 120 (only +Inf)
+				})
 			},
 		},
 		{
-			name:    "enqueue_wait",
-			metric:  "chat_bot_webhook_enqueue_wait_seconds",
-			observe: (*Metrics).ObserveEnqueueWait,
-			values: []time.Duration{
-				1 * time.Millisecond,
-				8 * time.Millisecond,
-				500 * time.Millisecond,
-				7 * time.Second,
+			name:   "enqueue_wait",
+			metric: "chat_bot_webhook_enqueue_wait_seconds",
+			record: func(m *Metrics) (uint64, float64) {
+				return observeDurations(m, (*Metrics).ObserveEnqueueWait, []time.Duration{
+					1 * time.Millisecond,
+					8 * time.Millisecond,
+					500 * time.Millisecond,
+					7 * time.Second,
+				})
 			},
 		},
 		{
-			name:    "dedup_latency",
-			metric:  "chat_bot_webhook_dedup_latency_seconds",
-			observe: (*Metrics).ObserveDedupLatency,
-			values: []time.Duration{
-				100 * time.Microsecond,
-				5 * time.Millisecond,
-				5 * time.Millisecond,
-				90 * time.Millisecond,
+			name:   "dedup_latency",
+			metric: "chat_bot_webhook_dedup_latency_seconds",
+			record: func(m *Metrics) (uint64, float64) {
+				return observeDurations(m, (*Metrics).ObserveDedupLatency, []time.Duration{
+					100 * time.Microsecond,
+					5 * time.Millisecond,
+					5 * time.Millisecond,
+					90 * time.Millisecond,
+				})
+			},
+		},
+		{
+			name:   "agentmemory_upsert_batch_size",
+			metric: "chat_bot_agentmemory_upsert_batch_size",
+			record: func(m *Metrics) (uint64, float64) {
+				return observeBatchSizes(m, []int{1, 3, 4, 70})
 			},
 		},
 	}
@@ -182,19 +191,37 @@ func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 
 			m := NewMetrics()
 
-			var wantSum float64
-
-			for _, v := range tc.values {
-				tc.observe(m, v)
-
-				wantSum += v.Seconds()
-			}
+			total, wantSum := tc.record(m)
 
 			exp := parseHistogramExposition(t, renderMetrics(t, m), tc.metric)
 
-			assertHistogramInvariants(t, exp, uint64(len(tc.values)), wantSum)
+			assertHistogramInvariants(t, exp, total, wantSum)
 		})
 	}
+}
+
+func observeDurations(m *Metrics, observe func(*Metrics, time.Duration), values []time.Duration) (uint64, float64) {
+	var sum float64
+
+	for _, v := range values {
+		observe(m, v)
+
+		sum += v.Seconds()
+	}
+
+	return uint64(len(values)), sum
+}
+
+func observeBatchSizes(m *Metrics, values []int) (uint64, float64) {
+	var sum float64
+
+	for _, v := range values {
+		m.ObserveAgentMemoryUpsertBatchSize(v)
+
+		sum += float64(v)
+	}
+
+	return uint64(len(values)), sum
 }
 
 // TestExpositionSingleTypeLinePerFamily는 split-file 렌더링이 family당 # TYPE를

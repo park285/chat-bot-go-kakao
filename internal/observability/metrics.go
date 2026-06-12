@@ -34,10 +34,11 @@ type Metrics struct {
 	drawQueueFull                   atomic.Uint64
 	commandQueueFull                atomic.Uint64
 
-	handlerDuration *histogram
-	enqueueWait     *histogram
-	dedupLatency    *histogram
-	queueDepth      atomic.Int64
+	handlerDuration            *histogram
+	enqueueWait                *histogram
+	dedupLatency               *histogram
+	agentMemoryUpsertBatchSize *histogram
+	queueDepth                 atomic.Int64
 
 	diagnosticsSource atomic.Pointer[func() WebhookDiagnostics]
 }
@@ -58,11 +59,14 @@ var webhookLatencyBuckets = []float64{
 	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120,
 }
 
+var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
+
 func NewMetrics() *Metrics {
 	return &Metrics{
-		handlerDuration: newHistogram(webhookLatencyBuckets),
-		enqueueWait:     newHistogram(webhookLatencyBuckets),
-		dedupLatency:    newHistogram(webhookLatencyBuckets),
+		handlerDuration:            newHistogram(webhookLatencyBuckets),
+		enqueueWait:                newHistogram(webhookLatencyBuckets),
+		dedupLatency:               newHistogram(webhookLatencyBuckets),
+		agentMemoryUpsertBatchSize: newHistogram(agentMemoryUpsertBatchSizeBuckets),
 	}
 }
 
@@ -103,6 +107,12 @@ func (m *Metrics) ObserveQueueDepth(depth int) {
 func (m *Metrics) ObserveHandlerDuration(d time.Duration) {
 	if m != nil && m.handlerDuration != nil {
 		m.handlerDuration.observe(d.Seconds())
+	}
+}
+
+func (m *Metrics) ObserveAgentMemoryUpsertBatchSize(size int) {
+	if m != nil && m.agentMemoryUpsertBatchSize != nil {
+		m.agentMemoryUpsertBatchSize.observe(float64(size))
 	}
 }
 

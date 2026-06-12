@@ -2,8 +2,13 @@ package agentmemory
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
 func TestUpsertBatchGuards(t *testing.T) {
@@ -28,6 +33,95 @@ func TestUpsertBatchGuards(t *testing.T) {
 	if err := emptyPool.UpsertBatch(t.Context(), []Record{}); err != nil {
 		t.Fatalf("UpsertBatch(empty slice) error = %v, want nil no-op", err)
 	}
+}
+
+func TestUpsertBatchRecordsBatchSizeMetric(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	store := NewStoreWithMetrics(nil, metrics)
+
+	err := store.UpsertBatch(t.Context(), []Record{
+		{ID: "memory-1"},
+		{ID: "memory-2"},
+		{ID: "memory-3"},
+	})
+	if err == nil {
+		t.Fatal("UpsertBatch(nil pool) error = nil, want unavailable error")
+	}
+
+	body := renderAgentMemoryMetrics(t, metrics)
+
+	for _, want := range []string{
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="1"} 0`,
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="2"} 0`,
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="4"} 1`,
+		`chat_bot_agentmemory_upsert_batch_size_sum 3`,
+		`chat_bot_agentmemory_upsert_batch_size_count 1`,
+	} {
+		requireAgentMemoryMetricLine(t, body, want)
+	}
+}
+
+func TestUpsertBatchEmptyRecordsDoNotObserveBatchSizeMetric(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	store := NewStoreWithMetrics(nil, metrics)
+
+	if err := store.UpsertBatch(t.Context(), []Record{
+		{ID: "memory-1"},
+		{ID: "memory-2"},
+	}); err == nil {
+		t.Fatal("UpsertBatch(nil pool) error = nil, want unavailable error")
+	}
+
+	for _, tc := range []struct {
+		name    string
+		records []Record
+	}{
+		{name: "nil", records: nil},
+		{name: "empty slice", records: []Record{}},
+	} {
+		if err := store.UpsertBatch(t.Context(), tc.records); err != nil {
+			t.Fatalf("UpsertBatch(%s) error = %v, want nil no-op", tc.name, err)
+		}
+	}
+
+	body := renderAgentMemoryMetrics(t, metrics)
+
+	for _, want := range []string{
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="1"} 0`,
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="2"} 1`,
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="4"} 1`,
+		`chat_bot_agentmemory_upsert_batch_size_bucket{le="+Inf"} 1`,
+		`chat_bot_agentmemory_upsert_batch_size_sum 2`,
+		`chat_bot_agentmemory_upsert_batch_size_count 1`,
+	} {
+		requireAgentMemoryMetricLine(t, body, want)
+	}
+}
+
+func requireAgentMemoryMetricLine(t *testing.T, body, want string) {
+	t.Helper()
+
+	if !strings.Contains(body, want+"\n") {
+		t.Fatalf("metrics body missing line %q:\n%s", want, body)
+	}
+}
+
+func renderAgentMemoryMetrics(t *testing.T, metrics *observability.Metrics) string {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	rec := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	return rec.Body.String()
 }
 
 //nolint:maintidx // 정규화 호환성 표 전체를 한 테스트에서 비교해야 회귀 원인이 명확하다.

@@ -21,12 +21,23 @@ const memorySearchDocumentSQL = `coalesce(title, '') || E'\n' || coalesce(summar
 
 // Store는 PG18 memories 테이블과 user_preferences를 다루는 agent memory 저장소다.
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	metrics StoreMetrics
+}
+
+// StoreMetrics는 agent memory 저장소가 기록하는 메트릭 계약이다.
+type StoreMetrics interface {
+	ObserveAgentMemoryUpsertBatchSize(size int)
 }
 
 // NewStore는 pgxpool 기반 agent memory store를 생성한다.
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool}
+	return NewStoreWithMetrics(pool, nil)
+}
+
+// NewStoreWithMetrics는 metrics를 함께 주입하는 agent memory store를 생성한다.
+func NewStoreWithMetrics(pool *pgxpool.Pool, metrics StoreMetrics) *Store {
+	return &Store{pool: pool, metrics: metrics}
 }
 
 const upsertMemorySQL = `
@@ -104,6 +115,10 @@ func (s *Store) Upsert(ctx context.Context, record Record) error {
 func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 	if len(records) == 0 {
 		return nil
+	}
+
+	if s != nil && s.metrics != nil {
+		s.metrics.ObserveAgentMemoryUpsertBatchSize(len(records))
 	}
 
 	if s == nil || s.pool == nil {
