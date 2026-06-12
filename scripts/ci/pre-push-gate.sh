@@ -24,6 +24,27 @@ case "${PRE_PUSH_MODE}" in
     ;;
 esac
 
+run_perf_budget_gate() {
+  local collect_args=(--policy perf-budget.yaml --candidate artifacts/perf/pr --gate pr)
+  if [[ -n "${PERF_GATE_COUNT:-}" ]]; then
+    collect_args+=(--count "${PERF_GATE_COUNT}")
+  fi
+  collect_args+=(--benchtime "${PERF_GATE_BENCHTIME:-100ms}")
+
+  echo "[pre-push] perf budget gate (warn)"
+  ./scripts/perf/check-bench-regression.sh collect "${collect_args[@]}"
+  ./scripts/perf/check-bench-regression.sh \
+    --policy perf-budget.yaml \
+    --baseline artifacts/perf/baseline/main \
+    --candidate artifacts/perf/pr \
+    --gate pr
+}
+
+if [[ "${PERF_GATE_ONLY:-false}" == "true" ]]; then
+  run_perf_budget_gate
+  exit 0
+fi
+
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
   changed_files="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
 else
@@ -46,6 +67,8 @@ echo "════════════════════════�
 # 전체 유닛 테스트 (race 비포함 본 스위트).
 echo "[pre-push] go test -count=1 ./..."
 go test -count=1 ./...
+
+run_perf_budget_gate
 
 # 의존성 취약점 스캔. GitHub CI(fast gate)에는 두지 않고 로컬 풀게이트가 책임진다.
 GOVULNCHECK_VERSION="v1.3.0"
