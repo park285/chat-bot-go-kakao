@@ -2,6 +2,8 @@ package memoryv2
 
 import (
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -120,6 +122,107 @@ func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
 
 	if len(index) != 1 || index[0] != sid {
 		t.Fatalf("index = %#v, want [%q]", index, sid)
+	}
+}
+
+func TestAppendExchangeKeepsResultWhenCatalogRefreshFails(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-catalog-refresh-fail"
+	indexKey := "chatbot:session-index:{room-1}:user-1"
+
+	var logBuf strings.Builder
+
+	repo.logger = slog.New(slog.NewTextHandler(&logBuf, nil))
+
+	if err := client.Do(t.Context(), client.B().Set().Key(indexKey).Value("not-a-zset").Build()).Error(); err != nil {
+		t.Fatalf("Set(index as string) error = %v", err)
+	}
+
+	meta, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "질문", "답변")
+	if err != nil {
+		t.Fatalf("AppendExchange() error = %v, want nil despite catalog refresh failure", err)
+	}
+
+	if meta.TurnSeq != 2 || meta.ExchangeSeq != 1 {
+		t.Fatalf("meta = %#v, want appended sequences despite catalog refresh failure", meta)
+	}
+
+	stored := loadStoredTurns(t, client, sid)
+	if len(stored) != 2 {
+		t.Fatalf("len(stored) = %d, want 2", len(stored))
+	}
+
+	if !strings.Contains(logBuf.String(), "session_append_catalog_refresh_failed") {
+		t.Fatalf("log = %q, want catalog refresh warn", logBuf.String())
+	}
+
+	if err := client.Do(t.Context(), client.B().Del().Key(indexKey).Build()).Error(); err != nil {
+		t.Fatalf("Del(index) error = %v", err)
+	}
+
+	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "둘 질문", "둘 답변"); err != nil {
+		t.Fatalf("AppendExchange(second) error = %v", err)
+	}
+
+	index, err := client.Do(t.Context(), client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build()).AsStrSlice()
+	if err != nil {
+		t.Fatalf("Zrange(index) error = %v", err)
+	}
+
+	if len(index) != 1 || index[0] != sid {
+		t.Fatalf("index = %#v, want [%q] recovered by next append", index, sid)
+	}
+}
+
+func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
+	t.Parallel()
+
+	repo, _, client := newTestRepository(t)
+	sid := "sid-throttle"
+	indexKey := "chatbot:session-index:{room-1}:user-1"
+
+	base := time.Date(2026, time.April, 5, 15, 4, 5, 0, time.UTC)
+	current := base
+	repo.now = func() time.Time { return current }
+
+	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "첫 질문", "첫 답변"); err != nil {
+		t.Fatalf("AppendExchange(first) error = %v", err)
+	}
+
+	if err := client.Do(t.Context(), client.B().Del().Key(indexKey).Build()).Error(); err != nil {
+		t.Fatalf("Del(index) error = %v", err)
+	}
+
+	current = base.Add(10 * time.Second)
+
+	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "둘 질문", "둘 답변"); err != nil {
+		t.Fatalf("AppendExchange(second) error = %v", err)
+	}
+
+	exists, err := client.Do(t.Context(), client.B().Exists().Key(indexKey).Build()).AsInt64()
+	if err != nil {
+		t.Fatalf("Exists(index) error = %v", err)
+	}
+
+	if exists != 0 {
+		t.Fatalf("index recreated within throttle interval, want skipped refresh")
+	}
+
+	current = base.Add(31 * time.Second)
+
+	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "셋 질문", "셋 답변"); err != nil {
+		t.Fatalf("AppendExchange(third) error = %v", err)
+	}
+
+	index, err := client.Do(t.Context(), client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build()).AsStrSlice()
+	if err != nil {
+		t.Fatalf("Zrange(index) error = %v", err)
+	}
+
+	if len(index) != 1 || index[0] != sid {
+		t.Fatalf("index = %#v, want [%q] refreshed after interval elapsed", index, sid)
 	}
 }
 

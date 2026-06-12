@@ -63,6 +63,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 	}
 
 	s.memoryV2.logger = opts.Logger
+	s.memoryV2.repo.SetLogger(opts.Logger)
 
 	defaultModel := resolveMemoryV2DefaultModel(opts)
 

@@ -22,12 +22,34 @@ func TestLuaAppendMatchesRuntimeContract(t *testing.T) {
 
 	for _, want := range []string{
 		"'updated_at_ms'",
+		"ARGV[13]",
+		"ARGV[14]",
 		"ARGV[15]",
-		"ARGV[16]",
-		"ARGV[19]",
 	} {
 		if !strings.Contains(LuaAppend, want) {
 			t.Fatalf("LuaAppend = %q, want contract fragment %q", LuaAppend, want)
+		}
+	}
+
+	for _, forbidden := range []string{"ARGV[16]", "ZADD"} {
+		if strings.Contains(LuaAppend, forbidden) {
+			t.Fatalf("LuaAppend = %q, must not contain %q after catalog refresh split", LuaAppend, forbidden)
+		}
+	}
+}
+
+func TestLuaAppendCatalogRefreshMatchesRuntimeContract(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"ZADD",
+		"KEYS[1]",
+		"KEYS[2]",
+		"EXPIRE",
+		"ARGV[3]",
+	} {
+		if !strings.Contains(LuaAppendCatalogRefresh, want) {
+			t.Fatalf("LuaAppendCatalogRefresh = %q, want contract fragment %q", LuaAppendCatalogRefresh, want)
 		}
 	}
 }

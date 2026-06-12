@@ -3,6 +3,8 @@ package memoryv2
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -56,6 +58,17 @@ type ValkeyRepository struct {
 	now                    func() time.Time
 	recentEmergencyCeiling int
 	beforeAppendExec       func()
+	logger                 *slog.Logger
+	catalogRefreshInterval time.Duration
+	catalogRefreshLast     sync.Map
+}
+
+func (r *ValkeyRepository) SetLogger(logger *slog.Logger) {
+	if r == nil {
+		return
+	}
+
+	r.logger = logger
 }
 
 func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentEmergencyCeiling int) *ValkeyRepository {
@@ -72,6 +85,7 @@ func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentE
 		estimator:              estimator,
 		now:                    func() time.Time { return time.Now().UTC() },
 		recentEmergencyCeiling: recentEmergencyCeiling,
+		catalogRefreshInterval: defaultCatalogRefreshInterval,
 	}
 }
 
