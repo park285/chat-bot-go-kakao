@@ -57,10 +57,10 @@ type ValkeyRepository struct {
 	estimator              TokenEstimator
 	now                    func() time.Time
 	recentEmergencyCeiling int
-	beforeAppendExec       func()
 	logger                 *slog.Logger
 	catalogRefreshInterval time.Duration
 	catalogRefreshLast     sync.Map
+	sessionLocks           *SessionLocker
 }
 
 func (r *ValkeyRepository) SetLogger(logger *slog.Logger) {
@@ -86,6 +86,7 @@ func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentE
 		now:                    func() time.Time { return time.Now().UTC() },
 		recentEmergencyCeiling: recentEmergencyCeiling,
 		catalogRefreshInterval: defaultCatalogRefreshInterval,
+		sessionLocks:           DefaultSessionLocker(),
 	}
 }
 
@@ -104,6 +105,10 @@ func (r *ValkeyRepository) clientOrError() (valkey.Client, error) {
 
 	if r.recentEmergencyCeiling <= 0 {
 		r.recentEmergencyCeiling = DefaultRecentEmergencyCeiling
+	}
+
+	if r.sessionLocks == nil {
+		r.sessionLocks = DefaultSessionLocker()
 	}
 
 	return r.client, nil

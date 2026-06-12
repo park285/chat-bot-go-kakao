@@ -47,12 +47,12 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	}
 
 	runtime.QuotaEnforcer = enforcer
+	runtime.PendingStore = botimage.NewInMemoryPendingStore()
+	runtime.UserLocker = userlock.NewInMemoryLocker()
 
 	if in.ValkeyClient != nil {
-		runtime.PendingStore = botimage.NewValkeyPendingStore(in.ValkeyClient, 0, in.Logger)
 		runtime.ObservedStore = botimage.NewValkeyObservedStore(in.ValkeyClient, 0, in.Logger)
 		runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
-		runtime.UserLocker = userlock.NewValkeyLocker(in.ValkeyClient)
 	}
 
 	return runtime, nil

@@ -1,6 +1,9 @@
 package memoryv2
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 	t.Parallel()
@@ -45,5 +48,47 @@ func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 		if exists != 0 {
 			t.Fatalf("Exists(%q) = %d, want 0", key, exists)
 		}
+	}
+}
+
+func TestDeleteSessionWaitsForSessionLock(t *testing.T) {
+	t.Parallel()
+
+	repo, _, _ := newTestRepository(t)
+	sid := "sid-delete-lock"
+
+	repo.sessionLocks.Lock(sid)
+
+	locked := true
+
+	defer func() {
+		if locked {
+			repo.sessionLocks.Unlock(sid)
+		}
+	}()
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- repo.DeleteSession(t.Context(), sid)
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("DeleteSession completed while session lock is held: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	repo.sessionLocks.Unlock(sid)
+
+	locked = false
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("DeleteSession() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("DeleteSession did not complete after session lock release")
 	}
 }

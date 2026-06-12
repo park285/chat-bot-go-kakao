@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
@@ -74,6 +76,34 @@ func TestBuildImageRuntime_UsesUnavailableQuotaEnforcerWhenQuotaDBMissingAndFail
 
 	if result == nil || result.Text != "ok" {
 		t.Fatalf("Execute() result = %v, want text=ok", result)
+	}
+}
+
+func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
+	t.Parallel()
+
+	valkeyEnv := newTestValkeyClient(t)
+	t.Cleanup(valkeyEnv.cleanup)
+
+	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
+	cfg.ImageQuotaFailOpen = true
+
+	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
+		Cfg:          cfg,
+		Logger:       slog.New(slog.DiscardHandler),
+		ValkeyClient: valkeyEnv.client,
+	}, nil)
+	if err != nil {
+		t.Fatalf("buildImageRuntime() error = %v", err)
+	}
+
+	if _, ok := any(runtime.PendingStore).(*botimage.InMemoryPendingStore); !ok {
+		t.Fatalf("PendingStore type = %T, want *image.InMemoryPendingStore", runtime.PendingStore)
+	}
+
+	if _, ok := any(runtime.UserLocker).(*userlock.InMemoryLocker); !ok {
+		t.Fatalf("UserLocker type = %T, want *userlock.InMemoryLocker", runtime.UserLocker)
 	}
 }
 

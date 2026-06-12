@@ -11,6 +11,9 @@ func (r *ValkeyRepository) DeleteSession(ctx context.Context, sid string) error 
 		return fmt.Errorf("delete repository client: %w", err)
 	}
 
+	r.sessionLocks.Lock(sid)
+	defer r.sessionLocks.Unlock(sid)
+
 	keys := append(SessionBundleKeys(sid), PinnedKey(sid))
 
 	resp := client.Do(ctx, client.B().Del().Key(keys...).Build())

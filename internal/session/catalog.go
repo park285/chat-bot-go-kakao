@@ -16,25 +16,21 @@ var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
 	// 키 스키마가 비정규 sessionID로 오염되는 것을 경계에서 차단한다 —
 	// 정상 경로는 전부 NewSessionID() ULID라 운영 입력에서는 no-op 가드다.
-	errInvalidSessionID          = errors.New("invalid session id: not a ULID")
-	luaMigrateLegacySessionExec  = valkey.NewLuaScript(luaMigrateLegacySession)
-	luaDeleteActiveSessionIfSame = valkey.NewLuaScript(`
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('DEL', KEYS[1])
-end
-return 0
-`)
+	errInvalidSessionID         = errors.New("invalid session id: not a ULID")
+	luaMigrateLegacySessionExec = valkey.NewLuaScript(luaMigrateLegacySession)
 )
 
 // ValkeySessionCatalog는 Valkey 기반 세션 인덱스와 활성 포인터를 관리한다.
 type ValkeySessionCatalog struct {
-	client     valkey.Client
-	sessionTTL time.Duration
+	client       valkey.Client
+	sessionTTL   time.Duration
+	activeLocks  catalogKeyedMutex
+	sessionLocks *memoryv2.SessionLocker
 }
 
 // NewValkeySessionCatalog는 Valkey 세션 카탈로그를 생성한다.
 func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *ValkeySessionCatalog {
-	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL}
+	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL, sessionLocks: memoryv2.DefaultSessionLocker()}
 }
 
 func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID string) (SessionRef, error) {
@@ -72,6 +68,10 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 		return fmt.Errorf("delete session client: %w", err)
 	}
 
+	locker := c.sessionLocker()
+	locker.Lock(sessionID)
+	defer locker.Unlock(sessionID)
+
 	deleteKeys := append(sessionStorageKeys(sessionID), memoryv2.PinnedKey(sessionID))
 
 	results := client.DoMulti(ctx,
@@ -84,9 +84,8 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 		}
 	}
 
-	resp := luaDeleteActiveSessionIfSame.Exec(ctx, client, []string{memoryv2.ActiveSessionKey(roomID, userID)}, []string{sessionID})
-	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
-		return fmt.Errorf("delete active session pointer: %w", respErr)
+	if err := c.deleteActiveSessionIfSame(ctx, client, roomID, userID, sessionID); err != nil {
+		return fmt.Errorf("delete active session pointer: %w", err)
 	}
 
 	return nil
@@ -164,7 +163,11 @@ func (c *ValkeySessionCatalog) SetActiveSession(ctx context.Context, roomID, use
 		return fmt.Errorf("set active session client: %w", err)
 	}
 
-	builder := client.B().Set().Key(memoryv2.ActiveSessionKey(roomID, userID)).Value(sessionID)
+	key := memoryv2.ActiveSessionKey(roomID, userID)
+	c.activeLocks.Lock(key)
+	defer c.activeLocks.Unlock(key)
+
+	builder := client.B().Set().Key(key).Value(sessionID)
 
 	resp := client.Do(ctx, builder.Px(c.sessionTTL).Build())
 	if respErr := resp.Error(); respErr != nil {
@@ -180,7 +183,11 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 		return fmt.Errorf("clear active session client: %w", err)
 	}
 
-	if respErr := client.Do(ctx, client.B().Del().Key(memoryv2.ActiveSessionKey(roomID, userID)).Build()).Error(); respErr != nil {
+	key := memoryv2.ActiveSessionKey(roomID, userID)
+	c.activeLocks.Lock(key)
+	defer c.activeLocks.Unlock(key)
+
+	if respErr := client.Do(ctx, client.B().Del().Key(key).Build()).Error(); respErr != nil {
 		return fmt.Errorf("clear active session: %w", respErr)
 	}
 
@@ -197,6 +204,10 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	if err != nil {
 		return fmt.Errorf("pin session client: %w", err)
 	}
+
+	locker := c.sessionLocker()
+	locker.Lock(sessionID)
+	defer locker.Unlock(sessionID)
 
 	builder := client.B()
 
@@ -228,6 +239,10 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	if err != nil {
 		return fmt.Errorf("unpin session client: %w", err)
 	}
+
+	locker := c.sessionLocker()
+	locker.Lock(sessionID)
+	defer locker.Unlock(sessionID)
 
 	ttlSec := int64(c.sessionTTL.Seconds())
 	builder := client.B()

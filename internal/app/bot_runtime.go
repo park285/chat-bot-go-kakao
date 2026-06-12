@@ -90,10 +90,10 @@ type replyRuntime struct {
 type imageRuntime struct {
 	ImageCreator   imageCreatorIface
 	QuotaEnforcer  *quota.Enforcer
-	PendingStore   *botimage.ValkeyPendingStore
+	PendingStore   botimage.PendingRepository
 	ObservedStore  *botimage.ValkeyObservedStore
 	DrawStateStore *draw.ValkeyDrawStateStore
-	UserLocker     *userlock.ValkeyLocker
+	UserLocker     userlock.Locker
 }
 
 type simStores struct {

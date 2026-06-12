@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
@@ -24,7 +25,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	logger, logCloser, metrics := runtime.Logger, runtime.LogCloser, runtime.Metrics
-	traceShutdown, valkeyClient := runtime.TraceShutdown, runtime.ValkeyClient
+	traceShutdown, valkeyClient, writerGuard := runtime.TraceShutdown, runtime.ValkeyClient, runtime.WriterGuard
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
@@ -57,7 +58,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bindWebhookDiagnostics(metrics, wh)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger)
 
 	return app, nil
@@ -70,6 +71,7 @@ func newApp(
 	traceShutdown func(context.Context) error,
 	sessionStore appSessionManager,
 	valkeyClient valkey.Client,
+	writerGuard *runtimekit.ValkeyWriterGuard,
 	wh *iris.WebhookHandler,
 	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
@@ -92,6 +94,7 @@ func newApp(
 		readyCache:      NewReadyStatusCache(cfg.ReadyCacheTTL),
 		irisClient:      irisClient,
 		valkeyClient:    valkeyClient,
+		writerGuard:     writerGuard,
 		quotaDB:         quotaDB,
 		metadataPool:    metadataPool,
 	}

@@ -38,11 +38,13 @@ type RuntimeBootstrap struct {
 	Metrics       *observability.Metrics
 	TraceShutdown func(context.Context) error
 	ValkeyClient  valkey.Client
+	WriterGuard   *ValkeyWriterGuard
 }
 
 type buildConfig struct {
 	metricsFactory func(*config.Config) *observability.Metrics
 	valkeyFactory  func(rawURL string, disableCache bool) (valkey.Client, error)
+	writerGuard    bool
 }
 
 type BuildOption func(*buildConfig)
@@ -56,6 +58,12 @@ func WithMetricsFactory(factory func(*config.Config) *observability.Metrics) Bui
 func WithValkeyClientFactory(factory func(rawURL string, disableCache bool) (valkey.Client, error)) BuildOption {
 	return func(c *buildConfig) {
 		c.valkeyFactory = factory
+	}
+}
+
+func WithValkeyWriterGuard() BuildOption {
+	return func(c *buildConfig) {
+		c.writerGuard = true
 	}
 }
 
@@ -115,6 +123,17 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 	}
 
 	runtime.ValkeyClient = valkeyClient
+
+	if build.writerGuard {
+		guard, err := AcquireValkeyWriterGuard(ctx, valkeyClient, defaultWriterGuardKey, "", defaultWriterGuardTTL)
+		if err != nil {
+			CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
+
+			return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
+		}
+
+		runtime.WriterGuard = guard
+	}
 
 	return runtime, nil
 }
@@ -186,6 +205,14 @@ func (r *RuntimeBootstrap) Close(ctx context.Context) error {
 	}
 
 	var errs []string
+
+	if r.WriterGuard != nil {
+		if err := r.WriterGuard.CloseContext(context.WithoutCancel(ctx)); err != nil {
+			errs = append(errs, err.Error())
+		}
+
+		r.WriterGuard = nil
+	}
 
 	if r.ValkeyClient != nil {
 		r.ValkeyClient.Close()

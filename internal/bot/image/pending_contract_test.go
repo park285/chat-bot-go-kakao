@@ -1,14 +1,8 @@
 package image
 
 import (
-	"errors"
 	"testing"
 	"time"
-
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 const (
@@ -17,18 +11,37 @@ const (
 )
 
 type pendingStoreHarness struct {
-	store  PendingRepository
-	setNow func(time.Time)
-	hasKey func(key string) bool
+	store     PendingRepository
+	setNow    func(time.Time)
+	hasKey    func(key string) bool
+	runExpiry func()
 }
 
 func newInMemoryPendingHarness(t *testing.T) pendingStoreHarness {
 	t.Helper()
 
 	store := NewInMemoryPendingStore()
+
+	t.Cleanup(func() {
+		_ = store.Close()
+	})
+
 	now := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
 
+	var expirations []func()
+
 	store.SetNow(func() time.Time { return now })
+	store.SetExpirySchedulerForTest(func(_ time.Duration, fn func()) expiryTimer {
+		timer := &manualExpiryTimer{}
+
+		expirations = append(expirations, func() {
+			if !timer.stopped {
+				fn()
+			}
+		})
+
+		return timer
+	})
 
 	return pendingStoreHarness{
 		store: store,
@@ -38,46 +51,30 @@ func newInMemoryPendingHarness(t *testing.T) pendingStoreHarness {
 			store.SetNow(func() time.Time { return now })
 		},
 		hasKey: store.HasKey,
+		runExpiry: func() {
+			pending := append([]func(){}, expirations...)
+
+			expirations = nil
+
+			for _, expire := range pending {
+				expire()
+			}
+		},
 	}
 }
 
-func newValkeyPendingHarness(t *testing.T) pendingStoreHarness {
-	t.Helper()
+type manualExpiryTimer struct {
+	stopped bool
+}
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
+func (t *manualExpiryTimer) Stop() bool {
+	if t.stopped {
+		return false
 	}
 
-	t.Cleanup(func() {
-		client.Close()
-		server.Close()
-	})
+	t.stopped = true
 
-	store := NewValkeyPendingStore(client, PendingTTL, nil)
-	now := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
-
-	store.SetNow(func() time.Time { return now })
-
-	return pendingStoreHarness{
-		store: store,
-		setNow: func(next time.Time) {
-			now = next
-
-			store.SetNow(func() time.Time { return now })
-		},
-		hasKey: func(key string) bool {
-			resp := client.Do(t.Context(), client.B().Exists().Key(key).Build())
-			n, err := resp.AsInt64()
-
-			return err == nil && n > 0
-		},
-	}
+	return true
 }
 
 func runPendingStoreContract(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
@@ -94,6 +91,14 @@ func runPendingStoreContract(t *testing.T, newStore func(t *testing.T) pendingSt
 	t.Run("expired item not returned", func(t *testing.T) {
 		t.Parallel()
 		assertPendingExpiredItemNotReturned(t, newStore)
+	})
+	t.Run("expired item pruned from memory", func(t *testing.T) {
+		t.Parallel()
+		assertPendingExpiredItemPrunedFromMemory(t, newStore)
+	})
+	t.Run("expired item automatically pruned while idle", func(t *testing.T) {
+		t.Parallel()
+		assertPendingExpiredItemAutomaticallyPrunedWhileIdle(t, newStore)
 	})
 	t.Run("open chat anchor fallback", func(t *testing.T) {
 		t.Parallel()
@@ -201,72 +206,52 @@ func assertPendingExpiredItemNotReturned(t *testing.T, newStore func(t *testing.
 	}
 }
 
-func assertPendingOpenChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	commandMeta, imageMeta := openChatAnchorMetaPair()
-	assertPendingAnchorFallback(t, newStore, commandMeta, imageMeta, "expected anchor fallback match")
-}
-
-func assertPendingDirectChatAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	commandMeta, imageMeta := directChatAnchorMetaPair()
-	assertPendingAnchorFallback(t, newStore, commandMeta, imageMeta, "expected direct chat anchor fallback match")
-}
-
-func assertPendingAnchorFallback(t *testing.T, newStore func(t *testing.T) pendingStoreHarness, commandMeta, imageMeta *MessageMeta, missingMessage string) {
+func assertPendingExpiredItemPrunedFromMemory(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
+	commandMeta, _ := openChatAnchorMetaPair()
+	unrelatedMeta := &MessageMeta{RoomID: "room-2", UserID: "user-2"}
+	base := time.Date(2026, time.April, 2, 12, 0, 0, 0, time.UTC)
+	h.setNow(base)
 
-	if err := h.store.Store(t.Context(), testPromptWhatImage, commandMeta); err != nil {
+	if err := h.store.Store(t.Context(), "expired prompt", commandMeta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	got, ok, err := h.store.Take(t.Context(), imageMeta)
+	allKeys, err := PendingStoreKeys(commandMeta)
 	if err != nil {
+		t.Fatalf("PendingStoreKeys() error = %v", err)
+	}
+
+	for _, key := range allKeys {
+		if !h.hasKey(key) {
+			t.Fatalf("key %q should exist after Store", key)
+		}
+	}
+
+	h.setNow(base.Add(PendingTTL + time.Second))
+
+	if _, ok, err := h.store.Take(t.Context(), unrelatedMeta); err != nil {
 		t.Fatalf("Take() error = %v", err)
+	} else if ok {
+		t.Fatal("unrelated Take should not return expired pending")
 	}
 
-	if !ok {
-		t.Fatal(missingMessage)
-	}
-
-	if got.Prompt != testPromptWhatImage {
-		t.Fatalf("prompt = %q, want %q", got.Prompt, testPromptWhatImage)
-	}
-}
-
-func assertPendingStoreRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	h := newStore(t)
-
-	err := h.store.Store(t.Context(), "prompt", &MessageMeta{RoomID: captureTestRoomID})
-	if !errors.Is(err, ErrPendingCoordinationKey) {
-		t.Fatalf("Store() error = %v, want %v", err, ErrPendingCoordinationKey)
+	for _, key := range allKeys {
+		if h.hasKey(key) {
+			t.Fatalf("expired key %q still exists after Take", key)
+		}
 	}
 }
 
-func assertPendingTakeRejectsInvalidMeta(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	h := newStore(t)
-
-	_, _, err := h.store.Take(t.Context(), &MessageMeta{RoomID: captureTestRoomID})
-	if !errors.Is(err, ErrPendingCoordinationKey) {
-		t.Fatalf("Take() error = %v, want %v", err, ErrPendingCoordinationKey)
-	}
-}
-
-func assertPendingStoreWritesScopedKeys(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
+func assertPendingExpiredItemAutomaticallyPrunedWhileIdle(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
 	t.Helper()
 
 	h := newStore(t)
 	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	if err := h.store.Store(t.Context(), "scoped prompt", meta); err != nil {
+	if err := h.store.Store(t.Context(), "idle prompt", meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}
 
@@ -277,112 +262,20 @@ func assertPendingStoreWritesScopedKeys(t *testing.T, newStore func(t *testing.T
 
 	for _, key := range allKeys {
 		if !h.hasKey(key) {
-			t.Fatalf("key %q not found after Store", key)
-		}
-	}
-}
-
-func assertPendingStoreWithKindPreservesDrawEdit(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	h := newStore(t)
-	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
-
-	if err := h.store.StoreWithKind(t.Context(), "밝게 수정해줘", parse.CommandDrawImageEdit, meta); err != nil {
-		t.Fatalf("StoreWithKind() error = %v", err)
-	}
-
-	got, ok, err := h.store.Take(t.Context(), meta)
-	if err != nil {
-		t.Fatalf("Take() error = %v", err)
-	}
-
-	if !ok {
-		t.Fatal("expected pending draw edit to be found")
-	}
-
-	if got.Kind != parse.CommandDrawImageEdit {
-		t.Fatalf("kind = %q, want %q", got.Kind, parse.CommandDrawImageEdit)
-	}
-}
-
-func assertPendingTakeCleansScopedKeys(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	h := newStore(t)
-	meta := &MessageMeta{RoomID: captureTestRoomID, UserID: captureTestUserID}
-
-	if err := h.store.Store(t.Context(), "cleanup prompt", meta); err != nil {
-		t.Fatalf("Store() error = %v", err)
-	}
-
-	allStoreKeys, err := PendingStoreKeys(meta)
-	if err != nil {
-		t.Fatalf("PendingStoreKeys() error = %v", err)
-	}
-
-	for _, key := range allStoreKeys {
-		if !h.hasKey(key) {
 			t.Fatalf("key %q should exist after Store", key)
 		}
 	}
 
-	got, ok, takeErr := h.store.Take(t.Context(), meta)
-	if takeErr != nil {
-		t.Fatalf("Take() error = %v", takeErr)
-	}
+	h.runExpiry()
 
-	if !ok || got.Prompt != "cleanup prompt" {
-		t.Fatalf("first Take: ok=%v, prompt=%q, want ok=true, prompt=%q", ok, got.Prompt, "cleanup prompt")
-	}
-
-	for _, key := range allStoreKeys {
+	for _, key := range allKeys {
 		if h.hasKey(key) {
-			t.Fatalf("key %q still exists after Take — scope key cleanup incomplete", key)
+			t.Fatalf("expired key %q still exists after scheduled expiry", key)
 		}
 	}
-}
-
-func assertPendingOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t *testing.T) pendingStoreHarness) {
-	t.Helper()
-
-	h := newStore(t)
-	commandMeta, imageMeta := openChatAnchorMetaPair()
-
-	if err := h.store.Store(t.Context(), "오픈채팅 롤아웃", commandMeta); err != nil {
-		t.Fatalf("Store() error = %v", err)
-	}
-
-	got, ok, err := h.store.Take(t.Context(), imageMeta)
-	if err != nil {
-		t.Fatalf("Take() error = %v", err)
-	}
-
-	if !ok {
-		t.Fatal("expected open chat anchor take to succeed")
-	}
-
-	if got.Prompt != "오픈채팅 롤아웃" {
-		t.Fatalf("prompt = %q, want %q", got.Prompt, "오픈채팅 롤아웃")
-	}
-
-	if _, ok, err := h.store.Take(t.Context(), imageMeta); err != nil {
-		t.Fatalf("second Take() error = %v", err)
-	} else if ok {
-		t.Fatal("second take should fail after scope key cleanup")
-	}
-}
-
-func openChatAnchorMetaPair() (*MessageMeta, *MessageMeta) {
-	return chatAnchorMetaPair("OD", "open-chat-1")
 }
 
 func TestInMemoryPendingStoreContract(t *testing.T) {
 	t.Parallel()
 	runPendingStoreContract(t, newInMemoryPendingHarness)
-}
-
-func TestValkeyPendingStoreContract(t *testing.T) {
-	t.Parallel()
-	runPendingStoreContract(t, newValkeyPendingHarness)
 }

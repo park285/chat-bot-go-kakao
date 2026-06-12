@@ -2,11 +2,9 @@ package memoryv2
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
-	"strings"
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
@@ -15,37 +13,16 @@ import (
 
 const defaultCatalogRefreshInterval = 30 * time.Second
 
-var (
-	repoLuaAppendExec               = valkey.NewLuaScript(LuaAppend)
-	repoLuaAppendCatalogRefreshExec = valkey.NewLuaScript(LuaAppendCatalogRefresh)
-	errAppendConflict               = errors.New("append_conflict")
-)
-
+//nolint:maintidx // append 경로는 Valkey transaction 구성과 후속 catalog refresh를 한 원자 흐름으로 보여주는 편이 안전하다.
 func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error) {
 	client, err := r.clientOrError()
 	if err != nil {
 		return RecentMeta{}, fmt.Errorf("append repository client: %w", err)
 	}
 
-	const maxAppendAttempts = 5
+	r.sessionLocks.Lock(params.SID)
+	defer r.sessionLocks.Unlock(params.SID)
 
-	for range maxAppendAttempts {
-		recentMeta, appendErr := r.appendExchangeAttempt(ctx, client, params)
-		if appendErr == nil {
-			return recentMeta, nil
-		}
-
-		if isAppendConflict(appendErr) {
-			continue
-		}
-
-		return RecentMeta{}, fmt.Errorf("append exchange attempt: %w", appendErr)
-	}
-
-	return RecentMeta{}, errAppendConflict
-}
-
-func (r *ValkeyRepository) appendExchangeAttempt(ctx context.Context, client valkey.Client, params AppendParams) (RecentMeta, error) {
 	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
 	if err != nil {
 		return RecentMeta{}, fmt.Errorf("load session before append: %w", err)
@@ -64,37 +41,53 @@ func (r *ValkeyRepository) appendExchangeAttempt(ctx context.Context, client val
 	}
 
 	now := r.now()
-	if r.beforeAppendExec != nil {
-		r.beforeAppendExec()
+
+	pinned, err := r.sessionPinned(ctx, client, params.SID)
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("load pinned state before append: %w", err)
 	}
 
-	resp := repoLuaAppendExec.Exec(ctx, client,
-		[]string{
-			RecentKey(params.SID),
-			RecentMetaKey(params.SID),
-			PinnedKey(params.SID),
-		},
-		[]string{
-			string(userJSON),
-			string(assistJSON),
-			strconv.Itoa(params.TTLSeconds),
-			strconv.FormatInt(snapshot.RecentMeta.TurnSeq, 10),
-			strconv.FormatInt(snapshot.RecentMeta.ExchangeSeq, 10),
-			strconv.FormatInt(assistTurn.TurnID, 10),
-			strconv.FormatInt(assistTurn.ExchangeID, 10),
-			strconv.Itoa(userTurn.ReplayTokensEst),
-			strconv.Itoa(assistTurn.ReplayTokensEst),
-			strconv.Itoa(params.Usage.InputTokens),
-			strconv.Itoa(params.Usage.OutputTokens),
-			strconv.Itoa(params.Usage.CachedInput),
-			params.Model,
-			strconv.Itoa(r.recentEmergencyCeiling),
-			strconv.FormatInt(now.UnixMilli(), 10),
-		},
-	)
+	execResults, err := runTransaction(ctx, client, RecentKey(params.SID), func(builder valkey.Builder) []valkey.Completed {
+		recentMetaKey := RecentMetaKey(params.SID)
+		commands := []valkey.Completed{
+			builder.Rpush().Key(RecentKey(params.SID)).Element(string(userJSON), string(assistJSON)).Build(),
+			builder.Hset().Key(recentMetaKey).FieldValue().
+				FieldValue("turn_seq", strconv.FormatInt(assistTurn.TurnID, 10)).
+				FieldValue("exchange_seq", strconv.FormatInt(assistTurn.ExchangeID, 10)).
+				FieldValue("last_request_input_tokens_actual", strconv.Itoa(params.Usage.InputTokens)).
+				FieldValue("last_request_output_tokens_actual", strconv.Itoa(params.Usage.OutputTokens)).
+				FieldValue("last_request_cached_input_tokens", strconv.Itoa(params.Usage.CachedInput)).
+				FieldValue("last_model", params.Model).
+				FieldValue("updated_at_ms", strconv.FormatInt(now.UnixMilli(), 10)).
+				Build(),
+			builder.Hincrby().Key(recentMetaKey).Field("recent_turns_exact").Increment(2).Build(),
+			builder.Hincrby().Key(recentMetaKey).Field("recent_exchanges_exact").Increment(1).Build(),
+			builder.Hincrby().Key(recentMetaKey).Field("recent_replay_tokens_est").Increment(int64(userTurn.ReplayTokensEst + assistTurn.ReplayTokensEst)).Build(),
+		}
 
-	if respErr := resp.Error(); respErr != nil {
-		return RecentMeta{}, fmt.Errorf("append exchange lua: %w", respErr)
+		if !pinned {
+			commands = append(commands,
+				builder.Expire().Key(RecentKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
+				builder.Expire().Key(recentMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
+			)
+		}
+
+		return commands
+	})
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("append exchange transaction: %w", err)
+	}
+
+	recentLen, err := execResults[0].AsInt64()
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("decode append length: %w", err)
+	}
+
+	if recentLen > int64(r.recentEmergencyCeiling) {
+		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
+		if respErr := resp.Error(); respErr != nil {
+			return RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
+		}
 	}
 
 	r.refreshAppendCatalogKeys(ctx, client, params, now)
@@ -127,21 +120,26 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 		}
 	}
 
-	resp := repoLuaAppendCatalogRefreshExec.Exec(ctx, client,
-		[]string{
-			SessionIndexKey(params.RoomID, params.UserID),
-			ActiveSessionKey(params.RoomID, params.UserID),
-		},
-		[]string{
-			params.SID,
-			strconv.FormatInt(now.Unix(), 10),
-			strconv.Itoa(params.TTLSeconds),
-		},
+	activeKey := ActiveSessionKey(params.RoomID, params.UserID)
+	results := client.DoMulti(ctx,
+		client.B().Zadd().Key(SessionIndexKey(params.RoomID, params.UserID)).ScoreMember().ScoreMember(float64(now.Unix()), params.SID).Build(),
+		client.B().Get().Key(activeKey).Build(),
 	)
 
-	err := resp.Error()
+	err := firstResultError(results...)
+	if err == nil {
+		activeSID, getErr := results[1].ToString()
+		if getErr != nil && !valkey.IsValkeyNil(getErr) {
+			err = fmt.Errorf("decode active session pointer: %w", getErr)
+		} else if getErr == nil && activeSID == params.SID {
+			// GET과 EXPIRE 사이 active pointer가 바뀌면 다른 live pointer TTL이 한 번 연장될 수 있다.
+			err = client.Do(ctx, client.B().Expire().Key(activeKey).Seconds(int64(params.TTLSeconds)).Build()).Error()
+		}
+	}
+
 	if err == nil {
 		r.catalogRefreshLast.Store(throttleKey, now.UnixNano())
+
 		return
 	}
 
@@ -217,10 +215,16 @@ func (r *ValkeyRepository) loadRecentMeta(ctx context.Context, client valkey.Cli
 	return meta, nil
 }
 
-func isAppendConflict(err error) bool {
-	if err == nil {
-		return false
+func (r *ValkeyRepository) sessionPinned(ctx context.Context, client valkey.Client, sid string) (bool, error) {
+	resp := client.Do(ctx, client.B().Exists().Key(PinnedKey(sid)).Build())
+	if err := resp.Error(); err != nil {
+		return false, fmt.Errorf("load pinned key: %w", err)
 	}
 
-	return strings.Contains(err.Error(), errAppendConflict.Error())
+	exists, err := resp.AsInt64()
+	if err != nil {
+		return false, fmt.Errorf("decode pinned key: %w", err)
+	}
+
+	return exists > 0, nil
 }

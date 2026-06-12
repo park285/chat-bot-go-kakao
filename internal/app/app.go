@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -35,6 +36,7 @@ type App struct {
 	readyCache      *ReadyStatusCache
 	irisClient      appIrisClient
 	valkeyClient    valkey.Client
+	writerGuard     *runtimekit.ValkeyWriterGuard
 	quotaDB         *sql.DB
 	metadataPool    *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
 	stopGhostPrune  context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)

@@ -17,6 +17,7 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 			return newMetrics()
 		}),
 		runtimekit.WithValkeyClientFactory(createValkeyClient),
+		runtimekit.WithValkeyWriterGuard(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("build runtime bootstrap: %w", err)

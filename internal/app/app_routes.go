@@ -116,7 +116,12 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	memoryEnabled := a.cfg != nil && a.cfg.LongTermMemoryEnabled
 
-	return evaluateBotDependencyStatusWithIrisReady(ctx, memoryEnabled, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, memoryEnabled, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
+	if a.writerGuard != nil && a.writerGuard.Err() != nil {
+		status.Problems = append(status.Problems, "writer-guard")
+	}
+
+	return status
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {

@@ -43,3 +43,87 @@ func TestInMemoryLocker_AcquireRejectsNilBackend(t *testing.T) {
 		t.Fatalf("Acquire() handle = %#v, want nil", handle)
 	}
 }
+
+func TestInMemoryLocker_AcquireExpiresHeldLockAfterTTL(t *testing.T) {
+	t.Parallel()
+
+	locker := NewInMemoryLocker()
+
+	const key = "bot:lock:ask:room-1:thread-1:user-1"
+
+	handle, ok, err := locker.Acquire(t.Context(), key, time.Millisecond)
+	if err != nil {
+		t.Fatalf("first Acquire() error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("first Acquire() ok = false, want true")
+	}
+
+	t.Cleanup(func() {
+		if handle != nil {
+			_ = handle.Release(t.Context())
+		}
+	})
+
+	time.Sleep(5 * time.Millisecond)
+
+	second, ok, err := locker.Acquire(t.Context(), key, time.Minute)
+	if err != nil {
+		t.Fatalf("second Acquire() error = %v", err)
+	}
+
+	if !ok {
+		t.Fatal("second Acquire() ok = false, want true after TTL expiry")
+	}
+
+	if second == nil {
+		t.Fatal("second Acquire() handle = nil, want handle")
+	}
+
+	if err := second.Release(t.Context()); err != nil {
+		t.Fatalf("second Release() error = %v", err)
+	}
+}
+
+func TestInMemoryLocker_ExpiredHandleReleaseDoesNotDeleteRenewedLock(t *testing.T) {
+	t.Parallel()
+
+	locker := NewInMemoryLocker()
+
+	const key = "bot:lock:ask:room-1:thread-1:user-1"
+
+	expired, ok, err := locker.Acquire(t.Context(), key, time.Millisecond)
+	if err != nil {
+		t.Fatalf("first Acquire() error = %v", err)
+	}
+
+	if !ok || expired == nil {
+		t.Fatal("first Acquire() should return a held lock")
+	}
+
+	time.Sleep(5 * time.Millisecond)
+
+	renewed, ok, err := locker.Acquire(t.Context(), key, time.Minute)
+	if err != nil {
+		t.Fatalf("second Acquire() error = %v", err)
+	}
+
+	if !ok || renewed == nil {
+		t.Fatal("second Acquire() should renew expired lock")
+	}
+
+	t.Cleanup(func() {
+		_ = renewed.Release(t.Context())
+	})
+
+	if err := expired.Release(t.Context()); err != nil {
+		t.Fatalf("expired Release() error = %v", err)
+	}
+
+	if _, ok, err := locker.Acquire(t.Context(), key, time.Minute); err != nil {
+		t.Fatalf("third Acquire() error = %v", err)
+	} else if ok {
+		t.Fatal("third Acquire() ok = true, want false while renewed lock is still held")
+	}
+}

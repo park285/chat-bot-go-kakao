@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +48,21 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 
 	if active != ref.SessionID {
 		t.Fatalf("GetActiveSession() = %q, want %q", active, ref.SessionID)
+	}
+}
+
+func TestCatalogDeleteActiveSessionLuaRemoved(t *testing.T) {
+	t.Parallel()
+
+	source, err := os.ReadFile("catalog.go")
+	if err != nil {
+		t.Fatalf("ReadFile(catalog.go) error = %v", err)
+	}
+
+	for _, forbidden := range []string{"luaDeleteActiveSessionIfSame", "redis.call('GET'", "redis.call('DEL'"} {
+		if strings.Contains(string(source), forbidden) {
+			t.Fatalf("catalog.go still contains active-session delete lua fragment %q", forbidden)
+		}
 	}
 }
 

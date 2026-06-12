@@ -31,7 +31,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.pprofServer = newPprofListener(a.cfg)
 	}
 
-	errCh := make(chan error, 3)
+	errCh := make(chan error, 4)
 
 	if a.h3Server != nil {
 		go func() {
@@ -48,6 +48,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
 	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
+	a.startWriterGuardMonitor(errCh)
 
 	select {
 	case <-ctx.Done():
@@ -62,6 +63,25 @@ func (a *App) Run(ctx context.Context) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+func (a *App) startWriterGuardMonitor(errCh chan<- error) {
+	if a == nil || a.writerGuard == nil {
+		return
+	}
+
+	go func() {
+		select {
+		case <-a.writerGuard.Lost():
+			if err := a.writerGuard.Err(); err != nil {
+				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
+			}
+		case <-a.writerGuard.Done():
+			if err := a.writerGuard.Err(); err != nil {
+				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
+			}
+		}
+	}()
 }
 
 func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh chan<- error) {
@@ -124,6 +144,7 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	}
 }
 
+//nolint:maintidx // close order is intentionally centralized so shutdown sequencing stays visible.
 func (a *App) closeSteps(ctx context.Context) []func() error {
 	steps := make([]func() error, 0, 6)
 
@@ -159,6 +180,20 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 
 	if a.irisClient != nil {
 		steps = append(steps, a.irisClient.Close)
+	}
+
+	if a.writerGuard != nil {
+		steps = append(steps, func() error {
+			err := a.writerGuard.CloseContext(ctx)
+
+			a.writerGuard = nil
+
+			if err != nil {
+				return fmt.Errorf("close writer guard: %w", err)
+			}
+
+			return nil
+		})
 	}
 
 	if a.h3Server != nil {

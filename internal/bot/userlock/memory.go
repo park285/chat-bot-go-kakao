@@ -12,7 +12,12 @@ import (
 
 type InMemoryLocker struct {
 	mu    sync.Mutex
-	locks map[string]string
+	locks map[string]inMemoryLock
+}
+
+type inMemoryLock struct {
+	token     string
+	expiresAt time.Time
 }
 
 type inMemoryHandle struct {
@@ -22,11 +27,11 @@ type inMemoryHandle struct {
 }
 
 func NewInMemoryLocker() *InMemoryLocker {
-	return &InMemoryLocker{locks: make(map[string]string)}
+	return &InMemoryLocker{locks: make(map[string]inMemoryLock)}
 }
 
 //nolint:nilnil // bool=false로 이미 점유됨을 표현하는 락 계약이다.
-func (l *InMemoryLocker) Acquire(_ context.Context, key string, _ time.Duration) (Handle, bool, error) {
+func (l *InMemoryLocker) Acquire(_ context.Context, key string, ttl time.Duration) (Handle, bool, error) {
 	if l == nil {
 		return nil, false, ErrBackendUnavailable
 	}
@@ -38,13 +43,20 @@ func (l *InMemoryLocker) Acquire(_ context.Context, key string, _ time.Duration)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if _, exists := l.locks[key]; exists {
+	now := time.Now()
+	if lock, exists := l.locks[key]; exists && !lock.expired(now) {
 		return nil, false, nil
 	}
 
 	token := uuid.NewString()
 
-	l.locks[key] = token
+	var expiresAt time.Time
+
+	if ttl > 0 {
+		expiresAt = now.Add(ttl)
+	}
+
+	l.locks[key] = inMemoryLock{token: token, expiresAt: expiresAt}
 
 	return &inMemoryHandle{locker: l, key: key, token: token}, true, nil
 }
@@ -57,14 +69,18 @@ func (h *inMemoryHandle) Release(_ context.Context) error {
 	h.locker.mu.Lock()
 	defer h.locker.mu.Unlock()
 
-	token, ok := h.locker.locks[h.key]
-	if !ok || token != h.token {
+	lock, ok := h.locker.locks[h.key]
+	if !ok || lock.token != h.token {
 		return nil
 	}
 
 	delete(h.locker.locks, h.key)
 
 	return nil
+}
+
+func (l inMemoryLock) expired(now time.Time) bool {
+	return !l.expiresAt.IsZero() && !now.Before(l.expiresAt)
 }
 
 func (l *InMemoryLocker) MustAcquireForTest(ctx context.Context, key string, ttl time.Duration) Handle {

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -158,12 +157,12 @@ func TestAppendExchangeKeepsResultWhenCatalogRefreshFails(t *testing.T) {
 		t.Fatalf("log = %q, want catalog refresh warn", logBuf.String())
 	}
 
-	if err := client.Do(t.Context(), client.B().Del().Key(indexKey).Build()).Error(); err != nil {
-		t.Fatalf("Del(index) error = %v", err)
+	if delErr := client.Do(t.Context(), client.B().Del().Key(indexKey).Build()).Error(); delErr != nil {
+		t.Fatalf("Del(index) error = %v", delErr)
 	}
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "둘 질문", "둘 답변"); err != nil {
-		t.Fatalf("AppendExchange(second) error = %v", err)
+	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "둘 질문", "둘 답변"); appendErr != nil {
+		t.Fatalf("AppendExchange(second) error = %v", appendErr)
 	}
 
 	index, err := client.Do(t.Context(), client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build()).AsStrSlice()
@@ -185,6 +184,7 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 
 	base := time.Date(2026, time.April, 5, 15, 4, 5, 0, time.UTC)
 	current := base
+
 	repo.now = func() time.Time { return current }
 
 	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "첫 질문", "첫 답변"); err != nil {
@@ -207,13 +207,13 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 	}
 
 	if exists != 0 {
-		t.Fatalf("index recreated within throttle interval, want skipped refresh")
+		t.Fatal("index recreated within throttle interval, want skipped refresh")
 	}
 
 	current = base.Add(31 * time.Second)
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "셋 질문", "셋 답변"); err != nil {
-		t.Fatalf("AppendExchange(third) error = %v", err)
+	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "셋 질문", "셋 답변"); appendErr != nil {
+		t.Fatalf("AppendExchange(third) error = %v", appendErr)
 	}
 
 	index, err := client.Do(t.Context(), client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build()).AsStrSlice()
@@ -226,40 +226,25 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 	}
 }
 
-func TestAppendExchangeRetriesOnConcurrentSequenceConflict(t *testing.T) {
+func TestAppendExchangeSerializesConcurrentAppendsForSameSession(t *testing.T) {
 	t.Parallel()
 
 	repo, _, client := newTestRepository(t)
-	sid := "sid-race"
+	sid := "sid-concurrent-append"
 
-	var hookCalls atomic.Int32
+	const appenders = 8
 
-	release := make(chan struct{})
-	ready := make(chan struct{}, 2)
-
-	repo.beforeAppendExec = func() {
-		call := hookCalls.Add(1)
-		if call <= 2 {
-			ready <- struct{}{}
-
-			<-release
-		}
-	}
-
-	errCh := make(chan error, 2)
+	errCh := make(chan error, appenders)
 
 	var wg sync.WaitGroup
 
-	for range 2 {
+	for i := range appenders {
 		wg.Go(func() {
-			_, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, "질문", "답변")
+			_, err := appendExchangeForRepoTest(t, repo, sid, RequestUsage{}, fmt.Sprintf("질문-%02d", i), fmt.Sprintf("답변-%02d", i))
 			errCh <- err
 		})
 	}
 
-	<-ready
-	<-ready
-	close(release)
 	wg.Wait()
 	close(errCh)
 
@@ -270,12 +255,32 @@ func TestAppendExchangeRetriesOnConcurrentSequenceConflict(t *testing.T) {
 	}
 
 	stored := loadStoredTurns(t, client, sid)
-	if len(stored) != 4 {
-		t.Fatalf("len(stored) = %d, want 4", len(stored))
+	if len(stored) != appenders*2 {
+		t.Fatalf("len(stored) = %d, want %d", len(stored), appenders*2)
 	}
 
-	if stored[0].TurnID == stored[2].TurnID || stored[1].TurnID == stored[3].TurnID {
-		t.Fatalf("stored turns = %#v, want unique sequential turn IDs after retry", stored)
+	turnIDs := make(map[int64]bool, len(stored))
+	exchangeIDs := make(map[int64]int, appenders)
+
+	for _, turn := range stored {
+		if turnIDs[turn.TurnID] {
+			t.Fatalf("duplicate turn id %d in %#v", turn.TurnID, stored)
+		}
+
+		turnIDs[turn.TurnID] = true
+		exchangeIDs[turn.ExchangeID]++
+	}
+
+	for turnID := int64(1); turnID <= int64(appenders*2); turnID++ {
+		if !turnIDs[turnID] {
+			t.Fatalf("missing turn id %d in %#v", turnID, stored)
+		}
+	}
+
+	for exchangeID := int64(1); exchangeID <= int64(appenders); exchangeID++ {
+		if exchangeIDs[exchangeID] != 2 {
+			t.Fatalf("exchange id %d count = %d, want 2; stored=%#v", exchangeID, exchangeIDs[exchangeID], stored)
+		}
 	}
 
 	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
@@ -283,8 +288,8 @@ func TestAppendExchangeRetriesOnConcurrentSequenceConflict(t *testing.T) {
 		t.Fatalf("LoadOrMigrate() error = %v", err)
 	}
 
-	if snapshot.RecentMeta.TurnSeq != 4 || snapshot.RecentMeta.ExchangeSeq != 2 {
-		t.Fatalf("snapshot.RecentMeta = %#v, want turn_seq=4 exchange_seq=2", snapshot.RecentMeta)
+	if snapshot.RecentMeta.TurnSeq != appenders*2 || snapshot.RecentMeta.ExchangeSeq != appenders {
+		t.Fatalf("snapshot.RecentMeta = %#v, want turn_seq=%d exchange_seq=%d", snapshot.RecentMeta, appenders*2, appenders)
 	}
 }
 

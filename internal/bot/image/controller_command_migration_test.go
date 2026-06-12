@@ -3,9 +3,6 @@ package image
 import (
 	"testing"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -55,24 +52,11 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testi
 func TestHandleAskImageCommand_CrossServicePendingDisabled(t *testing.T) {
 	t.Parallel()
 
-	redis := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{redis.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(func() {
-		client.Close()
-		redis.Close()
-	})
-
 	h := newImageControllerHarness(t)
 
-	h.pending = NewValkeyPendingStore(client, PendingTTL, nil)
+	independentPendingStore := NewInMemoryPendingStore()
+
+	h.pending = independentPendingStore
 
 	meta := testImageMeta()
 
