@@ -30,14 +30,15 @@ func cloneMessageContext(meta *messageContext) *messageContext {
 	return &cloned
 }
 
-func imageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
+func imageReplyCommandWithMIME(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
 	if meta == nil {
-		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
+		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
 	}
 
 	return ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
+		MIMEType:        mimeType,
 		ClientRequestID: imageReplyClientRequestID(meta, imageData),
 		ThreadID:        meta.ThreadID,
 		ThreadScope:     meta.ThreadScope,

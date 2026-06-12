@@ -53,7 +53,7 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return errors.New("confirmed iris image sender sender is nil")
 	}
 
-	opts := BuildIrisSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := BuildIrisImageSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID, command.MIMEType)
 
 	accepted, err := s.sender.SendImage(ctx, command.RoomID, command.ImageData, opts...)
 	if err != nil {
@@ -211,6 +211,15 @@ func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID stri
 
 	if c := strings.TrimSpace(clientRequestID); c != "" {
 		opts = append(opts, iris.WithClientRequestID(c))
+	}
+
+	return opts
+}
+
+func BuildIrisImageSendOptions(threadID string, threadScope int, clientRequestID string, mimeType string) []iris.SendOption {
+	opts := BuildIrisSendOptions(threadID, threadScope, clientRequestID)
+	if normalizedMIMEType := strings.TrimSpace(mimeType); normalizedMIMEType != "" {
+		opts = append(opts, iris.WithImageContentType(normalizedMIMEType))
 	}
 
 	return opts

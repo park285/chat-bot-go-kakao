@@ -38,6 +38,7 @@ type DrawImageEditRequest struct {
 type ImageReplyCommand struct {
 	RoomID          string
 	ImageData       []byte
+	MIMEType        string
 	ClientRequestID string
 	ThreadID        string
 	ThreadScope     int

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -21,8 +20,8 @@ func (r serviceProfileRuntime) RejectIfBanned(meta *messageContext) bool {
 	return r.rejectIfBanned(meta)
 }
 
-func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-	result, err := r.downloadImageFn(ctx, imageURL)
+func (r serviceProfileRuntime) DownloadImage(ctx context.Context, imageURL string) (*profile.ImageDownloadResult, error) {
+	result, err := profile.DownloadMedia(ctx, imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download profile image: %w", err)
 	}
@@ -46,8 +45,8 @@ func (r serviceProfileRuntime) MentionTargetsWithPromptNames(prompt string, targ
 	return mentions.TargetsWithPromptNames(prompt, targets)
 }
 
-func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand {
-	return imageReplyCommand(meta, imageData)
+func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
+	return imageReplyCommandWithMIME(meta, imageData, mimeType)
 }
 
 func profileDepsVal(s *Service) profile.Deps {

@@ -31,6 +31,23 @@ func (s *stubIrisRoomClient) GetMembers(context.Context, int64) (*iris.MemberLis
 	return s.members, nil
 }
 
+type stubIrisProfileRefreshRoomClient struct {
+	stubIrisRoomClient
+
+	refreshMembers *iris.MemberListResponse
+	refreshChatID  int64
+	refreshUserID  int64
+	refreshCalls   int
+}
+
+func (s *stubIrisProfileRefreshRoomClient) GetMembersWithProfileRefresh(_ context.Context, chatID, profileUserID int64) (*iris.MemberListResponse, error) {
+	s.refreshChatID = chatID
+	s.refreshUserID = profileUserID
+	s.refreshCalls++
+
+	return s.refreshMembers, nil
+}
+
 func (s *stubIrisRoomClient) GetRoomEvents(_ context.Context, _ int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
 	s.genericCalls++
 
@@ -114,6 +131,38 @@ func TestIrisProfileLookupReturnsNotFoundForMissingUserID(t *testing.T) {
 
 	if got != nil {
 		t.Fatalf("LookupProfileImages() = %#v, want nil", got)
+	}
+}
+
+func TestIrisProfileLookupRequestsProfileRefreshForNumericTarget(t *testing.T) {
+	t.Parallel()
+
+	refreshedURL := "https://example.com/original.gif"
+	stub := &stubIrisProfileRefreshRoomClient{
+		refreshMembers: &iris.MemberListResponse{
+			Members: []iris.MemberInfo{{
+				UserID:          777,
+				ProfileImageURL: &refreshedURL,
+			}},
+		},
+	}
+	lookup := NewIrisProfileLookup(stub)
+
+	got, err := lookup.LookupProfileImages(t.Context(), "100", "777")
+	if err != nil {
+		t.Fatalf("LookupProfileImages() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0] != refreshedURL {
+		t.Fatalf("LookupProfileImages() = %#v, want [%q]", got, refreshedURL)
+	}
+
+	if stub.refreshCalls != 1 {
+		t.Fatalf("refreshCalls = %d, want 1", stub.refreshCalls)
+	}
+
+	if stub.refreshChatID != 100 || stub.refreshUserID != 777 {
+		t.Fatalf("refresh args = (%d, %d), want (100, 777)", stub.refreshChatID, stub.refreshUserID)
 	}
 }
 

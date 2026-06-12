@@ -36,7 +36,7 @@ type Runtime interface {
 	SendImageReply(ctx context.Context, cmd ImageReplyCommand) error
 	ReplyContext(ctx context.Context) context.Context
 	MentionTargetsWithPromptNames(prompt string, targets []IncomingMentionTarget) []IncomingMentionTarget
-	ImageReplyCommand(meta *messageContext, imageData []byte) ImageReplyCommand
+	ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand
 }
 
 type messageContext = bottypes.MessageContext

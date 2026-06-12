@@ -183,6 +183,55 @@ func TestSendImageReply_WithThread(t *testing.T) {
 	assert.GreaterOrEqual(t, len(fake.sentImages[0].opts), 2)
 }
 
+func TestSendImageReplyPreservesMIMEType(t *testing.T) {
+	t.Parallel()
+
+	var (
+		gotMetadata struct {
+			Images []struct {
+				ContentType string `json:"contentType"`
+			} `json:"images"`
+		}
+		gotPartContentType string
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, iris.PathReply, r.URL.Path)
+		require.NoError(t, r.ParseMultipartForm(1<<20))
+
+		metadata := r.MultipartForm.Value["metadata"]
+		require.NotEmpty(t, metadata)
+		require.NoError(t, json.Unmarshal([]byte(metadata[0]), &gotMetadata))
+
+		files := r.MultipartForm.File["image"]
+		require.Len(t, files, 1)
+		gotPartContentType = files[0].Header.Get("Content-Type")
+
+		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "sent",
+			RequestID: "req-image",
+			Room:      captureTestRoomID,
+			Type:      "image",
+		}))
+	}))
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "", iris.WithTransport("http1"))
+	sender := NewSender(client)
+
+	err := sender.SendImageReply(t.Context(), draw.ImageReplyCommand{
+		RoomID:    captureTestRoomID,
+		ImageData: []byte("profile-media-without-mp4-signature"),
+		MIMEType:  "video/mp4",
+	})
+
+	require.NoError(t, err)
+	require.Len(t, gotMetadata.Images, 1)
+	assert.Equal(t, "video/mp4", gotMetadata.Images[0].ContentType)
+	assert.Equal(t, "video/mp4", gotPartContentType)
+}
+
 func TestSendImageReply_WithoutThread(t *testing.T) {
 	t.Parallel()
 

@@ -21,6 +21,10 @@ type IrisRoomClient interface {
 	GetRoomEventsByType(ctx context.Context, chatID int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 
+type irisProfileRefreshRoomClient interface {
+	GetMembersWithProfileRefresh(ctx context.Context, chatID, profileUserID int64) (*iris.MemberListResponse, error)
+}
+
 type irisProfileLookup struct {
 	client IrisRoomClient
 }
@@ -44,7 +48,12 @@ func (l *irisProfileLookup) LookupProfileImages(ctx context.Context, roomID, use
 		return nil, ErrProfileImageNotFound
 	}
 
-	members, err := l.client.GetMembers(ctx, chatID)
+	targetUserID, err := strconv.ParseInt(target, 10, 64)
+	if err != nil || targetUserID <= 0 {
+		return nil, ErrProfileImageNotFound
+	}
+
+	members, err := l.getMembersForProfileLookup(ctx, chatID, targetUserID)
 	if err != nil {
 		return nil, fmt.Errorf("get room members: %w", err)
 	}
@@ -59,6 +68,24 @@ func (l *irisProfileLookup) LookupProfileImages(ctx context.Context, roomID, use
 	}
 
 	return imageURLs, nil
+}
+
+func (l *irisProfileLookup) getMembersForProfileLookup(ctx context.Context, chatID, targetUserID int64) (*iris.MemberListResponse, error) {
+	if refreshClient, ok := l.client.(irisProfileRefreshRoomClient); ok {
+		members, err := refreshClient.GetMembersWithProfileRefresh(ctx, chatID, targetUserID)
+		if err != nil {
+			return nil, fmt.Errorf("get members with profile refresh: %w", err)
+		}
+
+		return members, nil
+	}
+
+	members, err := l.client.GetMembers(ctx, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("get members: %w", err)
+	}
+
+	return members, nil
 }
 
 func profileImageURLsByUserID(members []iris.MemberInfo, target string) ([]string, bool) {

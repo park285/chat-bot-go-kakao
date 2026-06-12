@@ -1,0 +1,91 @@
+package profile
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+)
+
+func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "video/mp4")
+
+		_, _ = w.Write([]byte("mp4-profile-media"))
+	}))
+	defer server.Close()
+
+	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client())
+	if err != nil {
+		t.Fatalf("DownloadMediaWithClient() error = %v", err)
+	}
+
+	if result.MIMEType != "video/mp4" {
+		t.Fatalf("MIMEType = %q, want video/mp4", result.MIMEType)
+	}
+
+	if string(result.Data) != "mp4-profile-media" {
+		t.Fatalf("Data = %q, want mp4-profile-media", result.Data)
+	}
+}
+
+func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
+	t.Parallel()
+
+	mp4 := []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+
+		_, _ = w.Write(mp4)
+	}))
+	defer server.Close()
+
+	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
+	if err != nil {
+		t.Fatalf("DownloadMediaWithClient() error = %v", err)
+	}
+
+	if result.MIMEType != "video/mp4" {
+		t.Fatalf("MIMEType = %q, want video/mp4", result.MIMEType)
+	}
+
+	if string(result.Data) != string(mp4) {
+		t.Fatalf("Data = %q, want mp4 bytes", string(result.Data))
+	}
+}
+
+func TestDownloadMediaWithClientRejectsUnknownOctetStream(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+
+		_, _ = w.Write([]byte("not-profile-media"))
+	}))
+	defer server.Close()
+
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
+	if !errors.Is(err, image.ErrImageDownloadContentType) {
+		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
+	}
+}
+
+func TestDownloadMediaWithClientRejectsHTML(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+
+		_, _ = w.Write([]byte("<html></html>"))
+	}))
+	defer server.Close()
+
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client())
+	if !errors.Is(err, image.ErrImageDownloadContentType) {
+		t.Fatalf("DownloadMediaWithClient() error = %v, want content type error", err)
+	}
+}

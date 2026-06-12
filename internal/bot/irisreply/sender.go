@@ -73,7 +73,7 @@ func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyComm
 		return nil
 	}
 
-	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	opts := buildImageSendOptions(command)
 
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		_, err := client.SendImage(attemptCtx, command.RoomID, command.ImageData, opts...)
@@ -290,6 +290,15 @@ func buildSendOptions(threadID string, threadScope int, clientRequestID string) 
 
 	if threadScope > 0 {
 		opts = append(opts, iris.WithThreadScope(threadScope))
+	}
+
+	return opts
+}
+
+func buildImageSendOptions(command draw.ImageReplyCommand) []iris.SendOption {
+	opts := buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)
+	if mimeType := strings.TrimSpace(command.MIMEType); mimeType != "" {
+		opts = append(opts, iris.WithImageContentType(mimeType))
 	}
 
 	return opts

@@ -19,8 +19,14 @@ bot:
 const testDesignatedName = "고정이"
 
 type stubReplyRuntime struct {
-	banned   bool
-	messages []string
+	banned            bool
+	messages          []string
+	downloadedURLs    []string
+	downloadErrs      map[string]error
+	downloadDataByURL map[string][]byte
+	downloadMIMEByURL map[string]string
+	sentImages        [][]byte
+	sentImageCommands []ImageReplyCommand
 }
 
 func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *messageContext, message, _ string) bool {
@@ -31,11 +37,31 @@ func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *messageCont
 
 func (s *stubReplyRuntime) RejectIfBanned(_ *messageContext) bool { return s.banned }
 
-func (s *stubReplyRuntime) DownloadImage(context.Context, string) (*ImageDownloadResult, error) {
-	return &ImageDownloadResult{}, nil
+func (s *stubReplyRuntime) DownloadImage(_ context.Context, imageURL string) (*ImageDownloadResult, error) {
+	s.downloadedURLs = append(s.downloadedURLs, imageURL)
+	if err := s.downloadErrs[imageURL]; err != nil {
+		return nil, err
+	}
+
+	data := s.downloadDataByURL[imageURL]
+	if data == nil {
+		data = []byte("image")
+	}
+
+	mimeType := strings.TrimSpace(s.downloadMIMEByURL[imageURL])
+	if mimeType == "" {
+		mimeType = "image/jpeg"
+	}
+
+	return &ImageDownloadResult{Data: append([]byte(nil), data...), MIMEType: mimeType}, nil
 }
 
-func (s *stubReplyRuntime) SendImageReply(context.Context, ImageReplyCommand) error { return nil }
+func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd ImageReplyCommand) error {
+	s.sentImageCommands = append(s.sentImageCommands, cmd)
+	s.sentImages = append(s.sentImages, append([]byte(nil), cmd.ImageData...))
+
+	return nil
+}
 
 func (s *stubReplyRuntime) ReplyContext(ctx context.Context) context.Context { return ctx }
 
@@ -43,8 +69,16 @@ func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []Inc
 	return targets
 }
 
-func (s *stubReplyRuntime) ImageReplyCommand(*messageContext, []byte) ImageReplyCommand {
-	return ImageReplyCommand{}
+func (s *stubReplyRuntime) ImageReplyCommand(meta *messageContext, imageData []byte, mimeType string) ImageReplyCommand {
+	cmd := ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+
+	if meta != nil {
+		cmd.RoomID = meta.RoomID
+		cmd.ThreadID = meta.ThreadID
+		cmd.ThreadScope = meta.ThreadScope
+	}
+
+	return cmd
 }
 
 func newDesignatedTestMessages(t *testing.T) *messageprovider.Provider {

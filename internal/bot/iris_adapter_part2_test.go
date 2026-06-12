@@ -260,6 +260,92 @@ func TestConfirmedImageReplySender_PollsUntilDelivered(t *testing.T) {
 	}, 2)
 }
 
+func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
+	t.Parallel()
+
+	var (
+		gotMetadata struct {
+			Images []struct {
+				ContentType string `json:"contentType"`
+			} `json:"images"`
+		}
+		gotPartContentType string
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !assertConfirmedImageReplyHeaders(t, w, r) {
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader already caps the body.
+			t.Errorf("ParseMultipartForm() error = %v", err)
+			http.Error(w, "bad multipart", http.StatusBadRequest)
+
+			return
+		}
+
+		metadata, ok := assertConfirmedImageReplyMetadata(t, w, r)
+		if !ok {
+			return
+		}
+		rawMetadata := r.MultipartForm.Value["metadata"]
+		if len(rawMetadata) == 0 {
+			t.Error("missing metadata field")
+			http.Error(w, "missing metadata", http.StatusBadRequest)
+
+			return
+		}
+		if err := json.Unmarshal([]byte(rawMetadata[0]), &gotMetadata); err != nil {
+			t.Errorf("decode image metadata: %v", err)
+			http.Error(w, "bad metadata", http.StatusBadRequest)
+
+			return
+		}
+		if metadata.Room != captureTestRoomID {
+			t.Errorf("metadata room = %q, want %q", metadata.Room, captureTestRoomID)
+			http.Error(w, "bad metadata", http.StatusBadRequest)
+
+			return
+		}
+
+		files := r.MultipartForm.File["image"]
+		if len(files) != 1 {
+			t.Errorf("image files = %d, want 1", len(files))
+			http.Error(w, "missing image", http.StatusBadRequest)
+
+			return
+		}
+		gotPartContentType = files[0].Header.Get("Content-Type")
+
+		writeConfirmedImageReplyJSON(t, w, iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  "sent",
+			RequestID: "req-mp4",
+			Room:      captureTestRoomID,
+			Type:      "image",
+		})
+	}))
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "bot-token",
+		iris.WithHTTPClient(server.Client()),
+		iris.WithHMACSecret("bot-token"),
+	)
+	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+
+	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+		RoomID:    captureTestRoomID,
+		ImageData: []byte("profile-media-without-mp4-signature"),
+		MIMEType:  "video/mp4",
+	})
+
+	require.NoError(t, err)
+	require.Len(t, gotMetadata.Images, 1)
+	assert.Equal(t, "video/mp4", gotMetadata.Images[0].ContentType)
+	assert.Equal(t, "video/mp4", gotPartContentType)
+}
+
 func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *testing.T) {
 	t.Parallel()
 

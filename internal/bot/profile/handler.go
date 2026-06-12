@@ -69,9 +69,24 @@ func (c Controller) sendProfileImage(
 	profileIndex int,
 	profileCount int,
 ) bool {
-	c.logProfileImageDownloadAttempt(meta, targetUserID, imageURL, profileIndex, profileCount)
+	var result *ImageDownloadResult
 
-	result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
+	var err error
+
+	candidates := profileImageDownloadCandidates(imageURL)
+	for candidateIndex, candidateURL := range candidates {
+		c.logProfileImageDownloadAttempt(meta, targetUserID, candidateIndex+1, len(candidates), profileIndex, profileCount)
+
+		result, err = c.Deps.Runtime.DownloadImage(ctx, candidateURL)
+		if err == nil {
+			break
+		}
+	}
+
+	if result == nil && err == nil {
+		err = ErrProfileImageNotFound
+	}
+
 	if err != nil {
 		c.handleProfileImageDownloadFailure(ctx, meta, targetUserID, imageURL, profileIndex, profileCount, err)
 
@@ -80,7 +95,7 @@ func (c Controller) sendProfileImage(
 
 	c.logProfileImageDownloadSuccess(meta, targetUserID, result, profileIndex, profileCount)
 
-	if err := c.Deps.Runtime.SendImageReply(replyCtx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data)); err != nil {
+	if err := c.Deps.Runtime.SendImageReply(replyCtx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
 		c.handleProfileImageSendFailure(ctx, meta, targetUserID, profileIndex, profileCount, err)
 
 		return false
@@ -92,7 +107,8 @@ func (c Controller) sendProfileImage(
 func (c Controller) logProfileImageDownloadAttempt(
 	meta *messageContext,
 	targetUserID string,
-	imageURL string,
+	candidateIndex int,
+	candidateCount int,
 	profileIndex int,
 	profileCount int,
 ) {
@@ -103,7 +119,8 @@ func (c Controller) logProfileImageDownloadAttempt(
 			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
-			slog.String("image_url", imageURL),
+			slog.Int("candidate_index", candidateIndex),
+			slog.Int("candidate_count", candidateCount),
 		)
 	}
 }
@@ -112,7 +129,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 	ctx context.Context,
 	meta *messageContext,
 	targetUserID string,
-	imageURL string,
+	_ string,
 	profileIndex int,
 	profileCount int,
 	err error,
@@ -124,7 +141,6 @@ func (c Controller) handleProfileImageDownloadFailure(
 			slog.String("target_user_id", targetUserID),
 			slog.Int("profile_index", profileIndex),
 			slog.Int("profile_count", profileCount),
-			slog.String("image_url", imageURL),
 			slog.Any("error", err),
 		)
 	}
