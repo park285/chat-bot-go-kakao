@@ -46,31 +46,8 @@ func (a *App) Run(ctx context.Context) error {
 		}()
 	}
 
-	if a.metricsServer != nil {
-		go func() {
-			a.logger.Info("bot_metrics_server_started", slog.String("addr", a.metricsServer.Addr))
-
-			if err := a.metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errCh <- err
-				return
-			}
-
-			errCh <- nil
-		}()
-	}
-
-	if a.pprofServer != nil {
-		go func() {
-			a.logger.Info("bot_pprof_server_started", slog.String("addr", a.pprofServer.Addr))
-
-			if err := a.pprofServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errCh <- err
-				return
-			}
-
-			errCh <- nil
-		}()
-	}
+	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
+	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
 
 	select {
 	case <-ctx.Done():
@@ -85,6 +62,23 @@ func (a *App) Run(ctx context.Context) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh chan<- error) {
+	if server == nil {
+		return
+	}
+
+	go func() {
+		a.logger.Info(startedMsg, slog.String("addr", server.Addr))
+
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+
+		errCh <- nil
+	}()
 }
 
 func (a *App) Close(ctx context.Context) error {

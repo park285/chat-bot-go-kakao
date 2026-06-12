@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -37,29 +38,10 @@ func TestPprofListenerEnabled(t *testing.T) {
 	}
 }
 
-func TestNewPprofListenerServesProfile(t *testing.T) {
-	t.Parallel()
+func startPprofServerForTest(t *testing.T, server *http.Server) string {
+	t.Helper()
 
-	cfg := &config.Config{}
-
-	cfg.PprofListenAddr = testLocalhostAddr
-	cfg.HTTPReadHeaderTimeout = 5 * time.Second
-
-	server := newPprofListener(cfg)
-
-	if server.WriteTimeout != 0 {
-		t.Fatalf("WriteTimeout = %v, want 0 (profile?seconds=N must not be cut off)", server.WriteTimeout)
-	}
-
-	if server.ReadTimeout != 0 {
-		t.Fatalf("ReadTimeout = %v, want 0", server.ReadTimeout)
-	}
-
-	if server.ReadHeaderTimeout != cfg.HTTPReadHeaderTimeout {
-		t.Fatalf("ReadHeaderTimeout = %v, want %v", server.ReadHeaderTimeout, cfg.HTTPReadHeaderTimeout)
-	}
-
-	ln, err := net.Listen("tcp", testLocalhostAddr)
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", testLocalhostAddr)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -71,22 +53,28 @@ func TestNewPprofListenerServesProfile(t *testing.T) {
 	}()
 
 	t.Cleanup(func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			t.Errorf("shutdown: %v", err)
+		if shutdownErr := server.Shutdown(shutdownCtx); shutdownErr != nil {
+			t.Errorf("shutdown: %v", shutdownErr)
 		}
 
-		if err := <-serveErr; err != nil && err != http.ErrServerClosed {
-			t.Errorf("serve: %v", err)
+		if serveResult := <-serveErr; serveResult != nil && !errors.Is(serveResult, http.ErrServerClosed) {
+			t.Errorf("serve: %v", serveResult)
 		}
 	})
 
-	url := "http://" + ln.Addr().String() + "/debug/pprof/profile?seconds=1"
+	return ln.Addr().String()
+}
+
+func fetchPprofProfile(t *testing.T, addr string) []byte {
+	t.Helper()
 
 	reqCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+
+	url := "http://" + addr + "/debug/pprof/profile?seconds=1"
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, http.NoBody)
 	if err != nil {
@@ -109,7 +97,34 @@ func TestNewPprofListenerServesProfile(t *testing.T) {
 		t.Fatalf("read body: %v", err)
 	}
 
-	if len(body) == 0 {
-		t.Fatalf("/debug/pprof/profile body is empty")
+	return body
+}
+
+func TestNewPprofListenerServesProfile(t *testing.T) {
+	t.Parallel()
+
+	cfg := &config.Config{}
+
+	cfg.PprofListenAddr = testLocalhostAddr
+	cfg.HTTPReadHeaderTimeout = 5 * time.Second
+
+	server := newPprofListener(cfg)
+
+	if server.WriteTimeout != 0 {
+		t.Fatalf("WriteTimeout = %v, want 0 (profile?seconds=N must not be cut off)", server.WriteTimeout)
+	}
+
+	if server.ReadTimeout != 0 {
+		t.Fatalf("ReadTimeout = %v, want 0", server.ReadTimeout)
+	}
+
+	if server.ReadHeaderTimeout != cfg.HTTPReadHeaderTimeout {
+		t.Fatalf("ReadHeaderTimeout = %v, want %v", server.ReadHeaderTimeout, cfg.HTTPReadHeaderTimeout)
+	}
+
+	addr := startPprofServerForTest(t, server)
+
+	if body := fetchPprofProfile(t, addr); len(body) == 0 {
+		t.Fatal("/debug/pprof/profile body is empty")
 	}
 }
