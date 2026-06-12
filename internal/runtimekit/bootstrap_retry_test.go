@@ -34,7 +34,6 @@ func newRetryTestValkeyClient(t *testing.T) valkey.Client {
 	return client
 }
 
-//nolint:funlen // 재시도 경로 훅 교체가 많아 테스트가 길다.
 func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	oldCreateLogger := createLogger
 	oldSetupTracing := setupTracing
@@ -100,7 +99,6 @@ func TestBuildRuntimeBootstrapRetriesTransientValkeyPingFailure(t *testing.T) {
 	}
 }
 
-//nolint:funlen // 재시도 경로 훅 교체가 많아 테스트가 길다.
 func TestBuildRuntimeBootstrapFailsAfterValkeyRetryBudgetExhausted(t *testing.T) {
 	oldCreateLogger := createLogger
 	oldSetupTracing := setupTracing

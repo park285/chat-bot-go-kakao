@@ -89,7 +89,7 @@ func (s *Store) Upsert(ctx context.Context, record Record) error {
 
 	normalized, tags, err := normalizeRecord(record, time.Now().UTC())
 	if err != nil {
-		return err
+		return fmt.Errorf("normalize memory: %w", err)
 	}
 
 	if _, err := s.pool.Exec(ctx, upsertMemorySQL, upsertArgs(normalized, tags)...); err != nil {
@@ -124,6 +124,7 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 	}
 
 	results := s.pool.SendBatch(ctx, batch)
+
 	defer func() { _ = results.Close() }()
 
 	for i := range records {

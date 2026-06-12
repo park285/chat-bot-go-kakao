@@ -11,6 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 )
 
+const contentTypeVideoMP4 = "video/mp4"
+
 func DownloadMedia(ctx context.Context, mediaURL string) (*ImageDownloadResult, error) {
 	if _, err := image.ValidateImageDownloadURL(mediaURL); err != nil {
 		return nil, fmt.Errorf("validate profile media url: %w", err)
@@ -57,7 +59,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 
 	mediaType, err := profileMediaContentType(resp.Header.Get("Content-Type"), data)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve profile media content type: %w", err)
 	}
 
 	return &ImageDownloadResult{Data: data, MIMEType: mediaType}, nil
@@ -65,6 +67,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 
 func profileMediaContentType(rawContentType string, data []byte) (string, error) {
 	mimeType := strings.TrimSpace(rawContentType)
+
 	mediaType, _, err := mime.ParseMediaType(mimeType)
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", image.ErrImageDownloadContentType, mimeType)
@@ -77,7 +80,7 @@ func profileMediaContentType(rawContentType string, data []byte) (string, error)
 		}
 	}
 
-	if !strings.HasPrefix(mediaType, "image/") && mediaType != "video/mp4" {
+	if !strings.HasPrefix(mediaType, "image/") && mediaType != contentTypeVideoMP4 {
 		return "", fmt.Errorf("%w: %s", image.ErrImageDownloadContentType, mimeType)
 	}
 
@@ -95,7 +98,7 @@ func detectProfileMediaContentType(data []byte) string {
 	case len(data) >= 4 && string(data[0:4]) == "GIF8":
 		return "image/gif"
 	case len(data) >= 12 && string(data[4:8]) == "ftyp":
-		return "video/mp4"
+		return contentTypeVideoMP4
 	default:
 		return ""
 	}

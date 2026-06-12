@@ -69,6 +69,7 @@ func defaultMetricsFactory(cfg *config.Config) *observability.Metrics {
 
 func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...BuildOption) (*RuntimeBootstrap, error) {
 	build := buildConfig{metricsFactory: defaultMetricsFactory, valkeyFactory: createValkeyClient}
+
 	for _, opt := range opts {
 		opt(&build)
 	}

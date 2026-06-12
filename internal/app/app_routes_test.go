@@ -30,7 +30,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 		cfg: &config.Config{
 			ServerPort:       0,
 			HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPShutdownTimeout: 20 * time.Millisecond},
-			H3Config:         config.H3Config{H3Addr: "127.0.0.1:0", H3CertFile: certFile, H3KeyFile: keyFile},
+			H3Config:         config.H3Config{H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile},
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}

@@ -27,6 +27,8 @@ services:
       LOG_COMPRESS: ${LOG_COMPRESS:-true}
       HEALTHCHECK_SERVER_NAME: ${CHATBOTGO_H3_SERVER_NAME:-chatbotgo.kapu.ts.net}
       HEALTHCHECK_CA_CERT_FILE: ${CHATBOTGO_H3_CA_CERT_FILE:-/run/chatbotgo/certs/iris-ca.pem}
+      METRICS_ENABLED: "true"
+      CHATBOTGO_METRICS_ADDR: ${CHATBOTGO_METRICS_ADDR:-:31091}
     healthcheck:
       test: ["CMD", "/app/healthcheck", "https://127.0.0.1:31001/ready"]
       interval: 10s
@@ -39,6 +41,7 @@ services:
       - "100.100.1.3:31001:31001/udp"
       - "127.0.0.1:31001:31001"
       - "127.0.0.1:31001:31001/udp"
+      - "127.0.0.1:31091:31091"
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "vnic-kapu-iris-seoul-fk:100.100.1.5"

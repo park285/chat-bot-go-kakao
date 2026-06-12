@@ -23,7 +23,7 @@ func TestAgentMemoryCapturePublisherUsesBatchPath(t *testing.T) {
 		}},
 	}
 
-	if err := publisher.Publish(t.Context(), &memcapture.CaptureRequest{CaptureID: "cap-1", RoomID: testRoomID, UserID: testUserID, ThreadID: "thread-1", When: now}); err != nil {
+	if err := publisher.Publish(t.Context(), &memcapture.CaptureRequest{CaptureID: "cap-1", RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, When: now}); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
 

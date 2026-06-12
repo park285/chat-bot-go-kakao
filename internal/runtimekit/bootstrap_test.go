@@ -65,6 +65,7 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 	oldCreateValkeyClient := createValkeyClient
 	oldPingValkeyClient := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
+	client := newRetryTestValkeyClient(t)
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
@@ -80,7 +81,7 @@ func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return nil, nil }
+	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
@@ -111,6 +112,7 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 	oldCreateValkeyClient := createValkeyClient
 	oldPingValkeyClient := pingValkeyClient
 	oldMaxWait := valkeyBootstrapMaxWait
+	client := newRetryTestValkeyClient(t)
 
 	t.Cleanup(func() {
 		createLogger = oldCreateLogger
@@ -126,7 +128,7 @@ func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
 	setupTracing = func(context.Context, ...observability.TracingConfig) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
 	}
-	createValkeyClient = func(string, bool) (valkey.Client, error) { return nil, nil }
+	createValkeyClient = func(string, bool) (valkey.Client, error) { return client, nil }
 	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
 	valkeyBootstrapMaxWait = 0
 
@@ -181,11 +183,12 @@ func TestBuildRuntimeBootstrapValkeyClientFactoryHook(t *testing.T) {
 	valkeyBootstrapMaxWait = 0
 
 	injectedCalls := 0
+	injectedClient := newRetryTestValkeyClient(t)
 
 	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{}, WithValkeyClientFactory(func(string, bool) (valkey.Client, error) {
 		injectedCalls++
 
-		return nil, nil
+		return injectedClient, nil
 	}))
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)

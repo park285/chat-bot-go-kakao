@@ -32,7 +32,7 @@ func TestStoreUpsertIdempotencyIntegration(t *testing.T) {
 		Body:       "initial body",
 		Tags:       []string{"initial"},
 		Importance: 0.25,
-		SourceKind: "chat_turn",
+		SourceKind: testSourceKindChatTurn,
 		CreatedAt:  now,
 	}
 	if err := env.store.Upsert(t.Context(), input); err != nil {

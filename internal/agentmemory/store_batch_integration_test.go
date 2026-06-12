@@ -13,9 +13,9 @@ func TestStoreUpsertBatchInsertsMultipleRecordsIntegration(t *testing.T) {
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
 
 	records := []Record{
-		{ID: env.recordID("one"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "first", Summary: "s1", Body: "b1", Tags: []string{"a"}, Importance: 0.3, SourceKind: "chat_turn", CreatedAt: now, UpdatedAt: now},
-		{ID: env.recordID("two"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "second", Summary: "s2", Body: "b2", Tags: []string{"b", "c"}, Importance: 0.6, SourceKind: "chat_turn", CreatedAt: now, UpdatedAt: now},
-		{ID: env.recordID("three"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "third", Summary: "s3", Body: "b3", Importance: 0.9, SourceKind: "chat_turn", CreatedAt: now, UpdatedAt: now},
+		{ID: env.recordID("one"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "first", Summary: "s1", Body: "b1", Tags: []string{"a"}, Importance: 0.3, SourceKind: testSourceKindChatTurn, CreatedAt: now, UpdatedAt: now},
+		{ID: env.recordID("two"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "second", Summary: "s2", Body: "b2", Tags: []string{"b", "c"}, Importance: 0.6, SourceKind: testSourceKindChatTurn, CreatedAt: now, UpdatedAt: now},
+		{ID: env.recordID("three"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "third", Summary: "s3", Body: "b3", Importance: 0.9, SourceKind: testSourceKindChatTurn, CreatedAt: now, UpdatedAt: now},
 	}
 
 	if err := env.store.UpsertBatch(ctx, records); err != nil {
@@ -57,18 +57,19 @@ func TestStoreUpsertBatchUpdatesExistingRecordIntegration(t *testing.T) {
 	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-b2"}
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
 
-	seed := Record{ID: env.recordID("dup"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "old title", Summary: "old", Body: "old body", Tags: []string{"old"}, Importance: 0.2, SourceKind: "chat_turn", CreatedAt: now}
+	seed := Record{ID: env.recordID("dup"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "old title", Summary: "old", Body: "old body", Tags: []string{"old"}, Importance: 0.2, SourceKind: testSourceKindChatTurn, CreatedAt: now}
 	if err := env.store.Upsert(ctx, seed); err != nil {
 		t.Fatalf("Upsert(seed) error = %v", err)
 	}
 
 	updated := seed
+
 	updated.Title = "new title"
 	updated.Tags = []string{"new", "tag"}
 	updated.Importance = 0.95
 	updated.UpdatedAt = now.Add(time.Hour)
 
-	fresh := Record{ID: env.recordID("fresh"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "fresh", Summary: "f", Body: "fb", Importance: 0.5, SourceKind: "chat_turn", CreatedAt: now, UpdatedAt: now}
+	fresh := Record{ID: env.recordID("fresh"), ScopeKey: scope.Key(), RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "fresh", Summary: "f", Body: "fb", Importance: 0.5, SourceKind: testSourceKindChatTurn, CreatedAt: now, UpdatedAt: now}
 
 	if err := env.store.UpsertBatch(ctx, []Record{updated, fresh}); err != nil {
 		t.Fatalf("UpsertBatch(update+insert) error = %v", err)
@@ -94,18 +95,21 @@ func TestStoreUpsertBatchUpdatesExistingRecordIntegration(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // 단건/배치 결과의 모든 필드를 한 흐름에서 비교하는 통합 회귀 테스트다.
 func TestStoreUpsertAndUpsertBatchHaveSameNormalizationIntegration(t *testing.T) {
 	env := newIntegrationStore(t, "batch-parity")
 	ctx := t.Context()
 	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-b3"}
 
 	// CreatedAt/UpdatedAt/ScopeKey/Tags 미설정 — 정규화 기본값 경로를 두 API가 동일하게 타야 한다.
-	base := Record{RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "parity", Summary: "ps", Body: "pb", Importance: 0.42, SourceKind: "chat_turn"}
+	base := Record{RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "parity", Summary: "ps", Body: "pb", Importance: 0.42, SourceKind: testSourceKindChatTurn}
 
 	single := base
+
 	single.ID = env.recordID("single")
 
 	batched := base
+
 	batched.ID = env.recordID("batched")
 
 	if err := env.store.Upsert(ctx, single); err != nil {

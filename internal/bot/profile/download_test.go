@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,10 +14,11 @@ func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Content-Type", contentTypeVideoMP4)
 
 		_, _ = w.Write([]byte("mp4-profile-media"))
 	}))
+
 	defer server.Close()
 
 	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.mp4", server.Client())
@@ -24,7 +26,7 @@ func TestDownloadMediaWithClientAcceptsVideoMP4(t *testing.T) {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
 
-	if result.MIMEType != "video/mp4" {
+	if result.MIMEType != contentTypeVideoMP4 {
 		t.Fatalf("MIMEType = %q, want video/mp4", result.MIMEType)
 	}
 
@@ -42,6 +44,7 @@ func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
 
 		_, _ = w.Write(mp4)
 	}))
+
 	defer server.Close()
 
 	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
@@ -49,11 +52,11 @@ func TestDownloadMediaWithClientSniffsOctetStreamMP4(t *testing.T) {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}
 
-	if result.MIMEType != "video/mp4" {
+	if result.MIMEType != contentTypeVideoMP4 {
 		t.Fatalf("MIMEType = %q, want video/mp4", result.MIMEType)
 	}
 
-	if string(result.Data) != string(mp4) {
+	if !bytes.Equal(result.Data, mp4) {
 		t.Fatalf("Data = %q, want mp4 bytes", string(result.Data))
 	}
 }
@@ -66,6 +69,7 @@ func TestDownloadMediaWithClientRejectsUnknownOctetStream(t *testing.T) {
 
 		_, _ = w.Write([]byte("not-profile-media"))
 	}))
+
 	defer server.Close()
 
 	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.bin", server.Client())
@@ -82,6 +86,7 @@ func TestDownloadMediaWithClientRejectsHTML(t *testing.T) {
 
 		_, _ = w.Write([]byte("<html></html>"))
 	}))
+
 	defer server.Close()
 
 	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/profile.html", server.Client())

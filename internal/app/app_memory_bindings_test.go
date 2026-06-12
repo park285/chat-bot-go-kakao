@@ -13,7 +13,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
-const testUserID = "user-1"
+const (
+	testUserID   = "user-1"
+	testThreadID = "thread-1"
+)
 
 type fakeAgentMemoryStore struct {
 	recallScope agentmemory.Scope
@@ -138,12 +141,12 @@ func TestBotMemoryContextClientLoadsAgentMemoryRecords(t *testing.T) {
 	}
 	client := &botMemoryContextClient{store: store, limit: 2}
 
-	got, err := client.LoadContext(t.Context(), testRoomID, "thread-1", testUserID, "query text")
+	got, err := client.LoadContext(t.Context(), testRoomID, testThreadID, testUserID, "query text")
 	if err != nil {
 		t.Fatalf("LoadContext() error = %v", err)
 	}
 
-	if store.recallScope != (agentmemory.Scope{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread-1"}) {
+	if store.recallScope != (agentmemory.Scope{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}) {
 		t.Fatalf("Recall scope = %#v", store.recallScope)
 	}
 
@@ -165,7 +168,7 @@ func TestBotMemoryContextClientDisabledReturnsEmptyWithoutStore(t *testing.T) {
 
 	client := &botMemoryContextClient{disabled: true}
 
-	got, err := client.LoadContext(t.Context(), testRoomID, "thread-1", testUserID, "query")
+	got, err := client.LoadContext(t.Context(), testRoomID, testThreadID, testUserID, "query")
 	if err != nil {
 		t.Fatalf("LoadContext() error = %v", err)
 	}
@@ -256,7 +259,7 @@ func TestAgentMemoryCapturePublisherExtractsAndUpserts(t *testing.T) {
 	err := publisher.Publish(t.Context(), &memcapture.CaptureRequest{
 		RoomID:   testRoomID,
 		UserID:   testUserID,
-		ThreadID: "thread-1",
+		ThreadID: testThreadID,
 		Prompt:   "prompt",
 		Answer:   "answer",
 		When:     now,
@@ -277,7 +280,7 @@ func TestAgentMemoryCapturePublisherExtractsAndUpserts(t *testing.T) {
 func assertExtractorInput(t *testing.T, input gemini.MemoryExtractionInput, now time.Time) {
 	t.Helper()
 
-	if input.RoomID != testRoomID || input.UserID != testUserID || input.ThreadID != "thread-1" ||
+	if input.RoomID != testRoomID || input.UserID != testUserID || input.ThreadID != testThreadID ||
 		input.Prompt != "prompt" || input.Answer != "answer" || !input.When.Equal(now) {
 		t.Fatalf("ExtractMemories input = %#v", input)
 	}
@@ -286,11 +289,11 @@ func assertExtractorInput(t *testing.T, input gemini.MemoryExtractionInput, now 
 func assertUpsertedRecord(t *testing.T, got agentmemory.Record, now time.Time) {
 	t.Helper()
 
-	if got.ScopeKey != "user::user-1" || got.RoomID != testRoomID || got.UserID != testUserID || got.ThreadID != "thread-1" {
+	if got.ScopeKey != "user::user-1" || got.RoomID != testRoomID || got.UserID != testUserID || got.ThreadID != testThreadID {
 		t.Fatalf("Upsert scope = %#v", got)
 	}
 
-	if got.Title != "title" || got.Summary != testMemorySummary || got.Body != "body" || got.SourceKind != "chat_turn" {
+	if got.Title != "title" || got.Summary != testMemorySummary || got.Body != "body" || got.SourceKind != captureTypeChatTurn {
 		t.Fatalf("Upsert content = %#v", got)
 	}
 

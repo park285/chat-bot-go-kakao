@@ -77,6 +77,7 @@ func TestBuildRuntimeBootstrapMetricsHookIsUnconditional(t *testing.T) {
 	stubBuildRuntimeBootstrapSeams(t, valkeyEnv)
 
 	metricsCalls := 0
+
 	newMetrics = func() *observability.Metrics {
 		metricsCalls++
 

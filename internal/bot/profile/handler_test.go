@@ -107,7 +107,7 @@ func TestSendProfileImagePreservesDownloadedMIMEType(t *testing.T) {
 			profileURL: []byte("mp4-profile-media"),
 		},
 		downloadMIMEByURL: map[string]string{
-			profileURL: "video/mp4",
+			profileURL: contentTypeVideoMP4,
 		},
 	}
 	ctrl := Controller{Deps: Deps{Runtime: rt}}
@@ -121,7 +121,7 @@ func TestSendProfileImagePreservesDownloadedMIMEType(t *testing.T) {
 		t.Fatalf("sentImageCommands = %d, want 1", len(rt.sentImageCommands))
 	}
 
-	if got := rt.sentImageCommands[0].MIMEType; got != "video/mp4" {
+	if got := rt.sentImageCommands[0].MIMEType; got != contentTypeVideoMP4 {
 		t.Fatalf("sent image MIMEType = %q, want video/mp4", got)
 	}
 }

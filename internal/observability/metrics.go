@@ -304,7 +304,11 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		m.writeDiagnostics(w)
+		if !m.writeDiagnostics(w) {
+			return
+		}
+
+		writeRuntimeMetrics(w)
 	})
 }
 

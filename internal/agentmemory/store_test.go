@@ -8,6 +8,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
+const testSourceKindChatTurn = "chat_turn"
+
 func TestScopeKeyPrefersUserAndFallsBackToRoom(t *testing.T) {
 	t.Parallel()
 
@@ -61,7 +63,7 @@ func TestRecordConvertsToMemcaptureRecordOneToOne(t *testing.T) {
 		Body:       "body",
 		Tags:       []string{"preference", "language"},
 		Importance: 0.75,
-		SourceKind: "chat_turn",
+		SourceKind: testSourceKindChatTurn,
 		Score:      0.9,
 		CreatedAt:  createdAt,
 		UpdatedAt:  updatedAt,
@@ -88,9 +90,9 @@ func TestRecordConvertsToMemcaptureRecordOneToOne(t *testing.T) {
 		t.Fatalf("ToMemcaptureRecord() tags alias source slice, got %#v", got.Tags)
 	}
 
-	from := FromMemcaptureRecord(Scope{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"}, "chat_turn", got)
+	from := FromMemcaptureRecord(Scope{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"}, testSourceKindChatTurn, got)
 	if from.ID != record.ID || from.ScopeKey != "user::user-1" || from.RoomID != "room-1" ||
-		from.UserID != "user-1" || from.ThreadID != "thread-1" || from.SourceKind != "chat_turn" {
+		from.UserID != "user-1" || from.ThreadID != "thread-1" || from.SourceKind != testSourceKindChatTurn {
 		t.Fatalf("FromMemcaptureRecord() = %#v, want scope/source fields populated", from)
 	}
 }

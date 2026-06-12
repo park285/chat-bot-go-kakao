@@ -10,6 +10,7 @@ func TestUpsertBatchGuards(t *testing.T) {
 	t.Parallel()
 
 	var nilStore *Store
+
 	if err := nilStore.UpsertBatch(t.Context(), []Record{{ID: "x"}}); err == nil {
 		t.Fatal("UpsertBatch(nil store) error = nil, want unavailable error")
 	}
@@ -29,6 +30,7 @@ func TestUpsertBatchGuards(t *testing.T) {
 	}
 }
 
+//nolint:maintidx // 정규화 호환성 표 전체를 한 테스트에서 비교해야 회귀 원인이 명확하다.
 func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 	t.Parallel()
 
@@ -48,9 +50,11 @@ func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 			wantTags:  "[]",
 			checkTime: func(t *testing.T, got Record) {
 				t.Helper()
+
 				if !got.CreatedAt.Equal(now) {
 					t.Fatalf("CreatedAt = %v, want %v", got.CreatedAt, now)
 				}
+
 				if !got.UpdatedAt.Equal(now) {
 					t.Fatalf("UpdatedAt = %v, want CreatedAt %v", got.UpdatedAt, now)
 				}
@@ -70,9 +74,11 @@ func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 			wantTags:  `["x","y"]`,
 			checkTime: func(t *testing.T, got Record) {
 				t.Helper()
+
 				if !got.CreatedAt.Equal(now.Add(-time.Hour)) {
 					t.Fatalf("CreatedAt = %v, want preserved", got.CreatedAt)
 				}
+
 				if !got.UpdatedAt.Equal(now.Add(time.Hour)) {
 					t.Fatalf("UpdatedAt = %v, want preserved", got.UpdatedAt)
 				}
@@ -85,6 +91,7 @@ func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 			wantTags:  "[]",
 			checkTime: func(t *testing.T, got Record) {
 				t.Helper()
+
 				if !got.UpdatedAt.Equal(now.Add(-2 * time.Hour)) {
 					t.Fatalf("UpdatedAt = %v, want CreatedAt %v", got.UpdatedAt, now.Add(-2*time.Hour))
 				}
@@ -120,7 +127,7 @@ func TestUpsertArgsOrderingMatchesColumns(t *testing.T) {
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
 	record := Record{
 		ID: "id-1", ScopeKey: "user::u", RoomID: "r", UserID: "u", ThreadID: "t",
-		Title: "ti", Summary: "su", Body: "bo", Importance: 0.5, SourceKind: "chat_turn",
+		Title: "ti", Summary: "su", Body: "bo", Importance: 0.5, SourceKind: testSourceKindChatTurn,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	tags := []byte("[]")
@@ -130,9 +137,11 @@ func TestUpsertArgsOrderingMatchesColumns(t *testing.T) {
 		t.Fatalf("upsertArgs len = %d, want 13", len(args))
 	}
 
-	want := []any{record.ID, record.ScopeKey, record.RoomID, record.UserID, record.ThreadID,
+	want := []any{
+		record.ID, record.ScopeKey, record.RoomID, record.UserID, record.ThreadID,
 		record.Title, record.Summary, record.Body, tags, record.Importance,
-		record.SourceKind, record.CreatedAt, record.UpdatedAt}
+		record.SourceKind, record.CreatedAt, record.UpdatedAt,
+	}
 
 	for i := range want {
 		if b, ok := args[i].([]byte); ok {

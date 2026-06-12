@@ -216,8 +216,9 @@ func BuildIrisSendOptions(threadID string, threadScope int, clientRequestID stri
 	return opts
 }
 
-func BuildIrisImageSendOptions(threadID string, threadScope int, clientRequestID string, mimeType string) []iris.SendOption {
+func BuildIrisImageSendOptions(threadID string, threadScope int, clientRequestID, mimeType string) []iris.SendOption {
 	opts := BuildIrisSendOptions(threadID, threadScope, clientRequestID)
+
 	if normalizedMIMEType := strings.TrimSpace(mimeType); normalizedMIMEType != "" {
 		opts = append(opts, iris.WithImageContentType(normalizedMIMEType))
 	}

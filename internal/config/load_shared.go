@@ -31,6 +31,7 @@ func applySharedBaseEnvConfig(cfg *Config) {
 	cfg.OTelTraceSampleRatio = envutil.Float("OTEL_TRACE_SAMPLE_RATIO", 0.1)
 	cfg.MetricsEnabled = envutil.Bool("METRICS_ENABLED", false)
 	cfg.MetricsPublicEnabled = envutil.Bool("METRICS_PUBLIC_ENABLED", false)
+	cfg.MetricsListenAddr = envutil.String("CHATBOTGO_METRICS_ADDR", "")
 	cfg.ReadyCacheTTL = envutil.Duration("READY_CACHE_TTL", time.Second)
 	cfg.ReadyTimeout = envutil.Duration("READY_TIMEOUT", 4*time.Second)
 }

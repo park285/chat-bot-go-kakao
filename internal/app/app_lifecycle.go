@@ -23,13 +23,30 @@ func (a *App) Run(ctx context.Context) error {
 		return errors.New("no inbound HTTP transport configured; CHATBOTGO_HTTP_TRANSPORTS must include h3")
 	}
 
-	errCh := make(chan error, 1)
+	if a.metricsListenerEnabled() {
+		a.metricsServer = newMetricsListener(a.cfg, a.metrics)
+	}
+
+	errCh := make(chan error, 2)
 
 	if a.h3Server != nil {
 		go func() {
 			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
 
 			if err := a.h3Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+				return
+			}
+
+			errCh <- nil
+		}()
+	}
+
+	if a.metricsServer != nil {
+		go func() {
+			a.logger.Info("bot_metrics_server_started", slog.String("addr", a.metricsServer.Addr))
+
+			if err := a.metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- err
 				return
 			}
@@ -137,6 +154,10 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 		steps = append(steps, func() error { return a.shutdownHTTP3Server(ctx) })
 	}
 
+	if a.metricsServer != nil {
+		steps = append(steps, func() error { return a.shutdownMetricsServer(ctx) })
+	}
+
 	if a.quotaDB != nil {
 		steps = append(steps, a.quotaDB.Close)
 	}
@@ -155,6 +176,14 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 func (a *App) shutdownHTTP3Server(ctx context.Context) error {
 	if err := a.h3Server.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shutdown h3 server: %w", err)
+	}
+
+	return nil
+}
+
+func (a *App) shutdownMetricsServer(ctx context.Context) error {
+	if err := a.metricsServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown metrics server: %w", err)
 	}
 
 	return nil
