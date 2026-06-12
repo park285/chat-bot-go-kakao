@@ -34,6 +34,9 @@ type Metrics struct {
 	drawQueueFull                   atomic.Uint64
 	commandQueueFull                atomic.Uint64
 
+	chatStatsCursorEvictions atomic.Uint64
+	chatStatsCursorEntries   atomic.Int64
+
 	handlerDuration            *histogram
 	enqueueWait                *histogram
 	dedupLatency               *histogram
@@ -113,6 +116,18 @@ func (m *Metrics) ObserveHandlerDuration(d time.Duration) {
 func (m *Metrics) ObserveAgentMemoryUpsertBatchSize(size int) {
 	if m != nil && m.agentMemoryUpsertBatchSize != nil {
 		m.agentMemoryUpsertBatchSize.observe(float64(size))
+	}
+}
+
+func (m *Metrics) ObserveChatStatsCursorEviction() {
+	if m != nil {
+		m.chatStatsCursorEvictions.Add(1)
+	}
+}
+
+func (m *Metrics) SetChatStatsCursorEntries(n int) {
+	if m != nil {
+		m.chatStatsCursorEntries.Store(int64(n))
 	}
 }
 
@@ -290,6 +305,7 @@ func (m *Metrics) Handler() http.Handler {
 			{name: "chat_bot_bot_already_processing_total", help: "Total number of ask requests rejected because the user already has an active question.", value: m.botAlreadyProcessing.Load()},
 			{name: "chat_bot_bot_session_append_failures_total", help: "Total number of session-history append failures after a reply was already sent.", value: m.botSessionAppendFailures.Load()},
 			{name: "chat_bot_command_queue_full_total", help: "Total number of command jobs dropped because the command pool queue was full.", value: m.commandQueueFull.Load()},
+			{name: "chat_bot_chatstats_cursor_evictions_total", help: "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", value: m.chatStatsCursorEvictions.Load()},
 		}
 
 		for _, line := range lines {
@@ -311,6 +327,10 @@ func (m *Metrics) Handler() http.Handler {
 		}
 
 		if !m.writeQueueDepth(w) {
+			return
+		}
+
+		if !m.writeChatStatsCursorEntries(w) {
 			return
 		}
 

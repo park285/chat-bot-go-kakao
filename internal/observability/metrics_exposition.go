@@ -65,6 +65,10 @@ func (m *Metrics) writeQueueDepth(w io.Writer) bool {
 	return writeScalar(w, "chat_bot_webhook_queue_depth", "Current webhook worker queue depth.", "gauge", strconv.FormatInt(m.queueDepth.Load(), 10))
 }
 
+func (m *Metrics) writeChatStatsCursorEntries(w io.Writer) bool {
+	return writeScalar(w, "chat_bot_chatstats_cursor_entries", "Current number of entries held in the in-memory chat-summary cursor store.", "gauge", strconv.FormatInt(m.chatStatsCursorEntries.Load(), 10))
+}
+
 func (m *Metrics) writeDiagnostics(w io.Writer) bool {
 	source := m.diagnosticsSource.Load()
 	if source == nil {

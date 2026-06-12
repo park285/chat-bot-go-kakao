@@ -11,6 +11,8 @@ import (
 type (
 	chatAnalyticsClient            = chatstats.Analytics
 	chatSummaryCursorStore         = chatstats.CursorStore
+	ChatSummaryCursorStore         = chatstats.CursorStore
+	ChatSummaryCursorStoreMetrics  = chatstats.CursorStoreMetrics
 	PostgresChatSummaryCursorStore = chatstats.PostgresCursorStore
 )
 
@@ -21,6 +23,10 @@ var (
 
 func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {
 	return chatstats.NewInMemoryCursorStore()
+}
+
+func NewInMemoryChatSummaryCursorStoreWithMetrics(metrics ChatSummaryCursorStoreMetrics) ChatSummaryCursorStore {
+	return chatstats.NewInMemoryCursorStoreWithMetrics(0, metrics)
 }
 
 func chatstatsDepsVal(s *Service) chatstats.Deps {

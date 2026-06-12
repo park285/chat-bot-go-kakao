@@ -5,13 +5,49 @@ import (
 	"sync"
 )
 
+const defaultCursorStoreCap = 4096
+
+// CursorStoreMetrics는 in-memory cursor store의 capacity 계측 계약이다.
+type CursorStoreMetrics interface {
+	ObserveChatStatsCursorEviction()
+	SetChatStatsCursorEntries(n int)
+}
+
 type InMemoryCursorStore struct {
 	mu      sync.Mutex
 	cursors map[Scope]int64
+	// order는 cap 초과 시 evict 대상(가장 먼저 삽입된 scope)을 고르기 위한 FIFO 삽입 순서다.
+	order      []Scope
+	maxEntries int
+	metrics    CursorStoreMetrics
 }
 
 func NewInMemoryCursorStore() *InMemoryCursorStore {
-	return &InMemoryCursorStore{cursors: map[Scope]int64{}}
+	return NewInMemoryCursorStoreWithMetrics(defaultCursorStoreCap, nil)
+}
+
+func NewInMemoryCursorStoreWithMetrics(maxEntries int, metrics CursorStoreMetrics) *InMemoryCursorStore {
+	if maxEntries <= 0 {
+		maxEntries = defaultCursorStoreCap
+	}
+
+	return &InMemoryCursorStore{
+		cursors:    map[Scope]int64{},
+		order:      make([]Scope, 0, maxEntries),
+		maxEntries: maxEntries,
+		metrics:    metrics,
+	}
+}
+
+func (s *InMemoryCursorStore) Len() int {
+	if s == nil {
+		return 0
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return len(s.cursors)
 }
 
 func (s *InMemoryCursorStore) Load(_ context.Context, scope Scope) (int64, bool, error) {
@@ -49,7 +85,40 @@ func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64
 		s.cursors = map[Scope]int64{}
 	}
 
+	if _, exists := s.cursors[scope]; !exists {
+		s.evictIfFull()
+
+		s.order = append(s.order, scope)
+	}
+
 	s.cursors[scope] = cursor
 
+	if s.metrics != nil {
+		s.metrics.SetChatStatsCursorEntries(len(s.cursors))
+	}
+
 	return nil
+}
+
+func (s *InMemoryCursorStore) evictIfFull() {
+	capacity := s.maxEntries
+	if capacity <= 0 {
+		capacity = defaultCursorStoreCap
+	}
+
+	for len(s.cursors) >= capacity && len(s.order) > 0 {
+		oldest := s.order[0]
+
+		s.order = s.order[1:]
+
+		if _, ok := s.cursors[oldest]; !ok {
+			continue
+		}
+
+		delete(s.cursors, oldest)
+
+		if s.metrics != nil {
+			s.metrics.ObserveChatStatsCursorEviction()
+		}
+	}
 }

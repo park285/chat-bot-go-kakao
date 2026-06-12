@@ -30,7 +30,7 @@ func buildBotOptions(
 		ImageOptions:             buildBotImageOptions(in, deps),
 		SimOptions:               buildBotSimOptions(deps),
 		ChatAnalytics:            deps.Boundary.IrisClient,
-		ChatSummaryCursorStore:   buildChatSummaryCursorStore(ctx, in),
+		ChatSummaryCursorStore:   resolveChatSummaryCursorStore(ctx, in),
 		ProfileLookup:            profile.NewIrisProfileLookup(deps.Boundary.IrisClient),
 		NicknameHistoryStore:     buildNicknameHistoryStore(ctx, in),
 		UserLocker:               deps.Image.UserLocker,
