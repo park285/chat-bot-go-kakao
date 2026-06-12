@@ -24,6 +24,7 @@ type App struct {
 	logCloser       io.Closer
 	h3Server        *http3.Server
 	metricsServer   *http.Server
+	pprofServer     *http.Server
 	webhook         *iris.WebhookHandler
 	webhookTaskPool interface{ StopAndWait() }
 	botCloser       interface{ Close() error }

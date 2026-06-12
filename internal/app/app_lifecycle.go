@@ -27,7 +27,11 @@ func (a *App) Run(ctx context.Context) error {
 		a.metricsServer = newMetricsListener(a.cfg, a.metrics)
 	}
 
-	errCh := make(chan error, 2)
+	if a.pprofListenerEnabled() {
+		a.pprofServer = newPprofListener(a.cfg)
+	}
+
+	errCh := make(chan error, 3)
 
 	if a.h3Server != nil {
 		go func() {
@@ -47,6 +51,19 @@ func (a *App) Run(ctx context.Context) error {
 			a.logger.Info("bot_metrics_server_started", slog.String("addr", a.metricsServer.Addr))
 
 			if err := a.metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+				return
+			}
+
+			errCh <- nil
+		}()
+	}
+
+	if a.pprofServer != nil {
+		go func() {
+			a.logger.Info("bot_pprof_server_started", slog.String("addr", a.pprofServer.Addr))
+
+			if err := a.pprofServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- err
 				return
 			}
@@ -114,7 +131,7 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 }
 
 func (a *App) closeSteps(ctx context.Context) []func() error {
-	steps := make([]func() error, 0, 5)
+	steps := make([]func() error, 0, 6)
 
 	if a.webhook != nil {
 		steps = append(steps, a.webhook.Close)
@@ -158,6 +175,10 @@ func (a *App) closeSteps(ctx context.Context) []func() error {
 		steps = append(steps, func() error { return a.shutdownMetricsServer(ctx) })
 	}
 
+	if a.pprofServer != nil {
+		steps = append(steps, func() error { return a.shutdownPprofServer(ctx) })
+	}
+
 	if a.quotaDB != nil {
 		steps = append(steps, a.quotaDB.Close)
 	}
@@ -184,6 +205,14 @@ func (a *App) shutdownHTTP3Server(ctx context.Context) error {
 func (a *App) shutdownMetricsServer(ctx context.Context) error {
 	if err := a.metricsServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shutdown metrics server: %w", err)
+	}
+
+	return nil
+}
+
+func (a *App) shutdownPprofServer(ctx context.Context) error {
+	if err := a.pprofServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown pprof server: %w", err)
 	}
 
 	return nil

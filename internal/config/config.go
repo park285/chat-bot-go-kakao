@@ -149,6 +149,10 @@ type ObservabilityConfig struct {
 	// 운영 표면이 H3+mTLS 전용이라 Prometheus가 직접 scrape하지 못해 분리한다(PR-P1-05).
 	// 빈 값이면 비활성. compose에서 127.0.0.1로만 publish한다.
 	MetricsListenAddr string
+
+	// PprofListenAddr: net/http/pprof 디버그 리스너 주소.
+	// 빈 값이면 비활성. loopback 바인딩 전제, compose에서 127.0.0.1로만 publish한다(PR-P0-04).
+	PprofListenAddr string
 }
 
 type AdminConfig struct {
