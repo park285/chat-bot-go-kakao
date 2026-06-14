@@ -8,6 +8,8 @@ secrets/
 out/
 .codex/
 .claude/
+.omc/
+**/.omc/
 .gocache/
 .tmp/
 .runlogs/
