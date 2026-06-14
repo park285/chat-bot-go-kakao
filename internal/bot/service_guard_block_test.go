@@ -5,14 +5,13 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
 
 type contextBlockedGuard struct{}
 
 func (contextBlockedGuard) EnsureSafeFrom(_, source string) error {
-	return &security.BlockedError{
+	return &promptguard.BlockedError{
 		Score:     1.9,
 		Threshold: 1.0,
 		Families:  []string{"jailbreak", "policy_bypass"},

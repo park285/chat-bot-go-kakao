@@ -10,12 +10,12 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
 
 func (s *stubGenerator) Complete(_ context.Context, input *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
@@ -208,7 +208,7 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 type blockedGuard struct{}
 
 func (blockedGuard) EnsureSafeFrom(string, string) error {
-	return &security.BlockedError{Score: 1, Threshold: 0.65}
+	return &promptguard.BlockedError{Score: 1, Threshold: 0.65}
 }
 
 type allowGuard struct{}
@@ -222,7 +222,7 @@ type pairGuard struct {
 
 func (g pairGuard) EnsureSafeFrom(input, _ string) error {
 	if strings.Contains(input, g.first) && strings.Contains(input, g.second) {
-		return &security.BlockedError{Score: 1, Threshold: 0.65}
+		return &promptguard.BlockedError{Score: 1, Threshold: 0.65}
 	}
 
 	return nil

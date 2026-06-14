@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
@@ -22,7 +23,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -64,7 +64,7 @@ type botBuildInput struct {
 }
 
 type boundaryClients struct {
-	Guard          *security.Guard
+	Guard          *promptguard.Guard
 	CLIProxyClient *cliproxy.Client
 	Generator      chatGenerator
 	IrisClient     *iris.H2CClient

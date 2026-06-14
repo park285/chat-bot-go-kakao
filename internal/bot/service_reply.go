@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
 
 func replyCommand(meta *messageContext, message string) ReplyCommand {
@@ -99,7 +99,7 @@ func (s *Service) renderAnswerOutput(answer string) string {
 }
 
 func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, err error) {
-	var blocked *security.BlockedError
+	var blocked *promptguard.BlockedError
 
 	if errors.As(err, &blocked) {
 		s.metrics.ObserveBotSafetyBlocked()
@@ -117,7 +117,7 @@ func (s *Service) handleGuardFailure(ctx context.Context, meta *messageContext, 
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.template_failed"), replyPolicy{failureLog: "send_guard_failure_message_failed"})
 }
 
-func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *security.BlockedError) {
+func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *promptguard.BlockedError) {
 	if logger == nil || blocked == nil {
 		return
 	}

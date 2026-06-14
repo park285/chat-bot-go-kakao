@@ -8,6 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -15,17 +16,16 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/security"
 )
 
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
-	guard, err := security.NewGuard(security.Config{
+	guard, err := promptguard.NewGuard(promptguard.Config{
 		Enabled:      in.Cfg.GuardEnabled,
 		Threshold:    in.Cfg.GuardThreshold,
 		RulepacksDir: in.Cfg.GuardRulepacksDir,
 		CacheMaxSize: in.Cfg.GuardCacheSize,
 		CacheTTL:     in.Cfg.GuardCacheTTL,
-		OnReview: func(security.Evaluation) {
+		OnReview: func(promptguard.Evaluation) {
 			if in.Metrics != nil {
 				in.Metrics.ObserveGuardReview()
 			}
