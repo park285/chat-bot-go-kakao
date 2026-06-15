@@ -18,8 +18,6 @@ import (
 
 type MessageMeta = bottypes.MessageContext
 
-func NewMessageMeta() *MessageMeta { return &MessageMeta{} }
-
 type MentionTarget = bottypes.IncomingMentionTarget
 
 type NicknameHistoryEntry struct {
@@ -89,10 +87,6 @@ type Dependencies = Deps
 
 type Controller struct {
 	Deps Deps
-}
-
-func NewController(deps Dependencies) Controller {
-	return Controller{Deps: deps}
 }
 
 func NormalizeScope(scope Scope) Scope {
