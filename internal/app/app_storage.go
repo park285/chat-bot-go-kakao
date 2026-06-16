@@ -76,6 +76,7 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 
 	if cfg.DatabaseConnMaxLifetime > 0 {
 		poolCfg.MaxConnLifetime = cfg.DatabaseConnMaxLifetime
+		poolCfg.MaxConnLifetimeJitter = cfg.DatabaseConnMaxLifetime / 5
 	}
 
 	if cfg.DatabaseConnMaxIdleTime > 0 {

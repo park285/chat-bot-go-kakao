@@ -36,7 +36,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 func applyMemoryDatabaseEnvConfig(cfg *Config) {
 	cfg.DatabaseURL = envutil.StringOrFile("DATABASE_URL", "")
 	cfg.DatabaseBootstrapEnabled = envutil.Bool("DATABASE_BOOTSTRAP_ENABLED", false)
-	cfg.DatabaseMaxOpenConns = envutil.Int("DATABASE_MAX_OPEN_CONNS", 16)
+	cfg.DatabaseMaxOpenConns = envutil.Int("DATABASE_MAX_OPEN_CONNS", 8)
 	cfg.DatabaseQuotaMaxOpenConns = envutil.Int("DATABASE_QUOTA_MAX_OPEN_CONNS", 4)
 	cfg.DatabaseMaxIdleConns = envutil.Int("DATABASE_MAX_IDLE_CONNS", 8)
 	cfg.DatabaseConnMaxLifetime = envutil.Duration("DATABASE_CONN_MAX_LIFETIME", time.Hour)
