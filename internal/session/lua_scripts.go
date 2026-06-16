@@ -12,8 +12,6 @@ package session
 //
 //	[1] session_id
 //	[2] now (Unix epoch seconds)
-//
-// 반환: 1(마이그레이션 수행), 0(레거시 키 없음).
 const luaMigrateLegacySession = `
 if redis.call('EXISTS', KEYS[1]) == 0 then
     return 0

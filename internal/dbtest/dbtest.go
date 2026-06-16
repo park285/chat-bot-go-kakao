@@ -44,7 +44,7 @@ func NewTempDB(t *testing.T, dsn, suffix string) *sql.DB {
 		t.Fatal("empty temp db suffix")
 	}
 
-	//nolint:usetesting // 임시 DB 생성·삭제는 테스트 컨텍스트 수명과 무관하게 Background로 수행한다(cleanup 포함).
+	//nolint:usetesting // cleanup 포함 임시 DB 생명주기가 테스트 ctx와 다름
 	ctx := context.Background()
 
 	admin, err := sql.Open("pgx", dsn)

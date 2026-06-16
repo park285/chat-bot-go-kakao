@@ -121,7 +121,6 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	close(unblock)
 	<-done
 
-	// askAccepted는 enqueue 성공 시점 집계 — already_processing 거절은 미집계
 	if metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
 	}

@@ -101,7 +101,6 @@ func TestStoreUpsertAndUpsertBatchHaveSameNormalizationIntegration(t *testing.T)
 	ctx := t.Context()
 	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-b3"}
 
-	// CreatedAt/UpdatedAt/ScopeKey/Tags 미설정 — 정규화 기본값 경로를 두 API가 동일하게 타야 한다.
 	base := Record{RoomID: scope.RoomID, UserID: scope.UserID, ThreadID: scope.ThreadID, Title: "parity", Summary: "ps", Body: "pb", Importance: 0.42, SourceKind: testSourceKindChatTurn}
 
 	single := base

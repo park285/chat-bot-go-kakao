@@ -14,8 +14,7 @@ import (
 
 var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
-	// 키 스키마가 비정규 sessionID로 오염되는 것을 경계에서 차단한다 —
-	// 정상 경로는 전부 NewSessionID() ULID라 운영 입력에서는 no-op 가드다.
+	// 정상 경로는 NewSessionID() ULID만 들어오므로 운영 입력에서는 no-op 가드다.
 	errInvalidSessionID         = errors.New("invalid session id: not a ULID")
 	luaMigrateLegacySessionExec = valkey.NewLuaScript(luaMigrateLegacySession)
 )

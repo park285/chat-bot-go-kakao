@@ -86,8 +86,6 @@ func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
 	return normalizeStringSet(roomIDs)
 }
 
-// normalizeRoomScopedUserNames는 평면 "roomID/userID:name" 항목을 방별 맵으로 분해한다.
-// 항목에 roomID 구분자('/')가 없으면 방을 특정하지 못하므로 버린다(방별 격리 — 전역 fallback 없음).
 func normalizeRoomScopedUserNames(flat map[string]string) map[string]map[string]string {
 	if len(flat) == 0 {
 		return nil

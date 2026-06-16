@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// TestNewBeopmangHTTPClientTuned는 법망 클라이언트가 DefaultTransport 대신 튜닝된 전용 transport를 사용하는지 검증한다.
-// Lawbot이 단일 호스트로 최대 4개의 goroutine을 fan-out하므로 DefaultTransport의 MaxIdleConnsPerHost=2와 ResponseHeaderTimeout 부재는 TLS churn과 header-stall로 인한 goroutine 블로킹을 유발한다.
 func TestNewBeopmangHTTPClientTuned(t *testing.T) {
 	t.Parallel()
 

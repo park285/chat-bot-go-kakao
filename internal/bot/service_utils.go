@@ -48,8 +48,7 @@ func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context 
 	return context.WithValue(base, detachedRequestDeadlineContextKey{}, deadline)
 }
 
-// detachedJobContextWithCeiling은 job 실행 시작 시점에 호출해야 한다 —
-// enqueue 시점에 만들면 큐 대기가 ceiling을 소모해 dequeue 직후 만료된 ctx로 실행된다.
+// enqueue 시점에 만들면 큐 대기가 ceiling을 소모한다.
 func detachedJobContextWithCeiling(ctx context.Context, ceiling time.Duration) (context.Context, context.CancelFunc) {
 	base := withoutCancelWithRequestDeadlineValue(ctx)
 

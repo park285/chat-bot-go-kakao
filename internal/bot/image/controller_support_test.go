@@ -94,7 +94,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	return h
 }
 
-//nolint:maintidx // test harness가 Dependencies 전체를 한곳에서 묶어 wiring을 응집한다 — 분해하면 의존성 배선이 흩어진다.
+//nolint:maintidx // image controller test harness 응집 유지
 func (h *imageControllerHarness) controller() Controller {
 	return NewController(Dependencies{
 		PendingImages:  h.pending,

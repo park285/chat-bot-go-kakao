@@ -79,7 +79,7 @@ type lawControllerHarness struct {
 	appendedUser   string
 }
 
-//nolint:maintidx // test harness가 law controller 의존성 전체를 한곳에서 배선한다 — 분해하면 harness 응집이 깨진다.
+//nolint:maintidx // law controller test harness 응집 유지
 func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) *lawControllerHarness {
 	t.Helper()
 

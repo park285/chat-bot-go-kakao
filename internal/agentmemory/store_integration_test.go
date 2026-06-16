@@ -129,7 +129,6 @@ func TestStoreRecallRespectsSessionSimilarityThresholdIntegration(t *testing.T) 
 		t.Fatalf("Upsert() error = %v", err)
 	}
 
-	// title의 연속 부분문자열이 아니라 ILIKE 비매칭, title similarity ≈ 0.577 — 0.1과 0.9 threshold 사이.
 	const fuzzyQuery = "sourdoug starter"
 
 	got, err := env.store.Recall(ctx, scope, fuzzyQuery, 5)
@@ -188,7 +187,6 @@ func TestStoreRecallSurvivesLongBodyDilutionIntegration(t *testing.T) {
 		t.Fatalf("Recall(exact) = %#v, want kimchi record via ILIKE branch", got)
 	}
 
-	// ILIKE 비매칭 fuzzy query — title sim 0.5, 문서 단위 sim 0.029(0.1 미달). 컬럼별 trigram 멤버십이어야 recall이 유지된다.
 	got, err = env.store.Recall(ctx, scope, "kimchee recipie", 5)
 	if err != nil {
 		t.Fatalf("Recall(fuzzy) error = %v", err)
@@ -270,7 +268,7 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 		t.Fatalf("dbmigrate.Apply() error = %v", migErr)
 	}
 
-	// 운영 openMetadataRepo()의 AfterConnect(0.1)와 동기화 — 어긋나면 %가 다른 threshold로 평가된다.
+	// 운영 AfterConnect의 pg_trgm threshold와 동기화한다.
 	pool := newThresholdPool(t, dsn, "0.1")
 
 	store := NewStore(pool)

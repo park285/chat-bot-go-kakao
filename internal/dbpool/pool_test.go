@@ -54,7 +54,6 @@ func TestConfigure_ZeroConfigPreservesAllDefaults(t *testing.T) {
 
 	db := openTestDB(t)
 
-	// 명시적으로 설정 후 zero config를 적용 — 기존 값이 유지되어야 한다.
 	db.SetMaxOpenConns(99)
 	db.SetMaxIdleConns(7)
 	db.SetConnMaxLifetime(3 * time.Minute)

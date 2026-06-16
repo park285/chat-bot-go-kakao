@@ -65,7 +65,7 @@ func writeGCDurationSummary(w io.Writer, ms runtime.MemStats) bool {
 	return true
 }
 
-// /proc/self/statm 두 번째 필드가 RSS 페이지 수다 — Linux 외 환경에서는 metric을 생략한다.
+// /proc/self/statm 두 번째 필드는 RSS 페이지 수다. Linux 외 환경에서는 metric을 생략한다.
 func readResidentMemoryBytes() (uint64, bool) {
 	data, err := os.ReadFile("/proc/self/statm")
 	if err != nil {

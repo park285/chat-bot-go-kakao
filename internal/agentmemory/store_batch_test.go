@@ -25,7 +25,6 @@ func TestUpsertBatchGuards(t *testing.T) {
 		t.Fatal("UpsertBatch(nil pool) error = nil, want unavailable error")
 	}
 
-	// empty input은 store 가드를 통과해도 no-op nil이어야 한다 — pool 접근 없이 반환.
 	if err := emptyPool.UpsertBatch(t.Context(), nil); err != nil {
 		t.Fatalf("UpsertBatch(empty) error = %v, want nil no-op", err)
 	}

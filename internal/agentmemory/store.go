@@ -57,8 +57,6 @@ const upsertMemorySQL = `
 		updated_at  = EXCLUDED.updated_at
 `
 
-// normalizeRecord는 Upsert/UpsertBatch 공용 정규화다 — 기본 타임스탬프, scope_key 채움,
-// tags nil→[] 후 JSON marshal까지 한 곳에서 처리해 두 경로의 저장 의미를 동일하게 유지한다.
 func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
 	if record.CreatedAt.IsZero() {
 		record.CreatedAt = now
@@ -227,7 +225,7 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 	// $2 = raw query(similarity/% 계산용), $3 = LIKE 메타문자 escape된 query(ILIKE 패턴용).
 	// 사용자 query의 %/_/\ 가 wildcard로 해석되지 않도록 분리한다.
 	// % 연산자의 컷오프는 세션 pg_trgm.similarity_threshold(운영: AfterConnect에서 0.1 고정)를 따른다.
-	// trigram 멤버십·랭킹은 컬럼별로 평가한다 — 문서 단위 sim은 긴 body가 title/summary 신호를
+	// trigram 멤버십·랭킹은 컬럼별로 평가한다. 문서 단위 sim은 긴 body가 title/summary 신호를
 	// 희석해 recall을 잃는다(실측: title sim 0.5, doc sim 0.029). 문서 expression은 ILIKE에만 쓴다.
 	matchSQL := `
 		SELECT ` + memoryColumns + `,
