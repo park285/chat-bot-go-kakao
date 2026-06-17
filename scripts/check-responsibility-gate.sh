@@ -19,6 +19,13 @@ FUNC_FILE_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_FUNCS_PER_FI
 METHOD_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_METHODS_PER_TYPE_LIMIT', '40'))
 STRUCT_FIELD_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_STRUCT_FIELDS_LIMIT', '45'))
 FUNC_LINES_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_FUNC_LINES_LIMIT', '180'))
+# Embed-aware aggregate cap. A struct that embeds named dep-structs promotes all of
+# their fields onto itself, so the per-struct field-line count (which sees each embed
+# as a single line) understates the real reachable surface. This cap closes that
+# bypass by summing fields promoted through local-struct embeds. bot.Service reaches
+# 80 here (74 promoted + 6 direct); the panel kept Service's hub-and-spoke shape and
+# only asked that regression be blocked, so the cap sits above 80 with headroom.
+AGGREGATE_REACHABLE_FIELDS_MAX = int(__import__('os').environ.get('GO_RESPONSIBILITY_AGGREGATE_FIELDS_LIMIT', '90'))
 
 # Intentional aggregate data/config boundaries. They are owned by composition or config
 # validation code and are not behavior-owning god objects.
@@ -37,6 +44,7 @@ PACKAGE_RE = re.compile(r'^package\s+(\w+)')
 failures: list[str] = []
 method_counts: Counter[tuple[str, str]] = Counter()
 method_files: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
+struct_registry: dict[tuple[str, str], tuple[str, int, list[str]]] = {}
 
 
 def is_go_file(path: Path) -> bool:
@@ -107,10 +115,10 @@ for path in sorted(p for p in ROOT.rglob('*.go') if is_go_file(p)):
         if not struct:
             continue
         name = struct.group(1)
-        if '}' in line[line.find('{') + 1:]:
-            fields = 0
-        else:
-            fields = 0
+        fields = 0
+        direct_named = 0
+        embeds: list[str] = []
+        if '}' not in line[line.find('{') + 1:]:
             j = idx + 1
             while j < len(lines):
                 current = lines[j].strip()
@@ -118,7 +126,13 @@ for path in sorted(p for p in ROOT.rglob('*.go') if is_go_file(p)):
                     break
                 if current and not current.startswith('//'):
                     fields += 1
+                    code = current.split('`')[0].split('//')[0].strip()
+                    if code and ' ' not in code and '\t' not in code:
+                        embeds.append(code.lstrip('*'))
+                    else:
+                        direct_named += 1
                 j += 1
+        struct_registry[(pkg, name)] = (path_s, direct_named, embeds)
         if fields > STRUCT_FIELD_MAX and (path_s, name) not in STRUCT_FIELD_ALLOWLIST:
             failures.append(f'{path_s}: struct {name} has {fields} fields exceeds {STRUCT_FIELD_MAX}')
 
@@ -126,6 +140,41 @@ for (pkg, recv), count in sorted(method_counts.items(), key=lambda item: item[1]
     if count > METHOD_MAX:
         locations = ', '.join(method_files[(pkg, recv)][:5])
         failures.append(f'{pkg}.{recv}: {count} methods exceeds {METHOD_MAX}; first locations: {locations}')
+
+aggregate_memo: dict[tuple[str, str], int] = {}
+
+
+def aggregate_reachable(key: tuple[str, str], stack: frozenset[tuple[str, str]]) -> int:
+    if key in aggregate_memo:
+        return aggregate_memo[key]
+    if key in stack:
+        return 0
+    entry = struct_registry.get(key)
+    if entry is None:
+        return 1
+    _, direct, embeds = entry
+    total = direct
+    next_stack = stack | {key}
+    for embed in embeds:
+        if '.' in embed:
+            total += 1
+            continue
+        embed_key = (key[0], embed)
+        total += aggregate_reachable(embed_key, next_stack) if embed_key in struct_registry else 1
+    aggregate_memo[key] = total
+    return total
+
+
+for (pkg, name), (path_s, _direct, embeds) in sorted(struct_registry.items()):
+    if not any('.' not in embed and (pkg, embed) in struct_registry for embed in embeds):
+        continue
+    if (path_s, name) in STRUCT_FIELD_ALLOWLIST:
+        continue
+    reachable = aggregate_reachable((pkg, name), frozenset())
+    if reachable > AGGREGATE_REACHABLE_FIELDS_MAX:
+        failures.append(
+            f'{path_s}: struct {name} reaches {reachable} promoted fields via embedding exceeds {AGGREGATE_REACHABLE_FIELDS_MAX}'
+        )
 
 if failures:
     print('[responsibility-gate] failed', file=sys.stderr)
@@ -139,5 +188,6 @@ print(f'  test file lines <= {TEST_FILE_MAX}')
 print(f'  funcs per production file <= {FUNC_FILE_MAX}')
 print(f'  methods per receiver type <= {METHOD_MAX}')
 print(f'  struct fields <= {STRUCT_FIELD_MAX} except documented data/config aggregates')
+print(f'  embed-aggregate reachable fields <= {AGGREGATE_REACHABLE_FIELDS_MAX} except documented aggregates')
 print(f'  function spans <= {FUNC_LINES_MAX} lines')
 PY
