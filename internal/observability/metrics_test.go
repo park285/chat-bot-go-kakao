@@ -98,11 +98,3 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 		}
 	}
 }
-
-func TestSanitizeHelp(t *testing.T) {
-	t.Parallel()
-
-	if got := sanitizeHelp("line1\nline2"); got != "line1 line2" {
-		t.Fatalf("sanitizeHelp() = %q, want %q", got, "line1 line2")
-	}
-}

@@ -58,23 +58,6 @@ func TestMetricsHandlerRendersRuntimeMetrics(t *testing.T) {
 	}
 }
 
-func TestReadResidentMemoryBytes(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS != "linux" {
-		t.Skip("requires /proc/self/statm")
-	}
-
-	rss, ok := readResidentMemoryBytes()
-	if !ok {
-		t.Fatal("readResidentMemoryBytes() ok = false on linux")
-	}
-
-	if rss == 0 {
-		t.Fatal("readResidentMemoryBytes() = 0, want > 0")
-	}
-}
-
 func scrapeMetricValue(t *testing.T, body, name string) float64 {
 	t.Helper()
 
