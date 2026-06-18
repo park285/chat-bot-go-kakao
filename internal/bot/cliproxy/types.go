@@ -9,10 +9,13 @@ type FirstTokenFunc func()
 const fixedCompletionTemperature = 1.0
 
 const (
-	messageRoleSystem = "system"
-	messageRoleUser   = "user"
+	messageRoleSystem    = "system"
+	messageRoleUser      = "user"
+	messageRoleAssistant = "assistant"
 
-	payloadFieldType = "type"
+	payloadFieldType    = "type"
+	payloadFieldRole    = "role"
+	payloadFieldContent = "content"
 
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"

@@ -101,19 +101,24 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 }
 
 func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
-	out := make([]map[string]any, 0, len(messages))
-	lastUserIndex := lastUserMessageIndex(messages)
+	ir := buildMessageIR(messages, inputImages)
+	out := make([]map[string]any, 0, len(ir))
 	attachedImages := false
 
-	for i, message := range messages {
-		input := rawMessageInput(message, i == lastUserIndex, inputImages)
-		if !input.ok {
-			continue
+	for _, entry := range ir {
+		role := entry.streamingRole()
+
+		if entry.attachImages {
+			items, ok := rawInputContentWithImages(entry.content, inputImages)
+			if ok {
+				out = append(out, map[string]any{payloadFieldRole: role, payloadFieldContent: items})
+				attachedImages = true
+
+				continue
+			}
 		}
 
-		attachedImages = attachedImages || input.imagesAttached
-
-		out = append(out, input.item)
+		out = append(out, map[string]any{payloadFieldRole: role, payloadFieldContent: entry.content})
 	}
 
 	if len(inputImages) > 0 && !attachedImages {
@@ -123,46 +128,6 @@ func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputI
 	}
 
 	return out
-}
-
-type rawMessageInputResult struct {
-	item           map[string]any
-	imagesAttached bool
-	ok             bool
-}
-
-func rawMessageInput(message Message, attachImages bool, inputImages []ImageGenerationInputImage) rawMessageInputResult {
-	content := strings.TrimSpace(message.Content)
-	if content == "" {
-		return rawMessageInputResult{}
-	}
-
-	role := rawMessageRole(message.Role)
-
-	if attachImages {
-		items, attachedImages := rawInputContentWithImages(content, inputImages)
-		if attachedImages {
-			return rawMessageInputResult{
-				item:           map[string]any{"role": role, "content": items},
-				imagesAttached: true,
-				ok:             true,
-			}
-		}
-	}
-
-	return rawMessageInputResult{
-		item: map[string]any{"role": role, "content": content},
-		ok:   true,
-	}
-}
-
-func rawMessageRole(role string) string {
-	normalized := strings.ToLower(strings.TrimSpace(role))
-	if normalized == "" {
-		return messageRoleUser
-	}
-
-	return normalized
 }
 
 func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
@@ -197,7 +162,7 @@ func rawImageOnlyMessage(inputImages []ImageGenerationInputImage) (map[string]an
 		return nil, false
 	}
 
-	return map[string]any{"role": messageRoleUser, "content": items}, true
+	return map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: items}, true
 }
 
 func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
@@ -251,20 +216,15 @@ func (c *Client) applyStreamCacheKeyPayload(payload map[string]any, req *Complet
 }
 
 func convertMessages(messages []Message, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {
-	result := make(responses.ResponseInputParam, 0, len(messages))
-	lastUserIndex := lastUserMessageIndex(messages)
+	ir := buildMessageIR(messages, inputImages)
+	result := make(responses.ResponseInputParam, 0, len(ir))
 	attachedImages := false
 
-	for i, message := range messages {
-		content := strings.TrimSpace(message.Content)
-		if content == "" {
-			continue
-		}
+	for _, entry := range ir {
+		role := responseRole(entry.rawRole)
 
-		role := responseRole(message.Role)
-
-		if i == lastUserIndex && len(inputImages) > 0 {
-			item, ok := responseMessageWithImages(content, role, inputImages)
+		if entry.attachImages {
+			item, ok := responseMessageWithImages(entry.content, role, inputImages)
 			if ok {
 				result = append(result, item)
 				attachedImages = true
@@ -273,7 +233,7 @@ func convertMessages(messages []Message, inputImages ...ImageGenerationInputImag
 			}
 		}
 
-		result = append(result, responses.ResponseInputItemParamOfMessage(content, role))
+		result = append(result, responses.ResponseInputItemParamOfMessage(entry.content, role))
 	}
 
 	if len(inputImages) > 0 && !attachedImages {
@@ -361,7 +321,7 @@ func responseInputImageContent(input *ImageGenerationInputImage) (responses.Resp
 
 func responseRole(role string) responses.EasyInputMessageRole {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case "assistant":
+	case messageRoleAssistant:
 		return responses.EasyInputMessageRoleAssistant
 	case messageRoleSystem:
 		return responses.EasyInputMessageRoleSystem

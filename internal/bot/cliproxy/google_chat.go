@@ -129,43 +129,43 @@ func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageP
 		return nil
 	}
 
-	result := make([]openai.ChatCompletionMessageParamUnion, 0, len(req.Messages))
+	ir := buildMessageIR(req.Messages, nil)
+	result := make([]openai.ChatCompletionMessageParamUnion, 0, len(ir))
 
-	for _, message := range req.Messages {
-		content := strings.TrimSpace(message.Content)
-		if content == "" {
-			continue
-		}
-
-		switch strings.ToLower(strings.TrimSpace(message.Role)) {
-		case "assistant":
-			result = append(result, openai.ChatCompletionMessageParamUnion{
-				OfAssistant: &openai.ChatCompletionAssistantMessageParam{
-					Content: openai.ChatCompletionAssistantMessageParamContentUnion{
-						OfString: openai.String(content),
-					},
-				},
-			})
-		case messageRoleSystem:
-			result = append(result, openai.ChatCompletionMessageParamUnion{
-				OfSystem: &openai.ChatCompletionSystemMessageParam{
-					Content: openai.ChatCompletionSystemMessageParamContentUnion{
-						OfString: openai.String(content),
-					},
-				},
-			})
-		default:
-			result = append(result, openai.ChatCompletionMessageParamUnion{
-				OfUser: &openai.ChatCompletionUserMessageParam{
-					Content: openai.ChatCompletionUserMessageParamContentUnion{
-						OfString: openai.String(content),
-					},
-				},
-			})
-		}
+	for _, entry := range ir {
+		result = append(result, chatCompletionMessage(entry.rawRole, entry.content))
 	}
 
 	return result
+}
+
+func chatCompletionMessage(rawRole, content string) openai.ChatCompletionMessageParamUnion {
+	switch rawRole {
+	case messageRoleAssistant:
+		return openai.ChatCompletionMessageParamUnion{
+			OfAssistant: &openai.ChatCompletionAssistantMessageParam{
+				Content: openai.ChatCompletionAssistantMessageParamContentUnion{
+					OfString: openai.String(content),
+				},
+			},
+		}
+	case messageRoleSystem:
+		return openai.ChatCompletionMessageParamUnion{
+			OfSystem: &openai.ChatCompletionSystemMessageParam{
+				Content: openai.ChatCompletionSystemMessageParamContentUnion{
+					OfString: openai.String(content),
+				},
+			},
+		}
+	default:
+		return openai.ChatCompletionMessageParamUnion{
+			OfUser: &openai.ChatCompletionUserMessageParam{
+				Content: openai.ChatCompletionUserMessageParamContentUnion{
+					OfString: openai.String(content),
+				},
+			},
+		}
+	}
 }
 
 func hasCompletionInputImages(req *CompletionRequest) bool {
