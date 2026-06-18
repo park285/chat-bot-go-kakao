@@ -61,6 +61,12 @@ echo "════════════════════════�
 echo "  chatbotgo pre-push full gate"
 echo "════════════════════════════════════════"
 
+# 구 GitHub ci.yml fast-gate 를 로컬로 이전: 워크플로우 경계·게이트 ownership + shell 문법.
+bash scripts/ci/check-workflow-secrets.sh
+while IFS= read -r script; do
+  bash -n "$script"
+done < <(find scripts -type f -name '*.sh' | sort)
+
 # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
 ./scripts/build-go-binaries.sh
 
