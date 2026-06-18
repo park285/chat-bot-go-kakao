@@ -52,7 +52,10 @@ else
 fi
 
 # docs/markdown 만 바뀐 push 는 Go 풀검증을 건너뛴다. full 모드는 이 최적화를 우회한다.
-if [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] && ! printf '%s\n' "${changed_files}" | grep -qvE '^(docs/|.*\.md$)'; then
+# grep -qv 회피: ugrep 는 quiet+invert 조합 exit 코드가 GNU grep 과 달라(혼합 push 를 docs-only 로
+# 오판해 게이트를 통째로 스킵) 필터 결과가 비었는지로 판정한다.
+non_doc_changes="$(grep -vE '^(docs/|.*\.md$)' <<<"${changed_files}" || true)"
+if [[ "${PRE_PUSH_MODE}" != "full" ]] && [[ -n "${changed_files}" ]] && [[ -z "${non_doc_changes}" ]]; then
   echo "[pre-push] docs-only change detected; skipping Go full gate"
   exit 0
 fi
