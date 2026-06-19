@@ -107,6 +107,7 @@ type serviceFeatureDeps struct {
 	imageReplier               imageReplier
 	profileLookup              profile.LookupClient
 	nicknameHistoryStore       profile.ObservedRoomStore
+	nicknameProjection         profile.NicknameProjectionStore
 	quotaEnforcer              *quota.Enforcer
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string
@@ -144,6 +145,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		imageReplier:               opts.ImageReplier,
 		profileLookup:              opts.ProfileLookup,
 		nicknameHistoryStore:       opts.NicknameHistoryStore,
+		nicknameProjection:         opts.NicknameProjection,
 		quotaEnforcer:              opts.QuotaEnforcer,
 		lawProvider:                opts.LawProvider,
 		lawSystemPrompt:            opts.LawSystemPrompt,
@@ -198,6 +200,7 @@ type serviceRuntimeConfig struct {
 	lawKeywordExtractionTimeout  time.Duration
 	bannedUserIDs                map[string]struct{}
 	designatedUserNames          map[string]map[string]string
+	designatedNameIndex          profile.DesignatedNameIndex
 	nicknameHistoryDisplayLimits map[string]map[string]int
 	imageQuotaExemptRooms        map[string]struct{}
 	imageQuotaExemptUsers        map[string]struct{}
@@ -206,6 +209,9 @@ type serviceRuntimeConfig struct {
 }
 
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
+	designatedUserNames := normalizeRoomScopedUserNames(opts.DesignatedUserNames)
+	designatedNameIndex, _ := profile.BuildDesignatedNameIndex(designatedUserNames)
+
 	return &serviceRuntimeConfig{
 		generationTimeout:            opts.GenerationTimeout,
 		imageVisionTimeout:           opts.ImageVisionTimeout,
@@ -219,7 +225,8 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		sessionAppendTimeout:         opts.SessionAppendTimeout,
 		lawKeywordExtractionTimeout:  opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
-		designatedUserNames:          normalizeRoomScopedUserNames(opts.DesignatedUserNames),
+		designatedUserNames:          designatedUserNames,
+		designatedNameIndex:          designatedNameIndex,
 		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),
 		imageQuotaExemptRooms:        normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),

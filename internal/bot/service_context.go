@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
@@ -178,6 +179,30 @@ func warnIfDesignatedNamesDropped(logger *slog.Logger, input map[string]string, 
 		slog.Int("loaded_entries", loaded),
 		slog.Int("rooms", len(scoped)),
 		slog.String("hint", "entries without a roomID/userID '/' separator are dropped (room isolation, no global fallback) — check DESIGNATED_USER_NAMES migration"),
+	)
+}
+
+func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[string]string, index profile.DesignatedNameIndex) {
+	if logger == nil || len(index) == 0 {
+		return
+	}
+
+	entries := 0
+
+	for _, room := range scoped {
+		entries += len(room)
+	}
+
+	distinctNames := 0
+
+	for _, byName := range index {
+		distinctNames += len(byName)
+	}
+
+	logger.Info("designated_name_index_built",
+		slog.Int("rooms", len(index)),
+		slog.Int("distinct_names", distinctNames),
+		slog.Int("entries", entries),
 	)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 var (
 	ErrProfileLookupUnavailable = errors.New("profile lookup unavailable")
 	ErrProfileImageNotFound     = errors.New("profile image not found")
+
+	errNicknameSearchIncomplete = errors.New("nickname history search did not complete")
 )
 
 type IrisRoomClient interface {
@@ -30,15 +33,32 @@ type irisProfileRefreshRoomClient interface {
 }
 
 type irisProfileLookup struct {
-	client IrisRoomClient
+	client     IrisRoomClient
+	projection NicknameProjectionStore
+	logger     *slog.Logger
 }
 
-func NewIrisProfileLookup(client IrisRoomClient) LookupClient {
+type IrisProfileLookupOption func(*irisProfileLookup)
+
+func WithNicknameProjection(store NicknameProjectionStore, logger *slog.Logger) IrisProfileLookupOption {
+	return func(l *irisProfileLookup) {
+		l.projection = store
+		l.logger = logger
+	}
+}
+
+func NewIrisProfileLookup(client IrisRoomClient, opts ...IrisProfileLookupOption) LookupClient {
 	if client == nil {
 		return nil
 	}
 
-	return &irisProfileLookup{client: client}
+	l := &irisProfileLookup{client: client}
+
+	for _, opt := range opts {
+		opt(l)
+	}
+
+	return l
 }
 
 func (l *irisProfileLookup) LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error) {

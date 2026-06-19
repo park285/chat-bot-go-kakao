@@ -27,7 +27,7 @@ func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *mes
 		return
 	}
 
-	userIDs := reverseDesignatedLookup(roomNames, query)
+	userIDs := c.reverseDesignatedLookupForRoom(meta.RoomID, query)
 	if len(userIDs) == 0 {
 		c.sendNickSearchReply(ctx, meta, "bot.designated.not_found", "send_designated_search_not_found_message_failed")
 

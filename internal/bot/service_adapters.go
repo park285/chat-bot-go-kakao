@@ -128,12 +128,21 @@ func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	s = ensureServiceNilGuards(s)
 
 	return memberidentity.Deps{
-		Runtime:         serviceMemberIdentityRuntime{s},
-		Messages:        s.messages,
-		Logger:          s.logger,
-		NicknameEvents:  s.nicknameEvents,
-		DesignatedNames: s.designatedUserNames,
+		Runtime:            serviceMemberIdentityRuntime{s},
+		Messages:           s.messages,
+		Logger:             s.logger,
+		NicknameEvents:     s.nicknameEvents,
+		DesignatedNames:    s.designatedUserNames,
+		NicknameProjection: nicknameProjectionInvalidator(s),
 	}
+}
+
+func nicknameProjectionInvalidator(s *Service) memberidentity.NicknameProjectionInvalidator {
+	if s.nicknameProjection == nil {
+		return nil
+	}
+
+	return s.nicknameProjection
 }
 
 func memberIdentityMetaFrom(meta *messageContext) *memberidentity.MessageMeta {

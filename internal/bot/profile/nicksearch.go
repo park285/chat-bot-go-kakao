@@ -74,7 +74,7 @@ func (c Controller) collectNickSearchMatches(ctx context.Context, meta *messageC
 		return match
 	}
 
-	for _, userID := range reverseDesignatedLookup(c.designatedNamesForRoom(meta.RoomID), query) {
+	for _, userID := range c.reverseDesignatedLookupForRoom(meta.RoomID, query) {
 		add(userID, NickSearchSourceDesignated)
 	}
 

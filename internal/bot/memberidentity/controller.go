@@ -27,12 +27,17 @@ type Runtime interface {
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message, failureLog string) bool
 }
 
+type NicknameProjectionInvalidator interface {
+	AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error
+}
+
 type Deps struct {
-	Runtime         Runtime
-	Messages        *messageprovider.Provider
-	Logger          *slog.Logger
-	NicknameEvents  *NicknameEventDeduper
-	DesignatedNames map[string]map[string]string
+	Runtime            Runtime
+	Messages           *messageprovider.Provider
+	Logger             *slog.Logger
+	NicknameEvents     *NicknameEventDeduper
+	DesignatedNames    map[string]map[string]string
+	NicknameProjection NicknameProjectionInvalidator
 }
 
 type Controller struct {
@@ -135,6 +140,8 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 	targetUserID := strconv.FormatInt(event.UserID, 10)
 	roomID := strconv.FormatInt(event.ChatID, 10)
 
+	c.invalidateNicknameProjection(ctx, roomID, event.SourceLogID)
+
 	meta.RoomID = roomID
 	meta.ThreadID = ""
 	meta.ThreadScope = 0
@@ -161,6 +168,21 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 	}
 
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nickname_change_notification_failed")
+}
+
+func (c Controller) invalidateNicknameProjection(ctx context.Context, roomID string, sourceLogID int64) {
+	if c.Deps.NicknameProjection == nil {
+		return
+	}
+
+	if err := c.Deps.NicknameProjection.AdvanceHead(ctx, roomID, sourceLogID); err != nil && c.Deps.Logger != nil {
+		c.Deps.Logger.Warn(
+			"nickname_projection_advance_head_failed",
+			slog.String("room", roomID),
+			slog.Int64("source_log_id", sourceLogID),
+			slog.Any("error", err),
+		)
+	}
 }
 
 func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {

@@ -17,6 +17,7 @@ const (
 	testWhy               = "왜 되냐"
 	testRoomID            = "18219201472247343"
 	testPastNickname      = "거쳐간닉"
+	testCurrentNick       = "현재닉"
 )
 
 func TestIrisProfileLookupListsMembers(t *testing.T) {
@@ -304,7 +305,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
 			nicknameChangeRoomEvent(1, 123, "초기닉", testPastNickname, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
-			nicknameChangeRoomEvent(2, 123, testPastNickname, "현재닉", time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(2, 123, testPastNickname, testCurrentNick, time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
@@ -315,12 +316,12 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 		t.Fatalf("SearchNicknameByExact(past) error = %v", err)
 	}
 
-	if len(past) != 1 || past[0].UserID != "123" || past[0].Nickname != "현재닉" {
+	if len(past) != 1 || past[0].UserID != "123" || past[0].Nickname != testCurrentNick {
 		t.Fatalf("SearchNicknameByExact(past) = %#v, want user 123 with current 현재닉", past)
 	}
 
 	// 현재 닉으로도 매칭된다.
-	current, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "현재닉")
+	current, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(current) error = %v", err)
 	}
@@ -354,6 +355,7 @@ type stubProfileLookup struct {
 	history           []NicknameHistoryEntry
 	members           []NicknameMember
 	searchResults     []NicknameLookupResult
+	searchErr         error
 	listMembersCalls  int
 	listByUserIDCalls int
 	lastHistoryLimit  int
@@ -382,5 +384,9 @@ func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, _ string, 
 }
 
 func (s *stubProfileLookup) SearchNicknameByExact(context.Context, string, string) ([]NicknameLookupResult, error) {
+	if s.searchErr != nil {
+		return nil, s.searchErr
+	}
+
 	return append([]NicknameLookupResult(nil), s.searchResults...), nil
 }

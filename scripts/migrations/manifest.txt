@@ -8,3 +8,4 @@
 0007 0007_agent_memory.sql
 0008 0008_chatbotgo_observed_rooms.sql
 0009 0009_pg18_autovacuum_policy.sql
+0010 0010_nickname_projection.sql

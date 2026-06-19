@@ -56,6 +56,7 @@ func profileDepsVal(s *Service) profile.Deps {
 		Runtime:                      serviceProfileRuntime{s},
 		ProfileLookup:                s.profileLookup,
 		DesignatedNames:              s.designatedUserNames,
+		DesignatedIndex:              s.designatedNameIndex,
 		NicknameHistoryDisplayLimits: s.nicknameHistoryDisplayLimits,
 		Messages:                     s.messages,
 		Logger:                       s.logger,

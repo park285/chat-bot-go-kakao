@@ -20,6 +20,7 @@ type Deps struct {
 	Runtime                      Runtime
 	ProfileLookup                LookupClient
 	DesignatedNames              map[string]map[string]string
+	DesignatedIndex              DesignatedNameIndex
 	NicknameHistoryDisplayLimits map[string]map[string]int
 	Messages                     *messageprovider.Provider
 	Logger                       *slog.Logger
@@ -27,6 +28,14 @@ type Deps struct {
 
 func (c Controller) designatedNamesForRoom(roomID string) map[string]string {
 	return c.Deps.DesignatedNames[strings.TrimSpace(roomID)]
+}
+
+func (c Controller) reverseDesignatedLookupForRoom(roomID, query string) []string {
+	if c.Deps.DesignatedIndex != nil {
+		return c.Deps.DesignatedIndex.lookup(roomID, query)
+	}
+
+	return reverseDesignatedLookup(c.designatedNamesForRoom(roomID), query)
 }
 
 func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {

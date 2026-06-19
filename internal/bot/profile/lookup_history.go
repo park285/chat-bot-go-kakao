@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,6 +69,123 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		return nil, nil
 	}
 
+	if results, hit := l.lookupProjection(ctx, roomID, target); hit {
+		return results, nil
+	}
+
+	if searchClient, ok := l.client.(irisNicknameHistorySearchClient); ok {
+		results, head, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
+		if searchErr != nil {
+			return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
+		}
+
+		l.writeThroughProjection(ctx, roomID, head, results)
+
+		return results, nil
+	}
+
+	results, err := l.searchNicknameByExactViaEventScan(ctx, chatID, target)
+	if err != nil {
+		return nil, fmt.Errorf("nickname exact search via event scan: %w", err)
+	}
+
+	return results, nil
+}
+
+func (l *irisProfileLookup) lookupProjection(ctx context.Context, roomID, target string) ([]NicknameLookupResult, bool) {
+	if l.projection == nil {
+		return nil, false
+	}
+
+	results, hit, err := l.projection.Lookup(ctx, roomID, target)
+	if err != nil {
+		l.logProjection("nickname_projection_lookup_failed", roomID, err)
+
+		return nil, false
+	}
+
+	return results, hit
+}
+
+func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, results []NicknameLookupResult) {
+	if l.projection == nil {
+		return
+	}
+
+	if err := l.projection.WriteThrough(ctx, roomID, irisNicknameSearchResult{
+		complete:               true,
+		durableHeadSourceLogID: durableHead,
+		matches:                results,
+	}); err != nil {
+		l.logProjection("nickname_projection_write_through_failed", roomID, err)
+	}
+}
+
+func (l *irisProfileLookup) logProjection(msg, roomID string, err error) {
+	if l.logger == nil {
+		return
+	}
+
+	l.logger.Warn(msg, slog.String("room", roomID), slog.Any("error", err))
+}
+
+const nicknameExactSearchLimit = 50
+
+func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistorySearchClient, chatID int64, target string) ([]NicknameLookupResult, int64, error) {
+	resp, err := client.SearchNicknameHistoryExact(ctx, chatID, target, nicknameExactSearchLimit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("search nickname history exact: %w", err)
+	}
+
+	if resp == nil || !resp.Complete {
+		return nil, 0, fmt.Errorf("nickname history search incomplete for chat %d: %w", chatID, errNicknameSearchIncomplete)
+	}
+
+	results := make([]NicknameLookupResult, 0, len(resp.Matches))
+	for i := range resp.Matches {
+		match := resp.Matches[i]
+		if match.UserID <= 0 {
+			continue
+		}
+
+		history := nicknameHistoryFromSearchMatch(match)
+		sortNicknameHistory(history)
+
+		results = append(results, NicknameLookupResult{
+			UserID:   strconv.FormatInt(match.UserID, 10),
+			Nickname: latestNicknameFromHistory(history),
+			History:  history,
+		})
+	}
+
+	sortNicknameLookupResults(results)
+
+	return results, resp.DurableHeadSourceLogID, nil
+}
+
+func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []NicknameHistoryEntry {
+	history := make([]NicknameHistoryEntry, 0, len(match.History))
+	for i := range match.History {
+		entry := match.History[i]
+
+		old := strings.TrimSpace(entry.PreviousDisplayName)
+		current := strings.TrimSpace(entry.CurrentDisplayName)
+
+		if old == "" && current == "" {
+			continue
+		}
+
+		history = append(history, NicknameHistoryEntry{
+			OldNickname: old,
+			NewNickname: current,
+			Timestamp:   NormalizeEventTimestamp(entry.CreatedAtMs),
+		})
+	}
+
+	return history
+}
+
+func (l *irisProfileLookup) searchNicknameByExactViaEventScan(ctx context.Context, chatID int64, target string) ([]NicknameLookupResult, error) {
 	records, err := l.listNicknameHistoryRecords(ctx, chatID, nil, nicknameHistoryLimits(0))
 	if err != nil {
 		return nil, fmt.Errorf("get room events: %w", err)
@@ -107,11 +225,15 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		})
 	}
 
+	sortNicknameLookupResults(results)
+
+	return results, nil
+}
+
+func sortNicknameLookupResults(results []NicknameLookupResult) {
 	slices.SortStableFunc(results, func(a, b NicknameLookupResult) int {
 		return cmp.Compare(latestNicknameHistoryTimestamp(b.History), latestNicknameHistoryTimestamp(a.History))
 	})
-
-	return results, nil
 }
 
 func nicknameHistoryContains(history []NicknameHistoryEntry, target string) bool {

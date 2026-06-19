@@ -43,6 +43,7 @@ type Options struct {
 	EscalationTracker            abuse.Tracker
 	ProfileLookup                profile.LookupClient
 	NicknameHistoryStore         profile.ObservedRoomStore
+	NicknameProjection           profile.NicknameProjectionStore
 	QuotaEnforcer                *quota.Enforcer
 	Admin                        *AdminOptions
 	AnswerRenderer               func(string) string

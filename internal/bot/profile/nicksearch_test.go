@@ -1,6 +1,64 @@
 package profile
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+)
+
+const nickSearchMessageTemplates = `
+bot:
+  nicksearch:
+    lookup_failed: "닉 검색 중 오류가 발생했습니다."
+    not_found: "일치하는 유저를 찾지 못했습니다."
+`
+
+func newNickSearchTestMessages(t *testing.T) *messageprovider.Provider {
+	t.Helper()
+
+	messages, err := messageprovider.NewFromYAML(nickSearchMessageTemplates)
+	if err != nil {
+		t.Fatalf("NewFromYAML() error = %v", err)
+	}
+
+	return messages
+}
+
+func TestHandleNickSearchCommandSearchErrorIsLookupFailedNotNotFound(t *testing.T) {
+	t.Parallel()
+
+	stub := &stubProfileLookup{
+		members:   []NicknameMember{{UserID: "111", Nickname: testCurrentNick}},
+		searchErr: errors.New("iris unavailable"),
+	}
+	runtime := &stubReplyRuntime{}
+	messages := newNickSearchTestMessages(t)
+	ctrl := Controller{Deps: Deps{
+		ProfileLookup:   stub,
+		Runtime:         runtime,
+		Messages:        messages,
+		DesignatedNames: map[string]map[string]string{},
+	}}
+
+	ctrl.HandleNickSearchCommand(t.Context(), &messageContext{RoomID: testRoomID}, parse.ParsedCommand{Prompt: testPastNickname})
+
+	lookupFailed := messages.Get("bot.nicksearch.lookup_failed")
+	notFound := messages.Get("bot.nicksearch.not_found")
+
+	if len(runtime.messages) != 1 {
+		t.Fatalf("messages = %#v, want exactly 1 reply", runtime.messages)
+	}
+
+	if runtime.messages[0] == notFound {
+		t.Fatal("search error collapsed into not_found; fail-closed requires lookup_failed")
+	}
+
+	if runtime.messages[0] != lookupFailed {
+		t.Fatalf("messages[0] = %q, want lookup_failed %q", runtime.messages[0], lookupFailed)
+	}
+}
 
 func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	t.Parallel()
@@ -15,9 +73,9 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	}
 
 	withCurrent := []NicknameHistoryEntry{
-		{OldNickname: testPastNickname, NewNickname: "현재닉", Timestamp: 200},
+		{OldNickname: testPastNickname, NewNickname: testCurrentNick, Timestamp: 200},
 	}
-	if got := confirmedCurrentNicknameFromHistory(withCurrent); got != "현재닉" {
+	if got := confirmedCurrentNicknameFromHistory(withCurrent); got != testCurrentNick {
 		t.Fatalf("confirmedCurrentNicknameFromHistory = %q, want 현재닉", got)
 	}
 
@@ -30,7 +88,7 @@ func TestNickSearchSourceLabelOmitsPastWhenCurrent(t *testing.T) {
 	t.Parallel()
 
 	// 현재 닉으로도 매칭된 사용자는 "이전 닉 '<현재닉>'" 모순 라벨을 생략한다.
-	if got := nickSearchSourceLabel([]NickSearchSource{NickSearchSourceCurrent, NickSearchSourcePast}, "현재닉"); got != "현재 닉" {
+	if got := nickSearchSourceLabel([]NickSearchSource{NickSearchSourceCurrent, NickSearchSourcePast}, testCurrentNick); got != "현재 닉" {
 		t.Fatalf("label(current+past) = %q, want '현재 닉'", got)
 	}
 
@@ -48,7 +106,7 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 	t.Parallel()
 
 	stub := &stubProfileLookup{
-		members: []NicknameMember{{UserID: "111", Nickname: "현재닉"}},
+		members: []NicknameMember{{UserID: "111", Nickname: testCurrentNick}},
 		searchResults: []NicknameLookupResult{
 			{UserID: "222", Nickname: "딴사람", History: []NicknameHistoryEntry{
 				{OldNickname: testPastNickname, NewNickname: "딴사람", Timestamp: 100},

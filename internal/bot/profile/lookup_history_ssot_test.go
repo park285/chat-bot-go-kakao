@@ -12,7 +12,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIFetchAll(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", "현재닉", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, 123, "초기닉", testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := NewIrisProfileLookup(client)
@@ -29,7 +29,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", "현재닉", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, 123, "초기닉", testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := NewIrisProfileLookup(client)
@@ -64,12 +64,12 @@ func TestSearchNicknameByExactUsesLedgerBackedByTypeAPI(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", "현재닉", time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
+			nicknameChangeRoomEvent(1, 123, "초기닉", testCurrentNick, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
 		},
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
 
-	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "현재닉"); err != nil {
+	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick); err != nil {
 		t.Fatalf("SearchNicknameByExact() error = %v", err)
 	}
 

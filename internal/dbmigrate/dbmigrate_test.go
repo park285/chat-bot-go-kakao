@@ -28,6 +28,7 @@ func TestManifestOrder(t *testing.T) {
 		"0007_agent_memory.sql",
 		"0008_chatbotgo_observed_rooms.sql",
 		"0009_pg18_autovacuum_policy.sql",
+		"0010_nickname_projection.sql",
 	}
 
 	if len(got) != len(want) {
@@ -117,6 +118,7 @@ func TestDriftBotTables(t *testing.T) {
 			"0005_image_quota_usage.sql",
 			"0006_nickname_history.sql",
 			"0008_chatbotgo_observed_rooms.sql",
+			"0010_nickname_projection.sql",
 		),
 	); err != nil {
 		t.Fatalf("apply sql files: %v", err)
@@ -137,6 +139,10 @@ func TestDriftBotTables(t *testing.T) {
 
 	if err := profile.MigrateNicknameHistorySchema(ctx, inlineDB); err != nil {
 		t.Fatalf("inline nickname DDL: %v", err)
+	}
+
+	if err := profile.MigrateNicknameProjectionSchema(ctx, inlineDB); err != nil {
+		t.Fatalf("inline nickname projection DDL: %v", err)
 	}
 
 	sqlSnap, err := dbtest.SchemaSnapshot(ctx, sqlDB, "public")

@@ -3,8 +3,14 @@ package profile
 import (
 	"context"
 
+	iris "github.com/park285/iris-client-go/iris"
+
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
+
+type irisNicknameHistorySearchClient interface {
+	SearchNicknameHistoryExact(ctx context.Context, chatID int64, name string, limit int) (*iris.NicknameHistorySearchResponse, error)
+}
 
 type LookupClient interface {
 	LookupProfileImages(ctx context.Context, roomID, userID string) ([]string, error)

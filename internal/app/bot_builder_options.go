@@ -5,7 +5,6 @@ import (
 	"maps"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
@@ -16,6 +15,8 @@ func buildBotOptions(
 	structuredOutputsEnabled bool,
 	soRuntime structuredOutputRuntime,
 ) *bot.Options {
+	nicknameProjection := buildNicknameProjectionStore(ctx, in)
+
 	return &bot.Options{
 		GenerationTimeout:            in.Cfg.CLIProxyTimeout,
 		ImageVisionTimeout:           in.Cfg.ImageVisionTimeout,
@@ -32,8 +33,9 @@ func buildBotOptions(
 		SimOptions:                   buildBotSimOptions(deps),
 		ChatAnalytics:                deps.Boundary.IrisClient,
 		ChatSummaryCursorStore:       resolveChatSummaryCursorStore(ctx, in),
-		ProfileLookup:                profile.NewIrisProfileLookup(deps.Boundary.IrisClient),
+		ProfileLookup:                buildProfileLookup(in, deps, nicknameProjection),
 		NicknameHistoryStore:         buildNicknameHistoryStore(ctx, in),
+		NicknameProjection:           nicknameProjection,
 		UserLocker:                   deps.Image.UserLocker,
 		EscalationTracker:            buildEscalationTracker(in),
 		QuotaEnforcer:                deps.Image.QuotaEnforcer,

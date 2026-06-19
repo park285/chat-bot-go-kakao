@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func TestNormalizeRoomScopedUserNames(t *testing.T) {
@@ -63,6 +65,51 @@ func TestNormalizeRoomScopedUserNamesEmpty(t *testing.T) {
 
 	if out := normalizeRoomScopedUserNames(map[string]string{"globalOnly": "이름"}); out != nil {
 		t.Fatalf("slash-less-only input = %#v, want nil", out)
+	}
+}
+
+func TestLogDesignatedNameIndexBuiltRedactsValues(t *testing.T) {
+	t.Parallel()
+
+	scoped := map[string]map[string]string{
+		"rawRoom111": {"rawUser222": "비밀고정닉", "rawUser333": "또다른고정닉"},
+	}
+	index, _ := profile.BuildDesignatedNameIndex(scoped)
+
+	var buf strings.Builder
+
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	logDesignatedNameIndexBuilt(logger, scoped, index)
+
+	out := buf.String()
+
+	if !strings.Contains(out, "designated_name_index_built") {
+		t.Fatalf("missing index-built log: %q", out)
+	}
+
+	if !strings.Contains(out, "rooms=1") || !strings.Contains(out, "entries=2") || !strings.Contains(out, "distinct_names=2") {
+		t.Fatalf("log missing redacted counts: %q", out)
+	}
+
+	for _, rawValue := range []string{"rawRoom111", "rawUser222", "rawUser333", "비밀고정닉", "또다른고정닉"} {
+		if strings.Contains(out, rawValue) {
+			t.Fatalf("log leaked raw value %q: %s", rawValue, out)
+		}
+	}
+}
+
+func TestLogDesignatedNameIndexBuiltNilIndexSilent(t *testing.T) {
+	t.Parallel()
+
+	var buf strings.Builder
+
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	logDesignatedNameIndexBuilt(logger, nil, nil)
+
+	if buf.Len() != 0 {
+		t.Fatalf("unexpected output for nil index: %q", buf.String())
 	}
 }
 
