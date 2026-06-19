@@ -1,141 +1,143 @@
 # chat-bot-go-kakao
 
-Iris webhook 기반 카카오 챗봇. 답변 생성과 in-process 장기 메모리(`internal/agentmemory`)를 단일 `bot` 서비스가 담당하는 Go 서비스입니다.
+Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
-## 아키텍처
+답변 생성 및 프로세스 내 장기 메모리 관리 파이프라인(`internal/agentmemory`)을 단일 Go 봇 서비스가 관리하는 통합 챗봇 백엔드입니다.
 
+---
+
+## 시스템 아키텍처 및 처리 흐름 (Architecture)
+
+```text
+카카오톡 메시지 유입 -> Iris 웹훅 발송 (POST /webhook/iris) -> 챗봇 (Go)
+  ├─ X-Iris-Token 헤더 검증 및 Valkey 기반 메시지 중복 필터링
+  ├─ 사용자 입력 명령어 파싱 (예: !질문, !리셋, !관리자 등)
+  ├─ 챗 세션 정보(Valkey) 및 장기 메모리(in-process agent memory, PostgreSQL) 정보 로드
+  ├─ YAML 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> CLIProxy API 기반 답변 추출
+  ├─ Iris /reply 엔드포인트 호출을 통한 답변 전달 -> 세션 최신화 -> 캡처 큐 등록
+  └─ 프로세스 내 백그라운드 캡처 워커 기동: LLM 메모리 요약 추출 -> PostgreSQL memories 테이블 저장
 ```
-KakaoTalk -> Iris webhook (POST /webhook/iris) -> bot
-  +- X-Iris-Token 검증 + 메시지 중복 제거 (Valkey)
-  +- 명령 파싱: !질문, !리셋, !관리자
-  +- 세션(Valkey) + 장기 메모리(in-process agent memory, PostgreSQL) 로드
-  +- 보안 가드(YAML rulepack) -> 프롬프트 조립 -> CLIProxy 답변 생성
-  +- Iris /reply 응답 -> 세션 저장 -> capture enqueue
-  +- in-process capture consumer: LLM extract -> memories 테이블 upsert (pg_trgm)
-```
 
-### 핵심 구성요소
+### 핵심 컴포넌트 기술 스택
 
-| 구성요소 | 기술 |
+| 역할 분류 | 적용 기술 |
 |---------|------|
-| 답변 생성 | CLIProxy (OpenAI 호환) |
-| 세션 | Valkey |
-| 캡처 | in-process async worker (외부 큐 없음) |
-| 장기 메모리 | in-process agent memory (PostgreSQL `memories` 테이블 + pg_trgm, native SQL via pgx) |
-| 보안 가드 | YAML rulepack (`configs/rulepacks/`) |
-| JSON 처리 | sonic |
+| 답변 생성 (LLM) | CLIProxy API (OpenAI Responses 규격 호환) |
+| 세션 저장소 | Valkey |
+| 백그라운드 캡처 | 프로세스 내 비동기 고루틴 워커 (별도 외부 메시지 큐 미사용) |
+| 장기 기억 장치 | In-process agent memory (PostgreSQL memories 테이블, pg_trgm 삼중자 인덱스, pgx 라이브러리) |
+| 보안 가드레일 | YAML 룰팩 정책 구성 (`configs/rulepacks/`) |
+| JSON 엔진 | Sonic (고성능 JSON 파서) |
 
-## 빠른 시작
+---
 
-### 로컬
+## 빠른 시작 가이드 (Quick Start)
+
+### 1. 로컬 환경 실행
 
 ```bash
-cp .env.example .env   # 값 입력
+# 환경 변수 설정 복사 및 수정
+cp .env.example .env
+
+# 인프라 의존성 (Valkey, PostgreSQL) 컨테이너 기동
 docker compose -f deploy/compose/infra.yml up -d valkey postgres
+
+# 데이터베이스 마이그레이션 실행
 CHATBOTGO_LOAD_DOTENV=true go run ./cmd/db-migrate
+
+# 챗봇 서버 실행
 CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 ```
 
-### Docker
+### 2. Docker Compose 활용 일괄 실행
 
 ```bash
 docker compose -f deploy/compose/infra.yml up --build
 ```
 
-### chatbotgo lane
+### 3. chatbotgo 전용 레이닝 스크립트 실행
 
 ```bash
+# 컨테이너 서비스 무중단 업데이트 및 재시작
 CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compose/chatbotgo.yml up -d --build
-./scripts/chatbotgo-redeploy.sh              # 빌드 + 재시작 + 헬스체크
-./scripts/chatbotgo-redeploy.sh --no-build   # 재시작만
-./scripts/chatbotgo-redeploy.sh --follow-logs
+./scripts/chatbotgo-redeploy.sh              # 빌드 + 재배포 + 헬스체크 수행
+./scripts/chatbotgo-redeploy.sh --no-build   # 빌드 제외 후 재시작만 수행
+./scripts/chatbotgo-redeploy.sh --follow-logs # 로그 모니터링 연계
 ```
 
-## 설정
+---
 
-모든 설정은 환경 변수 기반입니다. 로컬 개발 예시는 `.env.example`을 참조합니다.
+## 상세 설정 가이드 (Configuration)
 
-- 민감값은 `*_FILE` 방식 주입 지원 (예: `CLIPROXY_API_KEY_FILE`)
-- 기본 채팅 모델은 `gpt-5.5`이며, 채팅 모델은 CLIProxy가 노출하는 alias를 그대로 사용합니다.
-  예를 들어 CLIProxy가 `kimi-k2.6`을 노출하면 `SESSION_ALLOWED_MODELS`에 `kimi-k2.6`을 추가한 뒤 `!모델 kimi-k2.6`으로 선택할 수 있습니다.
-- 사용자 명령 alias로 `gpt5.5`, `5.5`, `gpt55`, `kimi2.6`, `kimi26`, `k26`, `kimi`를 지원합니다.
-- 로컬 `.env` 로딩은 기본 비활성화이며, 필요할 때 `CHATBOTGO_LOAD_DOTENV=true`로 명시 opt-in합니다.
-- 운영 runtime input은 OpenBao Agent가 렌더한 `/run/chatbotgo/common.env`와 `/run/chatbotgo/bot.env`입니다.
-- `.runlogs/*`는 진단/복사용 출력일 뿐 런타임 SSOT로 취급하지 않습니다.
-- 운영 기준으로 `IRIS_BASE_URL`, `IRIS_WEBHOOK_TOKEN`, `IRIS_BOT_TOKEN`을 명시적으로 설정합니다.
-- `IRIS_WEBHOOK_TOKEN`은 Iris -> chatbotgo inbound webhook 인증용입니다.
-- `IRIS_BOT_TOKEN`은 chatbotgo -> Iris `/reply` HMAC 서명용입니다.
-- `IRIS_WEBHOOK_TOKEN`과 `IRIS_BOT_TOKEN`은 역할상 다르며, 같은 값을 쓰더라도 둘 다 명시적으로 설정하는 것을 기준으로 합니다.
-- `!그림` 이미지 backend는 `IMAGE_BACKENDS` 순서로 선택합니다. 기본값은 기존 경로를 유지하는 `cliproxy,gemini_api,gemini_vertex`입니다.
-- 로컬 `ima2-gen` OAuth 서버를 우선 사용하려면 Docker host에서 `ima2 serve`를 띄운 뒤 bot env에 `IMAGE_BACKENDS=ima2,cliproxy,gemini_api,gemini_vertex`, `IMA2_SERVER_URL=http://host.docker.internal:33331`을 설정합니다.
-- 이미지 생성 한도 정책은 `IMAGE_QUOTA_DAILY`, `IMAGE_QUOTA_FAIL_OPEN`, `IMAGE_QUOTA_EXEMPT_ROOM_IDS`로 제어하며, quota를 켤 때는 `DATABASE_URL`을 함께 설정해야 합니다.
+모든 동작 설정은 환경 변수를 기반으로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
-### CLIProxy 인증 갱신
+* **민감 키 관리:** `*_FILE` 형태의 접미사를 지원하여 파일 경로로부터 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
+* **동적 모델 변경:** 기본 모델은 `gpt-5.5`이며, CLIProxy가 지원하는 모델 별칭을 자유롭게 전환하여 활용할 수 있습니다. `SESSION_ALLOWED_MODELS`에 신규 지원 모델(예: `kimi-k2.6`)을 등록한 후, 대화 창에서 `!모델 kimi-k2.6` 명령을 입력해 즉시 교체할 수 있습니다.
+* **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
+* **운영 환경 설정:** 운영 서버 상에서는 OpenBao Agent를 통해 실시간으로 렌더링되는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
+* **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
 
-CLIProxy upstream OAuth 세션이 만료되면, **이 저장소가 아니라 CLIProxyAPI가 실행 중인 호스트에서** 다시 로그인해야 합니다.
+### CLIProxy 인증 세션 갱신 절차
+
+업스트림 CLIProxy OAuth 세션이 만료된 경우, **본 챗봇 리포지토리가 아닌 CLIProxyAPI 서비스가 동작 중인 호스트 서버 터미널**에서 아래 명령을 사용해 로그인을 다시 진행해야 합니다.
 
 ```bash
 cd /path/to/cliproxyapi
-./cli-proxy-api --config /path/to/config.yaml --codex-login --no-browser     # OpenAI / Codex
-./cli-proxy-api --config /path/to/config.yaml --login            # Gemini
-./cli-proxy-api --config /path/to/config.yaml --claude-login     # Claude
+
+# OpenAI / Codex 인증
+./cli-proxy-api --config /path/to/config.yaml --codex-login --no-browser
+
+# Gemini API 인증
+./cli-proxy-api --config /path/to/config.yaml --login
+
+# Claude Code API 인증
+./cli-proxy-api --config /path/to/config.yaml --claude-login
 ```
 
-- 브라우저를 열 수 없는 환경이면 각 명령 뒤에 `--no-browser`를 붙여 로그인 URL만 출력할 수 있습니다.
-- Gemini 기존 프로젝트를 재사용해야 하면 `--login --project_id <PROJECT_ID>`를 사용합니다.
-- OAuth callback 기본 포트는 Codex `1455`, Gemini `8085`, Claude `54545`입니다.
-- CLIProxyAPI는 `auth-dir` 변경을 hot reload 하므로 보통 **재로그인 후 서버 재시작이 필요 없습니다**.
-- `kimi-k2.6`처럼 `openai-compatibility` / Moonshot API key로 붙인 모델은 OAuth 재로그인 대상이 아니므로 CLIProxy 설정 파일의 upstream API key를 교체해야 합니다.
-- 확인 예시:
+* 브라우저 세션을 열 수 없는 원격 터미널 환경의 경우 `--no-browser` 플래그를 추가하면 CLI 상에 텍스트 형태의 인증 URL만 노출됩니다.
+* CLIProxyAPI 서버는 `auth-dir` 변경 사항을 실시간으로 감시(Hot Reload)하므로, 일반적으로 **로그인 재실행 후 별도로 프록시 서버를 재시작하지 않아도 즉시 인증이 갱신됩니다.**
 
-```bash
-curl -fsS -H 'Authorization: Bearer <CLIPROXY_API_KEY>' http://127.0.0.1:8787/v1/models
-```
+---
 
-공식 참고 문서:
+## 제공 명령어 목록 (Chat Commands)
 
-- Codex (OpenAI via OAuth): <https://help.router-for.me/configuration/provider/codex>
-- Gemini CLI (Gemini via OAuth): <https://help.router-for.me/configuration/provider/gemini-cli>
-- Claude Code: <https://help.router-for.me/configuration/provider/claude-code>
-- Authentication Directory / Hot Reloading: <https://help.router-for.me/configuration/auth-dir>, <https://help.router-for.me/configuration/hot-reloading>
-
-## 명령어
-
-| 명령 | 설명 |
+| 대화창 명령어 | 설명 |
 |------|------|
-| `go run ./cmd/db-migrate` | 전체 schema(user_preferences/session_metadata/chat_summary_cursors/image_quota_usage/nickname_history/memories(pg_trgm)) 명시적 migration. bot 이미지에 동봉되어 redeploy마다 manifest를 재적용한다. `DATABASE_BOOTSTRAP_ENABLED`=false(prod 기본)일 때 서비스가 startup-DDL을 적용하지 않으므로 기동 전 실행한다 |
-| `!도움` / `!도움 질문` | 질문/답변 도움말 |
-| `!질문 <내용>` | 답변 생성 |
-| `!세션` / `!세션 <번호>` / `!세션 새로` / `!세션 삭제 <번호>` | 세션 목록 조회, 전환, 새 세션 시작, 삭제 |
-| `!모델` / `!모델 <모델명>` / `!모델 리셋` | 사용자 전역 모델 설정 조회, 변경, 초기화 |
-| `!리셋` | 현재 세션 초기화 |
-| `!관리자 상태` | 봇 상태 조회 (admin room 전용) |
-| `!관리자 세션` / `세션리셋` | 세션 조회/초기화 |
-| `!관리자 메모리` / `메모리삭제` | 장기 메모리 관리 |
+| `!도움` / `!도움 질문` | 대화 사용 안내 및 도움말 노출 |
+| `!질문 <질문 내용>` | LLM 기반 질의응답 및 답변 생성 |
+| `!세션` / `!세션 <번호>` / `!세션 새로` | 활성 대화 세션 목록 조회, 세션 변경 및 신규 세션 개설 |
+| `!세션 삭제 <번호>` | 지정된 대화 세션 내역 영구 삭제 |
+| `!모델` / `!모델 <모델명>` / `!모델 리셋` | 현재 챗봇이 사용 중인 모델 상세 조회, 모델 강제 변경 및 초기화 |
+| `!리셋` | 현재 활성화된 세션의 메모리 및 대화 컨텍스트 초기화 |
+| `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
+| `!관리자 메모리` / `메모리삭제` | 사용자별 장기 메모리(Durable Agent Memory) 수정 및 삭제 제어 |
 
-## 개발
+---
+
+## 개발 및 테스트 (Development & Tests)
 
 ```bash
-# 빌드 (vet + lint + build)
+# 소스 코드 빌드 (정적 분석, 린트 및 컴파일 수행)
 ./scripts/build-go-binaries.sh
 
-# 테스트
+# 전체 단위 테스트 실행
 go test ./...
 
-# pre-commit hook 설치
+# Git Pre-commit 훅 구성
 ./scripts/install-githooks.sh
 
-# Live E2E (외부 서비스 필요)
+# 실서비스 연계 E2E 통합 테스트 수행
 CHATBOT_LIVE_E2E=1 go test -tags=integration ./internal/app -run LiveIntegration
 ```
 
-## 엔드포인트
+---
 
-| 경로 | 설명 |
-|------|------|
-| `POST /webhook/iris` | 인바운드 webhook |
-| `GET /health` | 헬스체크 |
-| `GET /ready` | 상태 전용 준비 상태 |
-| `GET /ready/runtime` | 운영 런타임 상태 |
-| `GET /metrics` | 텍스트 카운터 |
-| `/admin/*` | 관리자 API (`ADMIN_ENABLED=true`) |
+## 노출 엔드포인트 목록 (API Endpoints)
+
+| HTTP 메서드 | URI 경로 | 목적 및 기능 설명 |
+|---|---|---|
+| POST | `/webhook/iris` | Iris 코어로부터 인바운드 이벤트를 수신하는 전용 웹훅 엔드포인트 |
+| GET | `/health` | 서버 프로세스의 Liveness 헬스체크 |
+| GET | `/ready` | 연결된 외부 인프라스트럭처의 상태 진단 (Readiness) |
+| GET | `/ready/runtime` | 챗봇 백엔드의 전반적인 기동 및 자원 상태 진단 |
+| GET | `/metrics` | Prometheus 포맷 기반의 서비스 성능 카운터 메트릭 |
