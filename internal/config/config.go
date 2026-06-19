@@ -237,11 +237,12 @@ type Config struct {
 	ValkeyDisableCache bool
 	Session            SessionConfig
 
-	BannedUserIDs            []string
-	DesignatedUserNames      map[string]string
-	LongTermMemoryEnabled    bool
-	PlaintextRenderEnabled   bool
-	PromptsStructuredOutputs bool
+	BannedUserIDs                []string
+	DesignatedUserNames          map[string]string
+	NicknameHistoryDisplayLimits map[string]int
+	LongTermMemoryEnabled        bool
+	PlaintextRenderEnabled       bool
+	PromptsStructuredOutputs     bool
 }
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.

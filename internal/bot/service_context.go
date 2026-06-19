@@ -121,6 +121,40 @@ func normalizeRoomScopedUserNames(flat map[string]string) map[string]map[string]
 	return out
 }
 
+func normalizeRoomScopedUserIntMap(flat map[string]int) map[string]map[string]int {
+	if len(flat) == 0 {
+		return nil
+	}
+
+	out := make(map[string]map[string]int)
+
+	for composite, value := range flat {
+		roomID, userID, ok := strings.Cut(strings.TrimSpace(composite), "/")
+		if !ok {
+			continue
+		}
+
+		roomID = strings.TrimSpace(roomID)
+		userID = strings.TrimSpace(userID)
+
+		if roomID == "" || userID == "" || value <= 0 {
+			continue
+		}
+
+		if out[roomID] == nil {
+			out[roomID] = make(map[string]int)
+		}
+
+		out[roomID][userID] = value
+	}
+
+	if len(out) == 0 {
+		return nil
+	}
+
+	return out
+}
+
 // warnIfDesignatedNamesDropped는 입력 항목 중 방별 맵으로 살아남지 못한 수를 startup에 알린다.
 // 구형 전역 포맷(userID:name)이 KV에 남은 채 배포되면 모든 고정닉이 조용히 사라지므로,
 // 마이그레이션 누락을 로그로 드러낸다. 식별 정보(user id·이름·room id)는 남기지 않고 count만 찍는다.
@@ -155,6 +189,19 @@ func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool 
 	_, ok := bannedUserIDs[strings.TrimSpace(meta.UserID)]
 
 	return ok
+}
+
+func nicknameHistoryDisplayLimit(limits map[string]map[string]int, roomID, userID string) int {
+	if len(limits) == 0 {
+		return 0
+	}
+
+	roomLimits := limits[strings.TrimSpace(roomID)]
+	if len(roomLimits) == 0 {
+		return 0
+	}
+
+	return roomLimits[strings.TrimSpace(userID)]
 }
 
 func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *messageContext) bool {

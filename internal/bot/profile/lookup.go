@@ -21,6 +21,10 @@ type IrisRoomClient interface {
 	GetRoomEventsByType(ctx context.Context, chatID int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error)
 }
 
+type irisLatestRoomUserEventsByTypeClient interface {
+	GetLatestRoomUserEventsByType(ctx context.Context, chatID, userID int64, eventType string, limit int) ([]iris.RoomEventRecord, error)
+}
+
 type irisProfileRefreshRoomClient interface {
 	GetMembersWithProfileRefresh(ctx context.Context, chatID, profileUserID int64) (*iris.MemberListResponse, error)
 }

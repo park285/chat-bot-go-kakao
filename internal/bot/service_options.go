@@ -26,27 +26,28 @@ type Options struct {
 	StructuredOutputOptions
 	StreamOptions
 
-	GenerationTimeout       time.Duration
-	ImageVisionTimeout      time.Duration
-	ImageVisionMinBudget    time.Duration
-	SessionAppendTimeout    time.Duration
-	LongTermMemoryEnabled   bool
-	BannedUserIDs           []string
-	DesignatedUserNames     map[string]string
-	ImageQuotaExemptRoomIDs []string
-	ImageQuotaExemptUserIDs []string
-	Hangang                 hangangReporter
-	ChatAnalytics           chatAnalyticsClient
-	ChatSummaryCursorStore  chatSummaryCursorStore
-	UserLocker              userLocker
-	EscalationTracker       abuse.Tracker
-	ProfileLookup           profile.LookupClient
-	NicknameHistoryStore    profile.ObservedRoomStore
-	QuotaEnforcer           *quota.Enforcer
-	Admin                   *AdminOptions
-	AnswerRenderer          func(string) string
-	UserTemplateStore       *prompt.UserTemplateStore
-	MarkdownReplier         markdownReplier
+	GenerationTimeout            time.Duration
+	ImageVisionTimeout           time.Duration
+	ImageVisionMinBudget         time.Duration
+	SessionAppendTimeout         time.Duration
+	LongTermMemoryEnabled        bool
+	BannedUserIDs                []string
+	DesignatedUserNames          map[string]string
+	NicknameHistoryDisplayLimits map[string]int
+	ImageQuotaExemptRoomIDs      []string
+	ImageQuotaExemptUserIDs      []string
+	Hangang                      hangangReporter
+	ChatAnalytics                chatAnalyticsClient
+	ChatSummaryCursorStore       chatSummaryCursorStore
+	UserLocker                   userLocker
+	EscalationTracker            abuse.Tracker
+	ProfileLookup                profile.LookupClient
+	NicknameHistoryStore         profile.ObservedRoomStore
+	QuotaEnforcer                *quota.Enforcer
+	Admin                        *AdminOptions
+	AnswerRenderer               func(string) string
+	UserTemplateStore            *prompt.UserTemplateStore
+	MarkdownReplier              markdownReplier
 }
 
 type AsyncOptions struct {

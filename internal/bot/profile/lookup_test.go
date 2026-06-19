@@ -21,6 +21,10 @@ type stubIrisRoomClient struct {
 	eventLimit      int
 	genericCalls    int
 	byTypeEventType []string
+	latestCalls     int
+	latestUserID    int64
+	latestEventType string
+	latestLimit     int
 }
 
 func (s *stubIrisRoomClient) GetMembers(context.Context, int64) (*iris.MemberListResponse, error) {
@@ -65,6 +69,21 @@ func (s *stubIrisRoomClient) GetRoomEventsByType(_ context.Context, _ int64, eve
 	events, err := s.serveRoomEvents(limit, after)
 	if err != nil {
 		return nil, fmt.Errorf("serve room events: %w", err)
+	}
+
+	return events, nil
+}
+
+func (s *stubIrisRoomClient) GetLatestRoomUserEventsByType(_ context.Context, _, userID int64, eventType string, limit int) ([]iris.RoomEventRecord, error) {
+	s.latestCalls++
+
+	s.latestUserID = userID
+	s.latestEventType = eventType
+	s.latestLimit = limit
+
+	events, err := s.serveRoomEvents(limit, 0)
+	if err != nil {
+		return nil, fmt.Errorf("serve latest room user events: %w", err)
 	}
 
 	return events, nil

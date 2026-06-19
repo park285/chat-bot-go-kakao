@@ -268,6 +268,36 @@ func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testi
 	}
 }
 
+func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T) {
+	t.Parallel()
+
+	lookup := &stubProfileLookup{history: []NicknameHistoryEntry{
+		{OldNickname: "닉4", NewNickname: "닉5", Timestamp: 5},
+	}}
+	ctrl := Controller{Deps: Deps{
+		ProfileLookup: lookup,
+		NicknameHistoryDisplayLimits: map[string]map[string]int{
+			testRoomID: {"5011091868391606111": 5},
+		},
+	}}
+
+	if _, err := ctrl.lookupNicknameHistory(t.Context(), &messageContext{RoomID: testRoomID}, "5011091868391606111"); err != nil {
+		t.Fatalf("lookupNicknameHistory() error = %v", err)
+	}
+
+	if lookup.lastHistoryLimit != 5 {
+		t.Fatalf("ListNicknameHistory limit = %d, want 5", lookup.lastHistoryLimit)
+	}
+
+	if _, err := ctrl.lookupNicknameHistory(t.Context(), &messageContext{RoomID: testRoomID}, "other-user"); err != nil {
+		t.Fatalf("lookupNicknameHistory(other) error = %v", err)
+	}
+
+	if lookup.lastHistoryLimit != 0 {
+		t.Fatalf("ListNicknameHistory other limit = %d, want 0", lookup.lastHistoryLimit)
+	}
+}
+
 func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	t.Parallel()
 
@@ -326,6 +356,7 @@ type stubProfileLookup struct {
 	searchResults     []NicknameLookupResult
 	listMembersCalls  int
 	listByUserIDCalls int
+	lastHistoryLimit  int
 }
 
 func (s *stubProfileLookup) LookupProfileImages(context.Context, string, string) ([]string, error) {
@@ -344,7 +375,9 @@ func (s *stubProfileLookup) ListMembersByUserID(context.Context, string, []strin
 	return nil, nil
 }
 
-func (s *stubProfileLookup) ListNicknameHistory(context.Context, string, string, int) ([]chatstats.NicknameHistoryEntry, error) {
+func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+	s.lastHistoryLimit = limit
+
 	return append([]NicknameHistoryEntry(nil), s.history...), nil
 }
 

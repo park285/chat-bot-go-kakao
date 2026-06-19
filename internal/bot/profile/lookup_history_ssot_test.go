@@ -38,7 +38,25 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 		t.Fatalf("ListNicknameHistory() error = %v", err)
 	}
 
-	assertByTypeOnlyForNicknameUpdated(t, client)
+	if client.latestCalls != 1 {
+		t.Fatalf("latest nickname history calls = %d, want 1", client.latestCalls)
+	}
+
+	if client.latestUserID != 123 {
+		t.Fatalf("latest userID = %d, want 123", client.latestUserID)
+	}
+
+	if client.latestEventType != iris.EventTypeMemberNicknameUpdated {
+		t.Fatalf("latest eventType = %q, want %q", client.latestEventType, iris.EventTypeMemberNicknameUpdated)
+	}
+
+	if client.latestLimit != 5 {
+		t.Fatalf("latest limit = %d, want 5", client.latestLimit)
+	}
+
+	if len(client.byTypeEventType) != 0 {
+		t.Fatalf("bounded nickname history used GetRoomEventsByType = %#v, want latest user/type API", client.byTypeEventType)
+	}
 }
 
 func TestSearchNicknameByExactUsesLedgerBackedByTypeAPI(t *testing.T) {

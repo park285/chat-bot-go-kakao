@@ -170,7 +170,9 @@ func (c Controller) lookupWhoHistories(ctx context.Context, meta *messageContext
 }
 
 func (c Controller) lookupNicknameHistory(ctx context.Context, meta *messageContext, userID string) ([]NicknameHistoryEntry, error) {
-	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
+	limit := c.nicknameHistoryDisplayLimit(meta.RoomID, userID)
+
+	history, err := c.Deps.ProfileLookup.ListNicknameHistory(ctx, meta.RoomID, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("lookup iris nickname history: %w", err)
 	}

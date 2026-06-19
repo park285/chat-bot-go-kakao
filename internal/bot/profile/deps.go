@@ -17,15 +17,25 @@ type Controller struct {
 }
 
 type Deps struct {
-	Runtime         Runtime
-	ProfileLookup   LookupClient
-	DesignatedNames map[string]map[string]string
-	Messages        *messageprovider.Provider
-	Logger          *slog.Logger
+	Runtime                      Runtime
+	ProfileLookup                LookupClient
+	DesignatedNames              map[string]map[string]string
+	NicknameHistoryDisplayLimits map[string]map[string]int
+	Messages                     *messageprovider.Provider
+	Logger                       *slog.Logger
 }
 
 func (c Controller) designatedNamesForRoom(roomID string) map[string]string {
 	return c.Deps.DesignatedNames[strings.TrimSpace(roomID)]
+}
+
+func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {
+	roomLimits := c.Deps.NicknameHistoryDisplayLimits[strings.TrimSpace(roomID)]
+	if len(roomLimits) == 0 {
+		return 0
+	}
+
+	return roomLimits[strings.TrimSpace(userID)]
 }
 
 //nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.

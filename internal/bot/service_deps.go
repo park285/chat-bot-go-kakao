@@ -185,44 +185,46 @@ func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 }
 
 type serviceRuntimeConfig struct {
-	generationTimeout           time.Duration
-	imageVisionTimeout          time.Duration
-	imageVisionMinBudget        time.Duration
-	commandWorkers              int
-	commandQueueSize            int
-	streamGen                   streamGenerator
-	streamGenerationTimeout     time.Duration
-	streamNotifyFirstDelay      time.Duration
-	streamNotifySecondDelay     time.Duration
-	sessionAppendTimeout        time.Duration
-	lawKeywordExtractionTimeout time.Duration
-	bannedUserIDs               map[string]struct{}
-	designatedUserNames         map[string]map[string]string
-	imageQuotaExemptRooms       map[string]struct{}
-	imageQuotaExemptUsers       map[string]struct{}
-	imageThreadGraftReady       bool
-	longTermMemoryEnabled       bool
+	generationTimeout            time.Duration
+	imageVisionTimeout           time.Duration
+	imageVisionMinBudget         time.Duration
+	commandWorkers               int
+	commandQueueSize             int
+	streamGen                    streamGenerator
+	streamGenerationTimeout      time.Duration
+	streamNotifyFirstDelay       time.Duration
+	streamNotifySecondDelay      time.Duration
+	sessionAppendTimeout         time.Duration
+	lawKeywordExtractionTimeout  time.Duration
+	bannedUserIDs                map[string]struct{}
+	designatedUserNames          map[string]map[string]string
+	nicknameHistoryDisplayLimits map[string]map[string]int
+	imageQuotaExemptRooms        map[string]struct{}
+	imageQuotaExemptUsers        map[string]struct{}
+	imageThreadGraftReady        bool
+	longTermMemoryEnabled        bool
 }
 
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
 	return &serviceRuntimeConfig{
-		generationTimeout:           opts.GenerationTimeout,
-		imageVisionTimeout:          opts.ImageVisionTimeout,
-		imageVisionMinBudget:        opts.ImageVisionMinBudget,
-		commandWorkers:              opts.CommandWorkers,
-		commandQueueSize:            opts.CommandQueueSize,
-		streamGen:                   resolveStreamGenerator(generator),
-		streamGenerationTimeout:     positiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
-		streamNotifyFirstDelay:      positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
-		streamNotifySecondDelay:     positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
-		sessionAppendTimeout:        opts.SessionAppendTimeout,
-		lawKeywordExtractionTimeout: opts.LawKeywordExtractionTimeout,
-		bannedUserIDs:               normalizeUserIDSet(opts.BannedUserIDs),
-		designatedUserNames:         normalizeRoomScopedUserNames(opts.DesignatedUserNames),
-		imageQuotaExemptRooms:       normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
-		imageQuotaExemptUsers:       normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
-		imageThreadGraftReady:       opts.ImageThreadGraftReady,
-		longTermMemoryEnabled:       opts.LongTermMemoryEnabled,
+		generationTimeout:            opts.GenerationTimeout,
+		imageVisionTimeout:           opts.ImageVisionTimeout,
+		imageVisionMinBudget:         opts.ImageVisionMinBudget,
+		commandWorkers:               opts.CommandWorkers,
+		commandQueueSize:             opts.CommandQueueSize,
+		streamGen:                    resolveStreamGenerator(generator),
+		streamGenerationTimeout:      positiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
+		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
+		streamNotifySecondDelay:      positiveDuration(opts.StreamNotifySecondDelay, 40*time.Second),
+		sessionAppendTimeout:         opts.SessionAppendTimeout,
+		lawKeywordExtractionTimeout:  opts.LawKeywordExtractionTimeout,
+		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
+		designatedUserNames:          normalizeRoomScopedUserNames(opts.DesignatedUserNames),
+		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),
+		imageQuotaExemptRooms:        normalizeRoomIDSet(opts.ImageQuotaExemptRoomIDs),
+		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
+		imageThreadGraftReady:        opts.ImageThreadGraftReady,
+		longTermMemoryEnabled:        opts.LongTermMemoryEnabled,
 	}
 }
 

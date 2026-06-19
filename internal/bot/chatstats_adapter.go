@@ -80,6 +80,10 @@ func (a chatstatsProfileHistoryAdapter) ListNicknameHistory(ctx context.Context,
 		return nil, nil
 	}
 
+	if limit <= 0 {
+		limit = nicknameHistoryDisplayLimit(a.s.nicknameHistoryDisplayLimits, roomID, userID)
+	}
+
 	history, err := a.s.profileLookup.ListNicknameHistory(ctx, roomID, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list profile nickname history: %w", err)
