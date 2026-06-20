@@ -44,6 +44,7 @@ type DrawBridge interface {
 
 type AnswerBridge interface {
 	RunImageAnswerPipeline(ctx context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string)
+	SupportsVision() bool
 }
 
 //nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.

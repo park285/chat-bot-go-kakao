@@ -86,18 +86,42 @@ func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bo
 }
 
 func withVisibleTextContract(promptText string) string {
-	trimmed := strings.TrimSpace(promptText)
-	if trimmed == "" || hasVisibleTextContract(trimmed) {
-		return trimmed
+	sanitized := stripVisibleTextContractMarkers(strings.TrimSpace(promptText))
+	if sanitized == "" {
+		return visibleTextContract()
 	}
 
-	return strings.TrimSpace(trimmed + "\n\n" + visibleTextContract())
+	return strings.TrimSpace(sanitized + "\n\n" + visibleTextContract())
 }
 
-func hasVisibleTextContract(promptText string) bool {
-	return strings.Contains(promptText, "Visible text contract:\n- Allowed visible text:") &&
-		strings.Contains(promptText, "\n- Visible text is protected literal.") &&
-		strings.Contains(promptText, "\n- Add only allowed visible text")
+func stripVisibleTextContractMarkers(promptText string) string {
+	if !strings.Contains(promptText, "Visible text contract:") {
+		return promptText
+	}
+
+	lines := strings.Split(promptText, "\n")
+	kept := lines[:0]
+
+	for _, line := range lines {
+		if isVisibleTextContractMarkerLine(line) {
+			continue
+		}
+
+		kept = append(kept, line)
+	}
+
+	return strings.TrimSpace(strings.Join(kept, "\n"))
+}
+
+func isVisibleTextContractMarkerLine(line string) bool {
+	trimmed := strings.TrimSpace(line)
+
+	return strings.HasPrefix(trimmed, "Visible text contract:") ||
+		strings.HasPrefix(trimmed, "- Allowed visible text:") ||
+		strings.HasPrefix(trimmed, "- For zero visible text") ||
+		strings.HasPrefix(trimmed, "- Visible text is protected literal.") ||
+		strings.HasPrefix(trimmed, "- Preserve spelling") ||
+		strings.HasPrefix(trimmed, "- Add only allowed visible text")
 }
 
 func visibleTextContract() string {

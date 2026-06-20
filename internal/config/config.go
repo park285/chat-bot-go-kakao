@@ -73,6 +73,7 @@ type ImageConfig struct {
 	IMA2ImageSize           string
 	ImageQuotaDaily         int
 	ImageQuotaFailOpen      bool
+	ImageQuotaDisabled      bool
 	ImageQuotaExemptRoomIDs []string
 	ImageQuotaExemptUserIDs []string
 	ImageVisionTimeout      time.Duration

@@ -230,17 +230,13 @@ func testChainedImageGenerationRefusalFallback(t *testing.T) {
 	fallback := &controllableImageCreator{result: newTestResult()}
 	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
 
-	got, err := chain.GenerateImage(t.Context(), "p", "s")
-	if err != nil {
-		t.Fatalf("expected fallback success, got %v", err)
+	_, err := chain.GenerateImage(t.Context(), "p", "s")
+	if !errors.Is(err, ErrImageGenerationRefused) {
+		t.Fatalf("expected ErrImageGenerationRefused (terminal, no fallback), got %v", err)
 	}
 
-	if got == nil {
-		t.Fatal("expected fallback result, got nil")
-	}
-
-	if fallback.calls != 1 {
-		t.Errorf("fallback.calls = %d, want 1 (should be called on ErrImageGenerationRefused)", fallback.calls)
+	if fallback.calls != 0 {
+		t.Errorf("fallback.calls = %d, want 0 (safety refusal must be terminal, CB-02 563d298b)", fallback.calls)
 	}
 }
 

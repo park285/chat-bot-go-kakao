@@ -93,6 +93,8 @@ type ImageCompletionRequest struct {
 
 var ErrNoGeneratedImage = errors.New("cliproxy image generation returned no image")
 
+var ErrIncompleteImageStream = errors.New("cliproxy image generation stream did not complete")
+
 type provider string
 
 const (

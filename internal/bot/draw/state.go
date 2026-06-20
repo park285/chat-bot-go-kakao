@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	drawStateTTL       = 24 * time.Hour
-	drawStateKeyPrefix = "bot:draw:state:"
+	drawStateTTL        = 24 * time.Hour
+	drawStateKeyPrefix  = "bot:draw:state:"
+	drawStateMaxRecords = 2000
 )
 
 var ErrDrawStateCoordinationKey = errors.New("draw state coordination key unavailable")

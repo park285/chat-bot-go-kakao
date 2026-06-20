@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -233,13 +234,17 @@ func TestBuildImageRuntime_UsesCLIProxyFallbackAfterIMA2Failure(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesCLIProxyFallbackAfterIMA2SafetyRefusal(t *testing.T) {
+func TestCB02BuildImageRuntime_IMA2SafetyRefusalDoesNotFallBackToCLIProxy_563d298b(t *testing.T) {
 	t.Parallel()
 
 	ima2Server := newIMA2SafetyRefusalServerForAppTest(t, "blue cube")
 	defer ima2Server.Close()
 
-	cliProxyServer := newCLIProxyImageGenerationServer(t)
+	cliProxyHits := 0
+	cliProxyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		cliProxyHits++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
 	defer cliProxyServer.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(cliProxyServer.URL)
@@ -259,20 +264,12 @@ func TestBuildImageRuntime_UsesCLIProxyFallbackAfterIMA2SafetyRefusal(t *testing
 		t.Fatal("ImageCreator = nil, want chained image creator")
 	}
 
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
-	if err != nil {
-		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
+	_, err = runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
+	if !errors.Is(err, draw.ErrImageGenerationRefused) {
+		t.Fatalf("ImageCreator.GenerateImage() error = %v, want ErrImageGenerationRefused", err)
 	}
 
-	if result == nil {
-		t.Fatal("ImageCreator.GenerateImage() result = nil")
-	}
-
-	if result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("ImageCreator.GenerateImage().MIMEType = %q, want %q", result.MIMEType, appTestPNGMediaType)
-	}
-
-	if string(result.ImageData) != appTestCLIProxyImageData {
-		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
+	if cliProxyHits != 0 {
+		t.Fatalf("CLIProxy fallback was invoked %d times after safety refusal, want 0", cliProxyHits)
 	}
 }

@@ -133,6 +133,7 @@ func TestValidateBotAllowsIMA2ImageSizeAutoWhenIMA2BackendConfigured(t *testing.
 	cfg := newValidSplitBotConfig()
 
 	cfg.DatabaseURL = testPostgresURL
+	cfg.ImageQuotaDaily = 50
 	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
 	cfg.IMA2ServerURL = "http://ima2.example"
 	cfg.IMA2ImageSize = "auto"
@@ -148,6 +149,7 @@ func TestValidateBotDoesNotRequireIMA2ServerURLWhenIMA2BackendAbsent(t *testing.
 	cfg := newValidSplitBotConfig()
 
 	cfg.DatabaseURL = testPostgresURL
+	cfg.ImageQuotaDaily = 50
 	cfg.ImageBackends = []string{ImageBackendCLIProxy, ImageBackendGeminiAPI}
 	cfg.IMA2ServerURL = ""
 

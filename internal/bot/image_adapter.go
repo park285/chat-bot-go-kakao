@@ -66,6 +66,10 @@ func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, m
 	a.s.runImageAnswer(ctx, &pendingImageQuestionCompat{prompt: prompt, meta: *meta}, &image.ImageDownloadResult{Data: imageData, MIMEType: mimeType})
 }
 
+func (a *imageAnswerBridgeAdapter) SupportsVision() bool {
+	return a.s != nil && a.s.generator != nil
+}
+
 type pendingImageQuestionCompat struct {
 	prompt string
 	meta   messageContext

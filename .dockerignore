@@ -9,6 +9,13 @@ secrets/
 # Build artifacts
 bot
 
+# bin/ allowlist: only the three binaries produced by scripts/build-go-binaries.sh
+# enter the build context; any other host binary in bin/ is excluded.
+bin/*
+!bin/bot
+!bin/db-migrate
+!bin/healthcheck
+
 # Logs
 logs/
 

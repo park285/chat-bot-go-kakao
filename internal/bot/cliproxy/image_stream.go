@@ -17,10 +17,12 @@ import (
 )
 
 type imageGenerationStreamState struct {
-	text      strings.Builder
-	imageData []byte
-	mimeType  string
-	model     string
+	text             strings.Builder
+	imageData        []byte
+	partialImageData []byte
+	mimeType         string
+	model            string
+	completed        bool
 }
 
 func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ImageGenerationResult, error) {
@@ -59,6 +61,10 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
 	if err != nil {
 		return nil, fmt.Errorf("consume image generation sse stream: %w", err)
+	}
+
+	if !state.completed {
+		return nil, ErrIncompleteImageStream
 	}
 
 	if len(state.imageData) == 0 {
@@ -258,13 +264,15 @@ func processImageGenerationPartialImage(state *imageGenerationStreamState, paylo
 		return fmt.Errorf("decode image generation partial image: %w", err)
 	}
 
-	state.imageData = imageData
+	state.partialImageData = imageData
 	state.mimeType = imageGenerationMIMEType(outputFormat)
 
 	return nil
 }
 
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
+	state.completed = true
+
 	if model := strings.TrimSpace(response.Model); model != "" {
 		state.model = model
 	}

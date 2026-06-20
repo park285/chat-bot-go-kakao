@@ -190,6 +190,10 @@ func (c *chainedImageCreator) shouldFallback(ctx context.Context, err error) boo
 		return false
 	}
 
+	if errors.Is(err, ErrImageGenerationRefused) {
+		return false
+	}
+
 	if ctx.Err() == context.Canceled {
 		return false
 	}

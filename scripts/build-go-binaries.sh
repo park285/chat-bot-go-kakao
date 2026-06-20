@@ -71,6 +71,9 @@ main() {
 
   validate_root_dir
   cd "$ROOT_DIR"
+
+  log_step "clearing prebuilt binaries from ${OUTPUT_DIR} (block unverified host binary ingress)"
+  rm -rf "$OUTPUT_DIR"
   mkdir -p "$OUTPUT_DIR"
 
   log_step "running responsibility gate"

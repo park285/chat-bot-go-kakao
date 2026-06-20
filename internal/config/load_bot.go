@@ -75,6 +75,7 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.IMA2ImageSize = envutil.String("IMA2_IMAGE_SIZE", DefaultIMA2ImageSize)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
+	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
 	cfg.ImageQuotaExemptRoomIDs = envutil.List("IMAGE_QUOTA_EXEMPT_ROOM_IDS")
 	cfg.ImageQuotaExemptUserIDs = envutil.List("IMAGE_QUOTA_EXEMPT_USER_IDS")
 	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)

@@ -38,8 +38,33 @@ func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, met
 
 	record := newDrawStateRecord(state, meta, now)
 	s.storeRecordLocked(keys, &record)
+	s.evictOverCapLocked()
 
 	return nil
+}
+
+func (s *inMemoryDrawStateStore) evictOverCapLocked() {
+	for len(s.items) > drawStateMaxRecords {
+		var (
+			oldestKey string
+			oldestAt  time.Time
+			found     bool
+		)
+
+		for key, item := range s.items {
+			if !found || item.StoredAt.Before(oldestAt) {
+				oldestKey = key
+				oldestAt = item.StoredAt
+				found = true
+			}
+		}
+
+		if !found {
+			return
+		}
+
+		delete(s.items, oldestKey)
+	}
 }
 
 func (s *inMemoryDrawStateStore) deleteExpiredLocked(now time.Time) {

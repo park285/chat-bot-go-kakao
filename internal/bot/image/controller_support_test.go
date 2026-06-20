@@ -265,10 +265,15 @@ type imageAnswerCall struct {
 }
 
 type stubImageAnswerBridge struct {
-	mu      sync.Mutex
-	calls   []imageAnswerCall
-	started chan struct{}
-	block   chan struct{}
+	mu       sync.Mutex
+	calls    []imageAnswerCall
+	started  chan struct{}
+	block    chan struct{}
+	noVision bool
+}
+
+func (a *stubImageAnswerBridge) SupportsVision() bool {
+	return !a.noVision
 }
 
 func (a *stubImageAnswerBridge) RunImageAnswerPipeline(_ context.Context, meta *MessageMeta, prompt string, imageData []byte, mimeType string) {

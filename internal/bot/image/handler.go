@@ -218,6 +218,21 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 		return
 	}
 
+	if c.answer == nil || !c.answer.SupportsVision() {
+		if c.logger != nil {
+			c.logger.Info("image_question_vision_unsupported",
+				slog.String("room", meta.RoomID),
+				slog.String("user_id", userID),
+			)
+		}
+
+		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.vision_unavailable"), ReplyPolicy{
+			FailureLog: "send_image_vision_unavailable_message_failed",
+		})
+
+		return
+	}
+
 	if c.logger != nil {
 		c.logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
