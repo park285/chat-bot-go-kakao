@@ -1,0 +1,178 @@
+package scripts
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+func readRepoTextFile(t *testing.T, rel string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), rel)) //nolint:gosec // 테스트용 고정 repo 경로.
+	if err != nil {
+		t.Fatalf("ReadFile %s error = %v", rel, err)
+	}
+
+	return string(data)
+}
+
+func readTempTextFile(t *testing.T, path string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(path) //nolint:gosec // 테스트가 생성한 임시 파일 경로.
+	if err != nil {
+		t.Fatalf("ReadFile %s error = %v", path, err)
+	}
+
+	return string(data)
+}
+
+func unitServiceUser(unit string) (string, bool) {
+	for _, line := range strings.Split(unit, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if user, ok := strings.CutPrefix(trimmed, "User="); ok {
+			return strings.TrimSpace(user), true
+		}
+	}
+
+	return "", false
+}
+
+func TestOPS01RootSystemdUnitsDoNotExecuteMutableHome_4849a1b1(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"chatbotgo-compose.service", "chatbot-infra-compose.service"} {
+		unit := readRepoTextFile(t, filepath.Join("scripts", "systemd", name))
+
+		user, ok := unitServiceUser(unit)
+		if !ok {
+			t.Fatalf("%s has no User= directive; root unit executes /home/* mutable deploy files", name)
+		}
+
+		if user == "" || user == "root" || user == "0" {
+			t.Fatalf("%s runs as %q; must run as a non-root user to avoid root-executing kapu-writable home scripts", name, user)
+		}
+	}
+}
+
+func TestOPS01ComposeUserDoesNotFallBackToRoot_6eb81bbf(t *testing.T) {
+	t.Parallel()
+
+	for _, rel := range []string{
+		filepath.Join("deploy", "compose", "chatbotgo.yml"),
+		filepath.Join("deploy", "compose", "infra.yml"),
+	} {
+		content := readRepoTextFile(t, rel)
+
+		for _, rootFallback := range []string{":-0}:${", ":-0}\"", ":-0:-0", "\"0:0\"", "'0:0'"} {
+			if strings.Contains(content, rootFallback) {
+				t.Fatalf("%s still allows a root (0) user fallback (%q); compose user: must not default to root", rel, rootFallback)
+			}
+		}
+	}
+}
+
+func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
+	t.Parallel()
+
+	var compose struct {
+		Services map[string]struct {
+			User string `yaml:"user"`
+		} `yaml:"services"`
+	}
+
+	rel := filepath.Join("deploy", "compose", "infra.yml")
+
+	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
+		t.Fatalf("Unmarshal %s error = %v", rel, err)
+	}
+
+	for _, svc := range []string{"bot", "valkey"} {
+		got, ok := compose.Services[svc]
+		if !ok {
+			t.Fatalf("service %q missing from %s", svc, rel)
+		}
+
+		user := strings.TrimSpace(got.User)
+		if user == "" {
+			t.Fatalf("infra service %q has no user:; defaults to root", svc)
+		}
+
+		if strings.HasPrefix(user, "0:") || user == "0" || strings.Contains(user, ":-0") {
+			t.Fatalf("infra service %q user = %q resolves to root", svc, user)
+		}
+	}
+}
+
+func TestOPS01DailyRollupSkipsSymlink_c99e3cb7(t *testing.T) {
+	t.Parallel()
+
+	script := readRepoTextFile(t, filepath.Join("scripts", "logs", "daily-rollup-logs.sh"))
+
+	if !strings.Contains(script, `! -L "${log_file}"`) {
+		t.Fatal("daily-rollup-logs.sh must skip symlinks (! -L guard) before archiving/truncating")
+	}
+
+	if strings.Contains(script, "tar -h") || strings.Contains(script, "--dereference") {
+		t.Fatal("daily-rollup-logs.sh tar must not dereference symlinks")
+	}
+}
+
+func TestOPS01DailyRollupDoesNotTruncateSymlinkTarget_c99e3cb7(t *testing.T) {
+	t.Parallel()
+
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skipf("bash unavailable: %v", err)
+	}
+
+	dir := t.TempDir()
+	logRoot := filepath.Join(dir, "logs")
+	archiveDir := filepath.Join(logRoot, "archive")
+
+	if err := os.MkdirAll(archiveDir, 0o750); err != nil {
+		t.Fatalf("mkdir log root error = %v", err)
+	}
+
+	regularLog := filepath.Join(logRoot, "real-service.log")
+	if err := os.WriteFile(regularLog, []byte("real log line\n"), 0o600); err != nil {
+		t.Fatalf("write regular log error = %v", err)
+	}
+
+	secretTarget := filepath.Join(dir, "outside-target.log")
+	const secretContent = "sensitive-target-must-survive\n"
+
+	if err := os.WriteFile(secretTarget, []byte(secretContent), 0o600); err != nil {
+		t.Fatalf("write symlink target error = %v", err)
+	}
+
+	symlinkLog := filepath.Join(logRoot, "evil-service.log")
+	if err := os.Symlink(secretTarget, symlinkLog); err != nil {
+		t.Fatalf("create symlink error = %v", err)
+	}
+
+	scriptPath := filepath.Join(repoRoot(t), "scripts", "logs", "daily-rollup-logs.sh")
+
+	cmd := exec.CommandContext(t.Context(), "bash", scriptPath, "once") //nolint:gosec // 고정 스크립트 경로 + 테스트 임시 LOG_ROOT.
+	cmd.Env = append(os.Environ(),
+		"LOG_ROOT="+logRoot,
+		"LOG_ROLLUP_DATE=2026-06-20",
+		"LOG_ROLLUP_FILES=*.log",
+	)
+
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("daily-rollup-logs.sh error = %v\n%s", err, output)
+	}
+
+	if got := readTempTextFile(t, secretTarget); got != secretContent {
+		t.Fatalf("symlink target content = %q, want untouched %q (rollup followed and truncated a symlink)", got, secretContent)
+	}
+
+	if regular := readTempTextFile(t, regularLog); regular != "" {
+		t.Fatalf("regular log = %q, want truncated to empty after archival", regular)
+	}
+}

@@ -10,7 +10,7 @@ services:
       provenance: mode=max
       sbom: true
     image: chat-bot-go-kakao-chatbotgo-bot:local
-    user: "${CHATBOTGO_UID:-0}:${CHATBOTGO_GID:-0}"
+    user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1003}"
     restart: on-failure
     env_file:
       - ${CHATBOTGO_COMMON_ENV_FILE:-/run/chatbotgo/common.env}
