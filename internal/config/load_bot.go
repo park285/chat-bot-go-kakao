@@ -163,9 +163,9 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 }
 
 func defaultSessionAllowedModels(defaultModel string) string {
-	models := make([]string, 0, 5)
+	models := make([]string, 0, 2)
 
-	models = append(models, "gpt-5.5", "gpt-5.4", defaultModelMini, "gemini-3.1-pro-preview")
+	models = append(models, defaultModelMini)
 
 	trimmedDefault := strings.TrimSpace(defaultModel)
 	if trimmedDefault == "" {

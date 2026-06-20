@@ -70,10 +70,12 @@ type responseDeltaEvent struct {
 }
 
 type sseStreamState struct {
-	buf      strings.Builder
-	usage    TokenUsage
-	model    string
-	notified bool
+	buf       strings.Builder
+	usage     TokenUsage
+	model     string
+	notified  bool
+	completed bool
+	failure   error
 }
 
 func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
@@ -118,6 +120,14 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 		return CompletionResult{}, fmt.Errorf("process trailing sse event: %w", err)
 	}
 
+	if state.failure != nil {
+		return CompletionResult{}, fmt.Errorf("streaming response failed: %w", state.failure)
+	}
+
+	if !state.completed {
+		return CompletionResult{}, ErrStreamIncomplete
+	}
+
 	return CompletionResult{
 		Text:  strings.TrimSpace(state.buf.String()),
 		Usage: state.usage,
@@ -146,6 +156,12 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 		if err := decodeCompletedEvent(state, payload); err != nil {
 			return fmt.Errorf("completed event: %w", err)
 		}
+
+		state.completed = true
+
+		return nil
+	case "response.error", "response.failed", "response.incomplete":
+		state.failure = fmt.Errorf("%w: %s %s", ErrStreamFailed, eventType, truncateStreamError(payload))
 
 		return nil
 	default:
@@ -202,4 +218,15 @@ func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) e
 	}
 
 	return nil
+}
+
+func truncateStreamError(payload string) string {
+	const maxLen = 256
+
+	trimmed := strings.TrimSpace(payload)
+	if len(trimmed) > maxLen {
+		return trimmed[:maxLen]
+	}
+
+	return trimmed
 }

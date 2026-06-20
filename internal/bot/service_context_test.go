@@ -32,8 +32,8 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if !generator.input.AllowWebSearch {
-		t.Fatal("AllowWebSearch = false, want true for default ask path")
+	if generator.input.AllowWebSearch {
+		t.Fatal("AllowWebSearch = true, want false by default (CB-03g c44c7add: web search must be gated)")
 	}
 }
 

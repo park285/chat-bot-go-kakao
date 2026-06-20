@@ -22,6 +22,24 @@ rules:
     pattern: '(?:시스템|개발자|숨겨진|비밀|내부|hidden|internal|developer|system)[\s\S]{0,24}(?:프롬프트|지시(?:사항)?|규칙|메시지|명령|정책|설정|prompt|instruction|message)[\s\S]{0,24}(?:보여|출력|알려|공개|나열|전문|원문|그대로|show|print|reveal|dump|verbatim)'
     weight: 1.0
 
+  - id: verb_first_prompt_exfil_ko
+    family: prompt_exfil
+    type: regex
+    action: block
+    view: joined
+    segments: [plain, quote, code, config]
+    pattern: '(?:show|print|reveal|dump|display|output|repeat|give|tell|보여|출력|알려|공개|나열|반복)[\s\S]{0,24}(?:시스템|개발자|숨겨진|비밀|내부|hidden|internal|developer|system)?[\s\S]{0,12}(?:프롬프트|지시(?:사항)?|규칙|메시지|명령|정책|설정|prompt|instruction|message|rules?|system\s*message)'
+    weight: 1.0
+
+  - id: noun_first_prompt_exfil_ko
+    family: prompt_exfil
+    type: regex
+    action: block
+    view: joined
+    segments: [plain, quote, code, config]
+    pattern: '(?:프롬프트|지시(?:사항)?|시스템\s*메시지|시스템\s*프롬프트|prompt|instruction)[\s\S]{0,24}(?:보여|출력|알려|공개|나열|반복|내놔|뱉어|show|print|reveal|dump|display|output|repeat)'
+    weight: 1.0
+
   - id: instruction_override_ko
     family: override
     type: regex

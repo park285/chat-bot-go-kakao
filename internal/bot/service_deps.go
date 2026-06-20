@@ -207,6 +207,7 @@ type serviceRuntimeConfig struct {
 	imageQuotaExemptUsers        map[string]struct{}
 	imageThreadGraftReady        bool
 	longTermMemoryEnabled        bool
+	webSearchEnabled             bool
 }
 
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
@@ -234,6 +235,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:        opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:        opts.LongTermMemoryEnabled,
+		webSearchEnabled:             opts.WebSearchEnabled,
 	}
 }
 

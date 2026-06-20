@@ -95,6 +95,10 @@ var ErrNoGeneratedImage = errors.New("cliproxy image generation returned no imag
 
 var ErrIncompleteImageStream = errors.New("cliproxy image generation stream did not complete")
 
+var ErrStreamIncomplete = errors.New("cliproxy response stream did not complete")
+
+var ErrStreamFailed = errors.New("cliproxy response stream reported failure")
+
 type provider string
 
 const (

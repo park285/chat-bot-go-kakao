@@ -146,10 +146,7 @@ func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
-		testModelGPT55,
-		"gpt-5.4",
 		testModelGPT54Mini,
-		"gemini-3.1-pro-preview",
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {
 		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
@@ -164,10 +161,7 @@ func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) 
 	applyBotSessionAndMessageEnvConfig(cfg)
 
 	want := []string{
-		testModelGPT55,
-		"gpt-5.4",
 		testModelGPT54Mini,
-		"gemini-3.1-pro-preview",
 		testModelKimiK26,
 	}
 	if !slices.Equal(cfg.Session.AllowedModels, want) {

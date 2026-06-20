@@ -42,6 +42,7 @@ type Deps struct {
 	SessionAppendTimeout    time.Duration
 	ImageVisionMinBudget    time.Duration
 	LongTermMemoryEnabled   bool
+	WebSearchEnabled        bool
 }
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.

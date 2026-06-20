@@ -89,7 +89,7 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 			req := cliproxy.CompletionRequest{
 				Messages:       messages,
 				CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
-				AllowWebSearch: true,
+				AllowWebSearch: s.Deps.WebSearchEnabled,
 				Model:          meta.SessionModel,
 			}
 

@@ -249,6 +249,7 @@ type Config struct {
 	LongTermMemoryEnabled        bool
 	PlaintextRenderEnabled       bool
 	PromptsStructuredOutputs     bool
+	WebSearchEnabled             bool
 }
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.

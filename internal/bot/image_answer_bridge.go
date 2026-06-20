@@ -18,7 +18,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *pendingImageQuest
 			Messages:       messages,
 			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
 			CacheKey:       promptCacheKey(meta),
-			AllowWebSearch: true,
+			AllowWebSearch: s.webSearchEnabled,
 			Model:          meta.SessionModel,
 		}
 

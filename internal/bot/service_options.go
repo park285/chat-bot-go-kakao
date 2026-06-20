@@ -31,6 +31,7 @@ type Options struct {
 	ImageVisionMinBudget         time.Duration
 	SessionAppendTimeout         time.Duration
 	LongTermMemoryEnabled        bool
+	WebSearchEnabled             bool
 	BannedUserIDs                []string
 	BannedRoomIDs                []string
 	DesignatedUserNames          map[string]string

@@ -24,6 +24,7 @@ func buildBotOptions(
 		AsyncOptions:                 buildAsyncOptions(in.Cfg),
 		LawOptions:                   buildLawOptions(in),
 		LongTermMemoryEnabled:        in.Cfg.LongTermMemoryEnabled,
+		WebSearchEnabled:             in.Cfg.WebSearchEnabled,
 		BannedUserIDs:                append([]string(nil), in.Cfg.BannedUserIDs...),
 		BannedRoomIDs:                append([]string(nil), in.Cfg.BannedRoomIDs...),
 		DesignatedUserNames:          maps.Clone(in.Cfg.DesignatedUserNames),

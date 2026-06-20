@@ -53,6 +53,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.NicknameHistoryDisplayLimits = positiveIntMap(envutil.Map("NICKNAME_HISTORY_DISPLAY_LIMITS"))
 	cfg.ImageThreadGraftReady = envutil.Bool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.PlaintextRenderEnabled = envutil.Bool("PLAINTEXT_RENDER_ENABLED", false)
+	cfg.WebSearchEnabled = envutil.Bool("WEB_SEARCH_ENABLED", false)
 	cfg.LongTermMemoryEnabled = envutil.Bool("LONG_TERM_MEMORY_ENABLED", false)
 	cfg.AdminRateLimit = envutil.Int("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envutil.Duration("ADMIN_RATE_WINDOW", time.Minute)
