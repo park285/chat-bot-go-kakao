@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -181,8 +182,49 @@ func defaultSessionAllowedModels(defaultModel string) string {
 	return strings.Join(models, ",")
 }
 
+const moonshotAPIHost = "api.moonshot.ai"
+
 func isMoonshotBaseURL(raw string) bool {
-	return strings.Contains(strings.ToLower(strings.TrimSpace(raw)), "api.moonshot.ai")
+	return isMoonshotHost(baseURLHost(raw))
+}
+
+func isMoonshotHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+
+	return host == moonshotAPIHost || strings.HasSuffix(host, "."+moonshotAPIHost)
+}
+
+func baseURLHost(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+
+	return parsed.Hostname()
+}
+
+func redactBaseURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return "[redacted-url]"
+	}
+
+	sanitized := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: parsed.Path}
+
+	return sanitized.String()
 }
 
 func safeUint32FromEnv(key string, fallback int) uint32 {
@@ -215,7 +257,7 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 
 			slog.Warn("iris worker profile fetch failed; falling back to legacy worker profile",
 				slog.String("mode", mode),
-				slog.String("iris_base_url", strings.TrimSpace(cfg.IrisBaseURL)),
+				slog.String("iris_base_url", redactBaseURL(cfg.IrisBaseURL)),
 				slog.Any("error", err),
 			)
 		}

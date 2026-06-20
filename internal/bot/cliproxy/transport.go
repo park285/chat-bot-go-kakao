@@ -4,9 +4,23 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
+
+const moonshotAPIHost = "api.moonshot.ai"
+
+func isMoonshotHostURL(rawURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+
+	host := strings.ToLower(parsed.Hostname())
+
+	return host == moonshotAPIHost || strings.HasSuffix(host, "."+moonshotAPIHost)
+}
 
 type ClientOptions struct {
 	Logger                *slog.Logger
@@ -132,7 +146,7 @@ func resolveProvider(rawProvider, baseURL string) provider {
 		return providerGoogleChatCompletions
 	}
 
-	if strings.Contains(lowerBaseURL, "api.moonshot.ai") {
+	if isMoonshotHostURL(lowerBaseURL) {
 		return providerMoonshotChatCompletions
 	}
 
