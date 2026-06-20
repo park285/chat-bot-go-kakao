@@ -114,7 +114,7 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		release, ok := s.acquireUserLock(ctx, meta, userLockScopeSummary, s.summaryLockTimeout())
+		release, ok := s.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(s))
 		if !ok {
 			return
 		}
@@ -255,7 +255,7 @@ func (s *Service) imageLockTimeout() time.Duration {
 	return commandLockTimeout(s, s.imageVisionTimeout+s.generationTimeout)
 }
 
-func (s *Service) summaryLockTimeout() time.Duration {
+func summaryLockTimeout(s *Service) time.Duration {
 	return commandLockTimeout(s, s.generationTimeout)
 }
 

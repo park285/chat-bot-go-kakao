@@ -74,7 +74,7 @@ func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
 
 	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed"}
 
-	if got := svc.canonicalSenderNickname(t.Context(), meta); got != "CanonNick" {
+	if got := canonicalSenderNickname(t.Context(), svc.profileLookup, meta); got != "CanonNick" {
 		t.Fatalf("canonicalSenderNickname = %q, want CanonNick", got)
 	}
 }
@@ -90,7 +90,7 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 
 	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "FallbackNick"}
 
-	canonical := svc.canonicalSenderNickname(t.Context(), meta)
+	canonical := canonicalSenderNickname(t.Context(), svc.profileLookup, meta)
 	if canonical != "" {
 		t.Fatalf("canonicalSenderNickname on error = %q, want empty", canonical)
 	}

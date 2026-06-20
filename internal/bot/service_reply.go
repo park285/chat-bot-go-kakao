@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func replyCommand(meta *messageContext, message string) ReplyCommand {
@@ -156,7 +158,7 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext,
 		return
 	}
 
-	cmd, ok := mentionReplyCommand(meta, s.canonicalSenderNickname(ctx, meta))
+	cmd, ok := mentionReplyCommand(meta, canonicalSenderNickname(ctx, s.profileLookup, meta))
 	if !ok {
 		return
 	}
@@ -167,8 +169,8 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext,
 	}
 }
 
-func (s *Service) canonicalSenderNickname(ctx context.Context, meta *messageContext) string {
-	if s == nil || s.profileLookup == nil || meta == nil {
+func canonicalSenderNickname(ctx context.Context, lookup profile.LookupClient, meta *messageContext) string {
+	if lookup == nil || meta == nil {
 		return ""
 	}
 
@@ -179,7 +181,7 @@ func (s *Service) canonicalSenderNickname(ctx context.Context, meta *messageCont
 		return ""
 	}
 
-	members, err := s.profileLookup.ListMembersByUserID(ctx, roomID, []string{userID})
+	members, err := lookup.ListMembersByUserID(ctx, roomID, []string{userID})
 	if err != nil {
 		return ""
 	}

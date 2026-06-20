@@ -31,26 +31,6 @@ func (c *Config) validateBotSpecific() []string {
 	return problems
 }
 
-func (c *Config) validateBotDiagnostics() []string {
-	var problems []string
-
-	if strings.TrimSpace(c.PprofListenAddr) != "" {
-		if strings.TrimSpace(c.AdminToken) == "" {
-			problems = append(problems, "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set (pprof must be admin-authenticated)")
-		}
-
-		if !isLoopbackBindAddr(c.PprofListenAddr) && !c.PprofAllowNonLoopback {
-			problems = append(problems, "CHATBOTGO_PPROF_ADDR must bind to loopback (set CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK=true to override)")
-		}
-	}
-
-	if strings.TrimSpace(c.H3ClientCAFile) != "" && !c.H3RequireClientCert {
-		problems = append(problems, "CHATBOTGO_H3_REQUIRE_CLIENT_CERT must be true when CHATBOTGO_H3_CLIENT_CA_FILE is set (otherwise mTLS is silently disabled)")
-	}
-
-	return problems
-}
-
 func (c *Config) validateBotHTTPTransports() []string {
 	var problems []string
 
@@ -187,24 +167,6 @@ func appendStructuredOutputRendererProblems(problems []string, rawPath string) [
 
 	if _, err := botresponse.NewRendererFromPath(rawPath, &botresponse.LabelCatalog{}); err != nil {
 		return append(problems, fmt.Sprintf("RESPONSE_RENDERER_PATH must load renderer config: %v", err))
-	}
-
-	return problems
-}
-
-func (c *Config) validateBotImageQuota() []string {
-	var problems []string
-
-	if len(c.ImageBackends) > 0 && c.ImageQuotaDaily <= 0 && !c.ImageQuotaDisabled {
-		problems = append(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled (set IMAGE_QUOTA_DISABLED=true to opt out for dev)")
-	}
-
-	if c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {
-		problems = append(problems, "DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0")
-	}
-
-	if c.LongTermMemoryEnabled || strings.TrimSpace(c.DatabaseURL) != "" {
-		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 1, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 1")
 	}
 
 	return problems

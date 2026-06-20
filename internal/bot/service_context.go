@@ -287,7 +287,7 @@ func (s *Service) rejectIfBanned(meta *messageContext) bool {
 
 	if isBannedRoom(s.bannedRoomIDs, meta) {
 		s.observeIgnoredCommand()
-		s.logBannedRoom(meta)
+		logBannedRoom(s.logger, meta)
 
 		return true
 	}
@@ -329,12 +329,12 @@ func (s *Service) logBannedUser(meta *messageContext) {
 	)
 }
 
-func (s *Service) logBannedRoom(meta *messageContext) {
-	if s == nil || s.logger == nil {
+func logBannedRoom(logger *slog.Logger, meta *messageContext) {
+	if logger == nil {
 		return
 	}
 
-	s.logger.Info(
+	logger.Info(
 		"bot_ask_rejected_banned_room",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
