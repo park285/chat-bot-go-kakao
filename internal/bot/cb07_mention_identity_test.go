@@ -45,7 +45,7 @@ func TestCB07MentionNicknameDerivedFromCanonicalIdentity_2694e952(t *testing.T) 
 func TestCB07SpoofedSenderNameNotRenderedInReply_2694e952(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "spoofed @everyone admin"}
+	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed @everyone admin"}
 
 	target, ok := mentionTargetFromContext(meta, "RealNickname")
 	if !ok {
@@ -72,7 +72,7 @@ func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
 		},
 	}
 
-	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "spoofed"}
+	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "spoofed"}
 
 	if got := svc.canonicalSenderNickname(t.Context(), meta); got != "CanonNick" {
 		t.Fatalf("canonicalSenderNickname = %q, want CanonNick", got)
@@ -88,7 +88,7 @@ func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) 
 		},
 	}
 
-	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "FallbackNick"}
+	meta := &messageContext{UserID: "12345", RoomID: captureTestRoomID, SenderName: "FallbackNick"}
 
 	canonical := svc.canonicalSenderNickname(t.Context(), meta)
 	if canonical != "" {

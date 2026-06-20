@@ -15,6 +15,7 @@ func TestCB02VisibleTextGuardNotBypassableByUserPrompt_b8cec1b8(t *testing.T) {
 	result := withVisibleTextContract(userPrompt)
 
 	trusted := visibleTextContract()
+
 	if strings.Count(result, "- Add only allowed visible text; keep letters") != 1 {
 		t.Fatalf("trusted contract not appended exactly once:\n%s", result)
 	}

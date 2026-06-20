@@ -11,7 +11,7 @@ func TestCB03cSimulationHistoryAppendTrimmedToCap_501e4f84(t *testing.T) {
 	store := newTestHistoryStore(t)
 	ctx := t.Context()
 
-	for i := 0; i < simulationHistoryMaxRecords+50; i++ {
+	for i := range simulationHistoryMaxRecords + 50 {
 		if err := store.Append(ctx, "room", "thread", "user", TurnRecord{Turn: i + 1}); err != nil {
 			t.Fatalf("Append() error = %v", err)
 		}

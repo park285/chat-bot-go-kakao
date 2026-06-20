@@ -15,9 +15,10 @@ type byteCountingBody struct {
 
 func (b *byteCountingBody) Read(p []byte) (int, error) {
 	n, err := b.reader.Read(p)
+
 	*b.read += int64(n)
 
-	return n, err
+	return n, err //nolint:wrapcheck // io.Reader 계약상 EOF 등 원본 error를 그대로 전달해야 한다.
 }
 
 func (b *byteCountingBody) Close() error { return nil }
@@ -53,5 +54,5 @@ func TestCB03eHangangResponseReadCapped_959380c4(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
+	return f(req) //nolint:wrapcheck // RoundTripper 테스트 더블은 위임 error를 그대로 반환한다.
 }

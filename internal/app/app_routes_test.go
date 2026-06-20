@@ -167,7 +167,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	defer valkeyEnv.cleanup()
 
 	app := &App{
-		cfg:          &config.Config{AdminConfig: config.AdminConfig{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{"viewer-1"}, AdminUserRoles: map[string]string{"viewer-1": "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour}},
+		cfg:          &config.Config{AdminConfig: config.AdminConfig{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour}},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		sessionStore: session.NewStore(valkeyEnv.client, time.Minute, 2),
@@ -177,7 +177,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
 	req.Header.Set(admin.HeaderAdminToken, "secret")
-	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	req.Header.Set(admin.HeaderAdminUserID, testViewerUserID)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

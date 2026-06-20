@@ -243,8 +243,10 @@ func TestCB02BuildImageRuntime_IMA2SafetyRefusalDoesNotFallBackToCLIProxy_563d29
 	cliProxyHits := 0
 	cliProxyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		cliProxyHits++
+
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
+
 	defer cliProxyServer.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(cliProxyServer.URL)

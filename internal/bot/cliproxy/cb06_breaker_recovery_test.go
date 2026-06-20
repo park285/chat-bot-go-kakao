@@ -18,7 +18,7 @@ func newTestBreaker(failureThreshold, halfOpenMax uint32, openTimeout time.Durat
 }
 
 func tripBreakerOpen(b *responseBreaker, failureThreshold uint32) {
-	for i := uint32(0); i < failureThreshold; i++ {
+	for range failureThreshold {
 		if err := b.beforeExecute(); err != nil {
 			continue
 		}
@@ -67,10 +67,12 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 	}
 
 	b.mu.Lock()
+
 	if b.state != responseBreakerStateHalfOpen || b.halfOpenRequests != 1 {
 		b.mu.Unlock()
 		t.Fatalf("not in half-open after probe: state=%q halfOpen=%d", b.state, b.halfOpenRequests)
 	}
+
 	b.mu.Unlock()
 
 	if err := b.beforeExecute(); err == nil {
@@ -84,6 +86,7 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 	}
 
 	b.mu.Lock()
+
 	state := b.state
 	b.mu.Unlock()
 

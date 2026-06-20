@@ -33,7 +33,7 @@ func readTempTextFile(t *testing.T, path string) string {
 }
 
 func unitServiceUser(unit string) (string, bool) {
-	for _, line := range strings.Split(unit, "\n") {
+	for line := range strings.SplitSeq(unit, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if user, ok := strings.CutPrefix(trimmed, "User="); ok {
 			return strings.TrimSpace(user), true
@@ -144,6 +144,7 @@ func TestOPS01DailyRollupDoesNotTruncateSymlinkTarget_c99e3cb7(t *testing.T) {
 	}
 
 	secretTarget := filepath.Join(dir, "outside-target.log")
+
 	const secretContent = "sensitive-target-must-survive\n"
 
 	if err := os.WriteFile(secretTarget, []byte(secretContent), 0o600); err != nil {
@@ -158,6 +159,7 @@ func TestOPS01DailyRollupDoesNotTruncateSymlinkTarget_c99e3cb7(t *testing.T) {
 	scriptPath := filepath.Join(repoRoot(t), "scripts", "logs", "daily-rollup-logs.sh")
 
 	cmd := exec.CommandContext(t.Context(), "bash", scriptPath, "once") //nolint:gosec // 고정 스크립트 경로 + 테스트 임시 LOG_ROOT.
+
 	cmd.Env = append(os.Environ(),
 		"LOG_ROOT="+logRoot,
 		"LOG_ROLLUP_DATE=2026-06-20",

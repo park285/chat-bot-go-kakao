@@ -28,7 +28,7 @@ func TestCB02DrawCommandReservesQuotaBeforeBackend_884e2c0e(t *testing.T) {
 			reserveCalls.Add(1)
 			reserveOrder.Store(seq.Add(1))
 
-			return 4, nil, false, nil
+			return 4, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
 		}
 	})
 
@@ -58,7 +58,7 @@ func TestCB02DrawQuotaExceededSkipsBackend_884e2c0e(t *testing.T) {
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.imageCreator = creator
 		h.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-			return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("reserve draw quota: quota exceeded")
+			return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("reserve draw quota: quota exceeded") //nolint:nilnil // reserveQuota 계약: 초과 시 detail+err 동반 반환.
 		}
 	})
 
@@ -79,18 +79,28 @@ type orderRecordingImageCreator struct {
 
 func (c *orderRecordingImageCreator) GenerateImage(context.Context, string, string) (*DrawImageResult, error) {
 	c.calls.Add(1)
+
 	if c.onCall != nil {
 		c.onCall()
 	}
 
-	return c.result, c.err
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.result, nil
 }
 
 func (c *orderRecordingImageCreator) GenerateImageEdit(context.Context, *DrawImageEditRequest) (*DrawImageResult, error) {
 	c.calls.Add(1)
+
 	if c.onCall != nil {
 		c.onCall()
 	}
 
-	return c.result, c.err
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.result, nil
 }

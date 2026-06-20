@@ -70,6 +70,7 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 	}
 
 	clock := reloader.lastReloadAt
+
 	reloader.now = func() time.Time { return clock }
 
 	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
@@ -106,6 +107,7 @@ func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) 
 	}
 
 	clock := reloader.lastReloadAt
+
 	reloader.now = func() time.Time { return clock }
 
 	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})

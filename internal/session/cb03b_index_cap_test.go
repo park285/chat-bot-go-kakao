@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -12,7 +13,7 @@ func TestCB03bSessionIndexTrimmedToCap_00028de2(t *testing.T) {
 	catalog, _, client := newTestCatalog(t)
 	ctx := t.Context()
 
-	for i := 0; i < sessionIndexMaxEntries+50; i++ {
+	for range sessionIndexMaxEntries + 50 {
 		if _, err := catalog.CreateSession(ctx, "room", "user", "thread"); err != nil {
 			t.Fatalf("CreateSession() error = %v", err)
 		}
@@ -36,7 +37,7 @@ func TestCB03bSessionIndexKeepsNewest_ee71bffa(t *testing.T) {
 
 	var lastID string
 
-	for i := 0; i < sessionIndexMaxEntries+10; i++ {
+	for range sessionIndexMaxEntries + 10 {
 		ref, err := catalog.CreateSession(ctx, "room", "user", "thread")
 		if err != nil {
 			t.Fatalf("CreateSession() error = %v", err)
@@ -50,16 +51,7 @@ func TestCB03bSessionIndexKeepsNewest_ee71bffa(t *testing.T) {
 		t.Fatalf("Zrange(index) error = %v", err)
 	}
 
-	found := false
-	for _, m := range members {
-		if m == lastID {
-			found = true
-
-			break
-		}
-	}
-
-	if !found {
+	if !slices.Contains(members, lastID) {
 		t.Fatalf("newest session %q was trimmed; trim must keep newest entries", lastID)
 	}
 }

@@ -13,10 +13,11 @@ const (
 	goldenDefaultModel = "gpt-5.5"
 	goldenReasoning    = "medium"
 
-	goldenModelOverride  = "kimi-k2.6"
-	goldenEffortHigh     = "high"
-	goldenInputText      = "input_text"
-	goldenDeltaEventLine = "event: response.output_text.delta"
+	goldenModelOverride      = "kimi-k2.6"
+	goldenEffortHigh         = "high"
+	goldenInputText          = "input_text"
+	goldenDeltaEventLine     = "event: response.output_text.delta"
+	goldenCompletedEventLine = "event: response.completed"
 )
 
 func newGoldenStreamClient(t *testing.T) *Client {

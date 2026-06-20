@@ -8,8 +8,8 @@ import (
 func TestCB03gAskLockIsPerUserNotPerThread_5ba4fb31(t *testing.T) {
 	t.Parallel()
 
-	metaThreadA := &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-a"}
-	metaThreadB := &messageContext{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-b"}
+	metaThreadA := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-a"}
+	metaThreadB := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-b"}
 
 	keyA := userLockKey(metaThreadA, userLockScopeAsk)
 	keyB := userLockKey(metaThreadB, userLockScopeAsk)
@@ -30,8 +30,8 @@ func TestCB03gAskLockIsPerUserNotPerThread_5ba4fb31(t *testing.T) {
 func TestCB03gAskLockStillPerUser_5ba4fb31(t *testing.T) {
 	t.Parallel()
 
-	metaUser1 := &messageContext{RoomID: "room-1", UserID: "user-1"}
-	metaUser2 := &messageContext{RoomID: "room-1", UserID: "user-2"}
+	metaUser1 := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	metaUser2 := &messageContext{RoomID: captureTestRoomID, UserID: "user-2"}
 
 	if userLockKey(metaUser1, userLockScopeAsk) == userLockKey(metaUser2, userLockScopeAsk) {
 		t.Fatal("distinct users must not share an ask lock key")

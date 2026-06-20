@@ -17,7 +17,11 @@ type recordingImageCreator struct {
 func (r *recordingImageCreator) GenerateImage(context.Context, string, string) (*DrawImageResult, error) {
 	r.calls++
 
-	return r.result, r.err
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.result, nil
 }
 
 func TestCB02ImageSafetyRefusalDoesNotFallback_563d298b(t *testing.T) {
@@ -26,7 +30,7 @@ func TestCB02ImageSafetyRefusalDoesNotFallback_563d298b(t *testing.T) {
 
 	chain := NewChainedImageCreator(primary, fallback, 0, 0, slog.Default())
 
-	_, err := chain.GenerateImage(context.Background(), "prompt", "system")
+	_, err := chain.GenerateImage(t.Context(), "prompt", "system")
 	if !errors.Is(err, ErrImageGenerationRefused) {
 		t.Fatalf("error = %v, want ErrImageGenerationRefused", err)
 	}
@@ -46,7 +50,7 @@ func TestCB02NonRefusalErrorStillFallsBack_563d298b(t *testing.T) {
 
 	chain := NewChainedImageCreator(primary, fallback, 0, 0, slog.Default())
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
 	result, err := chain.GenerateImage(ctx, "prompt", "system")

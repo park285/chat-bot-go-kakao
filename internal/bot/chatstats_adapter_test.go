@@ -15,13 +15,13 @@ func TestChatstatsProfileHistoryAdapterAppliesNicknameHistoryDisplayLimit(t *tes
 		serviceFeatureDeps: &serviceFeatureDeps{profileLookup: lookup},
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			nicknameHistoryDisplayLimits: map[string]map[string]int{
-				"room-1": {"user-1": 5},
+				captureTestRoomID: {captureTestUserID: 5},
 			},
 		},
 	}
 	adapter := chatstatsProfileHistoryAdapter{s: svc}
 
-	if _, err := adapter.ListNicknameHistory(t.Context(), "room-1", "user-1", 0); err != nil {
+	if _, err := adapter.ListNicknameHistory(t.Context(), captureTestRoomID, captureTestUserID, 0); err != nil {
 		t.Fatalf("ListNicknameHistory() error = %v", err)
 	}
 
@@ -29,7 +29,7 @@ func TestChatstatsProfileHistoryAdapterAppliesNicknameHistoryDisplayLimit(t *tes
 		t.Fatalf("configured limit = %d, want 5", lookup.lastLimit)
 	}
 
-	if _, err := adapter.ListNicknameHistory(t.Context(), "room-1", "other-user", 0); err != nil {
+	if _, err := adapter.ListNicknameHistory(t.Context(), captureTestRoomID, "other-user", 0); err != nil {
 		t.Fatalf("ListNicknameHistory(other) error = %v", err)
 	}
 
@@ -37,7 +37,7 @@ func TestChatstatsProfileHistoryAdapterAppliesNicknameHistoryDisplayLimit(t *tes
 		t.Fatalf("unconfigured limit = %d, want 0", lookup.lastLimit)
 	}
 
-	if _, err := adapter.ListNicknameHistory(t.Context(), "room-1", "user-1", 3); err != nil {
+	if _, err := adapter.ListNicknameHistory(t.Context(), captureTestRoomID, captureTestUserID, 3); err != nil {
 		t.Fatalf("ListNicknameHistory(explicit) error = %v", err)
 	}
 

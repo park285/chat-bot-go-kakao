@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	testPprofAdminToken = "pprof-admin-secret"
+	testPprofAdminToken = "pprof-admin-secret" // #nosec G101 -- 테스트 픽스처 토큰(실제 자격증명 아님).
 	testPprofAdminUser  = "pprof-admin-1"
 )
 

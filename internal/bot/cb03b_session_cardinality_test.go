@@ -6,8 +6,8 @@ func TestCB03bOpenChatChatLogThreadExcludedFromSessionScope_50117172(t *testing.
 	t.Parallel()
 
 	meta := &messageContext{
-		RoomID:    "room-1",
-		UserID:    "user-1",
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
 		ChatLogID: "per-message-99887766",
 		RoomType:  "OM",
 	}
@@ -31,8 +31,8 @@ func TestCB03bDirectChatChatLogThreadKeepsSessionScope_50117172(t *testing.T) {
 	t.Parallel()
 
 	meta := &messageContext{
-		RoomID:    "room-1",
-		UserID:    "user-1",
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
 		ChatLogID: "3796822474849894401",
 		RoomType:  "DirectChat",
 	}
@@ -53,8 +53,8 @@ func TestCB03bChatLogFallbackDoesNotBypassPerUserThrottle_7e157924(t *testing.T)
 
 	makeMeta := func(chatLogID string) *messageContext {
 		meta := &messageContext{
-			RoomID:    "room-1",
-			UserID:    "user-1",
+			RoomID:    captureTestRoomID,
+			UserID:    captureTestUserID,
 			ChatLogID: chatLogID,
 			RoomType:  "OM",
 		}

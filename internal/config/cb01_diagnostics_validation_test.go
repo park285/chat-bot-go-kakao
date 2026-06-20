@@ -7,6 +7,7 @@ import (
 
 func baseDiagnosticsConfig() *Config {
 	cfg := &Config{}
+
 	cfg.AdminToken = "admin-secret"
 
 	return cfg
@@ -14,6 +15,7 @@ func baseDiagnosticsConfig() *Config {
 
 func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 	cfg := &Config{}
+
 	cfg.PprofListenAddr = "127.0.0.1:31061"
 
 	problems := cfg.validateBotDiagnostics()
@@ -25,6 +27,7 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 
 func TestCB01PprofRejectsNonLoopbackBindWithoutOverride_9a613bad(t *testing.T) {
 	cfg := baseDiagnosticsConfig()
+
 	cfg.PprofListenAddr = ":31061"
 
 	problems := cfg.validateBotDiagnostics()
@@ -39,6 +42,7 @@ func TestCB01PprofRejectsNonLoopbackBindWithoutOverride_9a613bad(t *testing.T) {
 
 	cfg.PprofAllowNonLoopback = false
 	cfg.PprofListenAddr = "127.0.0.1:31061"
+
 	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "CHATBOTGO_PPROF_ADDR must bind to loopback") {
 		t.Fatalf("loopback bind should be accepted, got %#v", problems)
 	}
@@ -46,6 +50,7 @@ func TestCB01PprofRejectsNonLoopbackBindWithoutOverride_9a613bad(t *testing.T) {
 
 func TestCB01H3ClientCAWithoutRequireClientCertFailsValidation_d48bd9f6(t *testing.T) {
 	cfg := baseDiagnosticsConfig()
+
 	cfg.H3ClientCAFile = "/run/chatbotgo/client-ca.crt"
 	cfg.H3RequireClientCert = false
 

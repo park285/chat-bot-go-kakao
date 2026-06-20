@@ -17,6 +17,7 @@ func TestCB03eResolverLongQueryDoesNotExplode_855683ff(t *testing.T) {
 
 	go func() {
 		_ = resolver.Resolve(longQuery)
+
 		close(done)
 	}()
 

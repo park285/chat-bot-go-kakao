@@ -22,7 +22,7 @@ func TestCB99DockerContextExcludesVendorTree_f11aaf70(t *testing.T) {
 
 	excluded := false
 
-	for _, line := range strings.Split(dockerignore, "\n") {
+	for line := range strings.SplitSeq(dockerignore, "\n") {
 		switch strings.TrimSpace(line) {
 		case "vendor", "vendor/", "/vendor", "/vendor/":
 			excluded = true

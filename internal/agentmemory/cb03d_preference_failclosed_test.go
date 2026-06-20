@@ -42,8 +42,8 @@ func TestCB03dMemoryPreferenceSchemaMissFailsClosed_e50cedcc(t *testing.T) {
 		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema); err != nil {
-		t.Fatalf("create empty schema error = %v", err)
+	if _, schemaErr := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema); schemaErr != nil {
+		t.Fatalf("create empty schema error = %v", schemaErr)
 	}
 
 	cleanupCtx := context.WithoutCancel(ctx)

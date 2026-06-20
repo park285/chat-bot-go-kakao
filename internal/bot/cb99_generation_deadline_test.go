@@ -87,7 +87,7 @@ func TestCB99GenerationTimeoutIgnoresExpiredHandlerDeadline_e26dd55a(t *testing.
 func TestCB99GenerationTimeoutWithoutHandlerDeadlineUsesRequested_e26dd55a(t *testing.T) {
 	t.Parallel()
 
-	got := generationTimeoutBoundedByHandlerDeadline(context.Background(), 12*time.Second)
+	got := generationTimeoutBoundedByHandlerDeadline(t.Context(), 12*time.Second)
 	if got != 12*time.Second {
 		t.Fatalf("bounded timeout = %v, want 12s when no handler deadline is present", got)
 	}

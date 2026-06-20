@@ -27,7 +27,7 @@ func TestConsumeSSEStreamAggregatesDeltasAndUsage(t *testing.T) {
 		goldenDeltaEventLine,
 		`data: {"type":"response.output_text.delta","delta":"lo!"}`,
 		"",
-		"event: response.completed",
+		goldenCompletedEventLine,
 		`data: {"type":"response.completed","response":{"model":"gpt-5.5-final","usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17}}}`,
 		"",
 	}, "\n")
@@ -63,7 +63,7 @@ func TestConsumeSSEStreamTrimsTextAndFallsBackToRequestedModel(t *testing.T) {
 		goldenDeltaEventLine,
 		`data: {"type":"response.output_text.delta","delta":"  spaced  "}`,
 		"",
-		"event: response.completed",
+		goldenCompletedEventLine,
 		`data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`,
 		"",
 	}, "\n")
@@ -92,7 +92,7 @@ func TestConsumeSSEStreamHandlesDoneSentinelAndOpaqueEvents(t *testing.T) {
 		goldenDeltaEventLine,
 		`data: {"type":"response.output_text.delta","delta":"ok"}`,
 		"",
-		"event: response.completed",
+		goldenCompletedEventLine,
 		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
 		"",
 		"data: [DONE]",
@@ -117,7 +117,7 @@ func TestConsumeSSEStreamMultiLineDataJoined(t *testing.T) {
 		`data: {"type":"response.output_text.delta",`,
 		`data: "delta":"joined"}`,
 		"",
-		"event: response.completed",
+		goldenCompletedEventLine,
 		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
 		"",
 	}, "\n")

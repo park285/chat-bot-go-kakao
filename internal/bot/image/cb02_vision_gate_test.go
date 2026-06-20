@@ -6,6 +6,7 @@ func TestCB02ImageMultimodalCheckedBeforeDownload_253f5ecd(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.answer.noVision = true
 
 	ctrl := h.controller()
@@ -28,6 +29,7 @@ func TestCB02ImageDownloadProceedsWhenVisionSupported_253f5ecd(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+
 	h.answer.noVision = false
 
 	ctrl := h.controller()

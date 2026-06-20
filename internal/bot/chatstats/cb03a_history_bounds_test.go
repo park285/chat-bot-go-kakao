@@ -14,15 +14,15 @@ type cappingAnalyticsStub struct {
 }
 
 func (s *cappingAnalyticsStub) QueryRecentMessages(context.Context, iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
-	return nil, nil
+	return &iris.RecentMessagesResponse{}, nil
 }
 
 func (s *cappingAnalyticsStub) QueryMemberStats(context.Context, iris.QueryMemberStatsRequest) (*iris.StatsResponse, error) {
-	return nil, nil
+	return &iris.StatsResponse{}, nil
 }
 
 func (s *cappingAnalyticsStub) GetMembers(context.Context, int64) (*iris.MemberListResponse, error) {
-	return nil, nil
+	return &iris.MemberListResponse{}, nil
 }
 
 func (s *cappingAnalyticsStub) GetRoomUserEvents(_ context.Context, _, _ int64, limit int, _ int64) ([]iris.RoomEventRecord, error) {
@@ -31,6 +31,7 @@ func (s *cappingAnalyticsStub) GetRoomUserEvents(_ context.Context, _, _ int64, 
 	page := make([]iris.RoomEventRecord, limit)
 	for i := range page {
 		s.nextID++
+
 		page[i] = iris.RoomEventRecord{ID: s.nextID}
 	}
 

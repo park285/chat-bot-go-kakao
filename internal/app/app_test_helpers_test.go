@@ -73,6 +73,7 @@ func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
 const (
 	testRoomID        = "room-1"
 	testMemorySummary = "summary"
+	testViewerUserID  = "viewer-1"
 )
 
 const testMessagesYAML = `

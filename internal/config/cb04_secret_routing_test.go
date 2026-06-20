@@ -35,6 +35,7 @@ func TestCB04KimiKeyNotAttachedToLookalikeHost_a575096a(t *testing.T) {
 	t.Setenv("CHAT_MODEL", "")
 
 	lookalike := &Config{}
+
 	lookalike.CLIProxyBaseURL = "https://api.moonshot.ai.evil.com/v1"
 	applyKimiCLIProxyFallback(lookalike)
 
@@ -43,6 +44,7 @@ func TestCB04KimiKeyNotAttachedToLookalikeHost_a575096a(t *testing.T) {
 	}
 
 	canonical := &Config{}
+
 	canonical.CLIProxyBaseURL = "https://api.moonshot.ai/v1"
 	applyKimiCLIProxyFallback(canonical)
 

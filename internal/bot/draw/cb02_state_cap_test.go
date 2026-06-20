@@ -15,7 +15,7 @@ func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
 		now:   func() time.Time { return now },
 	}
 
-	for i := 0; i < drawStateMaxRecords+500; i++ {
+	for i := range drawStateMaxRecords + 500 {
 		meta := &MessageMeta{
 			RoomID: "room-" + strconv.Itoa(i),
 			UserID: "user-" + strconv.Itoa(i),
@@ -30,6 +30,7 @@ func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
 	}
 
 	store.mu.Lock()
+
 	size := len(store.items)
 	store.mu.Unlock()
 

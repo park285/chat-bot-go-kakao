@@ -22,7 +22,7 @@ func repoRoot(t *testing.T) string {
 func readRepoFile(t *testing.T, rel string) string {
 	t.Helper()
 
-	data, err := os.ReadFile(filepath.Join(repoRoot(t), rel))
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), rel)) //nolint:gosec // 테스트용 고정 repo 경로.
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}
@@ -36,7 +36,8 @@ func TestCB02DockerContextExcludesPrebuiltHostBinaries_1caa4570(t *testing.T) {
 	dockerignore := readRepoFile(t, ".dockerignore")
 
 	lines := make(map[string]bool)
-	for _, line := range strings.Split(dockerignore, "\n") {
+
+	for line := range strings.SplitSeq(dockerignore, "\n") {
 		lines[strings.TrimSpace(line)] = true
 	}
 
@@ -58,13 +59,13 @@ func TestCB02DockerfileOnlyCopiesAllowlistedBinaries_1caa4570(t *testing.T) {
 
 	allowed := map[string]bool{"bin/bot": true, "bin/db-migrate": true, "bin/healthcheck": true}
 
-	for _, line := range strings.Split(dockerfile, "\n") {
+	for line := range strings.SplitSeq(dockerfile, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "COPY") {
 			continue
 		}
 
-		for _, field := range strings.Fields(trimmed) {
+		for field := range strings.FieldsSeq(trimmed) {
 			if !strings.HasPrefix(field, "bin/") {
 				continue
 			}

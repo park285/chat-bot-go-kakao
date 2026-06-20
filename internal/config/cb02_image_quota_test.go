@@ -4,6 +4,7 @@ import "testing"
 
 func TestCB02ImageBackendRequiresQuotaInProduction_563abb39(t *testing.T) {
 	cfg := &Config{}
+
 	cfg.ImageBackends = []string{ImageBackendCLIProxy}
 	cfg.ImageQuotaDaily = 0
 
@@ -20,6 +21,7 @@ func TestCB02ImageBackendRequiresQuotaInProduction_563abb39(t *testing.T) {
 	cfg.ImageQuotaDisabled = false
 	cfg.ImageQuotaDaily = 50
 	cfg.DatabaseURL = "postgres://localhost/db"
+
 	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled") {
 		t.Fatalf("positive quota should clear the requirement, got %#v", problems)
 	}
@@ -27,6 +29,7 @@ func TestCB02ImageBackendRequiresQuotaInProduction_563abb39(t *testing.T) {
 
 func TestCB02NoBackendsDoesNotRequireQuota_563abb39(t *testing.T) {
 	cfg := &Config{}
+
 	cfg.ImageBackends = nil
 	cfg.ImageQuotaDaily = 0
 

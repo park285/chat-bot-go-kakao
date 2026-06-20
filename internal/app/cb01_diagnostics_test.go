@@ -15,6 +15,7 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{}
+
 	cfg.PprofListenAddr = testLocalhostAddr
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
 	cfg.AdminToken = testPprofAdminToken
@@ -26,14 +27,14 @@ func TestCB01PprofRequiresAdminTokenWhenEnabled_9c149273(t *testing.T) {
 	server := newPprofListener(cfg)
 
 	rec := httptest.NewRecorder()
-	server.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/debug/pprof/", http.NoBody))
+	server.Handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/debug/pprof/", http.NoBody))
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated pprof status = %d, want 401", rec.Code)
 	}
 
 	authed := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/debug/pprof/", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/debug/pprof/", http.NoBody)
 	req.Header.Set(admin.HeaderAdminToken, testPprofAdminToken)
 	req.Header.Set(admin.HeaderAdminUserID, testPprofAdminUser)
 	server.Handler.ServeHTTP(authed, req)
@@ -54,8 +55,8 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 			AdminConfig: config.AdminConfig{
 				AdminEnabled:    true,
 				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{"viewer-1"},
-				AdminUserRoles:  map[string]string{"viewer-1": "viewer"},
+				AdminUserIDs:    []string{testViewerUserID},
+				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
 				AdminRateLimit:  100,
 				AdminRateWindow: time.Minute,
 			},
@@ -75,7 +76,7 @@ func TestCB01ReadyRuntimeRequiresAdminAuth_e40db99f(t *testing.T) {
 	authed := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)
 	req.Header.Set(admin.HeaderAdminToken, "ready-secret")
-	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	req.Header.Set(admin.HeaderAdminUserID, testViewerUserID)
 	handler.ServeHTTP(authed, req)
 
 	if authed.Code != http.StatusOK {
@@ -105,6 +106,7 @@ func TestCB01ReadyRuntimePublicRedactsQueueInternals_e40db99f(t *testing.T) {
 	}
 
 	body := rec.Body.String()
+
 	for _, leaked := range []string{"queueSize", "enqueueRejected", "queueFullCount", "inFlight", "pending", "runtime"} {
 		if contains(body, leaked) {
 			t.Fatalf("public /ready/runtime leaked %q: %s", leaked, body)
@@ -143,15 +145,16 @@ func TestCB01H3CertNotReparsedPerHandshake_679125bf(t *testing.T) {
 	}
 
 	clock := reloader.lastReloadAt
+
 	reloader.now = func() time.Time { return clock }
 
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		if _, err := reloader.GetCertificate(&tls.ClientHelloInfo{}); err != nil {
 			t.Fatalf("GetCertificate() error = %v", err)
 		}
 	}
 
-	if reloader.lastReloadAt != clock {
+	if !reloader.lastReloadAt.Equal(clock) {
 		t.Fatalf("lastReloadAt advanced within interval: %v != %v", reloader.lastReloadAt, clock)
 	}
 }

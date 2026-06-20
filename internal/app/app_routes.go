@@ -16,6 +16,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 )
 
+const readyStatusText = "ready"
+
 func (a *App) routes() http.Handler {
 	// crosscutting:allow webhook path guarded by requireH3Webhook (H3+mTLS), admin paths by admin.Authorizer; otelhttp wraps tracing only
 	mux := http.NewServeMux()
@@ -96,7 +98,7 @@ func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 	payload := admin.BuildStatusResponseWithWebhookReceive(a.cfg, a.metrics, status.Deps, status.Problems, a.webhookReceiveSummary())
 	statusCode := http.StatusOK
 
-	if payload.Status != "ready" {
+	if payload.Status != readyStatusText {
 		statusCode = http.StatusServiceUnavailable
 	}
 
@@ -111,7 +113,7 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 	statusText := admin.ReadyStatusText(status.Problems)
 	statusCode := http.StatusOK
 
-	if statusText != "ready" {
+	if statusText != readyStatusText {
 		statusCode = http.StatusServiceUnavailable
 	}
 

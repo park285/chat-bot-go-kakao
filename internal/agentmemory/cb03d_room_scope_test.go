@@ -42,6 +42,7 @@ func TestCB03dUserScopedMemoryDoesNotLeakAcrossRooms_9f8fea04(t *testing.T) {
 	}
 
 	scopeB := Scope{RoomID: roomB, UserID: env.userID}
+
 	fromB, err := env.store.List(ctx, scopeB, 10)
 	if err != nil {
 		t.Fatalf("List(roomB) error = %v", err)

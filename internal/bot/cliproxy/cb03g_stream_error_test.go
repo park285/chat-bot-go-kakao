@@ -48,7 +48,7 @@ func TestCB03gCompletedStreamSucceeds_77d00ed6(t *testing.T) {
 		goldenDeltaEventLine,
 		`data: {"type":"response.output_text.delta","delta":"final answer"}`,
 		"",
-		"event: response.completed",
+		goldenCompletedEventLine,
 		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
 		"",
 	}, "\n")

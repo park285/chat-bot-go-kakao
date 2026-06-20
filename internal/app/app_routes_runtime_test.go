@@ -28,8 +28,8 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 			AdminConfig: config.AdminConfig{
 				AdminEnabled:    true,
 				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{"viewer-1"},
-				AdminUserRoles:  map[string]string{"viewer-1": "viewer"},
+				AdminUserIDs:    []string{testViewerUserID},
+				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
 				AdminRateLimit:  100,
 				AdminRateWindow: time.Minute,
 			},
@@ -54,7 +54,7 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)
 	req.Header.Set(admin.HeaderAdminToken, "ready-secret")
-	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	req.Header.Set(admin.HeaderAdminUserID, testViewerUserID)
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -62,7 +62,7 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 	}
 
 	body := decodeReadyRuntimeBody(t, rec.Body.Bytes())
-	if body.Status != "ready" {
+	if body.Status != readyStatusText {
 		t.Fatalf("status = %q, want ready", body.Status)
 	}
 
@@ -90,8 +90,8 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 			AdminConfig: config.AdminConfig{
 				AdminEnabled:    true,
 				AdminToken:      "ready-secret",
-				AdminUserIDs:    []string{"viewer-1"},
-				AdminUserRoles:  map[string]string{"viewer-1": "viewer"},
+				AdminUserIDs:    []string{testViewerUserID},
+				AdminUserRoles:  map[string]string{testViewerUserID: "viewer"},
 				AdminRateLimit:  100,
 				AdminRateWindow: time.Minute,
 			},
@@ -107,7 +107,7 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)
 	req.Header.Set(admin.HeaderAdminToken, "ready-secret")
-	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	req.Header.Set(admin.HeaderAdminUserID, testViewerUserID)
 	app.routes().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {

@@ -39,6 +39,7 @@ func TestCB99AsyncChatSummaryThrottledPerUser_57aa77f8(t *testing.T) {
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
 		ChatAnalytics: summaryThrottleAnalyticsStub{},
 	})
+
 	svc.inlineCommandJobs = false
 	svc.chatSummaryPool = summaryQueue
 
@@ -67,6 +68,7 @@ func TestCB99AsyncChatSummarySubmitsWhenLockFree_57aa77f8(t *testing.T) {
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
 		ChatAnalytics: summaryThrottleAnalyticsStub{},
 	})
+
 	svc.inlineCommandJobs = false
 	svc.chatSummaryPool = summaryQueue
 

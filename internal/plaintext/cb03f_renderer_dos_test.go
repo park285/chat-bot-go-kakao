@@ -32,6 +32,7 @@ func TestCB03fEmphasisRenderingBoundedTime_034344ee(t *testing.T) {
 
 	go func() {
 		_ = renderMarkdownEmphasis(input, MarkdownOptions{UseKakaoMarkdown: true})
+
 		close(done)
 	}()
 
@@ -56,7 +57,7 @@ func TestCB03fMarkdownTableOutputAmplificationCapped_d7d6caa5(t *testing.T) {
 	sb.WriteString(header + "\n")
 	sb.WriteString(sep + "\n")
 
-	for r := 0; r < rows; r++ {
+	for range rows {
 		sb.WriteString("|" + strings.Repeat(" v |", columns) + "\n")
 	}
 
