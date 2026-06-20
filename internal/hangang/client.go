@@ -17,6 +17,7 @@ import (
 const (
 	defaultTimeout         = 5 * time.Second
 	stationNameAnyangcheon = "안양천"
+	maxResponseBytes       = 2 << 20
 )
 
 var stationOrder = map[string]int{
@@ -186,7 +187,7 @@ func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error
 		return fmt.Errorf("execute request: %w", err)
 	}
 
-	body, readErr := io.ReadAll(resp.Body)
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if closeErr := closeResponseBody(resp.Body); closeErr != nil {
 		if readErr != nil {
 			return fmt.Errorf("close response body: %w", errors.Join(readErr, closeErr))

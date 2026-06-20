@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+const maxResolverWords = 32
+
 // Resolver는 쿼리를 로컬 인덱스로 법령 문서명 목록에 매핑한다.
 type Resolver struct {
 	index *Index
@@ -64,6 +66,10 @@ func (r *Resolver) Resolve(query string) []string {
 	}
 
 	words := normalizeLookupWords(strings.Fields(normalized))
+	if len(words) > maxResolverWords {
+		words = words[:maxResolverWords]
+	}
+
 	normalizedWords := strings.Join(words, " ")
 
 	for window := len(words); window >= 1; window-- {

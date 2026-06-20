@@ -113,7 +113,7 @@ func TestMigratedHandleLawContextGuardCalledAfterQuery(t *testing.T) {
 	assert.Contains(t, guard.calls[1].input, testLawArticleFull)
 }
 
-func TestMigratedBuildLawContextIgnoresParentDeadline(t *testing.T) {
+func TestCB03eMigratedBuildLawContextAppliesBoundedDeadline_6f94c1ef(t *testing.T) {
 	t.Parallel()
 
 	client := &deadlineAwareLawClient{}
@@ -127,10 +127,10 @@ func TestMigratedBuildLawContextIgnoresParentDeadline(t *testing.T) {
 	_, err := h.controller.BuildLawContext(ctx, &plan)
 
 	require.NoError(t, err)
-	assert.False(t, client.hasDeadline)
+	assert.True(t, client.hasDeadline, "law context lookup must carry a bounded deadline")
 }
 
-func TestMigratedBuildLawContextWithoutParentDeadlineDoesNotAddDeadline(t *testing.T) {
+func TestCB03eMigratedBuildLawContextWithoutParentDeadlineStillBounded_6f94c1ef(t *testing.T) {
 	t.Parallel()
 
 	client := &deadlineAwareLawClient{}
@@ -140,7 +140,7 @@ func TestMigratedBuildLawContextWithoutParentDeadlineDoesNotAddDeadline(t *testi
 	_, err := h.controller.BuildLawContext(context.WithoutCancel(t.Context()), &plan)
 
 	require.NoError(t, err)
-	assert.False(t, client.hasDeadline)
+	assert.True(t, client.hasDeadline, "law context lookup must impose its own deadline even without a parent deadline")
 }
 
 func TestMigratedHandleLawParentTimeoutDoesNotStopLookup(t *testing.T) {

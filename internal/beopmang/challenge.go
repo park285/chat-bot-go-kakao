@@ -47,9 +47,9 @@ func solveAPIChallenge(ctx context.Context, body []byte) (http.Header, error) {
 
 const (
 	// MaxPoWDifficulty는 외부 API가 요구할 수 있는 최대 난이도이다.
-	maxPoWDifficulty = 6
+	maxPoWDifficulty = 4
 	// MaxPoWIterations는 nonce 탐색의 최대 반복 횟수이다.
-	maxPoWIterations = 20_000_000
+	maxPoWIterations = 2_000_000
 )
 
 var errPoWUnsolvable = errors.New("pow challenge unsolvable within limits")

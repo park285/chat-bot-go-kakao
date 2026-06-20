@@ -178,6 +178,20 @@ func (c Controller) dependencyContext(ctx context.Context) (context.Context, con
 	return c.newDependencyContext(ctx)
 }
 
+const defaultLawContextLookupTimeout = 30 * time.Second
+
+func (c Controller) lawContextLookupTimeout() time.Duration {
+	if c.keywordExtractionTimeout > 0 {
+		return c.keywordExtractionTimeout
+	}
+
+	if c.generationTimeout > 0 {
+		return c.generationTimeout
+	}
+
+	return defaultLawContextLookupTimeout
+}
+
 func (c Controller) detachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if c.withDetachedTimeout == nil {
 		base := context.WithoutCancel(ctx)

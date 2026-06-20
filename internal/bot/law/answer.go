@@ -97,7 +97,7 @@ func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, que
 }
 
 func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {
-	lookupCtx, cancel := c.detachedTimeout(ctx, 0)
+	lookupCtx, cancel := c.detachedTimeout(ctx, c.lawContextLookupTimeout())
 	defer cancel()
 
 	lawContext, err := c.lawProvider.BuildContext(lookupCtx, plan)
