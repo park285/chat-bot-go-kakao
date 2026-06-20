@@ -9,6 +9,9 @@ secrets/
 # Build artifacts
 bot
 
+# Untracked vendor tree must never override the checksum-verified module cache.
+vendor/
+
 # bin/ allowlist: only the three binaries produced by scripts/build-go-binaries.sh
 # enter the build context; any other host binary in bin/ is excluded.
 bin/*

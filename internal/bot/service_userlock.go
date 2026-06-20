@@ -20,6 +20,7 @@ const (
 	userLockScopeImage   userLockScope = "image"
 	userLockScopeSim     userLockScope = "sim"
 	userLockScopeDraw    userLockScope = "draw"
+	userLockScopeSummary userLockScope = "summary"
 	userLockScopeSession userLockScope = "session"
 )
 
@@ -60,7 +61,7 @@ func userLockKey(meta *messageContext, scope userLockScope) string {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + sessionPart + ":" + userID
 	}
 
-	if scope == userLockScopeAsk {
+	if scope == userLockScopeAsk || scope == userLockScopeSummary {
 		return "bot:lock:" + string(scope) + ":" + roomID + ":" + userID
 	}
 

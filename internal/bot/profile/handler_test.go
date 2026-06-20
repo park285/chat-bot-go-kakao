@@ -1,48 +1,18 @@
 package profile
 
 import (
-	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 const profileTestRoomID = "room-1"
 
-func TestSendProfileImagePrefersOriginalKakaoProfileResource(t *testing.T) {
+func TestSendProfileImageUsesProviderURLOnly(t *testing.T) {
 	t.Parallel()
 
 	thumbnailURL := "https://chat.kakaocdn.net/profile_resource/hash/f.jpg?type=thumb&opt=C110x110"
-	originalURL := "https://chat.kakaocdn.net/profile_resource/hash/f.jpg"
 	rt := &stubReplyRuntime{
-		downloadDataByURL: map[string][]byte{
-			originalURL: []byte("original-profile-image"),
-		},
-	}
-	ctrl := Controller{Deps: Deps{Runtime: rt}}
-
-	ok := ctrl.sendProfileImage(t.Context(), t.Context(), &messageContext{RoomID: profileTestRoomID}, "target-1", thumbnailURL, 1, 1)
-	if !ok {
-		t.Fatal("sendProfileImage() = false, want true")
-	}
-
-	if !reflect.DeepEqual(rt.downloadedURLs, []string{originalURL}) {
-		t.Fatalf("downloadedURLs = %#v, want original URL first only", rt.downloadedURLs)
-	}
-
-	if got := string(rt.sentImages[0]); got != "original-profile-image" {
-		t.Fatalf("sent image data = %q, want original-profile-image", got)
-	}
-}
-
-func TestSendProfileImageFallsBackToThumbnailWhenOriginalDownloadFails(t *testing.T) {
-	t.Parallel()
-
-	thumbnailURL := "https://chat.kakaocdn.net/profile_resource/hash/f.jpg?type=thumb&opt=C110x110"
-	originalURL := "https://chat.kakaocdn.net/profile_resource/hash/f.jpg"
-	rt := &stubReplyRuntime{
-		downloadErrs: map[string]error{
-			originalURL: errors.New("original unavailable"),
-		},
 		downloadDataByURL: map[string][]byte{
 			thumbnailURL: []byte("thumbnail-profile-image"),
 		},
@@ -54,8 +24,8 @@ func TestSendProfileImageFallsBackToThumbnailWhenOriginalDownloadFails(t *testin
 		t.Fatal("sendProfileImage() = false, want true")
 	}
 
-	if !reflect.DeepEqual(rt.downloadedURLs, []string{originalURL, thumbnailURL}) {
-		t.Fatalf("downloadedURLs = %#v, want original then thumbnail fallback", rt.downloadedURLs)
+	if !reflect.DeepEqual(rt.downloadedURLs, []string{thumbnailURL}) {
+		t.Fatalf("downloadedURLs = %#v, want provider URL only (no de-thumbnailed original)", rt.downloadedURLs)
 	}
 
 	if got := string(rt.sentImages[0]); got != "thumbnail-profile-image" {
@@ -63,16 +33,21 @@ func TestSendProfileImageFallsBackToThumbnailWhenOriginalDownloadFails(t *testin
 	}
 }
 
-func TestProfileImageDownloadCandidatesPreferOriginalForRealNameOpenChatKakaoCDN(t *testing.T) {
+func TestCB99ProfileImageDoesNotLeakCDNOriginal_fea6685b(t *testing.T) {
 	t.Parallel()
 
 	thumbnailURL := "https://open.kakaocdn.net/dn/profile/btsX/example.gif?type=thumb&opt=C200x200"
-	originalURL := "https://open.kakaocdn.net/dn/profile/btsX/example.gif"
 
 	candidates := profileImageDownloadCandidates(thumbnailURL)
 
-	if !reflect.DeepEqual(candidates, []string{originalURL, thumbnailURL}) {
-		t.Fatalf("candidates = %#v, want original then thumbnail", candidates)
+	if !reflect.DeepEqual(candidates, []string{thumbnailURL}) {
+		t.Fatalf("candidates = %#v, want provider-supplied thumbnail URL only", candidates)
+	}
+
+	for _, candidate := range candidates {
+		if !strings.Contains(candidate, "type=thumb") {
+			t.Fatalf("candidate %q dropped CDN query; de-thumbnailed original leaks full-resolution profile media", candidate)
+		}
 	}
 }
 

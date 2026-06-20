@@ -114,7 +114,12 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, meta, parsed)
+		release, ok := s.acquireUserLock(ctx, meta, userLockScopeSummary, s.summaryLockTimeout())
+		if !ok {
+			return
+		}
+
+		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, meta, parsed, release)
 	},
 	parse.CommandChatVolume: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatVolumeCommand(ctx, meta, parsed)
@@ -248,6 +253,10 @@ func (s *Service) askLockTimeout() time.Duration {
 
 func (s *Service) imageLockTimeout() time.Duration {
 	return commandLockTimeout(s, s.imageVisionTimeout+s.generationTimeout)
+}
+
+func (s *Service) summaryLockTimeout() time.Duration {
+	return commandLockTimeout(s, s.generationTimeout)
 }
 
 func commandLockTimeout(s *Service, jobTimeout time.Duration) time.Duration {

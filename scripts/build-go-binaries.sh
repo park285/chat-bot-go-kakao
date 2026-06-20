@@ -51,8 +51,8 @@ build_binary() {
   if [[ -n "$GO_PGO_FILE" ]]; then
     pgo_flag=("-pgo=$GO_PGO_FILE")
   fi
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="$GOAMD64" GOWORK=off \
-    go build "${pgo_flag[@]}" -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="$GOAMD64" GOWORK=off GOFLAGS=-mod=readonly \
+    go build "${pgo_flag[@]}" -mod=readonly -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
   if [[ "$require_pgo" == "require-pgo" ]] && ! go version -m "$output" | grep -q -- '-pgo='; then
     echo "[build] ${pkg} was built without PGO; expected ${pkg}/default.pgo (or GO_PGO_FILE)" >&2
     exit 1

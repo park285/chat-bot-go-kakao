@@ -23,19 +23,23 @@ type chatSummarySourceMessage struct {
 	CreatedAt int64
 }
 
-func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
+func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand, release func()) {
 	if c.Deps.RejectIfBanned(meta) {
+		releaseSummaryLock(release)
+
 		return
 	}
 
 	if c.Deps.Analytics == nil {
+		releaseSummaryLock(release)
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
 		return
 	}
 
-	start, ok := c.enqueueChatSummary(ctx, meta)
+	start, ok := c.enqueueChatSummary(ctx, meta, release)
 	if !ok {
+		releaseSummaryLock(release)
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat summary queue is full")
 
 		return
@@ -49,7 +53,13 @@ func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageM
 	start <- true
 }
 
-func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta) (chan<- bool, bool) {
+func releaseSummaryLock(release func()) {
+	if release != nil {
+		release()
+	}
+}
+
+func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, release func()) (chan<- bool, bool) {
 	if c.Deps.SummaryPool == nil {
 		return nil, false
 	}
@@ -59,6 +69,8 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta) (
 	start := make(chan bool, 1)
 
 	if ok := c.Deps.SummaryPool.TrySubmit(func() {
+		defer releaseSummaryLock(release)
+
 		if !<-start {
 			return
 		}

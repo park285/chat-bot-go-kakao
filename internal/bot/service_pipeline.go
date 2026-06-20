@@ -71,7 +71,25 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext,
 }
 
 func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return withDetachedTimeout(ctx, timeout)
+	return withDetachedTimeout(ctx, generationTimeoutBoundedByHandlerDeadline(ctx, timeout))
+}
+
+func generationTimeoutBoundedByHandlerDeadline(ctx context.Context, timeout time.Duration) time.Duration {
+	deadline, ok := bottypes.DetachedRequestDeadline(ctx)
+	if !ok {
+		return timeout
+	}
+
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return timeout
+	}
+
+	if timeout <= 0 || remaining < timeout {
+		return remaining
+	}
+
+	return timeout
 }
 
 func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
