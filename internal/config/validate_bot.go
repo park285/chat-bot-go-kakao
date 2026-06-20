@@ -26,6 +26,27 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndAgentMemory()...)
 	problems = append(problems, c.validateBotCaptureProducer()...)
+	problems = append(problems, c.validateBotDiagnostics()...)
+
+	return problems
+}
+
+func (c *Config) validateBotDiagnostics() []string {
+	var problems []string
+
+	if strings.TrimSpace(c.PprofListenAddr) != "" {
+		if strings.TrimSpace(c.AdminToken) == "" {
+			problems = append(problems, "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set (pprof must be admin-authenticated)")
+		}
+
+		if !isLoopbackBindAddr(c.PprofListenAddr) && !c.PprofAllowNonLoopback {
+			problems = append(problems, "CHATBOTGO_PPROF_ADDR must bind to loopback (set CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK=true to override)")
+		}
+	}
+
+	if strings.TrimSpace(c.H3ClientCAFile) != "" && !c.H3RequireClientCert {
+		problems = append(problems, "CHATBOTGO_H3_REQUIRE_CLIENT_CERT must be true when CHATBOTGO_H3_CLIENT_CA_FILE is set (otherwise mTLS is silently disabled)")
+	}
 
 	return problems
 }

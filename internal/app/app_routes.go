@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,7 +25,7 @@ func (a *App) routes() http.Handler {
 		mux.Handle("/metrics", a.metrics.Handler())
 	}
 
-	mux.HandleFunc("/ready/runtime", a.readyRuntime)
+	a.registerReadyRuntimeRoute(mux)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
 		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
@@ -69,6 +70,24 @@ func (a *App) metricsRouteEnabled() bool {
 	return a.cfg.MetricsEnabled && a.cfg.MetricsPublicEnabled
 }
 
+func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
+	if a == nil || a.cfg == nil {
+		return
+	}
+
+	if a.cfg.AdminEnabled && strings.TrimSpace(a.cfg.AdminToken) != "" {
+		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
+		mux.Handle("/ready/runtime", adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
+
+		return
+	}
+
+	if a.cfg.ReadyRuntimePublic {
+		mux.HandleFunc("/ready/runtime", a.readyRuntimePublic)
+	}
+}
+
 func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
 	defer cancel()
@@ -82,6 +101,21 @@ func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, statusCode, payload)
+}
+
+func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
+	defer cancel()
+
+	status := a.cachedDependencyStatus(checkCtx)
+	statusText := admin.ReadyStatusText(status.Problems)
+	statusCode := http.StatusOK
+
+	if statusText != "ready" {
+		statusCode = http.StatusServiceUnavailable
+	}
+
+	writeJSON(w, statusCode, map[string]string{"status": statusText})
 }
 
 func (a *App) webhookReceiveSummary() *admin.WebhookReceiveSummary {

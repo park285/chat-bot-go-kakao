@@ -25,6 +25,14 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 
 	app := &App{
 		cfg: &config.Config{
+			AdminConfig: config.AdminConfig{
+				AdminEnabled:    true,
+				AdminToken:      "ready-secret",
+				AdminUserIDs:    []string{"viewer-1"},
+				AdminUserRoles:  map[string]string{"viewer-1": "viewer"},
+				AdminRateLimit:  100,
+				AdminRateWindow: time.Minute,
+			},
 			ImageConfig: config.ImageConfig{
 				DrawWorkers:   4,
 				DrawQueueSize: 32,
@@ -44,7 +52,10 @@ func TestRoutesReadyRuntimeIncludesDrawWorkerRuntime(t *testing.T) {
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)
+	req.Header.Set(admin.HeaderAdminToken, "ready-secret")
+	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ready runtime status = %d, body = %s", rec.Code, rec.Body.String())
@@ -76,6 +87,14 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 
 	app := &App{
 		cfg: &config.Config{
+			AdminConfig: config.AdminConfig{
+				AdminEnabled:    true,
+				AdminToken:      "ready-secret",
+				AdminUserIDs:    []string{"viewer-1"},
+				AdminUserRoles:  map[string]string{"viewer-1": "viewer"},
+				AdminRateLimit:  100,
+				AdminRateWindow: time.Minute,
+			},
 			ImageConfig: config.ImageConfig{
 				DrawWorkers:   4,
 				DrawQueueSize: 32,
@@ -86,7 +105,10 @@ func TestRoutesReadyRuntimeIncludesZeroDrawCountersWithoutMetricsBackend(t *test
 	}
 
 	rec := httptest.NewRecorder()
-	app.routes().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ready/runtime", http.NoBody)
+	req.Header.Set(admin.HeaderAdminToken, "ready-secret")
+	req.Header.Set(admin.HeaderAdminUserID, "viewer-1")
+	app.routes().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ready runtime status = %d, body = %s", rec.Code, rec.Body.String())

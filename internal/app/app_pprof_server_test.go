@@ -9,7 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+)
+
+const (
+	testPprofAdminToken = "pprof-admin-secret"
+	testPprofAdminUser  = "pprof-admin-1"
 )
 
 func TestPprofListenerEnabled(t *testing.T) {
@@ -81,6 +87,9 @@ func fetchPprofProfile(t *testing.T, addr string) []byte {
 		t.Fatalf("new request: %v", err)
 	}
 
+	req.Header.Set(admin.HeaderAdminToken, testPprofAdminToken)
+	req.Header.Set(admin.HeaderAdminUserID, testPprofAdminUser)
+
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("do request: %v", err)
@@ -107,6 +116,11 @@ func TestNewPprofListenerServesProfile(t *testing.T) {
 
 	cfg.PprofListenAddr = testLocalhostAddr
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
+	cfg.AdminToken = testPprofAdminToken
+	cfg.AdminUserIDs = []string{testPprofAdminUser}
+	cfg.AdminUserRoles = map[string]string{testPprofAdminUser: "admin"}
+	cfg.AdminRateLimit = 100
+	cfg.AdminRateWindow = time.Minute
 
 	server := newPprofListener(cfg)
 

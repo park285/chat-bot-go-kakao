@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
@@ -62,24 +63,16 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
-	cfg := &config.Config{
-		H3Config: config.H3Config{
-			H3Addr:     testLocalhostAddr,
-			H3CertFile: certFile,
-			H3KeyFile:  keyFile,
-		},
-	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
+	reloader, err := newReloadingTLSCertificate(certFile, keyFile, nil)
 	if err != nil {
-		t.Fatalf("newBotHTTP3Server() error = %v", err)
+		t.Fatalf("newReloadingTLSCertificate() error = %v", err)
 	}
 
-	if server.TLSConfig.GetCertificate == nil {
-		t.Fatal("TLSConfig.GetCertificate = nil")
-	}
+	clock := reloader.lastReloadAt
+	reloader.now = func() time.Time { return clock }
 
-	first, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
 	if err != nil {
 		t.Fatalf("first GetCertificate() error = %v", err)
 	}
@@ -88,7 +81,9 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 
 	overwriteH3ServerCertificate(t, certFile, keyFile)
 
-	second, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	clock = clock.Add(defaultH3CertReloadInterval + time.Second)
+
+	second, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
 	if err != nil {
 		t.Fatalf("second GetCertificate() error = %v", err)
 	}
@@ -96,7 +91,7 @@ func TestNewBotHTTP3ServerReloadsCertificateFiles(t *testing.T) {
 	secondSerial := certificateSerial(t, second)
 
 	if secondSerial == firstSerial {
-		t.Fatalf("certificate serial did not reload: %s", secondSerial)
+		t.Fatalf("certificate serial did not reload after interval: %s", secondSerial)
 	}
 }
 
@@ -104,24 +99,16 @@ func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) 
 	t.Parallel()
 
 	certFile, keyFile := writeH3ServerCertificate(t)
-	cfg := &config.Config{
-		H3Config: config.H3Config{
-			H3Addr:     testLocalhostAddr,
-			H3CertFile: certFile,
-			H3KeyFile:  keyFile,
-		},
-	}
 
-	server, err := newBotHTTP3Server(cfg, http.NewServeMux(), nil)
+	reloader, err := newReloadingTLSCertificate(certFile, keyFile, nil)
 	if err != nil {
-		t.Fatalf("newBotHTTP3Server() error = %v", err)
+		t.Fatalf("newReloadingTLSCertificate() error = %v", err)
 	}
 
-	if server.TLSConfig.GetCertificate == nil {
-		t.Fatal("TLSConfig.GetCertificate = nil")
-	}
+	clock := reloader.lastReloadAt
+	reloader.now = func() time.Time { return clock }
 
-	first, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	first, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
 	if err != nil {
 		t.Fatalf("first GetCertificate() error = %v", err)
 	}
@@ -133,7 +120,9 @@ func TestNewBotHTTP3ServerKeepsPreviousCertificateWhenReloadFails(t *testing.T) 
 		t.Fatalf("write invalid key: %v", writeErr)
 	}
 
-	second, err := server.TLSConfig.GetCertificate(&tls.ClientHelloInfo{})
+	clock = clock.Add(defaultH3CertReloadInterval + time.Second)
+
+	second, err := reloader.GetCertificate(&tls.ClientHelloInfo{})
 	if err != nil {
 		t.Fatalf("second GetCertificate() error = %v", err)
 	}

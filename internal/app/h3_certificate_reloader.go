@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"time"
 )
+
+const defaultH3CertReloadInterval = 30 * time.Second
 
 type tlsCertificateFingerprint struct {
 	certPEM [sha256.Size]byte
@@ -19,30 +22,46 @@ type reloadingTLSCertificate struct {
 	keyFile  string
 	logger   *slog.Logger
 
+	reloadInterval time.Duration
+	now            func() time.Time
+
 	mu                sync.Mutex
 	cert              *tls.Certificate
 	fingerprint       tlsCertificateFingerprint
+	lastReloadAt      time.Time
 	lastReloadFailure string
 }
 
 func newReloadingTLSCertificate(certFile, keyFile string, logger *slog.Logger) (*reloadingTLSCertificate, error) {
+	now := time.Now
+
 	cert, fingerprint, err := loadTLSCertificatePair(certFile, keyFile)
 	if err != nil {
 		return nil, fmt.Errorf("load h3 certificate pair: %w", err)
 	}
 
 	return &reloadingTLSCertificate{
-		certFile:    certFile,
-		keyFile:     keyFile,
-		logger:      logger,
-		cert:        cert,
-		fingerprint: fingerprint,
+		certFile:       certFile,
+		keyFile:        keyFile,
+		logger:         logger,
+		reloadInterval: defaultH3CertReloadInterval,
+		now:            now,
+		cert:           cert,
+		fingerprint:    fingerprint,
+		lastReloadAt:   now(),
 	}, nil
 }
 
 func (r *reloadingTLSCertificate) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	now := r.now()
+	if r.cert != nil && now.Sub(r.lastReloadAt) < r.reloadInterval {
+		return r.cert, nil
+	}
+
+	r.lastReloadAt = now
 
 	cert, fingerprint, err := loadTLSCertificatePair(r.certFile, r.keyFile)
 	if err != nil {

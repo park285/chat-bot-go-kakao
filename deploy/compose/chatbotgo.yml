@@ -29,7 +29,7 @@ services:
       HEALTHCHECK_CA_CERT_FILE: ${CHATBOTGO_H3_CA_CERT_FILE:-/run/chatbotgo/certs/iris-ca.pem}
       METRICS_ENABLED: "true"
       CHATBOTGO_METRICS_ADDR: ${CHATBOTGO_METRICS_ADDR:-:31091}
-      CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-:31061}
+      CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-127.0.0.1:31061}
     healthcheck:
       test: ["CMD", "/app/healthcheck", "https://127.0.0.1:31001/ready"]
       interval: 10s

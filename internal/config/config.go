@@ -153,6 +153,10 @@ type ObservabilityConfig struct {
 	// PprofListenAddr: net/http/pprof 디버그 리스너 주소.
 	// 빈 값이면 비활성. loopback 바인딩 전제, compose에서 127.0.0.1로만 publish한다(PR-P0-04).
 	PprofListenAddr string
+
+	PprofAllowNonLoopback bool
+
+	ReadyRuntimePublic bool
 }
 
 type AdminConfig struct {
