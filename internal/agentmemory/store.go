@@ -159,9 +159,9 @@ func (s *Store) List(ctx context.Context, scope Scope, limit int) ([]Record, err
 		limit = 1
 	}
 
-	query := `SELECT ` + memoryColumns + ` FROM memories WHERE scope_key = $1 ORDER BY updated_at DESC LIMIT $2`
+	query := `SELECT ` + memoryColumns + ` FROM memories WHERE scope_key = $1 AND room_id = $2 ORDER BY updated_at DESC LIMIT $3`
 
-	rows, err := s.pool.Query(ctx, query, scope.Key(), limit)
+	rows, err := s.pool.Query(ctx, query, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list memories: %w", err)
 	}
@@ -206,9 +206,9 @@ func shouldUseTrigramRecall(query string) bool {
 
 func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string, limit int) ([]rankCandidate, error) {
 	if !shouldUseTrigramRecall(query) {
-		recentSQL := `SELECT ` + memoryColumns + `, 0::float8 AS sim FROM memories WHERE scope_key = $1 ORDER BY updated_at DESC LIMIT $2`
+		recentSQL := `SELECT ` + memoryColumns + `, 0::float8 AS sim FROM memories WHERE scope_key = $1 AND room_id = $2 ORDER BY updated_at DESC LIMIT $3`
 
-		rows, err := s.pool.Query(ctx, recentSQL, scope.Key(), limit)
+		rows, err := s.pool.Query(ctx, recentSQL, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
 		if err != nil {
 			return nil, fmt.Errorf("recall recent memories: %w", err)
 		}
@@ -236,6 +236,7 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 			) AS sim
 		FROM memories
 		WHERE scope_key = $1
+			AND room_id = $5
 			AND (
 				(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
 				OR coalesce(title, '') % $2
@@ -246,7 +247,7 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 		LIMIT $4
 	`
 
-	rows, err := s.pool.Query(ctx, matchSQL, scope.Key(), query, escapeLikePattern(query), limit)
+	rows, err := s.pool.Query(ctx, matchSQL, scope.Key(), query, escapeLikePattern(query), limit, strings.TrimSpace(scope.RoomID))
 	if err != nil {
 		return nil, fmt.Errorf("recall matched memories: %w", err)
 	}

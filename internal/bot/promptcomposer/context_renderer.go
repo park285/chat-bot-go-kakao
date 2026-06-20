@@ -113,8 +113,8 @@ func formatMemoryTags(tags []string) string {
 
 	sanitized := make([]string, 0, len(tags))
 	for _, tag := range tags {
-		if trimmed := strings.TrimSpace(tag); trimmed != "" {
-			sanitized = append(sanitized, trimmed)
+		if cleaned := sanitizeMemoryTemplateValue(tag); cleaned != "" {
+			sanitized = append(sanitized, cleaned)
 		}
 	}
 

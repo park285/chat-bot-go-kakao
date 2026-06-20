@@ -35,10 +35,10 @@ func (s *Store) IsMemoryEnabled(ctx context.Context, userID string) (bool, error
 
 	if err != nil {
 		if isUndefinedSchemaError(err) {
-			return true, nil
+			return false, fmt.Errorf("memory preference schema unavailable: %w", err)
 		}
 
-		return true, fmt.Errorf("query memory preference: %w", err)
+		return false, fmt.Errorf("query memory preference: %w", err)
 	}
 
 	return enabled, nil
