@@ -34,6 +34,7 @@ func (a *App) Run(ctx context.Context) error {
 	errCh := make(chan error, 4)
 
 	if a.h3Server != nil {
+		// crosscutting:allow ListenAndServe error is delivered via errCh; no in-goroutine panic surface
 		go func() {
 			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
 
@@ -70,6 +71,7 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 		return
 	}
 
+	// crosscutting:allow select-only writer-guard monitor; forwards loss to errCh with no panic path
 	go func() {
 		select {
 		case <-a.writerGuard.Lost():
@@ -89,6 +91,7 @@ func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh ch
 		return
 	}
 
+	// crosscutting:allow ListenAndServe error is delivered via errCh; no in-goroutine panic surface
 	go func() {
 		a.logger.Info(startedMsg, slog.String("addr", server.Addr))
 

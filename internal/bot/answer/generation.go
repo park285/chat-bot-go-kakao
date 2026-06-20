@@ -28,6 +28,7 @@ func (s Controller) executeGenerate(
 
 	resultCh := make(chan generationResult, 1)
 
+	// crosscutting:allow generate result joined via resultCh, wait bounded by ctx.Done
 	go func() {
 		answer, err := generate(ctx, messages)
 		resultCh <- generationResult{answer: answer, err: err}

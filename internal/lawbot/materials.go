@@ -65,18 +65,21 @@ func (p *Provider) collectConcurrentMaterials(
 	var wg sync.WaitGroup
 
 	if targets.primary != nil {
+		// crosscutting:allow short-lived fetch joined synchronously by wg.Wait below
 		wg.Go(func() {
 			results.primary, results.primaryErr = p.fetchPrimaryArticles(ctx, plan, targets.primary)
 		})
 	}
 
 	for idx := range targets.related {
+		// crosscutting:allow short-lived fetch joined synchronously by wg.Wait below
 		wg.Go(func() {
 			results.related[idx], results.relatedErrs[idx] = p.fetchRelatedArticles(ctx, plan, &targets.related[idx])
 		})
 	}
 
 	if targets.primary != nil && plan.CaseMode != CaseModeNone {
+		// crosscutting:allow short-lived fetch joined synchronously by wg.Wait below
 		wg.Go(func() {
 			results.caseSummaries, results.caseDetails, results.caseErr = p.fetchCases(ctx, plan, targets.primary)
 		})

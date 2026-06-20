@@ -16,6 +16,7 @@ import (
 )
 
 func (a *App) routes() http.Handler {
+	// crosscutting:allow webhook path guarded by requireH3Webhook (H3+mTLS), admin paths by admin.Authorizer; otelhttp wraps tracing only
 	mux := http.NewServeMux()
 	mux.Handle(iris.PathWebhook, a.requireH3Webhook(a.webhook))
 

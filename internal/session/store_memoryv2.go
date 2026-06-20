@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -245,7 +246,24 @@ func (s *Store) scheduleMemoryV2Compaction(parent context.Context, sid string) {
 		return
 	}
 
-	go s.runMemoryV2CompactionLoop(parent, sid)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger := s.memoryV2.logger
+				if logger == nil {
+					logger = slog.Default()
+				}
+
+				logger.Error("goroutine_panic_recovered",
+					slog.String("goroutine", "memoryv2_compaction"),
+					slog.String("panic", fmt.Sprint(r)),
+					slog.String("stack", string(debug.Stack())),
+				)
+			}
+		}()
+
+		s.runMemoryV2CompactionLoop(parent, sid)
+	}()
 }
 
 func (s *Store) canScheduleMemoryV2Compaction() bool {

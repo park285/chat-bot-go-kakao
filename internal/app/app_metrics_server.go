@@ -10,6 +10,7 @@ import (
 // 운영 표면이 H3+mTLS 전용이라 Prometheus가 직접 scrape하지 못해,
 // /metrics만 노출하는 평문 HTTP/1.1 리스너를 분리한다(PR-P1-05).
 func newMetricsListener(cfg *config.Config, metrics *observability.Metrics) *http.Server {
+	// crosscutting:allow internal-only plaintext metrics listener (not externally exposed), single Prometheus handler
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", metrics.Handler())
 

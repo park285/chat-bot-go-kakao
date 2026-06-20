@@ -71,6 +71,7 @@ while IFS= read -r script; do
 done < <(find scripts -type f -name '*.sh' | sort)
 
 # canonical build gate: responsibility/go-fix-drift/vet/modern-go/fmt/race(bot,session,simstate)/golangci-lint + 바이너리 빌드.
+# build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
 ./scripts/build-go-binaries.sh
 
 # 전체 유닛 테스트 (race 비포함 본 스위트).

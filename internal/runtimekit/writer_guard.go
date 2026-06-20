@@ -75,7 +75,9 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		cancel: cancel,
 	}
 
-	go guard.renewLoop(loopCtx) //nolint:gosec // renewLoop is owned by the guard lifecycle and stopped by Close.
+	go RecoverLogged(nil, "valkey_writer_guard_renew", func() {
+		guard.renewLoop(loopCtx)
+	})
 
 	return guard, nil
 }

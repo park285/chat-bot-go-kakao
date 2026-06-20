@@ -266,6 +266,7 @@ func waitRetryDelay(ctx context.Context, delay time.Duration) bool {
 		return true
 	}
 
+	// crosscutting:allow canonical transient reply backoff for this repo (retryPolicy); no shared retry package to converge on
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 

@@ -207,6 +207,7 @@ func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, 
 		memoryErr    error
 	)
 
+	// crosscutting:allow short-lived load joined synchronously by wg.Wait below
 	wg.Go(func() {
 		keys := meta.SessionKeyArgs()
 
@@ -214,6 +215,7 @@ func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, 
 	})
 
 	if meta.MemoryEnabled {
+		// crosscutting:allow short-lived load joined synchronously by wg.Wait below
 		wg.Go(func() {
 			captureThread := meta.CaptureThreadID()
 

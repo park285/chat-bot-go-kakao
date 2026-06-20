@@ -8,6 +8,7 @@ import (
 )
 
 func newPprofListener(cfg *config.Config) *http.Server {
+	// crosscutting:allow internal-only pprof debug listener (not externally exposed)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
