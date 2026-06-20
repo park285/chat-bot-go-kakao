@@ -6,6 +6,12 @@ import (
 	"strings"
 )
 
+const (
+	maxTableColumns     = 32
+	maxTableRows        = 200
+	maxTableOutputLines = 4000
+)
+
 func renderMarkdownTables(input string) string {
 	lines := strings.Split(input, "\n")
 	output := make([]string, 0, len(lines))
@@ -23,11 +29,17 @@ func renderMarkdownTables(input string) string {
 
 		rows := make([][]string, 0, 4)
 		for index < len(lines) && strings.Count(lines[index], "|") >= 2 {
-			rows = append(rows, parseMarkdownTableRow(lines[index]))
+			if len(rows) < maxTableRows {
+				rows = append(rows, parseMarkdownTableRow(lines[index]))
+			}
 			index++
 		}
 
 		for headerIndex, header := range headers {
+			if headerIndex >= maxTableColumns || len(output) >= maxTableOutputLines {
+				break
+			}
+
 			header = strings.TrimSpace(header)
 			if header == "" {
 				continue
@@ -36,6 +48,10 @@ func renderMarkdownTables(input string) string {
 			output = append(output, "【"+header+"】")
 			counter := 0
 			for rowIndex := range rows {
+				if len(output) >= maxTableOutputLines {
+					break
+				}
+
 				value := ""
 				if headerIndex < len(rows[rowIndex]) {
 					value = strings.TrimSpace(rows[rowIndex][headerIndex])

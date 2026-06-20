@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func renderMarkdownEmphasis(input string, opts MarkdownOptions) string {
@@ -277,16 +278,20 @@ func isMarkdownDelimiterCloser(input string, pos, width int) bool {
 }
 
 func previousMarkdownRune(text string, byteIndex int) rune {
+	if byteIndex > len(text) {
+		byteIndex = len(text)
+	}
+
 	if byteIndex <= 0 {
 		return 0
 	}
 
-	runes := []rune(text[:byteIndex])
-	if len(runes) == 0 {
+	r, size := utf8.DecodeLastRuneInString(text[:byteIndex])
+	if size == 0 {
 		return 0
 	}
 
-	return runes[len(runes)-1]
+	return r
 }
 
 func renderMarkdownStrike(input string) string {
