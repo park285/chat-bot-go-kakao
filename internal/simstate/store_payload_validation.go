@@ -60,24 +60,30 @@ func normalizeCheckpoint(checkpoint *Checkpoint) {
 	}
 }
 
-func stateKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:state", roomID, userID)
+func stateKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:state", roomID, threadID, userID)
 }
 
-func snapshotKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:save", roomID, userID)
+func snapshotKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:save", roomID, threadID, userID)
 }
 
-func checkpointKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:checkpoint", roomID, userID)
+func checkpointKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:checkpoint", roomID, threadID, userID)
 }
 
-func simulationScopeKey(prefix, roomID, userID string) string {
-	parts := []string{strings.TrimSpace(roomID)}
-
-	if trimmed := strings.TrimSpace(userID); trimmed != "" {
-		parts = append(parts, trimmed)
+func simulationScopeKey(prefix, roomID, threadID, userID string) string {
+	parts := []string{
+		escapeScopeKeyPart(strings.TrimSpace(roomID)),
+		escapeScopeKeyPart(strings.TrimSpace(threadID)),
+		escapeScopeKeyPart(strings.TrimSpace(userID)),
 	}
 
 	return prefix + ":{" + strings.Join(parts, ":") + "}"
+}
+
+func escapeScopeKeyPart(part string) string {
+	part = strings.ReplaceAll(part, `\`, `\\`)
+
+	return strings.ReplaceAll(part, ":", `\:`)
 }

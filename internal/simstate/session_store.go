@@ -131,6 +131,6 @@ func (s *SessionStore) clientOrError() (valkey.Client, error) {
 	return s.client, nil
 }
 
-func sessionKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:session", roomID, userID)
+func sessionKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:session", roomID, threadID, userID)
 }

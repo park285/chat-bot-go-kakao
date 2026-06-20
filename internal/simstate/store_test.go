@@ -13,12 +13,16 @@ import (
 func TestStateKey(t *testing.T) {
 	t.Parallel()
 
-	if got := stateKey(" room ", " thread ", " user "); got != "chatbot:sim:state:{room:user}" {
-		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:user}")
+	if got := stateKey(" room ", " thread ", " user "); got != "chatbot:sim:state:{room:thread:user}" {
+		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:thread:user}")
 	}
 
-	if got := stateKey(" room ", "", " user "); got != "chatbot:sim:state:{room:user}" {
-		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room:user}")
+	if got := stateKey(" room ", "", " user "); got != "chatbot:sim:state:{room::user}" {
+		t.Fatalf("stateKey() = %q, want %q", got, "chatbot:sim:state:{room::user}")
+	}
+
+	if stateKey("room:x", "", "y") == stateKey("room", "", "x:y") {
+		t.Fatal("escaped delimiter must prevent (room,thread,user) collisions")
 	}
 }
 
@@ -88,10 +92,10 @@ func TestStateStoreSaveLoadReset(t *testing.T) {
 	}
 
 	assertStateStoredForThread(ctx, t, store, "thread-a", &state)
-	assertStateStoredForThread(ctx, t, store, "thread-b", &state)
+	assertStateClearedForThread(ctx, t, store, "thread-b")
 
 	if saveErr := store.Save(ctx, "room", "thread-b", "user-1", state); saveErr != nil {
-		t.Fatalf("Save(thread-b same scope) error = %v", saveErr)
+		t.Fatalf("Save(thread-b) error = %v", saveErr)
 	}
 
 	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
@@ -99,7 +103,7 @@ func TestStateStoreSaveLoadReset(t *testing.T) {
 	}
 
 	assertStateClearedForThread(ctx, t, store, "thread-a")
-	assertStateClearedForThread(ctx, t, store, "thread-b")
+	assertStateStoredForThread(ctx, t, store, "thread-b", &state)
 }
 
 func TestSnapshotStoreSaveAndLoad(t *testing.T) {
@@ -124,16 +128,14 @@ func TestSnapshotStoreSaveAndLoad(t *testing.T) {
 
 	assertStateEqual(t, loaded, state)
 
-	shared, ok, err := store.LoadSnapshot(ctx, "room", "thread-b", "user-1")
+	_, ok, err = store.LoadSnapshot(ctx, "room", "thread-b", "user-1")
 	if err != nil {
-		t.Fatalf("LoadSnapshot(shared scope) error = %v", err)
+		t.Fatalf("LoadSnapshot(other thread) error = %v", err)
 	}
 
-	if !ok {
-		t.Fatal("LoadSnapshot(shared scope) ok = false, want true")
+	if ok {
+		t.Fatal("LoadSnapshot(other thread) ok = true; distinct threads must not share snapshot scope")
 	}
-
-	assertStateEqual(t, shared, state)
 }
 
 func TestSnapshotStoreSaveAndLoadAllowsPayloadsLargerThanImportLimit(t *testing.T) {
@@ -171,7 +173,7 @@ func TestSnapshotStoreSaveAndLoadAllowsPayloadsLargerThanImportLimit(t *testing.
 		t.Fatal("LoadSnapshot() ok = false, want true")
 	}
 
-	assertStateEqual(t, loaded, state)
+	assertStateEqual(t, loaded, sanitizeSimStateFreeText(state))
 }
 
 func TestSnapshotStoreSaveRejectsStateThatCannotBeImported(t *testing.T) {

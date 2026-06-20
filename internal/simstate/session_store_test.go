@@ -14,12 +14,12 @@ import (
 func TestSessionKey(t *testing.T) {
 	t.Parallel()
 
-	if got := sessionKey(" room ", " thread ", " user "); got != "chatbot:sim:session:{room:user}" {
-		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:sim:session:{room:user}")
+	if got := sessionKey(" room ", " thread ", " user "); got != "chatbot:sim:session:{room:thread:user}" {
+		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:sim:session:{room:thread:user}")
 	}
 
-	if got := sessionKey(" room ", "", " user "); got != "chatbot:sim:session:{room:user}" {
-		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:sim:session:{room:user}")
+	if got := sessionKey(" room ", "", " user "); got != "chatbot:sim:session:{room::user}" {
+		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:sim:session:{room::user}")
 	}
 }
 
@@ -67,7 +67,7 @@ func TestSessionStoreAppendLoadReset(t *testing.T) {
 	}
 
 	assertSessionTurns(ctx, t, store, "thread", wantTurns)
-	assertSessionTurns(ctx, t, store, "other-thread", wantTurns)
+	assertSessionEmpty(ctx, t, store, "other-thread")
 
 	if appendErr := store.AppendTurnPair(ctx, "room", "thread", "user", "p3", "a3", cliproxy.TokenUsage{}, ""); appendErr != nil {
 		t.Fatalf("AppendTurnPair(third) error = %v", appendErr)
@@ -90,7 +90,7 @@ func TestSessionStoreAppendLoadReset(t *testing.T) {
 		t.Fatalf("Reset() error = %v", resetErr)
 	}
 
-	assertSessionEmpty(ctx, t, store, "other-thread")
+	assertSessionEmpty(ctx, t, store, "thread")
 }
 
 func newTestSessionStore(t *testing.T) *SessionStore {

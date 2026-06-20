@@ -12,6 +12,8 @@ import (
 
 var errHistoryStoreUnavailable = errors.New("simulation history store unavailable")
 
+const simulationHistoryMaxRecords = 200
+
 type HistoryStore struct {
 	client valkey.Client
 	ttl    time.Duration
@@ -53,6 +55,7 @@ func (s *HistoryStore) Append(ctx context.Context, roomID, threadID, userID stri
 	builder := client.B()
 	results := []valkey.ValkeyResult{
 		client.Do(ctx, builder.Rpush().Key(historyKey(roomID, threadID, userID)).Element(string(raw)).Build()),
+		client.Do(ctx, builder.Ltrim().Key(historyKey(roomID, threadID, userID)).Start(int64(-simulationHistoryMaxRecords)).Stop(-1).Build()),
 	}
 
 	if s.ttl > 0 {
@@ -77,7 +80,7 @@ func (s *HistoryStore) LoadAll(ctx context.Context, roomID, threadID, userID str
 		return nil, fmt.Errorf("load simulation history client: %w", err)
 	}
 
-	resp := client.Do(ctx, client.B().Lrange().Key(historyKey(roomID, threadID, userID)).Start(0).Stop(-1).Build())
+	resp := client.Do(ctx, client.B().Lrange().Key(historyKey(roomID, threadID, userID)).Start(int64(-simulationHistoryMaxRecords)).Stop(-1).Build())
 	if respErr := resp.Error(); respErr != nil {
 		if valkey.IsValkeyNil(respErr) {
 			return []TurnRecord{}, nil
@@ -137,10 +140,10 @@ func (s *HistoryStore) clientOrError() (valkey.Client, error) {
 	return s.client, nil
 }
 
-func historyKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:history", roomID, userID)
+func historyKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:history", roomID, threadID, userID)
 }
 
-func historySequenceKey(roomID, _, userID string) string {
-	return simulationScopeKey("chatbot:sim:history:seq", roomID, userID)
+func historySequenceKey(roomID, threadID, userID string) string {
+	return simulationScopeKey("chatbot:sim:history:seq", roomID, threadID, userID)
 }
