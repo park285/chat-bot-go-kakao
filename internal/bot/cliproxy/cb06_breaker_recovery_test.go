@@ -1,0 +1,99 @@
+package cliproxy
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func newTestBreaker(failureThreshold, halfOpenMax uint32, openTimeout time.Duration) *responseBreaker {
+	return newResponseBreaker("test", &ClientOptions{
+		BreakerEnabled:      true,
+		BreakerInterval:     time.Minute,
+		BreakerOpenTimeout:  openTimeout,
+		BreakerFailureCount: failureThreshold,
+		BreakerHalfOpenMax:  halfOpenMax,
+	})
+}
+
+func tripBreakerOpen(b *responseBreaker, failureThreshold uint32) {
+	for i := uint32(0); i < failureThreshold; i++ {
+		if err := b.beforeExecute(); err != nil {
+			continue
+		}
+
+		b.afterExecute(errors.New("backend failure"))
+	}
+}
+
+func TestCB06BreakerHalfOpenRecoversAfterExcludedProbe_b0e9f218(t *testing.T) {
+	b := newTestBreaker(1, 1, 50*time.Millisecond)
+
+	tripBreakerOpen(b, 1)
+
+	if b.state != responseBreakerStateOpen {
+		t.Fatalf("state = %q, want open", b.state)
+	}
+
+	time.Sleep(60 * time.Millisecond)
+
+	if err := b.beforeExecute(); err != nil {
+		t.Fatalf("half-open probe rejected: %v", err)
+	}
+
+	b.afterExecute(context.DeadlineExceeded)
+
+	if err := b.beforeExecute(); err != nil {
+		t.Fatalf("breaker stuck after excluded probe released slot: %v", err)
+	}
+
+	b.afterExecute(nil)
+
+	if b.state != responseBreakerStateClosed {
+		t.Fatalf("state = %q, want closed after successful probe", b.state)
+	}
+}
+
+func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
+	b := newTestBreaker(1, 1, 50*time.Millisecond)
+
+	tripBreakerOpen(b, 1)
+
+	time.Sleep(60 * time.Millisecond)
+
+	if err := b.beforeExecute(); err != nil {
+		t.Fatalf("first half-open probe rejected: %v", err)
+	}
+
+	b.mu.Lock()
+	if b.state != responseBreakerStateHalfOpen || b.halfOpenRequests != 1 {
+		b.mu.Unlock()
+		t.Fatalf("not in half-open after probe: state=%q halfOpen=%d", b.state, b.halfOpenRequests)
+	}
+	b.mu.Unlock()
+
+	if err := b.beforeExecute(); err == nil {
+		t.Fatal("second concurrent probe should be rejected while slot consumed")
+	}
+
+	time.Sleep(60 * time.Millisecond)
+
+	if err := b.beforeExecute(); err == nil {
+		t.Fatal("expected rejection on timeout transition back to open")
+	}
+
+	b.mu.Lock()
+	state := b.state
+	b.mu.Unlock()
+
+	if state != responseBreakerStateOpen {
+		t.Fatalf("state = %q, want open after half-open timeout", state)
+	}
+
+	time.Sleep(60 * time.Millisecond)
+
+	if err := b.beforeExecute(); err != nil {
+		t.Fatalf("breaker did not resume retry cycle: %v", err)
+	}
+}

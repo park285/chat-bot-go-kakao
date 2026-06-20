@@ -31,6 +31,7 @@ type responseBreaker struct {
 	consecutiveFailures uint32
 	halfOpenRequests    uint32
 	openedAt            time.Time
+	halfOpenedAt        time.Time
 	lastResetAt         time.Time
 }
 
@@ -91,13 +92,16 @@ func (b *responseBreaker) beforeExecute() error {
 			return errResponseBreakerOpen
 		}
 
-		b.transitionState(responseBreakerStateHalfOpen)
-
-		b.halfOpenRequests = 0
+		b.enterHalfOpen(now)
 	}
 
 	if b.state == responseBreakerStateHalfOpen {
 		if b.halfOpenRequests >= b.halfOpenMaxRequests {
+			if b.openTimeout > 0 && now.Sub(b.halfOpenedAt) >= b.openTimeout {
+				b.openedAt = now
+				b.transitionState(responseBreakerStateOpen)
+			}
+
 			return errResponseBreakerOpen
 		}
 
@@ -107,8 +111,30 @@ func (b *responseBreaker) beforeExecute() error {
 	return nil
 }
 
+func (b *responseBreaker) enterHalfOpen(now time.Time) {
+	b.transitionState(responseBreakerStateHalfOpen)
+
+	b.halfOpenRequests = 0
+	b.halfOpenedAt = now
+}
+
+func (b *responseBreaker) releaseHalfOpenProbe() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.state == responseBreakerStateHalfOpen && b.halfOpenRequests > 0 {
+		b.halfOpenRequests--
+	}
+}
+
 func (b *responseBreaker) afterExecute(err error) {
-	if b == nil || breakerExcludesError(err) {
+	if b == nil {
+		return
+	}
+
+	if breakerExcludesError(err) {
+		b.releaseHalfOpenProbe()
+
 		return
 	}
 
