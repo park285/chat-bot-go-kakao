@@ -74,12 +74,12 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 	}
 
 	if searchClient, ok := l.client.(irisNicknameHistorySearchClient); ok {
-		results, head, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
+		results, head, truncated, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
 		if searchErr != nil {
 			return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
 		}
 
-		l.writeThroughProjection(ctx, roomID, head, results)
+		l.writeThroughProjection(ctx, roomID, head, results, !truncated)
 
 		return results, nil
 	}
@@ -107,13 +107,13 @@ func (l *irisProfileLookup) lookupProjection(ctx context.Context, roomID, target
 	return results, hit
 }
 
-func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, results []NicknameLookupResult) {
+func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, results []NicknameLookupResult, complete bool) {
 	if l.projection == nil {
 		return
 	}
 
 	if err := l.projection.WriteThrough(ctx, roomID, irisNicknameSearchResult{
-		complete:               true,
+		complete:               complete,
 		durableHeadSourceLogID: durableHead,
 		matches:                results,
 	}); err != nil {
@@ -131,14 +131,14 @@ func (l *irisProfileLookup) logProjection(msg, roomID string, err error) {
 
 const nicknameExactSearchLimit = 50
 
-func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistorySearchClient, chatID int64, target string) ([]NicknameLookupResult, int64, error) {
+func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistorySearchClient, chatID int64, target string) ([]NicknameLookupResult, int64, bool, error) {
 	resp, err := client.SearchNicknameHistoryExact(ctx, chatID, target, nicknameExactSearchLimit)
 	if err != nil {
-		return nil, 0, fmt.Errorf("search nickname history exact: %w", err)
+		return nil, 0, false, fmt.Errorf("search nickname history exact: %w", err)
 	}
 
 	if resp == nil || !resp.Complete {
-		return nil, 0, fmt.Errorf("nickname history search incomplete for chat %d: %w", chatID, errNicknameSearchIncomplete)
+		return nil, 0, false, fmt.Errorf("nickname history search incomplete for chat %d: %w", chatID, errNicknameSearchIncomplete)
 	}
 
 	results := make([]NicknameLookupResult, 0, len(resp.Matches))
@@ -160,7 +160,7 @@ func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistor
 
 	sortNicknameLookupResults(results)
 
-	return results, resp.DurableHeadSourceLogID, nil
+	return results, resp.DurableHeadSourceLogID, resp.Truncated, nil
 }
 
 func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []NicknameHistoryEntry {

@@ -142,6 +142,42 @@ func TestProjectionMissFallsBackToIrisAndWritesThrough(t *testing.T) {
 	}
 }
 
+func TestProjectionTruncatedIrisIsNotCachedAsComplete(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeProjectionStore{lookupHit: false}
+	client := &stubNicknameHistorySearchClient{
+		resp: &iris.NicknameHistorySearchResponse{
+			Complete:               true,
+			Truncated:              true,
+			DurableHeadSourceLogID: 165595,
+			Matches: []iris.NicknameHistorySearchMatch{
+				{
+					UserID:         123,
+					LatestNickname: testCurrentNick,
+					History: []iris.NicknameHistoryEntry{
+						{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: 2000},
+					},
+				},
+			},
+		},
+	}
+	lookup := newSearchClientWithProjection(t, client, store)
+
+	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
+	if err != nil {
+		t.Fatalf("SearchNicknameByExact() error = %v (truncated is a successful partial result, not an error)", err)
+	}
+
+	if store.wroteComplete {
+		t.Fatal("write-through marked complete=true for a truncated result set; a capped set must not be cached as authoritative")
+	}
+
+	if len(got) != 1 || got[0].UserID != "123" {
+		t.Fatalf("results = %#v, want truncated partial result still returned to user", got)
+	}
+}
+
 func TestProjectionLookupErrorFallsBackNeverNotFound(t *testing.T) {
 	t.Parallel()
 
