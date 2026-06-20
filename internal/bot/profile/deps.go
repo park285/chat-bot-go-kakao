@@ -38,13 +38,19 @@ func (c Controller) reverseDesignatedLookupForRoom(roomID, query string) []strin
 	return reverseDesignatedLookup(c.designatedNamesForRoom(roomID), query)
 }
 
+const defaultNicknameHistoryDisplayLimit = 50
+
 func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {
 	roomLimits := c.Deps.NicknameHistoryDisplayLimits[strings.TrimSpace(roomID)]
 	if len(roomLimits) == 0 {
-		return 0
+		return defaultNicknameHistoryDisplayLimit
 	}
 
-	return roomLimits[strings.TrimSpace(userID)]
+	if limit := roomLimits[strings.TrimSpace(userID)]; limit > 0 {
+		return limit
+	}
+
+	return defaultNicknameHistoryDisplayLimit
 }
 
 //nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.

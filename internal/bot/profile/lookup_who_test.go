@@ -294,8 +294,8 @@ func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T
 		t.Fatalf("lookupNicknameHistory(other) error = %v", err)
 	}
 
-	if lookup.lastHistoryLimit != 0 {
-		t.Fatalf("ListNicknameHistory other limit = %d, want 0", lookup.lastHistoryLimit)
+	if lookup.lastHistoryLimit != defaultNicknameHistoryDisplayLimit {
+		t.Fatalf("ListNicknameHistory other limit = %d, want %d (bounded default, CB-03a)", lookup.lastHistoryLimit, defaultNicknameHistoryDisplayLimit)
 	}
 }
 
@@ -352,13 +352,15 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 }
 
 type stubProfileLookup struct {
-	history           []NicknameHistoryEntry
-	members           []NicknameMember
-	searchResults     []NicknameLookupResult
-	searchErr         error
-	listMembersCalls  int
-	listByUserIDCalls int
-	lastHistoryLimit  int
+	history            []NicknameHistoryEntry
+	members            []NicknameMember
+	membersByUserID    []NicknameMember
+	searchResults      []NicknameLookupResult
+	searchErr          error
+	listMembersCalls   int
+	listByUserIDCalls  int
+	lastHistoryLimit   int
+	historyLookupUsers []string
 }
 
 func (s *stubProfileLookup) LookupProfileImages(context.Context, string, string) ([]string, error) {
@@ -374,11 +376,12 @@ func (s *stubProfileLookup) ListMembers(context.Context, string) ([]NicknameMemb
 func (s *stubProfileLookup) ListMembersByUserID(context.Context, string, []string) ([]NicknameMember, error) {
 	s.listByUserIDCalls++
 
-	return nil, nil
+	return append([]NicknameMember(nil), s.membersByUserID...), nil
 }
 
-func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
 	s.lastHistoryLimit = limit
+	s.historyLookupUsers = append(s.historyLookupUsers, userID)
 
 	return append([]NicknameHistoryEntry(nil), s.history...), nil
 }

@@ -7,9 +7,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 )
+
+const chatSummaryMaxLookback = 7 * 24 * time.Hour
 
 type chatSummaryPageMode int
 
@@ -44,7 +47,19 @@ func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *MessageMe
 		return nil, fmt.Errorf("load latest chat summary messages: %w", err)
 	}
 
-	return messages, nil
+	return filterChatSummaryRecency(messages, time.Now().Add(-chatSummaryMaxLookback).Unix()), nil
+}
+
+func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64) []iris.RecentMessage {
+	kept := messages[:0]
+
+	for _, msg := range messages {
+		if msg.CreatedAt >= minCreatedAt {
+			kept = append(kept, msg)
+		}
+	}
+
+	return kept
 }
 
 func (c Controller) tryIncrementalFetch(ctx context.Context, meta *MessageMeta, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, error) {

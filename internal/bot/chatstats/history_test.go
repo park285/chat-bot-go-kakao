@@ -43,10 +43,30 @@ func TestLoadChatStatsNicknameHistoryReturnsEmptyOnProfileHistoryError(t *testin
 }
 
 type stubProfileHistoryLookup struct {
-	history []NicknameHistoryEntry
-	err     error
+	history   []NicknameHistoryEntry
+	err       error
+	lastLimit int
 }
 
-func (s *stubProfileHistoryLookup) ListNicknameHistory(context.Context, string, string, int) ([]NicknameHistoryEntry, error) {
+func (s *stubProfileHistoryLookup) ListNicknameHistory(_ context.Context, _, _ string, limit int) ([]NicknameHistoryEntry, error) {
+	s.lastLimit = limit
+
 	return append([]NicknameHistoryEntry(nil), s.history...), s.err
+}
+
+func TestCB03aChatStatsNicknameHistoryUsesBoundedLimit_7f98ddd6(t *testing.T) {
+	t.Parallel()
+
+	lookup := &stubProfileHistoryLookup{}
+	ctrl := Controller{Deps: Deps{ProfileHistory: lookup}}
+
+	ctrl.loadChatStatsNicknameHistory(t.Context(), &MessageMeta{RoomID: "room-1"}, "user-1")
+
+	if lookup.lastLimit != chatStatsNicknameHistoryCap {
+		t.Fatalf("ListNicknameHistory limit = %d, want bounded %d (not hardcoded 0)", lookup.lastLimit, chatStatsNicknameHistoryCap)
+	}
+
+	if lookup.lastLimit <= 0 {
+		t.Fatal("chat stats nickname history limit must be bounded (> 0)")
+	}
 }

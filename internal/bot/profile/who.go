@@ -116,11 +116,13 @@ func (c Controller) lookupWhoMentionMembers(ctx context.Context, meta *messageCo
 	for _, userID := range userIDs {
 		member, ok := membersByUserID[userID]
 		if !ok {
-			member = NicknameMember{UserID: userID}
+			continue
 		}
 
-		if fallbackNickname := fallbackNicknames[userID]; fallbackNickname != "" {
-			member.Nickname = fallbackNickname
+		if member.Nickname == "" {
+			if fallbackNickname := fallbackNicknames[userID]; fallbackNickname != "" {
+				member.Nickname = fallbackNickname
+			}
 		}
 
 		resolved = append(resolved, member)

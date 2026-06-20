@@ -8,6 +8,11 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 )
 
+const (
+	chatStatsMaxTotalEvents     = 10000
+	chatStatsNicknameHistoryCap = 50
+)
+
 func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, error) {
 	records := make([]iris.RoomEventRecord, 0)
 	after := int64(0)
@@ -21,6 +26,10 @@ func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetU
 		records = append(records, page...)
 		if len(page) < ChatStatsEventPageLimit {
 			return records, nil
+		}
+
+		if len(records) >= chatStatsMaxTotalEvents {
+			return records[:chatStatsMaxTotalEvents], nil
 		}
 
 		nextAfter := maxRoomEventID(page)
@@ -37,7 +46,7 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 		return nil
 	}
 
-	history, err := c.Deps.ProfileHistory.ListNicknameHistory(ctx, meta.RoomID, userID, 0)
+	history, err := c.Deps.ProfileHistory.ListNicknameHistory(ctx, meta.RoomID, userID, chatStatsNicknameHistoryCap)
 	if err != nil {
 		c.logChatStatsNicknameHistoryFailure(meta, userID, err)
 
