@@ -216,6 +216,16 @@ func isBannedUser(bannedUserIDs map[string]struct{}, meta *messageContext) bool 
 	return ok
 }
 
+func isBannedRoom(bannedRoomIDs map[string]struct{}, meta *messageContext) bool {
+	if len(bannedRoomIDs) == 0 {
+		return false
+	}
+
+	_, ok := bannedRoomIDs[strings.TrimSpace(meta.RoomID)]
+
+	return ok
+}
+
 func nicknameHistoryDisplayLimit(limits map[string]map[string]int, roomID, userID string) int {
 	if len(limits) == 0 {
 		return 0
@@ -250,14 +260,25 @@ func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *mes
 }
 
 func (s *Service) rejectIfBanned(meta *messageContext) bool {
-	if s == nil || !isBannedUser(s.bannedUserIDs, meta) {
+	if s == nil {
 		return false
 	}
 
-	s.observeIgnoredCommand()
-	s.logBannedUser(meta)
+	if isBannedUser(s.bannedUserIDs, meta) {
+		s.observeIgnoredCommand()
+		s.logBannedUser(meta)
 
-	return true
+		return true
+	}
+
+	if isBannedRoom(s.bannedRoomIDs, meta) {
+		s.observeIgnoredCommand()
+		s.logBannedRoom(meta)
+
+		return true
+	}
+
+	return false
 }
 
 func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
@@ -287,6 +308,20 @@ func (s *Service) logBannedUser(meta *messageContext) {
 
 	s.logger.Info(
 		"bot_ask_rejected_banned_user",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", meta.UserID),
+		slog.String("room_type", meta.RoomType),
+		slog.String("room_link_id", meta.RoomLinkID),
+	)
+}
+
+func (s *Service) logBannedRoom(meta *messageContext) {
+	if s == nil || s.logger == nil {
+		return
+	}
+
+	s.logger.Info(
+		"bot_ask_rejected_banned_room",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("room_type", meta.RoomType),

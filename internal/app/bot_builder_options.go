@@ -25,6 +25,7 @@ func buildBotOptions(
 		LawOptions:                   buildLawOptions(in),
 		LongTermMemoryEnabled:        in.Cfg.LongTermMemoryEnabled,
 		BannedUserIDs:                append([]string(nil), in.Cfg.BannedUserIDs...),
+		BannedRoomIDs:                append([]string(nil), in.Cfg.BannedRoomIDs...),
 		DesignatedUserNames:          maps.Clone(in.Cfg.DesignatedUserNames),
 		NicknameHistoryDisplayLimits: maps.Clone(in.Cfg.NicknameHistoryDisplayLimits),
 		ImageQuotaExemptRoomIDs:      append([]string(nil), in.Cfg.ImageQuotaExemptRoomIDs...),

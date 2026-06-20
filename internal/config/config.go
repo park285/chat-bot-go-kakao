@@ -238,6 +238,7 @@ type Config struct {
 	Session            SessionConfig
 
 	BannedUserIDs                []string
+	BannedRoomIDs                []string
 	DesignatedUserNames          map[string]string
 	NicknameHistoryDisplayLimits map[string]int
 	LongTermMemoryEnabled        bool

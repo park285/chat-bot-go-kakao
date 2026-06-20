@@ -46,6 +46,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminUserRoles = envutil.Map("ADMIN_USER_ROLES")
 	cfg.AdminRoomIDs = envutil.List("ADMIN_ROOM_IDS")
 	cfg.BannedUserIDs = envutil.List("BANNED_USER_IDS")
+	cfg.BannedRoomIDs = envutil.List("BANNED_ROOM_IDS")
 	cfg.DesignatedUserNames = envutil.Map("DESIGNATED_USER_NAMES")
 	cfg.NicknameHistoryDisplayLimits = positiveIntMap(envutil.Map("NICKNAME_HISTORY_DISPLAY_LIMITS"))
 	cfg.ImageThreadGraftReady = envutil.Bool("IMAGE_THREAD_GRAFT_READY", false)

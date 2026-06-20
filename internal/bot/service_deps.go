@@ -199,6 +199,7 @@ type serviceRuntimeConfig struct {
 	sessionAppendTimeout         time.Duration
 	lawKeywordExtractionTimeout  time.Duration
 	bannedUserIDs                map[string]struct{}
+	bannedRoomIDs                map[string]struct{}
 	designatedUserNames          map[string]map[string]string
 	designatedNameIndex          profile.DesignatedNameIndex
 	nicknameHistoryDisplayLimits map[string]map[string]int
@@ -225,6 +226,7 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		sessionAppendTimeout:         opts.SessionAppendTimeout,
 		lawKeywordExtractionTimeout:  opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
+		bannedRoomIDs:                normalizeRoomIDSet(opts.BannedRoomIDs),
 		designatedUserNames:          designatedUserNames,
 		designatedNameIndex:          designatedNameIndex,
 		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),
