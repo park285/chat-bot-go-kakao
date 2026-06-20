@@ -12,6 +12,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
+const sessionIndexMaxEntries = 200
+
 var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
 	// 정상 경로는 NewSessionID() ULID만 들어오므로 운영 입력에서는 no-op 가드다.
@@ -368,8 +370,14 @@ func (c *ValkeySessionCatalog) clientOrError() (valkey.Client, error) {
 }
 
 func (c *ValkeySessionCatalog) upsertSessionIndex(ctx context.Context, client valkey.Client, roomID, userID, sessionID string, at time.Time) error {
-	if err := client.Do(ctx, client.B().Zadd().Key(memoryv2.SessionIndexKey(roomID, userID)).ScoreMember().ScoreMember(float64(at.Unix()), sessionID).Build()).Error(); err != nil {
+	indexKey := memoryv2.SessionIndexKey(roomID, userID)
+
+	if err := client.Do(ctx, client.B().Zadd().Key(indexKey).ScoreMember().ScoreMember(float64(at.Unix()), sessionID).Build()).Error(); err != nil {
 		return fmt.Errorf("update session index: %w", err)
+	}
+
+	if err := client.Do(ctx, client.B().Zremrangebyrank().Key(indexKey).Start(0).Stop(int64(-sessionIndexMaxEntries-1)).Build()).Error(); err != nil {
+		return fmt.Errorf("trim session index: %w", err)
 	}
 
 	return nil

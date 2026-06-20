@@ -50,11 +50,25 @@ func isEmptyMessageContext(meta *messageContext) bool {
 func normalizeMessageThreadContext(meta *messageContext) {
 	if meta.ThreadID == "" && meta.ChatLogID != "" {
 		meta.ThreadID = meta.ChatLogID
+		meta.ThreadFromChatLogGraft = isOpenChatContext(meta)
 
 		if meta.ThreadScope == 0 {
 			meta.ThreadScope = 2
 		}
 	}
+}
+
+func isOpenChatContext(meta *messageContext) bool {
+	if meta == nil {
+		return false
+	}
+
+	roomType := strings.TrimSpace(meta.RoomType)
+	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
+		return true
+	}
+
+	return strings.TrimSpace(meta.RoomLinkID) != ""
 }
 
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
