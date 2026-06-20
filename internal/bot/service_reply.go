@@ -45,8 +45,8 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 	return strings.Join(parts, ":")
 }
 
-func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
-	target, ok := mentionTargetFromContext(meta)
+func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyCommand, bool) {
+	target, ok := mentionTargetFromContext(meta, canonicalNickname)
 	if !ok {
 		return ReplyCommand{}, false
 	}
@@ -58,13 +58,17 @@ func mentionReplyCommand(meta *messageContext) (ReplyCommand, bool) {
 	return cmd, true
 }
 
-func mentionTargetFromContext(meta *messageContext) (*MentionTarget, bool) {
+func mentionTargetFromContext(meta *messageContext, canonicalNickname string) (*MentionTarget, bool) {
 	if meta == nil {
 		return nil, false
 	}
 
 	userIDText := strings.TrimSpace(meta.UserID)
-	nickname := strings.TrimSpace(meta.SenderName)
+
+	nickname := strings.TrimSpace(canonicalNickname)
+	if nickname == "" {
+		nickname = strings.TrimSpace(meta.SenderName)
+	}
 
 	if userIDText == "" || nickname == "" {
 		return nil, false
@@ -152,7 +156,7 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext,
 		return
 	}
 
-	cmd, ok := mentionReplyCommand(meta)
+	cmd, ok := mentionReplyCommand(meta, s.canonicalSenderNickname(ctx, meta))
 	if !ok {
 		return
 	}
@@ -161,6 +165,32 @@ func (s *Service) sendResponseMention(ctx context.Context, meta *messageContext,
 	if err := s.irisClient.SendReply(replyCtx, cmd); err != nil && s.logger != nil {
 		s.logger.Warn(failureLog, slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
+}
+
+func (s *Service) canonicalSenderNickname(ctx context.Context, meta *messageContext) string {
+	if s == nil || s.profileLookup == nil || meta == nil {
+		return ""
+	}
+
+	userID := strings.TrimSpace(meta.UserID)
+	roomID := strings.TrimSpace(meta.RoomID)
+
+	if userID == "" || roomID == "" {
+		return ""
+	}
+
+	members, err := s.profileLookup.ListMembersByUserID(ctx, roomID, []string{userID})
+	if err != nil {
+		return ""
+	}
+
+	for i := range members {
+		if strings.TrimSpace(members[i].UserID) == userID {
+			return strings.TrimSpace(members[i].Nickname)
+		}
+	}
+
+	return ""
 }
 
 func (s *Service) applyReplyPolicy(err error, meta *messageContext, policy replyPolicy) bool {

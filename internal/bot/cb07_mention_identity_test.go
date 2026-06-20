@@ -1,0 +1,113 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+)
+
+type canonicalLookupStub struct {
+	members []profile.NicknameMember
+	err     error
+}
+
+func (c canonicalLookupStub) LookupProfileImages(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
+
+func (c canonicalLookupStub) ListMembers(context.Context, string) ([]profile.NicknameMember, error) {
+	return nil, nil
+}
+
+func (c canonicalLookupStub) ListMembersByUserID(context.Context, string, []string) ([]profile.NicknameMember, error) {
+	return c.members, c.err
+}
+
+func (c canonicalLookupStub) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
+	return nil, nil
+}
+
+func (c canonicalLookupStub) SearchNicknameByExact(context.Context, string, string) ([]profile.NicknameLookupResult, error) {
+	return nil, nil
+}
+
+func TestCB07MentionNicknameDerivedFromCanonicalIdentity_2694e952(t *testing.T) {
+	t.Parallel()
+
+	got := canonicalSenderNicknameOverride("canonical-nick", "spoofed-nick")
+	if got != "canonical-nick" {
+		t.Fatalf("nickname = %q, want canonical-nick", got)
+	}
+}
+
+func TestCB07SpoofedSenderNameNotRenderedInReply_2694e952(t *testing.T) {
+	t.Parallel()
+
+	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "spoofed @everyone admin"}
+
+	target, ok := mentionTargetFromContext(meta, "RealNickname")
+	if !ok {
+		t.Fatal("mentionTargetFromContext returned ok=false")
+	}
+
+	if target.Nickname != "RealNickname" {
+		t.Fatalf("nickname = %q, want RealNickname (canonical), not spoofed sender name", target.Nickname)
+	}
+
+	if target.UserID != 12345 {
+		t.Fatalf("userID = %d, want 12345", target.UserID)
+	}
+}
+
+func TestCB07CanonicalSenderNicknameResolvesByUserID_2694e952(t *testing.T) {
+	t.Parallel()
+
+	svc := &Service{
+		serviceFeatureDeps: &serviceFeatureDeps{
+			profileLookup: canonicalLookupStub{
+				members: []profile.NicknameMember{{UserID: "12345", Nickname: "CanonNick"}},
+			},
+		},
+	}
+
+	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "spoofed"}
+
+	if got := svc.canonicalSenderNickname(t.Context(), meta); got != "CanonNick" {
+		t.Fatalf("canonicalSenderNickname = %q, want CanonNick", got)
+	}
+}
+
+func TestCB07CanonicalLookupFailureFallsBackToSenderName_2694e952(t *testing.T) {
+	t.Parallel()
+
+	svc := &Service{
+		serviceFeatureDeps: &serviceFeatureDeps{
+			profileLookup: canonicalLookupStub{err: errors.New("iris unavailable")},
+		},
+	}
+
+	meta := &messageContext{UserID: "12345", RoomID: "room-1", SenderName: "FallbackNick"}
+
+	canonical := svc.canonicalSenderNickname(t.Context(), meta)
+	if canonical != "" {
+		t.Fatalf("canonicalSenderNickname on error = %q, want empty", canonical)
+	}
+
+	target, ok := mentionTargetFromContext(meta, canonical)
+	if !ok || target.Nickname != "FallbackNick" {
+		t.Fatalf("fallback target = %#v ok=%v, want sender-name fallback", target, ok)
+	}
+}
+
+func canonicalSenderNicknameOverride(canonical, sender string) string {
+	meta := &messageContext{UserID: "1", SenderName: sender}
+
+	target, ok := mentionTargetFromContext(meta, canonical)
+	if !ok {
+		return ""
+	}
+
+	return target.Nickname
+}
