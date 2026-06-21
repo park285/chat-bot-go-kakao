@@ -109,6 +109,38 @@ func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	}
 }
 
+func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.T) {
+	t.Parallel()
+
+	var compose struct {
+		Services map[string]struct {
+			Image string `yaml:"image"`
+			User  string `yaml:"user"`
+		} `yaml:"services"`
+	}
+
+	rel := filepath.Join("deploy", "compose", "infra.yml")
+	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
+		t.Fatalf("Unmarshal %s error = %v", rel, err)
+	}
+
+	postgres, ok := compose.Services["postgres"]
+	if !ok {
+		t.Fatalf("service %q missing from %s", "postgres", rel)
+	}
+
+	image := strings.TrimSpace(postgres.Image)
+	if !strings.HasPrefix(image, "postgres:") && !strings.Contains(image, ":-postgres:") {
+		t.Fatalf("postgres image = %q; 6eb81bbf accepts no explicit user: only because the official postgres image entrypoint drops to uid 999 (gosu). A non-official default image voids that acceptance and needs an explicit non-root user: plus a fresh-volume chown story", image)
+	}
+
+	if forced := strings.TrimSpace(postgres.User); forced != "" {
+		if forced == "0" || strings.HasPrefix(forced, "0:") || strings.Contains(forced, ":-0") {
+			t.Fatalf("postgres user = %q resolves to root; must stay unset (official entrypoint drops to 999) or pin a non-root uid", forced)
+		}
+	}
+}
+
 func TestOPS01DailyRollupSkipsSymlink_c99e3cb7(t *testing.T) {
 	t.Parallel()
 
