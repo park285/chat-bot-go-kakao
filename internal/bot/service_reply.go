@@ -32,19 +32,38 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 		return ""
 	}
 
-	chatLogID := strings.TrimSpace(meta.ChatLogID)
-	if chatLogID == "" {
+	seed := replyDedupSeed(meta)
+	if seed == "" {
 		return ""
 	}
 
 	parts := []string{
 		"chatbotgo",
-		truncatedHash(chatLogID),
+		truncatedHash(seed),
 		strings.TrimSpace(kind),
 		truncatedHash(payload),
 	}
 
 	return strings.Join(parts, ":")
+}
+
+func replyDedupSeed(meta *messageContext) string {
+	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
+		return chatLogID
+	}
+
+	roomID := strings.TrimSpace(meta.RoomID)
+	if roomID == "" {
+		return ""
+	}
+
+	return strings.Join([]string{
+		"fb",
+		roomID,
+		strings.TrimSpace(meta.UserID),
+		strings.TrimSpace(meta.ThreadID),
+		strconv.Itoa(meta.ThreadScope),
+	}, "\x1f")
 }
 
 func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyCommand, bool) {

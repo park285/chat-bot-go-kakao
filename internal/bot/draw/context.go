@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -30,19 +31,38 @@ func replyClientRequestID(meta *MessageMeta, kind, payload string) string {
 		return ""
 	}
 
-	chatLogID := strings.TrimSpace(meta.ChatLogID)
-	if chatLogID == "" {
+	seed := replyDedupSeed(meta)
+	if seed == "" {
 		return ""
 	}
 
 	parts := []string{
 		"chatbotgo",
-		truncatedHash(chatLogID),
+		truncatedHash(seed),
 		strings.TrimSpace(kind),
 		truncatedHash(payload),
 	}
 
 	return strings.Join(parts, ":")
+}
+
+func replyDedupSeed(meta *MessageMeta) string {
+	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
+		return chatLogID
+	}
+
+	roomID := strings.TrimSpace(meta.RoomID)
+	if roomID == "" {
+		return ""
+	}
+
+	return strings.Join([]string{
+		"fb",
+		roomID,
+		strings.TrimSpace(meta.UserID),
+		strings.TrimSpace(meta.ThreadID),
+		strconv.Itoa(meta.ThreadScope),
+	}, "\x1f")
 }
 
 func truncatedHash(input string) string {

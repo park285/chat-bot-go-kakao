@@ -216,6 +216,45 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 	}
 }
 
+func TestReplyCommandFallbackClientRequestIDWhenNoChatLogID(t *testing.T) {
+	t.Parallel()
+
+	base := &messageContext{
+		RoomID:   captureTestRoomID,
+		UserID:   captureTestUserID,
+		ThreadID: "thread-1",
+	}
+
+	first := replyCommand(base, testActionAnswer)
+	if first.ClientRequestID == "" {
+		t.Fatal("fallback ClientRequestID is empty, want dedup id when chatLogId absent")
+	}
+
+	second := replyCommand(base, testActionAnswer)
+	if first.ClientRequestID != second.ClientRequestID {
+		t.Fatalf("ClientRequestID = %q then %q, want retry-stable id", first.ClientRequestID, second.ClientRequestID)
+	}
+
+	if changed := replyCommand(base, "different answer"); changed.ClientRequestID == first.ClientRequestID {
+		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
+	}
+
+	otherUser := &messageContext{RoomID: captureTestRoomID, UserID: "other-user", ThreadID: "thread-1"}
+	if replyCommand(otherUser, testActionAnswer).ClientRequestID == first.ClientRequestID {
+		t.Fatal("distinct user produced same dedup id, want user-distinct fallback")
+	}
+
+	withChatLog := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-1", ChatLogID: "3796822474849894401"}
+	if replyCommand(withChatLog, testActionAnswer).ClientRequestID == first.ClientRequestID {
+		t.Fatal("fallback id collided with chatLogId-based id, want namespace separation")
+	}
+
+	noRoom := &messageContext{UserID: captureTestUserID}
+	if id := replyCommand(noRoom, testActionAnswer).ClientRequestID; id != "" {
+		t.Fatalf("ClientRequestID = %q with no room/chatLogId, want empty (no-dedup)", id)
+	}
+}
+
 func TestIncomingMessageFromIrisPrefersChatIDOverRoomAlias(t *testing.T) {
 	t.Parallel()
 
