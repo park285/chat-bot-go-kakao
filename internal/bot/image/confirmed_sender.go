@@ -189,9 +189,11 @@ func NormalizeReplyAcceptedResponse(accepted *iris.ReplyAcceptedResponse) {
 		return
 	}
 
-	if strings.TrimSpace(accepted.Delivery) == "" {
-		accepted.Delivery = "queued"
+	if strings.TrimSpace(accepted.Delivery) != "" {
+		return
 	}
+
+	accepted.Delivery = "queued"
 
 	if !accepted.Success {
 		accepted.Success = true

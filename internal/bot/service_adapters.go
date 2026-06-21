@@ -134,6 +134,7 @@ func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 		NicknameEvents:     s.nicknameEvents,
 		DesignatedNames:    s.designatedUserNames,
 		NicknameProjection: nicknameProjectionInvalidator(s),
+		BannedUserIDs:      s.bannedUserIDs,
 	}
 }
 

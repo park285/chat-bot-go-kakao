@@ -55,6 +55,7 @@ const (
 
 	testRoomTypeDirectChat = "DirectChat"
 	testMessageTypeText    = "text"
+	testReplyTypeImage     = "image"
 
 	testLawSystemPrompt = "system\n{law_text}"
 	testManualSave      = "manual_save"

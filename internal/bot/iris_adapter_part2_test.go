@@ -226,3 +226,36 @@ func TestConfirmedImageReplySender_ReturnsFailureStatus(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "upload rejected")
 }
+
+func TestConfirmedImageReplySender_SurfacesExplicitRejection(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !assertConfirmedImageReplyHeaders(t, w, r) {
+			return
+		}
+
+		writeConfirmedImageReplyJSON(t, w, iris.ReplyAcceptedResponse{
+			Success:   false,
+			Delivery:  "sync",
+			RequestID: "req-rejected",
+			Room:      captureTestRoomID,
+			Type:      testReplyTypeImage,
+		})
+	}))
+	defer server.Close()
+
+	client := iris.NewH2CClient(server.URL, "bot-token",
+		iris.WithHTTPClient(server.Client()),
+		iris.WithHMACSecret("bot-token"),
+	)
+	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+
+	err := sender.SendImageReply(t.Context(), ImageReplyCommand{
+		RoomID:    captureTestRoomID,
+		ImageData: []byte("base64data"),
+	})
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "not accepted")
+}

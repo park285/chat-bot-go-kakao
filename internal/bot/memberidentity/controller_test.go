@@ -60,6 +60,23 @@ func TestHandleMemberNicknameUpdatedNotifiesWithoutHistoryStore(t *testing.T) {
 	}
 }
 
+func TestHandleMemberNicknameUpdatedSuppressesBannedUser(t *testing.T) {
+	runtime := &recordingRuntime{}
+
+	controller := Controller{Deps: Deps{
+		Runtime:        runtime,
+		Messages:       newTestMessages(t),
+		NicknameEvents: NewNicknameEventDeduper(),
+		BannedUserIDs:  map[string]struct{}{"8691114094424718810": {}},
+	}}
+
+	controller.HandleMemberNicknameUpdated(t.Context(), validNicknameEvent, &MessageMeta{})
+
+	if runtime.calls != 0 {
+		t.Fatalf("notification calls = %d, want 0 for banned event.UserID", runtime.calls)
+	}
+}
+
 func TestHandleMemberNicknameUpdatedInvalidPayloadDoesNotNotify(t *testing.T) {
 	runtime := &recordingRuntime{}
 

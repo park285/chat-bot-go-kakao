@@ -38,6 +38,7 @@ type Deps struct {
 	NicknameEvents     *NicknameEventDeduper
 	DesignatedNames    map[string]map[string]string
 	NicknameProjection NicknameProjectionInvalidator
+	BannedUserIDs      map[string]struct{}
 }
 
 type Controller struct {
@@ -133,11 +134,16 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		return
 	}
 
+	targetUserID := strconv.FormatInt(event.UserID, 10)
+
+	if c.isBannedUser(targetUserID) {
+		return
+	}
+
 	if !c.markNicknameEventUnseen(event.ChatID, event.SourceLogID) {
 		return
 	}
 
-	targetUserID := strconv.FormatInt(event.UserID, 10)
 	roomID := strconv.FormatInt(event.ChatID, 10)
 
 	c.invalidateNicknameProjection(ctx, roomID, event.SourceLogID)
@@ -183,6 +189,16 @@ func (c Controller) invalidateNicknameProjection(ctx context.Context, roomID str
 			slog.Any("error", err),
 		)
 	}
+}
+
+func (c Controller) isBannedUser(userID string) bool {
+	if len(c.Deps.BannedUserIDs) == 0 {
+		return false
+	}
+
+	_, banned := c.Deps.BannedUserIDs[strings.TrimSpace(userID)]
+
+	return banned
 }
 
 func (c Controller) markNicknameEventUnseen(chatID, sourceLogID int64) bool {
