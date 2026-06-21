@@ -66,12 +66,13 @@ func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, err
 		return output, nil
 	}
 
-	if err := b.beforeExecute(); err != nil {
+	probeToken, err := b.beforeExecute()
+	if err != nil {
 		return zero, fmt.Errorf("response breaker before execute: %w", err)
 	}
 
 	output, err := fn()
-	b.afterExecute(err)
+	b.afterExecute(probeToken, err)
 
 	if err != nil {
 		return zero, fmt.Errorf("response breaker execute: %w", err)
@@ -80,7 +81,7 @@ func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, err
 	return output, nil
 }
 
-func (b *responseBreaker) beforeExecute() error {
+func (b *responseBreaker) beforeExecute() (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -89,7 +90,7 @@ func (b *responseBreaker) beforeExecute() error {
 
 	if b.state == responseBreakerStateOpen {
 		if now.Sub(b.openedAt) < b.openTimeout {
-			return errResponseBreakerOpen
+			return false, errResponseBreakerOpen
 		}
 
 		b.enterHalfOpen(now)
@@ -102,13 +103,15 @@ func (b *responseBreaker) beforeExecute() error {
 				b.transitionState(responseBreakerStateOpen)
 			}
 
-			return errResponseBreakerOpen
+			return false, errResponseBreakerOpen
 		}
 
 		b.halfOpenRequests++
+
+		return true, nil
 	}
 
-	return nil
+	return false, nil
 }
 
 func (b *responseBreaker) enterHalfOpen(now time.Time) {
@@ -127,13 +130,15 @@ func (b *responseBreaker) releaseHalfOpenProbe() {
 	}
 }
 
-func (b *responseBreaker) afterExecute(err error) {
+func (b *responseBreaker) afterExecute(probeToken bool, err error) {
 	if b == nil {
 		return
 	}
 
 	if breakerExcludesError(err) {
-		b.releaseHalfOpenProbe()
+		if probeToken {
+			b.releaseHalfOpenProbe()
+		}
 
 		return
 	}

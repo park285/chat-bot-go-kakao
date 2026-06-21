@@ -174,6 +174,14 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 	defer close(g.done)
 
+	defer func() {
+		if r := recover(); r != nil {
+			g.recordLoss(fmt.Errorf("%w: renew loop panic: %v", ErrWriterGuardLost, r))
+
+			panic(r)
+		}
+	}()
+
 	interval := g.ttl / 3
 	if interval <= 0 {
 		interval = time.Second

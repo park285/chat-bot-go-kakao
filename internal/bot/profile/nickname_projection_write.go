@@ -1,0 +1,175 @@
+package profile
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+)
+
+func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" || !resp.complete {
+		return nil
+	}
+
+	if len(resp.matches) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin projection write-through: %w", err)
+	}
+
+	committed := false
+
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	if writeErr := s.rewriteProjectionEvents(ctx, tx, roomID, resp.query, resp.matches); writeErr != nil {
+		return fmt.Errorf("projection write-through events: %w", writeErr)
+	}
+
+	if stateErr := s.upsertProjectionSyncState(ctx, tx, roomID, resp.durableHeadSourceLogID); stateErr != nil {
+		return fmt.Errorf("projection write-through sync state: %w", stateErr)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit projection write-through: %w", err)
+	}
+
+	committed = true
+
+	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
+	if target := strings.TrimSpace(query); target != "" {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM nickname_projection_events
+             WHERE room_id = $1
+               AND (previous_display_name = $2 OR current_display_name = $2)`,
+			roomID, target,
+		); err != nil {
+			return fmt.Errorf("clear projection query scope: %w", err)
+		}
+	}
+
+	for i := range matches {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM nickname_projection_events WHERE room_id = $1 AND user_id = $2`,
+			roomID, matches[i].UserID,
+		); err != nil {
+			return fmt.Errorf("clear projection user scope: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
+	if err := s.clearProjectionScope(ctx, tx, roomID, query, matches); err != nil {
+		return fmt.Errorf("clear projection scope: %w", err)
+	}
+
+	for i := range matches {
+		match := matches[i]
+		for j := range match.History {
+			entry := match.History[j]
+
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO nickname_projection_events
+                     (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (room_id, source_log_id) DO UPDATE SET
+                     user_id = EXCLUDED.user_id,
+                     previous_display_name = EXCLUDED.previous_display_name,
+                     current_display_name = EXCLUDED.current_display_name,
+                     created_at_ms = EXCLUDED.created_at_ms`,
+				roomID,
+				projectionEventSourceLogID(roomID, match.UserID, j, entry),
+				match.UserID,
+				strings.TrimSpace(entry.OldNickname),
+				strings.TrimSpace(entry.NewNickname),
+				entry.Timestamp,
+			); err != nil {
+				return fmt.Errorf("insert projection event: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string, durableHeadSourceLogID int64) error {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO nickname_projection_sync_state
+             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
+         VALUES ($1, $2, $2, true, now(), now() + $3::interval, $4, '')
+         ON CONFLICT (room_id) DO UPDATE SET
+             as_of_source_log_id = EXCLUDED.as_of_source_log_id,
+             iris_head_source_log_id = GREATEST(nickname_projection_sync_state.iris_head_source_log_id, EXCLUDED.iris_head_source_log_id),
+             complete = true,
+             built_at = now(),
+             expires_at = EXCLUDED.expires_at,
+             status = EXCLUDED.status,
+             last_error = ''`,
+		roomID,
+		durableHeadSourceLogID,
+		nicknameProjectionTTL.String(),
+		nicknameProjectionStatusFresh,
+	); err != nil {
+		return fmt.Errorf("upsert projection sync state: %w", err)
+	}
+
+	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" || sourceLogID <= 0 {
+		return nil
+	}
+
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO nickname_projection_sync_state
+             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
+         VALUES ($1, 0, $2, false, now(), now(), 'stale', '')
+         ON CONFLICT (room_id) DO UPDATE SET
+             iris_head_source_log_id = GREATEST(nickname_projection_sync_state.iris_head_source_log_id, EXCLUDED.iris_head_source_log_id)`,
+		roomID,
+		sourceLogID,
+	); err != nil {
+		return fmt.Errorf("advance projection head: %w", err)
+	}
+
+	return nil
+}
+
+func projectionEventSourceLogID(roomID, userID string, idx int, entry NicknameHistoryEntry) int64 {
+	h := int64(idx + 1)
+
+	for _, r := range roomID + ":" + userID {
+		h = h*31 + int64(r)
+	}
+
+	h = h*31 + entry.Timestamp
+
+	if h < 0 {
+		h = -h
+	}
+
+	return h
+}

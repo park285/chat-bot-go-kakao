@@ -32,6 +32,10 @@ func (r commandRouter) dispatch(ctx context.Context, svc *Service, meta *message
 		return false
 	}
 
+	if svc.rejectIfBanned(meta) {
+		return true
+	}
+
 	handler(svc, ctx, meta, parsed)
 
 	return true

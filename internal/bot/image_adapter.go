@@ -28,19 +28,20 @@ func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
 	}
 
 	return &image.MessageMeta{
-		RoomID:             meta.RoomID,
-		ThreadID:           meta.ThreadID,
-		ActiveSessionID:    meta.ActiveSessionID,
-		ActiveThreadID:     meta.ActiveThreadID,
-		SessionModel:       meta.SessionModel,
-		SessionTemperature: meta.SessionTemperature,
-		ThreadScope:        meta.ThreadScope,
-		ObservedThreadID:   meta.ObservedThreadID,
-		ChatLogID:          meta.ChatLogID,
-		RoomType:           meta.RoomType,
-		RoomLinkID:         meta.RoomLinkID,
-		UserID:             meta.UserID,
-		SenderName:         meta.SenderName,
+		RoomID:                 meta.RoomID,
+		ThreadID:               meta.ThreadID,
+		ActiveSessionID:        meta.ActiveSessionID,
+		ActiveThreadID:         meta.ActiveThreadID,
+		SessionModel:           meta.SessionModel,
+		SessionTemperature:     meta.SessionTemperature,
+		ThreadScope:            meta.ThreadScope,
+		ObservedThreadID:       meta.ObservedThreadID,
+		ChatLogID:              meta.ChatLogID,
+		RoomType:               meta.RoomType,
+		RoomLinkID:             meta.RoomLinkID,
+		UserID:                 meta.UserID,
+		SenderName:             meta.SenderName,
+		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
 	}
 }
 

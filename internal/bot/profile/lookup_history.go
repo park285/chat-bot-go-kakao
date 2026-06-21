@@ -79,7 +79,7 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 			return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
 		}
 
-		l.writeThroughProjection(ctx, roomID, head, results, !truncated)
+		l.writeThroughProjection(ctx, roomID, head, target, results, !truncated)
 
 		return results, nil
 	}
@@ -107,7 +107,7 @@ func (l *irisProfileLookup) lookupProjection(ctx context.Context, roomID, target
 	return results, hit
 }
 
-func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, results []NicknameLookupResult, complete bool) {
+func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, query string, results []NicknameLookupResult, complete bool) {
 	if l.projection == nil {
 		return
 	}
@@ -115,6 +115,7 @@ func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID s
 	if err := l.projection.WriteThrough(ctx, roomID, irisNicknameSearchResult{
 		complete:               complete,
 		durableHeadSourceLogID: durableHead,
+		query:                  query,
 		matches:                results,
 	}); err != nil {
 		l.logProjection("nickname_projection_write_through_failed", roomID, err)

@@ -19,11 +19,12 @@ func newTestBreaker(failureThreshold, halfOpenMax uint32, openTimeout time.Durat
 
 func tripBreakerOpen(b *responseBreaker, failureThreshold uint32) {
 	for range failureThreshold {
-		if err := b.beforeExecute(); err != nil {
+		probeToken, err := b.beforeExecute()
+		if err != nil {
 			continue
 		}
 
-		b.afterExecute(errors.New("backend failure"))
+		b.afterExecute(probeToken, errors.New("backend failure"))
 	}
 }
 
@@ -38,17 +39,19 @@ func TestCB06BreakerHalfOpenRecoversAfterExcludedProbe_b0e9f218(t *testing.T) {
 
 	time.Sleep(60 * time.Millisecond)
 
-	if err := b.beforeExecute(); err != nil {
+	probeToken, err := b.beforeExecute()
+	if err != nil {
 		t.Fatalf("half-open probe rejected: %v", err)
 	}
 
-	b.afterExecute(context.DeadlineExceeded)
+	b.afterExecute(probeToken, context.DeadlineExceeded)
 
-	if err := b.beforeExecute(); err != nil {
+	nextToken, err := b.beforeExecute()
+	if err != nil {
 		t.Fatalf("breaker stuck after excluded probe released slot: %v", err)
 	}
 
-	b.afterExecute(nil)
+	b.afterExecute(nextToken, nil)
 
 	if b.state != responseBreakerStateClosed {
 		t.Fatalf("state = %q, want closed after successful probe", b.state)
@@ -62,7 +65,7 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 
 	time.Sleep(60 * time.Millisecond)
 
-	if err := b.beforeExecute(); err != nil {
+	if _, err := b.beforeExecute(); err != nil {
 		t.Fatalf("first half-open probe rejected: %v", err)
 	}
 
@@ -75,13 +78,13 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 
 	b.mu.Unlock()
 
-	if err := b.beforeExecute(); err == nil {
+	if _, err := b.beforeExecute(); err == nil {
 		t.Fatal("second concurrent probe should be rejected while slot consumed")
 	}
 
 	time.Sleep(60 * time.Millisecond)
 
-	if err := b.beforeExecute(); err == nil {
+	if _, err := b.beforeExecute(); err == nil {
 		t.Fatal("expected rejection on timeout transition back to open")
 	}
 
@@ -96,7 +99,7 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 
 	time.Sleep(60 * time.Millisecond)
 
-	if err := b.beforeExecute(); err != nil {
+	if _, err := b.beforeExecute(); err != nil {
 		t.Fatalf("breaker did not resume retry cycle: %v", err)
 	}
 }
