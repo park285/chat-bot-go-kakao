@@ -1,5 +1,7 @@
 package bot
 
+import "time"
+
 type stubMetrics struct {
 	askAccepted          int
 	ignored              int
@@ -16,6 +18,9 @@ type stubMetrics struct {
 	drawAccepted         int
 	drawQueueFull        int
 	commandQueueFull     int
+	llmGenerations       int
+	llmInputTokens       int
+	llmCachedInputTokens int
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
@@ -47,5 +52,11 @@ func (s *stubMetrics) ObserveDrawAccepted() { s.drawAccepted++ }
 func (s *stubMetrics) ObserveDrawQueueFull() { s.drawQueueFull++ }
 
 func (s *stubMetrics) ObserveCommandQueueFull() { s.commandQueueFull++ }
+
+func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+	s.llmGenerations++
+	s.llmInputTokens += inputTokens
+	s.llmCachedInputTokens += cachedInputTokens
+}
 
 var _ botMetrics = (*stubMetrics)(nil)

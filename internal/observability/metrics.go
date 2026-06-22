@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/park285/shared-go/pkg/obsmetrics"
 )
@@ -33,18 +34,43 @@ type Metrics struct {
 	drawQueueFull                   atomic.Uint64
 	commandQueueFull                atomic.Uint64
 
+	llmInputTokens       atomic.Uint64
+	llmCachedInputTokens atomic.Uint64
+
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
 
 	agentMemoryUpsertBatchSize *obsmetrics.Histogram
+	llmGenerationDuration      *obsmetrics.Histogram
 }
 
 var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
+
+var llmGenerationDurationBuckets = []float64{0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120}
 
 func NewMetrics() *Metrics {
 	return &Metrics{
 		WebhookMetrics:             obsmetrics.NewWebhookMetrics("chat_bot"),
 		agentMemoryUpsertBatchSize: obsmetrics.NewHistogram(agentMemoryUpsertBatchSizeBuckets),
+		llmGenerationDuration:      obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+	}
+}
+
+func (m *Metrics) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int) {
+	if m == nil {
+		return
+	}
+
+	if m.llmGenerationDuration != nil {
+		m.llmGenerationDuration.Observe(d.Seconds())
+	}
+
+	if inputTokens > 0 {
+		m.llmInputTokens.Add(uint64(inputTokens))
+	}
+
+	if cachedInputTokens > 0 {
+		m.llmCachedInputTokens.Add(uint64(cachedInputTokens))
 	}
 }
 
@@ -216,6 +242,8 @@ func (m *Metrics) Handler() http.Handler {
 			{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
 			{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
 			{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},
+			{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
+			{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},
 		}
 		for _, c := range counters {
 			if !obsmetrics.WriteCounter(w, c.name, c.help, c.value) {
@@ -225,6 +253,12 @@ func (m *Metrics) Handler() http.Handler {
 
 		if m.agentMemoryUpsertBatchSize != nil {
 			if !obsmetrics.WriteHistogram(w, "chat_bot_agentmemory_upsert_batch_size", "Number of records submitted per agent memory UpsertBatch call.", m.agentMemoryUpsertBatchSize.Snapshot()) {
+				return
+			}
+		}
+
+		if m.llmGenerationDuration != nil {
+			if !obsmetrics.WriteHistogram(w, "chat_bot_llm_generation_duration_seconds", "Latency of the LLM answer generation call on the !질문 path.", m.llmGenerationDuration.Snapshot()) {
 				return
 			}
 		}

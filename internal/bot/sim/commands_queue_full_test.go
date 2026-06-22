@@ -3,18 +3,28 @@ package sim
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 type simTestMetrics struct {
-	askAccepted      int
-	templateFailures int
+	askAccepted          int
+	templateFailures     int
+	llmGenerations       int
+	llmInputTokens       int
+	llmCachedInputTokens int
 }
 
 func (m *simTestMetrics) ObserveBotAskAccepted() { m.askAccepted++ }
 
 func (m *simTestMetrics) ObserveBotTemplateFailure() { m.templateFailures++ }
+
+func (m *simTestMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+	m.llmGenerations++
+	m.llmInputTokens += inputTokens
+	m.llmCachedInputTokens += cachedInputTokens
+}
 
 func TestSimCommandsQueueFullReplyQueueFull(t *testing.T) {
 	t.Parallel()

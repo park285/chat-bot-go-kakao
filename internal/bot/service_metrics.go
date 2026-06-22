@@ -1,5 +1,7 @@
 package bot
 
+import "time"
+
 type botAskAcceptedObserver interface {
 	ObserveBotAskAccepted()
 }
@@ -60,6 +62,10 @@ type commandQueueFullObserver interface {
 	ObserveCommandQueueFull()
 }
 
+type llmGenerationObserver interface {
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+}
+
 //nolint:interfacebloat // Bot metrics are intentionally kept as one explicit contract with a no-op implementation.
 type botMetrics interface {
 	botAskAcceptedObserver
@@ -77,6 +83,7 @@ type botMetrics interface {
 	drawAcceptedObserver
 	drawQueueFullObserver
 	commandQueueFullObserver
+	llmGenerationObserver
 }
 
 type noopBotMetrics struct{}
@@ -118,3 +125,5 @@ func (noopBotMetrics) ObserveDrawAccepted() {}
 func (noopBotMetrics) ObserveDrawQueueFull() {}
 
 func (noopBotMetrics) ObserveCommandQueueFull() {}
+
+func (noopBotMetrics) ObserveLLMGeneration(time.Duration, int, int) {}

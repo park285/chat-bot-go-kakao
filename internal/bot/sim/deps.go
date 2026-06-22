@@ -76,6 +76,7 @@ type PromptGuard interface {
 type BotMetrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotTemplateFailure()
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }
 
 type SessionStore interface {

@@ -342,10 +342,13 @@ func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *MessageMe
 }
 
 type testLawMetrics struct {
-	askAccepted   int
-	usageReplies  int
-	answerReplies int
-	replyFailures int
+	askAccepted          int
+	usageReplies         int
+	answerReplies        int
+	replyFailures        int
+	llmGenerations       int
+	llmInputTokens       int
+	llmCachedInputTokens int
 }
 
 func (m *testLawMetrics) ObserveBotAskAccepted() { m.askAccepted++ }
@@ -353,6 +356,12 @@ func (m *testLawMetrics) ObserveBotUsageReply()  { m.usageReplies++ }
 func (m *testLawMetrics) ObserveBotAnswerReply() { m.answerReplies++ }
 func (m *testLawMetrics) ObserveBotReplyFailure() {
 	m.replyFailures++
+}
+
+func (m *testLawMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+	m.llmGenerations++
+	m.llmInputTokens += inputTokens
+	m.llmCachedInputTokens += cachedInputTokens
 }
 
 type testLawSessionStore struct {

@@ -102,6 +102,10 @@ func (s Controller) generateAnswer(
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	})
 
+	if s.Deps.Metrics != nil {
+		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+	}
+
 	return answer, nil
 }
 

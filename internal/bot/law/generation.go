@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -141,9 +142,15 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 		req.ResponseFormat = format
 	}
 
+	generateStartedAt := time.Now()
+
 	answer, err := c.generator.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law followup answer: %w", err)
+	}
+
+	if c.metrics != nil {
+		c.metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
 
 	return answer, nil
@@ -194,9 +201,15 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 		req.ResponseFormat = format
 	}
 
+	generateStartedAt := time.Now()
+
 	answer, err := c.generator.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law answer: %w", err)
+	}
+
+	if c.metrics != nil {
+		c.metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
 
 	return answer, nil

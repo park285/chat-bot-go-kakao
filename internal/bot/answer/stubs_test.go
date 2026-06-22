@@ -172,11 +172,14 @@ var _ PromptGuard = (*stubGuard)(nil)
 // -- stubMetrics --
 
 type stubMetrics struct {
-	askAccepted         int
-	templateFailures    int
-	generationFailed    int
-	safetyBlocked       int
-	sessionAppendFailed int
+	askAccepted          int
+	templateFailures     int
+	generationFailed     int
+	safetyBlocked        int
+	sessionAppendFailed  int
+	llmGenerations       int
+	llmInputTokens       int
+	llmCachedInputTokens int
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted()          { s.askAccepted++ }
@@ -184,6 +187,12 @@ func (s *stubMetrics) ObserveBotTemplateFailure()      { s.templateFailures++ }
 func (s *stubMetrics) ObserveBotGenerationFailure()    { s.generationFailed++ }
 func (s *stubMetrics) ObserveBotSafetyBlocked()        { s.safetyBlocked++ }
 func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++ }
+
+func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
+	s.llmGenerations++
+	s.llmInputTokens += inputTokens
+	s.llmCachedInputTokens += cachedInputTokens
+}
 
 var _ BotMetrics = (*stubMetrics)(nil)
 

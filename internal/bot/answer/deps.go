@@ -90,6 +90,7 @@ type BotMetrics interface {
 	ObserveBotGenerationFailure()
 	ObserveBotSafetyBlocked()
 	ObserveBotSessionAppendFailure()
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }
 
 type SessionStore interface {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -82,11 +83,17 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *messa
 		req.ResponseFormat = format
 	}
 
+	generateStartedAt := time.Now()
+
 	narrative, err := s.Deps.Generator.Complete(ctx, req)
 	if err != nil {
 		s.Deps.Runtime.HandleGenerationError(ctx, meta, normalizedPrompt, s.Deps.GenerationTimeout, err)
 
 		return simulationNarrativeResult{}, false
+	}
+
+	if s.Deps.Metrics != nil {
+		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), narrative.Usage.InputTokens, narrative.Usage.CachedInput)
 	}
 
 	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, resolveStoredModel(narrative.Model, meta.SessionModel), narrative.Text)

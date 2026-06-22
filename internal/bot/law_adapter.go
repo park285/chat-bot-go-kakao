@@ -121,3 +121,9 @@ func (a lawMetricsAdapter) ObserveBotReplyFailure() {
 		a.inner.ObserveBotReplyFailure()
 	}
 }
+
+func (a lawMetricsAdapter) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int) {
+	if a.inner != nil {
+		a.inner.ObserveLLMGeneration(d, inputTokens, cachedInputTokens)
+	}
+}
