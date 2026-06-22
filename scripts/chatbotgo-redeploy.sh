@@ -280,7 +280,6 @@ ensure_runtime_user_env
 validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
 require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"
-BOT_INTERNAL_READY_URL="$(chatbotgo_h3_probe_url /ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"
 
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
@@ -327,11 +326,6 @@ if (( SKIP_HEALTH == 0 )); then
     exit 1
   }
   echo "[chatbotgo-redeploy] bot /health (H3): ok"
-  docker exec "$BOT_CONTAINER_ID" /app/healthcheck "$BOT_INTERNAL_READY_URL" || {
-    dump_failure_context
-    exit 1
-  }
-  echo "[chatbotgo-redeploy] bot /ready (H3): ok"
 fi
 
 verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot" || {

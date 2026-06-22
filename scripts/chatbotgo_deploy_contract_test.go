@@ -111,8 +111,8 @@ func TestChatbotgoComposeHealthcheckUsesH3(t *testing.T) {
 	}
 
 	test := bot.Healthcheck.Test
-	if len(test) == 0 || !strings.HasPrefix(test[len(test)-1], "https://") {
-		t.Fatalf("bot-chatbotgo healthcheck test = %#v, want https:// URL (H3)", test)
+	if len(test) == 0 || !strings.HasPrefix(test[len(test)-1], "https://") || !strings.HasSuffix(test[len(test)-1], "/health") {
+		t.Fatalf("bot-chatbotgo healthcheck test = %#v, want H3 cache-independent /health endpoint", test)
 	}
 
 	for _, key := range []string{"HEALTHCHECK_SERVER_NAME", "HEALTHCHECK_CA_CERT_FILE"} {
@@ -135,6 +135,10 @@ func TestChatbotgoRedeployVerifiesBotViaContainerHealth(t *testing.T) {
 
 	if !strings.Contains(content, "wait_for_bot_container_healthy") {
 		t.Fatal("chatbotgo-redeploy.sh must wait on the container healthcheck (H3-aware) for the bot")
+	}
+
+	if strings.Contains(content, "BOT_INTERNAL_READY_URL") || strings.Contains(content, "/ready (H3): ok") {
+		t.Fatal("chatbotgo-redeploy.sh must not block deploys on public /ready; it is cache-only and fail-closed on cache miss")
 	}
 }
 
@@ -211,7 +215,6 @@ func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$COMPOSE_FILE" "$@"`,
 		`docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$INFRA_COMPOSE_FILE" "$@"`,
 		`BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"`,
-		`BOT_INTERNAL_READY_URL="$(chatbotgo_h3_probe_url /ready "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE")"`,
 	} {
 		if !strings.Contains(content, required) {
 			t.Fatalf("chatbotgo-redeploy.sh missing rendered env contract %q", required)
