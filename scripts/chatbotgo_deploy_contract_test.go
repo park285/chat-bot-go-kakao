@@ -180,13 +180,9 @@ func TestChatbotgoRedeployVerifiesContainerBinaryMetadata(t *testing.T) {
 	for _, required := range []string{
 		"verify_container_binary_build_metadata",
 		`require_command go`,
+		`. "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"`,
 		`go version -m "$tmp_copy"`,
-		`$'path\t'"$want_path"`,
-		`$'build\t-tags=timetzdata'`,
-		`$'build\t-trimpath=true'`,
-		`$'build\tCGO_ENABLED=0'`,
-		`$'build\tGOOS=linux'`,
-		`$'mod\tgithub.com/kapu/chat-bot-go-kakao'`,
+		`verify_go_build_metadata_entries "$name" "$metadata" "$want_path"`,
 		`verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"`,
 	} {
 		if !strings.Contains(content, required) {

@@ -14,6 +14,7 @@ export CHATBOTGO_BOT_ENV_FILE="${CHATBOTGO_BOT_ENV_FILE:-/run/chatbotgo/bot.env}
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL)
 
 . "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
 
 usage() {
   cat <<'EOF'
@@ -210,19 +211,7 @@ verify_container_binary_build_metadata() {
     return 1
   fi
 
-  for required in \
-    $'path\t'"$want_path" \
-    $'build\t-tags=timetzdata' \
-    $'build\t-trimpath=true' \
-    $'build\tCGO_ENABLED=0' \
-    $'build\tGOOS=linux'; do
-    if ! grep -Fqx -- "$required" <<<"$metadata"; then
-      echo "[chatbotgo-redeploy] ${name} binary metadata missing required entry: ${required}" >&2
-      return 1
-    fi
-  done
-  if ! grep -Fq -- $'mod\tgithub.com/kapu/chat-bot-go-kakao' <<<"$metadata"; then
-    echo "[chatbotgo-redeploy] ${name} binary metadata missing module path" >&2
+  if ! verify_go_build_metadata_entries "$name" "$metadata" "$want_path"; then
     return 1
   fi
 
