@@ -128,6 +128,12 @@ func TestHandleDesignatedSearchCommand(t *testing.T) {
 			wantContain: "검색 결과 1명",
 		},
 		{
+			name:        "고정닉 공백 무시 매칭",
+			designated:  map[string]map[string]string{testRoomID: {"777": "수달 본캐"}},
+			query:       "수달본캐",
+			wantContain: "검색 결과 1명",
+		},
+		{
 			name:       "방에 고정닉 없음 → empty",
 			designated: map[string]map[string]string{otherRoom: {"888": "남의방"}},
 			query:      "아무거나",
@@ -152,10 +158,13 @@ func TestHandleDesignatedSearchCommand(t *testing.T) {
 			t.Parallel()
 
 			rt := &stubReplyRuntime{}
+			designatedIndex, _ := BuildDesignatedNameIndex(tt.designated)
+
 			ctrl := Controller{Deps: Deps{
 				Runtime:         rt,
 				ProfileLookup:   &stubProfileLookup{},
 				DesignatedNames: tt.designated,
+				DesignatedIndex: designatedIndex,
 				Messages:        newDesignatedTestMessages(t),
 			}}
 

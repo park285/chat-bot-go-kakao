@@ -46,7 +46,9 @@ func BuildDesignatedNameIndex(roomScoped map[string]map[string]string) (Designat
 				index[room] = byName
 			}
 
-			byName[trimmedName] = append(byName[trimmedName], user)
+			key := designatedSearchKey(trimmedName)
+
+			byName[key] = append(byName[key], user)
 			stats.Entries++
 		}
 	}
@@ -67,7 +69,7 @@ func BuildDesignatedNameIndex(roomScoped map[string]map[string]string) (Designat
 }
 
 func (idx DesignatedNameIndex) lookup(roomID, query string) []string {
-	target := strings.TrimSpace(query)
+	target := designatedSearchKey(query)
 	if target == "" || len(idx) == 0 {
 		return nil
 	}

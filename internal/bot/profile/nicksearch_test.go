@@ -2,6 +2,7 @@ package profile
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -163,6 +164,30 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 
 	if len(leaked) != 0 {
 		t.Fatalf("matches = %#v, want 0 — designated name from another room must not leak", leaked)
+	}
+}
+
+func TestCollectNickSearchMatchesDesignatedIgnoresWhitespace(t *testing.T) {
+	t.Parallel()
+
+	designatedNames := map[string]map[string]string{
+		testRoomID: {"777": "수달 본캐"},
+	}
+	designatedIndex, _ := BuildDesignatedNameIndex(designatedNames)
+
+	ctrl := Controller{Deps: Deps{
+		ProfileLookup:   &stubProfileLookup{},
+		DesignatedNames: designatedNames,
+		DesignatedIndex: designatedIndex,
+	}}
+
+	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &messageContext{RoomID: testRoomID}, "수달본캐")
+	if !ok {
+		t.Fatal("collectNickSearchMatches() ok = false, want true")
+	}
+
+	if len(matches) != 1 || matches[0].UserID != "777" || !slices.Contains(matches[0].Sources, NickSearchSourceDesignated) {
+		t.Fatalf("matches = %#v, want single designated match for user 777", matches)
 	}
 }
 

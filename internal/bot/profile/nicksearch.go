@@ -172,7 +172,7 @@ func confirmedCurrentNicknameFromHistory(history []NicknameHistoryEntry) string 
 }
 
 func reverseDesignatedLookup(designatedNames map[string]string, query string) []string {
-	target := strings.TrimSpace(query)
+	target := designatedSearchKey(query)
 	if target == "" || len(designatedNames) == 0 {
 		return nil
 	}
@@ -180,7 +180,7 @@ func reverseDesignatedLookup(designatedNames map[string]string, query string) []
 	userIDs := make([]string, 0)
 
 	for userID, name := range designatedNames {
-		if strings.TrimSpace(name) == target {
+		if designatedSearchKey(name) == target {
 			if trimmed := strings.TrimSpace(userID); trimmed != "" {
 				userIDs = append(userIDs, trimmed)
 			}
