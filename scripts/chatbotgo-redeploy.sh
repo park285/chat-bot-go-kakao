@@ -72,11 +72,11 @@ runtime_group_id() {
 }
 
 compose() {
-  docker compose -f "$COMPOSE_FILE" "$@"
+  docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 infra_compose() {
-  docker compose -f "$INFRA_COMPOSE_FILE" "$@"
+  docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f "$INFRA_COMPOSE_FILE" "$@"
 }
 
 log_step() {
