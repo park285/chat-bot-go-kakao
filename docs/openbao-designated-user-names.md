@@ -14,11 +14,11 @@ Designated names are **room-isolated**: the same user id can carry a different d
 Each entry is `roomID/userID:name`, comma- or newline-separated. The `roomID` and `userID` are split on the first `/`.
 
 ```text
-DESIGNATED_USER_NAMES=18398765/5011091868391606111:철수,18398765/8738027510818023917:영희,99887766/5011091868391606111:카푸치노
+DESIGNATED_USER_NAMES=<room-id-a>/<user-id-a>:철수,<room-id-a>/<user-id-b>:영희,<room-id-b>/<user-id-a>:카푸치노
 ```
 
-- `18398765/5011091868391606111:철수` — in room `18398765`, user `5011091868391606111` shows as `철수`.
-- `99887766/5011091868391606111:카푸치노` — the same user id shows differently in room `99887766`.
+- `<room-id-a>/<user-id-a>:철수` — in room `<room-id-a>`, user `<user-id-a>` shows as `철수`.
+- `<room-id-b>/<user-id-a>:카푸치노` — the same user id shows differently in room `<room-id-b>`.
 
 `roomID` and `userID` are numeric Kakao ids; the OpenBao update helper validates this shape (`[0-9]+/[0-9]+:name`).
 - An entry **without** a `/` (legacy global `userID:name`) is dropped — there is no global fallback. A slash-less value silently disappears.

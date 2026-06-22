@@ -9,11 +9,11 @@ import (
 
 func applyMemoryRuntimeEnvConfig(cfg *Config) error {
 	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
-		return err
+		return fmt.Errorf("apply memory gemini env config: %w", err)
 	}
 
 	if err := applyMemoryDatabaseEnvConfig(cfg); err != nil {
-		return err
+		return fmt.Errorf("apply memory database env config: %w", err)
 	}
 
 	applyMemorySearchEnvConfig(cfg)
@@ -28,6 +28,7 @@ func applyMemoryGeminiEnvConfig(cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("load Gemini API key: %w", err)
 	}
+
 	cfg.GeminiAPIKey = geminiAPIKey
 
 	cfg.GCPProject = envutil.String("GCP_PROJECT", "")
@@ -49,6 +50,7 @@ func applyMemoryDatabaseEnvConfig(cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("load DATABASE_URL: %w", err)
 	}
+
 	cfg.DatabaseURL = databaseURL
 
 	cfg.DatabaseBootstrapEnabled = envutil.Bool("DATABASE_BOOTSTRAP_ENABLED", false)

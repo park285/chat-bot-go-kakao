@@ -112,15 +112,27 @@ func TestRenderDesignatedSearch(t *testing.T) {
 func TestHandleDesignatedSearchCommand(t *testing.T) {
 	t.Parallel()
 
+	for _, tt := range designatedSearchCommandCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertDesignatedSearchCommand(t, tt)
+		})
+	}
+}
+
+type designatedSearchCommandCase struct {
+	name        string
+	designated  map[string]map[string]string
+	query       string
+	wantContain string
+	wantExact   string
+}
+
+func designatedSearchCommandCases() []designatedSearchCommandCase {
 	const otherRoom = "99999999999999999"
 
-	tests := []struct {
-		name        string
-		designated  map[string]map[string]string
-		query       string
-		wantContain string
-		wantExact   string
-	}{
+	return []designatedSearchCommandCase{
 		{
 			name:        "같은 방 고정닉 매칭",
 			designated:  map[string]map[string]string{testRoomID: {"777": testDesignatedName}},
@@ -152,39 +164,37 @@ func TestHandleDesignatedSearchCommand(t *testing.T) {
 			wantExact:  "고정닉이 정확히 일치하는 유저를 찾지 못했습니다.",
 		},
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+func assertDesignatedSearchCommand(t *testing.T, tt designatedSearchCommandCase) {
+	t.Helper()
 
-			rt := &stubReplyRuntime{}
-			designatedIndex, _ := BuildDesignatedNameIndex(tt.designated)
+	rt := &stubReplyRuntime{}
+	designatedIndex, _ := BuildDesignatedNameIndex(tt.designated)
 
-			ctrl := Controller{Deps: Deps{
-				Runtime:         rt,
-				ProfileLookup:   &stubProfileLookup{},
-				DesignatedNames: tt.designated,
-				DesignatedIndex: designatedIndex,
-				Messages:        newDesignatedTestMessages(t),
-			}}
+	ctrl := Controller{Deps: Deps{
+		Runtime:         rt,
+		ProfileLookup:   &stubProfileLookup{},
+		DesignatedNames: tt.designated,
+		DesignatedIndex: designatedIndex,
+		Messages:        newDesignatedTestMessages(t),
+	}}
 
-			ctrl.HandleDesignatedSearchCommand(t.Context(), &messageContext{RoomID: testRoomID},
-				parse.ParsedCommand{Kind: parse.CommandDesignatedSearch, Prompt: tt.query})
+	ctrl.HandleDesignatedSearchCommand(t.Context(), &messageContext{RoomID: testRoomID},
+		parse.ParsedCommand{Kind: parse.CommandDesignatedSearch, Prompt: tt.query})
 
-			if len(rt.messages) != 1 {
-				t.Fatalf("messages = %d, want 1 (%#v)", len(rt.messages), rt.messages)
-			}
+	if len(rt.messages) != 1 {
+		t.Fatalf("messages = %d, want 1 (%#v)", len(rt.messages), rt.messages)
+	}
 
-			got := rt.messages[0]
+	got := rt.messages[0]
 
-			if tt.wantExact != "" && got != tt.wantExact {
-				t.Fatalf("message = %q, want exact %q", got, tt.wantExact)
-			}
+	if tt.wantExact != "" && got != tt.wantExact {
+		t.Fatalf("message = %q, want exact %q", got, tt.wantExact)
+	}
 
-			if tt.wantContain != "" && !strings.Contains(got, tt.wantContain) {
-				t.Fatalf("message = %q, want substring %q", got, tt.wantContain)
-			}
-		})
+	if tt.wantContain != "" && !strings.Contains(got, tt.wantContain) {
+		t.Fatalf("message = %q, want substring %q", got, tt.wantContain)
 	}
 }
 

@@ -93,6 +93,7 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		Memory:                s.memory,
 		Logger:                s.logger,
 		Messages:              s.messages,
+		SessionMaxCount:       s.sessionMaxCount,
 		SessionMaxListSize:    s.sessionMaxListSize,
 		SessionMaxPinned:      s.sessionMaxPinned,
 		SessionAllowedModels:  s.sessionAllowedModels,

@@ -120,6 +120,7 @@ func buildSessionManagementOptions(in *botBuildInput) bot.SessionManagementOptio
 	return bot.SessionManagementOptions{
 		Catalog:               in.Catalog,
 		MetadataRepo:          in.MetadataRepo,
+		SessionMaxCount:       in.Cfg.Session.MaxCount,
 		SessionMaxListSize:    in.Cfg.Session.MaxListSize,
 		SessionMaxPinned:      in.Cfg.Session.MaxPinned,
 		SessionAllowedModels:  append([]string(nil), in.Cfg.Session.AllowedModels...),

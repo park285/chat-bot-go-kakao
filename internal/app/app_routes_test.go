@@ -215,12 +215,14 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		valkeyClient: valkeyEnv.client,
 		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
 	}
+	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+
 	handler := app.routes()
 
 	assertReadyRequestsStayCached(t, handler)
 
-	if got := irisHits.Load(); got != 1 {
-		t.Fatalf("iris ready hits = %d, want 1", got)
+	if got := irisHits.Load(); got != 0 {
+		t.Fatalf("iris ready hits = %d, want 0 for public /ready", got)
 	}
 }
 

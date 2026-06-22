@@ -98,11 +98,12 @@ func TestLoadWithContextFailsClosedOnInsecureSecretFile(t *testing.T) {
 		t.Fatalf("WriteFile(secret) error = %v", err)
 	}
 
-	if err := os.Chmod(secretPath, 0o644); err != nil {
+	if err := os.Chmod(secretPath, 0o644); err != nil { //nolint:gosec // regression test intentionally creates an insecure secret-file mode.
 		t.Fatalf("Chmod(secret) error = %v", err)
 	}
 
 	t.Setenv("DATABASE_URL", "")
+
 	if err := os.Unsetenv("DATABASE_URL"); err != nil {
 		t.Fatalf("Unsetenv(DATABASE_URL) error = %v", err)
 	}

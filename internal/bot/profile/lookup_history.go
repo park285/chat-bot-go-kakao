@@ -69,7 +69,7 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		return nil, nil
 	}
 
-	if results, hit := l.lookupProjection(ctx, roomID, target); hit {
+	if results, hit := l.lookupProjection(ctx, roomID, target); hit && len(results) > 0 {
 		return results, nil
 	}
 

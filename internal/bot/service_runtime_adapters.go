@@ -99,6 +99,7 @@ func answerDepsVal(s *Service) answer.Deps {
 		Prompts:       s.prompts,
 		UserTemplates: s.userTemplates,
 		Metrics:       s.metrics,
+		LLMMetrics:    s.metrics,
 		Logger:        s.logger,
 
 		MemoryCapture: s.memoryCapture,

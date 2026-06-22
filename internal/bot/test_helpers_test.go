@@ -122,6 +122,7 @@ type partialServiceForTest struct {
 	metrics              botMetrics
 	sessions             sessionStore
 	sessionAllowedModels []string
+	sessionMaxCount      int
 	sessionMaxListSize   int
 	sessionMaxPinned     int
 	userLocker           userLocker
@@ -142,6 +143,7 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 		serviceSessionDeps: &serviceSessionDeps{
 			catalog:              in.catalog,
 			metadataRepo:         in.metadataRepo,
+			sessionMaxCount:      in.sessionMaxCount,
 			sessionMaxListSize:   in.sessionMaxListSize,
 			sessionMaxPinned:     in.sessionMaxPinned,
 			sessionAllowedModels: in.sessionAllowedModels,

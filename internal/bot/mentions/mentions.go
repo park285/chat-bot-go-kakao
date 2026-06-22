@@ -111,13 +111,15 @@ func TargetsWithPromptNames(prompt string, targets []bottypes.IncomingMentionTar
 		return nil
 	}
 
+	out := make([]bottypes.IncomingMentionTarget, 0, len(normalized))
 	for i := range normalized {
 		if name := promptName(prompt, normalized[i], i); name != "" {
 			normalized[i].Nickname = name
+			out = append(out, normalized[i])
 		}
 	}
 
-	return normalized
+	return out
 }
 
 func promptName(prompt string, target bottypes.IncomingMentionTarget, targetIndex int) string {

@@ -16,7 +16,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 )
 
-const readyStatusText = "ready"
+const (
+	readyStatusText       = "ready"
+	readyCacheProblemName = "ready-cache"
+)
 
 func (a *App) routes() http.Handler {
 	// crosscutting:allow webhook path guarded by requireH3Webhook (H3+mTLS), admin paths by admin.Authorizer; otelhttp wraps tracing only
@@ -45,7 +48,7 @@ func (a *App) routes() http.Handler {
 
 	RegisterHealthRoutes(mux, HealthRoutesOptions{
 		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
-			status := a.cachedDependencyStatus(ctx)
+			status := a.publicReadyStatus(ctx)
 			return status.Deps, status.Problems
 		},
 		ReadyTimeout:           a.readyTimeout(),
@@ -163,6 +166,19 @@ func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 
 func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
+}
+
+func (a *App) publicReadyStatus(_ context.Context) DependencyStatusSnapshot {
+	if a == nil || a.readyCache == nil {
+		return DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
+	}
+
+	deps, problems, ok := a.readyCache.Load(time.Now().UTC())
+	if !ok {
+		return DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
+	}
+
+	return DependencyStatusSnapshot{Deps: deps, Problems: problems}
 }
 
 func (a *App) readyTimeout() time.Duration {

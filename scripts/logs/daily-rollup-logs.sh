@@ -56,7 +56,7 @@ archive_one_log() {
   tmp_dir="$(mktemp -d "${ARCHIVE_DIR}/.daily-rollup-${service}.XXXXXX")"
   tmp_file="${tmp_dir}/${base}"
   cp -p "${log_file}" "${tmp_file}"
-  tar -C "${tmp_dir}" -czf "${archive_path}" "${base}"
+  tar -C "${tmp_dir}" -czf "${archive_path}" -- "${base}"
   chown --reference="${log_file}" "${archive_path}" || true
   chmod 0640 "${archive_path}" || true
   : > "${log_file}"

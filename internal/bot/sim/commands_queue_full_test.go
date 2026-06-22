@@ -22,6 +22,7 @@ func (m *simTestMetrics) ObserveBotTemplateFailure() { m.templateFailures++ }
 
 func (m *simTestMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	m.llmGenerations++
+
 	m.llmInputTokens += inputTokens
 	m.llmCachedInputTokens += cachedInputTokens
 }

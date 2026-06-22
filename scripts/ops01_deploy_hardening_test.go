@@ -77,6 +77,22 @@ func TestOPS01ComposeUserDoesNotFallBackToRoot_6eb81bbf(t *testing.T) {
 	}
 }
 
+func TestOPS01RedeployRefusesRootContainerIdentity_6eb81bbf(t *testing.T) {
+	t.Parallel()
+
+	script := readRepoTextFile(t, filepath.Join("scripts", "chatbotgo-redeploy.sh"))
+
+	for _, required := range []string{
+		`"$CHATBOTGO_UID" == "0"`,
+		`"$CHATBOTGO_GID" == "0"`,
+		"refusing to run containers as root",
+	} {
+		if !strings.Contains(script, required) {
+			t.Fatalf("chatbotgo-redeploy.sh must fail closed for root runtime identity; missing %q", required)
+		}
+	}
+}
+
 func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	t.Parallel()
 
@@ -109,6 +125,34 @@ func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	}
 }
 
+func TestOPS01MetricsListenerDefaultsToLoopback_272c6886(t *testing.T) {
+	t.Parallel()
+
+	var compose struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+
+	rel := filepath.Join("deploy", "compose", "chatbotgo.yml")
+	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
+		t.Fatalf("Unmarshal %s error = %v", rel, err)
+	}
+
+	bot, ok := compose.Services["bot-chatbotgo"]
+	if !ok {
+		t.Fatalf("service %q missing from %s", "bot-chatbotgo", rel)
+	}
+
+	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ADDR"]); got != "${CHATBOTGO_METRICS_ADDR:-127.0.0.1:31091}" {
+		t.Fatalf("CHATBOTGO_METRICS_ADDR = %q, want loopback default", got)
+	}
+
+	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"]); got != "${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-false}" {
+		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit false default", got)
+	}
+}
+
 func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.T) {
 	t.Parallel()
 
@@ -137,6 +181,32 @@ func TestOPS01PostgresRunsNonRootViaOfficialImageEntrypoint_6eb81bbf(t *testing.
 	if forced := strings.TrimSpace(postgres.User); forced != "" {
 		if forced == "0" || strings.HasPrefix(forced, "0:") || strings.Contains(forced, ":-0") {
 			t.Fatalf("postgres user = %q resolves to root; must stay unset (official entrypoint drops to 999) or pin a non-root uid", forced)
+		}
+	}
+}
+
+func TestOPS01InfraDoesNotDefaultExternalBindsOrCredentials_46c00f2b(t *testing.T) {
+	t.Parallel()
+
+	rel := filepath.Join("deploy", "compose", "infra.yml")
+	content := readRepoTextFile(t, rel)
+
+	for _, forbidden := range []string{
+		"${TAILSCALE_BIND_IP:-",
+		"POSTGRES_PASSWORD: postgres",
+		"POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-",
+	} {
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("%s contains unsafe default %q", rel, forbidden)
+		}
+	}
+
+	for _, required := range []string{
+		"${TAILSCALE_BIND_IP:?",
+		"${POSTGRES_PASSWORD:?",
+	} {
+		if !strings.Contains(content, required) {
+			t.Fatalf("%s must require explicit %s", rel, required)
 		}
 	}
 }
@@ -208,5 +278,47 @@ func TestOPS01DailyRollupDoesNotTruncateSymlinkTarget_c99e3cb7(t *testing.T) {
 
 	if regular := readTempTextFile(t, regularLog); regular != "" {
 		t.Fatalf("regular log = %q, want truncated to empty after archival", regular)
+	}
+}
+
+func TestOPS01DailyRollupArchivesDashPrefixedLog_c99e3cb7(t *testing.T) {
+	t.Parallel()
+
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skipf("bash unavailable: %v", err)
+	}
+
+	dir := t.TempDir()
+	logRoot := filepath.Join(dir, "logs")
+	archiveDir := filepath.Join(logRoot, "archive")
+
+	if err := os.MkdirAll(archiveDir, 0o750); err != nil {
+		t.Fatalf("mkdir archive dir error = %v", err)
+	}
+
+	logFile := filepath.Join(logRoot, "--service.log")
+	if err := os.WriteFile(logFile, []byte("dash log line\n"), 0o600); err != nil {
+		t.Fatalf("write dash log error = %v", err)
+	}
+
+	scriptPath := filepath.Join(repoRoot(t), "scripts", "logs", "daily-rollup-logs.sh")
+	cmd := exec.CommandContext(t.Context(), "bash", scriptPath, "once") //nolint:gosec // 고정 스크립트 경로 + 테스트 임시 LOG_ROOT.
+
+	cmd.Env = append(os.Environ(),
+		"LOG_ROOT="+logRoot,
+		"LOG_ROLLUP_DATE=2026-06-20",
+		"LOG_ROLLUP_FILES=*.log",
+	)
+
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("daily-rollup-logs.sh error = %v\n%s", err, output)
+	}
+
+	if got := readTempTextFile(t, logFile); got != "" {
+		t.Fatalf("dash-prefixed log = %q, want truncated after archival", got)
+	}
+
+	if _, err := os.Stat(filepath.Join(archiveDir, "--service-2026-06-20.log.tar.gz")); err != nil {
+		t.Fatalf("dash-prefixed archive missing: %v", err)
 	}
 }

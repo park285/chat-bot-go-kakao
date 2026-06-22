@@ -60,6 +60,7 @@ type partialServiceForTest struct {
 	metrics              *stubMetrics
 	sessions             SessionStore
 	sessionAllowedModels []string
+	sessionMaxCount      int
 	sessionMaxListSize   int
 	sessionMaxPinned     int
 	userLocker           userLocker
@@ -80,6 +81,7 @@ func (s *testService) Deps() Deps {
 		Sessions:             s.in.sessions,
 		Memory:               s.in.memory,
 		Messages:             s.in.messages,
+		SessionMaxCount:      s.in.sessionMaxCount,
 		SessionMaxListSize:   s.in.sessionMaxListSize,
 		SessionMaxPinned:     s.in.sessionMaxPinned,
 		SessionAllowedModels: s.in.sessionAllowedModels,

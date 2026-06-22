@@ -268,8 +268,8 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyModel != testModelGPT55 {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelGPT55)
+	if cfg.CLIProxyModel != testModelGPT54Mini {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelGPT54Mini)
 	}
 }
 

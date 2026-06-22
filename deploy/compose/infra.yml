@@ -66,7 +66,7 @@ services:
     user: "999:1000"
     ports:
       - "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
-      - "${TAILSCALE_BIND_IP:-100.100.1.3}:${VALKEY_HOST_PORT:-6380}:6379"
+      - "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:${VALKEY_HOST_PORT:-6380}:6379"
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD", "valkey-cli", "ping"]
@@ -111,11 +111,11 @@ services:
     environment:
       POSTGRES_DB: chatbot
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
-      - "${TAILSCALE_BIND_IP:-100.100.1.3}:${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD-SHELL", "pg_isready -U postgres"]

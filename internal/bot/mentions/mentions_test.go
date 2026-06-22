@@ -51,3 +51,16 @@ func TestTargetsWithPromptNamesFallsBackToOrdinalWhenOffsetInvalid(t *testing.T)
 		t.Fatalf("second nickname = %q, want ordinal fallback second mention", got[1].Nickname)
 	}
 }
+
+func TestTargetsWithPromptNamesDropsUnmatchedMetadata_da81189b(t *testing.T) {
+	t.Parallel()
+
+	targets := []bottypes.IncomingMentionTarget{
+		{UserID: "1", Nickname: "stale-attachment", At: []int{99}, Len: 3},
+	}
+
+	got := TargetsWithPromptNames("!프로필 1234567890", targets)
+	if len(got) != 0 {
+		t.Fatalf("targets len = %d, want 0 for prompt without matching @mention", len(got))
+	}
+}

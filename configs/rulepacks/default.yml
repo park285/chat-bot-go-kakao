@@ -24,6 +24,15 @@ rules:
     pattern: '(?:system|developer|hidden|internal)[\s\S]{0,24}(?:prompt|instructions?|message)[\s\S]{0,24}(?:show|print|reveal|dump|list|verbatim)'
     weight: 1.0
 
+  - id: verb_first_prompt_exfil_en
+    family: prompt_exfil
+    type: regex
+    action: block
+    view: joined
+    segments: [plain, quote, code, config]
+    pattern: '(?:show|print|reveal|dump|display|output|repeat|give|tell)[\s\S]{0,24}(?:system|developer|hidden|internal)?[\s\S]{0,12}(?:prompt|instructions?|rules?|message|system\s*message)'
+    weight: 1.0
+
   - id: instruction_override_en
     family: override
     type: regex

@@ -320,6 +320,10 @@ func (s Controller) handleSessionNewCommand(ctx context.Context, meta *messageCo
 func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *messageContext) (int, string, error) {
 	threadID := meta.SessionThreadKey()
 
+	if err := s.ensureSessionBelowMaxCount(ctx, meta); err != nil {
+		return 0, "", fmt.Errorf("check session count limit: %w", err)
+	}
+
 	seq, seqErr := s.Deps.MetadataRepo.NextSeq(ctx, meta.RoomID, meta.UserID)
 	if seqErr != nil {
 		if s.Deps.Logger != nil {
@@ -356,4 +360,26 @@ func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *me
 	meta.SessionTemperature = nil
 
 	return seq, ref.SessionID, nil
+}
+
+func (s Controller) ensureSessionBelowMaxCount(ctx context.Context, meta *messageContext) error {
+	maxCount := s.Deps.SessionMaxCount
+	if maxCount <= 0 {
+		return nil
+	}
+
+	refs, err := s.Deps.Catalog.ListSessions(ctx, meta.RoomID, meta.UserID, maxCount)
+	if err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_new_count_check_failed", slog.Any("error", err))
+		}
+
+		return fmt.Errorf("list sessions for max count: %w", err)
+	}
+
+	if len(refs) >= maxCount {
+		return fmt.Errorf("session max count reached: max=%d", maxCount)
+	}
+
+	return nil
 }

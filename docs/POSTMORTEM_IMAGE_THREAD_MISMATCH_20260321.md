@@ -64,12 +64,12 @@ Last verified against code: 2026-04-02
 ### DB 증거
 
 ```
-_id=37209 type=1 thread_id=""                  user=7138889... (명령)
-_id=37210 type=1 thread_id="3801242668783149058" user=433971580  (봇 답장 → 스레드 생성)
-_id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 → 봇 스레드)
+_id=<row-command> type=1 thread_id="" user=<user-command> (명령)
+_id=<row-bot-wait> type=1 thread_id="<thread-bot-wait>" user=<user-bot> (봇 답장 → 스레드 생성)
+_id=<row-image> type=2 thread_id="<thread-bot-wait>" user=<user-command> (이미지 → 봇 스레드)
 ```
 
-명령의 threadID(`""`)와 이미지의 threadID(`3801242668783149058`)가 구조적으로 불일치.
+명령의 threadID(`""`)와 이미지의 threadID(`<thread-bot-wait>`)가 구조적으로 불일치.
 
 ## 후속 구조 메모
 
@@ -92,20 +92,20 @@ _id=37213 type=2 thread_id="3801242668783149058" user=7138889... (이미지 → 
 [카푸치노] 사진
 ```
 
-해당 방 `chat_id = 18477992485199234`의 `chat_logs`를 `/query`로 조회한 결과:
+해당 방 `chat_id = <room-id>`의 `chat_logs`를 `/query`로 조회한 결과:
 
 ```
-_id=37625 id=3801326889178873858 type=1 user=6881229111782686823 thread_id=null
-_id=37626 id=3801326891732740098 type=1 user=433971580          thread_id=3801326889178873858
-_id=37628 id=3801326967928870912 type=2 user=6881229111782686823 thread_id=3801326889178873858
-_id=37629 id=3801327043834980353 type=1 user=433971580          thread_id=3801326889178873858
+_id=<row-command> id=<chat-log-command> type=1 user=<user-command> thread_id=null
+_id=<row-bot-wait> id=<chat-log-bot-wait> type=1 user=<user-bot> thread_id=<chat-log-command>
+_id=<row-image> id=<chat-log-image> type=2 user=<user-command> thread_id=<chat-log-command>
+_id=<row-final-reply> id=<chat-log-final-reply> type=1 user=<user-bot> thread_id=<chat-log-command>
 ```
 
 이 캡처는 다음을 보여준다.
 
-1. 루트 명령의 `chatLogId` = `3801326889178873858`
-2. 봇 대기 응답의 `thread_id` = `3801326889178873858`
-3. 후속 이미지의 observed `thread_id` = `3801326889178873858`
+1. 루트 명령의 `chatLogId` = `<chat-log-command>`
+2. 봇 대기 응답의 `thread_id` = `<chat-log-command>`
+3. 후속 이미지의 observed `thread_id` = `<chat-log-command>`
 4. 최종 봇 응답도 같은 `thread_id`에 붙음
 
 즉 이번 검증 케이스에서는 `anchor:<sourceChatLogId>`가 실제 observed thread root와 일치했다.

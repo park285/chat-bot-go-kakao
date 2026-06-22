@@ -102,11 +102,23 @@ func (s Controller) generateAnswer(
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	})
 
-	if s.Deps.Metrics != nil {
-		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+	if metrics := s.Deps.llmMetrics(); metrics != nil {
+		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
 
 	return answer, nil
+}
+
+func (d Deps) llmMetrics() BotLLMMetrics {
+	if d.LLMMetrics != nil {
+		return d.LLMMetrics
+	}
+
+	if metrics, ok := d.Metrics.(BotLLMMetrics); ok {
+		return metrics
+	}
+
+	return nil
 }
 
 func (s Controller) ensureGenerationRequestBudget(ctx context.Context, commandKind parse.CommandKind) error {

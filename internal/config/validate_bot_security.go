@@ -5,6 +5,10 @@ import "strings"
 func (c *Config) validateBotDiagnostics() []string {
 	var problems []string
 
+	if c.MetricsEnabled && strings.TrimSpace(c.MetricsListenAddr) != "" && !isLoopbackBindAddr(c.MetricsListenAddr) && !c.MetricsAllowNonLoopback {
+		problems = append(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback (set CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK=true to override)")
+	}
+
 	if strings.TrimSpace(c.PprofListenAddr) != "" {
 		if strings.TrimSpace(c.AdminToken) == "" {
 			problems = append(problems, "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set (pprof must be admin-authenticated)")

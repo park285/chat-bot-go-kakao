@@ -48,6 +48,30 @@ func TestCB01PprofRejectsNonLoopbackBindWithoutOverride_9a613bad(t *testing.T) {
 	}
 }
 
+func TestCB01MetricsRejectsNonLoopbackBindWithoutOverride_272c6886(t *testing.T) {
+	cfg := baseDiagnosticsConfig()
+
+	cfg.MetricsEnabled = true
+	cfg.MetricsListenAddr = ":31091"
+
+	problems := cfg.validateBotDiagnostics()
+	if !containsSubstring(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback") {
+		t.Fatalf("expected metrics non-loopback rejection, got %#v", problems)
+	}
+
+	cfg.MetricsAllowNonLoopback = true
+	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback") {
+		t.Fatalf("override should allow non-loopback metrics bind, got %#v", problems)
+	}
+
+	cfg.MetricsAllowNonLoopback = false
+	cfg.MetricsListenAddr = "127.0.0.1:31091"
+
+	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback") {
+		t.Fatalf("loopback metrics bind should be accepted, got %#v", problems)
+	}
+}
+
 func TestCB01H3ClientCAWithoutRequireClientCertFailsValidation_d48bd9f6(t *testing.T) {
 	cfg := baseDiagnosticsConfig()
 

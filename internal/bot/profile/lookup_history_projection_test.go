@@ -78,11 +78,25 @@ func TestSearchUsesProjectionHitWithoutCallingIris(t *testing.T) {
 	}
 }
 
-func TestProjectionEmptyHitIsAuthoritativeNotFound(t *testing.T) {
+func TestProjectionEmptyHitFallsBackToIris_ab805d3f(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeProjectionStore{lookupResults: []NicknameLookupResult{}, lookupHit: true}
-	client := &stubNicknameHistorySearchClient{resp: &iris.NicknameHistorySearchResponse{Complete: true}}
+	client := &stubNicknameHistorySearchClient{
+		resp: &iris.NicknameHistorySearchResponse{
+			Complete:               true,
+			DurableHeadSourceLogID: 165595,
+			Matches: []iris.NicknameHistorySearchMatch{
+				{
+					UserID:         123,
+					LatestNickname: testCurrentNick,
+					History: []iris.NicknameHistoryEntry{
+						{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: 2000},
+					},
+				},
+			},
+		},
+	}
 	lookup := newSearchClientWithProjection(t, client, store)
 
 	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
@@ -90,12 +104,12 @@ func TestProjectionEmptyHitIsAuthoritativeNotFound(t *testing.T) {
 		t.Fatalf("SearchNicknameByExact() error = %v", err)
 	}
 
-	if client.searchCalls != 0 {
-		t.Fatalf("iris search calls = %d, want 0 (authoritative empty hit)", client.searchCalls)
+	if client.searchCalls != 1 {
+		t.Fatalf("iris search calls = %d, want 1 (empty projection hit is not authoritative)", client.searchCalls)
 	}
 
-	if len(got) != 0 {
-		t.Fatalf("results = %#v, want empty authoritative no-match", got)
+	if len(got) != 1 || got[0].UserID != "123" {
+		t.Fatalf("results = %#v, want Iris-confirmed match", got)
 	}
 }
 

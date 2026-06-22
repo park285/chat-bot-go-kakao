@@ -21,6 +21,7 @@ type Deps struct {
 	Memory                MemoryContextClient
 	Logger                *slog.Logger
 	Messages              *messageprovider.Provider
+	SessionMaxCount       int
 	SessionMaxListSize    int
 	SessionMaxPinned      int
 	SessionAllowedModels  []string

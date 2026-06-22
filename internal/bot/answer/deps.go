@@ -29,6 +29,7 @@ type Deps struct {
 	Prompts       *prompt.Store
 	UserTemplates *prompt.UserTemplateStore
 	Metrics       BotMetrics
+	LLMMetrics    BotLLMMetrics
 	Logger        *slog.Logger
 
 	MemoryCapture MemoryCaptureCoordinator
@@ -90,6 +91,9 @@ type BotMetrics interface {
 	ObserveBotGenerationFailure()
 	ObserveBotSafetyBlocked()
 	ObserveBotSessionAppendFailure()
+}
+
+type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }
 

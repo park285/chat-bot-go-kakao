@@ -43,7 +43,7 @@ postgres:
   environment:
     POSTGRES_DB: chatbot
     POSTGRES_USER: postgres
-    POSTGRES_PASSWORD: postgres
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     PGDATA: /var/lib/postgresql/data/pgdata
   volumes: ["pgdata18:/var/lib/postgresql/data"]
   mem_limit: 512m
@@ -58,20 +58,14 @@ postgres:
 - redeploy 시 `db-migrate`가 먼저 실행된다.
 - `cmd/db-migrate`는 advisory lock, `lock_timeout`, `statement_timeout`을 적용한다.
 
-라이브 실측 (2026-06-04, `chat-bot-go-kakao-postgres-1` / `bot-chatbotgo`):
+운영 실측값, live tuple 수, 컨테이너 env, health 상태는 source 문서에 보존하지 않는다. 필요한 확인은 private evidence/runbook에서 수행하고, 이 문서에는 코드·compose 결정과 재현 가능한 검증 절차만 남긴다.
 
-- `SHOW server_version` = **18.4** — `postgres:18` 태그가 이미 18.4 바이너리로 운영 중이고, 라이브 데이터는 `pgdata18`에 있다(`session_metadata` 577 rows). PG17 dump→restore 단계는 이미 지난 상태다.
-- `shared_preload_libraries`는 비어 있고, extension은 `plpgsql`, `pg_trgm 1.6`뿐이다.
-- `pg_stat_activity` 기준 동시 커넥션 2. bot-chatbotgo 컨테이너에는 `DATABASE_MAX_OPEN_CONNS`/`DATABASE_MAX_IDLE_CONNS`가 설정되어 있지 않아 `internal/config/load_memory.go`의 코드 기본값 20/10이 적용 중이다.
-- 운영 `LONG_TERM_MEMORY_ENABLED=false`, `memories`는 live tuple 0 / dead 25 — 장기 메모리 검색 경로에는 현재 트래픽이 없다. C6/C7은 선행 정비 성격이다.
-- `pg_stat_user_indexes` 기준 `idx_memories_*_trgm` 3개와 `idx_memories_scope` 모두 `idx_scan = 0`.
+검토 대상은 다음 코드 레벨 항목이다.
 
-하지만 다음은 아직 완결되어 있지 않다.
-
-- `pg_stat_statements` preload가 없다.
-- `pg_stat_io` 기반 I/O 관측을 위한 명시 GUC가 없다.
-- 512MB envelope 기준 `shared_buffers`, `work_mem`, `effective_cache_size`가 명시되어 있지 않다.
-- `DATABASE_MAX_OPEN_CONNS=20` 기본값은 metadata pool과 quota `sql.DB`가 동시에 열릴 경우 단일 bot 기준 최대 40 connections까지 커질 수 있다.
+- `pg_stat_statements` preload 및 extension 생성 경로.
+- `pg_stat_io` 기반 I/O 관측을 위한 명시 GUC.
+- memory envelope 기준 `shared_buffers`, `work_mem`, `effective_cache_size`.
+- metadata pool과 quota `sql.DB`의 connection cap.
 - `memories` 검색 쿼리는 title/summary/body 3개 컬럼 OR 조건과 `similarity()` 함수 필터를 동시에 사용해, 데이터가 커질수록 GIN 인덱스 사용성이 흔들릴 수 있다.
 
 ## 3. 불변 원칙
@@ -98,7 +92,7 @@ postgres:
 
 chatbotgo의 postgres는 `mem_limit: 512m`, `cpus: 1.0`이다. 따라서 기본 정책은 “작게, 명시적으로, 관측 가능하게”이다.
 
-정정(2026-06-04 2차 적용): envelope를 **2GB**로 상향했다(호스트 61GB/available 32GB 실측). `mem_limit: 2g`, `shm_size: 512mb`, `shared_buffers=512MB`, `effective_cache_size=1536MB`, `work_mem=16MB`, `maintenance_work_mem=256MB`. valkey 512m, bot-chatbotgo 512m, `x-app-runtime` 512m로 동반 상향. “작게, 명시적으로, 관측 가능하게” 정책 자체는 유지 — 값만 새 envelope에 재산정.
+정정(2026-06-04 2차 적용): envelope를 **2GB**로 상향했다. `mem_limit: 2g`, `shm_size: 512mb`, `shared_buffers=512MB`, `effective_cache_size=1536MB`, `work_mem=16MB`, `maintenance_work_mem=256MB`. valkey 512m, bot-chatbotgo 512m, `x-app-runtime` 512m로 동반 상향. “작게, 명시적으로, 관측 가능하게” 정책 자체는 유지 — 값만 새 envelope에 재산정. 호스트 실측값은 private evidence에 둔다.
 
 ## 4. 최종 결정 사항
 
@@ -122,7 +116,7 @@ POSTGRES_IMAGE=postgres:18.4
 - `postgres:18`은 patch release를 자동으로 따라가므로 장애 재현성이 낮다.
 - 현재 공식 PostgreSQL 18 문서 헤더 기준 18.4가 release된 상태다.
 - patch upgrade는 별도 작업으로 통제한다.
-- 라이브 실측: 운영 서버는 이미 18.4 바이너리다. pinning은 바이너리 변경 없이 태그 표기만 고정한다. 단, redeploy 가드는 image **문자열** 비교라 `postgres:18` → `postgres:18.4` 태그 변경만으로 발동한다(Phase 2 참고).
+- image pinning은 source-controlled compose의 재현성을 위한 변경이다. running image 문자열 비교는 private rollout evidence에서 별도로 확인한다.
 
 ### 결정 C2 — chatbotgo postgres에도 PG18 관측 GUC를 명시한다
 
@@ -199,7 +193,7 @@ volumes:
 
 주의: `scripts/init-db/` 디렉토리는 현재 존재하지 않는다. SQL 파일과 함께 같은 PR에서 신설해 커밋한다 — 디렉토리 없이 mount만 먼저 적용되면 Docker가 root 소유 빈 디렉토리를 만들고 init 스크립트는 아무것도 실행하지 않는다. 이 mount는 fresh 볼륨 재구축 시에만 실효가 있다.
 
-기존 볼륨은 init-db가 재실행되지 않으므로, 운영 적용 시 1회 수동 생성한다 (라이브 실측: `to_regclass('pg_stat_statements')`가 현재 NULL — Phase 3에 독립 단계로 명시).
+기존 볼륨은 init-db가 재실행되지 않으므로, 운영 적용 시 1회 수동 생성한다. 현재 extension 상태는 private evidence에서 확인한다.
 
 ```bash
 docker compose -f deploy/compose/infra.yml exec postgres psql \
@@ -226,7 +220,7 @@ DATABASE_MAX_IDLE_CONNS=4
 
 정정(코드 실측): `DATABASE_CONN_MAX_LIFETIME=1h`, `DATABASE_CONN_MAX_IDLE_TIME=15m`은 `.env.example`에 이미 존재하므로 추가 작업이 없다.
 
-정정(운영 실측): 운영 bot-chatbotgo 컨테이너에는 이 두 키가 설정되어 있지 않아 `internal/config/load_memory.go`의 코드 기본값 20/10이 적용 중이다. `.env.example`만 바꾸면 운영에는 아무 효과가 없다. 따라서 두 가지를 같이 한다.
+정정: `.env.example`만 바꾸면 OpenBao-rendered 운영 env에는 아무 효과가 없다. 따라서 source 기본값과 운영 env 변경 절차를 같이 둔다.
 
 정정(2026-06-04 2차 적용): envelope 2GB 상향(§3.3 정정)과 함께 pool 기본값을 **16/8**로 재상향했다(코드 기본값 + `.env.example` + 기본값 단언 테스트 동기 갱신). 총 cap 32(= metadata pgxpool 16 + quota sql.DB 16), worst-case 백엔드 ~320MB로 2GB에서 여유. 참고: `DATABASE_MAX_IDLE_CONNS`는 pgxpool에 적용되지 않고 quota `database/sql` 풀에만 유효하다(§8 교차 토론 2차).
 
@@ -238,7 +232,7 @@ DATABASE_MAX_IDLE_CONNS=4
 - `openMetadataRepo()`는 `pgxpool`을 만든다.
 - `openQuotaDB()`는 별도 `database/sql` pool을 만든다.
 - 둘 다 같은 `DATABASE_MAX_OPEN_CONNS`를 사용하므로, 기본 20이면 단일 bot이 이론상 40 connections까지 사용할 수 있다.
-- chatbotgo는 단일 bot 서비스이므로 `8 + 8 = 16` 상한이면 충분하다. 라이브 실측 동시 커넥션은 2라 하향 리스크가 없다.
+- chatbotgo는 단일 bot 서비스이므로 `8 + 8 = 16` 상한이면 충분하다. 하향 리스크는 private runtime evidence로 확인한다.
 - `cmd/db-migrate`도 같은 키를 읽지만 단발 실행이라 영향이 없다.
 
 운영에서 이미지 quota DB 사용량이 높아져 quota pool을 별도 제어해야 하면 그때 다음 config를 추가한다.
@@ -547,7 +541,7 @@ scripts/db/maintenance/pg18-observe-chatbotgo.sql  # 디렉토리 신설 포함
 internal/dbmigrate/dbmigrate_test.go      # TestManifestOrder want 배열에 0009 추가 — 누락 시 go test ./... 확정 실패
 ```
 
-정정(교차 검증): `TestManifestOrder`는 manifest 항목을 0002~0008로 하드코딩 단언하므로 0009 추가와 같은 PR에서 반드시 갱신한다. `deploy/compose/infra.yml:67`의 "pgdata18은 비어 있으므로 pg_dump→restore로 옮긴다" 주석은 라이브 실측(데이터가 이미 pgdata18에 있음)과 모순이므로 같이 정정한다. C7 보류에 따라 trigram index maintenance 파일은 이 목록에서 제외되었다.
+정정(교차 검증): `TestManifestOrder`는 manifest 항목을 0002~0008로 하드코딩 단언하므로 0009 추가와 같은 PR에서 반드시 갱신한다. `deploy/compose/infra.yml`의 stale volume migration 주석은 source 상태와 맞게 같이 정정한다. C7 보류에 따라 trigram index maintenance 파일은 이 목록에서 제외되었다.
 
 검증 (정정: `docker compose -f deploy/compose/infra.yml config`는 env_file 값을 펼치지 않으므로 pool 키는 파일에서 직접 확인한다):
 
@@ -559,7 +553,7 @@ go test ./...
 
 ### Phase 2 — PostgreSQL recreate 승인
 
-정정(라이브 실측): 운영 서버는 이미 18.4 바이너리이고 데이터도 `pgdata18`에 있으므로 `pg_dump -> restore`는 필요 없다. 그러나 `guard_postgres_image_transition`은 running image와 compose image의 **문자열** 비교라 `postgres:18` → `postgres:18.4` 태그 변경만으로 발동한다. GUC `command:` 블록 적용을 위해 recreate가 어차피 필요하므로 같은 창에서 진행한다.
+정정: `pg_dump -> restore` 절차는 일반 major-upgrade fallback으로만 유지한다. `guard_postgres_image_transition`은 running image와 compose image의 **문자열** 비교라 tag pinning만으로도 발동할 수 있으므로, GUC `command:` 블록 적용 창에서 함께 처리한다.
 
 ```bash
 ALLOW_PG_IMAGE_SWAP=1 ./scripts/chatbotgo-redeploy.sh --no-build
@@ -569,7 +563,7 @@ recreate 동안 bot-chatbotgo의 DB 연결이 잠시 끊긴다. hololive Track A
 
 ### Phase 3 — extension 생성·확인
 
-기존 `pgdata18` 볼륨에는 init-db가 재실행되지 않으므로, recreate 직후 1회 수동 생성을 독립 단계로 실행한다 (라이브 실측: `to_regclass('pg_stat_statements')` = NULL).
+기존 `pgdata18` 볼륨에는 init-db가 재실행되지 않으므로, recreate 직후 1회 수동 생성을 독립 단계로 실행한다. 현재 extension 상태는 private evidence에서 확인한다.
 
 ```bash
 docker compose -f deploy/compose/infra.yml exec postgres psql -U postgres -d chatbot \
@@ -729,10 +723,10 @@ ANALYZE memories;
 
 chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
-1. `postgres:18.4` pinning (라이브는 이미 18.4 바이너리 — 태그 고정만) + compose stale 주석 정정
+1. `postgres:18.4` pinning + compose stale 주석 정정
 2. PG18 관측 GUC 추가
 3. `pg_stat_statements` extension init-db 추가 + 기존 볼륨 1회 수동 생성(Phase 3 독립 단계)
-4. DB pool cap을 8/4로 하향 — `.env.example`/운영 `.env` 명시 + `load_memory.go` 코드 기본값 하향 + 기본값 단언 테스트 (운영은 현재 코드 기본값 20/10에 의존 중)
+4. DB pool cap을 8/4로 하향 — `.env.example`/운영 env 절차 명시 + `load_memory.go` 코드 기본값 하향 + 기본값 단언 테스트
 5. hot table autovacuum storage parameter migration 추가 + `TestManifestOrder` want 갱신 (누락 시 Phase 1 게이트 확정 실패)
 6. `memories` 검색 query 정규화 — ILIKE는 문서 expression, trigram 멤버십·랭킹은 컬럼별 `%` + `GREATEST` (정정 3차; `AfterConnect`로 threshold 세션 고정)
 7. 문서 trigram index는 **보류** — `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트에서 `EXPLAIN (ANALYZE)` 실측으로 인덱스 형태(btree_gin 복합 GIN 후보)를 별도 결정
@@ -744,76 +738,49 @@ chatbotgo의 PG18 완결 작업은 다음 순서로 끝난다.
 
 독립 리뷰어 3인 + 교차 반박 라운드로 이 문서를 검증했다. 전원 NEEDS-CHANGES 판정이었고, 반영 결과가 위 정정들이다.
 
-실측 확정된 사실:
+검증 확정 범위:
 
-- §2 라이브 실측 전부 재확인 (18.4 바이너리, preload 부재, pool 코드 기본값 20/10 적용, `memories` 0행, 동시 커넥션 2).
-- C2/C9의 GUC·관측 SQL 컬럼 전부 PG18.4 유효 (`pg_stat_io`의 `read_bytes`/`write_bytes` 포함, `pg_stat_statements` 1.12, `track_wal_io_timing` 존재). C2 GUC 세트는 라이브 stock default와 대부분 동일 — 명시화가 본질.
-- `SET pg_trgm.similarity_threshold = 0.1` 세션 고정 + `%` 동작 검증 (`similarity('abcdef','abcxyz') = 0.2727`이 0.1에서 match, 0.3에서 non-match). `agentmemory.NewStore(MetadataPool)` wiring으로 AfterConnect 적용 지점 정확.
-- 단일 컬럼 문서 GIN은 scope 선필터 분포(scope당 5/50/100행, rpc 4.0/1.1, seqscan-off 강제 포함)에서 일관되게 미선택. 희소 검색어에서만 선택됨. `ORDER BY sim DESC`가 LIMIT early-stop을 봉쇄.
-- btree_gin 복합 GIN `gin(scope_key, (doc) gin_trgm_ops)`은 힌트 없이 자연 선택됨 (Index Cond에 scope 동등 + trigram 결합) — 활성화 게이트의 검증된 후보. 단 0.1 threshold에서 recheck 제거율 높음.
-- `TestManifestOrder`가 manifest 항목을 하드코딩 단언 — 0009 추가 시 미갱신이면 확정 실패 (베이스라인 그린 실측).
-- 호스트 메모리: 2×512MB PG 동시 가동에도 available 32GB로 비위험.
+- C2/C9의 GUC·관측 SQL 컬럼은 PostgreSQL 18 계열에서 유효하다.
+- `SET pg_trgm.similarity_threshold = 0.1` 세션 고정과 `%` 동작은 isolated SQL fixture로 검증한다.
+- 단일 컬럼 문서 GIN과 btree_gin 복합 GIN 판단은 private EXPLAIN evidence에 의존한다.
+- `TestManifestOrder`는 migration manifest 변경 시 함께 갱신해야 한다.
 
 미해결(비차단) 항목:
 
-- ~~운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인~~ → 라이브 적용 시 실측 해소: 렌더링된 `.env`/`.env.chatbotgo`에 `POSTGRES_IMAGE`·`DATABASE_MAX_*` 키 부재 — compose 기본값 `postgres:18.4`와 코드 기본값 8/4가 적용된다.
+- ~~운영 `.env`(OpenBao 렌더링 경로 포함)에 `POSTGRES_IMAGE`가 별도 주입되는지 미확인~~ → private evidence에서 해소. source 문서에는 rendered env 세부 상태를 남기지 않는다.
 - ~~chatbotgo bot의 postgres recreate 중 재연결 동작~~ → 비쟁점으로 해소: redeploy 스크립트가 postgres 기동 완료 후 bot을 recreate하므로 bot은 항상 새 postgres에 신규 연결한다.
 - C8 대상에서 `chat_summary_cursors`/`user_preferences` 제외는 쓰기 빈도 근거 미기재 — 현 규모(각 수십 행)에서는 무해, 필요 시 후속.
 
-## 9. 라이브 적용 기록 (2026-06-04 16:16~16:18 KST)
+## 9. 적용 기록
 
-- Phase 2: postgres `postgres:18.4` + GUC 14개 `-c` 인자 전체로 recreate 완료 (`SHOW`로 `shared_preload_libraries=pg_stat_statements`, `io_method=worker`, `track_io_timing=on`, `track_wal_io_timing=on`, `shared_buffers=128MB` 확인).
-- Phase 4: migration 0009 적용 — 4개 테이블 `reloptions` 실측 확인. bot recreate 후 healthy, 바이너리 해시 host↔container 일치, `session_metadata_repo_ready`(AfterConnect 포함 pool 정상).
-- Phase 3: `CREATE EXTENSION pg_stat_statements` 수동 실행 — 1.12 생성, preload가 recreate 시점부터 활성이라 즉시 72개 쿼리 추적 중.
-- Phase 7 베이스라인: 동시 커넥션 2(여유), `pg_stat_io`에 `read_bytes`/`write_bytes` 정상 집계, `session_metadata` 577 live/4 dead, `memories` 0 live/25 dead(autovacuum threshold 100 미달 — 무해).
-- 잔여: LTM 활성화 게이트(C7 인덱스 판정·pool 경합 관측)는 계획대로 후속.
+구체적인 live 적용 시간, 컨테이너 상태, row count, rendered env 상태, binary hash, extension catalog 상태는 source 문서에 보존하지 않는다. 필요한 증거는 private evidence에 둔다.
 
-2차 적용 (2026-06-04 16:27~16:28 KST — envelope 2GB + pool 16/8):
+source 문서에 남기는 판정은 다음으로 제한한다.
 
-- postgres recreate: `mem_limit` 2GiB·`shm_size` 512MB 실측, `SHOW`로 `shared_buffers=512MB`/`effective_cache_size=1536MB`/`work_mem=16MB`/`maintenance_work_mem=256MB`/`io_method=worker` 확인. `pg_stat_statements` 1.12는 카탈로그 잔존(통계만 리셋).
-- valkey 512MiB·bot-chatbotgo 512MiB 실측. migration 재실행 완료(멱등), bot healthy + 바이너리 해시 검증 통과 — pool 16/8은 새 바이너리 코드 기본값으로 적용(렌더링 `.env`에 키 부재).
-- recreate 직후 사용량: postgres 52.6MiB/2GiB, bot 19.7MiB/512MiB, valkey 3.6MiB/512MiB.
-
-3차 완결성 검증 (2026-06-04, 교차 토론 3차 — 전 범위 완결성):
-
-- 독립 리뷰어 3인 교차 반박 결과 INCOMPLETE 수렴 → 본 커밋으로 해소. "배포 바이너리가 구코드"라는 주장 1건은 이미지 `.Created`(BuildKit base-layer 고정 시각) 오독으로 판명되어 철회됨 — `docker history`의 바이너리 COPY 레이어(16:27:52), `go version -m`(vcs.revision=HEAD, vcs.modified=true), sha256 host↔container 일치, strings의 정정 3차 SQL 존재로 라이브 바이너리 최신성이 3중 확정.
-- 실재 결함 2건과 해소: (1) `btree_gin` 1.3이 라이브에 미기록 잔존(플랜 교차 검증의 EXPLAIN 실험 잔재 — oid 순서상 Phase 3 이전 생성, 의존 인덱스 0건) → `DROP EXTENSION btree_gin`으로 C7 보류 상태 복원, extension 카탈로그 = plpgsql/pg_trgm/pg_stat_statements. (2) envelope 2GB·pool 16/8 변경 6개 파일이 미커밋 상태로 라이브 구동(dirty 빌드) → 본 커밋으로 SSOT 복원, `git revert` 롤백 경로 회복.
-- 잔여(비차단): C4 본문-정정 병존은 본문에 포인터 추가로 해소. `escapeLikePattern` 단위 테스트는 §8 후속 유지.
-
-활성화 게이트 개시 (2026-06-04 17:42 KST — `LONG_TERM_MEMORY_ENABLED=true`):
-
-- OpenBao KV `kv/prod/chatbotgo/bot-env` patch → agent 재렌더(`/run/chatbotgo/bot.env`) → bot recreate(`--no-build`). 컨테이너 env `LONG_TERM_MEMORY_ENABLED=true` 실측, healthy. 배포 바이너리는 `c90fd7598` clean 빌드(`vcs.modified=false`).
-- 베이스라인: bot 커넥션 2 idle(pool cap 16 대비 여유), `memories` 0 live/25 dead.
-- 게이트 판정 대기 항목(데이터 축적 후 실측): ① C7 인덱스 — 실제 검색어 분포로 `EXPLAIN (ANALYZE)` 후 btree_gin 복합 GIN 도입 여부 판정(필요 시 `CREATE EXTENSION btree_gin`부터 maintenance로), ② pool 경합 — capture worker 4 동시 write 부하에서 `pg_stat_activity` waiting 관측, ③ Phase 7 기준(`pg18-observe-chatbotgo.sql`) 재실행으로 recall/upsert 쿼리 latency 확인.
+- compose/GUC/migration/pool cap 변경은 source-controlled files와 tests로 검증한다.
+- LTM 활성화 게이트(C7 인덱스 판정·pool 경합 관측)는 데이터 축적 후 private runtime evidence로 판정한다.
 
 ### 교차 토론 2차 — 구현 검증 (2026-06-04, 커밋 54855af1d 대상)
 
 독립 리뷰어 3인 + 교차 반박 라운드로 Phase 1+6 구현 커밋을 검증했다. 전원 NEEDS-CHANGES로 수렴했고, 반영 결과가 C6 정정 3차다.
 
-실측 확정된 사실:
+검증 확정 범위:
 
-- 희석 회귀 실증: 다양(비반복) 본문 1.3KB + fuzzy query(ILIKE 비매칭)에서 title sim 0.5, 문서 단위 sim 0.029 — 구 코드(컬럼별 `> 0.1`)는 recall, 문서 단위 `%` 코드는 누락. 커밋 54855af1d의 희석 테스트는 query가 title과 정확 일치해 ILIKE 분기로 무조건 통과 — trigram 희석을 검증하지 못했다.
-- `%` 경계: `similarity >= threshold` (threshold 1.0에서 sim 1.0 match 실측, 소스 `trgm_op.c` `res >= nlimit`, 바이너리 디스어셈블 `setae` 일치). PG 공식 문서 "greater than" 문구는 구현과 괴리. 구 `> 0.1` 대비 경계 포함 — measure-zero.
+- 희석 회귀는 deterministic fixture로 재현한다. source 문서에는 live corpus 수치나 private EXPLAIN 결과를 남기지 않는다.
+- `%` 경계는 `similarity >= threshold`로 취급한다. 상세 구현 증거는 private evidence에 둔다.
 - `DATABASE_MAX_IDLE_CONNS`는 pgxpool에 적용되지 않는다(pgxpool은 `MaxConns`만 사용) — quota `database/sql` 풀에만 유효. C4 모델(metadata 8 + quota 8 = 16 cap)과는 일치.
 - AfterConnect GUC 부작용 봉쇄 재확인: `internal/session/`에 `%`/`similarity`/ILIKE 사용 0건, quota DB는 AfterConnect 없는 별도 풀.
 
 비차단 후속(활성화 게이트 이전 권장):
 
 - ~~`escapeLikePattern` 단위 테스트 부재 (통합 DB 불필요한 순수 함수).~~ → 완료: `134be2664`가 `store_test.go`에 단위 테스트 추가.
-- ~~`chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale (라이브는 이미 pgdata18).~~ → 완료: `134be2664`에서 major upgrade 일반 문구로 정정.
+- ~~`chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale.~~ → 완료: `134be2664`에서 major upgrade 일반 문구로 정정.
 - LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정. (§10 런북으로 판정 — 데이터 축적 후)
 - ~~통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).~~ → 완료: `134be2664`가 `store_integration_test.go` `WithOnly(...)`에 0009 포함.
 
-2026-06-06 01:19 KST read-only 재관측:
+read-only 재관측 결과는 private evidence에 둔다.
 
-- `bot-chatbotgo` compose status healthy, `/health={"status":"ok"}`, `/ready={"status":"ready"}`.
-- 컨테이너 env `LONG_TERM_MEMORY_ENABLED=true` 유지.
-- Postgres 18.4, `shared_preload_libraries=pg_stat_statements`, `track_io_timing=on`, `track_wal_io_timing=on`, `shared_buffers=512MB`.
-- `memories`는 3 live / 25 dead, 2 scope뿐이라 §10의 "수백 행 이상 + 실사용 검색어 표본" 전제를 아직 충족하지 않는다.
-- 현재 규모의 recall 형태 `EXPLAIN (ANALYZE, BUFFERS)`는 3 rows sequential scan, shared hit 8, execution 0.772ms. 현 규모에서는 복합 GIN 도입 근거 없음.
-- `pg_stat_activity`는 bot idle 2 + 관측 query active 1, wait 상태 없음. `pg_stat_statements`의 `memories` 관련 쿼리 max는 1.548ms.
-
-판정: 활성화 직후 안정성 게이트는 정상으로 닫는다. C7 복합 인덱스와 pool 경합 판정은 데이터가 `memories` 수백 행 이상으로 축적된 뒤 §10 기준으로 재실행한다.
+판정: C7 복합 인덱스와 pool 경합 판정은 데이터가 충분히 축적된 뒤 §10 기준으로 재실행한다.
 
 ## 10. LTM 활성화 게이트 판정 런북
 

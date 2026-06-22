@@ -124,7 +124,7 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	env := newAuditLogTestEnv(t, time.Hour)
 	appendAuditEntries(t.Context(), t, env.log,
 		AuditEntry{
-			Action:      "session_reset",
+			Action:      testActionSessionReset,
 			AdminUserID: testAdminID,
 			CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
 		},
@@ -269,7 +269,7 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 
 	since := now.Add(-2 * time.Hour)
 	if appendErr := log.Append(ctx, &AuditEntry{
-		Action:      "session_reset",
+		Action:      testActionSessionReset,
 		AdminUserID: testAdminID,
 		CreatedAt:   since.Format(time.RFC3339),
 	}); appendErr != nil {
@@ -285,7 +285,7 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 		t.Fatalf("len(page.Items) = %d, want %d", got, want)
 	}
 
-	if got, want := page.Items[0].Action, "session_reset"; got != want {
+	if got, want := page.Items[0].Action, testActionSessionReset; got != want {
 		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
 	}
 

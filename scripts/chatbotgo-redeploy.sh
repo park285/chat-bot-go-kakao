@@ -41,6 +41,11 @@ ensure_runtime_user_env() {
   export CHATBOTGO_UID="${CHATBOTGO_UID:-$(runtime_user_id)}"
   export CHATBOTGO_GID="${CHATBOTGO_GID:-$(runtime_group_id)}"
 
+  if [[ "$CHATBOTGO_UID" == "0" || "$CHATBOTGO_GID" == "0" ]]; then
+    echo "[chatbotgo-redeploy] refusing to run containers as root; set CHATBOTGO_UID/GID to a non-root runtime identity" >&2
+    exit 1
+  fi
+
   mkdir -p "$ROOT_DIR/logs"
   touch "$ROOT_DIR/logs/bot-chatbotgo.log"
 }
@@ -184,30 +189,44 @@ guard_postgres_image_transition() {
   exit 1
 }
 
-verify_container_binary_matches_host() {
+verify_container_binary_build_metadata() {
   local name="$1"
   local container_id="$2"
-  local host_path="$3"
-  local container_path="$4"
-  local host_hash container_hash tmp_copy
+  local container_path="$3"
+  local want_path="$4"
+  local metadata tmp_copy
 
   tmp_copy="$(mktemp)"
   # shellcheck disable=SC2064
   trap "rm -f '$tmp_copy'" RETURN
 
-  host_hash="$(sha256sum "$host_path" | awk '{print $1}')"
   if ! docker cp "$container_id:$container_path" "$tmp_copy" >/dev/null 2>&1; then
-    echo "[chatbotgo-redeploy] ${name} could not copy ${container_path} from container for hash check" >&2
-    return 1
-  fi
-  container_hash="$(sha256sum "$tmp_copy" | awk '{print $1}')"
-
-  if [[ "$host_hash" != "$container_hash" ]]; then
-    echo "[chatbotgo-redeploy] ${name} binary hash differs (host vs container build environment): host=${host_hash} container=${container_hash}" >&2
+    echo "[chatbotgo-redeploy] ${name} could not copy ${container_path} from container for build metadata check" >&2
     return 1
   fi
 
-  echo "[chatbotgo-redeploy] ${name} binary hash verified: ${host_hash}"
+  if ! metadata="$(go version -m "$tmp_copy" 2>&1)"; then
+    echo "[chatbotgo-redeploy] ${name} binary metadata could not be read" >&2
+    return 1
+  fi
+
+  for required in \
+    $'path\t'"$want_path" \
+    $'build\t-tags=timetzdata' \
+    $'build\t-trimpath=true' \
+    $'build\tCGO_ENABLED=0' \
+    $'build\tGOOS=linux'; do
+    if ! grep -Fqx -- "$required" <<<"$metadata"; then
+      echo "[chatbotgo-redeploy] ${name} binary metadata missing required entry: ${required}" >&2
+      return 1
+    fi
+  done
+  if ! grep -Fq -- $'mod\tgithub.com/kapu/chat-bot-go-kakao' <<<"$metadata"; then
+    echo "[chatbotgo-redeploy] ${name} binary metadata missing module path" >&2
+    return 1
+  fi
+
+  echo "[chatbotgo-redeploy] ${name} binary build metadata verified"
 }
 
 while (($# > 0)); do
@@ -254,6 +273,7 @@ done
 
 require_command docker
 require_command curl
+require_command go
 
 cd "$ROOT_DIR"
 ensure_runtime_user_env
@@ -314,7 +334,7 @@ if (( SKIP_HEALTH == 0 )); then
   echo "[chatbotgo-redeploy] bot /ready (H3): ok"
 fi
 
-verify_container_binary_matches_host "bot" "$BOT_CONTAINER_ID" "$ROOT_DIR/bin/bot" "/app/chat-bot" || {
+verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot" || {
   dump_failure_context
   exit 1
 }

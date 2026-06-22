@@ -153,6 +153,44 @@ func TestChatbotgoRedeployDefaultsToRuntimeGroup(t *testing.T) {
 	}
 }
 
+func TestChatbotgoRedeployVerifiesContainerBinaryMetadata(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
+	if err != nil {
+		t.Fatalf("ReadFile chatbotgo-redeploy.sh error = %v", err)
+	}
+
+	content := string(data)
+
+	for _, forbidden := range []string{
+		"verify_container_binary_matches_host",
+		`"$ROOT_DIR/bin/bot"`,
+		"host_hash",
+		"sha256sum",
+		"binary hash",
+	} {
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("chatbotgo-redeploy.sh must not verify source-built images against host binaries; found %q", forbidden)
+		}
+	}
+
+	for _, required := range []string{
+		"verify_container_binary_build_metadata",
+		`require_command go`,
+		`go version -m "$tmp_copy"`,
+		`$'path\t'"$want_path"`,
+		`$'build\t-tags=timetzdata'`,
+		`$'build\t-trimpath=true'`,
+		`$'build\tCGO_ENABLED=0'`,
+		`$'build\tGOOS=linux'`,
+		`$'mod\tgithub.com/kapu/chat-bot-go-kakao'`,
+		`verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"`,
+	} {
+		if !strings.Contains(content, required) {
+			t.Fatalf("chatbotgo-redeploy.sh missing container binary metadata contract %q", required)
+		}
+	}
+}
+
 func TestChatbotgoRedeployValidatesRenderedEnvFiles(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "chatbotgo-redeploy.sh"))
 	if err != nil {

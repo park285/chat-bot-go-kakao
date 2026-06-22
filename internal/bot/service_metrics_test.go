@@ -55,6 +55,7 @@ func (s *stubMetrics) ObserveCommandQueueFull() { s.commandQueueFull++ }
 
 func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	s.llmGenerations++
+
 	s.llmInputTokens += inputTokens
 	s.llmCachedInputTokens += cachedInputTokens
 }

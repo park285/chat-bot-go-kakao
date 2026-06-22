@@ -45,23 +45,21 @@ func TestCB02DockerContextExcludesPrebuiltHostBinaries_1caa4570(t *testing.T) {
 		t.Fatal(".dockerignore must deny bin/* to block unverified host binaries")
 	}
 
-	for _, allow := range []string{"!bin/bot", "!bin/db-migrate", "!bin/healthcheck"} {
-		if !lines[allow] {
-			t.Fatalf(".dockerignore must re-allow %q (allowlist of build-script outputs)", allow)
+	for line := range lines {
+		if strings.HasPrefix(line, "!bin/") {
+			t.Fatalf(".dockerignore must not re-allow host binary %q", line)
 		}
 	}
 }
 
-func TestCB02DockerfileOnlyCopiesAllowlistedBinaries_1caa4570(t *testing.T) {
+func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 	t.Parallel()
 
 	dockerfile := readRepoFile(t, "deploy/docker/Dockerfile")
 
-	allowed := map[string]bool{"bin/bot": true, "bin/db-migrate": true, "bin/healthcheck": true}
-
 	for line := range strings.SplitSeq(dockerfile, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, "COPY") {
+		if !strings.HasPrefix(trimmed, "COPY ") {
 			continue
 		}
 
@@ -70,9 +68,43 @@ func TestCB02DockerfileOnlyCopiesAllowlistedBinaries_1caa4570(t *testing.T) {
 				continue
 			}
 
-			if !allowed[field] {
-				t.Fatalf("Dockerfile COPYs non-allowlisted binary %q", field)
-			}
+			t.Fatalf("Dockerfile must not COPY host binary %q; image binaries must be built from source", field)
+		}
+	}
+
+	for _, want := range []string{
+		"FROM --platform=$BUILDPLATFORM golang:1.26.4-bookworm@sha256:",
+		"AS source-build",
+		"go mod download",
+		"go build -tags timetzdata -trimpath",
+		"-o /out/bot ./cmd/bot",
+		"-o /out/db-migrate ./cmd/db-migrate",
+		"-o /out/healthcheck ./cmd/healthcheck",
+		"go version -m /out/bot | grep -q -- '-pgo='",
+		"COPY --from=source-build",
+	} {
+		if !strings.Contains(dockerfile, want) {
+			t.Fatalf("Dockerfile missing source-build contract %q", want)
+		}
+	}
+}
+
+func TestCB02DockerfileDeclaresOCIProvenanceLabels_1caa4570(t *testing.T) {
+	t.Parallel()
+
+	dockerfile := readRepoFile(t, "deploy/docker/Dockerfile")
+
+	for _, want := range []string{
+		"ARG VERSION=dev",
+		"ARG REVISION=unknown",
+		"ARG CREATED=unknown",
+		`org.opencontainers.image.source="https://github.com/park285/chat-bot-go-kakao"`,
+		`org.opencontainers.image.version="${VERSION}"`,
+		`org.opencontainers.image.revision="${REVISION}"`,
+		`org.opencontainers.image.created="${CREATED}"`,
+	} {
+		if !strings.Contains(dockerfile, want) {
+			t.Fatalf("Dockerfile missing provenance contract %q", want)
 		}
 	}
 }

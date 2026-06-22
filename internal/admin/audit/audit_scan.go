@@ -26,25 +26,38 @@ func (l *ValkeyAuditLog) pruneExpiredLocked(ctx context.Context) error {
 		return nil
 	}
 
-	for {
-		tail, err := l.loadTailValueLocked(ctx, "load admin audit tail for pruning")
+	totalValues, err := l.loadValueCountLocked(ctx, "load admin audit length for pruning")
+	if err != nil {
+		return fmt.Errorf("load admin audit length for pruning: %w", err)
+	}
+
+	expiredValues := make([]string, 0)
+
+	for start := 0; start < totalValues; start += AuditListChunkSize {
+		stop := min(totalValues-1, start+AuditListChunkSize-1)
+
+		values, err := l.loadValuesRangeLocked(ctx, start, stop, "load admin audit entries for pruning")
 		if err != nil {
-			return fmt.Errorf("load admin audit tail for pruning: %w", err)
+			return fmt.Errorf("load admin audit entries for pruning: %w", err)
 		}
 
-		if !tail.exists {
-			return nil
-		}
+		for _, value := range values {
+			_, createdAt, ok := decodeAuditValue(value)
+			if !ok || !createdAt.Before(cutoff) {
+				continue
+			}
 
-		_, createdAt, ok := decodeAuditValue(tail.value)
-		if ok && !createdAt.Before(cutoff) {
-			return nil
-		}
-
-		if err := l.popTailValueLocked(ctx, "pop pruned admin audit tail"); err != nil {
-			return fmt.Errorf("pop pruned admin audit tail: %w", err)
+			expiredValues = append(expiredValues, value)
 		}
 	}
+
+	for _, value := range expiredValues {
+		if err := l.removeAuditValueLocked(ctx, value, "remove expired admin audit entry"); err != nil {
+			return fmt.Errorf("remove expired admin audit entry: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func (l *ValkeyAuditLog) listEntriesLocked(ctx context.Context, options normalizedAuditListOptions, since time.Time) (AuditListPage, error) {
@@ -161,28 +174,8 @@ func (l *ValkeyAuditLog) loadValuesRangeLocked(ctx context.Context, start, stop 
 	return values, nil
 }
 
-func (l *ValkeyAuditLog) loadTailValueLocked(ctx context.Context, operation string) (auditTailValue, error) {
-	resp := l.client.Do(ctx, l.client.B().Lindex().Key(l.key).Index(-1).Build())
-
-	respErr := resp.Error()
-	if respErr != nil && !valkey.IsValkeyNil(respErr) {
-		return auditTailValue{}, fmt.Errorf("%s: %w", operation, respErr)
-	}
-
-	value, err := resp.ToString()
-	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return auditTailValue{}, nil
-		}
-
-		return auditTailValue{}, fmt.Errorf("decode %s: %w", operation, err)
-	}
-
-	return auditTailValue{value: value, exists: true}, nil
-}
-
-func (l *ValkeyAuditLog) popTailValueLocked(ctx context.Context, operation string) error {
-	if err := l.client.Do(ctx, l.client.B().Rpop().Key(l.key).Build()).Error(); err != nil && !valkey.IsValkeyNil(err) {
+func (l *ValkeyAuditLog) removeAuditValueLocked(ctx context.Context, value, operation string) error {
+	if err := l.client.Do(ctx, l.client.B().Lrem().Key(l.key).Count(0).Element(value).Build()).Error(); err != nil && !valkey.IsValkeyNil(err) {
 		return fmt.Errorf("%s: %w", operation, err)
 	}
 

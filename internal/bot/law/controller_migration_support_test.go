@@ -360,6 +360,7 @@ func (m *testLawMetrics) ObserveBotReplyFailure() {
 
 func (m *testLawMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	m.llmGenerations++
+
 	m.llmInputTokens += inputTokens
 	m.llmCachedInputTokens += cachedInputTokens
 }

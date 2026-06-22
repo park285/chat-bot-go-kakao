@@ -252,10 +252,22 @@ type stubCatalogForNew struct {
 
 	createdRef session.SessionRef
 	createErr  error
+	refs       []session.SessionRef
+	listErr    error
+	listLimit  int
+	createHits int
 }
 
 func (c *stubCatalogForNew) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
+	c.createHits++
+
 	return c.createdRef, c.createErr
+}
+
+func (c *stubCatalogForNew) ListSessions(_ context.Context, _, _ string, limit int) ([]session.SessionRef, error) {
+	c.listLimit = limit
+
+	return c.refs, c.listErr
 }
 
 type stubMetadataRepoForNew struct {
@@ -264,9 +276,12 @@ type stubMetadataRepoForNew struct {
 	nextSeqVal   int
 	nextSeqErr   error
 	upsertCalled bool
+	nextHits     int
 }
 
 func (r *stubMetadataRepoForNew) NextSeq(context.Context, string, string) (int, error) {
+	r.nextHits++
+
 	return r.nextSeqVal, r.nextSeqErr
 }
 

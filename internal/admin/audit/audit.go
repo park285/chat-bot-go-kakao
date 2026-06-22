@@ -56,11 +56,6 @@ type normalizedAuditListOptions struct {
 	offset int
 }
 
-type auditTailValue struct {
-	value  string
-	exists bool
-}
-
 type ValkeyAuditLog struct {
 	client     valkey.Client
 	key        string

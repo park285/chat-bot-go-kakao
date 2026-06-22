@@ -190,6 +190,7 @@ func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++
 
 func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	s.llmGenerations++
+
 	s.llmInputTokens += inputTokens
 	s.llmCachedInputTokens += cachedInputTokens
 }

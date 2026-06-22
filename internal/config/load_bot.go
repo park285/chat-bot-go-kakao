@@ -77,12 +77,14 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("load IRIS_WEBHOOK_TOKEN: %w", err)
 	}
+
 	cfg.IrisWebhookToken = webhookToken
 
 	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
 	if err != nil {
 		return fmt.Errorf("load IRIS_BOT_TOKEN: %w", err)
 	}
+
 	cfg.IrisBotToken = botToken
 
 	return nil
@@ -121,9 +123,10 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("load CLIPROXY_API_KEY: %w", err)
 	}
+
 	cfg.CLIProxyAPIKey = cliProxyAPIKey
 
-	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", "gpt-5.5")
+	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModelMini)
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
 	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
 	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
