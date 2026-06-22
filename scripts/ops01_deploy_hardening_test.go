@@ -211,6 +211,31 @@ func TestOPS01InfraDoesNotDefaultExternalBindsOrCredentials_46c00f2b(t *testing.
 	}
 }
 
+func TestOPS01ValkeyInfraPublishesLoopbackOnly_46c00f2b(t *testing.T) {
+	t.Parallel()
+
+	var compose struct {
+		Services map[string]struct {
+			Ports []string `yaml:"ports"`
+		} `yaml:"services"`
+	}
+
+	rel := filepath.Join("deploy", "compose", "infra.yml")
+	if err := yaml.Unmarshal([]byte(readRepoTextFile(t, rel)), &compose); err != nil {
+		t.Fatalf("Unmarshal %s error = %v", rel, err)
+	}
+
+	valkey, ok := compose.Services["valkey"]
+	if !ok {
+		t.Fatalf("service %q missing from %s", "valkey", rel)
+	}
+
+	want := "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
+	if len(valkey.Ports) != 1 || strings.TrimSpace(valkey.Ports[0]) != want {
+		t.Fatalf("valkey ports = %#v, want loopback-only %q; unauthenticated Valkey must not be published on Tailscale", valkey.Ports, want)
+	}
+}
+
 func TestOPS01DailyRollupSkipsSymlink_c99e3cb7(t *testing.T) {
 	t.Parallel()
 
