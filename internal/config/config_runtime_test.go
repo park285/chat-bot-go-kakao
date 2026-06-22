@@ -100,7 +100,9 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 	t.Setenv("IRIS_H3_CA_CERT_FILE", "/run/iris/h3-ca.crt")
 	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
 
-	applyBotIrisEnvConfig(cfg)
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
+	}
 
 	if cfg.IrisH3CACertFile != "/run/iris/h3-ca.crt" {
 		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
@@ -248,7 +250,9 @@ func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
 func TestApplyBotCLIProxyEnvConfig_DefaultTemperature(t *testing.T) {
 	cfg := &Config{}
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyTemperature != 1.0 {
 		t.Fatalf("CLIProxyTemperature = %v, want %v", cfg.CLIProxyTemperature, 1.0)
@@ -260,7 +264,9 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 
 	cfg := &Config{}
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyModel != testModelGPT55 {
 		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelGPT55)
@@ -272,7 +278,9 @@ func TestApplyBotCLIProxyEnvConfig_LoadsProvider(t *testing.T) {
 
 	t.Setenv("CLIPROXY_PROVIDER", "google_chat_completions")
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyProvider != "google_chat_completions" {
 		t.Fatalf("CLIProxyProvider = %q, want %q", cfg.CLIProxyProvider, "google_chat_completions")
@@ -290,7 +298,9 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 	t.Setenv("KIMI_API_KEY", "kimi-key")
 	t.Setenv("KIMI_BASE_URL", "")
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyBaseURL != "https://api.moonshot.ai" {
 		t.Fatalf("CLIProxyBaseURL = %q, want %q", cfg.CLIProxyBaseURL, "https://api.moonshot.ai")
@@ -312,7 +322,9 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 func TestApplyMemoryGeminiEnvConfigUsesGlobalIndexDefault(t *testing.T) {
 	cfg := &Config{}
 
-	applyMemoryGeminiEnvConfig(cfg)
+	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
+		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
+	}
 
 	if cfg.GeminiIndexModel != testModelGeminiFlashLite {
 		t.Fatalf("GeminiIndexModel = %q, want %q", cfg.GeminiIndexModel, testModelGeminiFlashLite)
@@ -328,7 +340,9 @@ func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
 
 	t.Setenv("MEMORY_INDEX_LOCATION", testLocationUSCentral1)
 
-	applyMemoryGeminiEnvConfig(cfg)
+	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
+		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
+	}
 
 	if cfg.GCPIndexLocation != testLocationUSCentral1 {
 		t.Fatalf("GCPIndexLocation = %q, want %q", cfg.GCPIndexLocation, testLocationUSCentral1)
@@ -338,7 +352,9 @@ func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
 func TestApplyMemoryDatabaseEnvConfigDisablesBootstrapByDefault(t *testing.T) {
 	cfg := &Config{}
 
-	applyMemoryDatabaseEnvConfig(cfg)
+	if err := applyMemoryDatabaseEnvConfig(cfg); err != nil {
+		t.Fatalf("applyMemoryDatabaseEnvConfig() error = %v", err)
+	}
 
 	if cfg.DatabaseBootstrapEnabled {
 		t.Fatal("DatabaseBootstrapEnabled = true, want false")

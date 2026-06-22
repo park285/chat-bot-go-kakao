@@ -28,14 +28,21 @@ const (
 
 func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 	applyBotHTTPTransportEnvConfig(cfg)
-	applyBotIrisEnvConfig(cfg)
+
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot iris env config: %w", err)
+	}
+
 	applyBotImageEnvConfig(cfg)
 
 	if err := applyBotDrawWorkerProfileEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply bot draw worker profile env config: %w", err)
 	}
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		return fmt.Errorf("apply bot cliproxy env config: %w", err)
+	}
+
 	applyBotSessionAndMessageEnvConfig(cfg)
 	applyBotClientTimeoutEnvConfig(cfg)
 
@@ -57,7 +64,7 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 	cfg.H3QlogDir = envutil.String("CHATBOTGO_H3_QLOG_DIR", "")
 }
 
-func applyBotIrisEnvConfig(cfg *Config) {
+func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
 	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
 	cfg.IrisRequireHTTP2 = envutil.Bool("IRIS_REQUIRE_HTTP2", false)
@@ -65,8 +72,20 @@ func applyBotIrisEnvConfig(cfg *Config) {
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envutil.Int("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
-	cfg.IrisWebhookToken = envutil.StringOrFile("IRIS_WEBHOOK_TOKEN", "")
-	cfg.IrisBotToken = envutil.StringOrFile("IRIS_BOT_TOKEN", "")
+
+	webhookToken, err := envutil.StringOrSecretFile("IRIS_WEBHOOK_TOKEN", "")
+	if err != nil {
+		return fmt.Errorf("load IRIS_WEBHOOK_TOKEN: %w", err)
+	}
+	cfg.IrisWebhookToken = webhookToken
+
+	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
+	if err != nil {
+		return fmt.Errorf("load IRIS_BOT_TOKEN: %w", err)
+	}
+	cfg.IrisBotToken = botToken
+
+	return nil
 }
 
 func applyBotImageEnvConfig(cfg *Config) {
@@ -95,9 +114,15 @@ func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
 	return nil
 }
 
-func applyBotCLIProxyEnvConfig(cfg *Config) {
+func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	cfg.CLIProxyBaseURL = envutil.String("CLIPROXY_BASE_URL", "")
-	cfg.CLIProxyAPIKey = envutil.StringOrFile("CLIPROXY_API_KEY", "")
+
+	cliProxyAPIKey, err := envutil.StringOrSecretFile("CLIPROXY_API_KEY", "")
+	if err != nil {
+		return fmt.Errorf("load CLIPROXY_API_KEY: %w", err)
+	}
+	cfg.CLIProxyAPIKey = cliProxyAPIKey
+
 	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", "gpt-5.5")
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
 	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
@@ -112,7 +137,11 @@ func applyBotCLIProxyEnvConfig(cfg *Config) {
 	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
 	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
 
-	applyKimiCLIProxyFallback(cfg)
+	if err := applyKimiCLIProxyFallback(cfg); err != nil {
+		return fmt.Errorf("apply kimi cliproxy fallback: %w", err)
+	}
+
+	return nil
 }
 
 func applyBotSessionAndMessageEnvConfig(cfg *Config) {
@@ -131,14 +160,14 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 
-func applyKimiCLIProxyFallback(cfg *Config) {
-	kimiAPIKey := envutil.StringOrFile("KIMI_API_KEY", "")
-	if strings.TrimSpace(kimiAPIKey) == "" {
-		kimiAPIKey = envutil.StringOrFile("MOONSHOT_API_KEY", "")
+func applyKimiCLIProxyFallback(cfg *Config) error {
+	kimiAPIKey, err := envutil.FirstStringOrSecretFile([]string{"KIMI_API_KEY", "MOONSHOT_API_KEY"}, "")
+	if err != nil {
+		return fmt.Errorf("load Kimi API key: %w", err)
 	}
 
 	if strings.TrimSpace(kimiAPIKey) == "" {
-		return
+		return nil
 	}
 
 	if strings.TrimSpace(cfg.CLIProxyBaseURL) == "" && strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
@@ -146,7 +175,7 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 	}
 
 	if !isMoonshotBaseURL(cfg.CLIProxyBaseURL) {
-		return
+		return nil
 	}
 
 	if strings.TrimSpace(cfg.CLIProxyAPIKey) == "" {
@@ -160,6 +189,8 @@ func applyKimiCLIProxyFallback(cfg *Config) {
 	if strings.TrimSpace(os.Getenv("CHAT_MODEL")) == "" {
 		cfg.CLIProxyModel = defaultModelKimi
 	}
+
+	return nil
 }
 
 func defaultSessionAllowedModels(defaultModel string) string {

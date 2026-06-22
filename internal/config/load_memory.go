@@ -1,25 +1,34 @@
 package config
 
 import (
-	"strings"
+	"fmt"
 	"time"
 
 	"github.com/park285/shared-go/pkg/envutil"
 )
 
-func applyMemoryRuntimeEnvConfig(cfg *Config) {
-	applyMemoryGeminiEnvConfig(cfg)
-	applyMemoryDatabaseEnvConfig(cfg)
+func applyMemoryRuntimeEnvConfig(cfg *Config) error {
+	if err := applyMemoryGeminiEnvConfig(cfg); err != nil {
+		return err
+	}
+
+	if err := applyMemoryDatabaseEnvConfig(cfg); err != nil {
+		return err
+	}
+
 	applyMemorySearchEnvConfig(cfg)
 	applyMemoryIndexingEnvConfig(cfg)
 	applyMemoryClientTimeoutEnvConfig(cfg)
+
+	return nil
 }
 
-func applyMemoryGeminiEnvConfig(cfg *Config) {
-	cfg.GeminiAPIKey = envutil.StringOrFile("GEMINI_APIKEY", "")
-	if strings.TrimSpace(cfg.GeminiAPIKey) == "" {
-		cfg.GeminiAPIKey = envutil.StringOrFile("GEMINI_API_KEY", "")
+func applyMemoryGeminiEnvConfig(cfg *Config) error {
+	geminiAPIKey, err := envutil.FirstStringOrSecretFile([]string{"GEMINI_APIKEY", "GEMINI_API_KEY"}, "")
+	if err != nil {
+		return fmt.Errorf("load Gemini API key: %w", err)
 	}
+	cfg.GeminiAPIKey = geminiAPIKey
 
 	cfg.GCPProject = envutil.String("GCP_PROJECT", "")
 	cfg.GCPLocation = envutil.String("GCP_LOCATION", "us-central1")
@@ -31,16 +40,25 @@ func applyMemoryGeminiEnvConfig(cfg *Config) {
 	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
 
 	cfg.GeminiImageFallbackModel = envutil.String("GEMINI_IMAGE_FALLBACK_MODEL", "gemini-3-pro-image-preview")
+
+	return nil
 }
 
-func applyMemoryDatabaseEnvConfig(cfg *Config) {
-	cfg.DatabaseURL = envutil.StringOrFile("DATABASE_URL", "")
+func applyMemoryDatabaseEnvConfig(cfg *Config) error {
+	databaseURL, err := envutil.StringOrSecretFile("DATABASE_URL", "")
+	if err != nil {
+		return fmt.Errorf("load DATABASE_URL: %w", err)
+	}
+	cfg.DatabaseURL = databaseURL
+
 	cfg.DatabaseBootstrapEnabled = envutil.Bool("DATABASE_BOOTSTRAP_ENABLED", false)
 	cfg.DatabaseMaxOpenConns = envutil.Int("DATABASE_MAX_OPEN_CONNS", 8)
 	cfg.DatabaseQuotaMaxOpenConns = envutil.Int("DATABASE_QUOTA_MAX_OPEN_CONNS", 4)
 	cfg.DatabaseMaxIdleConns = envutil.Int("DATABASE_MAX_IDLE_CONNS", 8)
 	cfg.DatabaseConnMaxLifetime = envutil.Duration("DATABASE_CONN_MAX_LIFETIME", time.Hour)
 	cfg.DatabaseConnMaxIdleTime = envutil.Duration("DATABASE_CONN_MAX_IDLE_TIME", 15*time.Minute)
+
+	return nil
 }
 
 func applyMemorySearchEnvConfig(cfg *Config) {

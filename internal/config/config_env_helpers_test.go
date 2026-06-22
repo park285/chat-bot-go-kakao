@@ -90,6 +90,35 @@ func TestLoadWithContextDoesNotLoadDotEnvByDefault(t *testing.T) {
 	}
 }
 
+func TestLoadWithContextFailsClosedOnInsecureSecretFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	secretPath := filepath.Join(t.TempDir(), "database_url")
+	if err := os.WriteFile(secretPath, []byte("postgres://chatbot@localhost:5432/chatbot\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(secret) error = %v", err)
+	}
+
+	if err := os.Chmod(secretPath, 0o644); err != nil {
+		t.Fatalf("Chmod(secret) error = %v", err)
+	}
+
+	t.Setenv("DATABASE_URL", "")
+	if err := os.Unsetenv("DATABASE_URL"); err != nil {
+		t.Fatalf("Unsetenv(DATABASE_URL) error = %v", err)
+	}
+
+	t.Setenv("DATABASE_URL_FILE", secretPath)
+
+	_, err := loadWithContext(t.Context(), "memory")
+	if err == nil {
+		t.Fatal("loadWithContext() error = nil, want fail-closed error for insecure DATABASE_URL_FILE")
+	}
+
+	if !strings.Contains(err.Error(), "insecure permissions") {
+		t.Fatalf("loadWithContext() error = %q, want substring %q", err.Error(), "insecure permissions")
+	}
+}
+
 func TestLoadWithContextLoadsDotEnvWithExplicitOptIn(t *testing.T) {
 	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
 	t.Setenv("CHATBOTGO_DOTENV_PATH", "local.env")

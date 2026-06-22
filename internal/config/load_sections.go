@@ -14,7 +14,9 @@ func loadConfigFromEnv(ctx context.Context, role string, level slog.Level) (*Con
 	applySharedRuntimeEnvConfig(cfg)
 
 	if role == "memory" {
-		applyMemoryRuntimeEnvConfig(cfg)
+		if err := applyMemoryRuntimeEnvConfig(cfg); err != nil {
+			return nil, fmt.Errorf("apply memory runtime env config: %w", err)
+		}
 
 		return cfg, nil
 	}
@@ -24,7 +26,10 @@ func loadConfigFromEnv(ctx context.Context, role string, level slog.Level) (*Con
 	}
 
 	applyLawBotEnvConfig(cfg)
-	applyMemoryRuntimeEnvConfig(cfg)
+
+	if err := applyMemoryRuntimeEnvConfig(cfg); err != nil {
+		return nil, fmt.Errorf("apply memory runtime env config: %w", err)
+	}
 
 	return cfg, nil
 }

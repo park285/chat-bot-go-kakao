@@ -35,7 +35,9 @@ func TestApplyBotIrisEnvConfigTrimsWhitespace(t *testing.T) {
 	t.Setenv("IRIS_H3_CA_CERT_FILE", "  /run/iris/h3-ca.crt  ")
 	t.Setenv("IRIS_H3_SERVER_NAME", "  iris.internal  ")
 
-	applyBotIrisEnvConfig(cfg)
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
+	}
 
 	if cfg.IrisH3CACertFile != "/run/iris/h3-ca.crt" {
 		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
@@ -52,7 +54,9 @@ func TestApplyBotCLIProxyEnvConfigTrimsWhitespace(t *testing.T) {
 	t.Setenv("CLIPROXY_PROVIDER", "  google_chat_completions  ")
 	t.Setenv("CLIPROXY_REASONING_EFFORT", "  high  ")
 
-	applyBotCLIProxyEnvConfig(cfg)
+	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
 
 	if cfg.CLIProxyProvider != "google_chat_completions" {
 		t.Fatalf("CLIProxyProvider = %q", cfg.CLIProxyProvider)

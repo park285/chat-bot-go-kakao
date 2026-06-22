@@ -37,7 +37,9 @@ func TestCB04KimiKeyNotAttachedToLookalikeHost_a575096a(t *testing.T) {
 	lookalike := &Config{}
 
 	lookalike.CLIProxyBaseURL = "https://api.moonshot.ai.evil.com/v1"
-	applyKimiCLIProxyFallback(lookalike)
+	if err := applyKimiCLIProxyFallback(lookalike); err != nil {
+		t.Fatalf("applyKimiCLIProxyFallback() error = %v", err)
+	}
 
 	if lookalike.CLIProxyAPIKey == "secret-kimi-key" {
 		t.Fatalf("Kimi key was attached to lookalike host %q", lookalike.CLIProxyBaseURL)
@@ -46,7 +48,9 @@ func TestCB04KimiKeyNotAttachedToLookalikeHost_a575096a(t *testing.T) {
 	canonical := &Config{}
 
 	canonical.CLIProxyBaseURL = "https://api.moonshot.ai/v1"
-	applyKimiCLIProxyFallback(canonical)
+	if err := applyKimiCLIProxyFallback(canonical); err != nil {
+		t.Fatalf("applyKimiCLIProxyFallback() error = %v", err)
+	}
 
 	if canonical.CLIProxyAPIKey != "secret-kimi-key" {
 		t.Fatalf("Kimi key was not attached to canonical Moonshot host; got %q", canonical.CLIProxyAPIKey)

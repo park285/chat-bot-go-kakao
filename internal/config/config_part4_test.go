@@ -55,6 +55,10 @@ func applyBotRuntimeEnvConfigForBoundaryTest(cfg *Config) {
 	_ = applyBotRuntimeEnvConfig(context.Background(), cfg)
 }
 
+func applyMemoryRuntimeEnvConfigForBoundaryTest(cfg *Config) {
+	_ = applyMemoryRuntimeEnvConfig(cfg)
+}
+
 func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"bot keeps memory runtime fields untouched",
@@ -73,7 +77,7 @@ func newMemoryRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 	return newRuntimeBoundaryTestCase(
 		"memory keeps bot runtime fields untouched",
 		&Config{CLIProxyConfig: CLIProxyConfig{CLIProxyAPIKey: "keep-proxy"}, AssetPathsConfig: AssetPathsConfig{MessagesPath: "keep-messages"}},
-		applyMemoryRuntimeEnvConfig,
+		applyMemoryRuntimeEnvConfigForBoundaryTest,
 		map[string]string{
 			"GEMINI_APIKEY":         testGeminiAPIKey,
 			"GCP_PROJECT":           "test-project",

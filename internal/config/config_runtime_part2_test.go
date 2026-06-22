@@ -105,7 +105,9 @@ func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
 
 	var cfg Config
 
-	applyMemoryDatabaseEnvConfig(&cfg)
+	if err := applyMemoryDatabaseEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryDatabaseEnvConfig() error = %v", err)
+	}
 
 	if cfg.DatabaseMaxOpenConns != 8 || cfg.DatabaseMaxIdleConns != 8 {
 		t.Fatalf("database pool defaults = (%d,%d), want (8,8)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
@@ -118,7 +120,9 @@ func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 
 	var cfg Config
 
-	applyMemoryGeminiEnvConfig(&cfg)
+	if err := applyMemoryGeminiEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
+	}
 
 	if got, want := cfg.GeminiAPIKey, "legacy-gemini-key"; got != want {
 		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiAPIKey = %q, want %q", got, want)
@@ -133,7 +137,9 @@ func TestApplyMemoryGeminiEnvConfigUsesSharedGeminiAPIKeyForImages(t *testing.T)
 
 	var cfg Config
 
-	applyMemoryGeminiEnvConfig(&cfg)
+	if err := applyMemoryGeminiEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
+	}
 
 	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
 		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
@@ -148,7 +154,9 @@ func TestApplyMemoryGeminiEnvConfigIgnoresImageSpecificAPIKeyEnv(t *testing.T) {
 
 	var cfg Config
 
-	applyMemoryGeminiEnvConfig(&cfg)
+	if err := applyMemoryGeminiEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
+	}
 
 	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
 		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)

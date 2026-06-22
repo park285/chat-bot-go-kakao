@@ -12,7 +12,9 @@ func TestApplyMemoryDatabaseEnvConfigDefaultsQuotaMaxOpenConns(t *testing.T) {
 
 	var cfg Config
 
-	applyMemoryDatabaseEnvConfig(&cfg)
+	if err := applyMemoryDatabaseEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryDatabaseEnvConfig() error = %v", err)
+	}
 
 	if cfg.DatabaseQuotaMaxOpenConns != 4 {
 		t.Fatalf("DatabaseQuotaMaxOpenConns default = %d, want 4", cfg.DatabaseQuotaMaxOpenConns)
@@ -24,7 +26,9 @@ func TestApplyMemoryDatabaseEnvConfigOverridesQuotaMaxOpenConns(t *testing.T) {
 
 	var cfg Config
 
-	applyMemoryDatabaseEnvConfig(&cfg)
+	if err := applyMemoryDatabaseEnvConfig(&cfg); err != nil {
+		t.Fatalf("applyMemoryDatabaseEnvConfig() error = %v", err)
+	}
 
 	if cfg.DatabaseQuotaMaxOpenConns != 6 {
 		t.Fatalf("DatabaseQuotaMaxOpenConns override = %d, want 6", cfg.DatabaseQuotaMaxOpenConns)

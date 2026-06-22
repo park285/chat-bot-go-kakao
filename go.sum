@@ -75,6 +75,8 @@ github.com/park285/iris-client-go v0.21.0 h1:ktnmzucXs5hY9M9cX+CQzPsSs9utiKCfAg/
 github.com/park285/iris-client-go v0.21.0/go.mod h1:GplT0qwOsCStl+rZtfQHp9T7YMF3lQCKfmxOq7V3+20=
 github.com/park285/shared-go v1.17.1 h1:SQgQErM0c1nK7lX8fa4YAoTMcgwPae+nfRmWWC+IGb0=
 github.com/park285/shared-go v1.17.1/go.mod h1:Tf25Qhzi/qEF0jDozHnQTWEYvOrMVnjP/D8v8ky/3p0=
+github.com/park285/shared-go v1.17.2 h1:dQt9Q+YjNGGGfYf/awhcu4x0rbfcIxFfTjGamzlsPnQ=
+github.com/park285/shared-go v1.17.2/go.mod h1:Tf25Qhzi/qEF0jDozHnQTWEYvOrMVnjP/D8v8ky/3p0=
 github.com/pborman/getopt v0.0.0-20170112200414-7148bc3a4c30/go.mod h1:85jBQOZwpVEaDAr341tbn15RS4fCAsIst0qp7i8ex1o=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 h1:Jamvg5psRIccs7FGNTlIRMkT8wgtp5eCXdBlqhYGL6U=
