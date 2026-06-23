@@ -22,26 +22,25 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured      bool   `json:"traceConfigured"`
-	MetricsEnabled       bool   `json:"metricsEnabled"`
-	GuardEnabled         bool   `json:"guardEnabled"`
-	WebhookWorkerCount   int    `json:"webhookWorkerCount"`
-	WebhookQueueSize     int    `json:"webhookQueueSize"`
-	WorkerProfileVersion int    `json:"workerProfileVersion"`
-	WorkerProfileHash    string `json:"workerProfileHash,omitempty"`
-	SessionMaxTurns      int    `json:"sessionMaxTurns"`
-	MemoryTopK           int    `json:"memoryTopK"`
-	MemoryContextLimit   int    `json:"memoryContextLimit"`
-	HandlerTimeout       string `json:"handlerTimeout"`
-	ShutdownTimeout      string `json:"shutdownTimeout"`
-	MemoryIndexTimeout   string `json:"memoryIndexTimeout"`
-	// 항상 false. h2c-era 플래그는 제거됐고, 외부 status JSON 소비자(별도 repo) 호환 위해 필드만 유지한다.
-	IrisRequireHTTP2  bool                      `json:"irisRequireHTTP2"`
-	Transport         string                    `json:"transport"`
-	DrawWorkerProfile *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
-	DrawPool          *DrawPoolSummary          `json:"drawPool,omitempty"`
-	DrawCounters      *DrawCountersSummary      `json:"drawCounters,omitempty"`
-	WebhookReceive    *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
+	TraceConfigured      bool                      `json:"traceConfigured"`
+	MetricsEnabled       bool                      `json:"metricsEnabled"`
+	GuardEnabled         bool                      `json:"guardEnabled"`
+	WebhookWorkerCount   int                       `json:"webhookWorkerCount"`
+	WebhookQueueSize     int                       `json:"webhookQueueSize"`
+	WorkerProfileVersion int                       `json:"workerProfileVersion"`
+	WorkerProfileHash    string                    `json:"workerProfileHash,omitempty"`
+	SessionMaxTurns      int                       `json:"sessionMaxTurns"`
+	MemoryTopK           int                       `json:"memoryTopK"`
+	MemoryContextLimit   int                       `json:"memoryContextLimit"`
+	HandlerTimeout       string                    `json:"handlerTimeout"`
+	ShutdownTimeout      string                    `json:"shutdownTimeout"`
+	MemoryIndexTimeout   string                    `json:"memoryIndexTimeout"`
+	IrisRequireHTTP2     bool                      `json:"irisRequireHTTP2"`
+	Transport            string                    `json:"transport"`
+	DrawWorkerProfile    *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
+	DrawPool             *DrawPoolSummary          `json:"drawPool,omitempty"`
+	DrawCounters         *DrawCountersSummary      `json:"drawCounters,omitempty"`
+	WebhookReceive       *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
 }
 
 type DrawWorkerProfileSummary struct {
