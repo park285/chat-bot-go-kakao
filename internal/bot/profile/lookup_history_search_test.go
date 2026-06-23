@@ -74,7 +74,7 @@ func nicknameSearchFastPathCases() []nicknameSearchFastPathCase {
 						UserID:         123,
 						LatestNickname: testCurrentNick,
 						History: []iris.NicknameHistoryEntry{
-							{PreviousDisplayName: "초기닉", CurrentDisplayName: testPastNickname, CreatedAtMs: 1000},
+							{PreviousDisplayName: testInitialNick, CurrentDisplayName: testPastNickname, CreatedAtMs: 1000},
 							{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: 2000},
 						},
 					},
@@ -86,7 +86,7 @@ func nicknameSearchFastPathCases() []nicknameSearchFastPathCase {
 					Nickname: testCurrentNick,
 					History: []NicknameHistoryEntry{
 						{OldNickname: testPastNickname, NewNickname: testCurrentNick, Timestamp: NormalizeEventTimestamp(2000)},
-						{OldNickname: "초기닉", NewNickname: testPastNickname, Timestamp: NormalizeEventTimestamp(1000)},
+						{OldNickname: testInitialNick, NewNickname: testPastNickname, Timestamp: NormalizeEventTimestamp(1000)},
 					},
 				},
 			},
@@ -179,7 +179,7 @@ func TestSearchNicknameByExactRequiresIrisSearchAPI(t *testing.T) {
 
 	client := &stubIrisRoomClient{
 		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", testCurrentNick, 1778226335),
+			nicknameChangeRoomEvent(1, 123, testInitialNick, testCurrentNick, 1778226335),
 		},
 	}
 	lookup := NewIrisProfileLookup(client)

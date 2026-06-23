@@ -18,6 +18,7 @@ const (
 	testRoomID            = "18219201472247343"
 	testPastNickname      = "거쳐간닉"
 	testCurrentNick       = "현재닉"
+	testInitialNick       = "초기닉"
 )
 
 func TestIrisProfileLookupListsMembers(t *testing.T) {

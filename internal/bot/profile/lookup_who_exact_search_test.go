@@ -16,7 +16,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 			UserID:         123,
 			LatestNickname: testCurrentNick,
 			History: []iris.NicknameHistoryEntry{
-				{PreviousDisplayName: "초기닉", CurrentDisplayName: testPastNickname, CreatedAtMs: time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
+				{PreviousDisplayName: testInitialNick, CurrentDisplayName: testPastNickname, CreatedAtMs: time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
 				{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
 			},
 		}},
@@ -25,7 +25,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 		respByName: map[string]*iris.NicknameHistorySearchResponse{
 			testPastNickname: matchingResp,
 			testCurrentNick:  matchingResp,
-			"초기닉":            matchingResp,
+			testInitialNick:  matchingResp,
 			"없는닉":            {Complete: true},
 		},
 	}
@@ -52,7 +52,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	}
 
 	// 최초 닉(초기닉)도 이력에 남아 있으므로 매칭된다.
-	initial, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "초기닉")
+	initial, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testInitialNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(initial) error = %v", err)
 	}
