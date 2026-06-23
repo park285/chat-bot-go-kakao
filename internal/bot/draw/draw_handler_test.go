@@ -47,6 +47,7 @@ type drawHandlerHarness struct {
 	reserveQuota         func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	resolveActiveSession func(context.Context, *MessageMeta) bool
 	newDependencyContext func(context.Context) (context.Context, context.CancelFunc)
+	newGenerationContext func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 type drawFinalizedAnswer struct {
@@ -92,6 +93,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		DrawPool:                         h.queue,
 		DrawStates:                       h.drawStates,
 		DownloadImage:                    h.downloadImage,
+		NewGenerationContext:             h.newGenerationContext,
 		NewDependencyContext:             h.newDependencyContext,
 		AcquireUserLock:                  h.acquireUserLock,
 		RejectIfBanned:                   h.rejectIfBanned,

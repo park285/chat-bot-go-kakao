@@ -9,8 +9,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type detachedRequestDeadlineContextKey = bottypes.DetachedRequestDeadlineContextKey
-
 func positiveDuration(value, fallback time.Duration) time.Duration {
 	if value > 0 {
 		return value
@@ -38,14 +36,7 @@ func withDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Co
 }
 
 func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context {
-	base := context.WithoutCancel(ctx)
-	deadline, ok := ctx.Deadline()
-
-	if !ok {
-		return base
-	}
-
-	return context.WithValue(base, detachedRequestDeadlineContextKey{}, deadline)
+	return bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 }
 
 // enqueue 시점에 만들면 큐 대기가 ceiling을 소모한다.

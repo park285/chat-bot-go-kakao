@@ -7,6 +7,17 @@ import (
 
 type DetachedRequestDeadlineContextKey struct{}
 
+func WithoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context {
+	base := context.WithoutCancel(ctx)
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return base
+	}
+
+	return context.WithValue(base, DetachedRequestDeadlineContextKey{}, deadline)
+}
+
 func DetachedRequestDeadline(ctx context.Context) (time.Time, bool) {
 	if ctx == nil {
 		return time.Time{}, false

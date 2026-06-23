@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -94,7 +95,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 
 	jobMeta := cloneMessageContext(meta)
 	jobRequest := cloneDrawGenerationRequest(request)
-	jobCtx := context.WithoutCancel(ctx)
+	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 	start := make(chan bool, 1)
 	remaining := -1
 
@@ -140,7 +141,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 
 	jobMeta := cloneMessageContext(meta)
 	jobRequest := cloneDrawGenerationRequest(request)
-	jobCtx := context.WithoutCancel(ctx)
+	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 	start := make(chan bool, 1)
 	remaining := -1
 

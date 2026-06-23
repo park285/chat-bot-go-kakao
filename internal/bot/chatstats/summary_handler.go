@@ -8,6 +8,7 @@ import (
 	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
@@ -65,7 +66,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 	}
 
 	jobMeta := cloneMessageMeta(meta)
-	jobCtx := context.WithoutCancel(ctx)
+	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 	start := make(chan bool, 1)
 
 	if ok := c.Deps.SummaryPool.TrySubmit(func() {
