@@ -10,8 +10,8 @@ require (
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/oklog/ulid/v2 v2.1.1
 	github.com/openai/openai-go/v3 v3.41.0
-	github.com/park285/iris-client-go v0.21.0
-	github.com/park285/shared-go v1.17.2
+	github.com/park285/iris-client-go v0.22.0
+	github.com/park285/shared-go v1.18.0
 	github.com/quic-go/quic-go v0.60.0
 	github.com/stretchr/testify v1.11.1
 	github.com/valkey-io/valkey-go v1.0.76
