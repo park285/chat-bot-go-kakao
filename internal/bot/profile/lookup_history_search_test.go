@@ -13,6 +13,7 @@ type stubNicknameHistorySearchClient struct {
 	stubIrisRoomClient
 
 	resp        *iris.NicknameHistorySearchResponse
+	respByName  map[string]*iris.NicknameHistorySearchResponse
 	err         error
 	searchCalls int
 	gotName     string
@@ -27,6 +28,10 @@ func (s *stubNicknameHistorySearchClient) SearchNicknameHistoryExact(_ context.C
 
 	if s.err != nil {
 		return nil, s.err
+	}
+
+	if s.respByName != nil {
+		return s.respByName[name], nil
 	}
 
 	return s.resp, nil
@@ -169,7 +174,7 @@ func TestSearchNicknameByExactFastPathPassesTrimmedNameAndLimit(t *testing.T) {
 	}
 }
 
-func TestSearchNicknameByExactFallsBackWhenClientLacksSearch(t *testing.T) {
+func TestSearchNicknameByExactRequiresIrisSearchAPI(t *testing.T) {
 	t.Parallel()
 
 	client := &stubIrisRoomClient{
@@ -180,15 +185,15 @@ func TestSearchNicknameByExactFallsBackWhenClientLacksSearch(t *testing.T) {
 	lookup := NewIrisProfileLookup(client)
 
 	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
-	if err != nil {
-		t.Fatalf("SearchNicknameByExact() error = %v", err)
+	if !errors.Is(err, ErrProfileLookupUnavailable) {
+		t.Fatalf("SearchNicknameByExact() error = %v, want ErrProfileLookupUnavailable", err)
 	}
 
-	if len(client.byTypeEventType) == 0 {
-		t.Fatal("fallback did not use GetRoomEventsByType")
+	if got != nil {
+		t.Fatalf("SearchNicknameByExact() = %#v, want nil on unsupported native API", got)
 	}
 
-	if len(got) != 1 || got[0].UserID != "123" {
-		t.Fatalf("fallback results = %#v, want user 123", got)
+	if len(client.byTypeEventType) != 0 {
+		t.Fatalf("unsupported native API fell back to GetRoomEventsByType: %#v", client.byTypeEventType)
 	}
 }

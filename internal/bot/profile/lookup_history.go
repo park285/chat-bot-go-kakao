@@ -73,21 +73,17 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		return results, nil
 	}
 
-	if searchClient, ok := l.client.(irisNicknameHistorySearchClient); ok {
-		results, head, truncated, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
-		if searchErr != nil {
-			return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
-		}
-
-		l.writeThroughProjection(ctx, roomID, head, target, results, !truncated)
-
-		return results, nil
+	searchClient, ok := l.client.(irisNicknameHistorySearchClient)
+	if !ok {
+		return nil, fmt.Errorf("iris nickname exact search requires native search API: %w", ErrProfileLookupUnavailable)
 	}
 
-	results, err := l.searchNicknameByExactViaEventScan(ctx, chatID, target)
-	if err != nil {
-		return nil, fmt.Errorf("nickname exact search via event scan: %w", err)
+	results, head, truncated, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
+	if searchErr != nil {
+		return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
 	}
+
+	l.writeThroughProjection(ctx, roomID, head, target, results, !truncated)
 
 	return results, nil
 }
@@ -186,65 +182,10 @@ func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []Nic
 	return history
 }
 
-func (l *irisProfileLookup) searchNicknameByExactViaEventScan(ctx context.Context, chatID int64, target string) ([]NicknameLookupResult, error) {
-	records, err := l.listNicknameHistoryRecords(ctx, chatID, nil, nicknameHistoryLimits(0))
-	if err != nil {
-		return nil, fmt.Errorf("get room events: %w", err)
-	}
-
-	historiesByUserID := make(map[string][]NicknameHistoryEntry)
-
-	for i := range records {
-		record := records[i]
-		if record.EventType != iris.EventTypeMemberNicknameUpdated {
-			continue
-		}
-
-		userID, entry, ok := nicknameHistoryRecordFromRoomEvent(record)
-		if !ok {
-			continue
-		}
-
-		resolvedUserID := strconv.FormatInt(userID, 10)
-
-		historiesByUserID[resolvedUserID] = append(historiesByUserID[resolvedUserID], entry)
-	}
-
-	results := make([]NicknameLookupResult, 0, len(historiesByUserID))
-	for userID := range historiesByUserID {
-		history := historiesByUserID[userID]
-		sortNicknameHistory(history)
-
-		if !nicknameHistoryContains(history, target) {
-			continue
-		}
-
-		results = append(results, NicknameLookupResult{
-			UserID:   userID,
-			Nickname: latestNicknameFromHistory(history),
-			History:  history,
-		})
-	}
-
-	sortNicknameLookupResults(results)
-
-	return results, nil
-}
-
 func sortNicknameLookupResults(results []NicknameLookupResult) {
 	slices.SortStableFunc(results, func(a, b NicknameLookupResult) int {
 		return cmp.Compare(latestNicknameHistoryTimestamp(b.History), latestNicknameHistoryTimestamp(a.History))
 	})
-}
-
-func nicknameHistoryContains(history []NicknameHistoryEntry, target string) bool {
-	for i := range history {
-		if strings.TrimSpace(history[i].OldNickname) == target || strings.TrimSpace(history[i].NewNickname) == target {
-			return true
-		}
-	}
-
-	return false
 }
 
 func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {

@@ -302,10 +302,23 @@ func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T
 func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	t.Parallel()
 
-	client := &stubIrisRoomClient{
-		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, 123, "초기닉", testPastNickname, time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).Unix()),
-			nicknameChangeRoomEvent(2, 123, testPastNickname, testCurrentNick, time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).Unix()),
+	matchingResp := &iris.NicknameHistorySearchResponse{
+		Complete: true,
+		Matches: []iris.NicknameHistorySearchMatch{{
+			UserID:         123,
+			LatestNickname: testCurrentNick,
+			History: []iris.NicknameHistoryEntry{
+				{PreviousDisplayName: "초기닉", CurrentDisplayName: testPastNickname, CreatedAtMs: time.Date(2026, time.April, 24, 23, 34, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
+				{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: time.Date(2026, time.April, 24, 23, 35, 0, 0, nicknameHistoryTimeZone).UnixMilli()},
+			},
+		}},
+	}
+	client := &stubNicknameHistorySearchClient{
+		respByName: map[string]*iris.NicknameHistorySearchResponse{
+			testPastNickname: matchingResp,
+			testCurrentNick:  matchingResp,
+			"초기닉":            matchingResp,
+			"없는닉":            {Complete: true},
 		},
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)

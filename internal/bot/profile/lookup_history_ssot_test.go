@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func TestListNicknameHistoryUsesLedgerBackedByTypeAPIBounded(t *testing.T) {
 	}
 }
 
-func TestSearchNicknameByExactUsesLedgerBackedByTypeAPI(t *testing.T) {
+func TestSearchNicknameByExactDoesNotUseLegacyEventScan(t *testing.T) {
 	t.Parallel()
 
 	client := &stubIrisRoomClient{
@@ -69,11 +70,13 @@ func TestSearchNicknameByExactUsesLedgerBackedByTypeAPI(t *testing.T) {
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
 
-	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick); err != nil {
-		t.Fatalf("SearchNicknameByExact() error = %v", err)
+	if _, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick); !errors.Is(err, ErrProfileLookupUnavailable) {
+		t.Fatalf("SearchNicknameByExact() error = %v, want ErrProfileLookupUnavailable", err)
 	}
 
-	assertByTypeOnlyForNicknameUpdated(t, client)
+	if len(client.byTypeEventType) != 0 {
+		t.Fatalf("SearchNicknameByExact used legacy GetRoomEventsByType fallback: %#v", client.byTypeEventType)
+	}
 }
 
 func assertByTypeOnlyForNicknameUpdated(t *testing.T, client *stubIrisRoomClient) {
