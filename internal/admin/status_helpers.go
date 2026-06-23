@@ -51,7 +51,7 @@ func BuildRuntimeSummaryWithWebhookReceive(cfg *config.Config, metrics *observab
 		HandlerTimeout:       cfg.WebhookHandlerTimeout.String(),
 		ShutdownTimeout:      cfg.HTTPShutdownTimeout.String(),
 		MemoryIndexTimeout:   cfg.IndexingTimeout.String(),
-		IrisRequireHTTP2:     cfg.IrisRequireHTTP2,
+		IrisRequireHTTP2:     false,
 		Transport:            cfg.IrisTransport,
 		DrawWorkerProfile:    buildDrawWorkerProfileSummary(cfg),
 		DrawPool:             buildDrawPoolSummary(cfg),

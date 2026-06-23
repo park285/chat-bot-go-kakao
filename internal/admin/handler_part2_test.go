@@ -120,8 +120,7 @@ func TestBuildStatusResponse(t *testing.T) {
 
 	cfg := &config.Config{
 		Session: config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, TemperatureMax: 1.5}, ObservabilityConfig: config.ObservabilityConfig{OTelExporterEndpoint: "otel:4317"}, IrisConfig: config.IrisConfig{
-			IrisRequireHTTP2: true,
-			IrisTransport:    "h2c",
+			IrisTransport: "h2c",
 		}, MemoryStoreConfig: config.MemoryStoreConfig{
 			MemoryTopK:         7,
 			MemoryContextLimit: 5,

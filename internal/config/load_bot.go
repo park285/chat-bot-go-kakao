@@ -20,7 +20,6 @@ const (
 	defaultModelKimi            = "kimi-k2.6"
 	defaultModelMini            = "gpt-5.4-mini"
 	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
-	irisWorkerProfileStrictEnv  = "IRIS_WORKER_PROFILE_STRICT"
 	irisWorkerProfileModeAuto   = "auto"
 	irisWorkerProfileModeStrict = "strict"
 	irisWorkerProfileModeLegacy = "legacy"
@@ -67,7 +66,6 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
 	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
-	cfg.IrisRequireHTTP2 = envutil.Bool("IRIS_REQUIRE_HTTP2", false)
 	cfg.IrisH3CACertFile = envutil.String("IRIS_H3_CA_CERT_FILE", "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
@@ -306,11 +304,6 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 }
 
 func resolveIrisWorkerProfileMode() string {
-	// Backward-compatible override for existing deployments that already set the bool.
-	if envutil.Bool(irisWorkerProfileStrictEnv, false) {
-		return irisWorkerProfileModeStrict
-	}
-
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(irisWorkerProfileModeEnv))) {
 	case irisWorkerProfileModeStrict:
 		return irisWorkerProfileModeStrict

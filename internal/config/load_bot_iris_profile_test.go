@@ -6,7 +6,7 @@ import (
 )
 
 func TestApplyBotWebhookEnvConfigFallsBackToLegacyWhenIrisProfileUnavailable(t *testing.T) {
-	t.Setenv(irisWorkerProfileStrictEnv, "")
+	t.Setenv(irisWorkerProfileModeEnv, "")
 
 	cfg := unavailableIrisProfileConfig()
 	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
@@ -23,7 +23,7 @@ func TestApplyBotWebhookEnvConfigFallsBackToLegacyWhenIrisProfileUnavailable(t *
 }
 
 func TestApplyBotWebhookEnvConfigStrictModeReturnsProfileFetchError(t *testing.T) {
-	t.Setenv(irisWorkerProfileStrictEnv, "true")
+	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
 
 	cfg := unavailableIrisProfileConfig()
 	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err == nil {
@@ -32,7 +32,7 @@ func TestApplyBotWebhookEnvConfigStrictModeReturnsProfileFetchError(t *testing.T
 }
 
 func TestApplyBotWebhookEnvConfigUsesLegacyWhenProfileDisabled(t *testing.T) {
-	t.Setenv(irisWorkerProfileStrictEnv, "true")
+	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
 
 	cfg := &Config{}
 	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
@@ -62,7 +62,6 @@ func unavailableIrisProfileConfig() *Config {
 
 func TestApplyBotWebhookEnvConfigLegacyModeSkipsUnavailableIrisProfile(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeLegacy)
-	t.Setenv(irisWorkerProfileStrictEnv, "")
 
 	cfg := unavailableIrisProfileConfig()
 	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
@@ -76,7 +75,6 @@ func TestApplyBotWebhookEnvConfigLegacyModeSkipsUnavailableIrisProfile(t *testin
 
 func TestResolveIrisWorkerProfileMode(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, "")
-	t.Setenv(irisWorkerProfileStrictEnv, "")
 
 	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeAuto {
 		t.Fatalf("default mode = %q, want auto", got)
@@ -88,9 +86,9 @@ func TestResolveIrisWorkerProfileMode(t *testing.T) {
 		t.Fatalf("legacy mode = %q", got)
 	}
 
-	t.Setenv(irisWorkerProfileStrictEnv, "true")
+	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
 
 	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeStrict {
-		t.Fatalf("strict bool mode = %q", got)
+		t.Fatalf("strict mode = %q", got)
 	}
 }

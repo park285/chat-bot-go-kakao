@@ -17,7 +17,6 @@ const (
 type IrisConfig struct {
 	IrisBaseURL               string
 	IrisTransport             string
-	IrisRequireHTTP2          bool
 	IrisH3CACertFile          string
 	IrisH3ServerName          string
 	IrisMaxIdleConns          int

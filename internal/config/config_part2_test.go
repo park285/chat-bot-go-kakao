@@ -25,10 +25,6 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisBaseURL = %q, want local diagnostics server URL", cfg.IrisBaseURL)
 	}
 
-	if !cfg.IrisRequireHTTP2 {
-		t.Fatal("IrisRequireHTTP2 = false, want true")
-	}
-
 	if cfg.IrisMaxIdleConns != 30 || cfg.IrisMaxIdleConnsPerHost != 12 || cfg.IrisIdleConnTimeout != 75*time.Second {
 		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
 	}
