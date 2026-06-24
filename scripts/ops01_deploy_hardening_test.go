@@ -125,7 +125,7 @@ func TestOPS01InfraServicesDeclareNonRootUser_6eb81bbf(t *testing.T) {
 	}
 }
 
-func TestOPS01MetricsListenerDefaultsToLoopback_272c6886(t *testing.T) {
+func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t *testing.T) {
 	t.Parallel()
 
 	var compose struct {
@@ -144,12 +144,12 @@ func TestOPS01MetricsListenerDefaultsToLoopback_272c6886(t *testing.T) {
 		t.Fatalf("service %q missing from %s", "bot-chatbotgo", rel)
 	}
 
-	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ADDR"]); got != "${CHATBOTGO_METRICS_ADDR:-127.0.0.1:31091}" {
-		t.Fatalf("CHATBOTGO_METRICS_ADDR = %q, want loopback default", got)
+	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ADDR"]); got != "${CHATBOTGO_METRICS_ADDR:-0.0.0.0:31091}" {
+		t.Fatalf("CHATBOTGO_METRICS_ADDR = %q, want container-wide default", got)
 	}
 
-	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"]); got != "${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-false}" {
-		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit false default", got)
+	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"]); got != "${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}" {
+		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit true default", got)
 	}
 }
 
