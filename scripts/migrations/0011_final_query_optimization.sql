@@ -1,34 +1,5 @@
 -- 0011_final_query_optimization.sql
--- Final PostgreSQL query optimization for CBGK memory recall, nickname projection,
--- and concurrent-safe session sequence allocation.
---
--- IMPORTANT:
--- CREATE INDEX CONCURRENTLY must be applied outside an explicit transaction block.
-
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_scope_room_updated
-    ON memories (
-        scope_key,
-        room_id,
-        updated_at DESC
-    );
-
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_search_doc_trgm
-    ON memories
-    USING gin (
-        (
-            coalesce(title, '') || E'\n' ||
-            coalesce(summary, '') || E'\n' ||
-            coalesce(body, '')
-        ) gin_trgm_ops
-    );
-
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_nickname_projection_user_history
-    ON nickname_projection_events (
-        room_id,
-        user_id,
-        created_at_ms DESC,
-        source_log_id DESC
-    );
+-- Session sequence counter schema and backfill.
 
 CREATE TABLE IF NOT EXISTS session_sequence_counters (
     room_id  TEXT NOT NULL,
