@@ -35,6 +35,13 @@ CREATE INDEX IF NOT EXISTS idx_session_meta_user
 
 CREATE INDEX IF NOT EXISTS idx_session_meta_pinned
     ON session_metadata (room_id, user_id) WHERE pinned = true;
+
+CREATE TABLE IF NOT EXISTS session_sequence_counters (
+    room_id  TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    next_seq INT  NOT NULL,
+    PRIMARY KEY (room_id, user_id)
+);
 `
 
 // ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
@@ -165,22 +172,27 @@ func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned
 	return nil
 }
 
-// NextSeq는 특정 (room, user) 조합의 다음 seq 값을 반환한다.
+// NextSeq는 특정 (room, user) 조합의 다음 seq 값을 원자적으로 할당한다.
 func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (int, error) {
-	var maxSeq *int
+	roomID = strings.TrimSpace(roomID)
+	userID = strings.TrimSpace(userID)
+	if roomID == "" || userID == "" {
+		return 0, fmt.Errorf("next seq session metadata: room_id and user_id are required")
+	}
 
+	var seq int
 	if err := r.pool.QueryRow(ctx,
-		`SELECT MAX(seq) FROM session_metadata WHERE room_id = $1 AND user_id = $2`,
+		`INSERT INTO session_sequence_counters (room_id, user_id, next_seq)
+         VALUES ($1, $2, 2)
+         ON CONFLICT (room_id, user_id)
+         DO UPDATE SET next_seq = session_sequence_counters.next_seq + 1
+         RETURNING next_seq - 1`,
 		roomID, userID,
-	).Scan(&maxSeq); err != nil {
-		return 0, fmt.Errorf("next seq session metadata: %w", err)
+	).Scan(&seq); err != nil {
+		return 0, fmt.Errorf("allocate next session seq: %w", err)
 	}
 
-	if maxSeq == nil {
-		return 1, nil
-	}
-
-	return *maxSeq + 1, nil
+	return seq, nil
 }
 
 // UpdateModel은 세션의 모델을 변경한다.
