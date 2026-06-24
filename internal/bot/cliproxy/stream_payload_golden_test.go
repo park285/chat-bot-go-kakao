@@ -99,7 +99,7 @@ func TestBuildStreamRequestBodyGoldenAllOptions(t *testing.T) {
 		ReasoningEffort: goldenEffortHigh,
 		ResponseFormat: &ResponseFormat{
 			Name:   "  answer_schema  ",
-			Schema: map[string]any{"type": "object"},
+			Schema: map[string]any{payloadFieldType: "object"},
 			Strict: true,
 		},
 	}
@@ -121,10 +121,10 @@ func TestBuildStreamRequestBodyGoldenAllOptions(t *testing.T) {
 		"reasoning":        map[string]any{"effort": goldenEffortHigh},
 		"text": map[string]any{
 			"format": map[string]any{
-				"type":   "json_schema",
-				"name":   "answer_schema",
-				"schema": map[string]any{"type": "object"},
-				"strict": true,
+				payloadFieldType: "json_schema",
+				"name":           "answer_schema",
+				"schema":         map[string]any{payloadFieldType: "object"},
+				"strict":         true,
 			},
 		},
 		"input": []any{

@@ -119,21 +119,26 @@ type stubSessionStore struct {
 	appendCalls   int
 	managedCalls  int
 	lastManagedID string
+	lastUsage     cliproxy.TokenUsage
 }
 
 func (s *stubSessionStore) Load(_ context.Context, _, _, _ string) (session.Session, error) {
 	return s.loadSession, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, _, _ string, _ cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, _, _ string, usage cliproxy.TokenUsage, _ string) error {
 	s.appendCalls++
+
+	s.lastUsage = usage
+
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, _, _ string, _ cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, _, _ string, usage cliproxy.TokenUsage, _ string) error {
 	s.managedCalls++
 
 	s.lastManagedID = sessionID
+	s.lastUsage = usage
 
 	return s.appendErr
 }
@@ -156,6 +161,76 @@ func (s *stubGenerator) Complete(_ context.Context, _ *cliproxy.CompletionReques
 }
 
 var _ Generator = (*stubGenerator)(nil)
+
+type stubCountingGenerator struct {
+	result        cliproxy.CompletionResult
+	err           error
+	count         int
+	counts        []int
+	countErr      error
+	countCalls    int
+	completeCalls int
+}
+
+func (s *stubCountingGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+	s.completeCalls++
+
+	return s.result, s.err
+}
+
+func (s *stubCountingGenerator) CountInputTokens(_ context.Context, _ *cliproxy.CompletionRequest) (int, error) {
+	s.countCalls++
+	if len(s.counts) > 0 {
+		index := s.countCalls - 1
+		if index >= len(s.counts) {
+			index = len(s.counts) - 1
+		}
+
+		return s.counts[index], s.countErr
+	}
+
+	return s.count, s.countErr
+}
+
+var (
+	_ Generator         = (*stubCountingGenerator)(nil)
+	_ InputTokenCounter = (*stubCountingGenerator)(nil)
+)
+
+type stubCompactingSessionStore struct {
+	stubSessionStore
+
+	compactCalls int
+	compactInput []int
+	results      []bool
+	err          error
+}
+
+func (s *stubCompactingSessionStore) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, inputTokens int) (bool, error) {
+	s.compactCalls++
+
+	s.compactInput = append(s.compactInput, inputTokens)
+
+	if s.err != nil {
+		return false, s.err
+	}
+
+	if len(s.results) == 0 {
+		return false, nil
+	}
+
+	index := s.compactCalls - 1
+	if index >= len(s.results) {
+		index = len(s.results) - 1
+	}
+
+	return s.results[index], nil
+}
+
+var (
+	_ SessionStore              = (*stubCompactingSessionStore)(nil)
+	_ GenerationBudgetCompactor = (*stubCompactingSessionStore)(nil)
+)
 
 // -- stubGuard --
 

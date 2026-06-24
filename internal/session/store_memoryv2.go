@@ -185,19 +185,6 @@ func (s *Store) appendMemoryV2(ctx context.Context, sid, roomID, userID, prompt,
 	return nil
 }
 
-func (r *MemoryV2Runtime) tryStartCompaction(sid string) bool {
-	r.compactMu.Lock()
-	defer r.compactMu.Unlock()
-
-	if _, ok := r.compactInFlight[sid]; ok {
-		return false
-	}
-
-	r.compactInFlight[sid] = struct{}{}
-
-	return true
-}
-
 func (r *MemoryV2Runtime) markPendingCompaction(sid string) {
 	r.compactMu.Lock()
 
@@ -342,6 +329,16 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 
 func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memoryv2.Snapshot) (bool, error) {
 	decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &snapshot.RecentMeta, s.memoryV2.defaultModel)
+
+	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, snapshot, decision)
+	if err != nil {
+		return false, fmt.Errorf("compact memoryv2 snapshot with decision: %w", err)
+	}
+
+	return compacted, nil
+}
+
+func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid string, snapshot *memoryv2.Snapshot, decision memoryv2.TriggerDecision) (bool, error) {
 	if decision.UsedFallbackWindow && s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_context_window_fallback",
 			slog.String("sid", sid),

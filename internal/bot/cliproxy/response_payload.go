@@ -69,6 +69,34 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 }
 
 func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) {
+	payload, err := c.buildResponseRequestPayload(req, true)
+	if err != nil {
+		return nil, fmt.Errorf("build response request payload: %w", err)
+	}
+
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal streaming payload: %w", err)
+	}
+
+	return raw, nil
+}
+
+func (c *Client) buildInputTokenRequestBody(req *CompletionRequest) ([]byte, error) {
+	payload, err := c.buildResponseRequestPayload(req, false)
+	if err != nil {
+		return nil, fmt.Errorf("build response input token request payload: %w", err)
+	}
+
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal input token payload: %w", err)
+	}
+
+	return raw, nil
+}
+
+func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool) (map[string]any, error) {
 	if c == nil {
 		return nil, errors.New("cliproxy client is nil")
 	}
@@ -80,7 +108,10 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 		"model":       model,
 		"input":       convertRawMessages(nil),
 		"temperature": temperature,
-		"stream":      true,
+	}
+
+	if stream {
+		payload["stream"] = true
 	}
 
 	if req != nil {
@@ -92,12 +123,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 	c.applyStreamReasoningPayload(payload, req)
 	c.applyStreamCacheKeyPayload(payload, req)
 
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("marshal streaming payload: %w", err)
-	}
-
-	return raw, nil
+	return payload, nil
 }
 
 func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {

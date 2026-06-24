@@ -99,6 +99,8 @@ var ErrStreamIncomplete = errors.New("cliproxy response stream did not complete"
 
 var ErrStreamFailed = errors.New("cliproxy response stream reported failure")
 
+var ErrInputTokenCountUnsupported = errors.New("cliproxy input token count unavailable")
+
 type provider string
 
 const (

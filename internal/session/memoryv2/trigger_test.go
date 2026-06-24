@@ -15,8 +15,8 @@ func TestContextWindowForModel(t *testing.T) {
 		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
 		{name: testModelGPT54, model: testModelGPT54, want: 272000},
 		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
-		{name: "gpt-5.5", model: "gpt-5.5", want: 1050000},
-		{name: "gpt-5.5 snapshot", model: "gpt-5.5-2026-04-23", want: 1050000},
+		{name: "gpt-5.5", model: "gpt-5.5", want: 27200},
+		{name: "gpt-5.5 snapshot", model: "gpt-5.5-2026-04-23", want: 27200},
 		{name: "gemini claude opus family", model: "gemini-claude-opus-4-6-thinking", want: 200000},
 		{name: "claude opus family", model: "claude-opus-4-6-thinking", want: 200000},
 		{name: "gemini claude sonnet family", model: "gemini-claude-sonnet-4-6", want: 200000},
@@ -143,5 +143,55 @@ func TestShouldCompactUsesFallbackWindowForUnknownModel(t *testing.T) {
 
 	if decision.ContextWindow != 54321 {
 		t.Fatalf("ContextWindow = %d, want %d", decision.ContextWindow, 54321)
+	}
+}
+
+func TestShouldCompactCurrentInputUsesActualInputWithoutAddingReplayAgain(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+
+	policy.SoftBudgetRatio = 0.50
+	policy.SafetyMargin = 0
+	policy.NonReasoningReserve = 0
+	policy.SoftHeadroom = 0
+	policy.EmergencyHeadroom = 1000
+	policy.CompactMinReplayTokens = 1000
+
+	meta := &RecentMeta{
+		RecentReplayTokensEst:  5000,
+		LastRequestInputTokens: 1,
+	}
+
+	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 6000)
+	if decision.ShouldCompact {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want skip when current input itself is below soft budget", decision)
+	}
+
+	decision = ShouldCompactCurrentInput(&policy, meta, "unknown-model", 17000)
+	if !decision.ShouldCompact || decision.Reason != "current_input_soft_budget" {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want current input soft-budget trigger", decision)
+	}
+}
+
+func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+
+	policy.SoftBudgetRatio = 0.50
+	policy.SafetyMargin = 0
+	policy.NonReasoningReserve = 0
+	policy.SoftHeadroom = 0
+	policy.EmergencyHeadroom = 1000
+	policy.CompactMinReplayTokens = 1000
+
+	meta := &RecentMeta{
+		RecentReplayTokensEst: 999,
+	}
+
+	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500)
+	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger even below replay minimum", decision)
 	}
 }

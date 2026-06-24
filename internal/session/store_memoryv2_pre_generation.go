@@ -1,0 +1,146 @@
+package session
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+)
+
+func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int) (bool, error) {
+	client, err := s.clientOrError()
+	if err != nil {
+		return false, fmt.Errorf("compact before generation client: %w", err)
+	}
+
+	if client == nil || !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
+		return false, nil
+	}
+
+	compactCtx, cancel := context.WithTimeout(ctx, s.memoryV2.compactTimeout)
+	defer cancel()
+
+	sid := sessionScopeID(roomID, threadID, userID)
+
+	if waitErr := s.memoryV2.waitStartCompaction(compactCtx, sid); waitErr != nil {
+		return false, fmt.Errorf("start compact before generation: %w", waitErr)
+	}
+
+	compacted, err := s.runMemoryV2PreGenerationCompaction(compactCtx, sid, model, inputTokens)
+	if err != nil {
+		return false, fmt.Errorf("run memoryv2 pre-generation compaction: %w", err)
+	}
+
+	return compacted, nil
+}
+
+func (r *MemoryV2Runtime) tryStartCompaction(sid string) bool {
+	r.compactMu.Lock()
+	defer r.compactMu.Unlock()
+
+	if _, ok := r.compactInFlight[sid]; ok {
+		return false
+	}
+
+	r.compactInFlight[sid] = struct{}{}
+
+	return true
+}
+
+func (r *MemoryV2Runtime) waitStartCompaction(ctx context.Context, sid string) error {
+	for {
+		if r.tryStartCompaction(sid) {
+			return nil
+		}
+
+		timer := time.NewTimer(20 * time.Millisecond)
+
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+
+			return fmt.Errorf("wait compaction start context: %w", ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+func (r *MemoryV2Runtime) abortCompaction(sid string) {
+	r.compactMu.Lock()
+	delete(r.compactInFlight, sid)
+	r.compactMu.Unlock()
+}
+
+func (s *Store) runMemoryV2PreGenerationCompaction(ctx context.Context, sid, model string, inputTokens int) (bool, error) {
+	compactedAny := false
+	initialChecked := false
+
+	for {
+		compacted, err := s.runMemoryV2PreGenerationCompactionPass(ctx, sid, model, inputTokens, &initialChecked)
+		if err != nil {
+			s.memoryV2.abortCompaction(sid)
+
+			return false, fmt.Errorf("run memoryv2 pre-generation compaction pass: %w", err)
+		}
+
+		if compacted {
+			compactedAny = true
+			continue
+		}
+
+		if !s.memoryV2.finishCompaction(sid) {
+			return compactedAny, nil
+		}
+	}
+}
+
+func (s *Store) runMemoryV2PreGenerationCompactionPass(
+	ctx context.Context,
+	sid string,
+	model string,
+	inputTokens int,
+	initialChecked *bool,
+) (bool, error) {
+	if !*initialChecked {
+		*initialChecked = true
+
+		compacted, err := s.maybeCompactMemoryV2ForCurrentInput(ctx, sid, model, inputTokens)
+		if err != nil {
+			return false, fmt.Errorf("compact memoryv2 for current input: %w", err)
+		}
+
+		return compacted, nil
+	}
+
+	if !s.memoryV2.claimPendingCompaction(sid) {
+		return false, nil
+	}
+
+	compacted, err := s.maybeCompactMemoryV2(ctx, sid)
+	if err != nil {
+		return false, fmt.Errorf("compact pending memoryv2: %w", err)
+	}
+
+	return compacted, nil
+}
+
+func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, model string, inputTokens int) (bool, error) {
+	snapshot, err := s.memoryV2.repo.LoadOrMigrate(ctx, sid)
+	if err != nil {
+		return false, fmt.Errorf("load snapshot for pre-generation compaction: %w", err)
+	}
+
+	decision := memoryv2.ShouldCompactCurrentInput(&s.memoryV2.budget, &snapshot.RecentMeta, firstNonEmptyString(model, s.memoryV2.defaultModel), inputTokens)
+
+	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, &snapshot, decision)
+	if err != nil {
+		return false, fmt.Errorf("compact current input memoryv2 snapshot: %w", err)
+	}
+
+	if decision.Reason == "current_input_emergency_budget" && !compacted {
+		return false, fmt.Errorf("pre-generation compaction unavailable: input_tokens=%d emergency=%d", inputTokens, decision.Emergency)
+	}
+
+	return compacted, nil
+}

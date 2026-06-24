@@ -93,12 +93,33 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 				Model:          meta.SessionModel,
 			}
 
+			preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, &req)
+			if err != nil {
+				return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages for generation: %w", err)
+			}
+
+			req.Messages = preparedMessages
+
 			if s.Deps.StreamGen == nil {
-				return s.Deps.Generator.Complete(ctx, &req)
+				answer, completeErr := s.Deps.Generator.Complete(ctx, &req)
+				if completeErr != nil {
+					return cliproxy.CompletionResult{}, fmt.Errorf("complete answer: %w", completeErr)
+				}
+
+				s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, &req, &answer)
+
+				return answer, nil
 			}
 
 			answer, err := s.runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
-				return s.Deps.StreamGen.CompleteStream(ctx, &req, nil)
+				answer, streamErr := s.Deps.StreamGen.CompleteStream(ctx, &req, nil)
+				if streamErr != nil {
+					return cliproxy.CompletionResult{}, fmt.Errorf("complete stream answer: %w", streamErr)
+				}
+
+				s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, &req, &answer)
+
+				return answer, nil
 			})
 			if err != nil {
 				return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)

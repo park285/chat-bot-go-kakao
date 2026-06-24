@@ -74,6 +74,62 @@ func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string)
 	return decision
 }
 
+func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string, inputTokens int) TriggerDecision {
+	decision := TriggerDecision{}
+
+	if policy == nil || meta == nil || inputTokens <= 0 {
+		return decision
+	}
+
+	model := strings.TrimSpace(meta.LastModel)
+	if model == "" {
+		model = strings.TrimSpace(fallbackModel)
+	}
+
+	decision.Model = model
+
+	window, source := LookupContextWindow(model)
+
+	decision.ContextWindow = window
+	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
+
+	if window <= 0 {
+		return decision
+	}
+
+	_, soft, emergency := policy.Thresholds(window, modelUsesReasoningBudget(model))
+
+	decision.SoftBudget = soft
+	decision.Emergency = emergency
+	decision.LastInput = inputTokens
+	decision.ProjectedNextInput = inputTokens
+
+	if meta.OverflowFlag {
+		decision.ShouldCompact = true
+		decision.Reason = "overflow"
+
+		return decision
+	}
+
+	if inputTokens >= emergency {
+		decision.ShouldCompact = true
+		decision.Reason = "current_input_emergency_budget"
+
+		return decision
+	}
+
+	if meta.RecentReplayTokensEst < policy.CompactMinReplayTokens {
+		return decision
+	}
+
+	if inputTokens > soft {
+		decision.ShouldCompact = true
+		decision.Reason = "current_input_soft_budget"
+	}
+
+	return decision
+}
+
 func modelUsesReasoningBudget(model string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	if normalized == "" {

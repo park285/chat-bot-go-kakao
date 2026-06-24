@@ -81,6 +81,14 @@ type StreamGenerator interface {
 	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 }
 
+type InputTokenCounter interface {
+	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
+}
+
+type GenerationBudgetCompactor interface {
+	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int) (bool, error)
+}
+
 type PromptGuard interface {
 	EnsureSafeFrom(input, source string) error
 }
