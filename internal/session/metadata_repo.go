@@ -176,11 +176,13 @@ func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned
 func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (int, error) {
 	roomID = strings.TrimSpace(roomID)
 	userID = strings.TrimSpace(userID)
+
 	if roomID == "" || userID == "" {
-		return 0, fmt.Errorf("next seq session metadata: room_id and user_id are required")
+		return 0, errors.New("next seq session metadata: room_id and user_id are required")
 	}
 
 	var seq int
+
 	if err := r.pool.QueryRow(ctx,
 		`INSERT INTO session_sequence_counters (room_id, user_id, next_seq)
          VALUES ($1, $2, 2)
