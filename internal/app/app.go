@@ -41,8 +41,8 @@ type App struct {
 	metadataPool    *pgxpool.Pool      // 세션 메타데이터용 pgx pool (nil이면 비활성화)
 	stopGhostPrune  context.CancelFunc // ghost prune goroutine 중지 (nil이면 미실행)
 	ghostPruneDone  chan struct{}      // ghost prune goroutine 종료 신호
-	stopReadyWarm   context.CancelFunc // ready-cache warmer goroutine 중지 (nil이면 미실행)
-	readyWarmDone   chan struct{}      // ready-cache warmer goroutine 종료 신호
+	stopReadyWarm   context.CancelFunc
+	readyWarmDone   chan struct{}
 }
 
 type appIrisClient interface {
