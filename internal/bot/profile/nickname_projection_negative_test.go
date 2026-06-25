@@ -115,13 +115,11 @@ func TestNegativeMarkerStaleAfterHeadAdvanceIsNotHonored(t *testing.T) {
 		t.Fatalf("NegativeLookup at observed head hit=%v err=%v, want true", hit, err)
 	}
 
-	// AdvanceHead의 DELETE가 marker 기록과 race로 어긋나 marker가 살아남은 상황을, head bump만으로
-	// 재현한다(AdvanceHead를 직접 부르면 DELETE가 marker를 지워 head 가드 자체를 검증할 수 없다).
 	if _, err := store.db.ExecContext(ctx,
 		`UPDATE nickname_projection_sync_state SET iris_head_source_log_id = 200 WHERE room_id = $1`,
 		roomID,
 	); err != nil {
-		t.Fatalf("bump head: %v", err)
+		t.Fatalf("bump head past observed_head without deleting the marker: %v", err)
 	}
 
 	if hit, err := store.NegativeLookup(ctx, roomID, testMissingNick); err != nil || hit {
