@@ -1,8 +1,14 @@
 package session
 
 import (
+	"context"
+	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestNewPGMetadataRepo_NilPool(t *testing.T) {
@@ -85,6 +91,68 @@ func TestPGMetadataRepo_GetBySessionIDs_EmptySlice(t *testing.T) {
 	}
 }
 
+func TestPGMetadataRepoNextSeqConcurrentAllocatesUniqueSeqs(t *testing.T) {
+	repo, pool := setupMetadataRepo(t)
+	ctx := t.Context()
+
+	roomID := "room-nextseq-concurrent-" + time.Now().UTC().Format("20060102150405.000000000")
+	userID := "user-nextseq-concurrent"
+	cleanupCtx := context.WithoutCancel(ctx)
+
+	t.Cleanup(func() {
+		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+	})
+
+	const totalCalls = 64
+
+	seqs := make(chan int, totalCalls)
+	errs := make(chan error, totalCalls)
+
+	var wg sync.WaitGroup
+
+	for range totalCalls {
+		wg.Go(func() {
+			seq, err := repo.NextSeq(ctx, roomID, userID)
+			if err != nil {
+				errs <- err
+
+				return
+			}
+
+			seqs <- seq
+		})
+	}
+
+	wg.Wait()
+	close(seqs)
+	close(errs)
+
+	for err := range errs {
+		t.Fatalf("NextSeq() error = %v", err)
+	}
+
+	seen := make(map[int]struct{}, totalCalls)
+
+	for seq := range seqs {
+		if _, ok := seen[seq]; ok {
+			t.Fatalf("duplicate seq allocated: %d", seq)
+		}
+
+		seen[seq] = struct{}{}
+	}
+
+	if len(seen) != totalCalls {
+		t.Fatalf("allocated seq count = %d, want %d", len(seen), totalCalls)
+	}
+
+	for seq := 1; seq <= totalCalls; seq++ {
+		if _, ok := seen[seq]; !ok {
+			t.Fatalf("missing seq %d from allocated set %#v", seq, seen)
+		}
+	}
+}
+
 func TestTruncatePreview(t *testing.T) {
 	t.Parallel()
 
@@ -139,4 +207,32 @@ func TestErrMetadataNotFoundSentinel(t *testing.T) {
 	if ErrMetadataNotFound.Error() == "" {
 		t.Fatal("ErrMetadataNotFound.Error() is empty")
 	}
+}
+
+func setupMetadataRepo(t *testing.T) (*PGMetadataRepo, *pgxpool.Pool) {
+	t.Helper()
+
+	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
+	}
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
+	}
+
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	repo := NewPGMetadataRepo(pool)
+	if err := repo.Bootstrap(t.Context()); err != nil {
+		t.Fatalf("Bootstrap() error = %v", err)
+	}
+
+	return repo, pool
 }
