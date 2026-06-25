@@ -13,9 +13,13 @@ type fakeProjectionStore struct {
 	lookupHit     bool
 	lookupErr     error
 
-	lookupCalls int
-	writeCalls  int
-	advanceHead int64
+	negativeHit bool
+	negativeErr error
+
+	lookupCalls   int
+	negativeCalls int
+	writeCalls    int
+	advanceHead   int64
 
 	wroteComplete bool
 	wroteHead     int64
@@ -29,6 +33,16 @@ func (f *fakeProjectionStore) Lookup(_ context.Context, _, _ string) ([]Nickname
 	}
 
 	return f.lookupResults, f.lookupHit, nil
+}
+
+func (f *fakeProjectionStore) NegativeLookup(_ context.Context, _, _ string) (bool, error) {
+	f.negativeCalls++
+
+	if f.negativeErr != nil {
+		return false, f.negativeErr
+	}
+
+	return f.negativeHit, nil
 }
 
 func (f *fakeProjectionStore) WriteThrough(_ context.Context, _ string, resp irisNicknameSearchResult) error {
@@ -140,6 +154,62 @@ func TestProjectionEmptyHitFallsBackToIris_ab805d3f(t *testing.T) {
 
 	if len(got) != 1 || got[0].UserID != "123" {
 		t.Fatalf("results = %#v, want Iris-confirmed match", got)
+	}
+}
+
+func TestProjectionNegativeHitSkipsIris(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeProjectionStore{lookupHit: false, negativeHit: true}
+	client := &stubNicknameHistorySearchClient{resp: &iris.NicknameHistorySearchResponse{Complete: true}}
+	lookup := newSearchClientWithProjection(t, client, store)
+
+	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
+	if err != nil {
+		t.Fatalf("SearchNicknameByExact() error = %v", err)
+	}
+
+	if store.negativeCalls != 1 {
+		t.Fatalf("negative lookup calls = %d, want 1", store.negativeCalls)
+	}
+
+	if client.searchCalls != 0 {
+		t.Fatalf("iris search calls = %d, want 0 (authoritative negative hit short-circuits)", client.searchCalls)
+	}
+
+	if got != nil {
+		t.Fatalf("results = %#v, want nil authoritative-empty", got)
+	}
+}
+
+func TestProjectionNegativeLookupErrorFallsBackToIris(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeProjectionStore{lookupHit: false, negativeErr: errors.New("neg boom")}
+	client := &stubNicknameHistorySearchClient{
+		resp: &iris.NicknameHistorySearchResponse{
+			Complete:               true,
+			DurableHeadSourceLogID: 9,
+			Matches: []iris.NicknameHistorySearchMatch{
+				{UserID: 5, LatestNickname: testCurrentNick, History: []iris.NicknameHistoryEntry{
+					{PreviousDisplayName: testPastNickname, CurrentDisplayName: testCurrentNick, CreatedAtMs: 1},
+				}},
+			},
+		},
+	}
+	lookup := newSearchClientWithProjection(t, client, store)
+
+	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
+	if err != nil {
+		t.Fatalf("SearchNicknameByExact() error = %v (negative lookup error must not fail command)", err)
+	}
+
+	if client.searchCalls != 1 {
+		t.Fatalf("iris search calls = %d, want 1 (negative lookup error falls back)", client.searchCalls)
+	}
+
+	if len(got) != 1 || got[0].UserID != "5" {
+		t.Fatalf("results = %#v, want iris fallback result", got)
 	}
 }
 

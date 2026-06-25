@@ -26,7 +26,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 			testPastNickname: matchingResp,
 			testCurrentNick:  matchingResp,
 			testInitialNick:  matchingResp,
-			"없는닉":            {Complete: true},
+			testMissingNick:  {Complete: true},
 		},
 	}
 	lookup := NewIrisProfileLookup(client).(*irisProfileLookup)
@@ -62,7 +62,7 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	}
 
 	// 어디에도 없는 닉은 매칭되지 않는다.
-	none, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", "없는닉")
+	none, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testMissingNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(none) error = %v", err)
 	}

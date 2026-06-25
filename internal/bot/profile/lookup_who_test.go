@@ -19,6 +19,7 @@ const (
 	testPastNickname      = "거쳐간닉"
 	testCurrentNick       = "현재닉"
 	testInitialNick       = "초기닉"
+	testMissingNick       = "없는닉"
 )
 
 func TestIrisProfileLookupListsMembers(t *testing.T) {

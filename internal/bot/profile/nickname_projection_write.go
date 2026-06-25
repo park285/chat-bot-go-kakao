@@ -38,6 +38,10 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return fmt.Errorf("projection write-through sync state: %w", stateErr)
 	}
 
+	if negErr := s.applyNegativeQueryMarker(ctx, tx, roomID, resp.query, resp.durableHeadSourceLogID, len(resp.matches)); negErr != nil {
+		return fmt.Errorf("projection write-through negative marker: %w", negErr)
+	}
+
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("commit projection write-through: %w", err)
 	}
@@ -219,6 +223,37 @@ func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.
 	return nil
 }
 
+func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.Context, tx *sql.Tx, roomID, query string, observedHead int64, matchCount int) error {
+	target := strings.TrimSpace(query)
+	if target == "" {
+		return nil
+	}
+
+	if matchCount > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM nickname_projection_negative_queries WHERE room_id = $1 AND query = $2`,
+			roomID, target,
+		); err != nil {
+			return fmt.Errorf("clear negative query marker: %w", err)
+		}
+
+		return nil
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO nickname_projection_negative_queries (room_id, query, observed_head, expires_at)
+         VALUES ($1, $2, $3, now() + $4::interval)
+         ON CONFLICT (room_id, query) DO UPDATE SET
+             observed_head = EXCLUDED.observed_head,
+             expires_at = EXCLUDED.expires_at`,
+		roomID, target, observedHead, nicknameProjectionTTL.String(),
+	); err != nil {
+		return fmt.Errorf("write negative query marker: %w", err)
+	}
+
+	return nil
+}
+
 func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error {
 	if s == nil || s.db == nil {
 		return nil
@@ -229,7 +264,20 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 		return nil
 	}
 
-	if _, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin advance projection head: %w", err)
+	}
+
+	committed := false
+
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	if _, err = tx.ExecContext(ctx,
 		`INSERT INTO nickname_projection_sync_state
              (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
          VALUES ($1, 0, $2, false, now(), now(), 'stale', '')
@@ -240,6 +288,19 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 	); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
 	}
+
+	if _, err = tx.ExecContext(ctx,
+		`DELETE FROM nickname_projection_negative_queries WHERE room_id = $1`,
+		roomID,
+	); err != nil {
+		return fmt.Errorf("clear projection negatives on advance: %w", err)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit advance projection head: %w", err)
+	}
+
+	committed = true
 
 	return nil
 }

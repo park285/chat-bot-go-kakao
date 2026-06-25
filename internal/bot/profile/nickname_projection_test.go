@@ -15,7 +15,7 @@ func setupProjectionDB(t *testing.T) *PostgresNicknameProjectionStore {
 	t.Cleanup(func() {
 		cleanupCtx := context.WithoutCancel(t.Context())
 
-		for _, table := range []string{"nickname_projection_events", "nickname_projection_sync_state"} {
+		for _, table := range []string{"nickname_projection_events", "nickname_projection_sync_state", "nickname_projection_negative_queries"} {
 			if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS "+table); err != nil {
 				t.Errorf("drop %s: %v", table, err)
 			}

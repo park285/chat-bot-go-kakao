@@ -26,7 +26,7 @@ func TestBuildDesignatedNameIndexMatchesReverseScan(t *testing.T) {
 		t.Fatalf("stats.Entries = %d, want 4", stats.Entries)
 	}
 
-	for _, query := range []string{testDesignatedName, "다른고정닉", "남의방고정닉", "없는닉"} {
+	for _, query := range []string{testDesignatedName, "다른고정닉", "남의방고정닉", testMissingNick} {
 		gotIndex := index.lookup(testRoomID, query)
 		gotScan := reverseDesignatedLookup(roomScoped[testRoomID], query)
 

@@ -54,7 +54,7 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 	resp := irisNicknameSearchResult{
 		complete:               true,
 		durableHeadSourceLogID: 987654,
-		query:                  "없는닉",
+		query:                  testMissingNick,
 		matches:                nil,
 	}
 
@@ -83,7 +83,7 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 		t.Fatalf("complete=%v status=%q, want true/fresh", complete, status)
 	}
 
-	results, hit, err := store.Lookup(ctx, roomID, "없는닉")
+	results, hit, err := store.Lookup(ctx, roomID, testMissingNick)
 	if err != nil {
 		t.Fatalf("Lookup() error = %v", err)
 	}

@@ -35,6 +35,14 @@ CREATE INDEX IF NOT EXISTS idx_nickname_projection_previous
 
 CREATE INDEX IF NOT EXISTS idx_nickname_projection_current
     ON nickname_projection_events (room_id, current_display_name, source_log_id DESC);
+
+CREATE TABLE IF NOT EXISTS nickname_projection_negative_queries (
+    room_id       TEXT        NOT NULL,
+    query         TEXT        NOT NULL,
+    observed_head BIGINT      NOT NULL DEFAULT 0,
+    expires_at    TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (room_id, query)
+);
 `
 
 const (
@@ -44,6 +52,7 @@ const (
 
 type NicknameProjectionStore interface {
 	Lookup(ctx context.Context, roomID, name string) (results []NicknameLookupResult, hit bool, err error)
+	NegativeLookup(ctx context.Context, roomID, query string) (bool, error)
 	WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error
 	AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error
 }
@@ -147,6 +156,39 @@ func (s *PostgresNicknameProjectionStore) Lookup(ctx context.Context, roomID, na
 	}
 
 	return projectionLookupRowsToResults(rows), true, nil
+}
+
+const nicknameProjectionNegativeLookupSQL = `
+SELECT EXISTS (
+    SELECT 1
+      FROM nickname_projection_negative_queries AS n
+      LEFT JOIN nickname_projection_sync_state AS s ON s.room_id = n.room_id
+     WHERE n.room_id = $1
+       AND n.query = $2
+       AND n.expires_at > now()
+       AND n.observed_head >= COALESCE(s.iris_head_source_log_id, 0)
+)`
+
+func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, roomID, query string) (bool, error) {
+	if s == nil || s.db == nil {
+		return false, nil
+	}
+
+	roomID = strings.TrimSpace(roomID)
+
+	target := strings.TrimSpace(query)
+
+	if roomID == "" || target == "" {
+		return false, nil
+	}
+
+	var hit bool
+
+	if err := s.db.QueryRowContext(ctx, nicknameProjectionNegativeLookupSQL, roomID, target).Scan(&hit); err != nil {
+		return false, fmt.Errorf("nickname projection negative lookup: %w", err)
+	}
+
+	return hit, nil
 }
 
 func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {

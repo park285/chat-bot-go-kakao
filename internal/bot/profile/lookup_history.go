@@ -73,6 +73,10 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		return results, nil
 	}
 
+	if l.negativeProjectionHit(ctx, roomID, target) {
+		return nil, nil
+	}
+
 	searchClient, ok := l.client.(irisNicknameHistorySearchClient)
 	if !ok {
 		return nil, fmt.Errorf("iris nickname exact search requires native search API: %w", ErrProfileLookupUnavailable)
@@ -101,6 +105,21 @@ func (l *irisProfileLookup) lookupProjection(ctx context.Context, roomID, target
 	}
 
 	return results, hit
+}
+
+func (l *irisProfileLookup) negativeProjectionHit(ctx context.Context, roomID, target string) bool {
+	if l.projection == nil {
+		return false
+	}
+
+	hit, err := l.projection.NegativeLookup(ctx, roomID, target)
+	if err != nil {
+		l.logProjection("nickname_projection_negative_lookup_failed", roomID, err)
+
+		return false
+	}
+
+	return hit
 }
 
 func (l *irisProfileLookup) writeThroughProjection(ctx context.Context, roomID string, durableHead int64, query string, results []NicknameLookupResult, complete bool) {

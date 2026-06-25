@@ -154,7 +154,7 @@ func designatedSearchCommandCases() []designatedSearchCommandCase {
 		{
 			name:       "방엔 고정닉 있으나 불일치 → not_found",
 			designated: map[string]map[string]string{testRoomID: {"777": testDesignatedName}},
-			query:      "없는닉",
+			query:      testMissingNick,
 			wantExact:  "고정닉이 정확히 일치하는 유저를 찾지 못했습니다.",
 		},
 		{
