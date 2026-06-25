@@ -56,9 +56,16 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 
 func TestPostgresNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testing.T) {
 	store := setupProjectionDB(t)
-	ctx := t.Context()
 
 	const roomID = "room-batch-delete"
+
+	seedProjectionWriteThroughBatchDeleteRows(t, store, roomID)
+	rewriteProjectionMatchedUsers(t, store, roomID)
+	assertProjectionBatchDeleteResult(t, store, roomID)
+}
+
+func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+	t.Helper()
 
 	seed := irisNicknameSearchResult{
 		complete:               true,
@@ -80,18 +87,22 @@ func TestPostgresNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testi
 		},
 	}
 
-	if err := store.WriteThrough(ctx, roomID, seed); err != nil {
+	if err := store.WriteThrough(t.Context(), roomID, seed); err != nil {
 		t.Fatalf("seed WriteThrough() error = %v", err)
 	}
 
-	if _, err := store.db.ExecContext(ctx,
+	if _, err := store.db.ExecContext(t.Context(),
 		`INSERT INTO nickname_projection_events
-             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+	             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
+	         VALUES ($1, $2, $3, $4, $5, $6)`,
 		roomID, int64(9999), " user-a ", "legacy-a", "legacy-a2", int64(9999),
 	); err != nil {
 		t.Fatalf("seed legacy raw user row: %v", err)
 	}
+}
+
+func rewriteProjectionMatchedUsers(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+	t.Helper()
 
 	rewrite := irisNicknameSearchResult{
 		complete:               true,
@@ -112,19 +123,23 @@ func TestPostgresNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testi
 		},
 	}
 
-	if err := store.WriteThrough(ctx, roomID, rewrite); err != nil {
+	if err := store.WriteThrough(t.Context(), roomID, rewrite); err != nil {
 		t.Fatalf("rewrite WriteThrough() error = %v", err)
 	}
+}
+
+func assertProjectionBatchDeleteResult(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+	t.Helper()
 
 	assertProjectionEventCount(t, store, roomID, "user-a", 2)
 	assertProjectionEventCount(t, store, roomID, " user-a ", 0)
 	assertProjectionEventCount(t, store, roomID, "user-b", 1)
 
-	if results, hit, err := store.Lookup(ctx, roomID, "옛A1"); err != nil || !hit || len(results) != 0 {
+	if results, hit, err := store.Lookup(t.Context(), roomID, "옛A1"); err != nil || !hit || len(results) != 0 {
 		t.Fatalf("Lookup(old user-a) results=%#v hit=%v err=%v, want authoritative empty hit", results, hit, err)
 	}
 
-	if results, hit, err := store.Lookup(ctx, roomID, "옛B1"); err != nil || !hit || len(results) != 1 || results[0].UserID != "user-b" {
+	if results, hit, err := store.Lookup(t.Context(), roomID, "옛B1"); err != nil || !hit || len(results) != 1 || results[0].UserID != "user-b" {
 		t.Fatalf("Lookup(user-b) results=%#v hit=%v err=%v, want preserved user-b hit", results, hit, err)
 	}
 }

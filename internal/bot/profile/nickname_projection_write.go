@@ -89,6 +89,7 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 	for i := range matches {
 		match := matches[i]
 		userID := strings.TrimSpace(match.UserID)
+
 		if userID == "" {
 			continue
 		}
@@ -141,6 +142,7 @@ func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
 	for i := range matches {
 		rawUserID := matches[i].UserID
 		trimmedUserID := strings.TrimSpace(rawUserID)
+
 		if trimmedUserID == "" {
 			continue
 		}
