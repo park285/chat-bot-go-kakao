@@ -8,16 +8,6 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_scope_room_updated
         updated_at DESC
     );
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_search_doc_trgm
-    ON memories
-    USING gin (
-        (
-            coalesce(title, '') || E'\n' ||
-            coalesce(summary, '') || E'\n' ||
-            coalesce(body, '')
-        ) gin_trgm_ops
-    );
-
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_nickname_projection_user_history
     ON nickname_projection_events (
         room_id,

@@ -23,7 +23,6 @@ FROM pg_indexes
 WHERE schemaname = 'public'
   AND indexname IN (
     'idx_memories_scope_room_updated',
-    'idx_memories_search_doc_trgm',
     'idx_nickname_projection_user_history'
   )
 ORDER BY indexname;
@@ -35,7 +34,6 @@ parameters from the target environment:
 ```sql
 \set scope_key 'replace-with-scope-key'
 \set room_id 'replace-with-room-id'
-\set search_term 'replace-with-search-term'
 \set nickname_user_id 'replace-with-user-id'
 
 EXPLAIN (ANALYZE, BUFFERS)
@@ -48,14 +46,6 @@ ORDER BY updated_at DESC
 LIMIT 20;
 
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT id
-FROM memories
-WHERE (coalesce(title, '') || E'\n' ||
-       coalesce(summary, '') || E'\n' ||
-       coalesce(body, '')) ILIKE '%' || :'search_term' || '%'
-LIMIT 20;
-
-EXPLAIN (ANALYZE, BUFFERS)
 SELECT room_id, source_log_id, user_id, previous_display_name,
        current_display_name, created_at_ms
 FROM nickname_projection_events
@@ -64,3 +54,14 @@ WHERE room_id = :'room_id'
 ORDER BY created_at_ms DESC, source_log_id DESC
 LIMIT 20;
 ```
+
+## 제거된 인덱스: idx_memories_search_doc_trgm
+
+이전 버전에는 `memories`의 title∥summary∥body concatenated 표현식 위에 GIN trgm 인덱스
+`idx_memories_search_doc_trgm`가 있었으나, 실측 `EXPLAIN (ANALYZE)` 결과 production recall
+쿼리(`internal/agentmemory/store.go`)에서 planner가 한 번도 선택하지 않는 dead index로 확인되어
+제거했다. recall은 항상 `scope_key`/`room_id` 등치로 시작해 `idx_memories_scope_room_updated`가
+후보를 좁히고, OR 안의 `coalesce(col, '') % term` 분기는 함수 표현식이라 색인 자체가 불가능해
+trgm 인덱스가 BitmapOr 후보가 되지 못한다(같은 이유로 migration 0007의 per-column trgm 인덱스
+`idx_memories_title/summary/body_trgm`도 현재 쿼리 형태에서는 사용되지 않는다). scope 무관 global
+document 검색을 도입하는 시점에 다시 추가한다.
