@@ -17,10 +17,6 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return nil
 	}
 
-	if len(resp.matches) == 0 {
-		return nil
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin projection write-through: %w", err)
@@ -63,10 +59,13 @@ func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Conte
 		}
 	}
 
-	for i := range matches {
+	userIDs := projectionMatchUserIDs(matches)
+	if len(userIDs) > 0 {
 		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM nickname_projection_events WHERE room_id = $1 AND user_id = $2`,
-			roomID, matches[i].UserID,
+			`DELETE FROM nickname_projection_events
+             WHERE room_id = $1
+               AND user_id = ANY($2::text[])`,
+			roomID, userIDs,
 		); err != nil {
 			return fmt.Errorf("clear projection user scope: %w", err)
 		}
@@ -80,33 +79,87 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 		return fmt.Errorf("clear projection scope: %w", err)
 	}
 
+	roomIDs := make([]string, 0)
+	sourceLogIDs := make([]int64, 0)
+	userIDs := make([]string, 0)
+	previousNames := make([]string, 0)
+	currentNames := make([]string, 0)
+	createdAtMS := make([]int64, 0)
+
 	for i := range matches {
 		match := matches[i]
+		userID := strings.TrimSpace(match.UserID)
+		if userID == "" {
+			continue
+		}
+
 		for j := range match.History {
 			entry := match.History[j]
 
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO nickname_projection_events
-                     (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-                 VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT (room_id, source_log_id) DO UPDATE SET
-                     user_id = EXCLUDED.user_id,
-                     previous_display_name = EXCLUDED.previous_display_name,
-                     current_display_name = EXCLUDED.current_display_name,
-                     created_at_ms = EXCLUDED.created_at_ms`,
-				roomID,
-				projectionEventSourceLogID(roomID, match.UserID, j, entry),
-				match.UserID,
-				strings.TrimSpace(entry.OldNickname),
-				strings.TrimSpace(entry.NewNickname),
-				entry.Timestamp,
-			); err != nil {
-				return fmt.Errorf("insert projection event: %w", err)
-			}
+			roomIDs = append(roomIDs, roomID)
+			sourceLogIDs = append(sourceLogIDs, projectionEventSourceLogID(roomID, userID, j, entry))
+			userIDs = append(userIDs, userID)
+			previousNames = append(previousNames, strings.TrimSpace(entry.OldNickname))
+			currentNames = append(currentNames, strings.TrimSpace(entry.NewNickname))
+			createdAtMS = append(createdAtMS, entry.Timestamp)
 		}
 	}
 
+	if len(roomIDs) == 0 {
+		return nil
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO nickname_projection_events
+             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
+         SELECT room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms
+           FROM unnest(
+                $1::text[],
+                $2::bigint[],
+                $3::text[],
+                $4::text[],
+                $5::text[],
+                $6::bigint[]
+           ) AS t(room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
+         ON CONFLICT (room_id, source_log_id) DO UPDATE SET
+             user_id = EXCLUDED.user_id,
+             previous_display_name = EXCLUDED.previous_display_name,
+             current_display_name = EXCLUDED.current_display_name,
+             created_at_ms = EXCLUDED.created_at_ms`,
+		roomIDs, sourceLogIDs, userIDs, previousNames, currentNames, createdAtMS,
+	); err != nil {
+		return fmt.Errorf("insert projection events: %w", err)
+	}
+
 	return nil
+}
+
+func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
+	seen := make(map[string]struct{}, len(matches))
+	out := make([]string, 0, len(matches))
+
+	for i := range matches {
+		rawUserID := matches[i].UserID
+		trimmedUserID := strings.TrimSpace(rawUserID)
+		if trimmedUserID == "" {
+			continue
+		}
+
+		for _, userID := range []string{rawUserID, trimmedUserID} {
+			if strings.TrimSpace(userID) == "" {
+				continue
+			}
+
+			if _, ok := seen[userID]; ok {
+				continue
+			}
+
+			seen[userID] = struct{}{}
+			out = append(out, userID)
+		}
+	}
+
+	return out
 }
 
 func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string, durableHeadSourceLogID int64) error {
