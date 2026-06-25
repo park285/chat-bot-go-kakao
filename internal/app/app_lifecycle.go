@@ -107,6 +107,7 @@ func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh ch
 func (a *App) Close(ctx context.Context) error {
 	// 백그라운드 goroutine을 먼저 중지하고 종료를 대기하여 닫힌 리소스 접근을 방지한다.
 	a.stopGhostPruneLoop(ctx)
+	a.stopReadyCacheWarmer(ctx)
 
 	var errs []string
 
