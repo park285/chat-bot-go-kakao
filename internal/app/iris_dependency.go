@@ -21,8 +21,14 @@ func (a *App) irisDependencyReady(ctx context.Context) bool {
 }
 
 func irisDependencyReady(ctx context.Context, cfg *config.Config, fallback appIrisClient, logger *slog.Logger) bool {
+	// /ready warmer가 이 경로를 ~2/s로 호출하므로, 매번 새 클라이언트(H3면 QUIC handshake +
+	// cert-watch goroutine)를 만들지 않도록 동일 endpoint·transport인 long-lived fallback을 우선 재사용한다.
+	if fallback != nil {
+		return fallback.Ping(ctx)
+	}
+
 	if cfg == nil || strings.TrimSpace(cfg.IrisBaseURL) == "" {
-		return fallback != nil && fallback.Ping(ctx)
+		return false
 	}
 
 	client, err := newIrisDependencyClient(cfg)

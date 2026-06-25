@@ -2,6 +2,49 @@ package profile
 
 import "testing"
 
+func TestCollectProjectionEventRowsDedupesCollidingSourceLogID(t *testing.T) {
+	t.Parallel()
+
+	entry := NicknameHistoryEntry{OldNickname: "a", NewNickname: "b", Timestamp: 1000}
+	matches := []NicknameLookupResult{
+		{UserID: "dup-user", History: []NicknameHistoryEntry{entry}},
+		{UserID: "dup-user", History: []NicknameHistoryEntry{entry}},
+	}
+
+	rows := collectProjectionEventRows("room-collide", matches)
+
+	if len(rows.sourceLogIDs) != 1 {
+		t.Fatalf("rows = %d, want 1 (colliding source_log_id deduped)", len(rows.sourceLogIDs))
+	}
+
+	seen := make(map[int64]bool)
+
+	for _, id := range rows.sourceLogIDs {
+		if seen[id] {
+			t.Fatal("duplicate source_log_id survived dedup")
+		}
+
+		seen[id] = true
+	}
+}
+
+func TestCollectProjectionEventRowsKeepsDistinctEntries(t *testing.T) {
+	t.Parallel()
+
+	matches := []NicknameLookupResult{
+		{UserID: "u1", History: []NicknameHistoryEntry{
+			{OldNickname: "a", NewNickname: "b", Timestamp: 1000},
+			{OldNickname: "b", NewNickname: "c", Timestamp: 2000},
+		}},
+	}
+
+	rows := collectProjectionEventRows("room-distinct", matches)
+
+	if len(rows.sourceLogIDs) != 2 {
+		t.Fatalf("rows = %d, want 2 (distinct entries preserved)", len(rows.sourceLogIDs))
+	}
+}
+
 func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *testing.T) {
 	store := setupProjectionDB(t)
 	ctx := t.Context()

@@ -14,17 +14,68 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-type failingAppIrisClient struct{}
-
-func (failingAppIrisClient) Ping(context.Context) bool {
-	return false
+type stubAppIrisClient struct {
+	pings atomic.Int32
+	ready bool
 }
 
-func (failingAppIrisClient) Close() error {
+func (c *stubAppIrisClient) Ping(context.Context) bool {
+	c.pings.Add(1)
+
+	return c.ready
+}
+
+func (c *stubAppIrisClient) Close() error {
 	return nil
 }
 
-func TestIrisDependencyReadyUsesFreshConfigClient(t *testing.T) {
+func TestIrisDependencyReadyReusesProvidedClient(t *testing.T) {
+	t.Parallel()
+
+	var irisHits atomic.Int32
+
+	irisReady := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		irisHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	defer irisReady.Close()
+
+	stub := &stubAppIrisClient{ready: true}
+
+	app := &App{
+		cfg: &config.Config{
+			IrisConfig: config.IrisConfig{
+				IrisBaseURL:               irisReady.URL,
+				IrisTransport:             "http1",
+				IrisBotToken:              "ready-token",
+				IrisClientTimeout:         time.Second,
+				IrisDialTimeout:           time.Second,
+				IrisResponseHeaderTimeout: time.Second,
+				IrisIdleConnTimeout:       time.Second,
+			},
+		},
+		logger:     slog.New(slog.DiscardHandler),
+		irisClient: stub,
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	if !app.irisDependencyReady(ctx) {
+		t.Fatal("irisDependencyReady() = false, want true from reused client")
+	}
+
+	if got := stub.pings.Load(); got != 1 {
+		t.Fatalf("reused client pings = %d, want 1", got)
+	}
+
+	if got := irisHits.Load(); got != 0 {
+		t.Fatalf("fresh dependency client created (server hits = %d); want 0 (long-lived client reused)", got)
+	}
+}
+
+func TestIrisDependencyReadyBuildsClientWhenNoFallback(t *testing.T) {
 	t.Parallel()
 
 	var irisHits atomic.Int32
@@ -54,15 +105,14 @@ func TestIrisDependencyReadyUsesFreshConfigClient(t *testing.T) {
 				IrisIdleConnTimeout:       time.Second,
 			},
 		},
-		logger:     slog.New(slog.DiscardHandler),
-		irisClient: failingAppIrisClient{},
+		logger: slog.New(slog.DiscardHandler),
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 
 	if !app.irisDependencyReady(ctx) {
-		t.Fatal("irisDependencyReady() = false, want true from fresh config client")
+		t.Fatal("irisDependencyReady() = false, want true from freshly built client")
 	}
 
 	if got := irisHits.Load(); got != 1 {

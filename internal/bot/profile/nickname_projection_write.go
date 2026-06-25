@@ -79,34 +79,8 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 		return fmt.Errorf("clear projection scope: %w", err)
 	}
 
-	roomIDs := make([]string, 0)
-	sourceLogIDs := make([]int64, 0)
-	userIDs := make([]string, 0)
-	previousNames := make([]string, 0)
-	currentNames := make([]string, 0)
-	createdAtMS := make([]int64, 0)
-
-	for i := range matches {
-		match := matches[i]
-		userID := strings.TrimSpace(match.UserID)
-
-		if userID == "" {
-			continue
-		}
-
-		for j := range match.History {
-			entry := match.History[j]
-
-			roomIDs = append(roomIDs, roomID)
-			sourceLogIDs = append(sourceLogIDs, projectionEventSourceLogID(roomID, userID, j, entry))
-			userIDs = append(userIDs, userID)
-			previousNames = append(previousNames, strings.TrimSpace(entry.OldNickname))
-			currentNames = append(currentNames, strings.TrimSpace(entry.NewNickname))
-			createdAtMS = append(createdAtMS, entry.Timestamp)
-		}
-	}
-
-	if len(roomIDs) == 0 {
+	rows := collectProjectionEventRows(roomID, matches)
+	if len(rows.roomIDs) == 0 {
 		return nil
 	}
 
@@ -127,12 +101,69 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
              previous_display_name = EXCLUDED.previous_display_name,
              current_display_name = EXCLUDED.current_display_name,
              created_at_ms = EXCLUDED.created_at_ms`,
-		roomIDs, sourceLogIDs, userIDs, previousNames, currentNames, createdAtMS,
+		rows.roomIDs, rows.sourceLogIDs, rows.userIDs, rows.previousNames, rows.currentNames, rows.createdAtMS,
 	); err != nil {
 		return fmt.Errorf("insert projection events: %w", err)
 	}
 
 	return nil
+}
+
+type projectionEventRows struct {
+	roomIDs       []string
+	sourceLogIDs  []int64
+	userIDs       []string
+	previousNames []string
+	currentNames  []string
+	createdAtMS   []int64
+}
+
+// 한 배치에 동일 (room_id, source_log_id)가 두 번 들어가면 ON CONFLICT DO UPDATE가
+// "cannot affect row a second time"로 txn 전체를 실패시키므로, source_log_id 기준으로 dedupe한다(마지막 값 우선).
+func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) projectionEventRows {
+	rows := projectionEventRows{
+		roomIDs:       make([]string, 0),
+		sourceLogIDs:  make([]int64, 0),
+		userIDs:       make([]string, 0),
+		previousNames: make([]string, 0),
+		currentNames:  make([]string, 0),
+		createdAtMS:   make([]int64, 0),
+	}
+	seen := make(map[int64]int)
+
+	for i := range matches {
+		userID := strings.TrimSpace(matches[i].UserID)
+		if userID == "" {
+			continue
+		}
+
+		history := matches[i].History
+		for j := range history {
+			entry := history[j]
+			sourceLogID := projectionEventSourceLogID(roomID, userID, j, entry)
+			previous := strings.TrimSpace(entry.OldNickname)
+			current := strings.TrimSpace(entry.NewNickname)
+
+			if idx, ok := seen[sourceLogID]; ok {
+				rows.userIDs[idx] = userID
+				rows.previousNames[idx] = previous
+				rows.currentNames[idx] = current
+				rows.createdAtMS[idx] = entry.Timestamp
+
+				continue
+			}
+
+			seen[sourceLogID] = len(rows.sourceLogIDs)
+			rows.roomIDs = append(rows.roomIDs, roomID)
+			rows.sourceLogIDs = append(rows.sourceLogIDs, sourceLogID)
+			rows.userIDs = append(rows.userIDs, userID)
+			rows.previousNames = append(rows.previousNames, previous)
+			rows.currentNames = append(rows.currentNames, current)
+			rows.createdAtMS = append(rows.createdAtMS, entry.Timestamp)
+		}
+	}
+
+	return rows
 }
 
 func projectionMatchUserIDs(matches []NicknameLookupResult) []string {

@@ -66,3 +66,19 @@ func TestBuildIrisWorkerProfilePreflightZeroProfileFails(t *testing.T) {
 		t.Fatalf("StrictWouldPass = true, want false for a version-0 profile; problems = %v", result.StrictProblems)
 	}
 }
+
+func TestForceIrisWorkerProfileModeEnv(t *testing.T) {
+	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
+
+	restore := forceIrisWorkerProfileModeEnv(irisWorkerProfileModeAuto)
+
+	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeAuto {
+		t.Fatalf("mode during preflight load = %q, want %q", got, irisWorkerProfileModeAuto)
+	}
+
+	restore()
+
+	if got := resolveIrisWorkerProfileMode(); got != irisWorkerProfileModeStrict {
+		t.Fatalf("mode after restore = %q, want %q", got, irisWorkerProfileModeStrict)
+	}
+}
