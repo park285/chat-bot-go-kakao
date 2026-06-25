@@ -16,6 +16,7 @@ func TestValidateIrisWorkerProfileFadeoutRejectsRetiredPinnedLegacyModes(t *test
 			if len(problems) != 1 {
 				t.Fatalf("problems = %v, want one retirement problem", problems)
 			}
+
 			if !strings.Contains(problems[0], "is retired") {
 				t.Fatalf("problem = %q, want retired message", problems[0])
 			}
@@ -42,6 +43,7 @@ func TestValidateIrisWorkerProfileFadeoutRejectsUnknownMode(t *testing.T) {
 	if len(problems) != 1 {
 		t.Fatalf("problems = %v, want one unsupported mode problem", problems)
 	}
+
 	if !strings.Contains(problems[0], "allowed values are auto or strict") {
 		t.Fatalf("problem = %q, want allowed values message", problems[0])
 	}
@@ -49,6 +51,7 @@ func TestValidateIrisWorkerProfileFadeoutRejectsUnknownMode(t *testing.T) {
 
 func TestValidateIrisWorkerProfileFadeoutRejectsStrictLegacyFallback(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
+
 	legacyProfile := workerconfig.LegacyIrisBotWebhookWorkerProfile()
 	cfg := &Config{
 		WebhookConfig: WebhookConfig{
@@ -61,6 +64,7 @@ func TestValidateIrisWorkerProfileFadeoutRejectsStrictLegacyFallback(t *testing.
 	if len(problems) != 1 {
 		t.Fatalf("problems = %v, want one strict fallback problem", problems)
 	}
+
 	if !strings.Contains(problems[0], "legacy fallback profile is still active") {
 		t.Fatalf("problem = %q, want legacy fallback message", problems[0])
 	}
@@ -68,6 +72,7 @@ func TestValidateIrisWorkerProfileFadeoutRejectsStrictLegacyFallback(t *testing.
 
 func TestValidateIrisWorkerProfileFadeoutAllowsStrictRuntimeProfile(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
+
 	cfg := &Config{
 		WebhookConfig: WebhookConfig{
 			WorkerProfileVersion: 999,
