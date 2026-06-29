@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error {
@@ -240,6 +241,10 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		return nil
 	}
 
+	if utf8.RuneCountInString(target) > nicknameNegativeQueryMaxLen {
+		return nil
+	}
+
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO nickname_projection_negative_queries (room_id, query, observed_head, expires_at)
          VALUES ($1, $2, $3, now() + $4::interval)
@@ -249,6 +254,37 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		roomID, target, observedHead, nicknameProjectionTTL.String(),
 	); err != nil {
 		return fmt.Errorf("write negative query marker: %w", err)
+	}
+
+	if err := s.boundNegativeQueries(ctx, tx, roomID); err != nil {
+		return fmt.Errorf("bound negative query markers: %w", err)
+	}
+
+	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx *sql.Tx, roomID string) error {
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM nickname_projection_negative_queries
+         WHERE room_id = $1 AND expires_at <= now()`,
+		roomID,
+	); err != nil {
+		return fmt.Errorf("purge expired negative markers: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM nickname_projection_negative_queries
+         WHERE room_id = $1
+           AND ctid IN (
+               SELECT ctid
+                 FROM nickname_projection_negative_queries
+                WHERE room_id = $1
+                ORDER BY expires_at DESC, query DESC
+                OFFSET $2
+           )`,
+		roomID, nicknameNegativeQueryRoomCap,
+	); err != nil {
+		return fmt.Errorf("cap negative markers per room: %w", err)
 	}
 
 	return nil

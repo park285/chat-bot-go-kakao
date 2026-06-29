@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS nickname_projection_negative_queries (
 const (
 	nicknameProjectionStatusFresh = "fresh"
 	nicknameProjectionTTL         = 5 * time.Minute
+	nicknameNegativeQueryMaxLen   = 100
+	nicknameNegativeQueryRoomCap  = 256
 )
 
 type NicknameProjectionStore interface {
