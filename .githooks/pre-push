@@ -2,4 +2,6 @@
 set -euo pipefail
 
 GLOBAL_HOOK="$HOME/.git-hooks/pre-push"
-[[ -x "$GLOBAL_HOOK" ]] && exec "$GLOBAL_HOOK" "$@"
+if [[ -x "$GLOBAL_HOOK" ]]; then
+  exec "$GLOBAL_HOOK" "$@"
+fi
