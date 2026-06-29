@@ -24,8 +24,12 @@ Environment:
 
 Behavior:
   Archives each matching top-level regular log file into
-  LOG_ARCHIVE_DIR/<service>-YYYY-MM-DD.log.tar.gz, then truncates the active
-  file. Symlinked logs are skipped so remote mirrors are not modified centrally.
+  LOG_ARCHIVE_DIR/<service>-YYYY-MM-DD.log.tar.gz by atomically moving it aside
+  and recreating a fresh empty file in its place (mv + recreate, not copy +
+  truncate), so no write is lost to a copy/truncate race. This assumes the log
+  files are rsync mirrors / non-long-lived-fd writers; a process holding the
+  file open across the rollup would keep writing to the moved inode. Symlinked
+  logs are skipped so remote mirrors are not modified centrally.
 USAGE
 }
 
@@ -36,6 +40,19 @@ die() {
 
 validate_rollup_date() {
   [[ "${ROLLUP_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "LOG_ROLLUP_DATE must be YYYY-MM-DD"
+}
+
+# 권한 설정을 대상 경로에서 직접 하면 공격자가 심은 symlink 를 follow 해 privesc 가 된다.
+# 그래서 우리 소유 0700 tmp 에서 owner/mode 를 맞춘 뒤 mv -fT 로 rename — rename(2) 은
+# 목적지 symlink 를 follow 하지 않는다(4eef60aa).
+recreate_empty_log() {
+  local log_file="$1" ref_file="$2" tmp_dir="$3"
+  local fresh="${tmp_dir}/.recreate.tmp"
+
+  : > "${fresh}"
+  chown --reference="${ref_file}" "${fresh}" 2>/dev/null || true
+  chmod --reference="${ref_file}" "${fresh}" 2>/dev/null || true
+  mv -fT "${fresh}" "${log_file}"
 }
 
 archive_one_log() {
@@ -53,13 +70,13 @@ archive_one_log() {
     return 0
   fi
 
-  tmp_dir="$(mktemp -d "${ARCHIVE_DIR}/.daily-rollup-${service}.XXXXXX")"
+  tmp_dir="$(mktemp -d "${LOG_ROOT}/.daily-rollup-${service}.XXXXXX")"
   tmp_file="${tmp_dir}/${base}"
-  cp -p "${log_file}" "${tmp_file}"
+  mv "${log_file}" "${tmp_file}"
+  recreate_empty_log "${log_file}" "${tmp_file}" "${tmp_dir}"
   tar -C "${tmp_dir}" -czf "${archive_path}" -- "${base}"
-  chown --reference="${log_file}" "${archive_path}" || true
+  chown --no-dereference --reference="${tmp_file}" "${archive_path}" || true
   chmod 0640 "${archive_path}" || true
-  : > "${log_file}"
   rm -rf "${tmp_dir}"
   echo "archived: ${log_file} -> ${archive_path}"
 }
@@ -75,6 +92,7 @@ rollup_once() {
   validate_rollup_date
   mkdir -p "${LOG_ROOT}" "${ARCHIVE_DIR}"
 
+  [[ -L "${LOCK_FILE}" ]] && die "lock path is a symlink (possible planted symlink): ${LOCK_FILE}"
   exec 9>"${LOCK_FILE}"
   flock -n 9 || die "daily rollup is already running"
 
@@ -93,15 +111,17 @@ rollup_once() {
   fi
 }
 
-cmd="${1:-once}"
-case "${cmd}" in
-  once)
-    rollup_once
-    ;;
-  help|-h|--help)
-    usage
-    ;;
-  *)
-    die "unknown command: ${cmd}"
-    ;;
-esac
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  cmd="${1:-once}"
+  case "${cmd}" in
+    once)
+      rollup_once
+      ;;
+    help|-h|--help)
+      usage
+      ;;
+    *)
+      die "unknown command: ${cmd}"
+      ;;
+  esac
+fi
