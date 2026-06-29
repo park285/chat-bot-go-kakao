@@ -26,7 +26,7 @@ func TestNormalizeLooseDisplayMathBlocksUnclosedBracketBoundedTime(t *testing.T)
 	go func() {
 		got := NormalizeLooseDisplayMathBlocks(input)
 		if got != input {
-			t.Errorf("NormalizeLooseDisplayMathBlocks() changed unmatched input")
+			t.Error("NormalizeLooseDisplayMathBlocks() changed unmatched input")
 		}
 
 		close(done)
@@ -59,7 +59,7 @@ func TestRenderLooseInlineLatexParensUnmatchedOpenBoundedTime(t *testing.T) {
 	go func() {
 		got := RenderLooseInlineLatexParens(input)
 		if got != input {
-			t.Errorf("RenderLooseInlineLatexParens() changed unmatched input")
+			t.Error("RenderLooseInlineLatexParens() changed unmatched input")
 		}
 
 		close(done)

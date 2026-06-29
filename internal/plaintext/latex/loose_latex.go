@@ -88,7 +88,7 @@ func matchParens(input string) map[int]int {
 	matches := make(map[int]int)
 	stack := make([]int, 0)
 
-	for index := 0; index < len(input); index++ {
+	for index := range len(input) {
 		switch input[index] {
 		case '(':
 			stack = append(stack, index)

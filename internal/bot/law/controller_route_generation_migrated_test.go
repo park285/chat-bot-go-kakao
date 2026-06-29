@@ -152,6 +152,7 @@ func TestMigratedRouteLawQueryLogsSearchHashWithoutRawQuery(t *testing.T) {
 	}
 
 	var decided map[string]any
+
 	for _, entry := range testutil.DecodeJSONLogLines(t, buf.String()) {
 		if entry["msg"] == "law_route_decided" {
 			decided = entry
@@ -159,17 +160,21 @@ func TestMigratedRouteLawQueryLogsSearchHashWithoutRawQuery(t *testing.T) {
 			break
 		}
 	}
+
 	require.NotNil(t, decided, "law_route_decided log missing")
 
 	if _, exists := decided["search"]; exists {
 		t.Fatalf("search should not be logged: %#v", decided["search"])
 	}
+
 	if _, exists := decided["primary"]; exists {
 		t.Fatalf("primary should not be logged: %#v", decided["primary"])
 	}
+
 	if decided["search_hash"] != hashForLog(query) {
 		t.Fatalf("search_hash = %#v, want %#v", decided["search_hash"], hashForLog(query))
 	}
+
 	if decided["search_length"] != float64(utf8.RuneCountInString(strings.TrimSpace(query))) {
 		t.Fatalf("search_length = %#v, want %d", decided["search_length"], utf8.RuneCountInString(strings.TrimSpace(query)))
 	}
