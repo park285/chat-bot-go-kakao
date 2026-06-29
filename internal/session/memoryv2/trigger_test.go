@@ -15,8 +15,8 @@ func TestContextWindowForModel(t *testing.T) {
 		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
 		{name: testModelGPT54, model: testModelGPT54, want: 272000},
 		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
-		{name: "gpt-5.5", model: "gpt-5.5", want: 27200},
-		{name: "gpt-5.5 snapshot", model: "gpt-5.5-2026-04-23", want: 27200},
+		{name: modelGPT55, model: modelGPT55, want: 27200},
+		{name: "gpt-5.5 snapshot", model: modelGPT55 + "-2026-04-23", want: 27200},
 		{name: "gemini claude opus family", model: "gemini-claude-opus-4-6-thinking", want: 200000},
 		{name: "claude opus family", model: "claude-opus-4-6-thinking", want: 200000},
 		{name: "gemini claude sonnet family", model: "gemini-claude-sonnet-4-6", want: 200000},
@@ -193,5 +193,32 @@ func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
 	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500)
 	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger even below replay minimum", decision)
+	}
+}
+
+func TestShouldCompactCurrentInputPrefersCurrentModelOverSnapshotModel(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+
+	policy.SoftBudgetRatio = 0.50
+	policy.SafetyMargin = 0
+	policy.NonReasoningReserve = 0
+	policy.SoftHeadroom = 0
+	policy.EmergencyHeadroom = 1000
+	policy.CompactMinReplayTokens = 1000
+
+	meta := &RecentMeta{
+		LastModel:             testModelGPT54,
+		RecentReplayTokensEst: 999,
+	}
+
+	decision := ShouldCompactCurrentInput(&policy, meta, modelGPT55, 27000)
+	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
+		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger for current model", decision)
+	}
+
+	if decision.Model != modelGPT55 || decision.ContextWindow != 27200 {
+		t.Fatalf("decision model/window = %q/%d, want gpt-5.5/27200", decision.Model, decision.ContextWindow)
 	}
 }
