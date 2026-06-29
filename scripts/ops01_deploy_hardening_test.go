@@ -131,6 +131,7 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 	var compose struct {
 		Services map[string]struct {
 			Environment map[string]string `yaml:"environment"`
+			Ports       []string          `yaml:"ports"`
 		} `yaml:"services"`
 	}
 
@@ -150,6 +151,23 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 
 	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK"]); got != "${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}" {
 		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit true default", got)
+	}
+
+	foundLoopbackPublish := false
+
+	for _, port := range bot.Ports {
+		port = strings.TrimSpace(port)
+		if port == "127.0.0.1:31091:31091" {
+			foundLoopbackPublish = true
+		}
+
+		if strings.Contains(port, ":31091:31091") && port != "127.0.0.1:31091:31091" {
+			t.Fatalf("metrics port publish = %q, want loopback-only host publish", port)
+		}
+	}
+
+	if !foundLoopbackPublish {
+		t.Fatalf("metrics loopback host publish missing from ports: %#v", bot.Ports)
 	}
 }
 
