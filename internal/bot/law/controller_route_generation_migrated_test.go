@@ -1,15 +1,20 @@
 package law
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
 func TestMigratedParseLawRouteLegacyCases(t *testing.T) {
@@ -121,6 +126,58 @@ func TestMigratedRouteLawQueryFallbackOnError(t *testing.T) {
 
 	assert.Equal(t, RouteSearch, route.Kind)
 	assert.Equal(t, "원래 쿼리", route.Plan.Search)
+}
+
+func TestMigratedRouteLawQueryLogsSearchHashWithoutRawQuery(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), func(h *lawControllerHarness) {
+		h.logger = logger
+	})
+
+	query := "주민번호 123456-1234567 포함 상담"
+
+	h.generator.replies = []string{testFollowUp}
+
+	route := h.controller.RouteLawQuery(t.Context(), testLawMeta(), query, session.Session{})
+
+	assert.Equal(t, RouteSearch, route.Kind)
+	assert.Equal(t, query, route.Plan.Search)
+
+	if strings.Contains(buf.String(), query) {
+		t.Fatalf("law route log contains raw query: %s", buf.String())
+	}
+
+	var decided map[string]any
+
+	for _, entry := range testutil.DecodeJSONLogLines(t, buf.String()) {
+		if entry["msg"] == "law_route_decided" {
+			decided = entry
+
+			break
+		}
+	}
+
+	require.NotNil(t, decided, "law_route_decided log missing")
+
+	if _, exists := decided["search"]; exists {
+		t.Fatalf("search should not be logged: %#v", decided["search"])
+	}
+
+	if _, exists := decided["primary"]; exists {
+		t.Fatalf("primary should not be logged: %#v", decided["primary"])
+	}
+
+	if decided["search_hash"] != hashForLog(query) {
+		t.Fatalf("search_hash = %#v, want %#v", decided["search_hash"], hashForLog(query))
+	}
+
+	if decided["search_length"] != float64(utf8.RuneCountInString(strings.TrimSpace(query))) {
+		t.Fatalf("search_length = %#v, want %d", decided["search_length"], utf8.RuneCountInString(strings.TrimSpace(query)))
+	}
 }
 
 func TestMigratedRouteLawQuerySessionTurnsIncluded(t *testing.T) {

@@ -24,9 +24,8 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 			end++
 		}
 		if end >= len(lines) {
-			output = append(output, lines[index])
-			index++
-			continue
+			output = append(output, lines[index:]...)
+			break
 		}
 
 		content := strings.Join(lines[index+1:end], "\n")
@@ -45,6 +44,7 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 
 func RenderLooseInlineLatexParens(input string) string {
 	var builder strings.Builder
+	var matches map[int]int
 
 	for index := 0; index < len(input); {
 		if input[index] != '(' {
@@ -53,8 +53,12 @@ func RenderLooseInlineLatexParens(input string) string {
 			continue
 		}
 
-		end := findMatchingParen(input, index)
-		if end == -1 {
+		if matches == nil {
+			matches = matchParens(input)
+		}
+
+		end, ok := matches[index]
+		if !ok {
 			builder.WriteByte(input[index])
 			index++
 			continue
@@ -80,19 +84,22 @@ func looksLikeLooseLatex(input string) bool {
 	return reLooseLatexCommand.MatchString(input)
 }
 
-func findMatchingParen(input string, start int) int {
-	depth := 0
-	for index := start; index < len(input); index++ {
+func matchParens(input string) map[int]int {
+	matches := make(map[int]int)
+	stack := make([]int, 0)
+
+	for index := range len(input) {
 		switch input[index] {
 		case '(':
-			depth++
+			stack = append(stack, index)
 		case ')':
-			depth--
-			if depth == 0 {
-				return index
+			if len(stack) > 0 {
+				open := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				matches[open] = index
 			}
 		}
 	}
 
-	return -1
+	return matches
 }

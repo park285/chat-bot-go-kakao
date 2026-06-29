@@ -289,6 +289,7 @@ func TestOPS01DailyRollupDoesNotTruncateSymlinkTarget_c99e3cb7(t *testing.T) {
 
 	cmd.Env = append(os.Environ(),
 		"LOG_ROOT="+logRoot,
+		"LOG_ROLLUP_STATE_DIR="+filepath.Join(dir, "state"),
 		"LOG_ROLLUP_DATE=2026-06-20",
 		"LOG_ROLLUP_FILES=*.log",
 	)
@@ -331,6 +332,7 @@ func TestOPS01DailyRollupArchivesDashPrefixedLog_c99e3cb7(t *testing.T) {
 
 	cmd.Env = append(os.Environ(),
 		"LOG_ROOT="+logRoot,
+		"LOG_ROLLUP_STATE_DIR="+filepath.Join(dir, "state"),
 		"LOG_ROLLUP_DATE=2026-06-20",
 		"LOG_ROLLUP_FILES=*.log",
 	)
