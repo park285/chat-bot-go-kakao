@@ -14,23 +14,24 @@ import (
 )
 
 const (
-	testLawPrimary    = "law-primary"
-	testLawRelated1   = "law-related-1"
-	testLawRelated2   = "law-related-2"
-	testArticle27     = "제27조"
-	testArticle1      = "제1조"
-	testCaseID        = "case-1"
-	testKeywords      = "부당해고 해고 서면통지 구제신청"
-	testLawCivil      = "law-civil"
-	testArticle750    = "제750조"
-	testLawAdmin      = "law-admin"
-	testTermination   = "부당해고 서면통지"
-	testArticle2      = "제2조"
-	testLawNational   = "국가배상법"
-	testLawLabor      = "근로기준법"
-	testLawCommittee  = "노동위원회법"
-	testLawRetirement = "근로자퇴직급여 보장법"
-	testLawAdminProc  = "행정절차법"
+	testLawPrimary       = "law-primary"
+	testLawRelated1      = "law-related-1"
+	testLawRelated2      = "law-related-2"
+	testArticle27        = "제27조"
+	testArticle1         = "제1조"
+	testCaseID           = "case-1"
+	testKeywords         = "부당해고 해고 서면통지 구제신청"
+	testLawCivil         = "law-civil"
+	testArticle750       = "제750조"
+	testLawAdmin         = "law-admin"
+	testTermination      = "부당해고 서면통지"
+	testArticle2         = "제2조"
+	testLawNational      = "국가배상법"
+	testLawLabor         = "근로기준법"
+	testLawCommittee     = "노동위원회법"
+	testLawRetirement    = "근로자퇴직급여 보장법"
+	testLawAdminProc     = "행정절차법"
+	testTerminationQuery = "근로기준법 부당해고 서면통지"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -219,9 +220,9 @@ func TestProviderBuildContext_GrepRetriesByWordAndRefetchesFullArticle(t *testin
 	got, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       testLawLabor,
-		Search:        "근로기준법 부당해고 서면통지",
+		Search:        testTerminationQuery,
 		CaseMode:      lawbot.CaseModeNone,
-		OriginalQuery: "근로기준법 부당해고 서면통지",
+		OriginalQuery: testTerminationQuery,
 	})
 	require.NoError(t, err)
 
@@ -255,12 +256,13 @@ func TestProviderBuildContext_GrepRetryStopsOnContextError(t *testing.T) {
 	_, err := provider.BuildContext(t.Context(), &lawbot.RetrievalPlan{
 		Mode:          lawbot.RetrievalModeLawGrep,
 		Primary:       testLawLabor,
-		Search:        "근로기준법 부당해고 서면통지",
+		Search:        testTerminationQuery,
 		CaseMode:      lawbot.CaseModeNone,
-		OriginalQuery: "근로기준법 부당해고 서면통지",
+		OriginalQuery: testTerminationQuery,
 	})
 	require.Error(t, err)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.NotContains(t, err.Error(), "부당해고")
 	require.Len(t, law.gotOpts, 2)
 	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: testTermination, Depth: 1}, law.gotOpts[0])
 	assert.Equal(t, beopmang.GetLawOptions{LawID: testLawPrimary, Name: testLawLabor, Grep: "부당해고", Depth: 1}, law.gotOpts[1])

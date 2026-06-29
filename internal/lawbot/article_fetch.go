@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 )
@@ -128,14 +129,15 @@ func (p *Provider) retryGrepArticlesByWord(
 		articles, err := p.fetchArticlesByGrepPhrase(ctx, target, word)
 		if err != nil {
 			if isContextError(err) {
-				return nil, fmt.Errorf("fetch grep articles by word %q: %w", word, err)
+				return nil, fmt.Errorf("fetch grep articles by word: %w", err)
 			}
 
 			if p.logger != nil {
 				p.logger.Warn("law_grep_retry_failed",
 					slog.String("law_id", target.LawID),
 					slog.String("law_name", target.LawName),
-					slog.String("word", word),
+					slog.Int("word_length", utf8.RuneCountInString(strings.TrimSpace(word))),
+					slog.String("word_hash", hashForLog(word)),
 					slog.Any("error", err))
 			}
 
