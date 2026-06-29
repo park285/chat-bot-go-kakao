@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -123,10 +124,12 @@ func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query 
 		c.logger.Info("law_route_decided",
 			slog.String("kind", string(route.Plan.Mode)),
 			slog.String("mode", string(route.Plan.Mode)),
-			slog.String("primary", route.Plan.Primary),
+			slog.Int("primary_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Primary))),
+			slog.Any("primary_hash", lazyHash(route.Plan.Primary)),
 			slog.Int("related_count", len(route.Plan.Related)),
 			slog.String("case_mode", string(route.Plan.CaseMode)),
-			slog.String("search", route.Plan.Search),
+			slog.Int("search_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Search))),
+			slog.Any("search_hash", lazyHash(route.Plan.Search)),
 			slog.Duration("elapsed", time.Since(startedAt)),
 			slog.Duration("timeout", timeout))
 	}
