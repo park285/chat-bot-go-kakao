@@ -66,6 +66,7 @@ echo "════════════════════════�
 
 # 구 GitHub ci.yml fast-gate 를 로컬로 이전: 워크플로우 경계·게이트 ownership + shell 문법.
 bash scripts/ci/check-workflow-secrets.sh
+bash scripts/ci/check-workflow-secrets_test.sh
 while IFS= read -r script; do
   bash -n "$script"
 done < <(find scripts -type f -name '*.sh' | sort)
