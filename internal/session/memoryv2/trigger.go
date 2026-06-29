@@ -74,16 +74,16 @@ func ShouldCompact(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string)
 	return decision
 }
 
-func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, fallbackModel string, inputTokens int) TriggerDecision {
+func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentModel string, inputTokens int) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil || inputTokens <= 0 {
 		return decision
 	}
 
-	model := strings.TrimSpace(meta.LastModel)
+	model := strings.TrimSpace(currentModel)
 	if model == "" {
-		model = strings.TrimSpace(fallbackModel)
+		model = strings.TrimSpace(meta.LastModel)
 	}
 
 	decision.Model = model
