@@ -2,8 +2,6 @@ package memberidentity
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -241,24 +240,8 @@ func ensureMeta(meta *MessageMeta) *MessageMeta {
 	return meta
 }
 
-// 레벨 미달로 버려지는 레코드에서 SHA-256 선평가를 피하기 위해 emit 시점에 해시한다.
 type lazyHash string
 
 func (h lazyHash) LogValue() slog.Value {
-	return slog.StringValue(hashForLog(string(h)))
-}
-
-func hashForLog(value string) string {
-	normalized := normalizeForLog(value)
-	if normalized == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(normalized))
-
-	return hex.EncodeToString(sum[:])
-}
-
-func normalizeForLog(value string) string {
-	return strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
+	return slog.StringValue(loghash.Hash(string(h)))
 }

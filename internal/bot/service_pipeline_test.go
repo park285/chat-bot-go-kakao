@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 )
 
 func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {
@@ -196,7 +197,7 @@ func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 		t.Fatalf("question_received = %#v", entry["question_received"])
 	}
 
-	expectedHash := hashForLog("안녕\n주민번호는 1234가 아니고 그냥 테스트야")
+	expectedHash := loghash.Hash("안녕\n주민번호는 1234가 아니고 그냥 테스트야")
 	if entry["question_hash"] != expectedHash {
 		t.Fatalf("question_hash = %#v, want %#v", entry["question_hash"], expectedHash)
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 )
 
 func normalizeForLog(value string) string {
@@ -23,11 +25,10 @@ func hashForLog(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// 레벨 미달로 버려지는 레코드에서 SHA-256 선평가를 피하기 위해 emit 시점에 해시한다.
 type lazyHash string
 
 func (h lazyHash) LogValue() slog.Value {
-	return slog.StringValue(hashForLog(string(h)))
+	return slog.StringValue(loghash.Hash(string(h)))
 }
 
 func promptCacheKey(meta *messageContext) string {
