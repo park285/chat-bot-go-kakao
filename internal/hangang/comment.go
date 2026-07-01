@@ -60,7 +60,7 @@ func (p *CommentPicker) PickWith(temp float64, rng *rand.Rand) string {
 	}
 
 	if rng == nil {
-		return pool[rand.IntN(len(pool))] //nolint:gosec // Feature requires lightweight non-cryptographic random comment selection.
+		return pool[rand.IntN(len(pool))] //nolint:gosec // 이 기능은 가볍고 비암호학적인 무작위 댓글 선택이면 충분하다.
 	}
 
 	return pool[rng.IntN(len(pool))]

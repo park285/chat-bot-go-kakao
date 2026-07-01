@@ -11,7 +11,7 @@ package session
 // ARGV:
 //
 //	[1] session_id
-//	[2] now (Unix epoch seconds)
+//	[2] now (Unix epoch 초 단위)
 const luaMigrateLegacySession = `
 if redis.call('EXISTS', KEYS[1]) == 0 then
     return 0

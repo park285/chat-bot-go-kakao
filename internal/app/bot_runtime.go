@@ -33,7 +33,7 @@ type builtBotRuntime struct {
 	IrisClient *iris.H2CClient
 }
 
-//nolint:interfacebloat // App wiring keeps bot memory and user chat settings on one boundary client.
+//nolint:interfacebloat // App 배선이 bot 메모리와 사용자 chat 설정을 하나의 경계 클라이언트에 둔다.
 type botMemoryContextContract interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error

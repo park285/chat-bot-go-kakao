@@ -25,7 +25,7 @@ type chainedImageCreator struct {
 	primaryOff     atomic.Bool
 }
 
-//nolint:revive // Caller uses the ImageCreator interface; concrete type is intentional for internal wiring.
+//nolint:revive // 호출자는 ImageCreator 인터페이스를 쓰며, 구체 타입은 내부 배선을 위해 의도된 것이다.
 func NewChainedImageCreator(primary, fallback ImageCreator, primaryTimeout, minFallback time.Duration, logger *slog.Logger) *chainedImageCreator {
 	return &chainedImageCreator{
 		primary: primary, fallback: fallback,
@@ -33,7 +33,7 @@ func NewChainedImageCreator(primary, fallback ImageCreator, primaryTimeout, minF
 	}
 }
 
-//nolint:wrapcheck // Pass-through errors preserve sentinel identity across the chain boundary.
+//nolint:wrapcheck // 그대로 통과시키는 에러는 chain 경계를 넘어 sentinel 정체성을 보존한다.
 func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error) {
 	if c.primaryOff.Load() && c.fallback != nil {
 		return c.fallback.GenerateImage(ctx, prompt, systemInstruction)

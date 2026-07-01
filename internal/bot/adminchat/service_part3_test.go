@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// --- usage action ---
+// --- usage 액션 ---
 
 func TestHandleAdminCommand_UsageAction(t *testing.T) {
 	t.Parallel()
@@ -35,7 +35,7 @@ func TestHandleAdminCommand_UsageAction(t *testing.T) {
 	assert.Contains(t, reply.messages[0], "bot.admin.usage")
 }
 
-// --- adminMessage fallback ---
+// --- adminMessage 폴백 ---
 
 func TestAdminMessage_NilMessagesProvider(t *testing.T) {
 	t.Parallel()

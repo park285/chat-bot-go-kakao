@@ -19,7 +19,7 @@ type sessionStore interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
 }
 
-//nolint:interfacebloat // Bot runtime boundary keeps memory context and user chat settings together.
+//nolint:interfacebloat // Bot 런타임 경계가 메모리 컨텍스트와 사용자 chat 설정을 함께 둔다.
 type memoryContextClient interface {
 	LoadContext(ctx context.Context, roomID, threadID, userID, query string) (memcapture.Context, error)
 	ResetMemory(ctx context.Context, roomID, userID string) error

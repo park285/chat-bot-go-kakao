@@ -93,7 +93,7 @@ func TestSendImageReplyPreservesMIMEType(t *testing.T) {
 		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader already caps the body.
+		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader가 이미 body를 상한 처리한다.
 			t.Errorf("ParseMultipartForm() error = %v", err)
 			http.Error(w, "bad multipart", http.StatusBadRequest)
 

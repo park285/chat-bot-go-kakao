@@ -1,4 +1,4 @@
-//nolint:revive // catalog test helpers keep t before ctx to match local testing helper convention.
+//nolint:revive // catalog 테스트 헬퍼는 로컬 testing 헬퍼 관례에 맞춰 t를 ctx보다 앞에 둔다.
 package session
 
 import (

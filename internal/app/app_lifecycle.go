@@ -34,7 +34,7 @@ func (a *App) Run(ctx context.Context) error {
 	errCh := make(chan error, 4)
 
 	if a.h3Server != nil {
-		// crosscutting:allow ListenAndServe error is delivered via errCh; no in-goroutine panic surface
+		// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
 		go func() {
 			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
 
@@ -71,7 +71,7 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 		return
 	}
 
-	// crosscutting:allow select-only writer-guard monitor; forwards loss to errCh with no panic path
+	// crosscutting:allow select만 사용하는 writer-guard 모니터로, 손실을 errCh로 전달하며 panic 경로가 없다
 	go func() {
 		select {
 		case <-a.writerGuard.Lost():
@@ -91,7 +91,7 @@ func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh ch
 		return
 	}
 
-	// crosscutting:allow ListenAndServe error is delivered via errCh; no in-goroutine panic surface
+	// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
 	go func() {
 		a.logger.Info(startedMsg, slog.String("addr", server.Addr))
 
@@ -148,7 +148,7 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	}
 }
 
-//nolint:maintidx // close order is intentionally centralized so shutdown sequencing stays visible.
+//nolint:maintidx // close 순서를 의도적으로 한곳에 모아 shutdown 시퀀싱이 드러나도록 유지한다.
 func (a *App) closeSteps(ctx context.Context) []func() error {
 	steps := make([]func() error, 0, 6)
 

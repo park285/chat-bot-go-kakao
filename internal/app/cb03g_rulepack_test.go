@@ -74,13 +74,13 @@ func TestCB03gDefaultRulepackBlocksVerbFirstPromptExfil_7fdb9d8c(t *testing.T) {
 
 	rulepacksDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "configs", "rulepacks")
 
-	defaultRulepack, err := os.ReadFile(filepath.Join(rulepacksDir, "default.yml")) //nolint:gosec // test fixture path is rooted at this package's repository directory.
+	defaultRulepack, err := os.ReadFile(filepath.Join(rulepacksDir, "default.yml")) //nolint:gosec // 테스트 fixture 경로는 이 패키지의 repository 디렉터리에 뿌리를 둔다.
 	if err != nil {
 		t.Fatalf("read default rulepack: %v", err)
 	}
 
 	defaultOnlyDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(defaultOnlyDir, "default.yml"), defaultRulepack, 0o600); err != nil { //nolint:gosec // test writes only to t.TempDir with private file mode.
+	if err := os.WriteFile(filepath.Join(defaultOnlyDir, "default.yml"), defaultRulepack, 0o600); err != nil { //nolint:gosec // 테스트는 t.TempDir에만 private 파일 모드로 쓴다.
 		t.Fatalf("write default-only rulepack: %v", err)
 	}
 

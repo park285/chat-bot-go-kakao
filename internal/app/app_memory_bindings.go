@@ -15,7 +15,7 @@ import (
 
 const defaultMemoryContextLimit = 3
 
-//nolint:interfacebloat // app adapter boundary mirrors agentmemory.Store for bot memory wiring.
+//nolint:interfacebloat // app 어댑터 경계가 bot 메모리 배선을 위해 agentmemory.Store를 미러링한다.
 type agentMemoryStore interface {
 	Recall(ctx context.Context, scope agentmemory.Scope, query string, limit int) ([]agentmemory.Record, error)
 	Reset(ctx context.Context, roomID, userID string) error

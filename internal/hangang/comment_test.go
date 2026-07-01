@@ -67,7 +67,7 @@ ranges:
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			rng := rand.New(rand.NewPCG(42, 0)) //nolint:gosec // Test uses deterministic pseudo-randomness to keep assertions stable.
+			rng := rand.New(rand.NewPCG(42, 0)) //nolint:gosec // 테스트는 assertion을 안정적으로 유지하려고 결정적 의사난수를 쓴다.
 			comment := picker.PickWith(tc.temp, rng)
 			assert.Contains(t, tc.pool, comment)
 		})

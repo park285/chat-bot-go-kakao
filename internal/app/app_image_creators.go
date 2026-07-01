@@ -15,7 +15,7 @@ import (
 
 const imageGenerationModel = "gpt-5.5"
 
-// imageCreatorIface mirrors bot.imageCreator for use in the app wiring layer.
+// imageCreatorIface는 app 배선 계층에서 쓰려고 bot.imageCreator를 미러링한 것이다.
 type imageCreatorIface interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
 }

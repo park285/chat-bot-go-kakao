@@ -44,7 +44,7 @@ func loadDotEnvFile(path string) error {
 		return fmt.Errorf("open dotenv file %s: %w", path, err)
 	}
 
-	//nolint:gosec // Path is normalized and validated as a regular file by validateDotEnvReadablePath.
+	//nolint:gosec // 경로는 validateDotEnvReadablePath가 정규화하고 일반 파일로 검증한다.
 	file, err := os.Open(openedPath)
 	if err != nil {
 		return fmt.Errorf("open dotenv file %s: %w", path, err)

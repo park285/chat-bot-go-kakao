@@ -121,7 +121,7 @@ func TestHandleAdminCommand_DisabledChat_NoReply(t *testing.T) {
 	t.Parallel()
 
 	reply := &replyCapture{}
-	// nil authorizer → Enabled() == false
+	// authorizer가 nil이면 Enabled() == false
 	chat := NewChat(&Options{RoomIDs: []string{testRoomID}})
 	ctrl := NewController(Dependencies{
 		Chat:                chat,

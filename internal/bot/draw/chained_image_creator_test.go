@@ -25,7 +25,7 @@ type controllableImageCreator struct {
 	calls  int
 }
 
-//nolint:wrapcheck // Test stub passes through context errors to simulate real cancellation behavior.
+//nolint:wrapcheck // 테스트 stub은 실제 취소 동작을 재현하려고 context 에러를 그대로 통과시킨다.
 func (c *controllableImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
 	c.calls++
 
@@ -247,7 +247,7 @@ func testChainedInsufficientBudget(t *testing.T) {
 	primary := &controllableImageCreator{err: primaryErr}
 	fallback := &controllableImageCreator{result: newTestResult()}
 
-	// minFallback = 5s but context deadline is only 50ms away
+	// minFallback은 5s이지만 context deadline은 50ms밖에 남지 않음
 	chain := NewChainedImageCreator(primary, fallback, time.Second, 5*time.Second, noopLogger())
 
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(50*time.Millisecond))

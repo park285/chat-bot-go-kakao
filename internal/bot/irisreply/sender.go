@@ -266,7 +266,7 @@ func waitRetryDelay(ctx context.Context, delay time.Duration) bool {
 		return true
 	}
 
-	// crosscutting:allow canonical transient reply backoff for this repo (retryPolicy); no shared retry package to converge on
+	// crosscutting:allow 이 repo의 표준 일시적 reply backoff(retryPolicy)이며, 수렴할 공용 retry 패키지가 없다
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 

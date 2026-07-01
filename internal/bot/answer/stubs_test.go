@@ -13,8 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// -- stubRuntime --
-
 type stubRuntime struct {
 	guardFailures    []error
 	answerBlocked    []error
@@ -110,8 +108,6 @@ func (s *stubRuntime) NewStructuredPromptComposer(_ *prompt.Store, _ *prompt.Use
 
 var _ Runtime = (*stubRuntime)(nil)
 
-// -- stubSessionStore --
-
 type stubSessionStore struct {
 	loadSession   session.Session
 	loadErr       error
@@ -148,8 +144,6 @@ func (s *stubSessionStore) Reset(_ context.Context, _, _, _ string) error {
 }
 
 var _ SessionStore = (*stubSessionStore)(nil)
-
-// -- stubGenerator --
 
 type stubGenerator struct {
 	result cliproxy.CompletionResult
@@ -232,8 +226,6 @@ var (
 	_ GenerationBudgetCompactor = (*stubCompactingSessionStore)(nil)
 )
 
-// -- stubGuard --
-
 type stubGuard struct {
 	err error
 }
@@ -243,8 +235,6 @@ func (s *stubGuard) EnsureSafeFrom(_, _ string) error {
 }
 
 var _ PromptGuard = (*stubGuard)(nil)
-
-// -- stubMetrics --
 
 type stubMetrics struct {
 	askAccepted          int
@@ -272,8 +262,6 @@ func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedI
 
 var _ BotMetrics = (*stubMetrics)(nil)
 
-// -- stubMemoryClient --
-
 type stubMemoryClient struct {
 	ctx       memcapture.Context
 	loadErr   error
@@ -299,8 +287,6 @@ func (s *stubMemoryClient) SetMemoryEnabled(_ context.Context, _ string, _ bool)
 
 var _ MemoryContextClient = (*stubMemoryClient)(nil)
 
-// -- stubMetadataRepo --
-
 type stubMetadataRepo struct {
 	calls int
 	err   error
@@ -313,8 +299,6 @@ func (s *stubMetadataRepo) IncrementTurnCount(_ context.Context, _, _ string) er
 
 var _ SessionMetadataRepo = (*stubMetadataRepo)(nil)
 
-// -- stubMemoryCapture --
-
 type stubMemoryCapture struct {
 	calls int
 }
@@ -324,8 +308,6 @@ func (s *stubMemoryCapture) Enqueue(_ context.Context, _, _, _, _, _, _, _ strin
 }
 
 var _ MemoryCaptureCoordinator = (*stubMemoryCapture)(nil)
-
-// -- stubComposer --
 
 type stubComposer struct {
 	messages []cliproxy.Message

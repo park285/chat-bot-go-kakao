@@ -26,7 +26,7 @@ func (c *Client) CompleteWithImage(ctx context.Context, req cliproxy.ImageComple
 
 	resp, err := c.imageAPI().GenerateContent(ctx, c.visionModel, contents, config)
 	if err != nil {
-		return "", wrapVisionGenerateError(ctx, err) //nolint:wrapcheck // helper wraps SDK error and context cause together for errors.Is.
+		return "", wrapVisionGenerateError(ctx, err) //nolint:wrapcheck // 헬퍼가 errors.Is를 위해 SDK 에러와 context cause를 함께 감싼다.
 	}
 
 	text := extractGenerateContentText(resp)

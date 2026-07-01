@@ -40,7 +40,7 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 	if err != nil {
 		return nil, fmt.Errorf("download profile media: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // HTTP response body close error is not actionable here.
+	defer resp.Body.Close() //nolint:errcheck // HTTP 응답 body close 에러는 여기서 대응할 수 없다.
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download profile media status %d", resp.StatusCode)

@@ -228,7 +228,7 @@ func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, 
 		memoryErr    error
 	)
 
-	// crosscutting:allow short-lived load joined synchronously by wg.Wait below
+	// crosscutting:allow 짧게 사는 load를 아래 wg.Wait로 동기 합류시킨다
 	wg.Go(func() {
 		keys := meta.SessionKeyArgs()
 
@@ -236,7 +236,7 @@ func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, 
 	})
 
 	if meta.MemoryEnabled {
-		// crosscutting:allow short-lived load joined synchronously by wg.Wait below
+		// crosscutting:allow 짧게 사는 load를 아래 wg.Wait로 동기 합류시킨다
 		wg.Go(func() {
 			captureThread := meta.CaptureThreadID()
 

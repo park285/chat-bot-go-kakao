@@ -181,7 +181,7 @@ func (c *Client) fetchJSON(ctx context.Context, endpoint string, dest any) error
 		return fmt.Errorf("build request: %w", err)
 	}
 
-	//nolint:bodyclose // The response body is closed explicitly after body read.
+	//nolint:bodyclose // 응답 body는 body를 읽은 뒤 명시적으로 close한다.
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("execute request: %w", err)

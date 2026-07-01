@@ -198,7 +198,7 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 		members: nil, // 검색 대상이 현재 방에 없음
 		searchResults: []NicknameLookupResult{
 			{UserID: "222", History: []NicknameHistoryEntry{
-				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200}, // old-only latest
+				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200}, // old만 있는 최신 항목
 				{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 			}},
 		},

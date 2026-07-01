@@ -75,7 +75,7 @@ func readDrawWorkerProfileJSON() (string, string, error) {
 		return "", "", nil
 	}
 
-	//nolint:gosec // Operator supplied profile file path rendered from OpenBao Agent.
+	//nolint:gosec // 운영자가 제공하고 OpenBao Agent가 렌더링한 profile 파일 경로다.
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return "", "", fmt.Errorf("read CHATBOTGO_WORKER_PROFILE_JSON_FILE: %w", err)

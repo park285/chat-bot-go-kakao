@@ -14,8 +14,6 @@ func testAuthorizer(userIDs []string, roleOverrides map[string]string) *admin.Au
 	return admin.NewAuthorizer("test-token", userIDs, roleOverrides, nil)
 }
 
-// --- NewChat ---
-
 func TestNewChat_NilOptions(t *testing.T) {
 	t.Parallel()
 	assert.Nil(t, NewChat(nil))
@@ -39,8 +37,6 @@ func TestNewChat_WhitespaceRoomsSkipped(t *testing.T) {
 	assert.Contains(t, chat.rooms, "room-2")
 }
 
-// --- Chat.Enabled ---
-
 func TestChat_Enabled(t *testing.T) {
 	t.Parallel()
 
@@ -62,8 +58,6 @@ func TestChat_Enabled(t *testing.T) {
 		})
 	}
 }
-
-// --- Chat.RoomAllowed ---
 
 func TestChat_RoomAllowed(t *testing.T) {
 	t.Parallel()
@@ -99,8 +93,6 @@ func TestChat_RoomAllowed_Disabled(t *testing.T) {
 	chat := NewChat(&Options{RoomIDs: []string{"room-A"}})
 	assert.False(t, chat.RoomAllowed("room-A"))
 }
-
-// --- Chat.AuthorizeUser ---
 
 func TestChat_AuthorizeUser(t *testing.T) {
 	t.Parallel()
@@ -176,8 +168,6 @@ func TestChat_AuthorizeUser(t *testing.T) {
 	}
 }
 
-// --- parsePositiveInt ---
-
 func TestParsePositiveInt(t *testing.T) {
 	t.Parallel()
 
@@ -218,8 +208,6 @@ func TestParsePositiveInt(t *testing.T) {
 	}
 }
 
-// --- parseNonNegativeInt ---
-
 func TestParseNonNegativeInt(t *testing.T) {
 	t.Parallel()
 
@@ -255,8 +243,6 @@ func TestParseNonNegativeInt(t *testing.T) {
 		})
 	}
 }
-
-// --- parseRFC3339Option ---
 
 func TestParseRFC3339Option(t *testing.T) {
 	t.Parallel()
@@ -294,8 +280,6 @@ func TestParseRFC3339Option(t *testing.T) {
 	}
 }
 
-// --- lookupOption ---
-
 func TestLookupOption(t *testing.T) {
 	t.Parallel()
 
@@ -324,8 +308,6 @@ func TestLookupOption(t *testing.T) {
 		})
 	}
 }
-
-// --- NewController ---
 
 func TestNewController_FieldMapping(t *testing.T) {
 	t.Parallel()

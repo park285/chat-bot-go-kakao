@@ -150,7 +150,7 @@ func TestValidatePatchRejectsGoalWithoutEvidence(t *testing.T) {
 	}
 }
 
-//nolint:funlen,maintidx // test cases stay together to preserve the schema-violation matrix.
+//nolint:funlen,maintidx // 테스트 케이스를 한데 모아 schema 위반 매트릭스를 보존한다.
 func semanticSchemaViolationCases(goalText string) []struct {
 	name  string
 	patch Patch
