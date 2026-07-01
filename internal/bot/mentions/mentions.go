@@ -104,7 +104,7 @@ func NormalizedTargets(targets []bottypes.IncomingMentionTarget) []bottypes.Inco
 	return out
 }
 
-// TargetsWithPromptNames는 정규화된 멘션 타깃의 표시 이름을 프롬프트 텍스트 기준으로 보정한다.
+// TargetsWithPromptNames는 프롬프트에 실제 언급된 멘션 타깃만 남기며, 표시 이름은 프롬프트 파생값이 아니라 metadata 원본을 유지한다.
 func TargetsWithPromptNames(prompt string, targets []bottypes.IncomingMentionTarget) []bottypes.IncomingMentionTarget {
 	normalized := NormalizedTargets(targets)
 	if len(normalized) == 0 {
