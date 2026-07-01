@@ -15,8 +15,8 @@ func TestContextWindowForModel(t *testing.T) {
 		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
 		{name: testModelGPT54, model: testModelGPT54, want: 272000},
 		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
-		{name: modelGPT55, model: modelGPT55, want: 27200},
-		{name: "gpt-5.5 snapshot", model: modelGPT55 + "-2026-04-23", want: 27200},
+		{name: modelGPT55, model: modelGPT55, want: 272000},
+		{name: "gpt-5.5 snapshot", model: modelGPT55 + "-2026-04-23", want: 272000},
 		{name: "gemini claude opus family", model: "gemini-claude-opus-4-6-thinking", want: 200000},
 		{name: "claude opus family", model: "claude-opus-4-6-thinking", want: 200000},
 		{name: "gemini claude sonnet family", model: "gemini-claude-sonnet-4-6", want: 200000},
@@ -209,16 +209,16 @@ func TestShouldCompactCurrentInputPrefersCurrentModelOverSnapshotModel(t *testin
 	policy.CompactMinReplayTokens = 1000
 
 	meta := &RecentMeta{
-		LastModel:             testModelGPT54,
+		LastModel:             "claude-opus-4-1",
 		RecentReplayTokensEst: 999,
 	}
 
-	decision := ShouldCompactCurrentInput(&policy, meta, modelGPT55, 27000)
+	decision := ShouldCompactCurrentInput(&policy, meta, modelGPT55, 271800)
 	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger for current model", decision)
 	}
 
-	if decision.Model != modelGPT55 || decision.ContextWindow != 27200 {
-		t.Fatalf("decision model/window = %q/%d, want gpt-5.5/27200", decision.Model, decision.ContextWindow)
+	if decision.Model != modelGPT55 || decision.ContextWindow != 272000 {
+		t.Fatalf("decision model/window = %q/%d, want gpt-5.5/272000", decision.Model, decision.ContextWindow)
 	}
 }

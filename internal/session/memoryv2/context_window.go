@@ -28,7 +28,7 @@ var knownContextWindows = map[string]int{
 	"gpt-5.3":             272000,
 	"gpt-5.3-codex":       272000,
 	"gpt-5.3-codex-spark": 272000,
-	modelGPT55:            27200,
+	modelGPT55:            272000,
 	modelGPT54:            272000,
 	"gpt-5.4-mini":        272000,
 	"gpt-5.4-nano":        272000,
@@ -39,7 +39,7 @@ var knownContextWindowPrefixes = []struct {
 	window int
 }{
 	{prefix: "gpt-5.3", window: 272000},
-	{prefix: modelGPT55, window: 27200},
+	{prefix: modelGPT55, window: 272000},
 	{prefix: "gpt-5.4", window: 272000},
 	{prefix: "gpt-5.2", window: 272000},
 	{prefix: "gpt-5.1", window: 272000},
