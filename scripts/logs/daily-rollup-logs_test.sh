@@ -32,7 +32,9 @@ tmp_dir="$(mktemp -d "${LOG_ROLLUP_STATE_DIR}/.rollup.XXXXXX")"
 logpath="${LOG_ROOT}/svc.log"
 ln -s "${secret}" "${logpath}"
 
-recreate_empty_log "${logpath}" "${reffile}" "${tmp_dir}"
+if snapshot_and_truncate_log "${logpath}" "${tmp_dir}/svc.log" >/dev/null 2>&1; then
+  record_fail "snapshot_and_truncate_log followed a symlink"
+fi
 
 after_mode="$(stat -c '%a' "${secret}")"
 if [[ "$(cat "${secret}")" == "SECRET" && "${after_mode}" == "${before_mode}" ]]; then
@@ -41,19 +43,24 @@ else
   record_fail "symlink target modified: mode ${before_mode}->${after_mode}, content=$(cat "${secret}")"
 fi
 
-if [[ -f "${logpath}" && ! -L "${logpath}" && ! -s "${logpath}" ]]; then
-  pass "planted symlink replaced by a fresh empty regular file"
+if [[ -L "${logpath}" ]]; then
+  pass "planted symlink left untouched after skipped snapshot"
 else
-  record_fail "logpath is not a fresh regular file after recreate"
+  record_fail "logpath symlink was unexpectedly replaced"
 fi
 
 tmp_dir2="$(mktemp -d "${LOG_ROLLUP_STATE_DIR}/.rollup.XXXXXX")"
 freepath="${LOG_ROOT}/ok.log"
-recreate_empty_log "${freepath}" "${reffile}" "${tmp_dir2}"
-if [[ -f "${freepath}" && ! -L "${freepath}" ]]; then
-  pass "recreate_empty_log created a regular file on a free path"
+printf 'before-rollup\n' > "${freepath}"
+exec {held_fd}>>"${freepath}"
+printf 'held-before\n' >&${held_fd}
+snapshot_and_truncate_log "${freepath}" "${tmp_dir2}/ok.log"
+printf 'held-after\n' >&${held_fd}
+exec {held_fd}>&-
+if grep -q 'held-before' "${tmp_dir2}/ok.log" && grep -q 'held-after' "${freepath}"; then
+  pass "open file descriptor keeps writing to visible log after snapshot truncate"
 else
-  record_fail "recreate_empty_log did not create a regular file"
+  record_fail "open file descriptor did not keep writing to visible log after snapshot truncate"
 fi
 
 lock_target="${TMP_DIR}/lock-secret"

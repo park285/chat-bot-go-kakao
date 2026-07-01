@@ -26,12 +26,10 @@ Environment:
 
 Behavior:
   Archives each matching top-level regular log file into
-  LOG_ARCHIVE_DIR/<service>-YYYY-MM-DD.log.tar.gz by atomically moving it aside
-  and recreating a fresh empty file in its place (mv + recreate, not copy +
-  truncate), so no write is lost to a copy/truncate race. This assumes the log
-  files are rsync mirrors / non-long-lived-fd writers; a process holding the
-  file open across the rollup would keep writing to the moved inode. Symlinked
-  logs are skipped so remote mirrors are not modified centrally.
+  LOG_ARCHIVE_DIR/<service>-YYYY-MM-DD.log.tar.gz by copying a snapshot and
+  truncating the same inode, so long-lived file descriptors keep writing to the
+  visible log path after rollup. Symlinked logs are skipped so remote mirrors
+  are not modified centrally.
 USAGE
 }
 
@@ -66,17 +64,69 @@ release_rollup_lock() {
   rmdir "${LOCK_DIR}" 2>/dev/null || true
 }
 
-# 권한 설정을 대상 경로에서 직접 하면 공격자가 심은 symlink 를 follow 해 privesc 가 된다.
-# 그래서 우리 소유 0700 tmp 에서 owner/mode 를 맞춘 뒤 mv -fT 로 rename — rename(2) 은
-# 목적지 symlink 를 follow 하지 않는다(4eef60aa).
-recreate_empty_log() {
-  local log_file="$1" ref_file="$2" tmp_dir="$3"
-  local fresh="${tmp_dir}/.recreate.tmp"
+snapshot_and_truncate_log() {
+  local log_file="$1" tmp_file="$2"
 
-  : > "${fresh}"
-  chown --reference="${ref_file}" "${fresh}" 2>/dev/null || true
-  chmod --reference="${ref_file}" "${fresh}" 2>/dev/null || true
-  mv -fT "${fresh}" "${log_file}"
+  python3 - "${log_file}" "${tmp_file}" <<'PY'
+import errno
+import os
+import stat
+import sys
+
+log_file, tmp_file = sys.argv[1:3]
+skip = 75
+empty = 76
+
+flags = os.O_RDWR | os.O_APPEND
+if hasattr(os, "O_NOFOLLOW"):
+    flags |= os.O_NOFOLLOW
+
+try:
+    log_fd = os.open(log_file, flags)
+except OSError as exc:
+    if exc.errno in (errno.ENOENT, errno.ELOOP):
+        sys.exit(skip)
+    raise
+
+try:
+    st = os.fstat(log_fd)
+    if not stat.S_ISREG(st.st_mode):
+        sys.exit(skip)
+    if st.st_size <= 0:
+        sys.exit(empty)
+
+    tmp_fd = os.open(tmp_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        try:
+            os.fchown(tmp_fd, st.st_uid, st.st_gid)
+        except PermissionError:
+            pass
+        os.fchmod(tmp_fd, stat.S_IMODE(st.st_mode))
+
+        remaining = st.st_size
+        os.lseek(log_fd, 0, os.SEEK_SET)
+        while remaining > 0:
+            chunk = os.read(log_fd, min(1024 * 1024, remaining))
+            if not chunk:
+                break
+            os.write(tmp_fd, chunk)
+            remaining -= len(chunk)
+    finally:
+        os.close(tmp_fd)
+
+    tail_chunks = []
+    while True:
+        chunk = os.read(log_fd, 1024 * 1024)
+        if not chunk:
+            break
+        tail_chunks.append(chunk)
+
+    os.ftruncate(log_fd, 0)
+    for chunk in tail_chunks:
+        os.write(log_fd, chunk)
+finally:
+    os.close(log_fd)
+PY
 }
 
 archive_exists() {
@@ -115,7 +165,7 @@ PY
 
 archive_one_log() {
   local log_file="$1"
-  local base service archive_path tmp_dir tmp_file archive_tmp
+  local base service archive_path tmp_dir tmp_file archive_tmp rc
 
   [[ -f "${log_file}" && ! -L "${log_file}" ]] || return 0
   [[ -s "${log_file}" ]] || return 0
@@ -131,14 +181,30 @@ archive_one_log() {
   tmp_dir="$(mktemp -d "${STATE_DIR}/stage-${service}.XXXXXX")"
   tmp_file="${tmp_dir}/${base}"
   archive_tmp="${tmp_dir}/${service}-${ROLLUP_DATE}.log.tar.gz"
-  mv -T -- "${log_file}" "${tmp_file}"
+
+  if snapshot_and_truncate_log "${log_file}" "${tmp_file}"; then
+    :
+  else
+    rc=$?
+    if [[ "${rc}" -eq 75 ]]; then
+      echo "skip raced non-regular log: ${log_file}" >&2
+      rm -rf "${tmp_dir}"
+      return 0
+    fi
+    if [[ "${rc}" -eq 76 ]]; then
+      rm -rf "${tmp_dir}"
+      return 0
+    fi
+    rm -rf "${tmp_dir}"
+    die "snapshot/truncate failed for ${log_file}"
+  fi
+
   if [[ ! -f "${tmp_file}" || -L "${tmp_file}" ]]; then
     echo "skip raced non-regular log: ${log_file}" >&2
     rm -rf "${tmp_dir}"
     return 0
   fi
 
-  recreate_empty_log "${log_file}" "${tmp_file}" "${tmp_dir}"
   tar -C "${tmp_dir}" -czf "${archive_tmp}" -- "${base}"
   chown --no-dereference --reference="${tmp_file}" "${archive_tmp}" || true
   chmod 0640 "${archive_tmp}" || true
