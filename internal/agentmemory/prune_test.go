@@ -36,3 +36,30 @@ func TestPruneLoopDisabledIsNoOp(t *testing.T) {
 		})
 	}
 }
+
+func TestClampPruneRetention(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		in   time.Duration
+		want time.Duration
+	}{
+		{"below minimum clamps up", 30 * time.Minute, MinPruneRetention},
+		{"just below minimum clamps up", MinPruneRetention - time.Nanosecond, MinPruneRetention},
+		{"exactly minimum kept", MinPruneRetention, MinPruneRetention},
+		{"above minimum kept", 180 * 24 * time.Hour, 180 * 24 * time.Hour},
+		{"zero stays disabled", 0, 0},
+		{"negative stays disabled", -time.Hour, -time.Hour},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := clampPruneRetention(tc.in); got != tc.want {
+				t.Fatalf("clampPruneRetention(%v) = %v, want %v", tc.in, got, tc.want)
+			}
+		})
+	}
+}

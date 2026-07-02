@@ -10,6 +10,8 @@ import (
 
 const DefaultPruneBatchSize = 500
 
+const MinPruneRetention = 24 * time.Hour
+
 const pruneExpiredSQL = `
 	DELETE FROM memories
 	WHERE id IN (
@@ -66,6 +68,24 @@ func (l PruneLoop) Run(ctx context.Context) {
 		return
 	}
 
+	configured := l.Retention
+
+	l.Retention = clampPruneRetention(configured)
+
+	if l.Retention != configured {
+		l.logger().Warn("agent_memory_prune_retention_clamped",
+			slog.Duration("configured", configured),
+			slog.Duration("effective", l.Retention),
+			slog.Duration("minimum", MinPruneRetention),
+		)
+	}
+
+	l.logger().Info("agent_memory_prune_started",
+		slog.Duration("retention", l.Retention),
+		slog.Duration("interval", l.Interval),
+		slog.Int("batch_size", l.effectiveBatchSize()),
+	)
+
 	ticker := time.NewTicker(l.Interval)
 	defer ticker.Stop()
 
@@ -84,7 +104,7 @@ func (l PruneLoop) pruneOnce(ctx context.Context) {
 
 	pruned, err := l.Store.PruneExpired(ctx, cutoff, l.BatchSize)
 	if err != nil {
-		l.logger().Debug("agent_memory_prune_failed", slog.Any("error", err))
+		l.logger().Warn("agent_memory_prune_failed", slog.Any("error", err))
 
 		return
 	}
@@ -100,4 +120,20 @@ func (l PruneLoop) logger() *slog.Logger {
 	}
 
 	return slog.Default()
+}
+
+func (l PruneLoop) effectiveBatchSize() int {
+	if l.BatchSize <= 0 {
+		return DefaultPruneBatchSize
+	}
+
+	return l.BatchSize
+}
+
+func clampPruneRetention(retention time.Duration) time.Duration {
+	if retention > 0 && retention < MinPruneRetention {
+		return MinPruneRetention
+	}
+
+	return retention
 }
