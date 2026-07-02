@@ -31,7 +31,7 @@ func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
 		t.Fatalf("load after stale cursor got=%d ok=%v err=%v, want 100/true/nil", got, ok, err)
 	}
 
-	if err := store.Store(ctx, scope, 110); err != nil {
+	if err = store.Store(ctx, scope, 110); err != nil {
 		t.Fatalf("store newer cursor: %v", err)
 	}
 
