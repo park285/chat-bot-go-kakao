@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/backoff"
+	"github.com/park285/shared-go/pkg/retry"
 	"google.golang.org/genai"
 )
 
@@ -65,62 +66,115 @@ func (r *retryingModelAPI) GenerateContent(ctx context.Context, model string, co
 	})
 }
 
-// callGeminiWithRetry는 첫 호출과 재시도 판단을 공통화한다.
-//
-//nolint:wrapcheck // 투명 데코레이터에서 최초 호출 오류를 그대로 전달하고 공통 재시도 루프로 위임한다.
 func callGeminiWithRetry[T any](ctx context.Context, api *retryingModelAPI, model, logMessage string, call func() (T, error)) (T, error) {
-	resp, err := call()
+	state := &geminiRetryState[T]{
+		api:        api,
+		model:      model,
+		logMessage: logMessage,
+		call:       call,
+		afterFn:    api.delay(),
+	}
+
+	err := retry.WithRetry(ctx, retry.RetryOptions{
+		MaxAttempts:   maxRetries + 1,
+		DelayOverride: state.overrideDelay,
+		Sleep:         state.waitBeforeRetry,
+	}, state.attempt)
+
+	return state.resolve(ctx, err) //nolint:wrapcheck // resolve가 확정한 최종 오류를 그대로 전달한다(투명 데코레이터).
+}
+
+type geminiRetryState[T any] struct {
+	api        *retryingModelAPI
+	model      string
+	logMessage string
+	call       func() (T, error)
+	afterFn    func(time.Duration) <-chan time.Time
+
+	result        T
+	lastErr       error
+	terminalErr   error
+	calls         int
+	sleepIndex    int
+	deadlineShort bool
+}
+
+func (s *geminiRetryState[T]) attempt(context.Context) error {
+	s.calls++
+
+	resp, err := s.call()
 	if err == nil {
-		return resp, nil
+		s.result = resp
+
+		return nil
 	}
 
 	if !isRetryable(err) {
-		var zero T
+		s.terminalErr = s.terminalNonRetryable(err)
 
-		return zero, err
+		return nil
 	}
 
-	return retryGeminiCall(ctx, api, model, logMessage, err, call)
+	s.lastErr = err
+
+	return err //nolint:wrapcheck // 재시도 콜백은 원본 오류를 그대로 넘기고 resolve가 최종 래핑한다.
 }
 
-// retryGeminiCall은 Gemini API 호출에 공통 재시도 루프를 적용한다.
-func retryGeminiCall[T any](ctx context.Context, api *retryingModelAPI, model, logMessage string, lastErr error, call func() (T, error)) (T, error) {
-	afterFn := api.delay()
-
-	var zero T
-
-	for attempt := range maxRetries {
-		wait := retryDelay(attempt)
-
-		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
-			return zero, fmt.Errorf("gemini retry deadline insufficient: %w", lastErr)
-		}
-
-		api.logger.Warn(logMessage,
-			slog.Int("attempt", attempt+1),
-			slog.Any("error", lastErr),
-			slog.String("model", model),
-		)
-
-		select {
-		case <-ctx.Done():
-			return zero, fmt.Errorf("gemini retry: %w", ctx.Err())
-		case <-afterFn(wait):
-		}
-
-		resp, err := call()
-		if err == nil {
-			return resp, nil
-		}
-
-		if !isRetryable(err) {
-			return zero, fmt.Errorf("gemini retry non-retryable: %w", err)
-		}
-
-		lastErr = err
+func (s *geminiRetryState[T]) terminalNonRetryable(err error) error {
+	if s.calls == 1 {
+		return err
 	}
 
-	return zero, fmt.Errorf("gemini retry exhausted: %w", lastErr)
+	return fmt.Errorf("gemini retry non-retryable: %w", err)
+}
+
+func (s *geminiRetryState[T]) overrideDelay(error, time.Duration) (time.Duration, bool) {
+	delay := retryDelay(s.sleepIndex)
+	s.sleepIndex++
+
+	return delay, true
+}
+
+func (s *geminiRetryState[T]) waitBeforeRetry(ctx context.Context, delay time.Duration) bool {
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < delay {
+		s.deadlineShort = true
+
+		return false
+	}
+
+	s.api.logger.Warn(s.logMessage,
+		slog.Int("attempt", s.calls),
+		slog.Any("error", s.lastErr),
+		slog.String("model", s.model),
+	)
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-s.afterFn(delay):
+		return true
+	}
+}
+
+func (s *geminiRetryState[T]) resolve(ctx context.Context, err error) (T, error) {
+	var zero T
+
+	if s.terminalErr != nil {
+		return zero, s.terminalErr
+	}
+
+	if err == nil {
+		return s.result, nil
+	}
+
+	switch {
+	case s.deadlineShort:
+		return zero, fmt.Errorf("gemini retry deadline insufficient: %w", s.lastErr)
+	case ctx.Err() != nil:
+		return zero, fmt.Errorf("gemini retry: %w", ctx.Err())
+	default:
+		return zero, fmt.Errorf("gemini retry exhausted: %w", s.lastErr)
+	}
 }
 
 func (r *retryingModelAPI) UploadFile(ctx context.Context, file io.Reader, config *genai.UploadFileConfig) (*genai.File, error) {

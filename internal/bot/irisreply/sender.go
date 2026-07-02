@@ -8,6 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/retry"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -185,35 +186,56 @@ func defaultRetryPolicy() retryPolicy {
 		maxAttempts: 7,
 		baseDelay:   200 * time.Millisecond,
 		maxDelay:    5 * time.Second,
-		sleep:       waitRetryDelay,
 	}
 }
 
 func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.Context) error) error {
 	policy := a.retry.normalized()
 
-	var err error
+	attempts := 0
 
-	for attempt := 1; attempt <= policy.maxAttempts; attempt++ {
-		err = send(ctx)
-		if err == nil {
-			return nil
+	var lastErr error
+
+	err := retry.WithRetry(ctx, retry.RetryOptions{
+		MaxAttempts:   policy.maxAttempts,
+		BaseDelay:     policy.baseDelay,
+		MaxDelay:      policy.maxDelay,
+		ShouldRetry:   isRetryableReplyError,
+		DelayOverride: replyRetryAfterDelay,
+		Sleep:         policy.sleep,
+	}, func(attemptCtx context.Context) error {
+		attempts++
+
+		sendErr := send(attemptCtx)
+		if sendErr != nil {
+			lastErr = sendErr
 		}
 
-		if !errors.Is(err, iris.ErrRetryable) || attempt == policy.maxAttempts {
-			return fmt.Errorf("send iris reply attempt %d: %w", attempt, err)
-		}
-
-		if !policy.sleep(ctx, policy.delayForError(attempt, err)) {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return fmt.Errorf("wait iris reply retry delay: %w", ctxErr)
-			}
-
-			return fmt.Errorf("wait iris reply retry delay after attempt %d: %w", attempt, err)
-		}
+		return sendErr //nolint:wrapcheck // 재시도 콜백은 원본 오류를 그대로 넘기고 종료 후 lastErr로 최종 래핑한다.
+	})
+	if err == nil {
+		return nil
 	}
 
-	return fmt.Errorf("send iris reply: %w", err)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("wait iris reply retry delay: %w", ctxErr)
+	}
+
+	return fmt.Errorf("send iris reply attempt %d: %w", attempts, lastErr)
+}
+
+func isRetryableReplyError(err error) bool {
+	return errors.Is(err, iris.ErrRetryable)
+}
+
+func replyRetryAfterDelay(err error, computed time.Duration) (time.Duration, bool) {
+	var httpErr *iris.HTTPError
+
+	if errors.As(err, &httpErr) && httpErr != nil && httpErr.RetryAfter > computed {
+		return httpErr.RetryAfter, true
+	}
+
+	return 0, false
 }
 
 func (p retryPolicy) normalized() retryPolicy {
@@ -225,57 +247,7 @@ func (p retryPolicy) normalized() retryPolicy {
 		p.maxDelay = p.baseDelay
 	}
 
-	if p.sleep == nil {
-		p.sleep = waitRetryDelay
-	}
-
 	return p
-}
-
-func (p retryPolicy) delayFor(attempt int) time.Duration {
-	delay := p.baseDelay
-
-	for i := 1; i < attempt; i++ {
-		delay *= 2
-		if delay >= p.maxDelay {
-			return p.maxDelay
-		}
-	}
-
-	return delay
-}
-
-func (p retryPolicy) delayForError(attempt int, err error) time.Duration {
-	delay := p.delayFor(attempt)
-
-	var httpErr *iris.HTTPError
-
-	if errors.As(err, &httpErr) && httpErr != nil && httpErr.RetryAfter > delay {
-		delay = httpErr.RetryAfter
-	}
-
-	if delay > p.maxDelay {
-		return p.maxDelay
-	}
-
-	return delay
-}
-
-func waitRetryDelay(ctx context.Context, delay time.Duration) bool {
-	if delay <= 0 {
-		return true
-	}
-
-	// crosscutting:allow 이 repo의 표준 일시적 reply backoff(retryPolicy)이며, 수렴할 공용 retry 패키지가 없다
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 func buildSendOptions(threadID string, threadScope int, clientRequestID string) []iris.SendOption {
