@@ -30,8 +30,6 @@ func NewInMemoryChatSummaryCursorStoreWithMetrics(metrics ChatSummaryCursorStore
 }
 
 func chatstatsDepsVal(s *Service) chatstats.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return chatstats.Deps{
 		Analytics:         s.chatAnalytics,
 		Cursors:           s.chatSummaryCursors,

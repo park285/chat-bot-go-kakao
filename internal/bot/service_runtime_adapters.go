@@ -86,8 +86,6 @@ func (r serviceAnswerRuntime) NewStructuredPromptComposer(prompts *prompt.Store,
 }
 
 func answerDepsVal(s *Service) answer.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return answer.Deps{
 		Runtime: serviceAnswerRuntime{s},
 
@@ -200,8 +198,6 @@ func (r serviceSimRuntime) ObserveSessionAppendFailure() {
 }
 
 func simDepsVal(s *Service) sim.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return sim.Deps{
 		Runtime: serviceSimRuntime{s},
 

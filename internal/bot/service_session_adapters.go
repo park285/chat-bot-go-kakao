@@ -50,8 +50,6 @@ func (r serviceProfileRuntime) ImageReplyCommand(meta *messageContext, imageData
 }
 
 func profileDepsVal(s *Service) profile.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return profile.Deps{
 		Runtime:                      serviceProfileRuntime{s},
 		ProfileLookup:                s.profileLookup,
@@ -84,8 +82,6 @@ func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, me
 }
 
 func sessionCmdDeps(s *Service) sessioncmd.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return sessioncmd.Deps{
 		Catalog:               s.catalog,
 		MetadataRepo:          s.metadataRepo,

@@ -76,10 +76,77 @@ type pendingImageQuestionCompat struct {
 	meta   messageContext
 }
 
-func newImagePackageController(s *Service) image.Controller {
-	s = ensureServiceNilGuards(s)
+type serviceImageRuntime struct{ *Service }
 
-	return image.NewController(image.Dependencies{
+func (r serviceImageRuntime) RejectIfBanned(meta *image.MessageMeta) bool {
+	return r.rejectIfBanned(meta)
+}
+
+func (r serviceImageRuntime) ObserveIgnoredCommand() {
+	r.observeIgnoredCommand()
+}
+
+func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *image.MessageMeta, message string, policy image.ReplyPolicy) bool {
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+}
+
+func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *image.MessageMeta) bool {
+	return r.resolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (r serviceImageRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return r.newDependencyContext(ctx)
+}
+
+func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *image.MessageMeta, scope image.LockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+}
+
+func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
+	return r.imageLockTimeout()
+}
+
+func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
+	return enqueueCommandJob(ctx, r.Service, "image", meta, nil, func(jobCtx context.Context, _ *messageContext) {
+		task(jobCtx)
+	})
+}
+
+func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *image.MessageMeta, err error) {
+	r.handleGuardFailure(ctx, meta, err)
+}
+
+func (r serviceImageRuntime) EnsureSafeFrom(input, source string) error {
+	return r.guard.EnsureSafeFrom(input, source) //nolint:wrapcheck // guard 위반 에러를 그대로 전달해 image guard 실패 처리 계약을 보존한다.
+}
+
+func imageDownloadImageAdapter(s *Service) func(context.Context, string) (*image.ImageDownloadResult, error) {
+	return func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+		result, err := s.downloadImageFn(ctx, imageURL)
+		if err != nil {
+			return nil, fmt.Errorf("download image: %w", err)
+		}
+
+		if result == nil {
+			return nil, nil
+		}
+
+		return &image.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
+	}
+}
+
+func (r serviceImageRuntime) DownloadImage(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
+	return imageDownloadImageAdapter(r.Service)(ctx, imageURL)
+}
+
+func (r serviceImageRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
+	newImagePackageController(r.Service).LogImageDownloadFailure(userID, err, imageURL)
+}
+
+func imageDepsVal(s *Service) image.Deps {
+	return image.Deps{
+		Runtime: serviceImageRuntime{s},
+
 		PendingImages:  s.pendingImages,
 		ObservedImages: s.observedImages,
 		Sessions:       s.sessions,
@@ -88,47 +155,11 @@ func newImagePackageController(s *Service) image.Controller {
 		Logger:         s.logger,
 		Draw:           &imageDrawBridgeAdapter{s},
 		Answer:         &imageAnswerBridgeAdapter{s},
-		DownloadImage: func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error) {
-			result, err := s.downloadImageFn(ctx, imageURL)
-			if err != nil {
-				return nil, fmt.Errorf("download image: %w", err)
-			}
+	}
+}
 
-			if result == nil {
-				return nil, nil
-			}
+var _ image.Runtime = serviceImageRuntime{}
 
-			return &image.ImageDownloadResult{Data: result.Data, MIMEType: result.MIMEType}, nil
-		},
-		RejectIfBanned: func(meta *image.MessageMeta) bool {
-			return s.rejectIfBanned(meta)
-		},
-		ObserveIgnoredCommand: s.observeIgnoredCommand,
-		SendReplyWithPolicy: func(ctx context.Context, meta *image.MessageMeta, message string, policy image.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
-		},
-		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *image.MessageMeta) bool {
-			return s.resolveActiveSessionUnderLock(ctx, meta)
-		},
-		NewDependencyContext: s.newDependencyContext,
-		AcquireUserLock: func(ctx context.Context, meta *image.MessageMeta, scope image.LockScope, ttl time.Duration) (func(), bool) {
-			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
-		},
-		ImageLockTimeout: s.imageLockTimeout,
-		EnqueueCommandJob: func(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
-			return enqueueCommandJob(ctx, s, "image", meta, nil, func(jobCtx context.Context, _ *messageContext) {
-				task(jobCtx)
-			})
-		},
-		HandleGuardFailure: func(ctx context.Context, meta *image.MessageMeta, err error) {
-			s.handleGuardFailure(ctx, meta, err)
-		},
-		EnsureSafeFrom: func(input, source string) error {
-			return s.guard.EnsureSafeFrom(input, source)
-		},
-		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
-			ctrl := newImagePackageController(s)
-			ctrl.LogImageDownloadFailure(userID, err, imageURL)
-		},
-	})
+func newImagePackageController(s *Service) image.Controller {
+	return image.Controller{Deps: imageDepsVal(s)}
 }

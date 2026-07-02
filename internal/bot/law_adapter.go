@@ -10,11 +10,101 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-//nolint:maintidx // 의존성 매핑 함수로 구조적 복잡도가 높지만 실제 분기 로직은 단순
-func newLawPackageController(s *Service) law.Controller {
-	s = ensureServiceNilGuards(s)
+type serviceLawRuntime struct{ *Service }
 
-	return law.NewController(law.Dependencies{
+func (r serviceLawRuntime) RejectIfBanned(meta *law.MessageMeta) bool {
+	return r.rejectIfBanned(meta)
+}
+
+func (r serviceLawRuntime) SendReplyWithPolicy(ctx context.Context, meta *law.MessageMeta, message string, policy law.ReplyPolicy) bool {
+	botPolicy := replyPolicy{failureLog: policy.FailureLog}
+	if policy.ObserveSuccess != nil {
+		botPolicy.observeSuccess = func(m botMetrics) {
+			policy.ObserveSuccess(lawMetricsAdapter{m})
+		}
+	}
+
+	if policy.ObserveFailure != nil {
+		botPolicy.observeFailure = func(m botMetrics) {
+			policy.ObserveFailure(lawMetricsAdapter{m})
+		}
+	}
+
+	return r.sendReplyWithPolicy(ctx, meta, message, botPolicy)
+}
+
+func (r serviceLawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *law.MessageMeta) bool {
+	return r.resolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (r serviceLawRuntime) AcquireUserLock(ctx context.Context, meta *law.MessageMeta, scope law.LockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+}
+
+func (r serviceLawRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
+	return commandLockTimeout(r.Service, jobTimeout)
+}
+
+func (r serviceLawRuntime) EnqueueCommandJob(ctx context.Context, meta *law.MessageMeta, release func(), run func(context.Context, *law.MessageMeta)) bool {
+	return enqueueCommandJob(ctx, r.Service, string(parse.CommandLaw), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
+		run(jobCtx, jobMeta)
+	})
+}
+
+func (r serviceLawRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return r.newDependencyContext(ctx)
+}
+
+func (r serviceLawRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return r.newGenerationContext(ctx, timeout)
+}
+
+func (r serviceLawRuntime) PrepareAnswerOutput(meta *law.MessageMeta, query, model, rawAnswer string) law.AnswerOutput {
+	output := r.prepareAnswerOutput(meta, query, parse.CommandLaw, model, rawAnswer)
+
+	return law.AnswerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}
+}
+
+func (r serviceLawRuntime) ValidateAnswerOutputs(output law.AnswerOutput) error {
+	return validateAnswerOutputs(answerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}) //nolint:wrapcheck // validateAnswerOutputs가 이미 %w로 래핑한 에러를 그대로 반환해 answer_output_blocked 로그 계약을 보존한다.
+}
+
+func (r serviceLawRuntime) HandleAnswerBlocked(ctx context.Context, meta *law.MessageMeta, err error) {
+	r.handleAnswerBlocked(ctx, meta, err)
+}
+
+func (r serviceLawRuntime) HandleGuardFailure(ctx context.Context, meta *law.MessageMeta, err error) {
+	r.handleGuardFailure(ctx, meta, err)
+}
+
+func (r serviceLawRuntime) FinalizeAnswer(ctx context.Context, meta *law.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+}
+
+func (r serviceLawRuntime) ShouldUseStructuredOutputs() bool {
+	return r.shouldUseStructuredOutputs(parse.CommandLaw)
+}
+
+func (r serviceLawRuntime) StructuredResponseFormat() *cliproxy.ResponseFormat {
+	return r.structuredResponseFormat(parse.CommandLaw)
+}
+
+func (r serviceLawRuntime) PromptCacheKey(meta *law.MessageMeta) string {
+	return promptCacheKey(meta)
+}
+
+func (r serviceLawRuntime) WithDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return withDetachedTimeout(ctx, timeout)
+}
+
+func (r serviceLawRuntime) IsNilLawProvider() bool {
+	return isNilDependency(r.lawProvider)
+}
+
+func lawDepsVal(s *Service) law.Deps {
+	return law.Deps{
+		Runtime: serviceLawRuntime{s},
+
 		LawProvider:                s.lawProvider,
 		LawSystemPrompt:            s.lawSystemPrompt,
 		LawStructuredSystemPrompt:  s.lawStructuredSystemPrompt,
@@ -28,70 +118,13 @@ func newLawPackageController(s *Service) law.Controller {
 		Logger:                     s.logger,
 		Metrics:                    lawMetricsAdapter{s.metrics},
 		Sessions:                   s.sessions,
-		RejectIfBanned: func(meta *law.MessageMeta) bool {
-			return s.rejectIfBanned(meta)
-		},
-		SendReplyWithPolicy: func(ctx context.Context, meta *law.MessageMeta, message string, policy law.ReplyPolicy) bool {
-			botPolicy := replyPolicy{failureLog: policy.FailureLog}
-			if policy.ObserveSuccess != nil {
-				botPolicy.observeSuccess = func(m botMetrics) {
-					policy.ObserveSuccess(lawMetricsAdapter{m})
-				}
-			}
+	}
+}
 
-			if policy.ObserveFailure != nil {
-				botPolicy.observeFailure = func(m botMetrics) {
-					policy.ObserveFailure(lawMetricsAdapter{m})
-				}
-			}
+var _ law.Runtime = serviceLawRuntime{}
 
-			return s.sendReplyWithPolicy(ctx, meta, message, botPolicy)
-		},
-		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *law.MessageMeta) bool {
-			return s.resolveActiveSessionUnderLock(ctx, meta)
-		},
-		AcquireUserLock: func(ctx context.Context, meta *law.MessageMeta, scope law.LockScope, ttl time.Duration) (func(), bool) {
-			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
-		},
-		CommandLockTimeout: func(jobTimeout time.Duration) time.Duration {
-			return commandLockTimeout(s, jobTimeout)
-		},
-		EnqueueCommandJob: func(ctx context.Context, meta *law.MessageMeta, release func(), run func(context.Context, *law.MessageMeta)) bool {
-			return enqueueCommandJob(ctx, s, string(parse.CommandLaw), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
-				run(jobCtx, jobMeta)
-			})
-		},
-		NewDependencyContext: s.newDependencyContext,
-		NewGenerationContext: s.newGenerationContext,
-		PrepareAnswerOutput: func(meta *law.MessageMeta, query, model, rawAnswer string) law.AnswerOutput {
-			output := s.prepareAnswerOutput(meta, query, parse.CommandLaw, model, rawAnswer)
-
-			return law.AnswerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText}
-		},
-		ValidateAnswerOutputs: func(output law.AnswerOutput) error {
-			return validateAnswerOutputs(answerOutput{ReplyText: output.ReplyText, StorageText: output.StorageText})
-		},
-		HandleAnswerBlocked: func(ctx context.Context, meta *law.MessageMeta, err error) {
-			s.handleAnswerBlocked(ctx, meta, err)
-		},
-		HandleGuardFailure: func(ctx context.Context, meta *law.MessageMeta, err error) {
-			s.handleGuardFailure(ctx, meta, err)
-		},
-		FinalizeAnswer: func(ctx context.Context, meta *law.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
-		},
-		ShouldUseStructuredOutputs: func() bool {
-			return s.shouldUseStructuredOutputs(parse.CommandLaw)
-		},
-		StructuredResponseFormat: func() *cliproxy.ResponseFormat {
-			return s.structuredResponseFormat(parse.CommandLaw)
-		},
-		PromptCacheKey:      promptCacheKey,
-		WithDetachedTimeout: withDetachedTimeout,
-		IsNilLawProvider: func() bool {
-			return isNilDependency(s.lawProvider)
-		},
-	})
+func newLawPackageController(s *Service) law.Controller {
+	return law.Controller{Deps: lawDepsVal(s)}
 }
 
 type lawMetricsAdapter struct {

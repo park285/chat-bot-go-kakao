@@ -12,13 +12,13 @@ func (s Controller) buildDrawRefreshPrompt(state *ImageState, latestPrompt strin
 		previous = strings.TrimSpace(state.Prompt)
 	}
 
-	rendered, err := s.prompts.Render("image_generation.edit_refresh_user", map[string]string{
+	rendered, err := s.Deps.Prompts.Render("image_generation.edit_refresh_user", map[string]string{
 		"previous": previous,
 		"latest":   strings.TrimSpace(latestPrompt),
 	})
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_refresh_prompt_render_failed", slog.Any("error", err))
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_refresh_prompt_render_failed", slog.Any("error", err))
 		}
 
 		return buildDrawRefreshPrompt(state, latestPrompt)
@@ -43,13 +43,13 @@ func (s Controller) buildDrawEditFallbackPrompt(req *DrawImageEditRequest) strin
 		return latest
 	}
 
-	rendered, err := s.prompts.Render("image_generation.edit_fallback_user", map[string]string{
+	rendered, err := s.Deps.Prompts.Render("image_generation.edit_fallback_user", map[string]string{
 		"previous": previous,
 		"latest":   latest,
 	})
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_edit_fallback_prompt_render_failed", slog.Any("error", err))
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_edit_fallback_prompt_render_failed", slog.Any("error", err))
 		}
 
 		return drawEditFallbackPrompt(req)

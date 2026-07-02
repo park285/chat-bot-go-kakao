@@ -18,8 +18,8 @@ func (s Controller) runDrawJob(ctx context.Context, meta *MessageMeta, promptTex
 	defer release()
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			if s.logger != nil {
-				s.logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.RoomID))
+			if s.Deps.Logger != nil {
+				s.Deps.Logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.RoomID))
 			}
 
 			s.sendDrawFailureReply(ctx, meta)
@@ -41,7 +41,7 @@ func cloneMessageContext(meta *MessageMeta) *MessageMeta {
 
 func (s Controller) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {
 	if request.edit == nil {
-		result, err := s.imageCreator.GenerateImage(ctx, request.prompt, request.systemInstruction)
+		result, err := s.Deps.ImageCreator.GenerateImage(ctx, request.prompt, request.systemInstruction)
 		if err != nil {
 			return nil, fmt.Errorf("generate image: %w", err)
 		}
@@ -49,7 +49,7 @@ func (s Controller) generateDrawImage(ctx context.Context, request drawGeneratio
 		return result, nil
 	}
 
-	editor, ok := s.imageCreator.(ImageEditor)
+	editor, ok := s.Deps.ImageCreator.(ImageEditor)
 	if !ok {
 		return nil, ErrImageEditUnsupported
 	}
@@ -73,7 +73,7 @@ func (s Controller) GenerateDrawImage(ctx context.Context, request GenerationReq
 
 func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, result *DrawImageResult) bool {
 	if len(result.ImageData) == 0 {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})
 
@@ -86,14 +86,14 @@ func (s Controller) sendDrawResult(ctx context.Context, meta *MessageMeta, resul
 func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageData []byte) bool {
 	replyCtx := replyContext(ctx)
 
-	s.sendResponseMention(ctx, meta, "send_draw_mention_failed")
+	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
 
-	if err := s.imageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
-		if s.logger != nil {
-			s.logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+	if err := s.Deps.ImageReplier.SendImageReply(replyCtx, imageReplyCommand(meta, imageData)); err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.image_send_failed"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.image_send_failed"), ReplyPolicy{
 			FailureLog: "send_draw_image_failure_message_failed",
 		})
 
@@ -107,7 +107,7 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *Message
 	s.logDrawGenerationError(meta, err)
 
 	if errors.Is(err, gemini.ErrNoImagePart) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.no_image"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})
 
@@ -118,35 +118,35 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *Message
 }
 
 func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
-	s.metrics.ObserveBotGenerationFailure()
+	s.Deps.Metrics.ObserveBotGenerationFailure()
 
-	if s.logger != nil {
+	if s.Deps.Logger != nil {
 		if errors.Is(err, gemini.ErrNoImagePart) {
-			s.logger.Warn("draw_generation_no_image",
+			s.Deps.Logger.Warn("draw_generation_no_image",
 				slog.String("reason", "no_image_part"),
 				slog.String("room", meta.RoomID))
 
 			return
 		}
 
-		s.logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		s.Deps.Logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 }
 
 func (s Controller) sendDrawFailureReply(ctx context.Context, meta *MessageMeta) {
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.failed"), ReplyPolicy{
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.failed"), ReplyPolicy{
 		FailureLog: "send_draw_failure_message_failed",
 	})
 }
 
 func (s Controller) sendDrawQuotaRemainingIfKnown(ctx context.Context, meta *MessageMeta, remaining int) {
-	if remaining < 0 || s.reserveQuota == nil {
+	if remaining < 0 {
 		return
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.quota_remaining",
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.quota_remaining",
 		messageprovider.P("Remaining", remaining),
-		messageprovider.P("Limit", s.quotaLimit()),
+		messageprovider.P("Limit", s.Deps.Runtime.QuotaLimit()),
 	), ReplyPolicy{
 		FailureLog: "send_draw_quota_remaining_message_failed",
 	})

@@ -4,10 +4,117 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
+
+type drawTestRuntime struct {
+	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
+	quotaLimit             func() int
+	finalizeAnswer         func(context.Context, *MessageMeta, string, string, string, cliproxy.TokenUsage, string)
+	sendResponseMention    func(context.Context, *MessageMeta, string)
+	sendReplyWithPolicy    func(context.Context, *MessageMeta, string, ReplyPolicy) bool
+	isImageQuotaExemptRoom func(*MessageMeta) bool
+	isImageQuotaExemptUser func(*MessageMeta) bool
+}
+
+var _ Runtime = (*drawTestRuntime)(nil)
+
+func (r *drawTestRuntime) DownloadImage(context.Context, string) (*ImageDownloadResult, error) {
+	return &ImageDownloadResult{}, nil
+}
+
+func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error) {
+	if r.reserveQuota == nil {
+		return -1, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
+	}
+
+	return r.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota error를 그대로 반환해 호출측 계약을 보존한다.
+}
+
+func (r *drawTestRuntime) QuotaLimit() int {
+	if r.quotaLimit == nil {
+		return 0
+	}
+
+	return r.quotaLimit()
+}
+
+func (r *drawTestRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, timeout)
+}
+
+func (r *drawTestRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(ctx)
+}
+
+func (r *drawTestRuntime) AcquireUserLock(context.Context, *MessageMeta, LockScope, time.Duration) (func(), bool) {
+	return func() {}, true
+}
+
+func (r *drawTestRuntime) AskLockTimeout() time.Duration {
+	return drawImageTimeout
+}
+
+func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
+	return drawImageTimeout
+}
+
+func (r *drawTestRuntime) RejectIfBanned(*MessageMeta) bool {
+	return false
+}
+
+func (r *drawTestRuntime) SkipThreadedImageIfGraftNotReady(*MessageMeta) bool {
+	return false
+}
+
+func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *MessageMeta) bool {
+	return true
+}
+
+func (r *drawTestRuntime) ObserveIgnoredCommand() {}
+
+func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool {
+	if r.sendReplyWithPolicy == nil {
+		return true
+	}
+
+	return r.sendReplyWithPolicy(ctx, meta, message, policy)
+}
+
+func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
+	if r.sendResponseMention != nil {
+		r.sendResponseMention(ctx, meta, failureLog)
+	}
+}
+
+func (r *drawTestRuntime) HandleGuardFailure(context.Context, *MessageMeta, error) {}
+
+func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+	if r.finalizeAnswer != nil {
+		r.finalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+	}
+}
+
+func (r *drawTestRuntime) LogImageDownloadFailure(string, error, string) {}
+
+func (r *drawTestRuntime) IsImageQuotaExemptRoom(meta *MessageMeta) bool {
+	if r.isImageQuotaExemptRoom == nil {
+		return false
+	}
+
+	return r.isImageQuotaExemptRoom(meta)
+}
+
+func (r *drawTestRuntime) IsImageQuotaExemptUser(meta *MessageMeta) bool {
+	if r.isImageQuotaExemptUser == nil {
+		return false
+	}
+
+	return r.isImageQuotaExemptUser(meta)
+}
 
 type drawTestGuard struct {
 	errBySource map[string]error
@@ -94,13 +201,15 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 		finalizedAnswer string
 	)
 
-	ctrl := NewController(Dependencies{
-		DrawStates: store,
-		FinalizeAnswer: func(_ context.Context, _ *MessageMeta, promptText, answer, _ string, _ cliproxy.TokenUsage, _ string) {
-			finalizedPrompt = promptText
-			finalizedAnswer = answer
+	ctrl := Controller{Deps: Deps{
+		Runtime: &drawTestRuntime{
+			finalizeAnswer: func(_ context.Context, _ *MessageMeta, promptText, answer, _ string, _ cliproxy.TokenUsage, _ string) {
+				finalizedPrompt = promptText
+				finalizedAnswer = answer
+			},
 		},
-	})
+		DrawStates: store,
+	}}
 	request := drawGenerationRequest{
 		edit:          &DrawImageEditRequest{Prompt: "make it night", PreviousPrompt: "day", EditCount: 1},
 		previousState: &ImageState{Prompt: "day"},

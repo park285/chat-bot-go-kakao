@@ -16,29 +16,29 @@ const (
 )
 
 func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
+	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	if s.skipThreadedImageIfGraftNotReady(meta) {
+	if s.Deps.Runtime.SkipThreadedImageIfGraftNotReady(meta) {
 		return
 	}
 
-	if isNilDependency(s.imageCreator) || isNilDependency(s.imageReplier) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.unavailable"), ReplyPolicy{
+	if isNilDependency(s.Deps.ImageCreator) || isNilDependency(s.Deps.ImageReplier) {
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
 		})
 
 		return
 	}
 
-	if err := s.guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
-		s.handleGuardFailure(ctx, meta, err)
+	if err := s.Deps.Guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
+		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return
 	}
 
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
+	if !s.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 		return
 	}
 
@@ -53,14 +53,14 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	releaseAsk()
 
 	if request.edit == nil && isDrawEditPrompt(parsed.Prompt) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_waiting"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.edit_waiting"), ReplyPolicy{
 			FailureLog: "send_draw_edit_waiting_message_failed",
 		})
 
 		return
 	}
 
-	release, ok := s.userLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
 	if !ok {
 		return
 	}
@@ -68,7 +68,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	acceptedMessageKey := drawAcceptedMessageKey(request)
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
 		release()
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.queue_full"), ReplyPolicy{
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{
 			FailureLog: "send_draw_queue_full_message_failed",
 		})
 
@@ -89,7 +89,7 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 }
 
 func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
-	if s.drawPool == nil {
+	if s.Deps.DrawPool == nil {
 		return false
 	}
 
@@ -99,15 +99,15 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 	start := make(chan bool, 1)
 	remaining := -1
 
-	if ok := s.drawPool.TrySubmit(func() {
+	if ok := s.Deps.DrawPool.TrySubmit(func() {
 		if !<-start {
 			return
 		}
 
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
-		s.metrics.ObserveDrawQueueFull()
-		logDrawQueueFull(s.logger, meta)
+		s.Deps.Metrics.ObserveDrawQueueFull()
+		logDrawQueueFull(s.Deps.Logger, meta)
 
 		return false
 	}
@@ -123,9 +123,9 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 
 	remaining = quotaRemaining
 
-	s.metrics.ObserveDrawAccepted()
-	s.metrics.ObserveBotAskAccepted()
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(acceptedMessageKey), ReplyPolicy{
+	s.Deps.Metrics.ObserveDrawAccepted()
+	s.Deps.Metrics.ObserveBotAskAccepted()
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
 		FailureLog: "send_draw_accepted_message_failed",
 	})
 
@@ -135,7 +135,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 }
 
 func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
-	if s.drawPool == nil {
+	if s.Deps.DrawPool == nil {
 		return false
 	}
 
@@ -145,15 +145,15 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	start := make(chan bool, 1)
 	remaining := -1
 
-	if ok := s.drawPool.TrySubmit(func() {
+	if ok := s.Deps.DrawPool.TrySubmit(func() {
 		if !<-start {
 			return
 		}
 
 		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
 	}); !ok {
-		s.metrics.ObserveDrawQueueFull()
-		logDrawQueueFull(s.logger, meta)
+		s.Deps.Metrics.ObserveDrawQueueFull()
+		logDrawQueueFull(s.Deps.Logger, meta)
 
 		return false
 	}
@@ -170,11 +170,11 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	remaining = quotaRemaining
 
 	if observeAccepted {
-		s.metrics.ObserveDrawAccepted()
-		s.metrics.ObserveBotAskAccepted()
+		s.Deps.Metrics.ObserveDrawAccepted()
+		s.Deps.Metrics.ObserveBotAskAccepted()
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.edit_accepted"), ReplyPolicy{
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.edit_accepted"), ReplyPolicy{
 		FailureLog: "send_draw_edit_accepted_message_failed",
 	})
 
@@ -195,11 +195,11 @@ func logDrawQueueFull(logger *slog.Logger, meta *MessageMeta) {
 }
 
 func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
+	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.draw.usage"), ReplyPolicy{
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.usage"), ReplyPolicy{
 		FailureLog: "send_draw_usage_message_failed",
 	})
 }
@@ -209,12 +209,12 @@ func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *Message
 }
 
 func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *MessageMeta) (func(), bool) {
-	releaseAsk, ok := s.userLock(ctx, meta, LockScopeAsk, s.askTimeout())
+	releaseAsk, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeAsk, s.Deps.Runtime.AskLockTimeout())
 	if !ok {
 		return nil, false
 	}
 
-	releaseImage, ok := s.userLock(ctx, meta, LockScopeImage, s.imageTimeout())
+	releaseImage, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeImage, s.Deps.Runtime.ImageLockTimeout())
 	if !ok {
 		releaseAsk()
 

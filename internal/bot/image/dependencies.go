@@ -47,8 +47,25 @@ type AnswerBridge interface {
 	SupportsVision() bool
 }
 
-//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
-type Dependencies struct {
+//nolint:interfacebloat // 이미지 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
+type Runtime interface {
+	RejectIfBanned(meta *MessageMeta) bool
+	ObserveIgnoredCommand()
+	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
+	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
+	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	ImageLockTimeout() time.Duration
+	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
+	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
+	EnsureSafeFrom(input, source string) error
+	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	LogImageDownloadFailure(userID string, err error, imageURL string)
+}
+
+type Deps struct {
+	Runtime Runtime
+
 	PendingImages  PendingRepository
 	ObservedImages ObservedRepository
 	Sessions       SessionStore
@@ -57,85 +74,10 @@ type Dependencies struct {
 	Logger         *slog.Logger
 	Draw           DrawBridge
 	Answer         AnswerBridge
-
-	RejectIfBanned                func(meta *MessageMeta) bool
-	ObserveIgnoredCommand         func()
-	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	ResolveActiveSessionUnderLock func(ctx context.Context, meta *MessageMeta) bool
-	NewDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
-	AcquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	ImageLockTimeout              func() time.Duration
-	EnqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
-	HandleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
-	EnsureSafeFrom                func(input, source string) error
-	DownloadImage                 func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	LogImageDownloadFailure       func(userID string, err error, imageURL string)
 }
 
-//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Controller struct {
-	pendingImages  PendingRepository
-	observedImages ObservedRepository
-	sessions       SessionStore
-	metrics        Metrics
-	messages       *messageprovider.Provider
-	logger         *slog.Logger
-	draw           DrawBridge
-	answer         AnswerBridge
-
-	rejectIfBanned                func(meta *MessageMeta) bool
-	observeIgnoredCommand         func()
-	sendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	resolveActiveSessionUnderLock func(ctx context.Context, meta *MessageMeta) bool
-	newDependencyContext          func(ctx context.Context) (context.Context, context.CancelFunc)
-	acquireUserLock               func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	imageLockTimeout              func() time.Duration
-	enqueueCommandJob             func(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
-	handleGuardFailure            func(ctx context.Context, meta *MessageMeta, err error)
-	ensureSafeFrom                func(input, source string) error
-	downloadImageFn               func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	logImageDownloadFailure       func(userID string, err error, imageURL string)
-}
-
-func NewController(deps Dependencies) Controller {
-	return Controller{
-		pendingImages:                 deps.PendingImages,
-		observedImages:                deps.ObservedImages,
-		sessions:                      deps.Sessions,
-		metrics:                       deps.Metrics,
-		messages:                      deps.Messages,
-		logger:                        deps.Logger,
-		draw:                          deps.Draw,
-		answer:                        deps.Answer,
-		rejectIfBanned:                deps.RejectIfBanned,
-		observeIgnoredCommand:         deps.ObserveIgnoredCommand,
-		sendReplyWithPolicy:           deps.SendReplyWithPolicy,
-		resolveActiveSessionUnderLock: deps.ResolveActiveSessionUnderLock,
-		newDependencyContext:          deps.NewDependencyContext,
-		acquireUserLock:               deps.AcquireUserLock,
-		imageLockTimeout:              deps.ImageLockTimeout,
-		enqueueCommandJob:             deps.EnqueueCommandJob,
-		handleGuardFailure:            deps.HandleGuardFailure,
-		ensureSafeFrom:                deps.EnsureSafeFrom,
-		downloadImageFn:               deps.DownloadImage,
-		logImageDownloadFailure:       deps.LogImageDownloadFailure,
-	}
-}
-
-func (c Controller) dependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if c.newDependencyContext == nil {
-		return context.WithCancel(ctx)
-	}
-
-	return c.newDependencyContext(ctx)
-}
-
-func (c Controller) lockTimeout() time.Duration {
-	if c.imageLockTimeout == nil {
-		return 10 * time.Minute
-	}
-
-	return c.imageLockTimeout()
+	Deps Deps
 }
 
 func sessionHasPriorUserQuestion(sessionState session.Session) bool {

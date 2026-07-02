@@ -130,7 +130,7 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 		h.drawStates = stateStore
 	})
 
-	h.ctrl.sessions = sessions
+	h.ctrl.Deps.Sessions = sessions
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
@@ -152,7 +152,7 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	}}}
 	h := newDrawHandlerHarness(t)
 
-	h.ctrl.sessions = sessions
+	h.ctrl.Deps.Sessions = sessions
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
@@ -174,7 +174,7 @@ func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 	}}}
 	h := newDrawHandlerHarness(t)
 
-	h.ctrl.sessions = sessions
+	h.ctrl.Deps.Sessions = sessions
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 

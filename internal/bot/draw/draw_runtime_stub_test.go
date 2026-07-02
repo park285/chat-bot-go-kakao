@@ -1,0 +1,102 @@
+package draw
+
+import (
+	"context"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+)
+
+type drawRuntimeStub struct {
+	h *drawHandlerHarness
+}
+
+var _ Runtime = drawRuntimeStub{}
+
+func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+	return r.h.downloadImage(ctx, imageURL) //nolint:wrapcheck // 테스트 더블은 주입된 download error를 그대로 반환해 호출측 계약을 보존한다.
+}
+
+func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error) {
+	if r.h.reserveQuota == nil {
+		return -1, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
+	}
+
+	return r.h.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota error를 그대로 반환해 호출측 계약을 보존한다.
+}
+
+func (r drawRuntimeStub) QuotaLimit() int {
+	return 5
+}
+
+func (r drawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if r.h.newGenerationContext != nil {
+		return r.h.newGenerationContext(ctx, timeout)
+	}
+
+	return context.WithTimeout(ctx, timeout)
+}
+
+func (r drawRuntimeStub) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if r.h.newDependencyContext != nil {
+		return r.h.newDependencyContext(ctx)
+	}
+
+	return context.WithCancel(ctx)
+}
+
+func (r drawRuntimeStub) AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
+	return r.h.acquireUserLock(ctx, meta, scope, ttl)
+}
+
+func (r drawRuntimeStub) AskLockTimeout() time.Duration {
+	return drawImageTimeout
+}
+
+func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
+	return drawImageTimeout
+}
+
+func (r drawRuntimeStub) RejectIfBanned(meta *MessageMeta) bool {
+	return r.h.rejectIfBanned(meta)
+}
+
+func (r drawRuntimeStub) SkipThreadedImageIfGraftNotReady(meta *MessageMeta) bool {
+	return r.h.skipThreadedImageIfGraftNotReady(meta)
+}
+
+func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
+	return r.h.resolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (r drawRuntimeStub) ObserveIgnoredCommand() {
+	r.h.observeIgnoredCommand()
+}
+
+func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool {
+	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
+}
+
+func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
+	r.h.sendResponseMention(ctx, meta, failureLog)
+}
+
+func (r drawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error) {
+	r.h.handleGuardFailure(ctx, meta, err)
+}
+
+func (r drawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+	r.h.finalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+}
+
+func (r drawRuntimeStub) LogImageDownloadFailure(userID string, err error, imageURL string) {
+	r.h.logImageDownloadFailure(userID, err, imageURL)
+}
+
+func (r drawRuntimeStub) IsImageQuotaExemptRoom(meta *MessageMeta) bool {
+	return r.h.isImageQuotaExemptRoom(meta)
+}
+
+func (r drawRuntimeStub) IsImageQuotaExemptUser(meta *MessageMeta) bool {
+	return r.h.isImageQuotaExemptUser(meta)
+}

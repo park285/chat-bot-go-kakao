@@ -21,22 +21,22 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 			return false
 		}
 
-		if c.rejectIfBanned(meta) {
+		if c.Deps.Runtime.RejectIfBanned(meta) {
 			return true
 		}
 
 		if strings.TrimSpace(meta.UserID) == "" {
-			c.observeIgnoredCommand()
+			c.Deps.Runtime.ObserveIgnoredCommand()
 
 			return true
 		}
 
-		if !c.resolveActiveSessionUnderLock(ctx, meta) {
+		if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 			return true
 		}
 
 		if c.EnqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
-			c.metrics.ObserveBotAskAccepted()
+			c.Deps.Metrics.ObserveBotAskAccepted()
 		}
 
 		return true
@@ -53,28 +53,28 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *Me
 		return false
 	}
 
-	if c.draw.LoadPreviousDrawState(ctx, meta, parsed.Prompt) {
-		c.draw.HandleDrawImageCommand(ctx, meta, parsed)
+	if c.Deps.Draw.LoadPreviousDrawState(ctx, meta, parsed.Prompt) {
+		c.Deps.Draw.HandleDrawImageCommand(ctx, meta, parsed)
 
 		return true
 	}
 
-	c.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 	return true
 }
 
 func (c Controller) RememberObservedImage(ctx context.Context, meta *MessageMeta, imageURL string) {
-	if c.observedImages == nil || strings.TrimSpace(imageURL) == "" {
+	if c.Deps.ObservedImages == nil || strings.TrimSpace(imageURL) == "" {
 		return
 	}
 
-	storeCtx, cancel := c.dependencyContext(ctx)
+	storeCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	if err := c.observedImages.Store(storeCtx, meta, imageURL); err != nil {
-		if c.logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
-			c.logger.Warn("observed_image_store_failed",
+	if err := c.Deps.ObservedImages.Store(storeCtx, meta, imageURL); err != nil {
+		if c.Deps.Logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
+			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
 				slog.String("thread_id", meta.ThreadID),
@@ -89,17 +89,17 @@ func (c Controller) RememberObservedImage(ctx context.Context, meta *MessageMeta
 }
 
 func (c Controller) observedImageURL(ctx context.Context, meta *MessageMeta) (string, bool) {
-	if c.observedImages == nil {
+	if c.Deps.ObservedImages == nil {
 		return "", false
 	}
 
-	loadCtx, cancel := c.dependencyContext(ctx)
+	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	imageURL, ok, err := c.observedImages.Get(loadCtx, meta)
+	imageURL, ok, err := c.Deps.ObservedImages.Get(loadCtx, meta)
 	if err != nil {
-		if c.logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
-			c.logger.Warn("observed_image_lookup_failed",
+		if c.Deps.Logger != nil && !errors.Is(err, ErrObservedAnchorKey) {
+			c.Deps.Logger.Warn("observed_image_lookup_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
 				slog.String("thread_id", meta.ThreadID),

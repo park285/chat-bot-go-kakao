@@ -149,6 +149,7 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 			sessionAllowedModels: in.sessionAllowedModels,
 			defaultChatModel:     in.defaultChatModel,
 		},
+		serviceAsyncDeps:     &serviceAsyncDeps{},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
 }

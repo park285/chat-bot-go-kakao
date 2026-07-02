@@ -15,8 +15,8 @@ import (
 func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.generateLawFollowUpAnswer(ctx, meta, query, sess)
 	if err != nil {
-		c.logger.Error("law_followup_generation_failed", slog.Any("error", err))
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Logger.Error("law_followup_generation_failed", slog.Any("error", err))
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_followup_generation_error_failed",
 		})
 
@@ -28,12 +28,12 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageM
 
 func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult) (AnswerResult, bool) {
 	parseModel := resolveStoredModel(answer.Model, meta.SessionModel)
-	output := c.prepareAnswerOutput(meta, query, parseModel, answer.Text)
+	output := c.Deps.Runtime.PrepareAnswerOutput(meta, query, parseModel, answer.Text)
 
 	output.StorageText = PreserveLawGrounding(parseModel, answer.Text, output.StorageText)
 
-	if err := c.validateAnswerOutputs(output); err != nil {
-		c.handleAnswerBlocked(ctx, meta, err)
+	if err := c.Deps.Runtime.ValidateAnswerOutputs(output); err != nil {
+		c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return AnswerResult{}, false
 	}
@@ -85,8 +85,8 @@ func (c Controller) handleLawFollowUp(ctx context.Context, meta *MessageMeta, qu
 func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.GenerateLawAnswer(ctx, meta, query, lawContext, sess)
 	if err != nil {
-		c.logger.Error("law_generation_failed", slog.Any("error", err))
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Logger.Error("law_generation_failed", slog.Any("error", err))
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_generation_error_failed",
 		})
 
@@ -97,10 +97,10 @@ func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, que
 }
 
 func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {
-	lookupCtx, cancel := c.detachedTimeout(ctx, c.lawContextLookupTimeout())
+	lookupCtx, cancel := c.Deps.Runtime.WithDetachedTimeout(ctx, c.lawContextLookupTimeout())
 	defer cancel()
 
-	lawContext, err := c.lawProvider.BuildContext(lookupCtx, plan)
+	lawContext, err := c.Deps.LawProvider.BuildContext(lookupCtx, plan)
 	if err != nil {
 		return "", fmt.Errorf("build law context: %w", err)
 	}
@@ -111,8 +111,8 @@ func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalP
 func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *MessageMeta, originalQuery string, plan *lawbot.RetrievalPlan, sess session.Session) (AnswerResult, bool) {
 	combinedContext, err := c.BuildLawContext(ctx, plan)
 	if err != nil {
-		c.logger.Error("law_context_build_failed", slog.Any("error", err))
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Logger.Error("law_context_build_failed", slog.Any("error", err))
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_error_message_failed",
 		})
 
@@ -128,14 +128,14 @@ func (c Controller) handleLawSearchWithFallback(ctx context.Context, meta *Messa
 		return c.generateLawReply(ctx, meta, originalQuery, combinedContext, sess)
 
 	case CanUseLawFollowUp(sess, originalQuery):
-		if c.logger != nil {
-			c.logger.Info("law_search_empty_session_fallback", slog.Int("session_turns", len(sess.Turns)))
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Info("law_search_empty_session_fallback", slog.Int("session_turns", len(sess.Turns)))
 		}
 
 		return c.handleLawFollowUp(ctx, meta, originalQuery, sess)
 
 	default:
-		c.sendReplyWithPolicy(ctx, meta, c.lawNoResultsMsg, ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.LawNoResultsMsg, ReplyPolicy{
 			FailureLog: "send_law_no_results_message_failed",
 		})
 

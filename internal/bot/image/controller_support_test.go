@@ -94,9 +94,9 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	return h
 }
 
-//nolint:maintidx // image controller test harness 응집 유지
 func (h *imageControllerHarness) controller() Controller {
-	return NewController(Dependencies{
+	return Controller{Deps: Deps{
+		Runtime:        imageRuntimeStub{h},
 		PendingImages:  h.pending,
 		ObservedImages: h.observed,
 		Sessions:       h.sessions,
@@ -105,82 +105,102 @@ func (h *imageControllerHarness) controller() Controller {
 		Logger:         h.logger,
 		Draw:           h.draw,
 		Answer:         h.answer,
-		RejectIfBanned: func(meta *MessageMeta) bool {
-			if meta != nil && meta.UserID == testBannedUser {
-				h.rejectedCommands++
+	}}
+}
 
-				return true
-			}
+type imageRuntimeStub struct {
+	h *imageControllerHarness
+}
 
-			return false
-		},
-		ObserveIgnoredCommand: func() {
-			h.ignoredCommands++
-		},
-		SendReplyWithPolicy: func(_ context.Context, _ *MessageMeta, message string, policy ReplyPolicy) bool {
-			h.replies = append(h.replies, message)
-			h.replyPolicies = append(h.replyPolicies, policy)
+var _ Runtime = imageRuntimeStub{}
 
-			return true
-		},
-		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *MessageMeta) bool {
-			h.resolveCalls++
-			if h.resolveFn != nil {
-				return h.resolveFn(ctx, meta)
-			}
+func (r imageRuntimeStub) RejectIfBanned(meta *MessageMeta) bool {
+	if meta != nil && meta.UserID == testBannedUser {
+		r.h.rejectedCommands++
 
-			return h.resolveOK
-		},
-		NewDependencyContext: context.WithCancel,
-		AcquireUserLock: func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
-			return h.locks.acquire(ctx, meta, scope, ttl, func() {
-				h.replies = append(h.replies, h.messages.Get("bot.errors.already_processing"))
-			})
-		},
-		ImageLockTimeout: func() time.Duration {
-			return time.Minute
-		},
-		EnqueueCommandJob: func(ctx context.Context, _ *MessageMeta, task func(jobCtx context.Context)) bool {
-			if h.queueReject {
-				return false
-			}
+		return true
+	}
 
-			if h.inlineJobs {
-				task(ctx)
+	return false
+}
 
-				return true
-			}
+func (r imageRuntimeStub) ObserveIgnoredCommand() {
+	r.h.ignoredCommands++
+}
 
-			h.jobWG.Go(func() {
-				task(ctx)
-			})
+func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *MessageMeta, message string, policy ReplyPolicy) bool {
+	r.h.replies = append(r.h.replies, message)
+	r.h.replyPolicies = append(r.h.replyPolicies, policy)
 
-			return true
-		},
-		HandleGuardFailure: func(_ context.Context, _ *MessageMeta, _ error) {
-			h.replies = append(h.replies, h.messages.Get("bot.errors.safety_blocked"))
-		},
-		EnsureSafeFrom: func(input, source string) error {
-			h.guardInputs = append(h.guardInputs, input+"|"+source)
+	return true
+}
 
-			return h.guardErr
-		},
-		DownloadImage: func(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
-			h.downloadURLs = append(h.downloadURLs, imageURL)
-			if h.downloadFn != nil {
-				return h.downloadFn(ctx, imageURL)
-			}
+func (r imageRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
+	r.h.resolveCalls++
+	if r.h.resolveFn != nil {
+		return r.h.resolveFn(ctx, meta)
+	}
 
-			if h.downloadErr != nil {
-				return nil, h.downloadErr
-			}
+	return r.h.resolveOK
+}
 
-			return h.downloadResult, nil
-		},
-		LogImageDownloadFailure: func(userID string, _ error, imageURL string) {
-			h.downloadFailures = append(h.downloadFailures, userID+"|"+imageURL)
-		},
+func (r imageRuntimeStub) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(ctx)
+}
+
+func (r imageRuntimeStub) AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
+	return r.h.locks.acquire(ctx, meta, scope, ttl, func() {
+		r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.already_processing"))
 	})
+}
+
+func (r imageRuntimeStub) ImageLockTimeout() time.Duration {
+	return time.Minute
+}
+
+func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *MessageMeta, task func(jobCtx context.Context)) bool {
+	if r.h.queueReject {
+		return false
+	}
+
+	if r.h.inlineJobs {
+		task(ctx)
+
+		return true
+	}
+
+	r.h.jobWG.Go(func() {
+		task(ctx)
+	})
+
+	return true
+}
+
+func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *MessageMeta, _ error) {
+	r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.safety_blocked"))
+}
+
+func (r imageRuntimeStub) EnsureSafeFrom(input, source string) error {
+	r.h.guardInputs = append(r.h.guardInputs, input+"|"+source)
+
+	return r.h.guardErr
+}
+
+func (r imageRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {
+	r.h.downloadURLs = append(r.h.downloadURLs, imageURL)
+	if r.h.downloadFn != nil {
+		return r.h.downloadFn(ctx, imageURL) //nolint:wrapcheck // test double은 주입된 error를 그대로 반환해 호출측 계약을 보존한다.
+	}
+
+	if r.h.downloadErr != nil {
+		return nil, r.h.downloadErr
+	}
+
+	return r.h.downloadResult, nil
+}
+
+func (r imageRuntimeStub) LogImageDownloadFailure(userID string, _ error, imageURL string) {
+	r.h.downloadFailures = append(r.h.downloadFailures, userID+"|"+imageURL)
 }
 
 func (h *imageControllerHarness) waitForJobs(t *testing.T) {

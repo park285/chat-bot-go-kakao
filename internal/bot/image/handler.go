@@ -13,24 +13,24 @@ import (
 const contextualImagePrompt = "첨부한 이미지를 현재 대화 맥락과 사용자의 최근 요청에 맞춰 분석해 답하세요."
 
 func (c Controller) HandleAskImageCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
-		c.observeIgnoredCommand()
+		c.Deps.Runtime.ObserveIgnoredCommand()
 
 		return
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.usage"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), ReplyPolicy{
 		FailureLog: "send_image_usage_message_failed",
 	})
 }
 
 func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.usage"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), ReplyPolicy{
 		FailureLog: "send_image_usage_message_failed",
 	})
 }
@@ -41,7 +41,7 @@ func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *Messag
 	}
 
 	if parsed.Kind == parse.CommandDrawImage || parsed.Kind == parse.CommandDrawImageEdit {
-		c.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	}
@@ -50,22 +50,22 @@ func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *Messag
 		return false
 	}
 
-	if c.rejectIfBanned(meta) {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return true
 	}
 
 	if strings.TrimSpace(meta.UserID) == "" {
-		c.observeIgnoredCommand()
+		c.Deps.Runtime.ObserveIgnoredCommand()
 
 		return true
 	}
 
-	if !c.resolveActiveSessionUnderLock(ctx, meta) {
+	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 		return true
 	}
 
 	if c.EnqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
-		c.metrics.ObserveBotAskAccepted()
+		c.Deps.Metrics.ObserveBotAskAccepted()
 	}
 
 	return true
@@ -78,26 +78,26 @@ func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, me
 
 	switch parsed.Kind {
 	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
-		c.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
 
 		return true
 	case parse.CommandAsk, parse.CommandAskImage:
-		if c.rejectIfBanned(meta) {
+		if c.Deps.Runtime.RejectIfBanned(meta) {
 			return true
 		}
 
 		if strings.TrimSpace(meta.UserID) == "" {
-			c.observeIgnoredCommand()
+			c.Deps.Runtime.ObserveIgnoredCommand()
 
 			return true
 		}
 
-		if !c.resolveActiveSessionUnderLock(ctx, meta) {
+		if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 			return true
 		}
 
 		if c.EnqueueImageQuestion(ctx, meta, imageURL, parsed.Prompt) {
-			c.metrics.ObserveBotAskAccepted()
+			c.Deps.Metrics.ObserveBotAskAccepted()
 		}
 
 		return true
@@ -112,17 +112,17 @@ func (c Controller) HandleIncomingImage(ctx context.Context, meta *MessageMeta, 
 		return
 	}
 
-	if c.rejectIfBanned(meta) {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	pending, ok, err := c.pendingImages.Take(ctx, meta)
+	pending, ok, err := c.Deps.PendingImages.Take(ctx, meta)
 	if err != nil {
-		if c.logger != nil {
+		if c.Deps.Logger != nil {
 			c.logPendingCoordinationFailure("pending_image_take_failed", "pending_image_take_key_unavailable", meta, err)
 		}
 
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_pending_image_take_failure_message_failed",
 		})
 
@@ -141,14 +141,14 @@ func (c Controller) HandleIncomingImage(ctx context.Context, meta *MessageMeta, 
 		}
 
 		if c.EnqueueImageQuestion(ctx, meta, imageURL, contextualImagePrompt) {
-			c.metrics.ObserveBotAskAccepted()
+			c.Deps.Metrics.ObserveBotAskAccepted()
 		}
 
 		return
 	}
 
 	if pending.Kind == parse.CommandDrawImageEdit {
-		c.draw.HandleIncomingDrawImageEdit(ctx, &pending.Meta, imageURL, pending.Prompt, false)
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, &pending.Meta, imageURL, pending.Prompt, false)
 
 		return
 	}
@@ -163,7 +163,7 @@ func (c Controller) shouldProcessContextualImage(ctx context.Context, meta *Mess
 		return false
 	}
 
-	if !c.resolveActiveSessionUnderLock(ctx, meta) {
+	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 		return false
 	}
 
@@ -184,15 +184,15 @@ func (c Controller) shouldProcessContextualImage(ctx context.Context, meta *Mess
 }
 
 func (c Controller) loadContextualImageSession(ctx context.Context, meta *MessageMeta) (session.Session, bool) {
-	loadCtx, cancel := c.dependencyContext(ctx)
+	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
 	keys := meta.SessionKeyArgs()
 
-	sessionState, err := c.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	sessionState, err := c.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
-		if c.logger != nil {
-			c.logger.Warn("contextual_image_session_load_failed",
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("contextual_image_session_load_failed",
 				slog.Any("error", err),
 				slog.String("room", meta.RoomID),
 				slog.String("thread_id", meta.ThreadID),
@@ -212,47 +212,47 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 		return
 	}
 
-	if guardErr := c.ensureSafeFrom(prompt, "user_prompt"); guardErr != nil {
-		c.handleGuardFailure(ctx, meta, guardErr)
+	if guardErr := c.Deps.Runtime.EnsureSafeFrom(prompt, "user_prompt"); guardErr != nil {
+		c.Deps.Runtime.HandleGuardFailure(ctx, meta, guardErr)
 
 		return
 	}
 
-	if c.answer == nil || !c.answer.SupportsVision() {
-		if c.logger != nil {
-			c.logger.Info("image_question_vision_unsupported",
+	if c.Deps.Answer == nil || !c.Deps.Answer.SupportsVision() {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Info("image_question_vision_unsupported",
 				slog.String("room", meta.RoomID),
 				slog.String("user_id", userID),
 			)
 		}
 
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.vision_unavailable"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.vision_unavailable"), ReplyPolicy{
 			FailureLog: "send_image_vision_unavailable_message_failed",
 		})
 
 		return
 	}
 
-	if c.logger != nil {
-		c.logger.Debug("image_download_attempt",
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", userID),
 			slog.String("image_url", imageURL),
 		)
 	}
 
-	result, err := c.downloadImageFn(ctx, imageURL)
+	result, err := c.Deps.Runtime.DownloadImage(ctx, imageURL)
 	if err != nil {
-		c.logImageDownloadFailure(userID, err, imageURL)
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.image.download_failed"), ReplyPolicy{
+		c.Deps.Runtime.LogImageDownloadFailure(userID, err, imageURL)
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.download_failed"), ReplyPolicy{
 			FailureLog: "send_image_download_failure_message_failed",
 		})
 
 		return
 	}
 
-	if c.logger != nil {
-		c.logger.Debug("image_download_success",
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", userID),
 			slog.Int("size_bytes", len(result.Data)),
@@ -260,26 +260,26 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 		)
 	}
 
-	c.answer.RunImageAnswerPipeline(ctx, meta, prompt, result.Data, result.MIMEType)
+	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, result.Data, result.MIMEType)
 }
 
 func (c Controller) logImageContextFallback(roomID, userID string) {
-	if c.logger == nil {
+	if c.Deps.Logger == nil {
 		return
 	}
 
-	c.logger.Debug("image_contextual_question_fallback",
+	c.Deps.Logger.Debug("image_contextual_question_fallback",
 		slog.String("room", roomID),
 		slog.String("user_id", userID),
 	)
 }
 
 func (c Controller) logContextualImageSkipped(meta *MessageMeta, reason string) {
-	if c.logger == nil || meta == nil {
+	if c.Deps.Logger == nil || meta == nil {
 		return
 	}
 
-	c.logger.Debug("contextual_image_skipped",
+	c.Deps.Logger.Debug("contextual_image_skipped",
 		slog.String("reason", reason),
 		slog.String("room", meta.RoomID),
 		slog.String("thread_id", meta.ThreadID),
@@ -290,11 +290,11 @@ func (c Controller) logContextualImageSkipped(meta *MessageMeta, reason string) 
 }
 
 func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	if c.logger == nil {
+	if c.Deps.Logger == nil {
 		return
 	}
 
-	c.logger.Error("image_download_failed",
+	c.Deps.Logger.Error("image_download_failed",
 		slog.Any("error", err),
 		slog.String("user_id", userID),
 		slog.String("image_url", imageURL),
@@ -302,7 +302,7 @@ func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL s
 }
 
 func (c Controller) logPendingCoordinationFailure(defaultEvent, keyUnavailableEvent string, meta *MessageMeta, err error) {
-	if c.logger == nil {
+	if c.Deps.Logger == nil {
 		return
 	}
 
@@ -327,5 +327,5 @@ func (c Controller) logPendingCoordinationFailure(defaultEvent, keyUnavailableEv
 		fields = append(fields, slog.String("observed_thread_id", meta.ObservedThreadID))
 	}
 
-	c.logger.Warn(event, fields...)
+	c.Deps.Logger.Warn(event, fields...)
 }

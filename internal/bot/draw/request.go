@@ -41,7 +41,7 @@ func (r drawGenerationRequest) Prompt() string {
 }
 
 func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, quotaRemaining int) {
-	genCtx, cancel := s.generationContext(ctx, drawImageTimeout)
+	genCtx, cancel := s.Deps.Runtime.NewGenerationContext(ctx, drawImageTimeout)
 	defer cancel()
 
 	result, err := s.generateDrawImage(genCtx, request)
@@ -107,17 +107,17 @@ func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *Messag
 }
 
 func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta, promptText string) (*ImageState, bool) {
-	if s.drawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
+	if s.Deps.DrawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
 		return nil, false
 	}
 
-	stateCtx, cancel := s.dependencyContext(ctx)
+	stateCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	state, ok, err := s.drawStates.Get(stateCtx, meta)
+	state, ok, err := s.Deps.DrawStates.Get(stateCtx, meta)
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
 		return nil, false
@@ -175,19 +175,19 @@ func cloneDrawGenerationRequest(request drawGenerationRequest) drawGenerationReq
 
 func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta *MessageMeta, promptText string) string {
 	promptText = strings.TrimSpace(promptText)
-	if promptText == "" || meta == nil || isNilDependency(s.sessions) {
+	if promptText == "" || meta == nil || isNilDependency(s.Deps.Sessions) {
 		return promptText
 	}
 
-	loadCtx, cancel := s.dependencyContext(ctx)
+	loadCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
 	keys := meta.SessionKeyArgs()
 
-	sess, err := s.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	sess, err := s.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
 
 		return promptText
@@ -220,9 +220,9 @@ func (s Controller) renderDrawSessionContext(sess session.Session) string {
 			continue
 		}
 
-		if err := s.guard.EnsureSafeFrom(content, "session_context"); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
+		if err := s.Deps.Guard.EnsureSafeFrom(content, "session_context"); err != nil {
+			if s.Deps.Logger != nil {
+				s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
 			}
 
 			continue
@@ -250,10 +250,10 @@ func truncateDrawContextText(text string, maxRunes int) string {
 }
 
 func (s Controller) loadDrawSystemInstruction() string {
-	text, err := s.prompts.Static("image_generation.system")
+	text, err := s.Deps.Prompts.Static("image_generation.system")
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
 		}
 
 		return ""

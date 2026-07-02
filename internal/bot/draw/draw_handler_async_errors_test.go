@@ -241,7 +241,7 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 
 	h.creator.err = fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)
-	h.ctrl.logger = slog.New(slog.NewJSONHandler(&buf, nil))
+	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)

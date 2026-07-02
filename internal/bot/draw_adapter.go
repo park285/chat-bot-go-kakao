@@ -88,66 +88,107 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (int, *dr
 	}
 }
 
+type serviceDrawRuntime struct{ *Service }
+
+func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) (*draw.ImageDownloadResult, error) {
+	return drawDownloadImageAdapter(r.Service)(ctx, imageURL)
+}
+
+func (r serviceDrawRuntime) ReserveQuota(ctx context.Context, userID string) (int, *draw.QuotaExceeded, bool, error) {
+	return drawReserveQuotaAdapter(r.Service)(ctx, userID)
+}
+
+func (r serviceDrawRuntime) QuotaLimit() int {
+	if r.quotaEnforcer == nil {
+		return 0
+	}
+
+	return r.quotaEnforcer.Limit()
+}
+
+func (r serviceDrawRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return r.newGenerationContext(ctx, timeout)
+}
+
+func (r serviceDrawRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return r.newDependencyContext(ctx)
+}
+
+func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *draw.MessageMeta, scope draw.LockScope, ttl time.Duration) (func(), bool) {
+	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
+}
+
+func (r serviceDrawRuntime) AskLockTimeout() time.Duration {
+	return r.askLockTimeout()
+}
+
+func (r serviceDrawRuntime) ImageLockTimeout() time.Duration {
+	return r.imageLockTimeout()
+}
+
+func (r serviceDrawRuntime) RejectIfBanned(meta *draw.MessageMeta) bool {
+	return r.rejectIfBanned(meta)
+}
+
+func (r serviceDrawRuntime) SkipThreadedImageIfGraftNotReady(meta *draw.MessageMeta) bool {
+	return r.skipThreadedImageIfGraftNotReady(meta)
+}
+
+func (r serviceDrawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *draw.MessageMeta) bool {
+	return r.resolveActiveSessionUnderLock(ctx, meta)
+}
+
+func (r serviceDrawRuntime) ObserveIgnoredCommand() {
+	r.observeIgnoredCommand()
+}
+
+func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *draw.MessageMeta, message string, policy draw.ReplyPolicy) bool {
+	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
+}
+
+func (r serviceDrawRuntime) SendResponseMention(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
+	r.sendResponseMention(ctx, meta, failureLog)
+}
+
+func (r serviceDrawRuntime) HandleGuardFailure(ctx context.Context, meta *draw.MessageMeta, err error) {
+	r.handleGuardFailure(ctx, meta, err)
+}
+
+func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+}
+
+func (r serviceDrawRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {
+	newImagePackageController(r.Service).LogImageDownloadFailure(userID, err, imageURL)
+}
+
+func (r serviceDrawRuntime) IsImageQuotaExemptRoom(meta *draw.MessageMeta) bool {
+	return isImageQuotaExemptRoom(r.imageQuotaExemptRooms, meta)
+}
+
+func (r serviceDrawRuntime) IsImageQuotaExemptUser(meta *draw.MessageMeta) bool {
+	return isImageQuotaExemptUser(r.imageQuotaExemptUsers, meta)
+}
+
+func drawDepsVal(s *Service) draw.Deps {
+	return draw.Deps{
+		Runtime: serviceDrawRuntime{s},
+
+		Sessions:     s.sessions,
+		ImageCreator: s.imageCreator,
+		ImageReplier: s.imageReplier,
+		Guard:        s.guard,
+		Messages:     s.messages,
+		Prompts:      s.prompts,
+		Metrics:      s.metrics,
+		Logger:       s.logger,
+		DrawPool:     s.drawPool,
+		DrawStates:   s.drawStates,
+	}
+}
+
+var _ draw.Runtime = serviceDrawRuntime{}
+
 func newDrawPackageController(s *Service) draw.Controller {
-	s = ensureServiceNilGuards(s)
-
-	return draw.NewController(draw.Dependencies{
-		Sessions:      s.sessions,
-		ImageCreator:  s.imageCreator,
-		ImageReplier:  s.imageReplier,
-		Guard:         s.guard,
-		Messages:      s.messages,
-		Prompts:       s.prompts,
-		Metrics:       s.metrics,
-		Logger:        s.logger,
-		DrawPool:      s.drawPool,
-		DrawStates:    s.drawStates,
-		DownloadImage: drawDownloadImageAdapter(s),
-		ReserveQuota:  drawReserveQuotaAdapter(s),
-		QuotaLimit: func() int {
-			if s.quotaEnforcer == nil {
-				return 0
-			}
-
-			return s.quotaEnforcer.Limit()
-		},
-		NewGenerationContext: s.newGenerationContext,
-		NewDependencyContext: s.newDependencyContext,
-		AcquireUserLock: func(ctx context.Context, meta *draw.MessageMeta, scope draw.LockScope, ttl time.Duration) (func(), bool) {
-			return s.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
-		},
-		AskLockTimeout:   s.askLockTimeout,
-		ImageLockTimeout: s.imageLockTimeout,
-		RejectIfBanned: func(meta *draw.MessageMeta) bool {
-			return s.rejectIfBanned(meta)
-		},
-		SkipThreadedImageIfGraftNotReady: func(meta *draw.MessageMeta) bool {
-			return s.skipThreadedImageIfGraftNotReady(meta)
-		},
-		ResolveActiveSessionUnderLock: func(ctx context.Context, meta *draw.MessageMeta) bool {
-			return s.resolveActiveSessionUnderLock(ctx, meta)
-		},
-		ObserveIgnoredCommand: s.observeIgnoredCommand,
-		SendReplyWithPolicy: func(ctx context.Context, meta *draw.MessageMeta, message string, policy draw.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
-		},
-		SendResponseMention: func(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
-			s.sendResponseMention(ctx, meta, failureLog)
-		},
-		HandleGuardFailure: func(ctx context.Context, meta *draw.MessageMeta, err error) {
-			s.handleGuardFailure(ctx, meta, err)
-		},
-		FinalizeAnswer: func(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-			(answerpkg.Controller{Deps: answerDepsVal(s)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
-		},
-		LogImageDownloadFailure: func(userID string, err error, imageURL string) {
-			newImagePackageController(s).LogImageDownloadFailure(userID, err, imageURL)
-		},
-		IsImageQuotaExemptRoom: func(meta *draw.MessageMeta) bool {
-			return isImageQuotaExemptRoom(s.imageQuotaExemptRooms, meta)
-		},
-		IsImageQuotaExemptUser: func(meta *draw.MessageMeta) bool {
-			return isImageQuotaExemptUser(s.imageQuotaExemptUsers, meta)
-		},
-	})
+	return draw.Controller{Deps: drawDepsVal(s)}
 }

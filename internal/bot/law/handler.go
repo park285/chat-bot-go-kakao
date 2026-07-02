@@ -29,13 +29,13 @@ type Route struct {
 }
 
 func (c Controller) HandleLawTipCommand(ctx context.Context, meta *MessageMeta, _ parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	c.metrics.ObserveBotAskAccepted()
+	c.Deps.Metrics.ObserveBotAskAccepted()
 
-	c.sendReplyWithPolicy(ctx, meta, LawUsageTip, ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, LawUsageTip, ReplyPolicy{
 		FailureLog: "send_law_usage_message_failed",
 		ObserveSuccess: func(metrics Metrics) {
 			metrics.ObserveBotUsageReply()
@@ -44,39 +44,39 @@ func (c Controller) HandleLawTipCommand(ctx context.Context, meta *MessageMeta, 
 }
 
 func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
-	if c.rejectIfBanned(meta) {
+	if c.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
 
-	if c.isNilLawProvider() {
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+	if c.Deps.Runtime.IsNilLawProvider() {
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_unavailable_message_failed",
 		})
 
 		return
 	}
 
-	if !c.resolveActiveSessionUnderLock(ctx, meta) {
+	if !c.Deps.Runtime.ResolveActiveSessionUnderLock(ctx, meta) {
 		return
 	}
 
-	release, ok := c.acquireUserLock(ctx, meta, LockScope("ask"), c.commandLockTimeout(c.generationTimeout))
+	release, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, LockScope("ask"), c.Deps.Runtime.CommandLockTimeout(c.Deps.GenerationTimeout))
 	if !ok {
 		return
 	}
 
-	if !c.enqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *MessageMeta) {
+	if !c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *MessageMeta) {
 		c.HandleLaw(jobCtx, jobMeta, parsed.Prompt)
 	}) {
 		release()
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.queue_full"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_law_queue_full_message_failed",
 		})
 
 		return
 	}
 
-	c.metrics.ObserveBotAskAccepted()
+	c.Deps.Metrics.ObserveBotAskAccepted()
 }
 
 func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query string) {
@@ -107,7 +107,7 @@ func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query stri
 		return
 	}
 
-	if !c.sendReplyWithPolicy(ctx, meta, result.ReplyText, ReplyPolicy{
+	if !c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, result.ReplyText, ReplyPolicy{
 		FailureLog: "send_law_answer_failed",
 		ObserveSuccess: func(metrics Metrics) {
 			metrics.ObserveBotAnswerReply()
@@ -119,19 +119,19 @@ func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query stri
 		return
 	}
 
-	c.finalizeAnswer(ctx, meta, query, result.StorageText, result.RawAnswer, result.Usage, result.Model)
+	c.Deps.Runtime.FinalizeAnswer(ctx, meta, query, result.StorageText, result.RawAnswer, result.Usage, result.Model)
 }
 
 func (c Controller) loadLawSession(ctx context.Context, meta *MessageMeta) session.Session {
-	loadCtx, cancel := c.dependencyContext(ctx)
+	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
 	keys := meta.SessionKeyArgs()
 
-	sess, err := c.sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	sess, err := c.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
 	if err != nil {
-		if c.logger != nil {
-			c.logger.Warn("law_session_load_failed", slog.Any("error", err))
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_session_load_failed", slog.Any("error", err))
 		}
 
 		return session.Session{}

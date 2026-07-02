@@ -87,22 +87,22 @@ func HasGroundedLawTurn(sess session.Session) bool {
 }
 
 func (c Controller) lawPromptForAnswer() string {
-	systemPrompt := c.lawSystemPrompt
-	if c.shouldUseStructuredOutputs() && strings.TrimSpace(c.lawStructuredSystemPrompt) != "" {
-		systemPrompt = c.lawStructuredSystemPrompt
+	systemPrompt := c.Deps.LawSystemPrompt
+	if c.Deps.Runtime.ShouldUseStructuredOutputs() && strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
+		systemPrompt = c.Deps.LawStructuredSystemPrompt
 	}
 
 	return strings.Replace(systemPrompt, "{law_text}", "", 1)
 }
 
 func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMeta, lawContext string) bool {
-	if c.guard == nil {
+	if c.Deps.Guard == nil {
 		return true
 	}
 
-	if err := c.guard.EnsureSafeFrom(lawContext, "law_context"); err != nil {
-		c.logger.Warn("law_context_guard_rejected", slog.Any("error", err))
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+	if err := c.Deps.Guard.EnsureSafeFrom(lawContext, "law_context"); err != nil {
+		c.Deps.Logger.Warn("law_context_guard_rejected", slog.Any("error", err))
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_context_guard_rejection_failed",
 		})
 
@@ -128,42 +128,42 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	ctx, cancel := c.generationContext(ctx, c.generationTimeout)
+	ctx, cancel := c.Deps.Runtime.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
 	defer cancel()
 
 	req := &cliproxy.CompletionRequest{
 		Messages:       messages,
-		CacheKey:       c.promptCacheKey(meta),
+		CacheKey:       c.Deps.Runtime.PromptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          c.lawCompletionModel(),
 	}
 
-	if format := c.structuredResponseFormat(); format != nil {
+	if format := c.Deps.Runtime.StructuredResponseFormat(); format != nil {
 		req.ResponseFormat = format
 	}
 
 	generateStartedAt := time.Now()
 
-	answer, err := c.generator.Complete(ctx, req)
+	answer, err := c.Deps.Generator.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law followup answer: %w", err)
 	}
 
-	if c.metrics != nil {
-		c.metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+	if c.Deps.Metrics != nil {
+		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
 
 	return answer, nil
 }
 
 func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *MessageMeta, query string) bool {
-	if c.guard == nil {
+	if c.Deps.Guard == nil {
 		return true
 	}
 
-	if err := c.guard.EnsureSafeFrom(query, "user_prompt"); err != nil {
-		c.logger.Warn("law_guard_rejected", slog.Any("error", err))
-		c.handleGuardFailure(ctx, meta, err)
+	if err := c.Deps.Guard.EnsureSafeFrom(query, "user_prompt"); err != nil {
+		c.Deps.Logger.Warn("law_guard_rejected", slog.Any("error", err))
+		c.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return false
 	}
@@ -187,44 +187,44 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	ctx, cancel := c.generationContext(ctx, c.generationTimeout)
+	ctx, cancel := c.Deps.Runtime.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
 	defer cancel()
 
 	req := &cliproxy.CompletionRequest{
 		Messages:       messages,
-		CacheKey:       c.promptCacheKey(meta),
+		CacheKey:       c.Deps.Runtime.PromptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          c.lawCompletionModel(),
 	}
 
-	if format := c.structuredResponseFormat(); format != nil {
+	if format := c.Deps.Runtime.StructuredResponseFormat(); format != nil {
 		req.ResponseFormat = format
 	}
 
 	generateStartedAt := time.Now()
 
-	answer, err := c.generator.Complete(ctx, req)
+	answer, err := c.Deps.Generator.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law answer: %w", err)
 	}
 
-	if c.metrics != nil {
-		c.metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
+	if c.Deps.Metrics != nil {
+		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
 
 	return answer, nil
 }
 
 func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *MessageMeta) bool {
-	if c.shouldUseStructuredOutputs() {
-		if strings.TrimSpace(c.lawStructuredSystemPrompt) != "" {
+	if c.Deps.Runtime.ShouldUseStructuredOutputs() {
+		if strings.TrimSpace(c.Deps.LawStructuredSystemPrompt) != "" {
 			return true
 		}
-	} else if strings.TrimSpace(c.lawSystemPrompt) != "" {
+	} else if strings.TrimSpace(c.Deps.LawSystemPrompt) != "" {
 		return true
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 		FailureLog: "send_law_prompt_missing_message_failed",
 	})
 

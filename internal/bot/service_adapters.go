@@ -18,8 +18,6 @@ type (
 )
 
 func adminchatDepsVal(s *Service) adminchat.Dependencies {
-	s = ensureServiceNilGuards(s)
-
 	return adminchat.Dependencies{
 		Chat:     s.admin,
 		Sessions: s.sessions,
@@ -55,8 +53,6 @@ func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *
 }
 
 func convertDepsVal(s *Service) convert.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return convert.Deps{
 		Runtime:  serviceConvertRuntime{s},
 		Messages: s.messages,
@@ -80,8 +76,6 @@ func (r serviceHangangRuntime) SendLoggedFailureReply(
 }
 
 func hangangDepsVal(s *Service) hangang.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return hangang.Deps{
 		Runtime:  serviceHangangRuntime{s},
 		Reporter: s.hangang,
@@ -105,8 +99,6 @@ func (m serviceMemoryCmdMessages) Get(key string) string {
 }
 
 func memoryCmdDepsVal(s *Service) memorycmd.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return memorycmd.Deps{
 		Runtime:               serviceMemoryCmdRuntime{s},
 		Memory:                s.memory,
@@ -125,8 +117,6 @@ func (r serviceMemberIdentityRuntime) SendReplyWithPolicy(ctx context.Context, m
 }
 
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {
-	s = ensureServiceNilGuards(s)
-
 	return memberidentity.Deps{
 		Runtime:            serviceMemberIdentityRuntime{s},
 		Messages:           s.messages,

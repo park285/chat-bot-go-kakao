@@ -120,8 +120,6 @@ func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage)
 		return
 	}
 
-	s = ensureServiceNilGuards(s)
-
 	store := s.nicknameHistoryStore
 	if store == nil {
 		return

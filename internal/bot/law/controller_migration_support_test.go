@@ -79,7 +79,6 @@ type lawControllerHarness struct {
 	appendedUser   string
 }
 
-//nolint:maintidx // law controller test harness 응집 유지
 func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) *lawControllerHarness {
 	t.Helper()
 
@@ -109,7 +108,8 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 		h.lawProvider = lawbot.NewProvider(h.lawClient, 10, 0, nil)
 	}
 
-	h.controller = NewController(Dependencies{
+	h.controller = Controller{Deps: Deps{
+		Runtime:                    lawRuntimeStub{h},
 		LawProvider:                h.lawProvider,
 		LawSystemPrompt:            h.lawSystemPrompt,
 		LawStructuredSystemPrompt:  h.lawStructuredSystemPrompt,
@@ -123,42 +123,7 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 		Logger:                     h.logger,
 		Metrics:                    h.metrics,
 		Sessions:                   h.sessions,
-		RejectIfBanned:             h.rejectIfBanned,
-		SendReplyWithPolicy:        h.sendReplyWithPolicy,
-		ResolveActiveSessionUnderLock: func(_ context.Context, meta *MessageMeta) bool {
-			if !h.resolveOK {
-				return false
-			}
-
-			if h.activeSessionID != "" {
-				meta.ActiveSessionID = h.activeSessionID
-			}
-
-			return true
-		},
-		AcquireUserLock: func(context.Context, *MessageMeta, LockScope, time.Duration) (func(), bool) {
-			if !h.lockOK {
-				return nil, false
-			}
-
-			return func() { h.releaseCalls.Add(1) }, true
-		},
-		CommandLockTimeout: func(jobTimeout time.Duration) time.Duration {
-			return jobTimeout
-		},
-		EnqueueCommandJob:          h.enqueueCommandJob,
-		PrepareAnswerOutput:        h.prepareAnswer,
-		ValidateAnswerOutputs:      h.validateAnswer,
-		HandleAnswerBlocked:        h.handleAnswerBlocked,
-		HandleGuardFailure:         h.handleGuardFailure,
-		FinalizeAnswer:             h.finalizeAnswer,
-		ShouldUseStructuredOutputs: func() bool { return h.structuredOutputs },
-		StructuredResponseFormat:   func() *cliproxy.ResponseFormat { return h.responseFormat },
-		PromptCacheKey: func(meta *MessageMeta) string {
-			return "law-cache:" + meta.RoomID + ":" + meta.ThreadID + ":" + meta.UserID
-		},
-		IsNilLawProvider: func() bool { return h.lawProvider == nil },
-	})
+	}}
 
 	return h
 }

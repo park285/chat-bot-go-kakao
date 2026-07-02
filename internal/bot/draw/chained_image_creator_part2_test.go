@@ -27,7 +27,7 @@ func TestDrawControllerGenerateDrawImage_EditRequestRequiresEditor(t *testing.T)
 	t.Parallel()
 
 	creator := &controllableImageCreator{result: newTestResult()}
-	ctrl := NewController(Dependencies{ImageCreator: creator})
+	ctrl := Controller{Deps: Deps{ImageCreator: creator}}
 
 	_, err := ctrl.GenerateDrawImage(t.Context(), NewGenerationRequestForEdit(&DrawImageEditRequest{
 		Prompt:    testActionEdit,

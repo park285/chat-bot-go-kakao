@@ -15,7 +15,7 @@ func (s Controller) finalizeDraw(ctx context.Context, meta *MessageMeta, promptT
 }
 
 func (s Controller) storeDrawState(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {
-	if s.drawStates == nil || result == nil || len(result.ImageData) == 0 {
+	if s.Deps.DrawStates == nil || result == nil || len(result.ImageData) == 0 {
 		return
 	}
 
@@ -25,11 +25,11 @@ func (s Controller) storeDrawState(ctx context.Context, meta *MessageMeta, promp
 		EditCount: nextDrawEditCount(request),
 	}
 
-	storeCtx, cancel := s.dependencyContext(ctx)
+	storeCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	if err := s.drawStates.Store(storeCtx, state, meta); err != nil && s.logger != nil {
-		s.logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+	if err := s.Deps.DrawStates.Store(storeCtx, state, meta); err != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 	}
 }
 
@@ -39,7 +39,7 @@ func (s Controller) appendDrawSession(ctx context.Context, meta *MessageMeta, pr
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
+	s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
 }
 
 func drawEditFallbackPrompt(req *DrawImageEditRequest) string {

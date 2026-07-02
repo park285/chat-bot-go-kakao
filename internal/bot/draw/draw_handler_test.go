@@ -81,39 +81,20 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		opt(h)
 	}
 
-	deps := Dependencies{
-		Sessions:                         &drawTestSessionStore{},
-		ImageCreator:                     h.imageCreator,
-		ImageReplier:                     h.imageReplier,
-		Guard:                            h.guard,
-		Messages:                         testDrawMessages(t),
-		Prompts:                          testDrawPrompts(t),
-		Metrics:                          h.metrics,
-		Logger:                           h.logger,
-		DrawPool:                         h.queue,
-		DrawStates:                       h.drawStates,
-		DownloadImage:                    h.downloadImage,
-		NewGenerationContext:             h.newGenerationContext,
-		NewDependencyContext:             h.newDependencyContext,
-		AcquireUserLock:                  h.acquireUserLock,
-		RejectIfBanned:                   h.rejectIfBanned,
-		SkipThreadedImageIfGraftNotReady: h.skipThreadedImageIfGraftNotReady,
-		ResolveActiveSessionUnderLock:    h.resolveActiveSessionUnderLock,
-		ObserveIgnoredCommand:            h.observeIgnoredCommand,
-		SendReplyWithPolicy:              h.sendReplyWithPolicy,
-		SendResponseMention:              h.sendResponseMention,
-		HandleGuardFailure:               h.handleGuardFailure,
-		FinalizeAnswer:                   h.finalizeAnswer,
-		LogImageDownloadFailure:          h.logImageDownloadFailure,
-		IsImageQuotaExemptRoom:           h.isImageQuotaExemptRoom,
-		IsImageQuotaExemptUser:           h.isImageQuotaExemptUser,
-		QuotaLimit:                       func() int { return 5 },
-	}
-	if h.reserveQuota != nil {
-		deps.ReserveQuota = h.reserveQuota
-	}
+	h.ctrl = Controller{Deps: Deps{
+		Runtime: drawRuntimeStub{h},
 
-	h.ctrl = NewController(deps)
+		Sessions:     &drawTestSessionStore{},
+		ImageCreator: h.imageCreator,
+		ImageReplier: h.imageReplier,
+		Guard:        h.guard,
+		Messages:     testDrawMessages(t),
+		Prompts:      testDrawPrompts(t),
+		Metrics:      h.metrics,
+		Logger:       h.logger,
+		DrawPool:     h.queue,
+		DrawStates:   h.drawStates,
+	}}
 
 	return h
 }

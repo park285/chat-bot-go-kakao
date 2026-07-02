@@ -71,7 +71,7 @@ func TestHandleDrawImage_DoesNotBlockBareAskUsageInSameRoomThread(t *testing.T) 
 	h.handleDraw(t, "cat", meta)
 	waitForBlockingImageCreatorStarted(t, imgCreator)
 
-	releaseAsk, ok := h.ctrl.userLock(t.Context(), meta, LockScopeAsk, time.Second)
+	releaseAsk, ok := h.ctrl.Deps.Runtime.AcquireUserLock(t.Context(), meta, LockScopeAsk, time.Second)
 	require.True(t, ok, "draw generation should not hold the ask lock after snapshot")
 	releaseAsk()
 
@@ -230,7 +230,7 @@ func TestHandleDrawImage_QueueFullReleasesLock(t *testing.T) {
 	assert.Equal(t, 0, h.metrics.accepted)
 	assert.Equal(t, 1, h.metrics.drawQueueFull)
 
-	releaseDraw, ok := h.ctrl.userLock(t.Context(), meta, LockScopeDraw, time.Second)
+	releaseDraw, ok := h.ctrl.Deps.Runtime.AcquireUserLock(t.Context(), meta, LockScopeDraw, time.Second)
 	require.True(t, ok, "draw lock should be released when enqueue fails")
 	releaseDraw()
 }

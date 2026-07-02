@@ -110,8 +110,32 @@ const (
 	LockScopeDraw  = bottypes.LockScopeDraw
 )
 
-//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
-type Dependencies struct {
+//nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
+type Runtime interface {
+	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
+	ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error)
+	QuotaLimit() int
+	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
+	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
+	AskLockTimeout() time.Duration
+	ImageLockTimeout() time.Duration
+	RejectIfBanned(meta *MessageMeta) bool
+	SkipThreadedImageIfGraftNotReady(meta *MessageMeta) bool
+	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
+	ObserveIgnoredCommand()
+	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string)
+	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
+	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string)
+	LogImageDownloadFailure(userID string, err error, imageURL string)
+	IsImageQuotaExemptRoom(meta *MessageMeta) bool
+	IsImageQuotaExemptUser(meta *MessageMeta) bool
+}
+
+type Deps struct {
+	Runtime Runtime
+
 	Sessions     SessionStore
 	ImageCreator ImageCreator
 	ImageReplier ReplySender
@@ -122,140 +146,10 @@ type Dependencies struct {
 	Logger       *slog.Logger
 	DrawPool     TaskQueue
 	DrawStates   StateRepository
-
-	DownloadImage func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	ReserveQuota  func(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error)
-	QuotaLimit    func() int
-
-	NewGenerationContext func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	NewDependencyContext func(ctx context.Context) (context.Context, context.CancelFunc)
-	AcquireUserLock      func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	AskLockTimeout       func() time.Duration
-	ImageLockTimeout     func() time.Duration
-
-	RejectIfBanned                   func(meta *MessageMeta) bool
-	SkipThreadedImageIfGraftNotReady func(meta *MessageMeta) bool
-	ResolveActiveSessionUnderLock    func(ctx context.Context, meta *MessageMeta) bool
-	ObserveIgnoredCommand            func()
-	SendReplyWithPolicy              func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	SendResponseMention              func(ctx context.Context, meta *MessageMeta, failureLog string)
-	HandleGuardFailure               func(ctx context.Context, meta *MessageMeta, err error)
-	FinalizeAnswer                   func(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string)
-	LogImageDownloadFailure          func(userID string, err error, imageURL string)
-	IsImageQuotaExemptRoom           func(meta *MessageMeta) bool
-	IsImageQuotaExemptUser           func(meta *MessageMeta) bool
 }
 
-//nolint:dupl // Dependencies-Controller 구조체 쌍은 Go 의존성 주입 패턴의 고유한 중복이다.
 type Controller struct {
-	sessions     SessionStore
-	imageCreator ImageCreator
-	imageReplier ReplySender
-	guard        PromptGuard
-	messages     *messageprovider.Provider
-	prompts      *prompt.Store
-	metrics      Metrics
-	logger       *slog.Logger
-	drawPool     TaskQueue
-	drawStates   StateRepository
-
-	downloadImageFn func(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	reserveQuota    func(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error)
-	quotaLimit      func() int
-
-	newGenerationContext func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	newDependencyContext func(ctx context.Context) (context.Context, context.CancelFunc)
-	acquireUserLock      func(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
-	askLockTimeout       func() time.Duration
-	imageLockTimeout     func() time.Duration
-
-	rejectIfBanned                   func(meta *MessageMeta) bool
-	skipThreadedImageIfGraftNotReady func(meta *MessageMeta) bool
-	resolveActiveSessionUnderLock    func(ctx context.Context, meta *MessageMeta) bool
-	observeIgnoredCommand            func()
-	sendReplyWithPolicy              func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
-	sendResponseMention              func(ctx context.Context, meta *MessageMeta, failureLog string)
-	handleGuardFailure               func(ctx context.Context, meta *MessageMeta, err error)
-	finalizeAnswer                   func(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string)
-	logImageDownloadFailure          func(userID string, err error, imageURL string)
-	isImageQuotaExemptRoom           func(meta *MessageMeta) bool
-	isImageQuotaExemptUser           func(meta *MessageMeta) bool
-}
-
-func NewController(deps Dependencies) Controller {
-	return Controller{
-		sessions:                         deps.Sessions,
-		imageCreator:                     deps.ImageCreator,
-		imageReplier:                     deps.ImageReplier,
-		guard:                            deps.Guard,
-		messages:                         deps.Messages,
-		prompts:                          deps.Prompts,
-		metrics:                          deps.Metrics,
-		logger:                           deps.Logger,
-		drawPool:                         deps.DrawPool,
-		drawStates:                       deps.DrawStates,
-		downloadImageFn:                  deps.DownloadImage,
-		reserveQuota:                     deps.ReserveQuota,
-		quotaLimit:                       deps.QuotaLimit,
-		newGenerationContext:             deps.NewGenerationContext,
-		newDependencyContext:             deps.NewDependencyContext,
-		acquireUserLock:                  deps.AcquireUserLock,
-		askLockTimeout:                   deps.AskLockTimeout,
-		imageLockTimeout:                 deps.ImageLockTimeout,
-		rejectIfBanned:                   deps.RejectIfBanned,
-		skipThreadedImageIfGraftNotReady: deps.SkipThreadedImageIfGraftNotReady,
-		resolveActiveSessionUnderLock:    deps.ResolveActiveSessionUnderLock,
-		observeIgnoredCommand:            deps.ObserveIgnoredCommand,
-		sendReplyWithPolicy:              deps.SendReplyWithPolicy,
-		sendResponseMention:              deps.SendResponseMention,
-		handleGuardFailure:               deps.HandleGuardFailure,
-		finalizeAnswer:                   deps.FinalizeAnswer,
-		logImageDownloadFailure:          deps.LogImageDownloadFailure,
-		isImageQuotaExemptRoom:           deps.IsImageQuotaExemptRoom,
-		isImageQuotaExemptUser:           deps.IsImageQuotaExemptUser,
-	}
-}
-
-func noopCancel() {}
-
-func (s Controller) generationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if s.newGenerationContext == nil {
-		return context.WithTimeout(ctx, timeout)
-	}
-
-	return s.newGenerationContext(ctx, timeout)
-}
-
-func (s Controller) dependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if s.newDependencyContext == nil {
-		return context.WithCancel(ctx)
-	}
-
-	return s.newDependencyContext(ctx)
-}
-
-func (s Controller) userLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool) {
-	if s.acquireUserLock == nil {
-		return noopCancel, true
-	}
-
-	return s.acquireUserLock(ctx, meta, scope, ttl)
-}
-
-func (s Controller) askTimeout() time.Duration {
-	if s.askLockTimeout == nil {
-		return drawImageTimeout
-	}
-
-	return s.askLockTimeout()
-}
-
-func (s Controller) imageTimeout() time.Duration {
-	if s.imageLockTimeout == nil {
-		return drawImageTimeout
-	}
-
-	return s.imageLockTimeout()
+	Deps Deps
 }
 
 func isNilDependency(value any) bool {

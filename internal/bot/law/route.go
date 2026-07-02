@@ -76,36 +76,36 @@ func ParseLawRoute(raw, originalQuery string) Route {
 }
 
 func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query string, sess session.Session) Route {
-	if strings.TrimSpace(c.lawKeywordExtractionPrompt) == "" {
+	if strings.TrimSpace(c.Deps.LawKeywordExtractionPrompt) == "" {
 		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
 	}
 
 	messages := make([]cliproxy.Message, 0, 1+len(sess.Turns)+1)
 
-	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: c.lawKeywordExtractionPrompt})
+	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: c.Deps.LawKeywordExtractionPrompt})
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	timeout := c.generationTimeout
-	if c.keywordExtractionTimeout > 0 {
-		timeout = c.keywordExtractionTimeout
+	timeout := c.Deps.GenerationTimeout
+	if c.Deps.KeywordExtractionTimeout > 0 {
+		timeout = c.Deps.KeywordExtractionTimeout
 	}
 
 	startedAt := time.Now()
 
-	routeCtx, cancel := c.detachedTimeout(ctx, timeout)
+	routeCtx, cancel := c.Deps.Runtime.WithDetachedTimeout(ctx, timeout)
 	defer cancel()
 
-	raw, err := c.generator.Complete(routeCtx, &cliproxy.CompletionRequest{
+	raw, err := c.Deps.Generator.Complete(routeCtx, &cliproxy.CompletionRequest{
 		Messages:       messages,
-		CacheKey:       c.promptCacheKey(meta),
+		CacheKey:       c.Deps.Runtime.PromptCacheKey(meta),
 		AllowWebSearch: false,
 		Model:          c.lawCompletionModel(),
 	})
 	if err != nil {
-		if c.logger != nil {
-			c.logger.Warn("law_route_query_failed", slog.Duration("timeout", timeout), slog.Duration("elapsed", time.Since(startedAt)), slog.Any("error", err))
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_route_query_failed", slog.Duration("timeout", timeout), slog.Duration("elapsed", time.Since(startedAt)), slog.Any("error", err))
 		}
 
 		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
@@ -113,15 +113,15 @@ func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query 
 
 	route := ParseLawRoute(raw.Text, query)
 	if route.Kind == RouteFollowUp && !CanUseLawFollowUp(sess, query) {
-		if c.logger != nil {
-			c.logger.Info("law_followup_rejected", slog.Bool("has_grounded_context", HasGroundedLawTurn(sess)))
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Info("law_followup_rejected", slog.Bool("has_grounded_context", HasGroundedLawTurn(sess)))
 		}
 
 		route = Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
 	}
 
-	if c.logger != nil {
-		c.logger.Info("law_route_decided",
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Info("law_route_decided",
 			slog.String("kind", string(route.Plan.Mode)),
 			slog.String("mode", string(route.Plan.Mode)),
 			slog.Int("primary_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Primary))),

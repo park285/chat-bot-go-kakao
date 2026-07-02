@@ -5,12 +5,12 @@ import (
 )
 
 func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta, imageURL, prompt string) bool {
-	releaseAsk, ok := c.acquireUserLock(ctx, meta, LockScopeAsk, c.lockTimeout())
+	releaseAsk, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeAsk, c.Deps.Runtime.ImageLockTimeout())
 	if !ok {
 		return false
 	}
 
-	releaseImage, ok := c.acquireUserLock(ctx, meta, LockScopeImage, c.lockTimeout())
+	releaseImage, ok := c.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeImage, c.Deps.Runtime.ImageLockTimeout())
 	if !ok {
 		releaseAsk()
 
@@ -22,7 +22,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 		releaseAsk()
 	}
 
-	submitted := c.enqueueCommandJob(ctx, meta, func(jobCtx context.Context) {
+	submitted := c.Deps.Runtime.EnqueueCommandJob(ctx, meta, func(jobCtx context.Context) {
 		defer release()
 
 		c.ProcessImageQuestion(jobCtx, meta, imageURL, prompt)
@@ -30,7 +30,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 
 	if !submitted {
 		release()
-		c.sendReplyWithPolicy(ctx, meta, c.messages.Get("bot.errors.queue_full"), ReplyPolicy{
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_image_queue_full_message_failed",
 		})
 
