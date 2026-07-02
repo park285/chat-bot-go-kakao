@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
 
@@ -26,7 +26,7 @@ type App struct {
 	h3Server        *http3.Server
 	metricsServer   *http.Server
 	pprofServer     *http.Server
-	webhook         *iris.WebhookHandler
+	webhook         *webhook.Handler
 	webhookTaskPool interface{ StopAndWait() }
 	botCloser       interface{ Close() error }
 	metrics         *observability.Metrics

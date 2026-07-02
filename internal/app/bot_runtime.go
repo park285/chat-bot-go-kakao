@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
 
@@ -28,7 +29,7 @@ import (
 )
 
 type builtBotRuntime struct {
-	Handler    iris.MessageHandler
+	Handler    webhook.MessageHandler
 	Service    *bot.Service
 	IrisClient *iris.H2CClient
 }

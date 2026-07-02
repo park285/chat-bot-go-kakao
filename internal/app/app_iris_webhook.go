@@ -7,27 +7,28 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
-func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler iris.MessageHandler, taskPool iris.TaskPool) (*iris.WebhookHandler, error) {
-	webhookOptions := []iris.HandlerOption{
-		iris.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
-		iris.WithWebhookLogger(logger),
-		iris.WithContext(ctx),
-		iris.WithMetrics(metrics),
-		iris.WithTaskPool(taskPool),
-		iris.WithWorkerCount(cfg.WebhookWorkerCount),
-		iris.WithQueueSize(cfg.WebhookQueueSize),
-		iris.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
-		iris.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
-		iris.WithDedupTTL(cfg.WebhookDedupTTL),
-		iris.WithDedupTimeout(cfg.WebhookDedupTimeout),
-		iris.WithDedupMode(iris.WebhookDedupModeAfterDecode),
-		iris.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
+func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client, cfg *config.Config, handler webhook.MessageHandler, taskPool webhook.TaskPool) (*webhook.Handler, error) {
+	webhookOptions := []webhook.HandlerOption{
+		webhook.WithWebhookToken(strings.TrimSpace(cfg.IrisWebhookToken)),
+		webhook.WithWebhookLogger(logger),
+		webhook.WithContext(ctx),
+		webhook.WithMetrics(metrics),
+		webhook.WithTaskPool(taskPool),
+		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
+		webhook.WithQueueSize(cfg.WebhookQueueSize),
+		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
+		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
+		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
+		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
+		webhook.WithDedupMode(webhook.DedupModeAfterDecode),
+		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
 	}
 
 	if valkeyClient != nil {
@@ -42,7 +43,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	return wh, nil
 }
 
-func bindWebhookDiagnostics(metrics *observability.Metrics, wh *iris.WebhookHandler) {
+func bindWebhookDiagnostics(metrics *observability.Metrics, wh *webhook.Handler) {
 	if metrics == nil || wh == nil {
 		return
 	}

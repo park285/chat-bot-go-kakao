@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/valkey-io/valkey-go"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -24,7 +25,7 @@ const (
 func (a *App) routes() http.Handler {
 	// crosscutting:allow webhook 경로는 requireH3Webhook(H3+mTLS)로, admin 경로는 admin.Authorizer로 보호되며, otelhttp는 tracing만 감싼다
 	mux := http.NewServeMux()
-	mux.Handle(iris.PathWebhook, a.requireH3Webhook(a.webhook))
+	mux.Handle(webhook.PathWebhook, a.requireH3Webhook(a.webhook))
 
 	if a.metrics != nil && a.metricsRouteEnabled() {
 		mux.Handle("/metrics", a.metrics.Handler())

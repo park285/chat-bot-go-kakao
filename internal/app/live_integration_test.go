@@ -13,6 +13,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
@@ -25,7 +26,7 @@ type liveHandler struct {
 	replyClient *iris.H2CClient
 }
 
-func (h liveHandler) HandleMessage(ctx context.Context, msg *iris.Message) {
+func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if h.replyClient == nil || msg == nil {
 		return
 	}
@@ -186,12 +187,12 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	defer server.Close()
 
 	reqBody := bytes.NewBufferString(`{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`)
-	req, err := http.NewRequest(http.MethodPost, server.URL+iris.PathWebhook, reqBody)
+	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	req.Header.Set(iris.HeaderIrisToken, "webhook-secret")
-	req.Header.Set(iris.HeaderIrisMessageID, "mid-live-1")
+	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Do(webhook) error = %v", err)

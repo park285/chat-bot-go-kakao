@@ -11,6 +11,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -49,13 +50,13 @@ func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
 
 type noopMsgHandler struct{}
 
-func (noopMsgHandler) HandleMessage(context.Context, *iris.Message) {}
+func (noopMsgHandler) HandleMessage(context.Context, *webhook.Message) {}
 
 type signalMsgHandler struct {
-	called chan *iris.Message
+	called chan *webhook.Message
 }
 
-func (h signalMsgHandler) HandleMessage(_ context.Context, msg *iris.Message) {
+func (h signalMsgHandler) HandleMessage(_ context.Context, msg *webhook.Message) {
 	if h.called == nil {
 		return
 	}
@@ -68,7 +69,7 @@ func (h signalMsgHandler) HandleMessage(_ context.Context, msg *iris.Message) {
 
 type stubMessageHandler struct{}
 
-func (stubMessageHandler) HandleMessage(context.Context, *iris.Message) {}
+func (stubMessageHandler) HandleMessage(context.Context, *webhook.Message) {}
 
 const (
 	testRoomID        = "room-1"
@@ -247,12 +248,12 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-func newTestWebhook(ctx context.Context) *iris.WebhookHandler {
+func newTestWebhook(ctx context.Context) *webhook.Handler {
 	handler, err := iris.NewWebhookHandler(
 		noopMsgHandler{},
-		iris.WithContext(ctx),
-		iris.WithWebhookToken("test-token"),
-		iris.WithWebhookLogger(slog.Default()),
+		webhook.WithContext(ctx),
+		webhook.WithWebhookToken("test-token"),
+		webhook.WithWebhookLogger(slog.Default()),
 	)
 	if err != nil {
 		panic(err)

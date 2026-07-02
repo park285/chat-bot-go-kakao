@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
@@ -74,7 +75,7 @@ func newApp(
 	sessionStore appSessionManager,
 	valkeyClient valkey.Client,
 	writerGuard *runtimekit.ValkeyWriterGuard,
-	wh *iris.WebhookHandler,
+	wh *webhook.Handler,
 	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,

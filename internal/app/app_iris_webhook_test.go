@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -20,7 +20,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 
 	//nolint:gosec // 테스트용 webhook auth fixture다.
 	webhookToken := "cfg-webhook-token"
-	called := make(chan *iris.Message, 1)
+	called := make(chan *webhook.Message, 1)
 
 	wh, err := buildIrisWebhookHandler(
 		t.Context(),
@@ -54,12 +54,12 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		iris.PathWebhook,
+		webhook.PathWebhook,
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(iris.HeaderIrisToken, webhookToken)
-	req.Header.Set(iris.HeaderIrisMessageID, "mid-unit-1")
+	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-1")
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -83,7 +83,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 
 	//nolint:gosec // 테스트용 webhook auth fixture다.
 	webhookToken := "cfg-webhook-token"
-	called := make(chan *iris.Message, 1)
+	called := make(chan *webhook.Message, 1)
 	taskPool := &recordingWebhookTaskPool{}
 
 	wh, err := buildIrisWebhookHandler(
@@ -118,12 +118,12 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		iris.PathWebhook,
+		webhook.PathWebhook,
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(iris.HeaderIrisToken, webhookToken)
-	req.Header.Set(iris.HeaderIrisMessageID, "mid-unit-pool-1")
+	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-pool-1")
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -173,13 +173,13 @@ func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing
 
 const validIrisWebhookBody = `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`
 
-func newValkeyBackedIrisWebhookHandler(t *testing.T, webhookToken string) (*iris.WebhookHandler, <-chan *iris.Message) {
+func newValkeyBackedIrisWebhookHandler(t *testing.T, webhookToken string) (*webhook.Handler, <-chan *webhook.Message) {
 	t.Helper()
 
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
-	called := make(chan *iris.Message, 1)
+	called := make(chan *webhook.Message, 1)
 
 	wh, err := buildIrisWebhookHandler(
 		t.Context(),
@@ -215,17 +215,17 @@ func newValkeyBackedIrisWebhookHandler(t *testing.T, webhookToken string) (*iris
 
 func serveIrisWebhookForTest(
 	t *testing.T,
-	wh *iris.WebhookHandler,
+	wh *webhook.Handler,
 	webhookToken string,
 	messageID string,
 	body string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, iris.PathWebhook, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(iris.HeaderIrisToken, webhookToken)
-	req.Header.Set(iris.HeaderIrisMessageID, messageID)
+	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
+	req.Header.Set(webhook.HeaderIrisMessageID, messageID)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -233,7 +233,7 @@ func serveIrisWebhookForTest(
 	return rec
 }
 
-func assertNoWebhookCallback(t *testing.T, called <-chan *iris.Message) {
+func assertNoWebhookCallback(t *testing.T, called <-chan *webhook.Message) {
 	t.Helper()
 
 	select {
@@ -243,7 +243,7 @@ func assertNoWebhookCallback(t *testing.T, called <-chan *iris.Message) {
 	}
 }
 
-func assertWebhookCallbackRoom(t *testing.T, called <-chan *iris.Message, roomID string) {
+func assertWebhookCallbackRoom(t *testing.T, called <-chan *webhook.Message, roomID string) {
 	t.Helper()
 
 	select {
