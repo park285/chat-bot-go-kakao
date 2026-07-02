@@ -132,6 +132,8 @@ func (a *Sender) sendConfirmedTextReply(
 	opts []iris.SendOption,
 	send func(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error),
 ) error {
+	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
+	// send를 재실행시켜 재발송이 되지만, opts에 실린 결정적 ClientRequestID로 Iris admission dedup이 중복 발송을 흡수하는 데 의존한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		accepted, err := send(attemptCtx, room, message, opts...)
 		if err != nil {

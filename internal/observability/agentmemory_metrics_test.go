@@ -27,3 +27,23 @@ func TestObserveAgentMemoryUpsertBatchSizeRecordsHistogram(t *testing.T) {
 		}
 	}
 }
+
+func TestObserveAgentMemoryPruneCountersExposeTotals(t *testing.T) {
+	t.Parallel()
+
+	m := NewMetrics()
+	m.ObserveAgentMemoryPruned(7)
+	m.ObserveAgentMemoryPruned(0)
+	m.ObserveAgentMemoryPruneFailure()
+
+	body := renderMetrics(t, m)
+
+	for _, want := range []string{
+		`chat_bot_agentmemory_pruned_total 7`,
+		`chat_bot_agentmemory_prune_failures_total 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+}

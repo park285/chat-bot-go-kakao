@@ -33,6 +33,8 @@ type Metrics struct {
 	drawAccepted                    atomic.Uint64
 	drawQueueFull                   atomic.Uint64
 	commandQueueFull                atomic.Uint64
+	agentMemoryPruned               atomic.Uint64
+	agentMemoryPruneFailures        atomic.Uint64
 
 	llmInputTokens       atomic.Uint64
 	llmCachedInputTokens atomic.Uint64
@@ -86,6 +88,18 @@ func (m *Metrics) SetWebhookDiagnosticsSource(source func() WebhookDiagnostics) 
 func (m *Metrics) ObserveAgentMemoryUpsertBatchSize(size int) {
 	if m != nil && m.agentMemoryUpsertBatchSize != nil {
 		m.agentMemoryUpsertBatchSize.Observe(float64(size))
+	}
+}
+
+func (m *Metrics) ObserveAgentMemoryPruned(count int) {
+	if m != nil && count > 0 {
+		m.agentMemoryPruned.Add(uint64(count))
+	}
+}
+
+func (m *Metrics) ObserveAgentMemoryPruneFailure() {
+	if m != nil {
+		m.agentMemoryPruneFailures.Add(1)
 	}
 }
 
@@ -241,6 +255,8 @@ func (m *Metrics) Handler() http.Handler {
 			{"chat_bot_bot_already_processing_total", "Total number of ask requests rejected because the user already has an active question.", m.botAlreadyProcessing.Load()},
 			{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
 			{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
+			{"chat_bot_agentmemory_pruned_total", "Total number of expired agent memory rows deleted by the retention prune loop.", m.agentMemoryPruned.Load()},
+			{"chat_bot_agentmemory_prune_failures_total", "Total number of agent memory prune cycles that failed.", m.agentMemoryPruneFailures.Load()},
 			{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},
 			{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
 			{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},

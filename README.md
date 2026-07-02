@@ -29,6 +29,8 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 | 보안 가드레일 | YAML 룰팩 정책 구성 (`configs/rulepacks/`) |
 | JSON 엔진 | Sonic (고성능 JSON 파서) |
 
+> 유지보수 참고: 답변 생성 LLM 클라이언트인 `internal/bot/cliproxy`는 circuit breaker·SSE 스트리밍·vision을 갖춘 의도적 리치 로컬 패키지입니다. twentyq-bot이 수렴한 shared-go `openaipreset`(cliproxy provider)과 이름/역할이 겹쳐 보이지만 수렴·대체 대상이 아니므로, stale로 오인해 제거하지 마십시오.
+
 ---
 
 ## 빠른 시작 가이드 (Quick Start)
@@ -76,6 +78,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
 * **운영 환경 설정:** 운영 서버 상에서는 OpenBao Agent를 통해 실시간으로 렌더링되는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
+* **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`/미설정이면 prune 루프가 비활성화됩니다.
 
 ### CLIProxy 인증 세션 갱신 절차
 

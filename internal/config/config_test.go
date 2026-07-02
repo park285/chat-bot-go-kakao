@@ -175,6 +175,7 @@ func loadMemoryEnvValues() map[string]string {
 		"MEMORY_INDEX_QUEUE_SIZE":     "512",
 		"MEMORY_INDEX_RATE_LIMIT":     "3.5",
 		"MEMORY_INDEX_RATE_BURST":     "2",
+		"MEMORY_PRUNE_BATCH_SIZE":     "250",
 		"MESSAGES_PATH":               "messages.yml",
 		"PROMPTS_PATH":                "prompts.yml",
 	}

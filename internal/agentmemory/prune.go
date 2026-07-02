@@ -12,6 +12,8 @@ const DefaultPruneBatchSize = 500
 
 const MinPruneRetention = 24 * time.Hour
 
+const pruneBatchPause = 50 * time.Millisecond
+
 const pruneExpiredSQL = `
 	DELETE FROM memories
 	WHERE id IN (
@@ -50,9 +52,20 @@ func (s *Store) PruneExpired(ctx context.Context, cutoff time.Time, batchSize in
 		if affected < batchSize {
 			break
 		}
+
+		select {
+		case <-ctx.Done():
+			return total, fmt.Errorf("prune expired memories canceled: %w", ctx.Err())
+		case <-time.After(pruneBatchPause):
+		}
 	}
 
 	return total, nil
+}
+
+type PruneMetrics interface {
+	ObserveAgentMemoryPruned(count int)
+	ObserveAgentMemoryPruneFailure()
 }
 
 type PruneLoop struct {
@@ -60,6 +73,7 @@ type PruneLoop struct {
 	Retention time.Duration
 	Interval  time.Duration
 	BatchSize int
+	Metrics   PruneMetrics
 	Logger    *slog.Logger
 }
 
@@ -104,13 +118,29 @@ func (l PruneLoop) pruneOnce(ctx context.Context) {
 
 	pruned, err := l.Store.PruneExpired(ctx, cutoff, l.BatchSize)
 	if err != nil {
+		l.observePruneFailure()
+
 		l.logger().Warn("agent_memory_prune_failed", slog.Any("error", err))
 
 		return
 	}
 
 	if pruned > 0 {
+		l.observePruned(pruned)
+
 		l.logger().Info("agent_memory_prune_finished", slog.Int("pruned", pruned))
+	}
+}
+
+func (l PruneLoop) observePruned(count int) {
+	if l.Metrics != nil {
+		l.Metrics.ObserveAgentMemoryPruned(count)
+	}
+}
+
+func (l PruneLoop) observePruneFailure() {
+	if l.Metrics != nil {
+		l.Metrics.ObserveAgentMemoryPruneFailure()
 	}
 }
 

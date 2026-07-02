@@ -198,6 +198,10 @@ func assertLoadedMemoryIndexingConfig(t *testing.T, cfg *Config) {
 	if cfg.MemoryIndexRateLimit != 3.5 || cfg.MemoryIndexRateBurst != 2 {
 		t.Fatalf("memory index rate = (%v,%d), want (3.5,2)", cfg.MemoryIndexRateLimit, cfg.MemoryIndexRateBurst)
 	}
+
+	if cfg.MemoryPruneBatchSize != 250 {
+		t.Fatalf("MemoryPruneBatchSize = %d, want 250", cfg.MemoryPruneBatchSize)
+	}
 }
 
 func assertLoadedMemoryCorpusConfig(t *testing.T, cfg *Config) {

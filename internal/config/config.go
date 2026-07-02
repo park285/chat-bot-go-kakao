@@ -102,6 +102,7 @@ type MemoryStoreConfig struct {
 	MemoryIndexRateBurst      int
 	MemoryRetention           time.Duration
 	MemoryPruneInterval       time.Duration
+	MemoryPruneBatchSize      int
 }
 
 type WebhookConfig struct {

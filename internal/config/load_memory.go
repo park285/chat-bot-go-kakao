@@ -80,6 +80,7 @@ func applyMemoryIndexingEnvConfig(cfg *Config) {
 func applyMemoryRetentionEnvConfig(cfg *Config) {
 	cfg.MemoryRetention = envutil.Duration("MEMORY_RETENTION", 180*24*time.Hour)
 	cfg.MemoryPruneInterval = envutil.Duration("MEMORY_PRUNE_INTERVAL", 24*time.Hour)
+	cfg.MemoryPruneBatchSize = envutil.Int("MEMORY_PRUNE_BATCH_SIZE", 500)
 }
 
 func applyMemoryClientTimeoutEnvConfig(cfg *Config) {

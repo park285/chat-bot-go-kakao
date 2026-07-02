@@ -8,10 +8,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
-func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Config, metadataPool *pgxpool.Pool, logger *slog.Logger) {
+func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Config, metadataPool *pgxpool.Pool, logger *slog.Logger, metrics *observability.Metrics) {
 	if metadataPool == nil || cfg.MemoryRetention <= 0 || cfg.MemoryPruneInterval <= 0 {
 		return
 	}
@@ -25,6 +26,8 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 		Store:     agentmemory.NewStore(metadataPool),
 		Retention: cfg.MemoryRetention,
 		Interval:  cfg.MemoryPruneInterval,
+		BatchSize: cfg.MemoryPruneBatchSize,
+		Metrics:   metrics,
 		Logger:    logger,
 	}
 
