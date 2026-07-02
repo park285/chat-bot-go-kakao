@@ -13,10 +13,10 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // sql.Open("pgx", ...) 드라이버 등록.
+	"github.com/park285/shared-go/pkg/db/sqldb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 )
 
 const (
@@ -70,7 +70,7 @@ func run(ctx context.Context) error {
 
 	defer func() { _ = db.Close() }()
 
-	dbpool.Configure(db, dbpool.PoolConfig{
+	sqldb.Configure(db, sqldb.PoolConfig{
 		MaxOpenConns:    cfg.DatabaseMaxOpenConns,
 		MaxIdleConns:    cfg.DatabaseMaxIdleConns,
 		ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,

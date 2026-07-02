@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/pkg/db/pgxdb"
+	"github.com/park285/shared-go/pkg/db/sqldb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbpool"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -39,7 +39,7 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 		return nil
 	}
 
-	dbpool.Configure(db, dbpool.PoolConfig{
+	sqldb.Configure(db, sqldb.PoolConfig{
 		MaxOpenConns:    resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns),
 		MaxIdleConns:    1,
 		MaxIdleConnsSet: true,
@@ -65,34 +65,22 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
 	}
 
-	poolCfg, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parse metadata database url: %w", err)
-	}
+	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
+		Logger: logger,
+		Pool: pgxdb.PoolConfig{
+			MaxConns:        cfg.DatabaseMaxOpenConns,
+			ConnMaxLifetime: cfg.DatabaseConnMaxLifetime,
+			ConnMaxIdleTime: cfg.DatabaseConnMaxIdleTime,
+		},
+		// agentmemory recall의 % 연산자가 기존 similarity > 0.1 필터와 등가가 되도록 세션 고정(서버 기본 0.3).
+		AfterConnect: func(ctx context.Context, conn *pgx.Conn) error {
+			if _, execErr := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = 0.1"); execErr != nil {
+				return fmt.Errorf("set pg_trgm.similarity_threshold: %w", execErr)
+			}
 
-	if cfg.DatabaseMaxOpenConns > 0 {
-		poolCfg.MaxConns = clampPoolConns(cfg.DatabaseMaxOpenConns)
-	}
-
-	if cfg.DatabaseConnMaxLifetime > 0 {
-		poolCfg.MaxConnLifetime = cfg.DatabaseConnMaxLifetime
-		poolCfg.MaxConnLifetimeJitter = cfg.DatabaseConnMaxLifetime / 5
-	}
-
-	if cfg.DatabaseConnMaxIdleTime > 0 {
-		poolCfg.MaxConnIdleTime = cfg.DatabaseConnMaxIdleTime
-	}
-
-	// agentmemory recall의 % 연산자가 기존 similarity > 0.1 필터와 등가가 되도록 세션 고정(서버 기본 0.3).
-	poolCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		if _, execErr := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = 0.1"); execErr != nil {
-			return fmt.Errorf("set pg_trgm.similarity_threshold: %w", execErr)
-		}
-
-		return nil
-	}
-
-	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+			return nil
+		},
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open metadata database pool: %w", err)
 	}
@@ -110,16 +98,4 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 	logger.Info("session_metadata_repo_ready")
 
 	return pool, repo, nil
-}
-
-func clampPoolConns(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-
-	return int32(value)
 }

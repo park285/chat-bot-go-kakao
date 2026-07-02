@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/park285/shared-go/pkg/runtime/lifecycle"
 )
 
 func (a *App) Run(ctx context.Context) error {
@@ -110,25 +112,32 @@ func (a *App) Close(ctx context.Context) error {
 	a.stopMemoryPruneLoop(ctx)
 	a.stopReadyCacheWarmer(ctx)
 
-	var errs []string
+	steps := append(a.closeSteps(), a.runtimeTailCloseStep())
 
-	for _, cleanup := range a.closeSteps(ctx) {
-		if err := cleanup(); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-
-	errs = append(errs, CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
-		if a.valkeyClient != nil {
-			a.valkeyClient.Close()
-		}
-	})...)
-
-	if len(errs) > 0 {
-		return fmt.Errorf("close app: %s", strings.Join(errs, "; "))
+	if err := lifecycle.RunCloseSteps(ctx, a.logger, steps); err != nil {
+		return fmt.Errorf("close app: %w", err)
 	}
 
 	return nil
+}
+
+func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
+	return lifecycle.CloseStep{
+		Name: "runtime tail",
+		Close: func(ctx context.Context) error {
+			tailErrs := CollectRuntimeTailCloseErrors(ctx, a.traceShutdown, a.logCloser, func() {
+				if a.valkeyClient != nil {
+					a.valkeyClient.Close()
+				}
+			})
+
+			if len(tailErrs) > 0 {
+				return errors.New(strings.Join(tailErrs, "; "))
+			}
+
+			return nil
+		},
+	}
 }
 
 func (a *App) stopGhostPruneLoop(ctx context.Context) {
@@ -149,79 +158,109 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	}
 }
 
-//nolint:maintidx // close 순서를 의도적으로 한곳에 모아 shutdown 시퀀싱이 드러나도록 유지한다.
-func (a *App) closeSteps(ctx context.Context) []func() error {
-	steps := make([]func() error, 0, 6)
+//nolint:funlen,maintidx // close 순서를 의도적으로 한곳에 모아 shutdown 시퀀싱이 드러나도록 유지한다. CloseStep 래핑으로 길이만 늘 뿐 분기 복잡도는 없다.
+func (a *App) closeSteps() []lifecycle.CloseStep {
+	steps := make([]lifecycle.CloseStep, 0, 10)
 
 	if a.webhook != nil {
-		steps = append(steps, a.webhook.Close)
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "webhook",
+			Close: func(context.Context) error { return a.webhook.Close() },
+		})
 	}
 
 	if a.webhookTaskPool != nil {
-		steps = append(steps, func() error {
-			if ctxPool, ok := a.webhookTaskPool.(interface {
-				StopAndWaitContext(context.Context) error
-			}); ok {
-				return ctxPool.StopAndWaitContext(ctx)
-			}
+		steps = append(steps, lifecycle.CloseStep{
+			Name: "webhook task pool",
+			Close: func(ctx context.Context) error {
+				if ctxPool, ok := a.webhookTaskPool.(interface {
+					StopAndWaitContext(context.Context) error
+				}); ok {
+					return ctxPool.StopAndWaitContext(ctx)
+				}
 
-			a.webhookTaskPool.StopAndWait()
+				a.webhookTaskPool.StopAndWait()
 
-			return nil
+				return nil
+			},
 		})
 	}
 
 	if a.botCloser != nil {
-		steps = append(steps, func() error {
-			if ctxCloser, ok := a.botCloser.(interface {
-				CloseContext(context.Context) error
-			}); ok {
-				return ctxCloser.CloseContext(ctx)
-			}
+		steps = append(steps, lifecycle.CloseStep{
+			Name: "bot",
+			Close: func(ctx context.Context) error {
+				if ctxCloser, ok := a.botCloser.(interface {
+					CloseContext(context.Context) error
+				}); ok {
+					return ctxCloser.CloseContext(ctx)
+				}
 
-			return a.botCloser.Close()
+				return a.botCloser.Close()
+			},
 		})
 	}
 
 	if a.irisClient != nil {
-		steps = append(steps, a.irisClient.Close)
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "iris client",
+			Close: func(context.Context) error { return a.irisClient.Close() },
+		})
 	}
 
 	if a.writerGuard != nil {
-		steps = append(steps, func() error {
-			err := a.writerGuard.CloseContext(ctx)
+		steps = append(steps, lifecycle.CloseStep{
+			Name: "writer guard",
+			Close: func(ctx context.Context) error {
+				err := a.writerGuard.CloseContext(ctx)
 
-			a.writerGuard = nil
+				a.writerGuard = nil
 
-			if err != nil {
-				return fmt.Errorf("close writer guard: %w", err)
-			}
+				if err != nil {
+					return fmt.Errorf("close writer guard: %w", err)
+				}
 
-			return nil
+				return nil
+			},
 		})
 	}
 
 	if a.h3Server != nil {
-		steps = append(steps, func() error { return a.shutdownHTTP3Server(ctx) })
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "h3 server",
+			Close: func(ctx context.Context) error { return a.shutdownHTTP3Server(ctx) },
+		})
 	}
 
 	if a.metricsServer != nil {
-		steps = append(steps, func() error { return a.shutdownMetricsServer(ctx) })
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "metrics server",
+			Close: func(ctx context.Context) error { return a.shutdownMetricsServer(ctx) },
+		})
 	}
 
 	if a.pprofServer != nil {
-		steps = append(steps, func() error { return a.shutdownPprofServer(ctx) })
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "pprof server",
+			Close: func(ctx context.Context) error { return a.shutdownPprofServer(ctx) },
+		})
 	}
 
 	if a.quotaDB != nil {
-		steps = append(steps, a.quotaDB.Close)
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "quota db",
+			Close: func(context.Context) error { return a.quotaDB.Close() },
+		})
 	}
 
 	if a.metadataPool != nil {
-		steps = append(steps, func() error {
-			a.metadataPool.Close()
+		steps = append(steps, lifecycle.CloseStep{
+			Name: "metadata pool",
+			Close: func(context.Context) error {
+				a.metadataPool.Close()
 
-			return nil
+				return nil
+			},
 		})
 	}
 

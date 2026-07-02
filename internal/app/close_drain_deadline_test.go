@@ -68,8 +68,8 @@ func TestCloseStepsBoundedByShutdownContext(t *testing.T) {
 	start := time.Now()
 
 	go func() {
-		for _, step := range app.closeSteps(ctx) {
-			_ = step()
+		for _, step := range app.closeSteps() {
+			_ = step.Close(ctx)
 		}
 
 		close(done)
