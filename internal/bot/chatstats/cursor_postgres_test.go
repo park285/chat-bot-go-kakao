@@ -1,0 +1,42 @@
+package chatstats
+
+import (
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+)
+
+func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	ctx := t.Context()
+
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+	if err := MigrateCursorSchema(ctx, db); err != nil {
+		t.Fatalf("migrate cursor schema: %v", err)
+	}
+
+	store := NewPostgresCursorStore(db)
+	scope := Scope{RoomID: "room", UserID: "user"}
+
+	if err := store.Store(ctx, scope, 100); err != nil {
+		t.Fatalf("store initial cursor: %v", err)
+	}
+
+	if err := store.Store(ctx, scope, 90); err != nil {
+		t.Fatalf("store stale cursor: %v", err)
+	}
+
+	got, ok, err := store.Load(ctx, scope)
+	if err != nil || !ok || got != 100 {
+		t.Fatalf("load after stale cursor got=%d ok=%v err=%v, want 100/true/nil", got, ok, err)
+	}
+
+	if err := store.Store(ctx, scope, 110); err != nil {
+		t.Fatalf("store newer cursor: %v", err)
+	}
+
+	got, ok, err = store.Load(ctx, scope)
+	if err != nil || !ok || got != 110 {
+		t.Fatalf("load after newer cursor got=%d ok=%v err=%v, want 110/true/nil", got, ok, err)
+	}
+}
