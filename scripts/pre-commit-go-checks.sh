@@ -10,6 +10,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LINT_MODE="${CHATBOTGO_HOOK_LINT_MODE:-patch}"
 GO_FIX_LOG_PREFIX="pre-commit"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
+source "$ROOT_DIR/scripts/lib/go-tooling.sh"
 
 require_command() {
   local cmd="$1"
@@ -45,12 +46,12 @@ run_patch_lint() {
   fi
 
   log_step "running golangci-lint patch gate"
-  golangci-lint run --new-from-patch "$patch_file" --whole-files
+  "${GOLANGCI_LINT_BIN}" run --new-from-patch "$patch_file" --whole-files
 }
 
 run_full_lint() {
   log_step "running full golangci-lint gate"
-  golangci-lint run
+  "${GOLANGCI_LINT_BIN}" run
 }
 
 validate_root_dir() {
@@ -63,7 +64,7 @@ validate_root_dir() {
 main() {
   require_command git
   require_command go
-  require_command golangci-lint
+  ensure_golangci_lint
   require_command python3
 
   validate_root_dir
@@ -76,7 +77,7 @@ main() {
   ./scripts/check-modern-go.sh
 
   log_step "running golangci-lint fmt --diff"
-  golangci-lint fmt --diff
+  "${GOLANGCI_LINT_BIN}" fmt --diff
 
   log_step "running go fix drift gate"
   check_go_fix_drift

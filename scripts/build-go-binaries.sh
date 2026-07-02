@@ -18,6 +18,7 @@ UPX_ENABLE="${UPX_ENABLE:-}"
 # 빌드를 실패시켜 기본 배포 빌드에서 PGO 누락을 막는다.
 GO_PGO_FILE="${GO_PGO_FILE:-}"
 source "$ROOT_DIR/scripts/lib/go-fix-drift.sh"
+source "$ROOT_DIR/scripts/lib/go-tooling.sh"
 
 require_command() {
   local cmd="$1"
@@ -66,7 +67,7 @@ build_binary() {
 
 main() {
   require_command go
-  require_command golangci-lint
+  ensure_golangci_lint
   require_command python3
 
   validate_root_dir
@@ -92,7 +93,7 @@ main() {
   ./scripts/check-modern-go.sh
 
   log_step "running golangci-lint fmt --diff"
-  golangci-lint fmt --diff
+  "${GOLANGCI_LINT_BIN}" fmt --diff
 
   log_step "running go test -race ./internal/bot/..."
   go test -race ./internal/bot/...
@@ -101,7 +102,7 @@ main() {
   go test -race ./internal/session/... ./internal/simstate/...
 
   log_step "running golangci-lint run"
-  golangci-lint run
+  "${GOLANGCI_LINT_BIN}" run
 
   build_binary "bot" "./cmd/bot" "require-pgo"
   build_binary "db-migrate" "./cmd/db-migrate"
