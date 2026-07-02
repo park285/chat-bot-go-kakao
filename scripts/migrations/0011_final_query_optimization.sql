@@ -18,6 +18,9 @@ SELECT
     user_id,
     COALESCE(MAX(seq), 0) + 1 AS next_seq
 FROM session_metadata
+WHERE NOT EXISTS (
+    SELECT 1 FROM session_sequence_counters
+)
 GROUP BY room_id, user_id
 ON CONFLICT (room_id, user_id)
 DO UPDATE SET

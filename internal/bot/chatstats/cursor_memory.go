@@ -85,7 +85,11 @@ func (s *InMemoryCursorStore) Store(_ context.Context, scope Scope, cursor int64
 		s.cursors = map[Scope]int64{}
 	}
 
-	if _, exists := s.cursors[scope]; !exists {
+	if existing, exists := s.cursors[scope]; exists {
+		if existing >= cursor {
+			return nil
+		}
+	} else {
 		s.evictIfFull()
 
 		s.order = append(s.order, scope)

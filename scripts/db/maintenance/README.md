@@ -15,6 +15,13 @@ psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-final-query-optimization-ind
 Run it with autocommit enabled. The file uses `CREATE INDEX CONCURRENTLY`, which
 PostgreSQL rejects inside an explicit transaction block.
 
+New installs are covered by `scripts/migrations/0013_recall_projection_indexes.sql`.
+Large live databases should keep using this manual `CONCURRENTLY` path; keep both
+index definitions in lockstep. On an already-populated database, apply this manual
+script BEFORE deploying 0013: the migration's non-concurrent `CREATE INDEX` takes a
+write-blocking lock and can exceed db-migrate's 4min `statement_timeout`, while with
+the manual indexes already in place 0013 is a name-match no-op (`IF NOT EXISTS`).
+
 After applying, confirm the indexes exist:
 
 ```sql
