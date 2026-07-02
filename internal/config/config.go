@@ -100,6 +100,8 @@ type MemoryStoreConfig struct {
 	MemoryIndexQueueSize      int
 	MemoryIndexRateLimit      float64
 	MemoryIndexRateBurst      int
+	MemoryRetention           time.Duration
+	MemoryPruneInterval       time.Duration
 }
 
 type WebhookConfig struct {

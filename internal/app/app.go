@@ -43,6 +43,8 @@ type App struct {
 	ghostPruneDone  chan struct{}      // ghost prune goroutine 종료 신호
 	stopReadyWarm   context.CancelFunc
 	readyWarmDone   chan struct{}
+	stopMemoryPrune context.CancelFunc
+	memoryPruneDone chan struct{}
 }
 
 type appIrisClient interface {

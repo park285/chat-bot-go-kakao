@@ -30,6 +30,7 @@ func TestManifestOrder(t *testing.T) {
 		"0009_pg18_autovacuum_policy.sql",
 		"0010_nickname_projection.sql",
 		"0011_final_query_optimization.sql",
+		"0012_agent_memory_retention_index.sql",
 	}
 
 	if len(got) != len(want) {

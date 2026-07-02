@@ -18,6 +18,7 @@ func applyMemoryRuntimeEnvConfig(cfg *Config) error {
 
 	applyMemorySearchEnvConfig(cfg)
 	applyMemoryIndexingEnvConfig(cfg)
+	applyMemoryRetentionEnvConfig(cfg)
 	applyMemoryClientTimeoutEnvConfig(cfg)
 
 	return nil
@@ -74,6 +75,11 @@ func applyMemoryIndexingEnvConfig(cfg *Config) {
 	cfg.MemoryIndexQueueSize = envutil.Int("MEMORY_INDEX_QUEUE_SIZE", 256)
 	cfg.MemoryIndexRateLimit = envutil.Float("MEMORY_INDEX_RATE_LIMIT", 0)
 	cfg.MemoryIndexRateBurst = envutil.Int("MEMORY_INDEX_RATE_BURST", 1)
+}
+
+func applyMemoryRetentionEnvConfig(cfg *Config) {
+	cfg.MemoryRetention = envutil.Duration("MEMORY_RETENTION", 180*24*time.Hour)
+	cfg.MemoryPruneInterval = envutil.Duration("MEMORY_PRUNE_INTERVAL", 24*time.Hour)
 }
 
 func applyMemoryClientTimeoutEnvConfig(cfg *Config) {

@@ -1,0 +1,103 @@
+package agentmemory
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+)
+
+const DefaultPruneBatchSize = 500
+
+const pruneExpiredSQL = `
+	DELETE FROM memories
+	WHERE id IN (
+		SELECT id FROM memories
+		WHERE updated_at < $1
+		ORDER BY updated_at
+		LIMIT $2
+	)
+`
+
+func (s *Store) PruneExpired(ctx context.Context, cutoff time.Time, batchSize int) (int, error) {
+	if s == nil || s.pool == nil {
+		return 0, errors.New("agentmemory store unavailable")
+	}
+
+	if batchSize <= 0 {
+		batchSize = DefaultPruneBatchSize
+	}
+
+	total := 0
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, fmt.Errorf("prune expired memories canceled: %w", err)
+		}
+
+		tag, err := s.pool.Exec(ctx, pruneExpiredSQL, cutoff, batchSize)
+		if err != nil {
+			return total, fmt.Errorf("prune expired memories: %w", err)
+		}
+
+		affected := int(tag.RowsAffected())
+
+		total += affected
+
+		if affected < batchSize {
+			break
+		}
+	}
+
+	return total, nil
+}
+
+type PruneLoop struct {
+	Store     *Store
+	Retention time.Duration
+	Interval  time.Duration
+	BatchSize int
+	Logger    *slog.Logger
+}
+
+func (l PruneLoop) Run(ctx context.Context) {
+	if l.Interval <= 0 || l.Retention <= 0 || l.Store == nil {
+		return
+	}
+
+	ticker := time.NewTicker(l.Interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			l.pruneOnce(ctx)
+		}
+	}
+}
+
+func (l PruneLoop) pruneOnce(ctx context.Context) {
+	cutoff := time.Now().UTC().Add(-l.Retention)
+
+	pruned, err := l.Store.PruneExpired(ctx, cutoff, l.BatchSize)
+	if err != nil {
+		l.logger().Debug("agent_memory_prune_failed", slog.Any("error", err))
+
+		return
+	}
+
+	if pruned > 0 {
+		l.logger().Info("agent_memory_prune_finished", slog.Int("pruned", pruned))
+	}
+}
+
+func (l PruneLoop) logger() *slog.Logger {
+	if l.Logger != nil {
+		return l.Logger
+	}
+
+	return slog.Default()
+}
