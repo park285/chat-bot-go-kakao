@@ -25,3 +25,11 @@ CREATE INDEX IF NOT EXISTS idx_nickname_projection_previous
 
 CREATE INDEX IF NOT EXISTS idx_nickname_projection_current
     ON nickname_projection_events (room_id, current_display_name, source_log_id DESC);
+
+CREATE TABLE IF NOT EXISTS nickname_projection_negative_queries (
+    room_id       TEXT        NOT NULL,
+    query         TEXT        NOT NULL,
+    observed_head BIGINT      NOT NULL DEFAULT 0,
+    expires_at    TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (room_id, query)
+);

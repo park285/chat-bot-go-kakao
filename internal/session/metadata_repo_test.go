@@ -153,6 +153,40 @@ func TestPGMetadataRepoNextSeqConcurrentAllocatesUniqueSeqs(t *testing.T) {
 	}
 }
 
+func TestPGMetadataRepoBootstrapBackfillsSequenceCounter(t *testing.T) {
+	repo, pool := setupMetadataRepo(t)
+	ctx := t.Context()
+
+	roomID := "room-backfill-" + time.Now().UTC().Format("20060102150405.000000000")
+	userID := "user-backfill"
+	cleanupCtx := context.WithoutCancel(ctx)
+
+	t.Cleanup(func() {
+		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+		_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, roomID, userID)
+	})
+
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO session_metadata (session_id, room_id, user_id, seq) VALUES ($1, $2, $3, 1)`,
+		roomID+":"+userID+":1", roomID, userID,
+	); err != nil {
+		t.Fatalf("seed session_metadata: %v", err)
+	}
+
+	if err := repo.Bootstrap(ctx); err != nil {
+		t.Fatalf("Bootstrap() error = %v", err)
+	}
+
+	seq, err := repo.NextSeq(ctx, roomID, userID)
+	if err != nil {
+		t.Fatalf("NextSeq() error = %v", err)
+	}
+
+	if seq != 2 {
+		t.Fatalf("NextSeq() = %d, want 2 (bootstrap backfill from existing seq=1 avoids UNIQUE collision)", seq)
+	}
+}
+
 func TestTruncatePreview(t *testing.T) {
 	t.Parallel()
 

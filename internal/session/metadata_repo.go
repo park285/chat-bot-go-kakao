@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS session_sequence_counters (
 );
 `
 
+const sequenceCounterBackfill = `
+INSERT INTO session_sequence_counters (room_id, user_id, next_seq)
+SELECT room_id, user_id, COALESCE(MAX(seq), 0) + 1
+FROM session_metadata
+GROUP BY room_id, user_id
+ON CONFLICT (room_id, user_id)
+DO UPDATE SET next_seq = GREATEST(session_sequence_counters.next_seq, EXCLUDED.next_seq);
+`
+
 // ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
 var ErrMetadataNotFound = errors.New("session metadata not found")
 
@@ -57,10 +66,13 @@ func NewPGMetadataRepo(pool *pgxpool.Pool) *PGMetadataRepo {
 	return &PGMetadataRepo{pool: pool}
 }
 
-// Bootstrap는 DDL을 실행하여 테이블과 인덱스를 생성한다.
 func (r *PGMetadataRepo) Bootstrap(ctx context.Context) error {
 	if _, err := r.pool.Exec(ctx, DDL); err != nil {
 		return fmt.Errorf("bootstrap session_metadata: %w", err)
+	}
+
+	if _, err := r.pool.Exec(ctx, sequenceCounterBackfill); err != nil {
+		return fmt.Errorf("backfill session_sequence_counters: %w", err)
 	}
 
 	return nil
