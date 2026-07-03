@@ -72,7 +72,7 @@ cat >"$PLAN_DIR/recall_index.txt" <<'EOF'
          ->  Bitmap Heap Scan on memories  (cost=44.10..119.80 rows=18 width=812) (actual time=1.900..2.100 rows=9 loops=1)
                Recheck Cond: (scope_key = 'room:user'::text)
                Heap Blocks: exact=7
-               ->  Bitmap Index Scan on idx_memories_title_trgm  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
+               ->  Bitmap Index Scan on idx_memories_scope_room_updated  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
                      Index Cond: ((COALESCE(title, ''::text)) %% 'kimchi'::text)
  Planning Time: 0.450 ms
  Execution Time: 2.380 ms
@@ -100,7 +100,7 @@ run() { bash "$SCRIPT" "$@"; }
 # ===========================================================================
 norm_a="$(run normalize "$PLAN_DIR/recall_index.txt")"
 
-assert_contains "$norm_a" "Bitmap Index Scan on idx_memories_title_trgm" "normalize keeps index node + name"
+assert_contains "$norm_a" "Bitmap Index Scan on idx_memories_scope_room_updated" "normalize keeps index node + name"
 assert_contains "$norm_a" "Limit" "normalize keeps Limit node"
 assert_contains "$norm_a" "Sort" "normalize keeps Sort node"
 assert_not_contains "$norm_a" "cost=120.45" "normalize strips cost numbers"
@@ -123,7 +123,7 @@ cat >"$PLAN_DIR/recall_index_diffnums.txt" <<'EOF'
          ->  Bitmap Heap Scan on memories  (cost=1.10..2.80 rows=99 width=64) (actual time=1.000..1.100 rows=3 loops=1)
                Recheck Cond: (scope_key = 'room:user'::text)
                Heap Blocks: exact=1
-               ->  Bitmap Index Scan on idx_memories_title_trgm  (cost=0.00..1.05 rows=99 width=0) (actual time=0.500..0.500 rows=3 loops=1)
+               ->  Bitmap Index Scan on idx_memories_scope_room_updated  (cost=0.00..1.05 rows=99 width=0) (actual time=0.500..0.500 rows=3 loops=1)
                      Index Cond: ((COALESCE(title, ''::text)) %% 'kimchi'::text)
  Planning Time: 9.999 ms
  Execution Time: 9.999 ms
@@ -297,7 +297,7 @@ cat >"$PLAN_DIR/recall_pred_title.txt" <<'EOF'
  Limit  (cost=120.45..120.50 rows=5 width=812) (actual time=2.310..2.314 rows=5 loops=1)
    ->  Bitmap Heap Scan on memories  (cost=44.10..119.80 rows=18 width=812) (actual time=1.900..2.100 rows=9 loops=1)
          Recheck Cond: (scope_key = 'room::demo-room'::text)
-         ->  Bitmap Index Scan on idx_memories_title_trgm  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
+         ->  Bitmap Index Scan on idx_memories_scope_room_updated  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
                Index Cond: ((COALESCE(title, ''::text)) %% 'kimchi'::text)
  Execution Time: 2.380 ms
 EOF
@@ -305,7 +305,7 @@ cat >"$PLAN_DIR/recall_pred_body.txt" <<'EOF'
  Limit  (cost=120.45..120.50 rows=5 width=812) (actual time=2.310..2.314 rows=5 loops=1)
    ->  Bitmap Heap Scan on memories  (cost=44.10..119.80 rows=18 width=812) (actual time=1.900..2.100 rows=9 loops=1)
          Recheck Cond: (scope_key = 'room::demo-room'::text)
-         ->  Bitmap Index Scan on idx_memories_title_trgm  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
+         ->  Bitmap Index Scan on idx_memories_scope_room_updated  (cost=0.00..44.05 rows=18 width=0) (actual time=1.500..1.500 rows=9 loops=1)
                Index Cond: ((COALESCE(body, ''::text)) %% 'kimchi'::text)
  Execution Time: 2.380 ms
 EOF
