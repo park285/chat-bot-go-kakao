@@ -20,41 +20,14 @@ type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-type options struct {
-	only map[string]bool
-}
-
-// Option은 Apply 동작을 조정하는 함수형 옵션이다.
-type Option func(*options)
-
-// WithOnly는 지정한 파일명만 적용하도록 제한한다(테스트용 부분 적용).
-func WithOnly(names ...string) Option {
-	return func(o *options) {
-		o.only = make(map[string]bool, len(names))
-		for _, n := range names {
-			o.only[n] = true
-		}
-	}
-}
-
 // Apply는 manifest 순서대로 임베드된 마이그레이션 SQL을 db에 적용한다.
-func Apply(ctx context.Context, db Execer, opts ...Option) error {
-	var cfg options
-
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-
+func Apply(ctx context.Context, db Execer) error {
 	entries, err := Manifest()
 	if err != nil {
 		return fmt.Errorf("dbmigrate: %w", err)
 	}
 
 	for _, name := range entries {
-		if cfg.only != nil && !cfg.only[name] {
-			continue
-		}
-
 		sqlBytes, readErr := migrations.FS.ReadFile(name)
 		if readErr != nil {
 			return fmt.Errorf("dbmigrate: read %s: %w", name, readErr)

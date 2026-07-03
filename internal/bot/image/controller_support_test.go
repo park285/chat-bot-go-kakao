@@ -10,7 +10,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const (
@@ -35,9 +34,7 @@ bot:
 `
 
 type imageControllerHarness struct {
-	pending  PendingRepository
 	observed *InMemoryObservedStore
-	sessions *stubImageSessionStore
 	metrics  *stubImageMetrics
 	draw     *stubImageDrawBridge
 	answer   *stubImageAnswerBridge
@@ -75,9 +72,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	}
 
 	h := &imageControllerHarness{
-		pending:        NewInMemoryPendingStore(),
 		observed:       NewInMemoryObservedStore(),
-		sessions:       &stubImageSessionStore{},
 		metrics:        &stubImageMetrics{},
 		draw:           &stubImageDrawBridge{},
 		answer:         &stubImageAnswerBridge{},
@@ -96,9 +91,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 func (h *imageControllerHarness) controller() Controller {
 	return Controller{Deps: Deps{
 		Runtime:        imageRuntimeStub{h},
-		PendingImages:  h.pending,
 		ObservedImages: h.observed,
-		Sessions:       h.sessions,
 		Metrics:        h.metrics,
 		Messages:       h.messages,
 		Logger:         h.logger,
@@ -217,25 +210,6 @@ func (h *imageControllerHarness) waitForJobs(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("command jobs did not finish")
 	}
-}
-
-type stubImageSessionStore struct {
-	session    session.Session
-	err        error
-	loadCalls  int
-	loadRoom   string
-	loadThread string
-	loadUser   string
-}
-
-func (s *stubImageSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
-	s.loadCalls++
-
-	s.loadRoom = roomID
-	s.loadThread = threadID
-	s.loadUser = userID
-
-	return s.session, s.err
 }
 
 type stubImageMetrics struct {
@@ -369,23 +343,5 @@ func testOpenChatMeta(chatLogID string) *MessageMeta {
 		RoomID:    captureTestRoomID,
 		UserID:    captureTestUserID,
 		ChatLogID: chatLogID,
-	}
-}
-
-func testOpenChatThreadMeta(chatLogID, threadID string) *MessageMeta {
-	meta := testOpenChatMeta(chatLogID)
-
-	meta.ThreadID = threadID
-	meta.ObservedThreadID = threadID
-
-	return meta
-}
-
-func testPromptSession() session.Session {
-	return session.Session{
-		Turns: []session.Turn{
-			{Role: "user", Content: "previous user"},
-			{Role: "assistant", Content: "previous assistant"},
-		},
 	}
 }

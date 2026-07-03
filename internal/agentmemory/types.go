@@ -55,24 +55,6 @@ func (r Record) ToMemcaptureRecord() memcapture.Record {
 	}
 }
 
-func FromMemcaptureRecord(scope Scope, sourceKind string, record memcapture.Record) Record {
-	return Record{
-		ID:         record.ID,
-		ScopeKey:   scope.Key(),
-		RoomID:     strings.TrimSpace(scope.RoomID),
-		UserID:     strings.TrimSpace(scope.UserID),
-		ThreadID:   strings.TrimSpace(scope.ThreadID),
-		Title:      record.Title,
-		Summary:    record.Summary,
-		Body:       record.Body,
-		Tags:       cloneTags(record.Tags),
-		Importance: record.Importance,
-		SourceKind: strings.TrimSpace(sourceKind),
-		CreatedAt:  record.CreatedAt,
-		UpdatedAt:  record.UpdatedAt,
-	}
-}
-
 func cloneTags(tags []string) []string {
 	if len(tags) == 0 {
 		return nil

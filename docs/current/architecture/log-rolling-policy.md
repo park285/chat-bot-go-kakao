@@ -15,7 +15,7 @@ hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 
 | 2. 앱 파일 로그 | `shared-go/pkg/logging` lumberjack — 일중 크기 안전판 | 활성 5MB 도달 시 회전, 백업 5개, 30일 보존, gzip 압축 | env: `LOG_MAX_SIZE_MB`(5) `LOG_MAX_BACKUPS`(5) `LOG_MAX_AGE_DAYS`(30) `LOG_COMPRESS`(true) |
 | 3. 일일 롤업 | systemd timer `chatbotgo-daily-log-rollup.timer` (00:05 KST, `Persistent=true`) | `logs/*.log` → `logs/archive/<service>-YYYY-MM-DD.log.tar.gz` 압축 후 활성 파일 truncate, 30일 경과 아카이브 삭제 | unit env: `LOG_ROLLUP_FILES`, `LOG_ARCHIVE_RETENTION_DAYS` |
 
-주 롤링은 계층 3(일일)이고, 계층 2는 하루 안에 5MB를 넘는 경우의 분할 안전판이다. lumberjack이 만든 `.gz` 백업은 `shared-go/pkg/logging/archive`가 `logs/archive/`로 이동·정리한다.
+주 롤링은 계층 3(일일)이고, 계층 2는 하루 안에 5MB를 넘는 경우의 분할 안전판이다. lumberjack이 만든 `.gz` 백업은 `shared-go/pkg/logging`의 내부 archive 처리기(v1.27.0에서 `pkg/logging/internal/archive`로 내부화)가 `logs/archive/`로 이동·정리한다.
 
 ## ChatBotGo 적용 지점
 

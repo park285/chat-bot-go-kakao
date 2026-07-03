@@ -126,12 +126,6 @@ func NewAPIKeyModelAPI(ctx context.Context, apiKey string, timeout time.Duration
 
 type ClientOption func(*Client)
 
-func WithImageModels(m modelAPI) ClientOption {
-	return func(c *Client) {
-		c.imageModels = m
-	}
-}
-
 func WithIndexModels(m modelAPI) ClientOption {
 	return func(c *Client) {
 		c.indexModels = m

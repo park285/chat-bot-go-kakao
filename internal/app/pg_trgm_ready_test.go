@@ -8,12 +8,14 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func TestPGTrgmDependencyCheckReportsProblemWhenPoolNil(t *testing.T) {
 	t.Parallel()
 
-	snap := EvaluateDependencyStatus(t.Context(), newPGTrgmDependencyCheck(nil))
+	snap := runtimekit.EvaluateDependencyStatus(t.Context(), newPGTrgmDependencyCheck(nil))
 	if len(snap.Problems) != 1 || snap.Problems[0] != "pg_trgm" {
 		t.Fatalf("Problems = %#v, want [pg_trgm]", snap.Problems)
 	}
@@ -64,7 +66,7 @@ func TestPGTrgmDependencyCheckDiscriminatesExtensionPresence(t *testing.T) {
 
 	check := newPGTrgmDependencyCheck(pool)
 
-	absent := EvaluateDependencyStatus(ctx, check)
+	absent := runtimekit.EvaluateDependencyStatus(ctx, check)
 	if len(absent.Problems) != 1 || absent.Problems[0] != "pg_trgm" {
 		t.Fatalf("without pg_trgm, Problems = %#v, want [pg_trgm]", absent.Problems)
 	}
@@ -73,7 +75,7 @@ func TestPGTrgmDependencyCheckDiscriminatesExtensionPresence(t *testing.T) {
 		t.Fatalf("create pg_trgm: %v", err)
 	}
 
-	present := EvaluateDependencyStatus(ctx, check)
+	present := runtimekit.EvaluateDependencyStatus(ctx, check)
 	if len(present.Problems) != 0 {
 		t.Fatalf("with pg_trgm present, Problems = %#v, want none", present.Problems)
 	}

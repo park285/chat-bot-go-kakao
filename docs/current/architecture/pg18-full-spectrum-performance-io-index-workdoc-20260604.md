@@ -776,7 +776,7 @@ source 문서에 남기는 판정은 다음으로 제한한다.
 - ~~`escapeLikePattern` 단위 테스트 부재 (통합 DB 불필요한 순수 함수).~~ → 완료: `134be2664`가 `store_test.go`에 단위 테스트 추가.
 - ~~`chatbotgo-redeploy.sh` 가드 메시지의 "pg_dump→restore" 문구가 stale.~~ → 완료: `134be2664`에서 major upgrade 일반 문구로 정정.
 - LTM 활성화 시 metadata pool 8 cap vs `MEMORY_INDEX_WORKERS` 4 동시 write 경합 — `pg_stat_activity` waiting 관측 후 게이트 판정. (§10 런북으로 판정 — 데이터 축적 후)
-- ~~통합 하니스 `WithOnly(...)`가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).~~ → 완료: `134be2664`가 `store_integration_test.go` `WithOnly(...)`에 0009 포함.
+- ~~통합 하니스가 0009를 적용하지 않음 — recall correctness와 무관하나 migration 실행 자체의 통합 검증은 없음(0009는 `ALTER TABLE IF EXISTS ... SET`라 정적 멱등).~~ → 완료: `dbmigrate`는 현재 `Apply(ctx, db)`만 노출하며 통합 테스트도 전체 migration set 적용 경로를 검증한다.
 
 read-only 재관측 결과는 private evidence에 둔다.
 

@@ -9,14 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-var (
-	ErrPendingImageCoordinationKey = image.ErrPendingCoordinationKey
-	ErrObservedImageAnchorKey      = image.ErrObservedAnchorKey
-)
-
-func newInMemoryPendingImageStore() image.PendingRepository {
-	return image.NewInMemoryPendingStore()
-}
+var ErrObservedImageAnchorKey = image.ErrObservedAnchorKey
 
 func newInMemoryObservedImageStore() image.ObservedRepository {
 	return image.NewInMemoryObservedStore()
@@ -144,9 +137,7 @@ func imageDepsVal(s *Service) image.Deps {
 	return image.Deps{
 		Runtime: serviceImageRuntime{s},
 
-		PendingImages:  s.pendingImages,
 		ObservedImages: s.observedImages,
-		Sessions:       s.sessions,
 		Metrics:        s.metrics,
 		Messages:       s.messages,
 		Logger:         s.logger,

@@ -29,14 +29,6 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	return entries
 }
 
-func mustStorePendingImage(t *testing.T, h *imageControllerHarness, prompt string, meta *MessageMeta) {
-	t.Helper()
-
-	if err := h.pending.Store(t.Context(), prompt, meta); err != nil {
-		t.Fatalf("pending.Store() error = %v", err)
-	}
-}
-
 var errGuardBlocked = errors.New("blocked")
 
 func assertSingleImageReply(t *testing.T, got []string, want string) {

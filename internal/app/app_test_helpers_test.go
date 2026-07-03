@@ -17,6 +17,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -46,6 +47,10 @@ func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
 		client:  vc,
 		cleanup: func() { vc.Close(); server.Close() },
 	}
+}
+
+func newReadyStatusCache(ttl time.Duration) *runtimekit.ReadyStatusCache {
+	return runtimekit.NewReadyStatusCache(ttl)
 }
 
 type noopMsgHandler struct{}

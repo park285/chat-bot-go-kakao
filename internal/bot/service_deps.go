@@ -98,7 +98,6 @@ type serviceFeatureDeps struct {
 	simSerializer              simStateSerializer
 	simCheckpoints             simCheckpointStore
 	simHistory                 simHistoryStore
-	pendingImages              image.PendingRepository
 	observedImages             image.ObservedRepository
 	drawStates                 drawStateRepository
 	userLocker                 userLocker
@@ -136,7 +135,6 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		simSerializer:              opts.SimStateSerializer,
 		simCheckpoints:             opts.SimCheckpointStore,
 		simHistory:                 opts.SimHistoryStore,
-		pendingImages:              opts.PendingImageStore,
 		observedImages:             opts.ObservedImageStore,
 		drawStates:                 opts.DrawStateStore,
 		userLocker:                 opts.UserLocker,

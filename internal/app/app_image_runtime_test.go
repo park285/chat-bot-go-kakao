@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
@@ -96,10 +95,6 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	}, nil)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
-	}
-
-	if _, ok := any(runtime.PendingStore).(*botimage.InMemoryPendingStore); !ok {
-		t.Fatalf("PendingStore type = %T, want *image.InMemoryPendingStore", runtime.PendingStore)
 	}
 
 	if _, ok := any(runtime.UserLocker).(*userlock.InMemoryLocker); !ok {

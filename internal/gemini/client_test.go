@@ -244,33 +244,3 @@ func TestImageAPIUsesImageModels(t *testing.T) {
 		t.Fatal("imageAPI() should return imageModels when set")
 	}
 }
-
-func TestWithImageModelsOption(t *testing.T) {
-	old := newModelAPI
-
-	defer func() { newModelAPI = old }()
-
-	fake := &fakeModelAPI{}
-	imageFake := &fakeModelAPI{}
-
-	newModelAPI = func(context.Context, string, string, time.Duration, *slog.Logger) (modelAPI, error) {
-		return fake, nil
-	}
-
-	client, err := NewClient(t.Context(), "test-project", "us-central1", "index", "vision", "image-gen", time.Second, testPromptStore(t), nil, WithImageModels(imageFake))
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	if client.models != fake {
-		t.Fatal("models should be the default API")
-	}
-
-	if client.imageModels != imageFake {
-		t.Fatal("imageModels should be the image-specific API")
-	}
-
-	if client.imageAPI() != imageFake {
-		t.Fatal("imageAPI() should return imageModels")
-	}
-}

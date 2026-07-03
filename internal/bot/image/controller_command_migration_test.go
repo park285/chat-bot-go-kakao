@@ -23,12 +23,6 @@ func TestHandleAskImageCommand_WithoutAttachedImageShowsUsage(t *testing.T) {
 	if h.metrics.askAccepted != 0 {
 		t.Fatalf("askAccepted = %d, want 0", h.metrics.askAccepted)
 	}
-
-	if pending, ok, err := h.pending.Take(t.Context(), meta); err != nil {
-		t.Fatalf("pending.Take() error = %v", err)
-	} else if ok || pending != nil {
-		t.Fatalf("pending = %#v ok = %v, want no pending image question", pending, ok)
-	}
 }
 
 func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testing.T) {
@@ -49,39 +43,11 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testi
 	}
 }
 
-func TestHandleAskImageCommand_CrossServicePendingDisabled(t *testing.T) {
-	t.Parallel()
-
-	h := newImageControllerHarness(t)
-
-	independentPendingStore := NewInMemoryPendingStore()
-
-	h.pending = independentPendingStore
-
-	meta := testImageMeta()
-
-	h.controller().HandleAskImageCommand(t.Context(), meta, parse.ParsedCommand{
-		Accepted: true,
-		Kind:     parse.CommandAskImage,
-		Prompt:   testPromptWhatImage,
-	})
-
-	assertSingleImageReply(t, h.replies, "image_usage")
-
-	if pending, ok, err := h.pending.Take(t.Context(), meta); err != nil {
-		t.Fatalf("pending.Take() error = %v", err)
-	} else if ok || pending != nil {
-		t.Fatalf("pending = %#v ok = %v, want no cross-service pending record", pending, ok)
-	}
-}
-
-func TestHandleIncomingImageCommand_WithoutAcceptedCommandPreservesPending(t *testing.T) {
+func TestHandleIncomingImageCommand_WithoutAcceptedCommandReturnsFalse(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
-
-	mustStorePendingImage(t, h, testPromptWhatImage, meta)
 
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{})
 	if handled {
@@ -92,15 +58,6 @@ func TestHandleIncomingImageCommand_WithoutAcceptedCommandPreservesPending(t *te
 
 	if calls := h.answer.snapshotCalls(); len(calls) != 0 {
 		t.Fatalf("answer calls = %#v, want empty", calls)
-	}
-
-	pending, ok, err := h.pending.Take(t.Context(), meta)
-	if err != nil {
-		t.Fatalf("pending.Take() error = %v", err)
-	}
-
-	if !ok || pending == nil || pending.Prompt != testPromptWhatImage {
-		t.Fatalf("pending = %#v ok = %v, want original pending image question", pending, ok)
 	}
 }
 
@@ -148,8 +105,8 @@ func TestHandleIncomingImageCommand_DrawCommandUsesUploadedImage(t *testing.T) {
 		t.Fatalf("draw edit call = %#v, want uploaded image command", call)
 	}
 
-	if h.sessions.loadCalls != 0 || h.metrics.askAccepted != 0 {
-		t.Fatalf("session loads=%d askAccepted=%d, want no vision path", h.sessions.loadCalls, h.metrics.askAccepted)
+	if h.metrics.askAccepted != 0 {
+		t.Fatalf("askAccepted=%d, want no vision path", h.metrics.askAccepted)
 	}
 }
 

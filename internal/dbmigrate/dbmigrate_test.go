@@ -1,6 +1,7 @@
 package dbmigrate_test
 
 import (
+	"context"
 	"io/fs"
 	"testing"
 
@@ -116,18 +117,14 @@ func TestDriftBotTables(t *testing.T) {
 	ctx := t.Context()
 
 	sqlDB := dbtest.NewTempDB(t, dsn, t.Name()+"_sql")
-	if err := dbmigrate.Apply(ctx, sqlDB,
-		dbmigrate.WithOnly(
-			"0003_session_metadata.sql",
-			"0004_chat_summary_cursors.sql",
-			"0005_image_quota_usage.sql",
-			"0008_chatbotgo_observed_rooms.sql",
-			"0010_nickname_projection.sql",
-			"0011_final_query_optimization.sql",
-		),
-	); err != nil {
-		t.Fatalf("apply sql files: %v", err)
-	}
+	applyMigrationsOnly(ctx, t, sqlDB,
+		"0003_session_metadata.sql",
+		"0004_chat_summary_cursors.sql",
+		"0005_image_quota_usage.sql",
+		"0008_chatbotgo_observed_rooms.sql",
+		"0010_nickname_projection.sql",
+		"0011_final_query_optimization.sql",
+	)
 
 	inlineDB := dbtest.NewTempDB(t, dsn, t.Name()+"_inline")
 	if _, err := inlineDB.ExecContext(ctx, session.DDL); err != nil {
@@ -162,5 +159,20 @@ func TestDriftBotTables(t *testing.T) {
 
 	if sqlSnap != inlineSnap {
 		t.Errorf("schema drift between SQL files and inline DDL:\n--- sql files ---\n%s\n--- inline ---\n%s", sqlSnap, inlineSnap)
+	}
+}
+
+func applyMigrationsOnly(ctx context.Context, t *testing.T, db dbmigrate.Execer, names ...string) {
+	t.Helper()
+
+	for _, name := range names {
+		sqlBytes, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read migration %s: %v", name, err)
+		}
+
+		if _, err := db.ExecContext(ctx, string(sqlBytes)); err != nil {
+			t.Fatalf("exec migration %s: %v", name, err)
+		}
 	}
 }

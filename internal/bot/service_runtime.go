@@ -50,14 +50,6 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		}
 	}
 
-	if s.serviceFeatureDeps != nil {
-		if closer, ok := s.pendingImages.(interface{ Close() error }); ok {
-			if err := closer.Close(); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("close pending images: %w", err)
-			}
-		}
-	}
-
 	return firstErr
 }
 
