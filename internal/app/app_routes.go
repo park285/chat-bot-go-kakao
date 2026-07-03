@@ -197,7 +197,10 @@ func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled
 	}
 
 	if memoryEnabled {
-		checks = append(checks, NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
+		checks = append(checks,
+			NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }),
+			newPGTrgmDependencyCheck(metadataPool),
+		)
 	}
 
 	if quotaDB != nil {
@@ -209,4 +212,16 @@ func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled
 	}
 
 	return EvaluateDependencyStatus(ctx, checks...)
+}
+
+func newPGTrgmDependencyCheck(pool *pgxpool.Pool) DependencyCheck {
+	return NewDependencyCheck("pg_trgm", func(ctx context.Context) bool {
+		if pool == nil {
+			return false
+		}
+
+		var present int
+
+		return pool.QueryRow(ctx, "SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'").Scan(&present) == nil
+	}, nil)
 }

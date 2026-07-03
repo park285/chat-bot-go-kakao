@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -184,6 +185,73 @@ func TestPGMetadataRepoBootstrapBackfillsSequenceCounter(t *testing.T) {
 
 	if seq != 2 {
 		t.Fatalf("NextSeq() = %d, want 2 (bootstrap backfill from existing seq=1 avoids UNIQUE collision)", seq)
+	}
+}
+
+func TestPGMetadataRepoBootstrapRestoresMissingSequenceCounterPerPair(t *testing.T) {
+	repo, pool := setupMetadataRepo(t)
+	ctx := t.Context()
+
+	stamp := time.Now().UTC().Format("20060102150405.000000000")
+	roomA := "room-heal-a-" + stamp
+	userA := "user-heal-a"
+	roomB := "room-heal-b-" + stamp
+	userB := "user-heal-b"
+	cleanupCtx := context.WithoutCancel(ctx)
+
+	t.Cleanup(func() {
+		for _, p := range [][2]string{{roomA, userA}, {roomB, userB}} {
+			_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
+			_, _ = pool.Exec(cleanupCtx, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, p[0], p[1])
+		}
+	})
+
+	for seq := 1; seq <= 5; seq++ {
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO session_metadata (session_id, room_id, user_id, seq) VALUES ($1, $2, $3, $4)`,
+			fmt.Sprintf("%s:%s:%d", roomA, userA, seq), roomA, userA, seq,
+		); err != nil {
+			t.Fatalf("seed session_metadata seq=%d: %v", seq, err)
+		}
+	}
+
+	// pair B는 카운터만 존재: 전역 가드였다면 이 한 행 때문에 재실행이 통째로 스킵된다.
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO session_sequence_counters (room_id, user_id, next_seq) VALUES ($1, $2, 99)
+		 ON CONFLICT (room_id, user_id) DO UPDATE SET next_seq = EXCLUDED.next_seq`,
+		roomB, userB,
+	); err != nil {
+		t.Fatalf("seed pair B counter: %v", err)
+	}
+
+	if err := repo.Bootstrap(ctx); err != nil {
+		t.Fatalf("initial Bootstrap() error = %v", err)
+	}
+
+	if _, err := pool.Exec(ctx,
+		`DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomA, userA,
+	); err != nil {
+		t.Fatalf("delete pair A counter: %v", err)
+	}
+
+	if err := repo.Bootstrap(ctx); err != nil {
+		t.Fatalf("re-Bootstrap() error = %v", err)
+	}
+
+	seq, err := repo.NextSeq(ctx, roomA, userA)
+	if err != nil {
+		t.Fatalf("NextSeq() error = %v", err)
+	}
+
+	if seq != 6 {
+		t.Fatalf("NextSeq() = %d, want 6 (max(seq)=5 + 1; a global guard would leave pair A missing and return 1)", seq)
+	}
+
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO session_metadata (session_id, room_id, user_id, seq) VALUES ($1, $2, $3, $4)`,
+		fmt.Sprintf("%s:%s:%d", roomA, userA, seq), roomA, userA, seq,
+	); err != nil {
+		t.Fatalf("INSERT session_metadata at reissued seq=%d (UNIQUE collision means counter not healed): %v", seq, err)
 	}
 }
 
