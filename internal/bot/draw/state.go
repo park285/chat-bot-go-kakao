@@ -36,8 +36,6 @@ type drawStateMeta struct {
 	ThreadScope      int    `json:"threadScope"`
 	ObservedThreadID string `json:"observedThreadId"`
 	ChatLogID        string `json:"chatLogId"`
-	RoomType         string `json:"roomType"`
-	RoomLinkID       string `json:"roomLinkId"`
 	UserID           string `json:"userId"`
 }
 
@@ -98,8 +96,6 @@ func snapshotDrawStateMeta(meta *MessageMeta) drawStateMeta {
 		ThreadScope:      meta.ThreadScope,
 		ObservedThreadID: meta.ObservedThreadID,
 		ChatLogID:        meta.ChatLogID,
-		RoomType:         meta.RoomType,
-		RoomLinkID:       meta.RoomLinkID,
 		UserID:           meta.UserID,
 	}
 }
@@ -142,23 +138,11 @@ func drawStateScopes(meta *MessageMeta) ([]string, error) {
 	}
 
 	if tid := strings.TrimSpace(meta.ObservedThreadID); tid != "" {
-		keys := []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}
-
-		if isOpenChat(meta) {
-			keys = append(keys, build(pendingScopeAnchor+escapeDrawStateKeyPart(tid)))
-		}
-
-		return keys, nil
+		return []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}, nil
 	}
 
 	if tid := strings.TrimSpace(meta.ThreadID); tid != "" {
 		return []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}, nil
-	}
-
-	if isOpenChat(meta) {
-		if anchor := strings.TrimSpace(meta.ChatLogID); anchor != "" {
-			return []string{build(pendingScopeAnchor + escapeDrawStateKeyPart(anchor))}, nil
-		}
 	}
 
 	return []string{build(pendingScopeRoomRoot)}, nil

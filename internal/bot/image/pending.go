@@ -28,15 +28,12 @@ type PendingQuestion struct {
 }
 
 type PendingMeta struct {
-	RoomID                 string `json:"roomId"`
-	ThreadID               string `json:"threadId"`
-	ThreadScope            int    `json:"threadScope"`
-	ObservedThreadID       string `json:"observedThreadId"`
-	ChatLogID              string `json:"chatLogId"`
-	RoomType               string `json:"roomType"`
-	RoomLinkID             string `json:"roomLinkId"`
-	UserID                 string `json:"userId"`
-	ThreadFromChatLogGraft bool   `json:"threadFromChatLogGraft"`
+	RoomID           string `json:"roomId"`
+	ThreadID         string `json:"threadId"`
+	ThreadScope      int    `json:"threadScope"`
+	ObservedThreadID string `json:"observedThreadId"`
+	ChatLogID        string `json:"chatLogId"`
+	UserID           string `json:"userId"`
 }
 
 type PendingRecord struct {
@@ -52,15 +49,12 @@ func SnapshotPendingMeta(meta *MessageMeta) PendingMeta {
 	}
 
 	return PendingMeta{
-		RoomID:                 meta.RoomID,
-		ThreadID:               meta.ThreadID,
-		ThreadScope:            meta.ThreadScope,
-		ObservedThreadID:       meta.ObservedThreadID,
-		ChatLogID:              meta.ChatLogID,
-		RoomType:               meta.RoomType,
-		RoomLinkID:             meta.RoomLinkID,
-		UserID:                 meta.UserID,
-		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
+		RoomID:           meta.RoomID,
+		ThreadID:         meta.ThreadID,
+		ThreadScope:      meta.ThreadScope,
+		ObservedThreadID: meta.ObservedThreadID,
+		ChatLogID:        meta.ChatLogID,
+		UserID:           meta.UserID,
 	}
 }
 
@@ -70,15 +64,12 @@ func (m *PendingMeta) ToMessageMeta() MessageMeta {
 	}
 
 	return MessageMeta{
-		RoomID:                 m.RoomID,
-		ThreadID:               m.ThreadID,
-		ThreadScope:            m.ThreadScope,
-		ObservedThreadID:       m.ObservedThreadID,
-		ChatLogID:              m.ChatLogID,
-		RoomType:               m.RoomType,
-		RoomLinkID:             m.RoomLinkID,
-		UserID:                 m.UserID,
-		ThreadFromChatLogGraft: m.ThreadFromChatLogGraft,
+		RoomID:           m.RoomID,
+		ThreadID:         m.ThreadID,
+		ThreadScope:      m.ThreadScope,
+		ObservedThreadID: m.ObservedThreadID,
+		ChatLogID:        m.ChatLogID,
+		UserID:           m.UserID,
 	}
 }
 

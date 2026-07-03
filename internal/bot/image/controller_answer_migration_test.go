@@ -85,8 +85,6 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 		RoomID:           captureTestRoomID,
 		UserID:           captureTestUserID,
 		ChatLogID:        "ask-chat-log-1",
-		RoomType:         "OD",
-		RoomLinkID:       testOpenChatID,
 		ThreadID:         testImageChatLogID,
 		ObservedThreadID: testImageChatLogID,
 		ThreadScope:      3,

@@ -21,7 +21,6 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 		RoomID:           "room/1",
 		UserID:           "user 1",
 		ObservedThreadID: "thread/1",
-		RoomType:         "OpenChat",
 	}
 	state := &ImageState{
 		Prompt:    "first image",
@@ -81,11 +80,10 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 		{name: "nil meta", wantErr: true},
 		{name: "missing user", meta: &MessageMeta{RoomID: testRoomID}, wantErr: true},
 		{
-			name: "observed open chat thread also stores anchor scope",
-			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
+			name: "observed thread stores thread scope",
+			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1"},
 			want: []string{
 				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
-				"bot:draw:state:room%2F1:anchor:thread%2F1:user+1",
 			},
 		},
 		{
@@ -94,9 +92,9 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 			want: []string{"bot:draw:state:room:thread:thread:user"},
 		},
 		{
-			name: "open chat anchor",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat", RoomType: "OM"},
-			want: []string{"bot:draw:state:room:anchor:chat:user"},
+			name: "chat log without thread falls back to room root",
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat"},
+			want: []string{"bot:draw:state:room:room-root:user"},
 		},
 		{
 			name: "room root",

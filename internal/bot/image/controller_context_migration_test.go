@@ -178,8 +178,6 @@ func TestHandleIncomingImageCommand_DoesNotTakeOpenChatRootAnchorPendingWithoutC
 		ChatLogID:   testAnchorID,
 		ThreadID:    testAnchorID,
 		ThreadScope: 2,
-		RoomType:    "OD",
-		RoomLinkID:  testOpenChatID,
 	}
 	mustStorePendingImage(t, h, testPromptWhatImage, commandMeta)
 

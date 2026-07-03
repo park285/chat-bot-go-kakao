@@ -171,7 +171,6 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 		slog.String("thread_id", meta.ThreadID),
 		slog.String("session_thread_id", meta.SessionThreadKey()),
 		slog.Int("thread_scope", meta.ThreadScope),
-		slog.String("room_type", meta.RoomType),
 		slog.String("user_id", meta.UserID),
 		slog.Bool("command_accepted", parsed.Accepted),
 		slog.String("command_kind", string(parsed.Kind)),

@@ -13,14 +13,10 @@ type MessageContext struct {
 	ThreadScope        int
 	ObservedThreadID   string
 	ChatLogID          string
-	RoomType           string
-	RoomLinkID         string
 	UserID             string
 	SenderName         string
 	Mentions           []IncomingMentionTarget
 	MemoryEnabled      bool
-
-	ThreadFromChatLogGraft bool
 }
 
 // SessionStoreKeys는 세션 저장소 조회에 사용하는 복합 키이다.
@@ -58,10 +54,6 @@ func (m *MessageContext) CaptureThreadID() string {
 
 func (m *MessageContext) SessionThreadKey() string {
 	if m == nil {
-		return ""
-	}
-
-	if m.ThreadFromChatLogGraft {
 		return ""
 	}
 

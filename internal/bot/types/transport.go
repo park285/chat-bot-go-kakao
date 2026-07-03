@@ -7,8 +7,6 @@ type IncomingMessage struct {
 	SenderName  string
 	Mentions    []IncomingMentionTarget
 	ChatLogID   string
-	RoomType    string
-	RoomLinkID  string
 	ThreadID    string
 	ThreadScope int
 	Type        string

@@ -180,5 +180,5 @@ func assertPendingOpenChatAnchorScopeCleanup(t *testing.T, newStore func(t *test
 }
 
 func openChatAnchorMetaPair() (*MessageMeta, *MessageMeta) {
-	return chatAnchorMetaPair("OD", "open-chat-1")
+	return chatAnchorMetaPair()
 }

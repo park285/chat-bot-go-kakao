@@ -82,8 +82,6 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 		RoomID:      testRoomID,
 		UserID:      testUserID,
 		ChatLogID:   "reply-chat-log-1",
-		RoomType:    "OM",
-		RoomLinkID:  testOpenChatID,
 		ThreadID:    "reply-chat-log-1",
 		ThreadScope: 2,
 	}, "https://example.test/openchat.jpg", "배경을 밤하늘로 바꿔줘", true)
@@ -107,7 +105,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
-		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
+		ChatLogID: "ask-chat-log-1",
 	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
 	h.wait(t)
 
@@ -128,7 +126,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &MessageMeta{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
-		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
+		ChatLogID: "ask-chat-log-1",
 	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘", true)
 	h.wait(t)
 
@@ -150,7 +148,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 	})
 	meta := &MessageMeta{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
-		ChatLogID: "first-edit-chat-log", RoomType: "OD", RoomLinkID: testOpenChatID,
+		ChatLogID: "first-edit-chat-log",
 	}
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("first-edit"), MIMEType: testImageMimePng}

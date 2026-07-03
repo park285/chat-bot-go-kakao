@@ -155,7 +155,6 @@ func logGuardBlock(logger *slog.Logger, meta *messageContext, blocked *promptgua
 	logger.Warn("guard_block_detected",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("room_type", meta.RoomType),
 		slog.String("source", source),
 		slog.Float64("score", blocked.Score),
 		slog.Float64("threshold", blocked.Threshold),

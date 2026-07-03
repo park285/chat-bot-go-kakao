@@ -35,7 +35,6 @@ type RuntimeSummary struct {
 	HandlerTimeout       string                    `json:"handlerTimeout"`
 	ShutdownTimeout      string                    `json:"shutdownTimeout"`
 	MemoryIndexTimeout   string                    `json:"memoryIndexTimeout"`
-	IrisRequireHTTP2     bool                      `json:"irisRequireHTTP2"`
 	Transport            string                    `json:"transport"`
 	DrawWorkerProfile    *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
 	DrawPool             *DrawPoolSummary          `json:"drawPool,omitempty"`

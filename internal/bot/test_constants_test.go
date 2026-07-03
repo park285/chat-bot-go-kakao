@@ -25,7 +25,6 @@ const (
 	testRoleAssistant = "assistant"
 	testRoleSystem    = "system"
 
-	testOpenChatID     = "open-chat-1"
 	testImageChatLogID = "image-chat-log-1"
 	testAdminRoom      = "admin-room"
 	testOperatorID     = "operator-1"

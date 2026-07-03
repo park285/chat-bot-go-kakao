@@ -67,8 +67,6 @@ func richLawAdapterMessageContext() *messageContext {
 		ThreadScope:        2,
 		ObservedThreadID:   "observed-thread-law-adapter",
 		ChatLogID:          "chat-log-law-adapter",
-		RoomType:           "open",
-		RoomLinkID:         "room-link-law-adapter",
 		UserID:             "user-law-adapter",
 		SenderName:         "sender-law-adapter",
 	}

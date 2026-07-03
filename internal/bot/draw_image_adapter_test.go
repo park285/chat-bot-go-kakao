@@ -53,8 +53,6 @@ func newAdapterMessageContextFixture(prefix string, temperature float64) *messag
 		ThreadScope:        7,
 		ObservedThreadID:   prefix + "-observed-thread",
 		ChatLogID:          prefix + "-chat-log",
-		RoomType:           "OD",
-		RoomLinkID:         prefix + "-room-link",
 		UserID:             prefix + "-user",
 		SenderName:         prefix + "-sender",
 		Mentions: []IncomingMentionTarget{{
