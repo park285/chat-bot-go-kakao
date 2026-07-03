@@ -31,14 +31,6 @@ func newBarrierObservedRoomStore() *barrierObservedRoomStore {
 	return &barrierObservedRoomStore{release: make(chan struct{})}
 }
 
-func (s *barrierObservedRoomStore) SaveNicknameHistory(context.Context, string, string, profile.NicknameHistoryEntry) error {
-	return nil
-}
-
-func (s *barrierObservedRoomStore) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
-	return nil, nil
-}
-
 func (s *barrierObservedRoomStore) ObserveRoom(ctx context.Context, _ string) error {
 	s.entered.Add(1)
 
@@ -112,14 +104,6 @@ func TestServiceObserveIncomingRoomRetriesAfterInFlightFailure(t *testing.T) {
 type countingObservedRoomStore struct {
 	calls atomic.Int64
 	err   error
-}
-
-func (s *countingObservedRoomStore) SaveNicknameHistory(context.Context, string, string, profile.NicknameHistoryEntry) error {
-	return nil
-}
-
-func (s *countingObservedRoomStore) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
-	return nil, nil
 }
 
 func (s *countingObservedRoomStore) ObserveRoom(context.Context, string) error {

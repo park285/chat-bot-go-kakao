@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func TestServiceObserveIncomingRoomDeduplicatesDBCalls(t *testing.T) {
@@ -61,14 +59,6 @@ func TestServiceObserveIncomingRoomRetriesAfterStoreFailure(t *testing.T) {
 type stubObservedRoomStore struct {
 	rooms []string
 	err   error
-}
-
-func (s *stubObservedRoomStore) SaveNicknameHistory(context.Context, string, string, profile.NicknameHistoryEntry) error {
-	return nil
-}
-
-func (s *stubObservedRoomStore) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
-	return nil, nil
 }
 
 func (s *stubObservedRoomStore) ObserveRoom(_ context.Context, roomID string) error {
