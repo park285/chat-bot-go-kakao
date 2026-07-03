@@ -7,8 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/convert"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -115,7 +113,7 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOnCommand(ctx, meta, parsed)
 	},
 	parse.CommandHangang: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(hangang.Controller{Deps: hangangDepsVal(s)}).HandleHangangCommand(ctx, meta, parsed)
+		s.handleHangangCommand(ctx, meta, parsed)
 	},
 	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		release, ok := s.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(s))
@@ -138,10 +136,10 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 		newLawPackageController(s).HandleLawTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvert: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertCommand(ctx, meta, parsed)
+		s.handleConvertCommand(ctx, meta, parsed)
 	},
 	parse.CommandConvertTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(convert.Controller{Deps: convertDepsVal(s)}).HandleConvertTipCommand(ctx, meta, parsed)
+		s.handleConvertTipCommand(ctx, meta, parsed)
 	},
 	parse.CommandAdmin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		adminchat.NewController(adminchatDepsVal(s)).HandleAdminCommand(ctx, meta, parsed.Admin)

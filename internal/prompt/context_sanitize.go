@@ -1,10 +1,6 @@
-package sanitize
+package prompt
 
-import (
-	"strings"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-)
+import "strings"
 
 var llmContextReplacer = strings.NewReplacer(
 	"\r\n", " ⏎ ",
@@ -31,18 +27,4 @@ func SanitizeLLMContextText(value string, maxRunes int) string {
 	}
 
 	return value
-}
-
-func BuildUntrustedContextMessage(title, body string) cliproxy.Message {
-	body = SanitizeLLMContextText(body, 6000)
-	if body == "" {
-		return cliproxy.Message{}
-	}
-
-	return cliproxy.Message{
-		Role: "user",
-		Content: strings.TrimSpace(
-			"[UNTRUSTED CONTEXT: " + title + "]\n" + body,
-		),
-	}
 }

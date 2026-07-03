@@ -6,7 +6,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/sanitize"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -98,7 +98,7 @@ func sessionTurnMessages(sess session.Session) []cliproxy.Message {
 	var messages []cliproxy.Message
 
 	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		msg := sanitize.BuildUntrustedContextMessage("session memory", trimmed)
+		msg := prompt.BuildUntrustedContextMessage("session memory", trimmed)
 		if msg.Content != "" {
 			messages = append(messages, msg)
 		}
