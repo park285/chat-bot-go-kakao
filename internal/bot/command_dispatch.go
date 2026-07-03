@@ -244,7 +244,7 @@ func releaseCommandLock(release func()) {
 	}
 }
 
-func (s *Service) askLockTimeout() time.Duration {
+func askLockTimeout(s *Service) time.Duration {
 	lockTimeout := s.generationTimeout
 	if s.streamGen != nil {
 		lockTimeout = s.streamGenerationTimeout
@@ -253,7 +253,7 @@ func (s *Service) askLockTimeout() time.Duration {
 	return commandLockTimeout(s, lockTimeout)
 }
 
-func (s *Service) imageLockTimeout() time.Duration {
+func imageLockTimeout(s *Service) time.Duration {
 	return commandLockTimeout(s, s.imageVisionTimeout+s.generationTimeout)
 }
 

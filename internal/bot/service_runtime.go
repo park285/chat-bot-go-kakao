@@ -282,7 +282,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.askLockTimeout())
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
 	if !ok {
 		return
 	}

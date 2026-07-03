@@ -264,7 +264,7 @@ func (s *Service) rejectIfBanned(meta *messageContext) bool {
 
 	if isBannedUser(s.bannedUserIDs, meta) {
 		s.observeIgnoredCommand()
-		s.logBannedUser(meta)
+		logBannedUser(s.logger, meta)
 
 		return true
 	}
@@ -299,12 +299,12 @@ func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
 	return true
 }
 
-func (s *Service) logBannedUser(meta *messageContext) {
-	if s == nil || s.logger == nil {
+func logBannedUser(logger *slog.Logger, meta *messageContext) {
+	if logger == nil {
 		return
 	}
 
-	s.logger.Info(
+	logger.Info(
 		"bot_ask_rejected_banned_user",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),

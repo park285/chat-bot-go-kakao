@@ -93,7 +93,7 @@ func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *image.Me
 }
 
 func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
-	return r.imageLockTimeout()
+	return imageLockTimeout(r.Service)
 }
 
 func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
