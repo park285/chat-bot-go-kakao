@@ -9,6 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${ROOT_DIR}"
 
+source scripts/ci/lib/ephemeral-postgres.sh
+
 if [[ "${FULL_PRE_PUSH:-false}" == "true" ]]; then
   PRE_PUSH_MODE="${PRE_PUSH_MODE:-full}"
 else
@@ -28,67 +30,6 @@ RUN_DB_TESTS="${RUN_DB_TESTS:-true}"
 DB_TEST_IMAGE="${DB_TEST_IMAGE:-postgres:18.4}"
 DB_TEST_READY_TIMEOUT="${DB_TEST_READY_TIMEOUT:-60}"
 
-DB_TEST_CONTAINER=""
-
-cleanup_ephemeral_postgres() {
-  if [[ -n "${DB_TEST_CONTAINER}" ]]; then
-    docker rm -f "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
-    DB_TEST_CONTAINER=""
-  fi
-}
-
-start_ephemeral_postgres() {
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "[pre-push] docker not found; DB-backed migration tests would silently skip. Set RUN_DB_TESTS=false to bypass (emergency only)." >&2
-    exit 1
-  fi
-  if ! docker info >/dev/null 2>&1; then
-    echo "[pre-push] docker daemon unreachable; cannot provision ephemeral postgres. Set RUN_DB_TESTS=false to bypass (emergency only)." >&2
-    exit 1
-  fi
-
-  local password
-  password="$(openssl rand -hex 16)"
-  DB_TEST_CONTAINER="chatbotgo-dbtest-$$-${RANDOM}"
-
-  trap cleanup_ephemeral_postgres EXIT
-  trap 'cleanup_ephemeral_postgres; exit 130' INT
-  trap 'cleanup_ephemeral_postgres; exit 143' TERM
-
-  echo "[pre-push] starting ephemeral postgres image=${DB_TEST_IMAGE} container=${DB_TEST_CONTAINER}"
-  # superuser(postgres) DSN이 필수: dbmigrate/pg_trgm 테스트가 CREATE DATABASE·CREATE EXTENSION을 직접 실행한다.
-  docker run -d --name "${DB_TEST_CONTAINER}" \
-    -e POSTGRES_USER=postgres \
-    -e POSTGRES_PASSWORD="${password}" \
-    -e POSTGRES_DB=chatbot \
-    -p 127.0.0.1::5432 \
-    "${DB_TEST_IMAGE}" >/dev/null
-
-  local port_line host_port
-  port_line="$(docker port "${DB_TEST_CONTAINER}" 5432/tcp 2>/dev/null | head -n1 || true)"
-  host_port="${port_line##*:}"
-  if [[ -z "${host_port}" || "${host_port}" == "${port_line}" ]]; then
-    echo "[pre-push] failed to resolve mapped host port for ${DB_TEST_CONTAINER}" >&2
-    docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
-    exit 1
-  fi
-
-  echo "[pre-push] waiting for postgres readiness on 127.0.0.1:${host_port} (timeout ${DB_TEST_READY_TIMEOUT}s)"
-  local deadline=$((SECONDS + DB_TEST_READY_TIMEOUT))
-  until docker exec "${DB_TEST_CONTAINER}" pg_isready -q -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1; do
-    if (( SECONDS >= deadline )); then
-      echo "[pre-push] postgres not ready after ${DB_TEST_READY_TIMEOUT}s" >&2
-      docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
-      exit 1
-    fi
-    sleep 1
-  done
-
-  # DSN에 password가 들어가므로 절대 그대로 출력하지 않는다(로그 유출 방지).
-  export TEST_DATABASE_URL="postgres://postgres:${password}@127.0.0.1:${host_port}/chatbot?sslmode=disable"
-  echo "[pre-push] postgres ready; TEST_DATABASE_URL exported (127.0.0.1:${host_port}/chatbot, user=postgres)"
-}
-
 provision_db_for_tests() {
   if [[ "${RUN_DB_TESTS}" != "true" ]]; then
     echo "[pre-push] RUN_DB_TESTS=${RUN_DB_TESTS}; skipping ephemeral postgres — DB-backed integration tests will self-skip (emergency opt-out)" >&2
@@ -98,7 +39,7 @@ provision_db_for_tests() {
     echo "[pre-push] TEST_DATABASE_URL already set; using external database (no ephemeral container)"
     return 0
   fi
-  start_ephemeral_postgres
+  start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
 }
 
 run_perf_budget_gate() {
