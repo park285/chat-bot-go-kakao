@@ -126,8 +126,19 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 	t.Parallel()
 
-	for _, roomType := range []string{"OD", "OM", "open", testRoomTypeDirectChat, "MultiChat"} {
-		t.Run(roomType, func(t *testing.T) {
+	cases := []struct {
+		roomType       string
+		wantSessionKey string
+	}{
+		{"OD", ""},
+		{"OM", ""},
+		{"open", ""},
+		{testRoomTypeDirectChat, "3796822474849894401"},
+		{"MultiChat", "3796822474849894401"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.roomType, func(t *testing.T) {
 			t.Parallel()
 
 			incoming := incomingMessageFromIris(&webhook.Message{
@@ -136,21 +147,21 @@ func TestMessageContextFallsBackToChatLogIDForThreadReply(t *testing.T) {
 				JSON: &webhook.MessageJSON{
 					UserID:    captureTestUserID,
 					ChatLogID: "3796822474849894401",
-					RoomType:  roomType,
+					RoomType:  tc.roomType,
 				},
 			})
 			meta := messageContextFromIncoming(&incoming)
 
 			if meta.ThreadID != "3796822474849894401" {
-				t.Fatalf("threadID = %q, want chatLogID fallback", meta.ThreadID)
+				t.Fatalf("threadID = %q, want chatLogID fallback for reply targeting", meta.ThreadID)
 			}
 
 			if meta.ThreadScope != 2 {
 				t.Fatalf("threadScope = %d, want 2", meta.ThreadScope)
 			}
 
-			if meta.ThreadID == "" || meta.ThreadScope != 2 {
-				t.Fatalf("thread reply context = %#v, want thread fallback", meta)
+			if got := meta.SessionThreadKey(); got != tc.wantSessionKey {
+				t.Fatalf("sessionThreadKey() = %q, want %q for roomType %q", got, tc.wantSessionKey, tc.roomType)
 			}
 		})
 	}

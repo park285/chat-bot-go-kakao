@@ -25,6 +25,8 @@ func TestMessageContextFieldsAllUsable(t *testing.T) {
 		ThreadScope:        2,
 		ObservedThreadID:   "observed",
 		ChatLogID:          "log",
+		RoomType:           "group",
+		RoomLinkID:         "link",
 		UserID:             testUserID,
 		SenderName:         "sender",
 		Mentions: []IncomingMentionTarget{
@@ -56,7 +58,7 @@ func assertIdentityAndSessionFields(t *testing.T, m MessageContext) {
 func assertRoutingAndUserFields(t *testing.T, m MessageContext) {
 	t.Helper()
 
-	if m.ThreadScope != 2 || m.ChatLogID != "log" {
+	if m.ThreadScope != 2 || m.ChatLogID != "log" || m.RoomType != "group" || m.RoomLinkID != "link" {
 		t.Fatalf("routing fields mismatch: %+v", m)
 	}
 

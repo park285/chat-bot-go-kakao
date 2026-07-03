@@ -75,10 +75,12 @@ func TestIncomingMessageFromIrisTrimsStringFields(t *testing.T) {
 		Msg:  testAskCommand,
 		Room: "room-alias",
 		JSON: &webhook.MessageJSON{
-			ChatID:    "  chat-9  ",
-			UserID:    "  user-9  ",
-			ChatLogID: "  log-9  ",
-			Type:      "  text  ",
+			ChatID:     "  chat-9  ",
+			UserID:     "  user-9  ",
+			ChatLogID:  "  log-9  ",
+			RoomType:   "  DirectChat  ",
+			RoomLinkID: "  link-9  ",
+			Type:       "  text  ",
 		},
 	})
 
@@ -92,6 +94,14 @@ func TestIncomingMessageFromIrisTrimsStringFields(t *testing.T) {
 
 	if incoming.ChatLogID != "log-9" {
 		t.Fatalf("ChatLogID = %q, want trimmed log-9", incoming.ChatLogID)
+	}
+
+	if incoming.RoomType != testRoomTypeDirectChat {
+		t.Fatalf("RoomType = %q, want trimmed DirectChat", incoming.RoomType)
+	}
+
+	if incoming.RoomLinkID != "link-9" {
+		t.Fatalf("RoomLinkID = %q, want trimmed link-9", incoming.RoomLinkID)
 	}
 
 	if incoming.Type != testMessageTypeText {

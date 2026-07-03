@@ -17,6 +17,7 @@ const (
 	testImageQuestionCommand  = "!질문 이 사진 뭐야?"
 	testPromptQuestionCommand = "!질문 prompt"
 	testMIMEImagePNG          = "image/png"
+	testOpenChatID            = "open-chat-1"
 	testAnchorID              = "anchor-1"
 	testBannedUser            = "banned-user"
 )
@@ -340,8 +341,10 @@ func testImageMeta() *MessageMeta {
 
 func testOpenChatMeta(chatLogID string) *MessageMeta {
 	return &MessageMeta{
-		RoomID:    captureTestRoomID,
-		UserID:    captureTestUserID,
-		ChatLogID: chatLogID,
+		RoomID:     captureTestRoomID,
+		UserID:     captureTestUserID,
+		ChatLogID:  chatLogID,
+		RoomType:   "OD",
+		RoomLinkID: testOpenChatID,
 	}
 }
