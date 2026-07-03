@@ -24,7 +24,6 @@ func TestManifestOrder(t *testing.T) {
 		"0003_session_metadata.sql",
 		"0004_chat_summary_cursors.sql",
 		"0005_image_quota_usage.sql",
-		"0006_nickname_history.sql",
 		"0007_agent_memory.sql",
 		"0008_chatbotgo_observed_rooms.sql",
 		"0009_pg18_autovacuum_policy.sql",
@@ -33,6 +32,8 @@ func TestManifestOrder(t *testing.T) {
 		"0012_agent_memory_retention_index.sql",
 		"0013_recall_projection_indexes.sql",
 		"0014_projection_autovacuum.sql",
+		"0015_drop_nickname_history.sql",
+		"0016_drop_unused_memories_indexes.sql",
 	}
 
 	if len(got) != len(want) {
@@ -107,7 +108,7 @@ func TestApplyIdempotent(t *testing.T) {
 	}
 }
 
-// TestDriftBotTables는 SQL 파일(0003~0006)과 인라인 Go DDL이 동일한 스키마를
+// TestDriftBotTables는 SQL 파일(0003~0011)과 인라인 Go DDL이 동일한 스키마를
 // 만드는지 catalog 스냅샷으로 대조한다. 인라인 startup-DDL을 게이트 뒤로 옮긴 뒤에도
 // SQL 파일이 prod SSOT로서 동등함을 보장하는 nfr-gate다.
 func TestDriftBotTables(t *testing.T) {
@@ -120,7 +121,6 @@ func TestDriftBotTables(t *testing.T) {
 			"0003_session_metadata.sql",
 			"0004_chat_summary_cursors.sql",
 			"0005_image_quota_usage.sql",
-			"0006_nickname_history.sql",
 			"0008_chatbotgo_observed_rooms.sql",
 			"0010_nickname_projection.sql",
 			"0011_final_query_optimization.sql",
@@ -142,8 +142,8 @@ func TestDriftBotTables(t *testing.T) {
 		t.Fatalf("inline quota DDL: %v", err)
 	}
 
-	if err := profile.MigrateNicknameHistorySchema(ctx, inlineDB); err != nil {
-		t.Fatalf("inline nickname DDL: %v", err)
+	if err := profile.MigrateObservedRoomsSchema(ctx, inlineDB); err != nil {
+		t.Fatalf("inline observed rooms DDL: %v", err)
 	}
 
 	if err := profile.MigrateNicknameProjectionSchema(ctx, inlineDB); err != nil {

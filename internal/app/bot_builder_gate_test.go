@@ -82,7 +82,7 @@ func TestBuildQuotaEnforcer_BootstrapGate(t *testing.T) {
 	}
 }
 
-// TestBuildNicknameHistoryStore_BootstrapGate는 nickname_history 인라인 DDL이
+// TestBuildNicknameHistoryStore_BootstrapGate는 chatbotgo_observed_rooms 인라인 DDL이
 // 게이트로 제어됨을 검증한다.
 func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
@@ -99,10 +99,10 @@ func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
 		t.Fatal("gate=false: expected store, got nil")
 	}
 
-	if exists, err := dbtest.TableExists(ctx, db, "public", "nickname_history"); err != nil {
+	if exists, err := dbtest.TableExists(ctx, db, "public", "chatbotgo_observed_rooms"); err != nil {
 		t.Fatalf("table exists check: %v", err)
 	} else if exists {
-		t.Error("gate=false: nickname_history should NOT be created by inline DDL")
+		t.Error("gate=false: chatbotgo_observed_rooms should NOT be created by inline DDL")
 	}
 
 	cfg.DatabaseBootstrapEnabled = true
@@ -111,9 +111,9 @@ func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
 		t.Fatal("gate=true: expected store, got nil")
 	}
 
-	if exists, err := dbtest.TableExists(ctx, db, "public", "nickname_history"); err != nil {
+	if exists, err := dbtest.TableExists(ctx, db, "public", "chatbotgo_observed_rooms"); err != nil {
 		t.Fatalf("table exists check: %v", err)
 	} else if !exists {
-		t.Error("gate=true: nickname_history should be created by inline DDL")
+		t.Error("gate=true: chatbotgo_observed_rooms should be created by inline DDL")
 	}
 }

@@ -22,11 +22,6 @@ func TestMigration0007CreatesAgentMemorySchema(t *testing.T) {
 		"id TEXT PRIMARY KEY",
 		"scope_key TEXT NOT NULL",
 		"tags JSONB NOT NULL DEFAULT '[]'",
-		"CREATE INDEX IF NOT EXISTS idx_memories_body_trgm",
-		"CREATE INDEX IF NOT EXISTS idx_memories_title_trgm",
-		"CREATE INDEX IF NOT EXISTS idx_memories_summary_trgm",
-		"CREATE INDEX IF NOT EXISTS idx_memories_scope",
-		"ON memories (scope_key, updated_at DESC)",
 	} {
 		if !strings.Contains(sql, fragment) {
 			t.Fatalf("0007 migration missing %q", fragment)

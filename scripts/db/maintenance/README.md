@@ -70,5 +70,6 @@ LIMIT 20;
 제거했다. recall은 항상 `scope_key`/`room_id` 등치로 시작해 `idx_memories_scope_room_updated`가
 후보를 좁히고, OR 안의 `coalesce(col, '') % term` 분기는 함수 표현식이라 색인 자체가 불가능해
 trgm 인덱스가 BitmapOr 후보가 되지 못한다(같은 이유로 migration 0007의 per-column trgm 인덱스
-`idx_memories_title/summary/body_trgm`도 현재 쿼리 형태에서는 사용되지 않는다). scope 무관 global
+`idx_memories_title/summary/body_trgm`도 구조적으로 사용 불가였고, 0013 `idx_memories_scope_room_updated`에
+흡수된 잉여 인덱스 `idx_memories_scope`와 함께 migration 0016에서 제거했다). scope 무관 global
 document 검색을 도입하는 시점에 다시 추가한다.

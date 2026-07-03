@@ -13,7 +13,7 @@ func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.O
 	}
 
 	if in.Cfg.DatabaseBootstrapEnabled {
-		if err := profile.MigrateNicknameHistorySchema(ctx, in.QuotaDB); err != nil {
+		if err := profile.MigrateObservedRoomsSchema(ctx, in.QuotaDB); err != nil {
 			if in.Logger != nil {
 				in.Logger.Warn("nickname_history_schema_migration_failed", slog.Any("error", err))
 			}
@@ -22,7 +22,7 @@ func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.O
 		}
 	}
 
-	return profile.NewPostgresNicknameHistoryStore(in.QuotaDB)
+	return profile.NewPostgresObservedRoomStore(in.QuotaDB)
 }
 
 func buildNicknameProjectionStore(ctx context.Context, in *botBuildInput) profile.NicknameProjectionStore {

@@ -29,7 +29,7 @@ func testDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestPostgresNicknameHistoryStore_ObserveRoomIsIdempotent(t *testing.T) {
+func TestPostgresObservedRoomStore_ObserveRoomIsIdempotent(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
 
@@ -38,17 +38,13 @@ func TestPostgresNicknameHistoryStore_ObserveRoomIsIdempotent(t *testing.T) {
 		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS chatbotgo_observed_rooms"); err != nil {
 			t.Errorf("drop chatbotgo_observed_rooms: %v", err)
 		}
-
-		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS nickname_history"); err != nil {
-			t.Errorf("drop nickname_history: %v", err)
-		}
 	})
 
-	if err := MigrateNicknameHistorySchema(ctx, db); err != nil {
+	if err := MigrateObservedRoomsSchema(ctx, db); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	store := NewPostgresNicknameHistoryStore(db)
+	store := NewPostgresObservedRoomStore(db)
 	if err := store.ObserveRoom(ctx, "room-observed"); err != nil {
 		t.Fatalf("ObserveRoom(first) error = %v", err)
 	}

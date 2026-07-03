@@ -47,7 +47,6 @@ FROM pg_stat_user_indexes
 WHERE relname IN (
   'session_metadata',
   'image_quota_usage',
-  'nickname_history',
   'memories',
   'chatbotgo_observed_rooms'
 )
@@ -68,7 +67,6 @@ FROM pg_stat_user_tables
 WHERE relname IN (
   'session_metadata',
   'image_quota_usage',
-  'nickname_history',
   'memories',
   'chatbotgo_observed_rooms'
 )

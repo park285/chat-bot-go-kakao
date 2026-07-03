@@ -4,7 +4,6 @@
 0003 0003_session_metadata.sql
 0004 0004_chat_summary_cursors.sql
 0005 0005_image_quota_usage.sql
-0006 0006_nickname_history.sql
 0007 0007_agent_memory.sql
 0008 0008_chatbotgo_observed_rooms.sql
 0009 0009_pg18_autovacuum_policy.sql
@@ -13,3 +12,5 @@
 0012 0012_agent_memory_retention_index.sql
 0013 0013_recall_projection_indexes.sql
 0014 0014_projection_autovacuum.sql
+0015 0015_drop_nickname_history.sql
+0016 0016_drop_unused_memories_indexes.sql

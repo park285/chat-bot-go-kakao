@@ -19,8 +19,3 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories (scope_key, updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_memories_body_trgm ON memories USING gin (body gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_memories_title_trgm ON memories USING gin (title gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_memories_summary_trgm ON memories USING gin (summary gin_trgm_ops);
