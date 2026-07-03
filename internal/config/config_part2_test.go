@@ -29,6 +29,10 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("iris pool = (%d,%d,%v), want (30,12,75s)", cfg.IrisMaxIdleConns, cfg.IrisMaxIdleConnsPerHost, cfg.IrisIdleConnTimeout)
 	}
 
+	if cfg.IrisClientTimeout != 11*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 6*time.Second {
+		t.Fatalf("iris timeouts = (%v,%v,%v), want (11s,4s,6s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	}
+
 	if cfg.ImageQuotaDaily != 9 {
 		t.Fatalf("ImageQuotaDaily = %d, want %d", cfg.ImageQuotaDaily, 9)
 	}

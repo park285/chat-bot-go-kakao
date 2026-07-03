@@ -53,7 +53,7 @@ OpenBao policy/template files if used
 +
 +IRIS_TRANSPORT=h3
 +IRIS_BASE_URL=https://iris.internal:3001
-+IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem
++IRIS_H3_CA_FILE=/run/chatbotgo/certs/iris-ca.pem
 +IRIS_H3_INSECURE_SKIP_VERIFY=0
 ```
 

@@ -20,7 +20,7 @@ func newPprofListener(cfg *config.Config) *http.Server {
 		cfg.AdminToken,
 		cfg.AdminUserIDs,
 		cfg.AdminUserRoles,
-		admin.NewRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow),
+		newAdminRateLimiter(cfg.AdminRateLimit, cfg.AdminRateWindow),
 	)
 
 	return &http.Server{

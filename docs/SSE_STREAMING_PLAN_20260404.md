@@ -525,7 +525,7 @@ func (s *Service) logNotifyEvent(meta *messageContext, msgKey, event string) {
 **`maybeSendNotify` context 설계 근거**:
 - `sendReplyWithPolicy` → `sendReply` → `replyContext`가 내부적으로 `context.WithoutCancel(ctx)`를 적용함
 - 따라서 `maybeSendNotify`에서 별도 `context.WithTimeout(context.WithoutCancel(ctx), 10s)`를 설정해도 실제 전송 경로에서 무시됨
-- 실제 전송 timeout은 Iris client의 `http.Client.Timeout` (10초, `IRIS_CLIENT_TIMEOUT`)이 제어
+- 실제 전송 timeout은 Iris client의 `http.Client.Timeout` (10초, `IRIS_HTTP_TIMEOUT_SECONDS`)이 제어
 - 이중 래핑 대신 Iris client timeout에 의존하는 것으로 결정
 
 #### 6.6.8 알림 토글 핸들러 (`handleMemoryToggle` 패턴 재사용)

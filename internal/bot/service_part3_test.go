@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/shared-go/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
@@ -90,7 +91,7 @@ func newTestService(t *testing.T, sessions sessionStore, memoryClient memoryCont
 func withAdminOptions(opts Options) Options {
 	opts.Admin = &AdminOptions{
 		RoomIDs:    []string{testAdminRoom},
-		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, admin.NewRateLimiter(10, time.Minute)),
+		Authorizer: admin.NewAuthorizer("secret", []string{"admin-1", testViewerID, testOperatorID}, map[string]string{testViewerID: "viewer", testOperatorID: "operator"}, httputil.NewFixedWindowRateLimiter(10, time.Minute, httputil.FixedWindowOptions{})),
 		Runtime: admin.RuntimeSummary{
 			MetricsEnabled:     true,
 			GuardEnabled:       true,

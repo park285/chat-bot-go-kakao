@@ -35,7 +35,7 @@ func (a *App) routes() http.Handler {
 	a.registerReadyRuntimeRoute(mux)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
-		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
 		if a.metrics != nil && a.cfg.MetricsEnabled {
@@ -83,7 +83,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 	}
 
 	if a.cfg.AdminEnabled && strings.TrimSpace(a.cfg.AdminToken) != "" {
-		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
 		mux.Handle("/ready/runtime", adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
 

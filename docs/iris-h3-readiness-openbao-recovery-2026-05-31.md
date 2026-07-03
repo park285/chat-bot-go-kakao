@@ -20,8 +20,8 @@ Iris `IRIS_DEVICE_SMOKE_LIVE_CUTOVER=1` full reply/outbox/restart smoke가 Go bo
 대표 redacted 로그:
 
 ```text
-read IRIS_H3_CA_CERT_FILE: open /run/hololive-bot/certs/iris-ca.pem: no such file or directory
-read IRIS_H3_CA_CERT_FILE: open /run/chatbotgo/certs/iris-ca.pem: no such file or directory
+read IRIS_H3_CA_FILE: open /run/hololive-bot/certs/iris-ca.pem: no such file or directory
+read IRIS_H3_CA_FILE: open /run/chatbotgo/certs/iris-ca.pem: no such file or directory
 openbao-agent-*-service: error authenticating: permission denied
 ```
 
@@ -145,7 +145,7 @@ H3 control smoke:
 CHATBOTGO_HTTP3_LIVE_SMOKE=1 \
 IRIS_TRANSPORT=h3 \
 IRIS_BASE_URL=https://100.100.1.5:3001 \
-IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem \
+IRIS_H3_CA_FILE=/run/chatbotgo/certs/iris-ca.pem \
 ./scripts/http3-control-smoke.sh
 # HTTP/3 /ready ok: status=200 body={"status":"ready"}
 ```

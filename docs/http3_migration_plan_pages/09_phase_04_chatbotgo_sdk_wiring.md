@@ -95,7 +95,7 @@ TestAppShutdownClosesIrisClient
 
 ### 적용 내역
 
-- `Config`에 `IrisH3CACertFile`, `IrisH3ServerName`을 추가하고 `IRIS_H3_CA_CERT_FILE`, `IRIS_H3_SERVER_NAME` env 로딩을 연결했습니다.
+- `Config`에 `IrisH3CACertFile`, `IrisH3ServerName`을 추가하고 `IRIS_H3_CA_FILE`, `IRIS_H3_SERVER_NAME` env 로딩을 연결했습니다.
 - `IRIS_TRANSPORT=h3`는 `https://` base URL만 허용하고, `h2c`는 `http://` base URL만 허용하도록 bot config 검증을 추가했습니다.
 - `buildBoundaryClients`와 reply runtime의 Iris client 생성 경로에 `iris.WithH3CACertFile`, `iris.WithH3ServerName`을 전달했습니다.
 - `App.Close()`가 Iris client `Close()`를 호출하도록 lifecycle에 추가했습니다.

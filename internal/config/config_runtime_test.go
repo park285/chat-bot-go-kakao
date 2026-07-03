@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 )
@@ -97,7 +100,7 @@ func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
 func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_H3_CA_CERT_FILE", "/run/iris/h3-ca.crt")
+	t.Setenv("IRIS_H3_CA_FILE", "/run/iris/h3-ca.crt")
 	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
@@ -114,6 +117,104 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.IrisTransport != "h3" {
 		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
+	}
+}
+
+func TestApplyBotIrisEnvConfigFallsBackToLegacyH3CAFile(t *testing.T) {
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
+	cfg := &Config{}
+
+	t.Setenv("IRIS_H3_CA_CERT_FILE", "  /run/iris/legacy-h3-ca.crt  ")
+
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
+	}
+
+	if cfg.IrisH3CACertFile != "/run/iris/legacy-h3-ca.crt" {
+		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
+	}
+
+	assertLogContains(t, logs.String(), "IRIS_H3_CA_CERT_FILE", "IRIS_H3_CA_FILE")
+}
+
+func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "12")
+	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "4")
+	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "8")
+	t.Setenv("IRIS_CLIENT_TIMEOUT", "1ms")
+	t.Setenv("IRIS_DIAL_TIMEOUT", "1ms")
+	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "1ms")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.IrisClientTimeout != 12*time.Second || cfg.IrisDialTimeout != 4*time.Second || cfg.IrisResponseHeaderTimeout != 8*time.Second {
+		t.Fatalf("iris timeouts = (%v,%v,%v), want (12s,4s,8s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfigFallsBackToLegacyDurationVars(t *testing.T) {
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
+	cfg := &Config{}
+
+	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "")
+	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "")
+	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
+	t.Setenv("IRIS_CLIENT_TIMEOUT", "1500ms")
+	t.Setenv("IRIS_DIAL_TIMEOUT", "250ms")
+	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "750ms")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.IrisClientTimeout != 1500*time.Millisecond || cfg.IrisDialTimeout != 250*time.Millisecond || cfg.IrisResponseHeaderTimeout != 750*time.Millisecond {
+		t.Fatalf("iris legacy timeouts = (%v,%v,%v)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	}
+
+	got := logs.String()
+	assertLogContains(t, got, "IRIS_CLIENT_TIMEOUT", "IRIS_HTTP_TIMEOUT_SECONDS")
+	assertLogContains(t, got, "IRIS_DIAL_TIMEOUT", "IRIS_HTTP_DIAL_TIMEOUT_SECONDS")
+	assertLogContains(t, got, "IRIS_RESPONSE_HEADER_TIMEOUT", "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS")
+
+	if count := strings.Count(got, "deprecated Iris environment variable used"); count != 3 {
+		t.Fatalf("legacy timeout warning count = %d, want 3; logs=%s", count, got)
+	}
+}
+
+func TestApplyBotClientTimeoutEnvConfigRejectsNonPositiveValues(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "0")
+	t.Setenv("IRIS_HTTP_DIAL_TIMEOUT_SECONDS", "-3")
+	t.Setenv("IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS", "")
+	t.Setenv("IRIS_RESPONSE_HEADER_TIMEOUT", "0s")
+
+	applyBotClientTimeoutEnvConfig(cfg)
+
+	if cfg.IrisClientTimeout != 10*time.Second || cfg.IrisDialTimeout != 3*time.Second || cfg.IrisResponseHeaderTimeout != 10*time.Second {
+		t.Fatalf("non-positive timeouts = (%v,%v,%v), want defaults (10s,3s,10s)", cfg.IrisClientTimeout, cfg.IrisDialTimeout, cfg.IrisResponseHeaderTimeout)
+	}
+}
+
+func assertLogContains(t *testing.T, logs string, values ...string) {
+	t.Helper()
+
+	for _, value := range values {
+		if !strings.Contains(logs, value) {
+			t.Fatalf("logs = %s, want substring %q", logs, value)
+		}
 	}
 }
 
