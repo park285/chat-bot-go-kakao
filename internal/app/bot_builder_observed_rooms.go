@@ -7,7 +7,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
-func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.ObservedRoomStore {
+func buildObservedRoomStore(ctx context.Context, in *botBuildInput) profile.ObservedRoomStore {
 	if in == nil || in.QuotaDB == nil {
 		return nil
 	}
@@ -15,7 +15,7 @@ func buildNicknameHistoryStore(ctx context.Context, in *botBuildInput) profile.O
 	if in.Cfg.DatabaseBootstrapEnabled {
 		if err := profile.MigrateObservedRoomsSchema(ctx, in.QuotaDB); err != nil {
 			if in.Logger != nil {
-				in.Logger.Warn("nickname_history_schema_migration_failed", slog.Any("error", err))
+				in.Logger.Warn("observed_rooms_schema_migration_failed", slog.Any("error", err))
 			}
 
 			return nil

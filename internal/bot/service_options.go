@@ -44,7 +44,7 @@ type Options struct {
 	UserLocker                   userLocker
 	EscalationTracker            abuse.Tracker
 	ProfileLookup                profile.LookupClient
-	NicknameHistoryStore         profile.ObservedRoomStore
+	ObservedRoomStore            profile.ObservedRoomStore
 	NicknameProjection           profile.NicknameProjectionStore
 	QuotaEnforcer                *quota.Enforcer
 	Admin                        *AdminOptions

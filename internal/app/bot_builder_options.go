@@ -36,7 +36,7 @@ func buildBotOptions(
 		ChatAnalytics:                deps.Boundary.IrisClient,
 		ChatSummaryCursorStore:       resolveChatSummaryCursorStore(ctx, in),
 		ProfileLookup:                buildProfileLookup(in, deps, nicknameProjection),
-		NicknameHistoryStore:         buildNicknameHistoryStore(ctx, in),
+		ObservedRoomStore:            buildObservedRoomStore(ctx, in),
 		NicknameProjection:           nicknameProjection,
 		UserLocker:                   deps.Image.UserLocker,
 		EscalationTracker:            buildEscalationTracker(in),

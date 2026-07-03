@@ -106,7 +106,7 @@ type serviceFeatureDeps struct {
 	imageCreator               imageCreator
 	imageReplier               imageReplier
 	profileLookup              profile.LookupClient
-	nicknameHistoryStore       profile.ObservedRoomStore
+	observedRoomStore          profile.ObservedRoomStore
 	nicknameProjection         profile.NicknameProjectionStore
 	quotaEnforcer              *quota.Enforcer
 	lawProvider                *lawbot.Provider
@@ -144,7 +144,7 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		imageCreator:               opts.ImageCreator,
 		imageReplier:               opts.ImageReplier,
 		profileLookup:              opts.ProfileLookup,
-		nicknameHistoryStore:       opts.NicknameHistoryStore,
+		observedRoomStore:          opts.ObservedRoomStore,
 		nicknameProjection:         opts.NicknameProjection,
 		quotaEnforcer:              opts.QuotaEnforcer,
 		lawProvider:                opts.LawProvider,

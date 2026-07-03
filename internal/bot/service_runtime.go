@@ -120,7 +120,7 @@ func (s *Service) observeIncomingRoom(ctx context.Context, msg *IncomingMessage)
 		return
 	}
 
-	store := s.nicknameHistoryStore
+	store := s.observedRoomStore
 	if store == nil {
 		return
 	}

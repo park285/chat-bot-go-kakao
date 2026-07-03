@@ -82,9 +82,9 @@ func TestBuildQuotaEnforcer_BootstrapGate(t *testing.T) {
 	}
 }
 
-// TestBuildNicknameHistoryStore_BootstrapGate는 chatbotgo_observed_rooms 인라인 DDL이
+// TestBuildObservedRoomStore_BootstrapGate는 chatbotgo_observed_rooms 인라인 DDL이
 // 게이트로 제어됨을 검증한다.
-func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
+func TestBuildObservedRoomStore_BootstrapGate(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 	db := dbtest.NewTempDB(t, dsn, t.Name())
@@ -95,7 +95,7 @@ func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
 
 	in := &botBuildInput{QuotaDB: db, Cfg: cfg}
 
-	if store := buildNicknameHistoryStore(ctx, in); store == nil {
+	if store := buildObservedRoomStore(ctx, in); store == nil {
 		t.Fatal("gate=false: expected store, got nil")
 	}
 
@@ -107,7 +107,7 @@ func TestBuildNicknameHistoryStore_BootstrapGate(t *testing.T) {
 
 	cfg.DatabaseBootstrapEnabled = true
 
-	if store := buildNicknameHistoryStore(ctx, in); store == nil {
+	if store := buildObservedRoomStore(ctx, in); store == nil {
 		t.Fatal("gate=true: expected store, got nil")
 	}
 
