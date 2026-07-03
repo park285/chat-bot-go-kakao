@@ -240,8 +240,8 @@ func buildHangangReporter(in *botBuildInput) *hangang.Reporter {
 	}
 
 	hangangClient := hangang.NewClient(
-		"https://api.hangang.life/",
-		"https://api.ivl.is/hangangtemp",
+		in.Cfg.HangangAPIURL,
+		in.Cfg.HangangFallbackURL,
 		&hangang.ClientOptions{Timeout: in.Cfg.HangangAPITimeout},
 	)
 

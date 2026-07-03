@@ -158,6 +158,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
+	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
+	cfg.HangangFallbackURL = envutil.String("HANGANG_FALLBACK_URL", "https://api.ivl.is/hangangtemp")
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 

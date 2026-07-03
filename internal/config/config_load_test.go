@@ -64,6 +64,42 @@ func TestLoadCustomImageBackendsPreservesOrder(t *testing.T) {
 	}
 }
 
+func TestLoadHangangAPIURLDefaults(t *testing.T) {
+	setLoadTestEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.HangangAPIURL != "https://api.hangang.life/" {
+		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://api.hangang.life/")
+	}
+
+	if cfg.HangangFallbackURL != "https://api.ivl.is/hangangtemp" {
+		t.Fatalf("HangangFallbackURL = %q, want %q", cfg.HangangFallbackURL, "https://api.ivl.is/hangangtemp")
+	}
+}
+
+func TestLoadHangangAPIURLOverride(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("HANGANG_API_URL", "https://primary.example/temp")
+	t.Setenv("HANGANG_FALLBACK_URL", "https://fallback.example/temp")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.HangangAPIURL != "https://primary.example/temp" {
+		t.Fatalf("HangangAPIURL = %q, want %q", cfg.HangangAPIURL, "https://primary.example/temp")
+	}
+
+	if cfg.HangangFallbackURL != "https://fallback.example/temp" {
+		t.Fatalf("HangangFallbackURL = %q, want %q", cfg.HangangFallbackURL, "https://fallback.example/temp")
+	}
+}
+
 func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")

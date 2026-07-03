@@ -196,6 +196,8 @@ type AssetPathsConfig struct {
 	ResponseRendererPath string
 	UserTemplatesDir     string
 	HangangCommentsPath  string
+	HangangAPIURL        string
+	HangangFallbackURL   string
 	HangangAPITimeout    time.Duration
 }
 
