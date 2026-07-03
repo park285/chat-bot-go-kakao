@@ -22,6 +22,8 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		RoomID:           strings.TrimSpace(msg.RoomID),
 		UserID:           strings.TrimSpace(msg.UserID),
 		ChatLogID:        strings.TrimSpace(msg.ChatLogID),
+		RoomType:         strings.TrimSpace(msg.RoomType),
+		RoomLinkID:       strings.TrimSpace(msg.RoomLinkID),
 		ThreadID:         strings.TrimSpace(msg.ThreadID),
 		ObservedThreadID: strings.TrimSpace(msg.ThreadID),
 		SenderName:       strings.TrimSpace(msg.SenderName),
@@ -48,11 +50,25 @@ func isEmptyMessageContext(meta *messageContext) bool {
 func normalizeMessageThreadContext(meta *messageContext) {
 	if meta.ThreadID == "" && meta.ChatLogID != "" {
 		meta.ThreadID = meta.ChatLogID
+		meta.ThreadFromChatLogGraft = isOpenChatContext(meta)
 
 		if meta.ThreadScope == 0 {
 			meta.ThreadScope = 2
 		}
 	}
+}
+
+func isOpenChatContext(meta *messageContext) bool {
+	if meta == nil {
+		return false
+	}
+
+	roomType := strings.TrimSpace(meta.RoomType)
+	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
+		return true
+	}
+
+	return strings.TrimSpace(meta.RoomLinkID) != ""
 }
 
 func normalizeUserIDSet(userIDs []string) map[string]struct{} {
@@ -264,7 +280,7 @@ func (s *Service) rejectIfBanned(meta *messageContext) bool {
 
 	if isBannedUser(s.bannedUserIDs, meta) {
 		s.observeIgnoredCommand()
-		s.logBannedUser(meta)
+		logBannedUser(s.logger, meta)
 
 		return true
 	}
@@ -299,15 +315,17 @@ func (s *Service) skipThreadedImageIfGraftNotReady(meta *messageContext) bool {
 	return true
 }
 
-func (s *Service) logBannedUser(meta *messageContext) {
-	if s == nil || s.logger == nil {
+func logBannedUser(logger *slog.Logger, meta *messageContext) {
+	if logger == nil {
 		return
 	}
 
-	s.logger.Info(
+	logger.Info(
 		"bot_ask_rejected_banned_user",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
+		slog.String("room_type", meta.RoomType),
+		slog.String("room_link_id", meta.RoomLinkID),
 	)
 }
 
@@ -320,5 +338,7 @@ func logBannedRoom(logger *slog.Logger, meta *messageContext) {
 		"bot_ask_rejected_banned_room",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
+		slog.String("room_type", meta.RoomType),
+		slog.String("room_link_id", meta.RoomLinkID),
 	)
 }

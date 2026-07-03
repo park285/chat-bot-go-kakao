@@ -3,13 +3,11 @@ package image
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type MessageMeta = bottypes.MessageContext
@@ -27,10 +25,6 @@ const (
 	LockScopeAsk   = bottypes.LockScopeAsk
 	LockScopeImage = bottypes.LockScopeImage
 )
-
-type SessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-}
 
 type Metrics interface {
 	ObserveBotAskAccepted()
@@ -66,9 +60,7 @@ type Runtime interface {
 type Deps struct {
 	Runtime Runtime
 
-	PendingImages  PendingRepository
 	ObservedImages ObservedRepository
-	Sessions       SessionStore
 	Metrics        Metrics
 	Messages       *messageprovider.Provider
 	Logger         *slog.Logger
@@ -78,18 +70,4 @@ type Deps struct {
 
 type Controller struct {
 	Deps Deps
-}
-
-func sessionHasPriorUserQuestion(sessionState session.Session) bool {
-	for _, turn := range slices.Backward(sessionState.Turns) {
-		if len(turn.Content) == 0 {
-			continue
-		}
-
-		if turn.Role == "user" || turn.Role == "User" || turn.Role == "USER" {
-			return true
-		}
-	}
-
-	return false
 }

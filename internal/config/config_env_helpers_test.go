@@ -23,15 +23,17 @@ func TestParseLogLevel(t *testing.T) {
 	}
 }
 
-func TestLoadDotEnvFile(t *testing.T) {
+func TestLoadWithContextLoadsSharedDotEnvParser(t *testing.T) {
 	t.Setenv("EXISTING_KEY", "keep")
+	clearTestEnvKeys(t, "LOG_LEVEL", "FROM_DOT_ENV", "QUOTED_DOUBLE", "QUOTED_SINGLE", "EXPORTED_KEY")
 
 	dir := t.TempDir()
-
 	path := filepath.Join(dir, ".env")
+
 	if err := os.WriteFile(path, []byte(strings.Join([]string{
 		"",
 		"# comment",
+		"LOG_LEVEL=debug",
 		"FROM_DOT_ENV=value",
 		"QUOTED_DOUBLE=\"quoted\"",
 		"QUOTED_SINGLE='single-quoted'",
@@ -42,8 +44,16 @@ func TestLoadDotEnvFile(t *testing.T) {
 		t.Fatalf("WriteFile(.env) error = %v", err)
 	}
 
-	if err := loadDotEnvFile(path); err != nil {
-		t.Fatalf("loadDotEnvFile() error = %v", err)
+	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
+	t.Setenv("CHATBOTGO_DOTENV_PATH", path)
+
+	cfg, err := loadWithContext(t.Context(), "memory")
+	if err != nil {
+		t.Fatalf("loadWithContext() error = %v", err)
+	}
+
+	if cfg.LogLevel != slog.LevelDebug {
+		t.Fatalf("LogLevel = %v, want %v with shared dotenv parser", cfg.LogLevel, slog.LevelDebug)
 	}
 
 	if got := os.Getenv("FROM_DOT_ENV"); got != "value" {
@@ -64,6 +74,18 @@ func TestLoadDotEnvFile(t *testing.T) {
 
 	if got := os.Getenv("EXISTING_KEY"); got != "keep" {
 		t.Fatalf("EXISTING_KEY = %q, want %q", got, "keep")
+	}
+}
+
+func clearTestEnvKeys(t *testing.T, keys ...string) {
+	t.Helper()
+
+	for _, key := range keys {
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatalf("Unsetenv(%s) error = %v", key, err)
+		}
+
+		t.Cleanup(func() { _ = os.Unsetenv(key) })
 	}
 }
 

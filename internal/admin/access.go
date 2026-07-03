@@ -1,9 +1,10 @@
 package admin
 
 import (
-	"crypto/subtle"
 	"net/http"
 	"strings"
+
+	"github.com/park285/shared-go/pkg/httputil"
 )
 
 type Role uint8
@@ -22,10 +23,10 @@ type Principal struct {
 type Authorizer struct {
 	token   string
 	users   map[string]Role
-	limiter *RateLimiter
+	limiter *httputil.FixedWindowRateLimiter
 }
 
-func NewAuthorizer(token string, allowedUserIDs []string, roleOverrides map[string]string, limiter *RateLimiter) *Authorizer {
+func NewAuthorizer(token string, allowedUserIDs []string, roleOverrides map[string]string, limiter *httputil.FixedWindowRateLimiter) *Authorizer {
 	users := make(map[string]Role, len(allowedUserIDs)+len(roleOverrides))
 	for _, id := range allowedUserIDs {
 		id = strings.TrimSpace(id)
@@ -62,7 +63,7 @@ func (a *Authorizer) Authorize(r *http.Request, minimum Role) (Principal, int, b
 		return Principal{}, http.StatusUnauthorized, false
 	}
 
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderAdminToken)), []byte(a.token)) != 1 {
+	if !httputil.ConstantTimeStringEqual(r.Header.Get(HeaderAdminToken), a.token) {
 		return Principal{}, http.StatusUnauthorized, false
 	}
 

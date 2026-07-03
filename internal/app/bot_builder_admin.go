@@ -19,7 +19,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.H2CClient) *bot.Admin
 			in.Cfg.AdminToken,
 			in.Cfg.AdminUserIDs,
 			in.Cfg.AdminUserRoles,
-			admin.NewRateLimiter(in.Cfg.AdminRateLimit, in.Cfg.AdminRateWindow),
+			newAdminRateLimiter(in.Cfg.AdminRateLimit, in.Cfg.AdminRateWindow),
 		)
 	}
 

@@ -48,11 +48,11 @@ chatbotgo가 Iris control/reply/query API를 HTTP/3로 호출할 수 있도록 `
 +    if opts.h3CACertFile != "" {
 +        pemBytes, err := os.ReadFile(opts.h3CACertFile)
 +        if err != nil {
-+            return nil, fmt.Errorf("read IRIS_H3_CA_CERT_FILE: %w", err)
++            return nil, fmt.Errorf("read IRIS_H3_CA_FILE: %w", err)
 +        }
 +        pool := x509.NewCertPool()
 +        if !pool.AppendCertsFromPEM(pemBytes) {
-+            return nil, fmt.Errorf("parse IRIS_H3_CA_CERT_FILE")
++            return nil, fmt.Errorf("parse IRIS_H3_CA_FILE")
 +        }
 +        tlsCfg.RootCAs = pool
 +    }
@@ -195,4 +195,4 @@ PATH=/usr/local/go/bin:$PATH GOWORK=off /usr/local/go/bin/go test ./... # in /ro
 
 - 두 명령 모두 통과했습니다.
 - 필수 테스트 6개와 local HTTP/3 server 기반 `TestHTTP3ClientPingsLocalServer`가 통과했습니다.
-- 2026-05-10 live smoke에서 `CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_CERT_FILE=/run/chatbotgo/certs/iris-ca.pem ./scripts/http3-control-smoke.sh`가 `HTTP/3 /ready ok`로 통과했습니다.
+- 2026-05-10 live smoke에서 `CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_FILE=/run/chatbotgo/certs/iris-ca.pem ./scripts/http3-control-smoke.sh`가 `HTTP/3 /ready ok`로 통과했습니다.

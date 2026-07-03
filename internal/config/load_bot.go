@@ -1,9 +1,7 @@
 package config
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -11,9 +9,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/shared-go/pkg/envutil"
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 const (
@@ -23,6 +19,14 @@ const (
 	irisWorkerProfileModeAuto   = "auto"
 	irisWorkerProfileModeStrict = "strict"
 	irisWorkerProfileModeLegacy = "legacy"
+	irisH3CAFileEnv             = "IRIS_H3_CA_FILE"
+	legacyIrisH3CACertFileEnv   = "IRIS_H3_CA_CERT_FILE"
+	irisHTTPTimeoutSecondsEnv   = "IRIS_HTTP_TIMEOUT_SECONDS"
+	legacyIrisClientTimeoutEnv  = "IRIS_CLIENT_TIMEOUT"
+	irisHTTPDialTimeoutEnv      = "IRIS_HTTP_DIAL_TIMEOUT_SECONDS"
+	legacyIrisDialTimeoutEnv    = "IRIS_DIAL_TIMEOUT"
+	irisHTTPRespHeaderEnv       = "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS"
+	legacyIrisRespHeaderEnv     = "IRIS_RESPONSE_HEADER_TIMEOUT"
 )
 
 func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
@@ -66,7 +70,7 @@ func applyBotHTTPTransportEnvConfig(cfg *Config) {
 func applyBotIrisEnvConfig(cfg *Config) error {
 	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
 	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", "h3")
-	cfg.IrisH3CACertFile = envutil.String("IRIS_H3_CA_CERT_FILE", "")
+	cfg.IrisH3CACertFile = stringEnvWithLegacy(irisH3CAFileEnv, legacyIrisH3CACertFileEnv, "")
 	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 	cfg.IrisMaxIdleConns = envutil.Int("IRIS_MAX_IDLE_CONNS", 10)
 	cfg.IrisMaxIdleConnsPerHost = envutil.Int("IRIS_MAX_IDLE_CONNS_PER_HOST", 10)
@@ -275,107 +279,10 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 	return uint32(value)
 }
 
-func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
-	mode := resolveIrisWorkerProfileMode()
-	if mode == irisWorkerProfileModeLegacy {
-		applyIrisBotWebhookWorkerProfile(cfg, workerconfig.LegacyIrisBotWebhookWorkerProfile())
-
-		return nil
-	}
-
-	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, cfg)
-	if err != nil {
-		if !errors.Is(err, workerconfig.ErrWorkerProfileDisabled) {
-			if mode == irisWorkerProfileModeStrict {
-				return fmt.Errorf("fetch Iris bot webhook worker profile: %w", err)
-			}
-
-			slog.Warn("iris worker profile fetch failed; falling back to legacy worker profile",
-				slog.String("mode", mode),
-				slog.String("iris_base_url", redactBaseURL(cfg.IrisBaseURL)),
-				slog.Any("error", err),
-			)
-		}
-
-		profile = workerconfig.LegacyIrisBotWebhookWorkerProfile()
-	}
-
-	applyIrisBotWebhookWorkerProfile(cfg, profile)
-
-	return nil
-}
-
-func resolveIrisWorkerProfileMode() string {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(irisWorkerProfileModeEnv))) {
-	case irisWorkerProfileModeStrict:
-		return irisWorkerProfileModeStrict
-	case irisWorkerProfileModeLegacy, "off", "disabled":
-		return irisWorkerProfileModeLegacy
-	default:
-		return irisWorkerProfileModeAuto
-	}
-}
-
-func fetchIrisBotWebhookWorkerProfile(ctx context.Context, cfg *Config) (workerconfig.IrisBotWebhookWorkerProfile, error) {
-	if strings.TrimSpace(cfg.IrisBaseURL) == "" || strings.TrimSpace(cfg.IrisBotToken) == "" {
-		return workerconfig.LegacyIrisBotWebhookWorkerProfile(), workerconfig.ErrWorkerProfileDisabled
-	}
-
-	irisClient, err := iris.NewClient(
-		iris.WithBaseURL(cfg.IrisBaseURL),
-		iris.WithBotToken(cfg.IrisBotToken),
-		iris.WithTransport(cfg.IrisTransport),
-		iris.WithTimeout(cfg.IrisClientTimeout),
-		iris.WithDialTimeout(cfg.IrisDialTimeout),
-		iris.WithResponseHeaderTimeout(cfg.IrisResponseHeaderTimeout),
-		iris.WithIdleConnTimeout(cfg.IrisIdleConnTimeout),
-		iris.WithMaxIdleConns(cfg.IrisMaxIdleConns),
-		iris.WithMaxIdleConnsPerHost(cfg.IrisMaxIdleConnsPerHost),
-		iris.WithH3CACertFile(cfg.IrisH3CACertFile),
-		iris.WithH3ServerName(cfg.IrisH3ServerName),
-	)
-	if err != nil {
-		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("create Iris diagnostics client: %w", err)
-	}
-
-	defer func() {
-		_ = irisClient.Close()
-	}()
-
-	ctx, cancel := context.WithTimeout(ctx, cfg.IrisClientTimeout)
-	defer cancel()
-
-	diagnostics, err := irisClient.GetRuntimeDiagnostics(ctx)
-	if err != nil {
-		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("get Iris runtime diagnostics: %w", err)
-	}
-
-	profile, err := workerconfig.DecodeIrisBotWebhookWorkerProfileFromRuntimeDiagnostics(bytes.NewReader(diagnostics))
-	if err != nil {
-		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("decode Iris bot webhook worker profile: %w", err)
-	}
-
-	return profile, nil
-}
-
-func applyIrisBotWebhookWorkerProfile(cfg *Config, profile workerconfig.IrisBotWebhookWorkerProfile) {
-	cfg.WebhookWorkerCount = profile.Receive.Workers
-	cfg.WebhookQueueSize = profile.Receive.QueueSize
-	cfg.WebhookEnqueueTimeout = profile.Receive.EnqueueTimeout
-	cfg.WebhookHandlerTimeout = profile.Receive.HandlerTimeout
-	cfg.WorkerProfileVersion = profile.Version
-	cfg.WorkerProfileHash = profile.ProfileHash()
-	cfg.WebhookDedupTTL = profile.Receive.DedupTTL
-	cfg.WebhookDedupTimeout = profile.Receive.DedupTimeout
-	cfg.WebhookMaxBodyBytes = profile.Receive.MaxBodyBytes
-	cfg.CommandWorkers = profile.BotPool.Workers
-	cfg.CommandQueueSize = profile.BotPool.QueueSize
-}
-
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
-	cfg.IrisClientTimeout = envutil.Duration("IRIS_CLIENT_TIMEOUT", 10*time.Second)
-	cfg.IrisDialTimeout = envutil.Duration("IRIS_DIAL_TIMEOUT", 3*time.Second)
-	cfg.IrisResponseHeaderTimeout = envutil.Duration("IRIS_RESPONSE_HEADER_TIMEOUT", 10*time.Second)
+	cfg.IrisClientTimeout = durationSecondsEnvWithLegacy(irisHTTPTimeoutSecondsEnv, legacyIrisClientTimeoutEnv, 10*time.Second)
+	cfg.IrisDialTimeout = durationSecondsEnvWithLegacy(irisHTTPDialTimeoutEnv, legacyIrisDialTimeoutEnv, 3*time.Second)
+	cfg.IrisResponseHeaderTimeout = durationSecondsEnvWithLegacy(irisHTTPRespHeaderEnv, legacyIrisRespHeaderEnv, 10*time.Second)
 	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", time.Minute)
 	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
@@ -387,4 +294,47 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
 	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
 	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
+}
+
+func durationSecondsEnvWithLegacy(newKey, oldKey string, fallback time.Duration) time.Duration {
+	if strings.TrimSpace(os.Getenv(newKey)) != "" {
+		if seconds := envutil.Int(newKey, int(fallback/time.Second)); seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+
+		return fallback
+	}
+
+	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
+		warnDeprecatedIrisEnv(newKey, oldKey)
+
+		if legacy := envutil.Duration(oldKey, fallback); legacy > 0 {
+			return legacy
+		}
+
+		return fallback
+	}
+
+	return fallback
+}
+
+func stringEnvWithLegacy(newKey, oldKey, fallback string) string {
+	if strings.TrimSpace(os.Getenv(newKey)) != "" {
+		return envutil.String(newKey, fallback)
+	}
+
+	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
+		warnDeprecatedIrisEnv(newKey, oldKey)
+
+		return envutil.String(oldKey, fallback)
+	}
+
+	return fallback
+}
+
+func warnDeprecatedIrisEnv(newKey, oldKey string) {
+	slog.Warn("deprecated Iris environment variable used",
+		slog.String("old_var", oldKey),
+		slog.String("new_var", newKey),
+	)
 }

@@ -49,12 +49,6 @@ var knownContextWindowPrefixes = []struct {
 	{prefix: "claude-sonnet", window: 200000},
 }
 
-func ContextWindowForModel(model string) int {
-	window, _ := LookupContextWindow(model)
-
-	return window
-}
-
 func LookupContextWindow(model string) (int, ContextWindowSource) {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	if normalized == "" {

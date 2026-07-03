@@ -33,7 +33,7 @@ type App struct {
 	traceShutdown   func(context.Context) error
 	startedAt       time.Time
 	sessionStore    appSessionManager
-	readyCache      *ReadyStatusCache
+	readyCache      *runtimekit.ReadyStatusCache
 	irisClient      appIrisClient
 	valkeyClient    valkey.Client
 	writerGuard     *runtimekit.ValkeyWriterGuard

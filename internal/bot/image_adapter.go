@@ -9,14 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
-var (
-	ErrPendingImageCoordinationKey = image.ErrPendingCoordinationKey
-	ErrObservedImageAnchorKey      = image.ErrObservedAnchorKey
-)
-
-func newInMemoryPendingImageStore() image.PendingRepository {
-	return image.NewInMemoryPendingStore()
-}
+var ErrObservedImageAnchorKey = image.ErrObservedAnchorKey
 
 func newInMemoryObservedImageStore() image.ObservedRepository {
 	return image.NewInMemoryObservedStore()
@@ -28,17 +21,20 @@ func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
 	}
 
 	return &image.MessageMeta{
-		RoomID:             meta.RoomID,
-		ThreadID:           meta.ThreadID,
-		ActiveSessionID:    meta.ActiveSessionID,
-		ActiveThreadID:     meta.ActiveThreadID,
-		SessionModel:       meta.SessionModel,
-		SessionTemperature: meta.SessionTemperature,
-		ThreadScope:        meta.ThreadScope,
-		ObservedThreadID:   meta.ObservedThreadID,
-		ChatLogID:          meta.ChatLogID,
-		UserID:             meta.UserID,
-		SenderName:         meta.SenderName,
+		RoomID:                 meta.RoomID,
+		ThreadID:               meta.ThreadID,
+		ActiveSessionID:        meta.ActiveSessionID,
+		ActiveThreadID:         meta.ActiveThreadID,
+		SessionModel:           meta.SessionModel,
+		SessionTemperature:     meta.SessionTemperature,
+		ThreadScope:            meta.ThreadScope,
+		ObservedThreadID:       meta.ObservedThreadID,
+		ChatLogID:              meta.ChatLogID,
+		RoomType:               meta.RoomType,
+		RoomLinkID:             meta.RoomLinkID,
+		UserID:                 meta.UserID,
+		SenderName:             meta.SenderName,
+		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
 	}
 }
 
@@ -100,7 +96,7 @@ func (r serviceImageRuntime) AcquireUserLock(ctx context.Context, meta *image.Me
 }
 
 func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
-	return r.imageLockTimeout()
+	return imageLockTimeout(r.Service)
 }
 
 func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
@@ -144,9 +140,7 @@ func imageDepsVal(s *Service) image.Deps {
 	return image.Deps{
 		Runtime: serviceImageRuntime{s},
 
-		PendingImages:  s.pendingImages,
 		ObservedImages: s.observedImages,
-		Sessions:       s.sessions,
 		Metrics:        s.metrics,
 		Messages:       s.messages,
 		Logger:         s.logger,

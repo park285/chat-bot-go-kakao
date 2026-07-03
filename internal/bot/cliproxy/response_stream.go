@@ -13,6 +13,7 @@ import (
 
 	"github.com/openai/openai-go/v3/responses"
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
 func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
@@ -198,7 +199,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 		return fmt.Errorf("decode response.completed: %w", err)
 	}
 
-	state.usage = tokenUsageFromResponse(&event.Response.Usage)
+	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
 	if completedModel := strings.TrimSpace(event.Response.Model); completedModel != "" {
 		state.model = completedModel
 	}

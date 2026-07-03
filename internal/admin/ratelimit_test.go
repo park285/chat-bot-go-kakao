@@ -3,15 +3,17 @@ package admin
 import (
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/pkg/httputil"
 )
 
 func TestRateLimiterAllow(t *testing.T) {
 	t.Parallel()
 
-	limiter := NewRateLimiter(2, time.Minute)
 	now := time.Date(2026, time.March, 13, 2, 0, 0, 0, time.UTC)
-
-	limiter.now = func() time.Time { return now }
+	limiter := httputil.NewFixedWindowRateLimiter(2, time.Minute, httputil.FixedWindowOptions{
+		Now: func() time.Time { return now },
+	})
 
 	if !limiter.Allow("admin-1") {
 		t.Fatal("first allow = false")
@@ -29,10 +31,10 @@ func TestRateLimiterAllow(t *testing.T) {
 func TestRateLimiterResetsWindow(t *testing.T) {
 	t.Parallel()
 
-	limiter := NewRateLimiter(1, time.Minute)
 	now := time.Date(2026, time.March, 13, 2, 0, 0, 0, time.UTC)
-
-	limiter.now = func() time.Time { return now }
+	limiter := httputil.NewFixedWindowRateLimiter(1, time.Minute, httputil.FixedWindowOptions{
+		Now: func() time.Time { return now },
+	})
 
 	if !limiter.Allow("admin-1") {
 		t.Fatal("first allow = false")

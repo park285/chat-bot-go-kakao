@@ -15,6 +15,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 const (
@@ -34,7 +35,7 @@ func (a *App) routes() http.Handler {
 	a.registerReadyRuntimeRoute(mux)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
-		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
 		if a.metrics != nil && a.cfg.MetricsEnabled {
@@ -47,7 +48,7 @@ func (a *App) routes() http.Handler {
 		}, a.sessionStore, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
 	}
 
-	RegisterHealthRoutes(mux, HealthRoutesOptions{
+	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{
 		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
 			status := a.publicReadyStatus(ctx)
 			return status.Deps, status.Problems
@@ -82,7 +83,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 	}
 
 	if a.cfg.AdminEnabled && strings.TrimSpace(a.cfg.AdminToken) != "" {
-		adminLimiter := admin.NewRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
+		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
 		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
 		mux.Handle("/ready/runtime", adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
 
@@ -154,7 +155,7 @@ func (a *App) requireH3Webhook(next http.Handler) http.Handler {
 	})
 }
 
-func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
+func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
 	memoryEnabled := a.cfg != nil && a.cfg.LongTermMemoryEnabled
 
 	status := evaluateBotDependencyStatusWithIrisReady(ctx, memoryEnabled, a.valkeyClient, a.metadataPool, a.irisDependencyReady, a.quotaDB)
@@ -165,21 +166,21 @@ func (a *App) dependencyStatus(ctx context.Context) DependencyStatusSnapshot {
 	return status
 }
 
-func (a *App) cachedDependencyStatus(ctx context.Context) DependencyStatusSnapshot {
-	return CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
+func (a *App) cachedDependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
+	return runtimekit.CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
 }
 
-func (a *App) publicReadyStatus(_ context.Context) DependencyStatusSnapshot {
+func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSnapshot {
 	if a == nil || a.readyCache == nil {
-		return DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
+		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
 	}
 
 	deps, problems, ok := a.readyCache.Load(time.Now().UTC())
 	if !ok {
-		return DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
+		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
 	}
 
-	return DependencyStatusSnapshot{Deps: deps, Problems: problems}
+	return runtimekit.DependencyStatusSnapshot{Deps: deps, Problems: problems}
 }
 
 func (a *App) readyTimeout() time.Duration {
@@ -190,32 +191,32 @@ func (a *App) readyTimeout() time.Duration {
 	return a.cfg.ReadyTimeout
 }
 
-func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) DependencyStatusSnapshot {
-	checks := []DependencyCheck{
-		NewValkeyDependencyCheck(valkeyClient),
-		NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, memoryEnabled bool, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaDB *sql.DB) runtimekit.DependencyStatusSnapshot {
+	checks := []runtimekit.DependencyCheck{
+		runtimekit.NewValkeyDependencyCheck(valkeyClient),
+		runtimekit.NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
 	}
 
 	if memoryEnabled {
 		checks = append(checks,
-			NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }),
+			runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }),
 			newPGTrgmDependencyCheck(metadataPool),
 		)
 	}
 
 	if quotaDB != nil {
-		checks = append(checks, NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
+		checks = append(checks, runtimekit.NewDependencyCheck("quota-db", func(checkCtx context.Context) bool {
 			return quotaDB.PingContext(checkCtx) == nil
 		}, func(report *admin.DependencyStatus) {
 			report.QuotaDB = true
 		}))
 	}
 
-	return EvaluateDependencyStatus(ctx, checks...)
+	return runtimekit.EvaluateDependencyStatus(ctx, checks...)
 }
 
-func newPGTrgmDependencyCheck(pool *pgxpool.Pool) DependencyCheck {
-	return NewDependencyCheck("pg_trgm", func(ctx context.Context) bool {
+func newPGTrgmDependencyCheck(pool *pgxpool.Pool) runtimekit.DependencyCheck {
+	return runtimekit.NewDependencyCheck("pg_trgm", func(ctx context.Context) bool {
 		if pool == nil {
 			return false
 		}

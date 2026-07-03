@@ -51,6 +51,8 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 
 	incoming.UserID = strings.TrimSpace(msg.JSON.UserID)
 	incoming.ChatLogID = strings.TrimSpace(msg.JSON.ChatLogID)
+	incoming.RoomType = strings.TrimSpace(msg.JSON.RoomType)
+	incoming.RoomLinkID = strings.TrimSpace(msg.JSON.RoomLinkID)
 
 	if msg.JSON.ThreadID != nil {
 		incoming.ThreadID = strings.TrimSpace(*msg.JSON.ThreadID)

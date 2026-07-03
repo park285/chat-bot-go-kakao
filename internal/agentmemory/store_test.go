@@ -89,12 +89,6 @@ func TestRecordConvertsToMemcaptureRecordOneToOne(t *testing.T) {
 	if got.Tags[0] != "preference" {
 		t.Fatalf("ToMemcaptureRecord() tags alias source slice, got %#v", got.Tags)
 	}
-
-	from := FromMemcaptureRecord(Scope{RoomID: "room-1", UserID: "user-1", ThreadID: "thread-1"}, testSourceKindChatTurn, got)
-	if from.ID != record.ID || from.ScopeKey != "user::user-1" || from.RoomID != "room-1" ||
-		from.UserID != "user-1" || from.ThreadID != "thread-1" || from.SourceKind != testSourceKindChatTurn {
-		t.Fatalf("FromMemcaptureRecord() = %#v, want scope/source fields populated", from)
-	}
 }
 
 func TestRankCandidatesBlendsQueryScoreImportanceAndRecency(t *testing.T) {

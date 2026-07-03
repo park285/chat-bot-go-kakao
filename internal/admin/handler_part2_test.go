@@ -115,38 +115,23 @@ func TestHandlerAuditListInvalidCursor(t *testing.T) {
 	}
 }
 
-func TestBuildStatusResponse(t *testing.T) {
-	t.Parallel()
-
-	cfg := &config.Config{
-		Session: config.SessionConfig{MaxTurns: 9, MaxCount: 50, MaxPinned: 10, MaxListSize: 20, TemperatureMax: 1.5}, ObservabilityConfig: config.ObservabilityConfig{OTelExporterEndpoint: "otel:4317"}, IrisConfig: config.IrisConfig{
-			IrisTransport: "h2c",
-		}, MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryTopK:         7,
-			MemoryContextLimit: 5,
-		}, WebhookConfig: config.WebhookConfig{
-			WebhookWorkerCount:   4,
-			WebhookQueueSize:     32,
-			WorkerProfileVersion: 1,
-			WorkerProfileHash:    "profile-hash",
-		}, GuardConfig: config.GuardConfig{GuardEnabled: true},
-	}
-
-	resp := BuildStatusResponse(cfg, nil, DependencyStatus{Valkey: true}, []string{"iris"})
-
-	if resp.Status != "degraded" {
-		t.Fatalf("status = %q, want degraded", resp.Status)
-	}
-
-	if !resp.Dependencies.Valkey || resp.Runtime.SessionMaxTurns != 9 || resp.Runtime.MemoryTopK != 7 || !resp.Runtime.GuardEnabled || resp.Runtime.WorkerProfileHash != "profile-hash" {
-		t.Fatalf("response = %+v", resp)
-	}
-}
-
 func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
 	t.Parallel()
 
-	resp := BuildStatusResponseWithWebhookReceive(&config.Config{}, nil, DependencyStatus{}, nil, &WebhookReceiveSummary{
+	resp := BuildStatusResponseWithWebhookReceive(&config.Config{
+		GuardConfig: config.GuardConfig{
+			GuardEnabled: true,
+		},
+		Session: config.SessionConfig{
+			MaxTurns: 12,
+		},
+		MemoryStoreConfig: config.MemoryStoreConfig{
+			MemoryTopK: 7,
+		},
+		WebhookConfig: config.WebhookConfig{
+			WorkerProfileHash: "profile-hash-1",
+		},
+	}, nil, DependencyStatus{}, nil, &WebhookReceiveSummary{
 		WorkersConfigured: 8,
 		QueueSize:         64,
 		Pending:           3,
@@ -162,6 +147,22 @@ func TestBuildStatusResponseWithWebhookReceive(t *testing.T) {
 
 	if resp.Runtime.WebhookReceive.Pending != 3 || resp.Runtime.WebhookReceive.InFlight != 2 {
 		t.Fatalf("WebhookReceive = %+v", resp.Runtime.WebhookReceive)
+	}
+
+	if !resp.Runtime.GuardEnabled {
+		t.Fatal("GuardEnabled = false, want true")
+	}
+
+	if resp.Runtime.SessionMaxTurns != 12 {
+		t.Fatalf("SessionMaxTurns = %d, want 12", resp.Runtime.SessionMaxTurns)
+	}
+
+	if resp.Runtime.MemoryTopK != 7 {
+		t.Fatalf("MemoryTopK = %d, want 7", resp.Runtime.MemoryTopK)
+	}
+
+	if resp.Runtime.WorkerProfileHash != "profile-hash-1" {
+		t.Fatalf("WorkerProfileHash = %q, want profile-hash-1", resp.Runtime.WorkerProfileHash)
 	}
 }
 

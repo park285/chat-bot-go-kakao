@@ -31,7 +31,7 @@
 - 직접 호출 문장형 이벤트 정리: `admin_json_encode_failed`, `app_json_encode_failed`, `runtime_bootstrap_close_failed`, `admin_chat_command_failed`, `admin_audit_append_failed`, `lawindex_alias_glob_failed` 외 lawindex 4종. raw `"error", err` 스타일은 `slog.Any`로 통일.
 - `internal/admin/handler_routes.go` — `admin_request_denied` Warn(path/method/status) 추가.
 
-의도적 강등으로 판정해 유지한 것: `image_download_attempt`/`image_download_success`(2026-05-08 강등), `contextual_image_skipped`(2026-04-26 강등) — 이미지 1건당 다중 INFO 라인 노이즈 감소 목적이며, 호출 가시성은 `bot_message_received` + `answer_pipeline_stage`로 충분.
+의도적 강등으로 판정해 유지한 것: `image_download_attempt`/`image_download_success`(2026-05-08 강등) — 이미지 1건당 다중 INFO 라인 노이즈 감소 목적이며, 호출 가시성은 `bot_message_received` + `answer_pipeline_stage`로 충분. `contextual_image_skipped` 경로는 현재 코드에 없다.
 
 ## 3. 2차 수정 — 전수 검수 후속 (`2938ad874`)
 
@@ -78,7 +78,7 @@
 - "`admin_request_denied`가 전역 slog 의존이라 파일 로그 누락 가능" → 기각. `slog.SetDefault`가 prod 양 부트스트랩 경로(`app_logger.go:59`, `runtimekit/logger.go:57`)에서 항상 호출됨. 전역 의존 fragility로만 잔존.
 - "lifecycle goroutine recover 필요" → 격하. `ListenAndServe` 단일 호출이라 panic 표면이 거의 없고 errCh로 가시화됨.
 - "`hashForLog` SHA-256 인자 선평가" → 사실이나 실효 0(ask 분당 3건). P3.
-- "`PendingLookupScopes` err 무로그" → 도달성 낮음(수신부에서 RoomID 빈 메시지 조기 차단), 읽기 nil은 안전 처리. P3.
+- "pending image lookup err 무로그" → pending queue 경로 제거로 종료.
 
 ## 5. 성능 판정 — 로깅 기인 이슈 없음
 
@@ -106,7 +106,7 @@
 
 - MultiWriter stdout 블로킹 방어(컨테이너 stdout 수집기가 느려지는 환경에서만 의미).
 - `hashForLog` 지연 평가(`LogValuer` 또는 `Enabled` 가드) — 메시지율 수십 배 증가 시 착수.
-- `PendingLookupScopes` 실패 Debug 1줄.
+- pending image lookup 실패 Debug 항목은 pending queue 경로 제거로 종료.
 - admin `Handler`에 logger 주입(전역 의존 fragility 해소).
 - `runStreamNotifiers`/ghost prune goroutine recover 래퍼(command pool 경로는 `queued_pool.go` `safeRun`이 이미 recover+Error 로깅).
 
@@ -157,7 +157,7 @@
 - `hashForLog` 지연 평가: `lazyHash`(`slog.LogValuer`) 도입 — `bot_message_received` `question_hash`, `generation_failed` `question_hash`, memberidentity `payload_hash` 3곳. 레벨 미달 레코드에서 SHA-256 선평가 제거, emit 출력은 기존과 동일(기존 해시 동일성 테스트 유지 통과).
 - admin `Handler` logger 주입: `NewHandlerWithAuthorizer`에 logger 파라미터 추가(prod 유일 호출부 `app_routes.go`는 `a.logger` 전달), nil이면 `slog.Default()` 폴백 — 전역 의존 fragility 해소.
 - goroutine recover 래퍼: `runtimekit.RecoverLogged`(`goroutine_panic_recovered` Error + stack) 신설, `answer/pipeline.go` stream notifier·`app_ghost_prune.go` ghost prune loop에 적용.
-- `PendingLookupScopes` 실패 Debug: **이행하지 않음(근거 있는 기각)**. 현재 코드에서 `PendingLookupScopes`는 테스트 전용 — 라이브 경로(`pending_valkey.go` `Store`/`StoreWithKind`/`Take`)는 `PendingStoreKeys`/`PendingTakeScopes`를 사용해 에러를 wrap·전파한다. 스왈로우 경로가 운영에서 도달 불가하므로 로그 추가는 무의미. 함수 자체 제거는 별도 정리 항목으로 남김.
+- pending image lookup 실패 Debug: pending queue 경로 제거로 종료.
 
 ### 신설 관측 표면 요약
 

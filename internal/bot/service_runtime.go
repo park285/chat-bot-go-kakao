@@ -50,14 +50,6 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		}
 	}
 
-	if s.serviceFeatureDeps != nil {
-		if closer, ok := s.pendingImages.(interface{ Close() error }); ok {
-			if err := closer.Close(); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("close pending images: %w", err)
-			}
-		}
-	}
-
 	return firstErr
 }
 
@@ -290,7 +282,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 		return
 	}
 
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, s.askLockTimeout())
+	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
 	if !ok {
 		return
 	}

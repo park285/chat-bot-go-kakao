@@ -1,0 +1,52 @@
+package memoryv2
+
+import "testing"
+
+func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		model string
+		want  int
+	}{
+		{name: "claude opus prefix", model: "claude-opus-4-1-20260514", want: 200000},
+		{name: "claude sonnet prefix", model: "claude-sonnet-4-5-20260601", want: 200000},
+		{name: "gemini claude sonnet prefix", model: "gemini-claude-sonnet-4-5", want: 200000},
+		{name: "gpt codex spark exact", model: "gpt-5.3-codex-spark", want: 272000},
+		{name: "gpt codex spark trimmed case", model: " GPT-5.3-CODEX-SPARK ", want: 272000},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, source := LookupContextWindow(tt.model)
+			if got != tt.want || source != ContextWindowSourceKnown {
+				t.Fatalf("LookupContextWindow(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceKnown)
+			}
+		})
+	}
+}
+
+func TestLookupContextWindowUsesEnvOverride(t *testing.T) {
+	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.3-codex-spark=123456, claude-opus-4-1=654321")
+
+	tests := []struct {
+		name  string
+		model string
+		want  int
+	}{
+		{name: "exact override beats known model", model: "gpt-5.3-codex-spark", want: 123456},
+		{name: "case insensitive override", model: " CLAUDE-OPUS-4-1 ", want: 654321},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, source := LookupContextWindow(tt.model)
+			if got != tt.want || source != ContextWindowSourceOverride {
+				t.Fatalf("LookupContextWindow(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceOverride)
+			}
+		})
+	}
+}

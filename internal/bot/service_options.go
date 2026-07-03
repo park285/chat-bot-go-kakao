@@ -79,7 +79,6 @@ type ImageOptions struct {
 	ImageGen              ImageGenerator
 	ImageCreator          imageCreator
 	ImageReplier          imageReplier
-	PendingImageStore     image.PendingRepository
 	ObservedImageStore    image.ObservedRepository
 	DrawStateStore        drawStateRepository
 	ImageThreadGraftReady bool
@@ -140,10 +139,6 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.DrawWorkers = positiveInt(opts.DrawWorkers, 2)
 	opts.DrawQueueSize = positiveInt(opts.DrawQueueSize, 32)
 	opts.CaptureRateBurst = positiveInt(opts.CaptureRateBurst, 1)
-
-	if opts.PendingImageStore == nil {
-		opts.PendingImageStore = newInMemoryPendingImageStore()
-	}
 
 	if opts.ObservedImageStore == nil {
 		opts.ObservedImageStore = newInMemoryObservedImageStore()

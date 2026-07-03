@@ -4,8 +4,6 @@ import (
 	"context"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/convert"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -28,61 +26,6 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		},
 	}
 }
-
-type serviceConvertRuntime struct{ *Service }
-
-func (r serviceConvertRuntime) RejectIfBanned(meta *convert.MessageMeta) bool {
-	return r.rejectIfBanned(meta)
-}
-
-func (r serviceConvertRuntime) SendMarkdownReplyWithPolicy(
-	ctx context.Context,
-	meta *convert.MessageMeta,
-	markdown, failureLog string,
-) bool {
-	return r.sendMarkdownReplyWithPolicy(ctx, meta, markdown, replyPolicy{failureLog: failureLog})
-}
-
-func (r serviceConvertRuntime) SendConvertUsageReply(ctx context.Context, meta *convert.MessageMeta, markdown string) bool {
-	return r.sendMarkdownReplyWithPolicy(ctx, meta, markdown, replyPolicy{
-		failureLog: "send_convert_usage_message_failed",
-		observeSuccess: func(m botMetrics) {
-			m.ObserveBotUsageReply()
-		},
-	})
-}
-
-func convertDepsVal(s *Service) convert.Deps {
-	return convert.Deps{
-		Runtime:  serviceConvertRuntime{s},
-		Messages: s.messages,
-	}
-}
-
-var _ convert.Runtime = serviceConvertRuntime{}
-
-type serviceHangangRuntime struct{ *Service }
-
-func (r serviceHangangRuntime) SendReplyWithPolicy(ctx context.Context, meta *hangang.MessageMeta, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
-}
-
-func (r serviceHangangRuntime) SendLoggedFailureReply(
-	ctx context.Context,
-	meta *hangang.MessageMeta,
-	logKey, detail, messageKey, failureLog string,
-) {
-	r.sendLoggedFailureReply(ctx, meta, logKey, detail, messageKey, failureLog)
-}
-
-func hangangDepsVal(s *Service) hangang.Deps {
-	return hangang.Deps{
-		Runtime:  serviceHangangRuntime{s},
-		Reporter: s.hangang,
-	}
-}
-
-var _ hangang.Runtime = serviceHangangRuntime{}
 
 type serviceMemoryCmdRuntime struct{ *Service }
 

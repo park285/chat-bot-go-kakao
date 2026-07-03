@@ -119,11 +119,11 @@ func (r serviceDrawRuntime) AcquireUserLock(ctx context.Context, meta *draw.Mess
 }
 
 func (r serviceDrawRuntime) AskLockTimeout() time.Duration {
-	return r.askLockTimeout()
+	return askLockTimeout(r.Service)
 }
 
 func (r serviceDrawRuntime) ImageLockTimeout() time.Duration {
-	return r.imageLockTimeout()
+	return imageLockTimeout(r.Service)
 }
 
 func (r serviceDrawRuntime) RejectIfBanned(meta *draw.MessageMeta) bool {

@@ -37,6 +37,8 @@ func NewLogger(level slog.Level, _, dir, fileName string, rotation LogRotation) 
 		return nil, nil, fmt.Errorf("create logger: %w", err)
 	}
 
+	slog.SetDefault(logger)
+
 	return logger, closer, nil
 }
 

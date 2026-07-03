@@ -16,10 +16,6 @@ func ReadyStatusText(problems []string) string {
 	return "ready"
 }
 
-func BuildStatusResponse(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string) StatusResponse {
-	return BuildStatusResponseWithWebhookReceive(cfg, metrics, deps, problems, nil)
-}
-
 func BuildStatusResponseWithWebhookReceive(cfg *config.Config, metrics *observability.Metrics, deps DependencyStatus, problems []string, webhookReceive *WebhookReceiveSummary) StatusResponse {
 	return StatusResponse{
 		Status:       ReadyStatusText(problems),

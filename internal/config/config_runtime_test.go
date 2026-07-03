@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 )
@@ -97,7 +100,7 @@ func TestApplyBotHTTPTransportEnvConfigDefaultsToH3(t *testing.T) {
 func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_H3_CA_CERT_FILE", "/run/iris/h3-ca.crt")
+	t.Setenv("IRIS_H3_CA_FILE", "/run/iris/h3-ca.crt")
 	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
@@ -114,6 +117,39 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.IrisTransport != "h3" {
 		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
+	}
+}
+
+func TestApplyBotIrisEnvConfigFallsBackToLegacyH3CAFile(t *testing.T) {
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
+	cfg := &Config{}
+
+	t.Setenv("IRIS_H3_CA_CERT_FILE", "  /run/iris/legacy-h3-ca.crt  ")
+
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
+	}
+
+	if cfg.IrisH3CACertFile != "/run/iris/legacy-h3-ca.crt" {
+		t.Fatalf("IrisH3CACertFile = %q", cfg.IrisH3CACertFile)
+	}
+
+	assertLogContains(t, logs.String(), "IRIS_H3_CA_CERT_FILE", "IRIS_H3_CA_FILE")
+}
+
+func assertLogContains(t *testing.T, logs string, values ...string) {
+	t.Helper()
+
+	for _, value := range values {
+		if !strings.Contains(logs, value) {
+			t.Fatalf("logs = %s, want substring %q", logs, value)
+		}
 	}
 }
 
@@ -171,79 +207,6 @@ func TestApplySharedPromptAndGuardEnvConfigDefaultsStructuredOutputsEnabled(t *t
 
 	if cfg.PromptsStructuredOutputs {
 		t.Fatal("PromptsStructuredOutputs = true, want false when explicitly disabled")
-	}
-}
-
-func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeout(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("CLIPROXY_TIMEOUT", "17s")
-
-	applyBotClientTimeoutEnvConfig(cfg)
-
-	if cfg.CLIProxyTimeout != 17*time.Second {
-		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, 17*time.Second)
-	}
-
-	if cfg.LawKeywordExtractionTimeout != 17*time.Second {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, 17*time.Second)
-	}
-}
-
-func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) {
-	cfg := &Config{}
-
-	applyBotClientTimeoutEnvConfig(cfg)
-
-	if cfg.CLIProxyTimeout != time.Minute {
-		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, time.Minute)
-	}
-
-	if cfg.LawKeywordExtractionTimeout != time.Minute {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
-	}
-
-	if cfg.ImageVisionTimeout != 90*time.Second {
-		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 90*time.Second)
-	}
-
-	if cfg.ImageVisionMinBudget != 30*time.Second {
-		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 30*time.Second)
-	}
-}
-
-func TestApplyBotClientTimeoutEnvConfig_ImageVisionTimeoutLoadsCurrentNames(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("IMAGE_VISION_TIMEOUT", "88s")
-	t.Setenv("IMAGE_VISION_MIN_BUDGET", "33s")
-
-	applyBotClientTimeoutEnvConfig(cfg)
-
-	if cfg.ImageVisionTimeout != 88*time.Second {
-		t.Fatalf("ImageVisionTimeout = %v, want %v", cfg.ImageVisionTimeout, 88*time.Second)
-	}
-
-	if cfg.ImageVisionMinBudget != 33*time.Second {
-		t.Fatalf("ImageVisionMinBudget = %v, want %v", cfg.ImageVisionMinBudget, 33*time.Second)
-	}
-}
-
-func TestApplyBotClientTimeoutEnvConfig_StreamTimeoutDefaults(t *testing.T) {
-	cfg := &Config{}
-
-	applyBotClientTimeoutEnvConfig(cfg)
-
-	if cfg.CLIProxyStreamTimeout != 3*time.Minute {
-		t.Fatalf("CLIProxyStreamTimeout = %v, want %v", cfg.CLIProxyStreamTimeout, 3*time.Minute)
-	}
-
-	if cfg.StreamNotifyFirstDelay != 10*time.Second {
-		t.Fatalf("StreamNotifyFirstDelay = %v, want %v", cfg.StreamNotifyFirstDelay, 10*time.Second)
-	}
-
-	if cfg.StreamNotifySecondDelay != 40*time.Second {
-		t.Fatalf("StreamNotifySecondDelay = %v, want %v", cfg.StreamNotifySecondDelay, 40*time.Second)
 	}
 }
 

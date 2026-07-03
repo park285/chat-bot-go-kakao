@@ -2,88 +2,24 @@ package bot
 
 import "time"
 
-type botAskAcceptedObserver interface {
-	ObserveBotAskAccepted()
-}
-
-type botIgnoredObserver interface {
-	ObserveBotIgnored()
-}
-
-type botUsageReplyObserver interface {
-	ObserveBotUsageReply()
-}
-
-type botSafetyBlockedObserver interface {
-	ObserveBotSafetyBlocked()
-}
-
-type guardBlockObserver interface {
-	ObserveGuardBlock()
-}
-
-type botTemplateFailureObserver interface {
-	ObserveBotTemplateFailure()
-}
-
-type botGenerationFailureObserver interface {
-	ObserveBotGenerationFailure()
-}
-
-type botReplyFailureObserver interface {
-	ObserveBotReplyFailure()
-}
-
-type botAnswerReplyObserver interface {
-	ObserveBotAnswerReply()
-}
-
-type botMemoryCaptureEnqueueFailureObserver interface {
-	ObserveBotMemoryCaptureEnqueueFailure()
-}
-
-type botSessionAppendFailureObserver interface {
-	ObserveBotSessionAppendFailure()
-}
-
-type botAlreadyProcessingObserver interface {
-	ObserveBotAlreadyProcessing()
-}
-
-type drawAcceptedObserver interface {
-	ObserveDrawAccepted()
-}
-
-type drawQueueFullObserver interface {
-	ObserveDrawQueueFull()
-}
-
-type commandQueueFullObserver interface {
-	ObserveCommandQueueFull()
-}
-
-type llmGenerationObserver interface {
-	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
-}
-
 //nolint:interfacebloat // Bot metrics는 no-op 구현과 함께 하나의 명시적 계약으로 의도적으로 유지한다.
 type botMetrics interface {
-	botAskAcceptedObserver
-	botIgnoredObserver
-	botUsageReplyObserver
-	botSafetyBlockedObserver
-	guardBlockObserver
-	botTemplateFailureObserver
-	botGenerationFailureObserver
-	botReplyFailureObserver
-	botAnswerReplyObserver
-	botMemoryCaptureEnqueueFailureObserver
-	botSessionAppendFailureObserver
-	botAlreadyProcessingObserver
-	drawAcceptedObserver
-	drawQueueFullObserver
-	commandQueueFullObserver
-	llmGenerationObserver
+	ObserveBotAskAccepted()
+	ObserveBotIgnored()
+	ObserveBotUsageReply()
+	ObserveBotSafetyBlocked()
+	ObserveGuardBlock()
+	ObserveBotTemplateFailure()
+	ObserveBotGenerationFailure()
+	ObserveBotReplyFailure()
+	ObserveBotAnswerReply()
+	ObserveBotMemoryCaptureEnqueueFailure()
+	ObserveBotSessionAppendFailure()
+	ObserveBotAlreadyProcessing()
+	ObserveDrawAccepted()
+	ObserveDrawQueueFull()
+	ObserveCommandQueueFull()
+	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }
 
 type noopBotMetrics struct{}

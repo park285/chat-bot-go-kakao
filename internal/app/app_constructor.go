@@ -94,7 +94,7 @@ func newApp(
 		traceShutdown:   traceShutdown,
 		startedAt:       time.Now().UTC(),
 		sessionStore:    sessionStore,
-		readyCache:      NewReadyStatusCache(cfg.ReadyCacheTTL),
+		readyCache:      runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
 		irisClient:      irisClient,
 		valkeyClient:    valkeyClient,
 		writerGuard:     writerGuard,

@@ -49,7 +49,9 @@ func TestNewValkeyClientRejectsInvalidURL(t *testing.T) {
 }
 
 func TestNewLoggerAndClose(t *testing.T) {
-	t.Parallel()
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	dir := t.TempDir()
 
@@ -60,6 +62,10 @@ func TestNewLoggerAndClose(t *testing.T) {
 
 	if logger == nil || closer == nil {
 		t.Fatalf("logger=%v closer=%v", logger, closer)
+	}
+
+	if slog.Default() != logger {
+		t.Fatal("slog.Default() was not replaced with app logger")
 	}
 
 	logger.Warn("test_init")

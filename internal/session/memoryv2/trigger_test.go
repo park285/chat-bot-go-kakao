@@ -2,52 +2,6 @@ package memoryv2
 
 import "testing"
 
-func TestContextWindowForModel(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		model string
-		want  int
-	}{
-		{name: "legacy spark", model: " gpt-5.3-codex-spark ", want: 272000},
-		{name: "gpt-5.3 codex", model: "gpt-5.3-codex", want: 272000},
-		{name: "gpt-5.3 family", model: "gpt-5.3", want: 272000},
-		{name: testModelGPT54, model: testModelGPT54, want: 272000},
-		{name: "gpt-5.4 mini", model: "gpt-5.4-mini", want: 272000},
-		{name: modelGPT55, model: modelGPT55, want: 272000},
-		{name: "gpt-5.5 snapshot", model: modelGPT55 + "-2026-04-23", want: 272000},
-		{name: "gemini claude opus family", model: "gemini-claude-opus-4-6-thinking", want: 200000},
-		{name: "claude opus family", model: "claude-opus-4-6-thinking", want: 200000},
-		{name: "gemini claude sonnet family", model: "gemini-claude-sonnet-4-6", want: 200000},
-		{name: "claude sonnet family", model: "claude-sonnet-4-5", want: 200000},
-		{name: "unknown", model: "unknown-model", want: DefaultContextWindow},
-	}
-
-	for _, tt := range tests {
-		if got := ContextWindowForModel(tt.model); got != tt.want {
-			t.Fatalf("ContextWindowForModel(%s) = %d, want %d", tt.name, got, tt.want)
-		}
-	}
-}
-
-func TestContextWindowForModelEnvOverride(t *testing.T) {
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.4=222222,custom-model=654321")
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOW_FALLBACK", "54321")
-
-	if got := ContextWindowForModel(testModelGPT54); got != 222222 {
-		t.Fatalf("ContextWindowForModel(env override) = %d, want 222222", got)
-	}
-
-	if got := ContextWindowForModel("custom-model"); got != 654321 {
-		t.Fatalf("ContextWindowForModel(custom env override) = %d, want 654321", got)
-	}
-
-	if got := ContextWindowForModel("unknown-model"); got != 54321 {
-		t.Fatalf("ContextWindowForModel(env fallback) = %d, want 54321", got)
-	}
-}
-
 func TestShouldCompactReturnsFalseBelowSoftBudget(t *testing.T) {
 	t.Parallel()
 

@@ -113,6 +113,21 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 	}
 }
 
+func TestNewValkeyDependencyCheckUsesClient(t *testing.T) {
+	t.Parallel()
+
+	client := newRetryTestValkeyClient(t)
+	result := EvaluateDependencyStatus(t.Context(), NewValkeyDependencyCheck(client))
+
+	if !result.Deps.Valkey {
+		t.Fatalf("deps.Valkey = %t, want true", result.Deps.Valkey)
+	}
+
+	if len(result.Problems) != 0 {
+		t.Fatalf("problems = %#v, want nil", result.Problems)
+	}
+}
+
 func TestCachedDependencyStatusUsesFreshLoadOncePerTTL(t *testing.T) {
 	t.Parallel()
 

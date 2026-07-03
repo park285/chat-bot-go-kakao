@@ -18,7 +18,9 @@ func TestNewLoggerRejectsZeroRotation(t *testing.T) {
 }
 
 func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
-	t.Parallel()
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	dir := t.TempDir()
 
@@ -30,6 +32,10 @@ func TestNewLoggerWritesFileWithRotationApplied(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("NewLogger() error = %v", err)
+	}
+
+	if slog.Default() != logger {
+		t.Fatal("slog.Default() was not replaced with file logger")
 	}
 
 	logger.Info("rotation_probe")

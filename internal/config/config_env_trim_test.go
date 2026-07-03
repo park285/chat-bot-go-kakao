@@ -32,7 +32,7 @@ func TestApplyBotHTTPTransportEnvConfigTrimsWhitespace(t *testing.T) {
 func TestApplyBotIrisEnvConfigTrimsWhitespace(t *testing.T) {
 	cfg := &Config{}
 
-	t.Setenv("IRIS_H3_CA_CERT_FILE", "  /run/iris/h3-ca.crt  ")
+	t.Setenv("IRIS_H3_CA_FILE", "  /run/iris/h3-ca.crt  ")
 	t.Setenv("IRIS_H3_SERVER_NAME", "  iris.internal  ")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
