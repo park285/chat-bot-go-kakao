@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 )
 
 func irisClientOptionsFromConfig(
+	ctx context.Context,
 	cfg *config.Config,
 	logger *slog.Logger,
 	botToken string,
@@ -34,6 +36,10 @@ func irisClientOptionsFromConfig(
 
 	if token := strings.TrimSpace(botToken); token != "" {
 		options = append(options, iris.WithHMACSecret(token))
+	}
+
+	if guard := buildIrisH3DialGuard(ctx, cfg.IrisBaseURL, logger); guard != nil {
+		options = append(options, iris.WithH3DialGuard(guard))
 	}
 
 	return append(options, extra...)

@@ -31,7 +31,7 @@ func irisDependencyReady(ctx context.Context, cfg *config.Config, fallback appIr
 		return false
 	}
 
-	client, err := newIrisDependencyClient(cfg)
+	client, err := newIrisDependencyClient(ctx, cfg)
 	if err != nil {
 		if logger != nil {
 			logger.Warn("iris_dependency_client_create_failed", slog.Any("error", err))
@@ -47,7 +47,7 @@ func irisDependencyReady(ctx context.Context, cfg *config.Config, fallback appIr
 	return client.Ping(ctx)
 }
 
-func newIrisDependencyClient(cfg *config.Config) (*iris.H2CClient, error) {
+func newIrisDependencyClient(ctx context.Context, cfg *config.Config) (*iris.H2CClient, error) {
 	if cfg == nil {
 		return nil, errors.New("missing config")
 	}
@@ -58,6 +58,7 @@ func newIrisDependencyClient(cfg *config.Config) (*iris.H2CClient, error) {
 		iris.WithBaseURL(strings.TrimSpace(cfg.IrisBaseURL)),
 		iris.WithBotToken(botToken),
 	}, irisClientOptionsFromConfig(
+		ctx,
 		cfg,
 		nil,
 		botToken,

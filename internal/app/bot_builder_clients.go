@@ -47,7 +47,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		}
 	}
 
-	irisClient, err := buildIrisClient(in)
+	irisClient, err := buildIrisClient(ctx, in)
 	if err != nil {
 		return boundaryClients{}, fmt.Errorf("build iris client: %w", err)
 	}
@@ -201,7 +201,7 @@ func cliProxyClientOptions(in *botBuildInput, provider string) *cliproxy.ClientO
 	}
 }
 
-func buildIrisClient(in *botBuildInput) (*iris.H2CClient, error) {
+func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.H2CClient, error) {
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 
@@ -209,6 +209,7 @@ func buildIrisClient(in *botBuildInput) (*iris.H2CClient, error) {
 		iris.WithBaseURL(baseURL),
 		iris.WithBotToken(botToken),
 	}, irisClientOptionsFromConfig(
+		ctx,
 		in.Cfg,
 		in.Logger,
 		botToken,

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/iris-client-go/valkeydedup"
 	"github.com/park285/iris-client-go/webhook"
 	"github.com/valkey-io/valkey-go"
 
@@ -32,7 +33,7 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 	}
 
 	if valkeyClient != nil {
-		webhookOptions = append(webhookOptions, iris.WithValkeyDedup(valkeyClient))
+		webhookOptions = append(webhookOptions, valkeydedup.Option(valkeyClient))
 	}
 
 	wh, err := iris.NewWebhookHandler(handler, webhookOptions...)
