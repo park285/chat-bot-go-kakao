@@ -11,12 +11,14 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/shared"
+	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
 type Client struct {
 	openai          *openai.Client
 	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트
 	streamHTTP      *http.Client
+	responsesPreset *openaipreset.Client
 	baseURL         string
 	apiKey          string
 	defaultModel    string
@@ -44,10 +46,11 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 	}
 
 	// non-streaming 클라이언트: http.Client.Timeout 적용
-	client := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
+	nonStreamHTTP := &http.Client{
 		Timeout:   normalizedOpt.Timeout,
 		Transport: transport,
-	}))...)
+	}
+	client := openai.NewClient(append(commonOpts, option.WithHTTPClient(nonStreamHTTP))...)
 
 	// 스트리밍 전용 클라이언트: http.Client.Timeout 비활성 (context deadline만 사용)
 	streamClient := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
@@ -63,6 +66,7 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		openai:          &client,
 		streamOpenai:    &streamClient,
 		streamHTTP:      streamHTTP,
+		responsesPreset: newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider),
 		baseURL:         normalizedBaseURL,
 		apiKey:          strings.TrimSpace(apiKey),
 		defaultModel:    strings.TrimSpace(defaultModel),
@@ -84,28 +88,18 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 		return output, nil
 	}
 
-	resolvedModel := c.resolvedModel(req)
-	params := c.buildResponseParams(req)
-
-	if c.breaker == nil {
-		response, err := c.openai.Responses.New(ctx, params)
+	if hasCompletionInputImages(req) {
+		output, err := c.completeOpenAIResponsesWithLocalInput(ctx, req)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
+			return CompletionResult{}, fmt.Errorf("complete responses with local input: %w", err)
 		}
 
-		return completionResultFromResponse(response, resolvedModel), nil
+		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
-		response, err := c.openai.Responses.New(ctx, params)
-		if err != nil {
-			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
-		}
-
-		return completionResultFromResponse(response, resolvedModel), nil
-	})
+	output, err := c.completeOpenAIResponsesWithPreset(ctx, req)
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
+		return CompletionResult{}, fmt.Errorf("complete responses with preset: %w", err)
 	}
 
 	return output, nil

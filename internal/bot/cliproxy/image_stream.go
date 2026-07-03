@@ -14,6 +14,7 @@ import (
 
 	"github.com/openai/openai-go/v3/responses"
 	json "github.com/park285/shared-go/pkg/json"
+	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
 type imageGenerationStreamState struct {
@@ -273,12 +274,14 @@ func processImageGenerationPartialImage(state *imageGenerationStreamState, paylo
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
 	state.completed = true
 
-	if model := strings.TrimSpace(response.Model); model != "" {
+	completion := openaipreset.CompletionFromResponse(response, state.model)
+
+	if model := strings.TrimSpace(completion.Model); model != "" {
 		state.model = model
 	}
 
 	if state.text.Len() == 0 {
-		state.text.WriteString(extractCompletionText(response))
+		state.text.WriteString(completion.Text)
 	}
 
 	if len(state.imageData) > 0 {
@@ -312,7 +315,8 @@ func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *r
 		state.mimeType = mimeType
 	case "message":
 		if state.text.Len() == 0 {
-			state.text.WriteString(extractMessageText(item.Content))
+			response := &responses.Response{Output: []responses.ResponseOutputItemUnion{*item}}
+			state.text.WriteString(openaipreset.CompletionFromResponse(response, "").Text)
 		}
 	}
 
