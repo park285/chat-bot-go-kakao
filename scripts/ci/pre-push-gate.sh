@@ -162,7 +162,6 @@ done < <(find scripts -type f -name '*.sh' | sort)
 # build-go-binaries.sh runs the cross-cutting boundary guardrail (check-crosscutting-boundaries.sh).
 ./scripts/build-go-binaries.sh
 
-# 전체 유닛 테스트 (race 비포함 본 스위트).
 provision_db_for_tests
 echo "[pre-push] go test -count=1 ./..."
 go test -count=1 ./...
