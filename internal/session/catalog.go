@@ -17,8 +17,7 @@ const sessionIndexMaxEntries = 200
 var (
 	errCatalogUnavailable = errors.New("session catalog unavailable")
 	// 정상 경로는 NewSessionID() ULID만 들어오므로 운영 입력에서는 no-op 가드다.
-	errInvalidSessionID         = errors.New("invalid session id: not a ULID")
-	luaMigrateLegacySessionExec = valkey.NewLuaScript(luaMigrateLegacySession)
+	errInvalidSessionID = errors.New("invalid session id: not a ULID")
 )
 
 // ValkeySessionCatalog는 Valkey 기반 세션 인덱스와 활성 포인터를 관리한다.
@@ -267,54 +266,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 }
 
 func sessionStorageKeys(sessionID string) []string {
-	keys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
-
-	keys = append(keys, sessionKey(sessionID, "", ""))
-
-	keys = append(keys, memoryv2.SessionBundleKeys(sessionID)...)
-
-	return keys
-}
-
-func (c *ValkeySessionCatalog) MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (SessionRef, error) {
-	client, err := c.clientOrError()
-	if err != nil {
-		return SessionRef{}, fmt.Errorf("migrate legacy session client: %w", err)
-	}
-
-	sessionID, err := NewSessionID()
-	if err != nil {
-		return SessionRef{}, fmt.Errorf("migrate legacy session id: %w", err)
-	}
-
-	now := time.Now().UTC().Truncate(time.Second)
-	legacyKey := sessionKey(roomID, threadID, userID)
-	newKey := memoryv2.RecentKey(sessionID)
-	indexKey := memoryv2.SessionIndexKey(roomID, userID)
-
-	migrated, err := c.execMigrateLegacySession(ctx, client, legacyKey, newKey, indexKey, sessionID, now)
-	if err != nil {
-		return SessionRef{}, fmt.Errorf("migrate legacy session exec: %w", err)
-	}
-
-	if migrated == 0 {
-		ref, createErr := c.CreateSession(ctx, roomID, userID, threadID)
-		if createErr != nil {
-			return SessionRef{}, fmt.Errorf("migrate legacy session create: %w", createErr)
-		}
-
-		return ref, nil
-	}
-
-	if err := c.upsertSessionIndex(ctx, client, roomID, userID, sessionID, now); err != nil {
-		return SessionRef{}, fmt.Errorf("migrate legacy session index: %w", err)
-	}
-
-	if err := c.SetActiveSession(ctx, roomID, userID, sessionID); err != nil {
-		return SessionRef{}, fmt.Errorf("migrate legacy session active: %w", err)
-	}
-
-	return SessionRef{SessionID: sessionID, LastActivity: now}, nil
+	return memoryv2.SessionBundleKeys(sessionID)
 }
 
 // GhostPrune는 실제로 유효하지 않은 세션 인덱스 엔트리를 제거한다.

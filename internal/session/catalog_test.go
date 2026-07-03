@@ -74,14 +74,12 @@ func TestDeleteSessionRemovesFromIndexAndClearsKeys(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedSessionIndex(ctx, t, client, "room", "user", sessionID, time.Now().UTC())
-	seedStringKey(t, ctx, client, sessionKey(sessionID, "", ""), "turns")
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
 
 	if err := catalog.DeleteSession(ctx, "room", "user", sessionID); err != nil {
 		t.Fatalf("DeleteSession() error = %v", err)
 	}
 
-	assertKeyMissing(t, ctx, client, sessionKey(sessionID, "", ""))
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
 
 	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
@@ -133,7 +131,7 @@ func TestDeleteSessionRemovesMemoryV2BundleKeys(t *testing.T) {
 		t.Fatalf("DeleteSession() error = %v", err)
 	}
 
-	for _, key := range append([]string{sessionKey(sessionID, "", ""), testPinnedSessionKey(sessionID)}, memoryv2.SessionBundleKeys(sessionID)...) {
+	for _, key := range append([]string{testPinnedSessionKey(sessionID)}, memoryv2.SessionBundleKeys(sessionID)...) {
 		assertKeyMissing(t, ctx, client, key)
 	}
 }
@@ -276,7 +274,7 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 		t.Fatalf("PinSession() error = %v", err)
 	}
 
-	for _, key := range append([]string{sessionKey(sessionID, "", "")}, memoryv2.SessionBundleKeys(sessionID)...) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
 			t.Fatalf("TTL(%s) = %v, want persisted bundle key without ttl", key, ttl)
 		}
@@ -299,58 +297,9 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
 
-	for _, key := range append([]string{sessionKey(sessionID, "", "")}, memoryv2.SessionBundleKeys(sessionID)...) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {
 			t.Fatalf("TTL(%s) = %v, want positive ttl after unpin", key, ttl)
 		}
-	}
-}
-
-func TestMigrateLegacySessionRenamesKey(t *testing.T) {
-	t.Parallel()
-
-	catalog, _, client := newTestCatalog(t)
-	ctx := t.Context()
-	legacyKey := sessionKey("room", "thread", "user")
-
-	seedLegacySessionKey(t, ctx, client, legacyKey, 60)
-
-	ref, err := catalog.MigrateLegacySession(ctx, "room", "thread", "user")
-	if err != nil {
-		t.Fatalf("MigrateLegacySession() error = %v", err)
-	}
-
-	if !ValidateSessionID(ref.SessionID) {
-		t.Fatalf("MigrateLegacySession() sessionID = %q, want valid ULID", ref.SessionID)
-	}
-
-	assertKeyMissing(t, ctx, client, legacyKey)
-	assertMigratedRecentKey(t, ctx, client, ref.SessionID)
-	assertIndexedActiveSession(t, ctx, catalog, client, "room", "user", ref.SessionID)
-	assertMigratedManagedRecent(t, ctx, client, ref.SessionID)
-}
-
-func TestMigrateLegacySessionFallsBackToCreate(t *testing.T) {
-	t.Parallel()
-
-	catalog, _, client := newTestCatalog(t)
-	ctx := t.Context()
-
-	ref, err := catalog.MigrateLegacySession(ctx, "room", "thread", "user")
-	if err != nil {
-		t.Fatalf("MigrateLegacySession() error = %v", err)
-	}
-
-	if !ValidateSessionID(ref.SessionID) {
-		t.Fatalf("MigrateLegacySession() sessionID = %q, want valid ULID", ref.SessionID)
-	}
-
-	index, err := client.Do(ctx, client.B().Zrange().Key(memoryv2.SessionIndexKey("room", "user")).Min("0").Max("-1").Build()).AsStrSlice()
-	if err != nil {
-		t.Fatalf("Zrange(index) error = %v", err)
-	}
-
-	if len(index) != 1 || index[0] != ref.SessionID {
-		t.Fatalf("index = %#v, want [%q]", index, ref.SessionID)
 	}
 }

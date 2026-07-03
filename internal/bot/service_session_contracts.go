@@ -16,7 +16,6 @@ type sessionCatalog interface {
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
 	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
-	MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (session.SessionRef, error)
 	PinSession(ctx context.Context, sessionID string) error
 	UnpinSession(ctx context.Context, sessionID string) error
 }

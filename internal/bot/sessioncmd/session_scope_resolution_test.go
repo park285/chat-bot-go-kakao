@@ -179,39 +179,39 @@ func TestResolveActiveSession_ExistingActive(t *testing.T) {
 	}
 }
 
-func TestResolveActiveSession_MigrateLegacy(t *testing.T) {
+func TestResolveActiveSession_CreatesWhenNoActive(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
-		migrateRef:      session.SessionRef{SessionID: "SID-MIGRATED"},
+		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
 	}
 	repo := &stubMetadataRepoForResolve{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "legacy-thread", UserID: testUserID}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
-	if meta.ActiveSessionID != "SID-MIGRATED" {
-		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-MIGRATED")
+	if meta.ActiveSessionID != "SID-CREATED" {
+		t.Fatalf("activeSessionID = %q, want %q", meta.ActiveSessionID, "SID-CREATED")
 	}
 
 	// metadata 없을 때 webhook threadID로 fallback
-	if meta.ActiveThreadID != "legacy-thread" {
-		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "legacy-thread")
+	if meta.ActiveThreadID != "fresh-thread" {
+		t.Fatalf("activeThreadID = %q, want %q", meta.ActiveThreadID, "fresh-thread")
 	}
 }
 
-func TestResolveActiveSession_MigrateLegacyBackfillsMetadata(t *testing.T) {
+func TestResolveActiveSession_CreateBackfillsMetadata(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
-		migrateRef:      session.SessionRef{SessionID: "SID-MIGRATED"},
+		createdRef:      session.SessionRef{SessionID: "SID-CREATED"},
 	}
 	repo := &stubMetadataRepoForResolve{nextSeqVal: 7}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo})
-	meta := &messageContext{RoomID: testRoomID, ThreadID: "legacy-thread", UserID: testUserID}
+	meta := &messageContext{RoomID: testRoomID, ThreadID: "fresh-thread", UserID: testUserID}
 
 	if err := (Controller{Deps: svc.Deps()}).resolveActiveSession(t.Context(), meta); err != nil {
 		t.Fatalf("err = %v", err)
@@ -221,15 +221,15 @@ func TestResolveActiveSession_MigrateLegacyBackfillsMetadata(t *testing.T) {
 		t.Fatal("expected metadata backfill upsert to be called")
 	}
 
-	if repo.upsertMeta.SessionID != "SID-MIGRATED" || repo.upsertMeta.ThreadID != "legacy-thread" || repo.upsertMeta.Seq != 7 {
+	if repo.upsertMeta.SessionID != "SID-CREATED" || repo.upsertMeta.ThreadID != "fresh-thread" || repo.upsertMeta.Seq != 7 {
 		t.Fatalf("upsertMeta = %#v", repo.upsertMeta)
 	}
 }
 
-func TestResolveActiveSession_MigrateError(t *testing.T) {
+func TestResolveActiveSession_CreateError(t *testing.T) {
 	catalog := &stubCatalogForResolve{
 		activeSessionID: "",
-		migrateErr:      errors.New("valkey down"),
+		createErr:       errors.New("valkey down"),
 	}
 
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog})

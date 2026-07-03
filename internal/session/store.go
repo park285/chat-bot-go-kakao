@@ -121,7 +121,3 @@ func (s *Store) clientOrError() (valkey.Client, error) {
 
 	return s.client, nil
 }
-
-func sessionKey(roomID, threadID, userID string) string {
-	return "chatbot:session:{" + sessionScopeID(roomID, threadID, userID) + "}"
-}

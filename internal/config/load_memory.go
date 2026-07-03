@@ -37,7 +37,6 @@ func applyMemoryGeminiEnvConfig(cfg *Config) error {
 	cfg.GCPIndexLocation = envutil.String("MEMORY_INDEX_LOCATION", "global")
 	cfg.GCPImageLocation = envutil.String("GCP_IMAGE_LOCATION", "global")
 	cfg.GeminiIndexModel = envutil.String("MEMORY_INDEX_MODEL", "gemini-3.1-flash-lite-preview")
-	cfg.GeminiVisionModel = envutil.String("GEMINI_VISION_MODEL", "gemini-3.1-pro-preview")
 	cfg.GeminiImageGenModel = envutil.String("GEMINI_IMAGE_GEN_MODEL", "gemini-3.1-flash-image-preview")
 	cfg.GeminiImageAPIKey = cfg.GeminiAPIKey
 

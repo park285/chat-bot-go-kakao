@@ -14,7 +14,6 @@ type Catalog interface {
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
 	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
 	ClearActiveSession(ctx context.Context, roomID, userID string) error
-	MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (SessionRef, error)
 }
 
 // Pinner는 세션의 핀(고정) 상태를 관리한다.

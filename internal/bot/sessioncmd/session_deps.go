@@ -47,14 +47,13 @@ const (
 	UserLockScopeSession UserLockScope = "session"
 )
 
-//nolint:interfacebloat // 세션 카탈로그의 CRUD + 마이그레이션 + 고정 해제 기능은 모두 필수적이다.
+//nolint:interfacebloat // 세션 카탈로그의 CRUD + 고정 해제 기능은 모두 필수적이다.
 type Catalog interface {
 	CreateSession(ctx context.Context, roomID, userID, threadID string) (session.SessionRef, error)
 	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
 	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
-	MigrateLegacySession(ctx context.Context, roomID, threadID, userID string) (session.SessionRef, error)
 	PinSession(ctx context.Context, sessionID string) error
 	UnpinSession(ctx context.Context, sessionID string) error
 }

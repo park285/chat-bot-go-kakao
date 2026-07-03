@@ -14,7 +14,7 @@ func (s Controller) resolveActiveSession(ctx context.Context, meta *messageConte
 		return nil
 	}
 
-	sessionID, err := s.resolveOrMigrateSession(ctx, meta)
+	sessionID, err := s.resolveOrCreateSession(ctx, meta)
 	if err != nil {
 		return fmt.Errorf("resolve active session: %w", err)
 	}
@@ -56,7 +56,7 @@ func shouldStartNewSessionForIncomingThread(meta *messageContext) bool {
 	return currentThreadID != activeThreadID
 }
 
-func (s Controller) resolveOrMigrateSession(ctx context.Context, meta *messageContext) (string, error) {
+func (s Controller) resolveOrCreateSession(ctx context.Context, meta *messageContext) (string, error) {
 	sessionID, err := s.Deps.Catalog.GetActiveSession(ctx, meta.RoomID, meta.UserID)
 	if err != nil && s.Deps.Logger != nil {
 		s.Deps.Logger.Warn("get_active_session_failed", slog.Any("error", err))
@@ -66,9 +66,9 @@ func (s Controller) resolveOrMigrateSession(ctx context.Context, meta *messageCo
 		return sessionID, nil
 	}
 
-	ref, migrateErr := s.Deps.Catalog.MigrateLegacySession(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID)
-	if migrateErr != nil {
-		return "", fmt.Errorf("migrate legacy session: %w", migrateErr)
+	ref, createErr := s.Deps.Catalog.CreateSession(ctx, meta.RoomID, meta.UserID, meta.SessionThreadKey())
+	if createErr != nil {
+		return "", fmt.Errorf("create session: %w", createErr)
 	}
 
 	return ref.SessionID, nil

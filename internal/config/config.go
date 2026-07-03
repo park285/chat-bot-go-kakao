@@ -59,7 +59,6 @@ type GeminiConfig struct {
 	GCPIndexLocation         string
 	GCPImageLocation         string
 	GeminiIndexModel         string
-	GeminiVisionModel        string
 	GeminiImageGenModel      string
 	GeminiImageAPIKey        string
 	GeminiImageFallbackModel string

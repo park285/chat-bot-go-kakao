@@ -9,8 +9,6 @@ import (
 type stubCatalogForResolve struct {
 	activeSessionID string
 	activeErr       error
-	migrateRef      session.SessionRef
-	migrateErr      error
 	createdRef      session.SessionRef
 	createErr       error
 	setActiveID     string
@@ -41,10 +39,6 @@ func (c *stubCatalogForResolve) DeleteSession(context.Context, string, string, s
 func (c *stubCatalogForResolve) PinSession(context.Context, string) error { return nil }
 
 func (c *stubCatalogForResolve) UnpinSession(context.Context, string) error { return nil }
-
-func (c *stubCatalogForResolve) MigrateLegacySession(context.Context, string, string, string) (session.SessionRef, error) {
-	return c.migrateRef, c.migrateErr
-}
 
 type stubMetadataRepoForResolve struct {
 	metas        []session.SessionMetadata

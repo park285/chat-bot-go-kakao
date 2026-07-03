@@ -9,18 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
-func TestSessionKey(t *testing.T) {
-	t.Parallel()
-
-	if got := sessionKey(" room ", " thread ", " user "); got != "chatbot:session:{room:thread:user}" {
-		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:session:{room:thread:user}")
-	}
-
-	if got := sessionKey(" room ", "", ""); got != "chatbot:session:{room}" {
-		t.Fatalf("sessionKey() = %q, want %q", got, "chatbot:session:{room}")
-	}
-}
-
 func TestNilReceiverBehavior(t *testing.T) {
 	t.Parallel()
 
