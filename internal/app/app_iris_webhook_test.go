@@ -146,6 +146,57 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	}
 }
 
+func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
+	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
+
+	//nolint:gosec // 테스트용 webhook auth fixture다.
+	webhookToken := "cfg-webhook-token"
+	called := make(chan *webhook.Message, 1)
+
+	wh, err := buildIrisWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		nil,
+		&config.Config{
+			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken, IrisWebhookRequireHMAC: true}, WebhookConfig: config.WebhookConfig{
+				WebhookWorkerCount:    1,
+				WebhookQueueSize:      1,
+				WebhookEnqueueTimeout: time.Second,
+				WebhookHandlerTimeout: time.Second,
+				WebhookDedupTTL:       time.Second,
+				WebhookDedupTimeout:   time.Second,
+				WebhookMaxBodyBytes:   1 << 20,
+			},
+		},
+		signalMsgHandler{called: called},
+		&recordingWebhookTaskPool{},
+	)
+	if err != nil {
+		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		if closeErr := wh.Close(); closeErr != nil {
+			t.Errorf("wh.Close() error = %v", closeErr)
+		}
+	})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(validIrisWebhookBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-require-hmac-1")
+
+	rec := httptest.NewRecorder()
+	wh.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+
+	assertNoWebhookCallback(t, called)
+}
+
 func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 

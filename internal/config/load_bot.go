@@ -81,6 +81,7 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	}
 
 	cfg.IrisWebhookToken = webhookToken
+	cfg.IrisWebhookRequireHMAC = envutil.Bool("IRIS_WEBHOOK_REQUIRE_HMAC", false)
 
 	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
 	if err != nil {

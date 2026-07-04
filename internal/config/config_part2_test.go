@@ -17,6 +17,10 @@ func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, "test-webhook-token")
 	}
 
+	if !cfg.IrisWebhookRequireHMAC {
+		t.Fatal("IrisWebhookRequireHMAC = false, want true")
+	}
+
 	if cfg.IrisBotToken != "test-bot-token" {
 		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
 	}

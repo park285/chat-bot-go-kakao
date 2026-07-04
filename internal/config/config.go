@@ -22,6 +22,7 @@ type IrisConfig struct {
 	IrisMaxIdleConns          int
 	IrisMaxIdleConnsPerHost   int
 	IrisWebhookToken          string
+	IrisWebhookRequireHMAC    bool
 	IrisBotToken              string
 	IrisClientTimeout         time.Duration
 	IrisDialTimeout           time.Duration
