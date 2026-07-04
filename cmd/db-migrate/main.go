@@ -14,6 +14,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // sql.Open("pgx", ...) 드라이버 등록.
 	"github.com/park285/shared-go/pkg/db/sqldb"
+	sharedmigrate "github.com/park285/shared-go/pkg/dbmigrate"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
@@ -26,8 +27,6 @@ const (
 	defaultDBMigrateAdvisoryLockTimeout = 30 * time.Second
 	defaultDBMigrateLockTimeout         = 10 * time.Second
 	defaultDBMigrateStatementTimeout    = 4 * time.Minute
-	dbMigrateLockPollInterval           = 25 * time.Millisecond
-	dbMigrateUnlockTimeout              = 5 * time.Second
 )
 
 type dbMigrateRuntimeConfig struct {
@@ -115,22 +114,44 @@ func applyMigrationsWithSessionGuard(ctx context.Context, db *sql.DB, cfg dbMigr
 		return fmt.Errorf("configure migration session: %w", configureErr)
 	}
 
-	if lockErr := acquireMigrationAdvisoryLock(ctx, conn, cfg.AdvisoryLockTimeout); lockErr != nil {
-		return fmt.Errorf("acquire migration advisory lock: %w", lockErr)
+	var (
+		migrationStarted bool
+		migrationErr     error
+		unlockErr        error
+	)
+
+	lockErr := sharedmigrate.WithAdvisoryLock(ctx, sharedmigrate.SQLLockSession(conn), sharedmigrate.LockConfig{
+		Key:     dbMigrateAdvisoryLockKey,
+		Acquire: cfg.AdvisoryLockTimeout,
+		OnUnlockError: func(err error) {
+			if migrationErr != nil {
+				log.Print(err)
+
+				return
+			}
+
+			unlockErr = err
+		},
+	}, func(lockCtx context.Context) error {
+		migrationStarted = true
+
+		migrationErr = dbmigrate.Apply(lockCtx, conn)
+		if migrationErr != nil {
+			return migrationErr //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
+		}
+
+		return nil
+	})
+	if lockErr != nil {
+		if !migrationStarted {
+			return fmt.Errorf("acquire migration advisory lock: %w", lockErr)
+		}
+
+		return lockErr //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
 	}
 
-	defer func() {
-		if unlockErr := releaseMigrationAdvisoryLock(ctx, conn); unlockErr != nil {
-			if err == nil {
-				err = unlockErr
-			} else {
-				log.Print(unlockErr)
-			}
-		}
-	}()
-
-	if err := dbmigrate.Apply(ctx, conn); err != nil {
-		return err //nolint:wrapcheck // 호출자가 apply schema migrations로 감싼다.
+	if unlockErr != nil {
+		return unlockErr
 	}
 
 	return nil
@@ -143,49 +164,6 @@ func configureMigrationSession(ctx context.Context, conn *sql.Conn, cfg dbMigrat
 
 	if _, err := conn.ExecContext(ctx, "SELECT set_config('statement_timeout', $1, false)", postgresTimeoutValue(cfg.StatementTimeout)); err != nil {
 		return fmt.Errorf("set statement_timeout: %w", err)
-	}
-
-	return nil
-}
-
-func acquireMigrationAdvisoryLock(ctx context.Context, conn *sql.Conn, timeout time.Duration) error {
-	lockCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	ticker := time.NewTicker(dbMigrateLockPollInterval)
-	defer ticker.Stop()
-
-	for {
-		var acquired bool
-
-		if err := conn.QueryRowContext(lockCtx, "SELECT pg_try_advisory_lock($1)", dbMigrateAdvisoryLockKey).Scan(&acquired); err != nil {
-			return fmt.Errorf("migration advisory lock: try acquire: %w", err)
-		}
-
-		if acquired {
-			return nil
-		}
-
-		select {
-		case <-lockCtx.Done():
-			return fmt.Errorf("migration advisory lock: wait timeout after %s: %w", timeout, lockCtx.Err())
-		case <-ticker.C:
-		}
-	}
-}
-
-func releaseMigrationAdvisoryLock(ctx context.Context, conn *sql.Conn) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbMigrateUnlockTimeout)
-	defer cancel()
-
-	var released bool
-
-	if err := conn.QueryRowContext(ctx, "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey).Scan(&released); err != nil {
-		return fmt.Errorf("release migration advisory lock: %w", err)
-	}
-
-	if !released {
-		return errors.New("release migration advisory lock: lock was not held by session")
 	}
 
 	return nil
