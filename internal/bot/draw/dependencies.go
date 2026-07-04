@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -49,6 +50,19 @@ type ImageDownloadResult struct {
 }
 
 type MessageMeta = bottypes.MessageContext
+
+func isOpenChat(meta *MessageMeta) bool {
+	if meta == nil {
+		return false
+	}
+
+	roomType := strings.TrimSpace(meta.RoomType)
+	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), "O") {
+		return true
+	}
+
+	return strings.TrimSpace(meta.RoomLinkID) != ""
+}
 
 type ImageCreator interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)

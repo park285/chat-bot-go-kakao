@@ -15,6 +15,7 @@ import (
 
 const (
 	testThreadID          = "thread-1"
+	testOpenChatID        = "open-chat-1"
 	testImageChatLogID    = "image-chat-log-1"
 	testDrawCommand       = "!그림 cat"
 	testDrawAccepted      = "draw_accepted"
