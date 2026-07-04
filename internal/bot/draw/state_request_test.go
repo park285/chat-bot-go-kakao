@@ -2,6 +2,7 @@ package draw
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -21,6 +22,7 @@ func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 		RoomID:           "room/1",
 		UserID:           "user 1",
 		ObservedThreadID: "thread/1",
+		RoomType:         "OpenChat",
 	}
 	state := &ImageState{
 		Prompt:    "first image",
@@ -87,6 +89,14 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 			},
 		},
 		{
+			name: "observed open chat thread also stores anchor scope",
+			meta: &MessageMeta{RoomID: "room/1", UserID: "user 1", ObservedThreadID: "thread/1", RoomLinkID: "open"},
+			want: []string{
+				"bot:draw:state:room%2F1:thread:thread%2F1:user+1",
+				"bot:draw:state:room%2F1:anchor:thread%2F1:user+1",
+			},
+		},
+		{
 			name: "reply thread",
 			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread"},
 			want: []string{"bot:draw:state:room:thread:thread:user"},
@@ -95,6 +105,11 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 			name: "chat log without thread falls back to room root",
 			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat"},
 			want: []string{"bot:draw:state:room:room-root:user"},
+		},
+		{
+			name: "open chat anchor",
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat", RoomType: "OM"},
+			want: []string{"bot:draw:state:room:anchor:chat:user"},
 		},
 		{
 			name: "room root",
@@ -122,6 +137,29 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 				t.Fatalf("drawStateScopes() = %#v, want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
+	const legacy = `{"prompt":"p","image":{"data":null,"mimeType":"image/png"},"editCount":1,"meta":{"roomId":"room","threadId":"thread","threadScope":2,"observedThreadId":"","chatLogId":"chat","userId":"user"},"storedAt":"2026-05-24T12:00:00Z"}`
+
+	var record drawStateRecord
+
+	if err := json.Unmarshal([]byte(legacy), &record); err != nil {
+		t.Fatalf("Unmarshal legacy record error = %v", err)
+	}
+
+	if record.Meta.RoomType != "" || record.Meta.RoomLinkID != "" {
+		t.Fatalf("legacy meta = %#v, want zero RoomType/RoomLinkID", record.Meta)
+	}
+
+	legacyMeta := &MessageMeta{RoomType: record.Meta.RoomType, RoomLinkID: record.Meta.RoomLinkID}
+	if isOpenChat(legacyMeta) {
+		t.Fatal("isOpenChat(legacy meta) = true, want false for absent open-chat markers")
+	}
+
+	if state := record.toState(); state == nil || state.Prompt != "p" {
+		t.Fatalf("toState() = %#v, want decoded legacy state", state)
 	}
 }
 

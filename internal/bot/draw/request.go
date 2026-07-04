@@ -357,6 +357,10 @@ func hasThreadDrawContext(meta *MessageMeta) bool {
 		return true
 	}
 
+	if isOpenChat(meta) && strings.TrimSpace(meta.ChatLogID) != "" {
+		return true
+	}
+
 	return false
 }
 

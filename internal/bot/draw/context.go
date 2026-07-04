@@ -14,6 +14,7 @@ import (
 
 const (
 	pendingScopeThread   = "thread:"
+	pendingScopeAnchor   = "anchor:"
 	pendingScopeRoomRoot = "room-root"
 
 	messageRoleSystem    = "system"
