@@ -53,6 +53,7 @@ services:
     ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
     environment:
       <<: *app-file-log-env
+      GOMEMLIMIT: 450MiB
       SERVER_PORT: 30001
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     depends_on:
@@ -64,12 +65,14 @@ services:
   valkey:
     image: valkey/valkey:9.1.0-alpine3.23
     user: "999:1000"
+    command: ["valkey-server", "--maxmemory", "448mb"]
     ports:
       - "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD", "valkey-cli", "ping"]
     mem_limit: 512m
+    oom_score_adj: -300
     cpus: 0.5
     logging: *default-logging
 
@@ -122,6 +125,7 @@ services:
       - "pgdata18:/var/lib/postgresql/data"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"
     mem_limit: 2g
+    oom_score_adj: -300
     cpus: 1.0
     logging: *default-logging
 

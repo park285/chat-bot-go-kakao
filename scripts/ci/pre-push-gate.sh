@@ -111,7 +111,7 @@ cleanup_ephemeral_postgres
 run_perf_budget_gate
 
 # 의존성 취약점 스캔. GitHub CI(fast gate)에는 두지 않고 로컬 풀게이트가 책임진다.
-GOVULNCHECK_VERSION="v1.3.0"
+GOVULNCHECK_VERSION="v1.4.0"
 gobin="$(go env GOBIN)"
 go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
 govulncheck_bin="$(command -v govulncheck || true)"
