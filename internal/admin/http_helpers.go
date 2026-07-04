@@ -9,23 +9,28 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/httpjson"
+	"github.com/park285/shared-go/pkg/httputil"
+	sharedjson "github.com/park285/shared-go/pkg/json"
 )
 
 const jsonFieldStatus = "status"
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
-	httpjson.WriteResponse(w, status, payload, func(err error) {
+	w.Header().Set(httputil.HeaderContentType, httputil.ContentTypeJSON)
+	w.WriteHeader(status)
+
+	if err := sharedjson.NewEncoder(w).Encode(payload); err != nil {
 		slog.Error("admin_json_encode_failed", slog.Any("error", err))
-	})
+	}
 }
 
 func decodeAdminJSON(w http.ResponseWriter, r *http.Request, target any, invalidMessage string) bool {
-	status, err := httpjson.DecodeAdminRequest(w, r, target)
+	err := httputil.DecodeJSONRequest(w, r, target, httputil.DecodeJSONRequestOptions{})
 	if err == nil {
 		return true
 	}
 
+	status := httputil.DecodeJSONRequestStatus(err)
 	switch status {
 	case http.StatusRequestEntityTooLarge:
 		writeError(w, status, "request body too large")
