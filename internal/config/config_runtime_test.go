@@ -102,6 +102,7 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	t.Setenv("IRIS_H3_CA_FILE", "/run/iris/h3-ca.crt")
 	t.Setenv("IRIS_H3_SERVER_NAME", "iris.internal")
+	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "1")
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
@@ -117,6 +118,24 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 
 	if cfg.IrisTransport != "h3" {
 		t.Fatalf("IrisTransport = %q, want h3", cfg.IrisTransport)
+	}
+
+	if !cfg.IrisWebhookRequireHMAC {
+		t.Fatal("IrisWebhookRequireHMAC = false, want true")
+	}
+}
+
+func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACFalse(t *testing.T) {
+	cfg := &Config{IrisConfig: IrisConfig{IrisWebhookRequireHMAC: true}}
+
+	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "")
+
+	if err := applyBotIrisEnvConfig(cfg); err != nil {
+		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
+	}
+
+	if cfg.IrisWebhookRequireHMAC {
+		t.Fatal("IrisWebhookRequireHMAC = true, want false")
 	}
 }
 

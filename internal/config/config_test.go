@@ -85,6 +85,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/certs/chatbotgo-h3.crt",
 		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/certs/chatbotgo-h3.key",
 		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
+		"IRIS_WEBHOOK_REQUIRE_HMAC":               testBoolTrue,
 		"IRIS_BOT_TOKEN":                          "test-bot-token",
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
