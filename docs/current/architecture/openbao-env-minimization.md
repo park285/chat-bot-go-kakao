@@ -51,7 +51,7 @@ Redeploy helper:
 - Validates rendered env file readability and required key names without printing values:
   - `common.env`: `DATABASE_URL`, `IRIS_BASE_URL`, `IRIS_BOT_TOKEN`, `IRIS_WEBHOOK_TOKEN`, `VALKEY_URL`
   - `bot.env`: `DATABASE_URL`, `IRIS_BASE_URL`, `IRIS_BOT_TOKEN`, `IRIS_WEBHOOK_TOKEN`, `SERVER_PORT`, `VALKEY_URL`
-- `IRIS_WEBHOOK_REQUIRE_HMAC` is an optional rollout key; unset keeps the default token fallback path.
+- `IRIS_WEBHOOK_REQUIRE_HMAC` is an optional rollout key; unset keeps the default token fallback path, while signed requests are still HMAC-verified when signature headers are present.
 - Does not require `$ROOT_DIR/.env.chatbotgo`.
 
 ## Repo-Side Phase 1 Status (2026-06-06)

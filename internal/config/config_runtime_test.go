@@ -128,6 +128,8 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACFalse(t *testing.T) {
 	cfg := &Config{IrisConfig: IrisConfig{IrisWebhookRequireHMAC: true}}
 
+	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "")
+
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
 	}
