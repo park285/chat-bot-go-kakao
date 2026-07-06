@@ -4,16 +4,23 @@
 
 # Environment / secrets
 .env*
+*.env
 secrets/
 
 # Build artifacts
 bot
+**/*_test.go
+**/testdata
+**/testdata/**
 
 # Untracked vendor tree must never override the checksum-verified module cache.
 vendor/
 
 # Dockerfile builds from source; host-built binaries must never enter the build context.
 bin/*
+
+scripts/*
+!scripts/migrations
 
 # Logs
 logs/
@@ -26,12 +33,14 @@ docs/
 .tmp/
 .tools/
 artifacts/
+tools/
+.agents/
 .claude/
 .codex/
 .tasklists/
 .runlogs/
 .github/
-githooks/
+.githooks/
 .editorconfig
 .vscode/
 .idea/
@@ -39,3 +48,4 @@ githooks/
 # Docker (self-referential)
 Dockerfile
 docker-compose*.yml
+deploy/

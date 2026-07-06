@@ -12,16 +12,29 @@ ARG TARGETARCH=amd64
 ARG GOAMD64=v1
 
 COPY --link go.mod go.sum ./
+COPY --from=shared_go_workspace go.mod go.sum /workspace/shared-go/
+COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
+RUN go mod edit -replace github.com/park285/shared-go=/workspace/shared-go && \
+    go mod edit -replace github.com/park285/iris-client-go=/workspace/iris-client-go
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
-COPY --link . .
+COPY --from=shared_go_workspace pkg /workspace/shared-go/pkg
+COPY --from=iris_client_go_workspace iris /workspace/iris-client-go/iris
+COPY --from=iris_client_go_workspace internal /workspace/iris-client-go/internal
+COPY --from=iris_client_go_workspace webhook /workspace/iris-client-go/webhook
+COPY --from=iris_client_go_workspace valkeydedup /workspace/iris-client-go/valkeydedup
+COPY --link cmd ./cmd
+COPY --link internal ./internal
+COPY --link scripts/migrations ./scripts/migrations
+RUN printf 'app:x:1000:1000:app:/tmp:/sbin/nologin\n' > /tmp/passwd && \
+    printf 'app:x:1000:\n' > /tmp/group
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -ldflags="-s -w" -o /out/bot ./cmd/bot && \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/bot ./cmd/bot && \
     go version -m /out/bot | grep -q -- '-pgo=' && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -ldflags="-s -w" -o /out/db-migrate ./cmd/db-migrate && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -ldflags="-s -w" -o /out/healthcheck ./cmd/healthcheck
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/db-migrate ./cmd/db-migrate && \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
 FROM gcr.io/distroless/static-debian12@sha256:20bc6c0bc4d625a22a8fde3e55f6515709b32055ef8fb9cfbddaa06d1760f838 AS bot
 
@@ -37,11 +50,13 @@ LABEL org.opencontainers.image.title="chat-bot-go-kakao" \
 ENV TZ=Asia/Seoul
 WORKDIR /app
 
-COPY --from=source-build --chown=65532:65532 --link /out/bot /app/chat-bot
-COPY --from=source-build --chown=65532:65532 --link /out/db-migrate /app/db-migrate
-COPY --from=source-build --chown=65532:65532 --link /out/healthcheck /app/healthcheck
-COPY --chown=65532:65532 --link configs/ /app/configs/
+COPY --from=source-build --link /tmp/passwd /etc/passwd
+COPY --from=source-build --link /tmp/group /etc/group
+COPY --from=source-build --chown=1000:1000 --link /out/bot /app/chat-bot
+COPY --from=source-build --chown=1000:1000 --link /out/db-migrate /app/db-migrate
+COPY --from=source-build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
+COPY --chown=1000:1000 --link configs/ /app/configs/
 
-EXPOSE 30001 31001
-USER 65532:65532
+EXPOSE 30001/tcp 31001/tcp 31001/udp 31091/tcp 31061/tcp
+USER 1000:1000
 ENTRYPOINT ["/app/chat-bot"]

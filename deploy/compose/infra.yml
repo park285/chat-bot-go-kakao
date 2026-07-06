@@ -2,7 +2,52 @@ name: chat-bot-go-kakao
 
 x-logging: &default-logging
   driver: json-file
-  options: {max-size: "5m", max-file: "3"}
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+x-restart-logging: &restart-logging
+  restart: always
+  logging: *default-logging
+
+x-security-hardening: &security-hardening
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+x-db-security: &db-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cap_add:
+    - SETUID
+    - SETGID
+    - CHOWN
+    - FOWNER
+    - DAC_OVERRIDE
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+    - /var/run/postgresql:size=16m,mode=3775
+
+x-build: &default-build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile
+  target: bot
+  args:
+    VERSION: ${VERSION:-dev}
+    REVISION: ${REVISION:-unknown}
+    CREATED: ${CREATED:-unknown}
+  provenance: mode=max
+  sbom: true
+  additional_contexts:
+    shared_go_workspace: ${SHARED_GO_WORKSPACE_PATH:-../../../shared-go}
+    iris_client_go_workspace: ${IRIS_CLIENT_GO_WORKSPACE_PATH:-../../../iris-client-go}
 
 x-app-file-log-env: &app-file-log-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -11,24 +56,11 @@ x-app-file-log-env: &app-file-log-env
   LOG_MAX_AGE_DAYS: ${LOG_MAX_AGE_DAYS:-30}
   LOG_COMPRESS: ${LOG_COMPRESS:-true}
 
-x-service-hardening: &service-hardening
-  read_only: true
-  tmpfs: ["/tmp:size=64m"]
-  security_opt: ["no-new-privileges:true"]
-
-x-build: &default-build
-  context: ../..
-  dockerfile: deploy/docker/Dockerfile
-  args:
-    MODULES_TOKEN: ${MODULES_TOKEN:-}
-
 x-app-runtime: &app-runtime
+  <<: *security-hardening
   env_file: [../../.env]
   volumes: ["../../secrets:/run/secrets:ro", "../../logs:/app/logs"]
   extra_hosts: ["host.docker.internal:host-gateway"]
-  <<: *service-hardening
-  mem_limit: 512m
-  cpus: 1.0
   logging: *default-logging
 
 x-ready-healthcheck: &ready-healthcheck
@@ -42,14 +74,31 @@ x-infra-healthcheck: &infra-healthcheck
   timeout: 3s
   retries: 5
 
+x-deploy-bot: &deploy-bot
+  resources:
+    limits:
+      memory: 512m
+      pids: 256
+
+x-deploy-valkey: &deploy-valkey
+  resources:
+    limits:
+      memory: 512m
+      pids: 128
+
+x-deploy-postgres: &deploy-postgres
+  resources:
+    limits:
+      memory: 2g
+      pids: 256
+
 services:
   bot:
     <<: *app-runtime
     user: "${CHATBOTGO_UID:-1000}:${CHATBOTGO_GID:-1003}"
-    build:
-      <<: *default-build
-      target: bot
+    build: *default-build
     image: chat-bot-go-kakao-bot:local
+    restart: unless-stopped
     ports: ["127.0.0.1:${BOT_HOST_PORT:-33001}:30001"]
     environment:
       <<: *app-file-log-env
@@ -58,27 +107,45 @@ services:
       LONG_TERM_MEMORY_ENABLED: ${LONG_TERM_MEMORY_ENABLED:-false}
     depends_on:
       valkey: {condition: service_healthy}
+      postgres: {condition: service_healthy}
     healthcheck:
       <<: *ready-healthcheck
       test: ["CMD", "/app/healthcheck", "http://localhost:30001/ready"]
+    deploy: *deploy-bot
 
   valkey:
-    image: valkey/valkey:9.1.0-alpine3.23
+    <<: [*restart-logging, *security-hardening]
+    image: ${VALKEY_IMAGE:-valkey/valkey:9.1.0-alpine3.23@sha256:a35428eba9043cc0b79dbe54100f0c92784f2de00ad09b01182bfb1c5c83d1bd}
     user: "999:1000"
-    command: ["valkey-server", "--maxmemory", "448mb"]
+    command:
+      - valkey-server
+      - --maxmemory
+      - 448mb
+      - --maxmemory-policy
+      - allkeys-lfu
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --loglevel
+      - notice
     ports:
       - "127.0.0.1:${VALKEY_HOST_PORT:-6380}:6379"
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD", "valkey-cli", "ping"]
-    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /data:size=16m,mode=0755
+    sysctls:
+      - net.core.somaxconn=1024
+    deploy: *deploy-valkey
     oom_score_adj: -300
-    cpus: 0.5
-    logging: *default-logging
 
   postgres:
+    <<: [*restart-logging, *db-security]
     # PG17 구 볼륨(pgdata)은 분리 보존 — 라이브 데이터는 pgdata18로 이전 완료(2026-06 PG18 전환).
-    image: ${POSTGRES_IMAGE:-postgres:18.4}
+    image: ${POSTGRES_IMAGE:-postgres:18@sha256:4aabea78cf39b90e834caf3af7d602a18565f6fe2508705c8d01aa63245c2e20}
     shm_size: 512mb
     command:
       - postgres
@@ -86,6 +153,8 @@ services:
       - "shared_preload_libraries=pg_stat_statements"
       - "-c"
       - "pg_stat_statements.track=all"
+      - "-c"
+      - "pg_stat_statements.track_utility=off"
       - "-c"
       - "pg_stat_statements.max=2000"
       - "-c"
@@ -118,16 +187,15 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
       - "${TAILSCALE_BIND_IP:?TAILSCALE_BIND_IP must be set for Tailscale bind}:${POSTGRES_HOST_PORT:-5432}:5432"
+    stop_grace_period: 1m
     healthcheck:
       <<: *infra-healthcheck
       test: ["CMD-SHELL", "pg_isready -U postgres"]
     volumes:
       - "pgdata18:/var/lib/postgresql/data"
       - "../../scripts/init-db:/docker-entrypoint-initdb.d:ro"
-    mem_limit: 2g
+    deploy: *deploy-postgres
     oom_score_adj: -300
-    cpus: 1.0
-    logging: *default-logging
 
 volumes:
   pgdata:
