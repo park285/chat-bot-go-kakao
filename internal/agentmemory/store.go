@@ -15,10 +15,6 @@ import (
 
 const recallCandidateMultiplier = 5
 
-const memoryColumns = `id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at`
-
-const memorySearchDocumentSQL = `coalesce(title, '') || E'\n' || coalesce(summary, '') || E'\n' || coalesce(body, '')`
-
 // Store는 PG18 memories 테이블과 user_preferences를 다루는 agent memory 저장소다.
 type Store struct {
 	pool    *pgxpool.Pool
@@ -39,23 +35,6 @@ func NewStore(pool *pgxpool.Pool) *Store {
 func NewStoreWithMetrics(pool *pgxpool.Pool, metrics StoreMetrics) *Store {
 	return &Store{pool: pool, metrics: metrics}
 }
-
-const upsertMemorySQL = `
-	INSERT INTO memories (id, scope_key, room_id, user_id, thread_id, title, summary, body, tags, importance, source_kind, created_at, updated_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-	ON CONFLICT (id) DO UPDATE SET
-		scope_key   = EXCLUDED.scope_key,
-		room_id     = EXCLUDED.room_id,
-		user_id     = EXCLUDED.user_id,
-		thread_id   = EXCLUDED.thread_id,
-		title       = EXCLUDED.title,
-		summary     = EXCLUDED.summary,
-		body        = EXCLUDED.body,
-		tags        = EXCLUDED.tags,
-		importance  = EXCLUDED.importance,
-		source_kind = EXCLUDED.source_kind,
-		updated_at  = EXCLUDED.updated_at
-`
 
 func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
 	if record.CreatedAt.IsZero() {
@@ -101,7 +80,7 @@ func (s *Store) Upsert(ctx context.Context, record Record) error {
 		return fmt.Errorf("normalize memory: %w", err)
 	}
 
-	if _, err := s.pool.Exec(ctx, upsertMemorySQL, upsertArgs(normalized, tags)...); err != nil {
+	if _, err := s.pool.Exec(ctx, queryUpsertMemory, upsertArgs(normalized, tags)...); err != nil {
 		return fmt.Errorf("upsert memory: %w", err)
 	}
 
@@ -133,7 +112,7 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 			return fmt.Errorf("normalize memory %d (%q): %w", i, records[i].Title, err)
 		}
 
-		batch.Queue(upsertMemorySQL, upsertArgs(normalized, tags)...)
+		batch.Queue(queryUpsertMemory, upsertArgs(normalized, tags)...)
 	}
 
 	results := s.pool.SendBatch(ctx, batch)
@@ -159,9 +138,7 @@ func (s *Store) List(ctx context.Context, scope Scope, limit int) ([]Record, err
 		limit = 1
 	}
 
-	query := `SELECT ` + memoryColumns + ` FROM memories WHERE scope_key = $1 AND room_id = $2 ORDER BY updated_at DESC LIMIT $3`
-
-	rows, err := s.pool.Query(ctx, query, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
+	rows, err := s.pool.Query(ctx, queryListMemories, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list memories: %w", err)
 	}
@@ -206,9 +183,7 @@ func shouldUseTrigramRecall(query string) bool {
 
 func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string, limit int) ([]rankCandidate, error) {
 	if !shouldUseTrigramRecall(query) {
-		recentSQL := `SELECT ` + memoryColumns + `, 0::float8 AS sim FROM memories WHERE scope_key = $1 AND room_id = $2 ORDER BY updated_at DESC LIMIT $3`
-
-		rows, err := s.pool.Query(ctx, recentSQL, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
+		rows, err := s.pool.Query(ctx, queryRecallRecentMemories, scope.Key(), strings.TrimSpace(scope.RoomID), limit)
 		if err != nil {
 			return nil, fmt.Errorf("recall recent memories: %w", err)
 		}
@@ -227,27 +202,7 @@ func (s *Store) recallCandidates(ctx context.Context, scope Scope, query string,
 	// % 연산자의 컷오프는 세션 pg_trgm.similarity_threshold(운영: AfterConnect에서 0.1 고정)를 따른다.
 	// trigram 멤버십·랭킹은 컬럼별로 평가한다. 문서 단위 sim은 긴 body가 title/summary 신호를
 	// 희석해 recall을 잃는다(실측: title sim 0.5, doc sim 0.029). 문서 expression은 ILIKE에만 쓴다.
-	matchSQL := `
-		SELECT ` + memoryColumns + `,
-			GREATEST(
-				similarity(coalesce(title, ''), $2),
-				similarity(coalesce(summary, ''), $2),
-				similarity(coalesce(body, ''), $2)
-			) AS sim
-		FROM memories
-		WHERE scope_key = $1
-			AND room_id = $5
-			AND (
-				(` + memorySearchDocumentSQL + `) ILIKE '%' || $3 || '%' ESCAPE E'\\'
-				OR coalesce(title, '') % $2
-				OR coalesce(summary, '') % $2
-				OR coalesce(body, '') % $2
-			)
-		ORDER BY sim DESC, updated_at DESC
-		LIMIT $4
-	`
-
-	rows, err := s.pool.Query(ctx, matchSQL, scope.Key(), query, escapeLikePattern(query), limit, strings.TrimSpace(scope.RoomID))
+	rows, err := s.pool.Query(ctx, queryRecallMatchedMemories, scope.Key(), query, escapeLikePattern(query), limit, strings.TrimSpace(scope.RoomID))
 	if err != nil {
 		return nil, fmt.Errorf("recall matched memories: %w", err)
 	}
@@ -272,7 +227,7 @@ func (s *Store) Reset(ctx context.Context, roomID, userID string) error {
 		return nil
 	}
 
-	if _, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE scope_key = $1`, scopeKey); err != nil {
+	if _, err := s.pool.Exec(ctx, queryResetMemories, scopeKey); err != nil {
 		return fmt.Errorf("reset memories: %w", err)
 	}
 
@@ -285,7 +240,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return errors.New("agentmemory store unavailable")
 	}
 
-	if _, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE id = $1`, id); err != nil {
+	if _, err := s.pool.Exec(ctx, queryDeleteMemory, id); err != nil {
 		return fmt.Errorf("delete memory: %w", err)
 	}
 

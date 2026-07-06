@@ -343,6 +343,16 @@ func TestApplyMemoryDatabaseEnvConfigDisablesBootstrapByDefault(t *testing.T) {
 	}
 }
 
+func TestApplyMemoryDatabaseEnvConfigRejectsRuntimeBootstrap(t *testing.T) {
+	cfg := &Config{}
+
+	t.Setenv("DATABASE_BOOTSTRAP_ENABLED", "true")
+
+	if err := applyMemoryDatabaseEnvConfig(cfg); err == nil {
+		t.Fatal("applyMemoryDatabaseEnvConfig() error = nil, want runtime bootstrap rejection")
+	}
+}
+
 func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
 

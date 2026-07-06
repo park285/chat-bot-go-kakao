@@ -184,7 +184,7 @@ func imageCreatorTimeouts(creators []imageCreatorIface) (time.Duration, time.Dur
 	return defaultImagePrimaryTimeout, defaultImageFallbackBudget
 }
 
-func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*quota.Enforcer, error) {
+func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
 	if limit <= 0 {
 		return nil, nil //nolint:nilnil // 쿼터 미설정 시 enforcer가 불필요하다.
@@ -204,23 +204,6 @@ func buildQuotaEnforcer(ctx context.Context, in *botBuildInput) (*quota.Enforcer
 		}
 
 		return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
-	}
-
-	if in.Cfg.DatabaseBootstrapEnabled {
-		if err := quota.MigrateSchema(ctx, in.QuotaDB); err != nil {
-			in.Logger.Warn(
-				"quota_schema_migration_failed",
-				slog.Int("image_quota_daily", limit),
-				slog.Bool("image_quota_fail_open", failOpen),
-				slog.Any("error", err),
-			)
-
-			if !failOpen {
-				return nil, fmt.Errorf("quota schema migration: %w", err)
-			}
-
-			return quota.NewUnavailableEnforcer(limit, true, in.Logger), nil
-		}
 	}
 
 	quotaRepo := quota.NewPostgresRepo(in.QuotaDB)

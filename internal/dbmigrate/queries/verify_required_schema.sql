@@ -1,0 +1,18 @@
+WITH required(name, present) AS (
+    VALUES
+        ('extension pg_trgm', EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')),
+        ('table chatbotgo_observed_rooms', to_regclass('public.chatbotgo_observed_rooms') IS NOT NULL),
+        ('table chat_summary_cursors', to_regclass('public.chat_summary_cursors') IS NOT NULL),
+        ('table image_quota_usage', to_regclass('public.image_quota_usage') IS NOT NULL),
+        ('table memories', to_regclass('public.memories') IS NOT NULL),
+        ('table nickname_projection_events', to_regclass('public.nickname_projection_events') IS NOT NULL),
+        ('table nickname_projection_negative_queries', to_regclass('public.nickname_projection_negative_queries') IS NOT NULL),
+        ('table nickname_projection_sync_state', to_regclass('public.nickname_projection_sync_state') IS NOT NULL),
+        ('table session_metadata', to_regclass('public.session_metadata') IS NOT NULL),
+        ('table session_sequence_counters', to_regclass('public.session_sequence_counters') IS NOT NULL),
+        ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL)
+)
+SELECT name
+FROM required
+WHERE NOT present
+ORDER BY name

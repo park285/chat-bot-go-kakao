@@ -158,11 +158,11 @@ func applyMigrationsWithSessionGuard(ctx context.Context, db *sql.DB, cfg dbMigr
 }
 
 func configureMigrationSession(ctx context.Context, conn *sql.Conn, cfg dbMigrateRuntimeConfig) error {
-	if _, err := conn.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, false)", postgresTimeoutValue(cfg.LockTimeout)); err != nil {
+	if _, err := conn.ExecContext(ctx, querySetLockTimeout, postgresTimeoutValue(cfg.LockTimeout)); err != nil {
 		return fmt.Errorf("set lock_timeout: %w", err)
 	}
 
-	if _, err := conn.ExecContext(ctx, "SELECT set_config('statement_timeout', $1, false)", postgresTimeoutValue(cfg.StatementTimeout)); err != nil {
+	if _, err := conn.ExecContext(ctx, querySetStatementTimeout, postgresTimeoutValue(cfg.StatementTimeout)); err != nil {
 		return fmt.Errorf("set statement_timeout: %w", err)
 	}
 

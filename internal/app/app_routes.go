@@ -223,6 +223,6 @@ func newPGTrgmDependencyCheck(pool *pgxpool.Pool) runtimekit.DependencyCheck {
 
 		var present int
 
-		return pool.QueryRow(ctx, "SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'").Scan(&present) == nil
+		return pool.QueryRow(ctx, queryPGTrgmPresent).Scan(&present) == nil
 	}, nil)
 }

@@ -3,6 +3,7 @@ package chatstats
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 )
 
@@ -11,8 +12,8 @@ func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
 	ctx := t.Context()
 
 	db := dbtest.NewTempDB(t, dsn, t.Name())
-	if err := MigrateCursorSchema(ctx, db); err != nil {
-		t.Fatalf("migrate cursor schema: %v", err)
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("apply db migrations: %v", err)
 	}
 
 	store := NewPostgresCursorStore(db)

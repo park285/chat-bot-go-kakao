@@ -1,39 +1,26 @@
 package quota
 
 import (
-	"context"
 	"database/sql"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 )
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
 
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
+	dsn := dbtest.RequireDSN(t)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("apply db migrations: %v", err)
 	}
-
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-
-	t.Cleanup(func() {
-		cleanupCtx := context.WithoutCancel(t.Context())
-		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS image_quota_usage"); err != nil {
-			t.Errorf("drop table: %v", err)
-		}
-
-		if err := db.Close(); err != nil {
-			t.Errorf("close db: %v", err)
-		}
-	})
 
 	return db
 }
@@ -41,10 +28,6 @@ func testDB(t *testing.T) *sql.DB {
 func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
-
-	if err := MigrateSchema(ctx, db); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 
 	repo := NewPostgresRepo(db)
 
@@ -99,10 +82,6 @@ func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 func TestPostgresRepo_ReserveIsAtomic(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
-
-	if err := MigrateSchema(ctx, db); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 
 	repo := NewPostgresRepo(db)
 

@@ -1,0 +1,39 @@
+WITH valid_state AS (
+    SELECT EXISTS (
+        SELECT 1
+        FROM nickname_projection_sync_state
+        WHERE room_id = $1
+          AND complete = true
+          AND expires_at > now()
+          AND as_of_source_log_id >= iris_head_source_log_id
+          AND status = $3
+    ) AS valid
+), matched_users AS (
+    SELECT DISTINCT e.user_id
+    FROM nickname_projection_events AS e
+    WHERE (SELECT valid FROM valid_state)
+      AND e.room_id = $1
+      AND (e.previous_display_name = $2 OR e.current_display_name = $2)
+), history AS (
+    SELECT
+        e.user_id,
+        e.previous_display_name,
+        e.current_display_name,
+        e.created_at_ms,
+        e.source_log_id
+    FROM nickname_projection_events AS e
+    JOIN matched_users AS m
+      ON m.user_id = e.user_id
+    WHERE e.room_id = $1
+)
+SELECT
+    (SELECT valid FROM valid_state) AS projection_valid,
+    h.user_id,
+    h.previous_display_name,
+    h.current_display_name,
+    h.created_at_ms
+FROM valid_state
+LEFT JOIN history AS h ON true
+ORDER BY h.user_id ASC NULLS LAST,
+         h.created_at_ms DESC NULLS LAST,
+         h.source_log_id DESC NULLS LAST

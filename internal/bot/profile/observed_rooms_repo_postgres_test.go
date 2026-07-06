@@ -1,30 +1,24 @@
 package profile
 
 import (
-	"context"
 	"database/sql"
-	"os"
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 )
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
 
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
-	}
+	dsn := dbtest.RequireDSN(t)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
 
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("apply db migrations: %v", err)
 	}
-
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
 
 	return db
 }
@@ -32,17 +26,6 @@ func testDB(t *testing.T) *sql.DB {
 func TestPostgresObservedRoomStore_ObserveRoomIsIdempotent(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
-
-	t.Cleanup(func() {
-		cleanupCtx := context.WithoutCancel(t.Context())
-		if _, err := db.ExecContext(cleanupCtx, "DROP TABLE IF EXISTS chatbotgo_observed_rooms"); err != nil {
-			t.Errorf("drop chatbotgo_observed_rooms: %v", err)
-		}
-	})
-
-	if err := MigrateObservedRoomsSchema(ctx, db); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 
 	store := NewPostgresObservedRoomStore(db)
 	if err := store.ObserveRoom(ctx, "room-observed"); err != nil {

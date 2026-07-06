@@ -11,6 +11,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -56,12 +57,35 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
 	}
 
+	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger)
+	if quotaDB != nil {
+		if verifyErr := dbmigrate.VerifyRequiredSchema(ctx, quotaDB); verifyErr != nil {
+			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
+				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+			}
+
+			return botInitBundle{}, fmt.Errorf("verify database schema: %w", verifyErr)
+		}
+	}
+
 	metadataPool, metadataRepo, err := openSessionMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
+		if quotaDB != nil {
+			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
+				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+			}
+		}
+
 		return botInitBundle{}, fmt.Errorf("open session metadata repo: %w", err)
 	}
 
 	if metadataRepo == nil {
+		if quotaDB != nil {
+			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
+				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
+			}
+		}
+
 		return botInitBundle{}, errors.New("session metadata repo must not be nil")
 	}
 
@@ -75,7 +99,7 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),
 		metadataPool:   metadataPool,
 		metadataRepo:   metadataRepo,
-		quotaDB:        openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger),
+		quotaDB:        quotaDB,
 	}, nil
 }
 

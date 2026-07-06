@@ -54,24 +54,14 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 
 func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if target := strings.TrimSpace(query); target != "" {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM nickname_projection_events
-             WHERE room_id = $1
-               AND (previous_display_name = $2 OR current_display_name = $2)`,
-			roomID, target,
-		); err != nil {
+		if _, err := tx.ExecContext(ctx, queryClearProjectionQueryScope, roomID, target); err != nil {
 			return fmt.Errorf("clear projection query scope: %w", err)
 		}
 	}
 
 	userIDs := projectionMatchUserIDs(matches)
 	if len(userIDs) > 0 {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM nickname_projection_events
-             WHERE room_id = $1
-               AND user_id = ANY($2::text[])`,
-			roomID, userIDs,
-		); err != nil {
+		if _, err := tx.ExecContext(ctx, queryClearProjectionUserScope, roomID, userIDs); err != nil {
 			return fmt.Errorf("clear projection user scope: %w", err)
 		}
 	}
@@ -90,22 +80,7 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO nickname_projection_events
-             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-         SELECT room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms
-           FROM unnest(
-                $1::text[],
-                $2::bigint[],
-                $3::text[],
-                $4::text[],
-                $5::text[],
-                $6::bigint[]
-           ) AS t(room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-         ON CONFLICT (room_id, source_log_id) DO UPDATE SET
-             user_id = EXCLUDED.user_id,
-             previous_display_name = EXCLUDED.previous_display_name,
-             current_display_name = EXCLUDED.current_display_name,
-             created_at_ms = EXCLUDED.created_at_ms`,
+		queryInsertProjectionEvents,
 		rows.roomIDs, rows.sourceLogIDs, rows.userIDs, rows.previousNames, rows.currentNames, rows.createdAtMS,
 	); err != nil {
 		return fmt.Errorf("insert projection events: %w", err)
@@ -202,17 +177,7 @@ func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
 
 func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string, durableHeadSourceLogID int64) error {
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO nickname_projection_sync_state
-             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
-         VALUES ($1, $2, $2, true, now(), now() + $3::interval, $4, '')
-         ON CONFLICT (room_id) DO UPDATE SET
-             as_of_source_log_id = EXCLUDED.as_of_source_log_id,
-             iris_head_source_log_id = GREATEST(nickname_projection_sync_state.iris_head_source_log_id, EXCLUDED.iris_head_source_log_id),
-             complete = true,
-             built_at = now(),
-             expires_at = EXCLUDED.expires_at,
-             status = EXCLUDED.status,
-             last_error = ''`,
+		queryUpsertProjectionSyncState,
 		roomID,
 		durableHeadSourceLogID,
 		nicknameProjectionTTL.String(),
@@ -231,10 +196,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 	}
 
 	if matchCount > 0 {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM nickname_projection_negative_queries WHERE room_id = $1 AND query = $2`,
-			roomID, target,
-		); err != nil {
+		if _, err := tx.ExecContext(ctx, queryDeleteNegativeQuery, roomID, target); err != nil {
 			return fmt.Errorf("clear negative query marker: %w", err)
 		}
 
@@ -245,14 +207,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		return nil
 	}
 
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO nickname_projection_negative_queries (room_id, query, observed_head, expires_at)
-         VALUES ($1, $2, $3, now() + $4::interval)
-         ON CONFLICT (room_id, query) DO UPDATE SET
-             observed_head = EXCLUDED.observed_head,
-             expires_at = EXCLUDED.expires_at`,
-		roomID, target, observedHead, nicknameProjectionTTL.String(),
-	); err != nil {
+	if _, err := tx.ExecContext(ctx, queryUpsertNegativeQuery, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
 		return fmt.Errorf("write negative query marker: %w", err)
 	}
 
@@ -264,26 +219,11 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 }
 
 func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx *sql.Tx, roomID string) error {
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM nickname_projection_negative_queries
-         WHERE room_id = $1 AND expires_at <= now()`,
-		roomID,
-	); err != nil {
+	if _, err := tx.ExecContext(ctx, queryPurgeExpiredNegative, roomID); err != nil {
 		return fmt.Errorf("purge expired negative markers: %w", err)
 	}
 
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM nickname_projection_negative_queries
-         WHERE room_id = $1
-           AND ctid IN (
-               SELECT ctid
-                 FROM nickname_projection_negative_queries
-                WHERE room_id = $1
-                ORDER BY expires_at DESC, query DESC
-                OFFSET $2
-           )`,
-		roomID, nicknameNegativeQueryRoomCap,
-	); err != nil {
+	if _, err := tx.ExecContext(ctx, queryCapNegativeQueries, roomID, nicknameNegativeQueryRoomCap); err != nil {
 		return fmt.Errorf("cap negative markers per room: %w", err)
 	}
 
@@ -313,22 +253,11 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 		}
 	}()
 
-	if _, err = tx.ExecContext(ctx,
-		`INSERT INTO nickname_projection_sync_state
-             (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status, last_error)
-         VALUES ($1, 0, $2, false, now(), now(), 'stale', '')
-         ON CONFLICT (room_id) DO UPDATE SET
-             iris_head_source_log_id = GREATEST(nickname_projection_sync_state.iris_head_source_log_id, EXCLUDED.iris_head_source_log_id)`,
-		roomID,
-		sourceLogID,
-	); err != nil {
+	if _, err = tx.ExecContext(ctx, queryAdvanceProjectionHead, roomID, sourceLogID); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
 	}
 
-	if _, err = tx.ExecContext(ctx,
-		`DELETE FROM nickname_projection_negative_queries WHERE room_id = $1`,
-		roomID,
-	); err != nil {
+	if _, err = tx.ExecContext(ctx, queryDeleteNegativeQueriesByRoom, roomID); err != nil {
 		return fmt.Errorf("clear projection negatives on advance: %w", err)
 	}
 

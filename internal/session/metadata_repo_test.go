@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +12,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 )
 
 func TestNewPGMetadataRepo_NilPool(t *testing.T) {
@@ -37,7 +42,6 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 		name string
 		fn   func()
 	}{
-		{"Bootstrap", func() { _ = repo.Bootstrap(ctx) }},
 		{"Upsert", func() { _ = repo.Upsert(ctx, &SessionMetadata{}) }},
 		{"GetBySessionIDs", func() { _, _ = repo.GetBySessionIDs(ctx, []string{"x"}) }},
 		{"GetBySeq", func() { _, _ = repo.GetBySeq(ctx, "r", "u", 1) }},
@@ -154,7 +158,7 @@ func TestPGMetadataRepoNextSeqConcurrentAllocatesUniqueSeqs(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoBootstrapBackfillsSequenceCounter(t *testing.T) {
+func TestPGMetadataMigrationBackfillsSequenceCounter(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 
@@ -174,9 +178,7 @@ func TestPGMetadataRepoBootstrapBackfillsSequenceCounter(t *testing.T) {
 		t.Fatalf("seed session_metadata: %v", err)
 	}
 
-	if err := repo.Bootstrap(ctx); err != nil {
-		t.Fatalf("Bootstrap() error = %v", err)
-	}
+	applyMetadataMigrations(ctx, t)
 
 	seq, err := repo.NextSeq(ctx, roomID, userID)
 	if err != nil {
@@ -188,7 +190,7 @@ func TestPGMetadataRepoBootstrapBackfillsSequenceCounter(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoBootstrapRestoresMissingSequenceCounterPerPair(t *testing.T) {
+func TestPGMetadataMigrationRestoresMissingSequenceCounterPerPair(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 
@@ -224,9 +226,7 @@ func TestPGMetadataRepoBootstrapRestoresMissingSequenceCounterPerPair(t *testing
 		t.Fatalf("seed pair B counter: %v", err)
 	}
 
-	if err := repo.Bootstrap(ctx); err != nil {
-		t.Fatalf("initial Bootstrap() error = %v", err)
-	}
+	applyMetadataMigrations(ctx, t)
 
 	if _, err := pool.Exec(ctx,
 		`DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomA, userA,
@@ -234,9 +234,7 @@ func TestPGMetadataRepoBootstrapRestoresMissingSequenceCounterPerPair(t *testing
 		t.Fatalf("delete pair A counter: %v", err)
 	}
 
-	if err := repo.Bootstrap(ctx); err != nil {
-		t.Fatalf("re-Bootstrap() error = %v", err)
-	}
+	applyMetadataMigrations(ctx, t)
 
 	seq, err := repo.NextSeq(ctx, roomA, userA)
 	if err != nil {
@@ -287,15 +285,13 @@ func TestTruncatePreview(t *testing.T) {
 	}
 }
 
-func TestDDLNotEmpty(t *testing.T) {
+func TestPGMetadataRepoBootstrapDisabled(t *testing.T) {
 	t.Parallel()
 
-	if strings.TrimSpace(DDL) == "" {
-		t.Fatal("DDL constant is empty")
-	}
+	err := NewPGMetadataRepo(nil).Bootstrap(t.Context())
 
-	if !strings.Contains(DDL, "session_metadata") {
-		t.Fatal("DDL does not reference session_metadata table")
+	if !errors.Is(err, ErrRuntimeSchemaBootstrapDisabled) {
+		t.Fatalf("Bootstrap() error = %v, want ErrRuntimeSchemaBootstrapDisabled", err)
 	}
 }
 
@@ -319,6 +315,8 @@ func setupMetadataRepo(t *testing.T) (*PGMetadataRepo, *pgxpool.Pool) {
 		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
 	}
 
+	applyMetadataMigrations(t.Context(), t)
+
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
@@ -332,9 +330,26 @@ func setupMetadataRepo(t *testing.T) (*PGMetadataRepo, *pgxpool.Pool) {
 	t.Cleanup(pool.Close)
 
 	repo := NewPGMetadataRepo(pool)
-	if err := repo.Bootstrap(t.Context()); err != nil {
-		t.Fatalf("Bootstrap() error = %v", err)
-	}
 
 	return repo, pool
+}
+
+func applyMetadataMigrations(ctx context.Context, t *testing.T) {
+	t.Helper()
+
+	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
+	}
+
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+
+	defer func() { _ = db.Close() }()
+
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("apply db migrations: %v", err)
+	}
 }

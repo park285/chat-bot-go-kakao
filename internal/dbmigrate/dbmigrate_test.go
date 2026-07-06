@@ -1,16 +1,13 @@
 package dbmigrate_test
 
 import (
-	"context"
 	"io/fs"
+	"os"
+	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
@@ -109,70 +106,60 @@ func TestApplyIdempotent(t *testing.T) {
 	}
 }
 
-// TestDriftBotTables는 SQL 파일(0003~0011)과 인라인 Go DDL이 동일한 스키마를
-// 만드는지 catalog 스냅샷으로 대조한다. 인라인 startup-DDL을 게이트 뒤로 옮긴 뒤에도
-// SQL 파일이 prod SSOT로서 동등함을 보장하는 nfr-gate다.
-func TestDriftBotTables(t *testing.T) {
+func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 
-	sqlDB := dbtest.NewTempDB(t, dsn, t.Name()+"_sql")
-	applyMigrationsOnly(ctx, t, sqlDB,
-		"0003_session_metadata.sql",
-		"0004_chat_summary_cursors.sql",
-		"0005_image_quota_usage.sql",
-		"0008_chatbotgo_observed_rooms.sql",
-		"0010_nickname_projection.sql",
-		"0011_final_query_optimization.sql",
-	)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
 
-	inlineDB := dbtest.NewTempDB(t, dsn, t.Name()+"_inline")
-	if _, err := inlineDB.ExecContext(ctx, session.DDL); err != nil {
-		t.Fatalf("inline session DDL: %v", err)
+	err := dbmigrate.VerifyRequiredSchema(ctx, db)
+	if err == nil {
+		t.Fatal("VerifyRequiredSchema() error = nil, want missing schema failure")
 	}
 
-	if err := chatstats.MigrateCursorSchema(ctx, inlineDB); err != nil {
-		t.Fatalf("inline chatstats DDL: %v", err)
-	}
-
-	if err := quota.MigrateSchema(ctx, inlineDB); err != nil {
-		t.Fatalf("inline quota DDL: %v", err)
-	}
-
-	if err := profile.MigrateObservedRoomsSchema(ctx, inlineDB); err != nil {
-		t.Fatalf("inline observed rooms DDL: %v", err)
-	}
-
-	if err := profile.MigrateNicknameProjectionSchema(ctx, inlineDB); err != nil {
-		t.Fatalf("inline nickname projection DDL: %v", err)
-	}
-
-	sqlSnap, err := dbtest.SchemaSnapshot(ctx, sqlDB, "public")
-	if err != nil {
-		t.Fatalf("sql snapshot: %v", err)
-	}
-
-	inlineSnap, err := dbtest.SchemaSnapshot(ctx, inlineDB, "public")
-	if err != nil {
-		t.Fatalf("inline snapshot: %v", err)
-	}
-
-	if sqlSnap != inlineSnap {
-		t.Errorf("schema drift between SQL files and inline DDL:\n--- sql files ---\n%s\n--- inline ---\n%s", sqlSnap, inlineSnap)
+	if !strings.Contains(err.Error(), "run cmd/db-migrate") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want db-migrate guidance", err)
 	}
 }
 
-func applyMigrationsOnly(ctx context.Context, t *testing.T, db dbmigrate.Execer, names ...string) {
-	t.Helper()
+func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	ctx := t.Context()
 
-	for _, name := range names {
-		sqlBytes, err := migrations.FS.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read migration %s: %v", name, err)
-		}
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
 
-		if _, err := db.ExecContext(ctx, string(sqlBytes)); err != nil {
-			t.Fatalf("exec migration %s: %v", name, err)
+	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
+		t.Fatalf("VerifyRequiredSchema() error = %v", err)
+	}
+}
+
+func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
+	raw, err := os.ReadFile("queries/verify_required_schema.sql")
+	if err != nil {
+		t.Fatalf("read verifier SQL: %v", err)
+	}
+
+	query := string(raw)
+	want := []string{
+		"pg_trgm",
+		"chatbotgo_observed_rooms",
+		"chat_summary_cursors",
+		"image_quota_usage",
+		"memories",
+		"nickname_projection_events",
+		"nickname_projection_negative_queries",
+		"nickname_projection_sync_state",
+		"session_metadata",
+		"session_sequence_counters",
+		"user_preferences",
+	}
+
+	for _, fragment := range want {
+		if !strings.Contains(query, fragment) {
+			t.Errorf("verify_required_schema.sql missing %q", fragment)
 		}
 	}
 }

@@ -3,16 +3,12 @@ package profile
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
 
-const observedRoomsDDL = `
-CREATE TABLE IF NOT EXISTS chatbotgo_observed_rooms (
-    room_id       TEXT        PRIMARY KEY,
-    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-`
+var ErrRuntimeSchemaMigrationDisabled = errors.New("runtime DB schema migration is no longer supported; run cmd/db-migrate before service start")
 
 type PostgresObservedRoomStore struct {
 	db *sql.DB
@@ -26,12 +22,8 @@ func NewPostgresObservedRoomStore(db *sql.DB) *PostgresObservedRoomStore {
 	return &PostgresObservedRoomStore{db: db}
 }
 
-func MigrateObservedRoomsSchema(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, observedRoomsDDL); err != nil {
-		return fmt.Errorf("migrate chatbotgo_observed_rooms: %w", err)
-	}
-
-	return nil
+func MigrateObservedRoomsSchema(context.Context, *sql.DB) error {
+	return ErrRuntimeSchemaMigrationDisabled
 }
 
 func (s *PostgresObservedRoomStore) ObserveRoom(ctx context.Context, roomID string) error {
@@ -44,12 +36,7 @@ func (s *PostgresObservedRoomStore) ObserveRoom(ctx context.Context, roomID stri
 		return nil
 	}
 
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO chatbotgo_observed_rooms (room_id)
-         VALUES ($1)
-         ON CONFLICT DO NOTHING`,
-		roomID,
-	); err != nil {
+	if _, err := s.db.ExecContext(ctx, queryObserveRoom, roomID); err != nil {
 		return fmt.Errorf("observe chatbotgo room: %w", err)
 	}
 

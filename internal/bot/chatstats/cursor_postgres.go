@@ -3,51 +3,11 @@ package chatstats
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
-const chatSummaryCursorDDL = `
-CREATE TABLE IF NOT EXISTS chat_summary_cursors (
-    room_id         TEXT        NOT NULL,
-    user_id         TEXT        NOT NULL DEFAULT '',
-    thread_id       TEXT        NOT NULL DEFAULT '',
-    last_message_id BIGINT      NOT NULL,
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (room_id, user_id, thread_id)
-)`
-
-const chatSummaryCursorUserScopeMigrationDDL = `
-ALTER TABLE chat_summary_cursors
-ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT '';
-
-DO $$
-DECLARE
-    pk_name    TEXT;
-    pk_columns TEXT[];
-BEGIN
-    SELECT c.conname, array_agg(a.attname ORDER BY u.ordinality)
-      INTO pk_name, pk_columns
-      FROM pg_constraint c
-      JOIN unnest(c.conkey) WITH ORDINALITY AS u(attnum, ordinality) ON TRUE
-      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
-     WHERE c.conrelid = 'chat_summary_cursors'::regclass
-       AND c.contype = 'p'
-     GROUP BY c.conname;
-
-    IF pk_name IS NOT NULL AND pk_columns IS DISTINCT FROM ARRAY['room_id', 'user_id', 'thread_id'] THEN
-        EXECUTE format('ALTER TABLE chat_summary_cursors DROP CONSTRAINT %I', pk_name);
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-          FROM pg_constraint c
-         WHERE c.conrelid = 'chat_summary_cursors'::regclass
-           AND c.contype = 'p'
-    ) THEN
-        ALTER TABLE chat_summary_cursors
-        ADD PRIMARY KEY (room_id, user_id, thread_id);
-    END IF;
-END $$;`
+var ErrRuntimeSchemaMigrationDisabled = errors.New("runtime DB schema migration is no longer supported; run cmd/db-migrate before service start")
 
 type PostgresCursorStore struct {
 	db *sql.DB
@@ -61,20 +21,8 @@ func NewPostgresCursorStore(db *sql.DB) *PostgresCursorStore {
 	return &PostgresCursorStore{db: db}
 }
 
-func MigrateCursorSchema(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-
-	if _, err := db.ExecContext(ctx, chatSummaryCursorDDL); err != nil {
-		return fmt.Errorf("migrate chat_summary_cursors: %w", err)
-	}
-
-	if _, err := db.ExecContext(ctx, chatSummaryCursorUserScopeMigrationDDL); err != nil {
-		return fmt.Errorf("migrate chat_summary_cursors user scope: %w", err)
-	}
-
-	return nil
+func MigrateCursorSchema(context.Context, *sql.DB) error {
+	return ErrRuntimeSchemaMigrationDisabled
 }
 
 func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, bool, error) {
@@ -90,9 +38,7 @@ func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, boo
 	var cursor int64
 
 	err := s.db.QueryRowContext(ctx,
-		`SELECT last_message_id
-           FROM chat_summary_cursors
-          WHERE room_id = $1 AND user_id = $2 AND thread_id = $3`,
+		queryLoadCursor,
 		scope.RoomID,
 		scope.UserID,
 		scope.ThreadID,
@@ -119,12 +65,7 @@ func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int
 	}
 
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO chat_summary_cursors (room_id, user_id, thread_id, last_message_id, updated_at)
-         VALUES ($1, $2, $3, $4, now())
-         ON CONFLICT (room_id, user_id, thread_id)
-         DO UPDATE
-            SET last_message_id = GREATEST(chat_summary_cursors.last_message_id, EXCLUDED.last_message_id),
-                updated_at = now()`,
+		queryStoreCursor,
 		scope.RoomID,
 		scope.UserID,
 		scope.ThreadID,

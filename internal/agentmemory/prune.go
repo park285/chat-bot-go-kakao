@@ -14,16 +14,6 @@ const MinPruneRetention = 24 * time.Hour
 
 const pruneBatchPause = 50 * time.Millisecond
 
-const pruneExpiredSQL = `
-	DELETE FROM memories
-	WHERE id IN (
-		SELECT id FROM memories
-		WHERE updated_at < $1
-		ORDER BY updated_at
-		LIMIT $2
-	)
-`
-
 func (s *Store) PruneExpired(ctx context.Context, cutoff time.Time, batchSize int) (int, error) {
 	if s == nil || s.pool == nil {
 		return 0, errors.New("agentmemory store unavailable")
@@ -40,7 +30,7 @@ func (s *Store) PruneExpired(ctx context.Context, cutoff time.Time, batchSize in
 			return total, fmt.Errorf("prune expired memories canceled: %w", err)
 		}
 
-		tag, err := s.pool.Exec(ctx, pruneExpiredSQL, cutoff, batchSize)
+		tag, err := s.pool.Exec(ctx, queryPruneExpiredMemories, cutoff, batchSize)
 		if err != nil {
 			return total, fmt.Errorf("prune expired memories: %w", err)
 		}

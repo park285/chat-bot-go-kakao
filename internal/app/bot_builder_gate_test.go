@@ -8,9 +8,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 )
 
-// TestBuildChatSummaryCursorStore_BootstrapGate는 DATABASE_BOOTSTRAP_ENABLED 게이트가
-// 인라인 startup-DDL을 제어함을 검증한다: false면 마이그레이션을 건너뛰어 테이블을
-// 만들지 않고(=db-migrate가 prod에서 적용), true면 인라인 DDL을 적용한다.
+// TestBuildChatSummaryCursorStore_BootstrapGate는 DATABASE_BOOTSTRAP_ENABLED 값과 무관하게
+// runtime이 schema를 만들지 않는다는 계약을 검증한다.
 func TestBuildChatSummaryCursorStore_BootstrapGate(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
@@ -40,13 +39,13 @@ func TestBuildChatSummaryCursorStore_BootstrapGate(t *testing.T) {
 
 	if exists, err := dbtest.TableExists(ctx, db, "public", "chat_summary_cursors"); err != nil {
 		t.Fatalf("table exists check: %v", err)
-	} else if !exists {
-		t.Error("gate=true: chat_summary_cursors should be created by inline DDL")
+	} else if exists {
+		t.Error("gate=true: chat_summary_cursors should NOT be created by runtime")
 	}
 }
 
-// TestBuildQuotaEnforcer_BootstrapGate는 image_quota_usage 인라인 DDL이 게이트로
-// 제어됨을 검증한다.
+// TestBuildQuotaEnforcer_BootstrapGate는 image_quota_usage를 runtime이 만들지 않는다는
+// 계약을 검증한다.
 func TestBuildQuotaEnforcer_BootstrapGate(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
@@ -77,13 +76,13 @@ func TestBuildQuotaEnforcer_BootstrapGate(t *testing.T) {
 
 	if exists, err := dbtest.TableExists(ctx, db, "public", "image_quota_usage"); err != nil {
 		t.Fatalf("table exists check: %v", err)
-	} else if !exists {
-		t.Error("gate=true: image_quota_usage should be created by inline DDL")
+	} else if exists {
+		t.Error("gate=true: image_quota_usage should NOT be created by runtime")
 	}
 }
 
-// TestBuildObservedRoomStore_BootstrapGate는 chatbotgo_observed_rooms 인라인 DDL이
-// 게이트로 제어됨을 검증한다.
+// TestBuildObservedRoomStore_BootstrapGate는 observed room store가 runtime DDL을 실행하지
+// 않는다는 계약을 검증한다.
 func TestBuildObservedRoomStore_BootstrapGate(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
@@ -113,7 +112,7 @@ func TestBuildObservedRoomStore_BootstrapGate(t *testing.T) {
 
 	if exists, err := dbtest.TableExists(ctx, db, "public", "chatbotgo_observed_rooms"); err != nil {
 		t.Fatalf("table exists check: %v", err)
-	} else if !exists {
-		t.Error("gate=true: chatbotgo_observed_rooms should be created by inline DDL")
+	} else if exists {
+		t.Error("gate=true: chatbotgo_observed_rooms should NOT be created by runtime")
 	}
 }

@@ -121,7 +121,7 @@ func BenchmarkUpsertBatchArgsBuild(b *testing.B) {
 				b.Fatalf("normalizeRecord() error = %v", err)
 			}
 
-			batch.Queue(upsertMemorySQL, upsertArgs(normalized, tags)...)
+			batch.Queue(queryUpsertMemory, upsertArgs(normalized, tags)...)
 		}
 
 		if batch.Len() != len(records) {

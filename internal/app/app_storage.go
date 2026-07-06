@@ -87,14 +87,6 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 
 	repo := session.NewPGMetadataRepo(pool)
 
-	if cfg.DatabaseBootstrapEnabled {
-		if bootstrapErr := repo.Bootstrap(ctx); bootstrapErr != nil {
-			pool.Close()
-
-			return nil, nil, fmt.Errorf("bootstrap metadata repository: %w", bootstrapErr)
-		}
-	}
-
 	logger.Info("session_metadata_repo_ready")
 
 	return pool, repo, nil

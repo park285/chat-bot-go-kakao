@@ -28,7 +28,7 @@ func (s *Store) IsMemoryEnabled(ctx context.Context, userID string) (bool, error
 
 	var enabled bool
 
-	err := s.pool.QueryRow(ctx, `SELECT memory_enabled FROM user_preferences WHERE user_id = $1`, userID).Scan(&enabled)
+	err := s.pool.QueryRow(ctx, queryGetMemoryEnabled, userID).Scan(&enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
@@ -54,12 +54,7 @@ func (s *Store) SetMemoryEnabled(ctx context.Context, userID string, enabled boo
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO user_preferences (user_id, memory_enabled, created_at, updated_at)
-		 VALUES ($1, $2, now(), now())
-		 ON CONFLICT (user_id) DO UPDATE SET memory_enabled = $2, updated_at = now()`,
-		userID, enabled,
-	); err != nil {
+	if _, err := s.pool.Exec(ctx, querySetMemoryEnabled, userID, enabled); err != nil {
 		return fmt.Errorf("upsert memory preference: %w", err)
 	}
 
@@ -78,7 +73,7 @@ func (s *Store) GetChatSettings(ctx context.Context, userID string) (ChatSetting
 
 	var settings ChatSettings
 
-	err := s.pool.QueryRow(ctx, `SELECT chat_model, chat_temperature FROM user_preferences WHERE user_id = $1`, userID).
+	err := s.pool.QueryRow(ctx, queryGetChatSettings, userID).
 		Scan(&settings.Model, &settings.Temperature)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ChatSettings{}, nil
@@ -105,12 +100,7 @@ func (s *Store) SetChatSettings(ctx context.Context, userID string, settings Cha
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO user_preferences (user_id, memory_enabled, chat_model, chat_temperature, created_at, updated_at)
-		 VALUES ($1, true, $2, $3, now(), now())
-		 ON CONFLICT (user_id) DO UPDATE SET chat_model = $2, chat_temperature = $3, updated_at = now()`,
-		userID, strings.TrimSpace(settings.Model), settings.Temperature,
-	); err != nil {
+	if _, err := s.pool.Exec(ctx, querySetChatSettings, userID, strings.TrimSpace(settings.Model), settings.Temperature); err != nil {
 		return fmt.Errorf("upsert chat settings: %w", err)
 	}
 
