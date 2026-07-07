@@ -18,7 +18,6 @@ type (
 
 var (
 	NewPostgresChatSummaryCursorStore = chatstats.NewPostgresCursorStore
-	MigrateChatSummaryCursorSchema    = chatstats.MigrateCursorSchema
 )
 
 func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {

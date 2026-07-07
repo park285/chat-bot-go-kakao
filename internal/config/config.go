@@ -87,7 +87,6 @@ type ImageConfig struct {
 
 type MemoryStoreConfig struct {
 	DatabaseURL               string
-	DatabaseBootstrapEnabled  bool
 	DatabaseMaxOpenConns      int
 	DatabaseQuotaMaxOpenConns int
 	DatabaseMaxIdleConns      int

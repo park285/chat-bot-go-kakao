@@ -163,10 +163,6 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedSessionConfig(t, cfg)
 
-	if cfg.DatabaseBootstrapEnabled {
-		t.Fatal("DatabaseBootstrapEnabled = true, want false")
-	}
-
 	if cfg.DatabaseMaxOpenConns != 30 || cfg.DatabaseMaxIdleConns != 12 {
 		t.Fatalf("database pool size = (%d,%d), want (30,12)", cfg.DatabaseMaxOpenConns, cfg.DatabaseMaxIdleConns)
 	}
@@ -304,7 +300,7 @@ func newValidSharedConfig() *Config {
 			AdminRateWindow:      time.Minute,
 			AdminAuditMaxEntries: 100,
 			AdminAuditRetention:  24 * time.Hour,
-		}, MemoryStoreConfig: MemoryStoreConfig{DatabaseBootstrapEnabled: true}, WebhookConfig: WebhookConfig{
+		}, MemoryStoreConfig: MemoryStoreConfig{}, WebhookConfig: WebhookConfig{
 			WebhookWorkerCount:    16,
 			WebhookQueueSize:      1000,
 			WebhookEnqueueTimeout: 50 * time.Millisecond,

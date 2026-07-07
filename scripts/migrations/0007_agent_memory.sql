@@ -1,5 +1,5 @@
 -- agent memory: pgvector(HNSW) 벡터 장기메모리를 대체하는 키워드/trigram 기반 관계형 메모리.
--- db-migrate가 manifest를 매 redeploy 재적용하므로 모든 DDL은 IF NOT EXISTS 멱등이어야 한다.
+-- 성공한 migration은 schema_migrations ledger가 skip하지만, 기존 DB 흡수와 파일 중간 실패 재시도를 위해 DDL은 멱등이어야 한다.
 -- 주의: CREATE EXTENSION pg_trgm은 db-migrate 실행 롤의 extension 생성 권한을 요구한다.
 -- 권한이 제한된 managed PG에서는 DBA가 사전 설치해야 하며, 그렇지 않으면 0007 전체가 실패한다.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;

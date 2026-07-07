@@ -62,6 +62,35 @@ ORDER BY created_at_ms DESC, source_log_id DESC
 LIMIT 20;
 ```
 
+## pg18-memory-recall-expression-trgm-indexes.sql
+
+Apply `pg18-memory-recall-expression-trgm-indexes.sql` manually with `psql`
+against the target PostgreSQL database:
+
+```bash
+psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql
+```
+
+Run it with autocommit enabled. The file uses `CREATE INDEX CONCURRENTLY`, which
+PostgreSQL rejects inside an explicit transaction block. Apply it after
+`cmd/db-migrate` has created the `memories` table and before deploying code whose
+startup verifier requires the expression trigram indexes.
+
+After applying, confirm the indexes exist:
+
+```sql
+SELECT indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN (
+    'idx_memories_title_expr_trgm',
+    'idx_memories_summary_expr_trgm',
+    'idx_memories_body_expr_trgm',
+    'idx_memories_search_document_expr_trgm'
+  )
+ORDER BY indexname;
+```
+
 ## 제거된 인덱스: idx_memories_search_doc_trgm
 
 이전 버전에는 `memories`의 title∥summary∥body concatenated 표현식 위에 GIN trgm 인덱스

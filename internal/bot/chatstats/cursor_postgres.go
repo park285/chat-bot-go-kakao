@@ -3,11 +3,8 @@ package chatstats
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 )
-
-var ErrRuntimeSchemaMigrationDisabled = errors.New("runtime DB schema migration is no longer supported; run cmd/db-migrate before service start")
 
 type PostgresCursorStore struct {
 	db *sql.DB
@@ -19,10 +16,6 @@ func NewPostgresCursorStore(db *sql.DB) *PostgresCursorStore {
 	}
 
 	return &PostgresCursorStore{db: db}
-}
-
-func MigrateCursorSchema(context.Context, *sql.DB) error {
-	return ErrRuntimeSchemaMigrationDisabled
 }
 
 func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, bool, error) {

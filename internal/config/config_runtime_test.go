@@ -331,28 +331,6 @@ func TestApplyMemoryGeminiEnvConfigLoadsIndexLocationOverride(t *testing.T) {
 	}
 }
 
-func TestApplyMemoryDatabaseEnvConfigDisablesBootstrapByDefault(t *testing.T) {
-	cfg := &Config{}
-
-	if err := applyMemoryDatabaseEnvConfig(cfg); err != nil {
-		t.Fatalf("applyMemoryDatabaseEnvConfig() error = %v", err)
-	}
-
-	if cfg.DatabaseBootstrapEnabled {
-		t.Fatal("DatabaseBootstrapEnabled = true, want false")
-	}
-}
-
-func TestApplyMemoryDatabaseEnvConfigRejectsRuntimeBootstrap(t *testing.T) {
-	cfg := &Config{}
-
-	t.Setenv("DATABASE_BOOTSTRAP_ENABLED", "true")
-
-	if err := applyMemoryDatabaseEnvConfig(cfg); err == nil {
-		t.Fatal("applyMemoryDatabaseEnvConfig() error = nil, want runtime bootstrap rejection")
-	}
-}
-
 func TestApplyBotImageEnvConfig_DefaultsQuotaDisabled(t *testing.T) {
 	var cfg Config
 

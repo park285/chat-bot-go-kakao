@@ -41,10 +41,6 @@ func NewPostgresNicknameProjectionStore(db *sql.DB) *PostgresNicknameProjectionS
 	return &PostgresNicknameProjectionStore{db: db}
 }
 
-func MigrateNicknameProjectionSchema(context.Context, *sql.DB) error {
-	return ErrRuntimeSchemaMigrationDisabled
-}
-
 type nicknameProjectionLookupRow struct {
 	ProjectionValid bool
 	UserID          sql.NullString

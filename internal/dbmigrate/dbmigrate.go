@@ -1,6 +1,5 @@
 // Package dbmigrate는 scripts/migrations에 임베드된 prod 스키마 마이그레이션 SQL을
-// manifest.txt 순서대로 적용한다. 모든 DDL은 멱등(IF NOT EXISTS / DO 가드)이므로
-// 재적용이 안전하다.
+// manifest.txt 순서대로 ledger에 기록되지 않은 파일만 적용한다.
 package dbmigrate
 
 import (
@@ -12,12 +11,15 @@ import (
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
-// Execer는 마이그레이션 SQL 실행에 필요한 최소 인터페이스다(*sql.DB가 충족).
-type Execer = shareddb.SQLExecer
+// DB는 마이그레이션 SQL 실행과 ledger 조회에 필요한 최소 인터페이스다(*sql.DB와 *sql.Conn이 충족).
+type DB interface {
+	shareddb.SQLExecer
+	shareddb.SQLQueryRowContext
+}
 
 // Apply는 manifest 순서대로 임베드된 마이그레이션 SQL을 db에 적용한다.
-func Apply(ctx context.Context, db Execer) error {
-	if err := shareddb.Apply(ctx, migrations.FS, shareddb.SQLExec(db)); err != nil {
+func Apply(ctx context.Context, db DB) error {
+	if err := shareddb.Apply(ctx, migrations.FS, shareddb.SQLExec(db), shareddb.WithLedger(shareddb.Ledger{}, shareddb.SQLQueryRow(db))); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 

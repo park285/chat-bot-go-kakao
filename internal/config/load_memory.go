@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -53,11 +52,6 @@ func applyMemoryDatabaseEnvConfig(cfg *Config) error {
 	}
 
 	cfg.DatabaseURL = databaseURL
-
-	cfg.DatabaseBootstrapEnabled = envutil.Bool("DATABASE_BOOTSTRAP_ENABLED", false)
-	if cfg.DatabaseBootstrapEnabled {
-		return errors.New("runtime DB bootstrap is no longer supported; run cmd/db-migrate before service start")
-	}
 
 	cfg.DatabaseMaxOpenConns = envutil.Int("DATABASE_MAX_OPEN_CONNS", 8)
 	cfg.DatabaseQuotaMaxOpenConns = envutil.Int("DATABASE_QUOTA_MAX_OPEN_CONNS", 4)

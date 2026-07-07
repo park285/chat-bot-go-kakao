@@ -37,6 +37,15 @@ DDL_RE = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+RUNTIME_SCHEMA_API_RE = re.compile(
+    r"func\s+(?:\([^)]+\)\s+)?[A-Z][A-Za-z0-9_]*\s*"
+    r"\([^)]*context\.Context[^)]*\*(?:sql\.DB|pgxpool\.Pool)[^)]*\)\s*error\s*\{",
+    re.MULTILINE | re.DOTALL,
+)
+RETIRED_RUNTIME_SCHEMA_LITERAL_RE = re.compile(
+    r"\b(?:DATABASE[_A-Z]*BOOTSTRAP|BOOTSTRAP[_A-Z]*DATABASE|runtime DB bootstrap|runtime DB schema migration)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -163,16 +172,25 @@ def check_source_literals() -> list[Finding]:
         source = path.read_text(encoding="utf-8")
         for start, value in iter_go_literals(source):
             match = SQL_KEYWORD_RE.search(value)
-            if not match:
-                continue
-            findings.append(
-                Finding(
-                    path=path,
-                    line=line_number(source, start),
-                    reason=f"SQL string literal contains {match.group(1).strip()}",
-                    excerpt=excerpt(value),
+            if match:
+                findings.append(
+                    Finding(
+                        path=path,
+                        line=line_number(source, start),
+                        reason=f"SQL string literal contains {match.group(1).strip()}",
+                        excerpt=excerpt(value),
+                    )
                 )
-            )
+            retired = RETIRED_RUNTIME_SCHEMA_LITERAL_RE.search(value)
+            if retired:
+                findings.append(
+                    Finding(
+                        path=path,
+                        line=line_number(source, start),
+                        reason="retired runtime schema bootstrap config literal",
+                        excerpt=excerpt(value),
+                    )
+                )
     return findings
 
 
@@ -188,8 +206,31 @@ def check_sql_asset_locations() -> list[Finding]:
     return findings
 
 
+def migration_boundary(path: Path) -> bool:
+    relative = path.relative_to(ROOT).parts
+    return relative[:2] == ("cmd", "db-migrate") or relative[:2] == ("internal", "dbmigrate")
+
+
+def check_runtime_schema_bootstrap_apis() -> list[Finding]:
+    findings: list[Finding] = []
+    for path in source_files():
+        if migration_boundary(path):
+            continue
+        source = path.read_text(encoding="utf-8")
+        for match in RUNTIME_SCHEMA_API_RE.finditer(source):
+            findings.append(
+                Finding(
+                    path,
+                    line_number(source, match.start()),
+                    "runtime package exposes DB-handle schema bootstrap API",
+                    excerpt(match.group(0)),
+                )
+            )
+    return findings
+
+
 def main() -> int:
-    findings = check_source_literals() + check_sql_asset_locations()
+    findings = check_source_literals() + check_sql_asset_locations() + check_runtime_schema_bootstrap_apis()
     if not findings:
         print("SQL ownership check passed")
         return 0

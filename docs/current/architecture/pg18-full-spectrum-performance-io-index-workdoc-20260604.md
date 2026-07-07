@@ -246,13 +246,7 @@ DATABASE_QUOTA_MAX_IDLE_CONNS=2
 
 ### 결정 C5 — startup DDL은 prod에서 금지하고 `db-migrate`만 SSOT로 유지한다
 
-현재 `.env.example`에 다음 값이 있다.
-
-```env
-DATABASE_BOOTSTRAP_ENABLED=false
-```
-
-이 값은 유지한다. 서비스 기동 중 `Bootstrap()`이 DDL을 적용하면, PostgreSQL recreate 또는 migration 실패 시 원인 분리가 어려워진다.
+`DATABASE_BOOTSTRAP_ENABLED` env surface는 제거한다. 서비스 기동 중 `Bootstrap()`이 DDL을 적용하면, PostgreSQL recreate 또는 migration 실패 시 원인 분리가 어려워진다.
 
 정본 순서:
 
@@ -342,30 +336,28 @@ matchSQL := `
 `
 ```
 
-### 결정 C7 — memories document trigram index는 **보류**한다 (정정 2차)
+### 결정 C7 — memories recall expression trigram index는 maintenance로 적용한다 (정정 4차)
 
-원안은 `idx_memories_document_trgm`을 maintenance로 즉시 생성하는 것이었다. 교차 검증 실측(§8)으로 **보류**로 변경한다.
+`recall_matched_memories.sql`은 `coalesce(col, '') % $2`와 문서 expression `ILIKE`를 사용하므로 bare-column GIN과 구조적으로 매칭되지 않는다. 따라서 bare-column trigram index는 제거하고, 실제 술어와 같은 expression GIN을 도입한다.
 
-- 단일 컬럼 문서 GIN은 chatbotgo의 현실 scope 분포(`user::<userid>`)에서 흔한 검색어에 대해 planner가 선택하지 않는다(C6 정정 2차). 지금 생성하면 write/vacuum 비용만 추가되고 `idx_scan`은 0으로 남는다.
-- 인덱스 도입 판정은 `LONG_TERM_MEMORY_ENABLED=true` 활성화 게이트로 미룬다: 실제 데이터·검색어 분포가 생긴 뒤 `EXPLAIN (ANALYZE)` 실측으로 필요성을 판정한다.
-- 인덱스가 필요해지면 검증된 후보는 단일 doc GIN이 아니라 **btree_gin 복합 GIN**이다: `CREATE EXTENSION btree_gin` 후 `gin (scope_key, (문서 expression) gin_trgm_ops)` — 교차 검증에서 힌트 없이 자연 선택됨을 확인했다(scope 동등 + trigram을 단일 Index Cond로 결합). 단, 0.1 threshold에서는 recheck 제거율이 높아 threshold 재조정과 함께 판단한다.
-- maintenance 파일(`pg18-create-memory-document-trgm-index.sql`)은 이번 PR에서 만들지 않는다. 활성화 게이트에서 인덱스 형태가 확정된 뒤 작성하며, 그때도 일반 migration이 아닌 maintenance(`CREATE INDEX CONCURRENTLY`, host `psql "$DATABASE_URL" -f ...` 직접 실행)로 수행한다. 컨테이너 내부 경로(`/workdir/...`) 실행은 postgres 서비스에 repo mount가 없어 불가능하므로 host 실행이 정본 경로다.
-
-기존 개별 GIN 인덱스 3개는 유지한다.
+단, `memories`는 성장 가능성이 있는 runtime table이므로 일반 migration에서 non-concurrent GIN build를 수행하지 않는다. index 생성은 `scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql`의 `CREATE INDEX CONCURRENTLY`로 수행하며, service startup verifier가 index 존재를 read-only로 확인한다.
 
 ```sql
-idx_memories_body_trgm
-idx_memories_title_trgm
-idx_memories_summary_trgm
+idx_memories_title_expr_trgm
+idx_memories_summary_expr_trgm
+idx_memories_body_expr_trgm
+idx_memories_search_document_expr_trgm
 ```
 
-- C6 SQL 전환 후에는 새 문서 expression과 매칭되지 않아 어차피 사용되지 않지만(현재도 `idx_scan = 0`, 빈 테이블이라 유지 비용 0), §6.4 코드 롤백 시 검색 성능을 받치는 안전망이다.
-- 제거 시점: C6 코드가 안정화되어 롤백 가능성이 사라진 뒤(활성화 후 recall 정상 확인 또는 별도 결정), maintenance로 제거한다.
+- 배포 순서: `cmd/db-migrate`로 `memories` table과 기본 schema를 먼저 만든 뒤, host `psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql`로 maintenance SQL을 실행한다.
+- 일반 migration 금지 근거: GIN index 4개를 populated table에서 non-concurrent로 만들면 write-blocking lock과 `statement_timeout` 리스크가 있다.
+- rollback은 이전 submodule SHA와 artifact로 수행한다. index 자체는 `DROP INDEX CONCURRENTLY`로 별도 회수할 수 있다.
 
 ```sql
-DROP INDEX CONCURRENTLY IF EXISTS idx_memories_body_trgm;
-DROP INDEX CONCURRENTLY IF EXISTS idx_memories_title_trgm;
-DROP INDEX CONCURRENTLY IF EXISTS idx_memories_summary_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_title_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_summary_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_body_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_search_document_expr_trgm;
 ```
 
 ### 결정 C8 — 일반 migration에는 autovacuum storage parameter만 추가한다
@@ -814,8 +806,8 @@ LIMIT 5;
 판정 기준:
 
 - `scope_key` btree 선필터 후 Filter 처리 시간이 한 자리 ms면 **보류 유지** (현실 분포에서 scope당 행수가 작으면 인덱스는 비용만 추가 — C6 정정 2차 실측과 동일 결론).
-- recall mean이 지속적으로 수십 ms를 넘고 `pg_stat_statements`에서 recall 쿼리가 상위로 올라오면 도입 검토. 검증된 후보는 btree_gin 복합 GIN이나, **C6 정정 3차로 멤버십이 컬럼별 `%`로 복원되었으므로 인덱스 형태는 컬럼별 GIN 3개(이미 존재) 활용 가능성부터 재실측**한다 — 복합 GIN(doc expression)은 ILIKE 분기에만 대응함을 유의.
-- 도입 확정 시: `CREATE EXTENSION btree_gin` → maintenance 파일 작성 → host `psql "$DATABASE_URL" -f ...`로 `CREATE INDEX CONCURRENTLY` (일반 migration 금지 — §3.1).
+- recall mean이 지속적으로 수십 ms를 넘고 `pg_stat_statements`에서 recall 쿼리가 상위로 올라오면 `idx_memories_*_expr_trgm` 사용 여부와 recheck 비용부터 재측정한다.
+- 그래도 부족하면 `CREATE EXTENSION btree_gin` 후 복합 GIN 후보를 별도 maintenance로 검토한다. 이 경우도 일반 migration 금지 원칙은 유지한다.
 
 ### 10.2. pool 경합 관측
 

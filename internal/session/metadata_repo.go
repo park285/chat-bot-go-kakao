@@ -14,8 +14,6 @@ import (
 // ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
 var ErrMetadataNotFound = errors.New("session metadata not found")
 
-var ErrRuntimeSchemaBootstrapDisabled = errors.New("runtime DB bootstrap is no longer supported; run cmd/db-migrate before service start")
-
 // PGMetadataRepo는 PostgreSQL 기반 MetadataRepo 구현이다.
 type PGMetadataRepo struct {
 	pool *pgxpool.Pool
@@ -24,10 +22,6 @@ type PGMetadataRepo struct {
 // NewPGMetadataRepo는 PostgreSQL metadata repo를 생성한다.
 func NewPGMetadataRepo(pool *pgxpool.Pool) *PGMetadataRepo {
 	return &PGMetadataRepo{pool: pool}
-}
-
-func (r *PGMetadataRepo) Bootstrap(context.Context) error {
-	return ErrRuntimeSchemaBootstrapDisabled
 }
 
 func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) error {

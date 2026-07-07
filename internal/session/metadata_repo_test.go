@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -282,16 +281,6 @@ func TestTruncatePreview(t *testing.T) {
 				t.Fatalf("truncatePreview(%q, %d) = %q, want %q", tc.input, tc.maxRunes, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestPGMetadataRepoBootstrapDisabled(t *testing.T) {
-	t.Parallel()
-
-	err := NewPGMetadataRepo(nil).Bootstrap(t.Context())
-
-	if !errors.Is(err, ErrRuntimeSchemaBootstrapDisabled) {
-		t.Fatalf("Bootstrap() error = %v, want ErrRuntimeSchemaBootstrapDisabled", err)
 	}
 }
 

@@ -167,7 +167,6 @@ func testUserTemplatesDir() string {
 
 func loadMemoryEnvValues() map[string]string {
 	return map[string]string{
-		"DATABASE_BOOTSTRAP_ENABLED":  "false",
 		"DATABASE_MAX_OPEN_CONNS":     "30",
 		"DATABASE_MAX_IDLE_CONNS":     "12",
 		"DATABASE_CONN_MAX_LIFETIME":  "2h",
