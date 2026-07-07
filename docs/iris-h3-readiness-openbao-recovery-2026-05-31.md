@@ -130,9 +130,13 @@ ssh iris-seoul \
 Immediate backend readiness after Iris restart:
 
 ```bash
-curl -sS -m 8 -i http://100.100.1.3:31001/ready
-# HTTP/1.1 200 OK
-# {"status":"ready"}
+bot_container_id="$(docker compose -f deploy/compose/chatbotgo.yml ps -q bot-chatbotgo)"
+docker exec "$bot_container_id" /app/healthcheck https://127.0.0.1:31001/ready
+# exit 0
+
+# Current production readiness is H3/HTTPS. Plain HTTP/1.1 curl against the
+# Tailscale `:31001/ready` endpoint is not authoritative; it can produce a
+# false `connection refused` against an otherwise healthy bot.
 
 docker logs --since 3m chat-bot-go-kakao-chatbotgo-bot-chatbotgo-1 |
   grep -E 'iris_ping_retry|iris_ping_permanent|ERR|WRN|timeout|deadline|x509|no such file|panic'

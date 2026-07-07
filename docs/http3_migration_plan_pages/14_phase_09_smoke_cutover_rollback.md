@@ -109,8 +109,9 @@ rg -n "INSECURE_SKIP_VERIFY=1|ALLOW_CLEARTEXT_HTTP=1|PRIVATE_OVERLAY_HTTP_ALLOWE
   /root/work/llm/configs/iris /root/work/chat-bot-go-kakao/.env.example
 CHATBOTGO_HTTP3_LIVE_SMOKE=1 IRIS_TRANSPORT=h3 IRIS_BASE_URL=https://100.100.1.5:3001 IRIS_H3_CA_FILE=/run/chatbotgo/certs/iris-ca.pem PATH=/usr/local/go/bin:$PATH GOWORK=off ./scripts/http3-control-smoke.sh
 PATH=/usr/local/go/bin:$PATH GOWORK=off ./scripts/chatbotgo-redeploy.sh --timeout 180
-curl -fsS http://127.0.0.1:31001/health
-curl -fsS http://127.0.0.1:31001/ready
+bot_container_id="$(docker compose -f deploy/compose/chatbotgo.yml ps -q bot-chatbotgo)"
+docker exec "$bot_container_id" /app/healthcheck https://127.0.0.1:31001/health
+docker exec "$bot_container_id" /app/healthcheck https://127.0.0.1:31001/ready
 ```
 
 - 두 smoke 스크립트의 shell syntax 검증이 통과했습니다.
