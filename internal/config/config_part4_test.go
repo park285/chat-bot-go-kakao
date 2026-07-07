@@ -169,6 +169,7 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
 	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
 	cfg.IrisWebhookToken = "test-webhook-token"
+	cfg.IrisWebhookRequireHMAC = true
 	cfg.IrisBotToken = "test-bot-token"
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10

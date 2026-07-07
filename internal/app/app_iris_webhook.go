@@ -26,7 +26,6 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		webhook.WithQueueSize(cfg.WebhookQueueSize),
 		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
 		webhook.WithHandlerTimeout(cfg.WebhookHandlerTimeout),
-		webhook.WithRequireHMAC(cfg.IrisWebhookRequireHMAC),
 		webhook.WithDedupTTL(cfg.WebhookDedupTTL),
 		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
 		webhook.WithDedupMode(webhook.DedupModeAfterDecode),
