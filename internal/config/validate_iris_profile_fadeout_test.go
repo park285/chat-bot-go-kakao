@@ -3,8 +3,6 @@ package config
 import (
 	"strings"
 	"testing"
-
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 func TestValidateIrisWorkerProfileFadeoutRejectsRetiredPinnedLegacyModes(t *testing.T) {
@@ -46,27 +44,6 @@ func TestValidateIrisWorkerProfileFadeoutRejectsUnknownMode(t *testing.T) {
 
 	if !strings.Contains(problems[0], "allowed values are auto or strict") {
 		t.Fatalf("problem = %q, want allowed values message", problems[0])
-	}
-}
-
-func TestValidateIrisWorkerProfileFadeoutRejectsStrictLegacyFallback(t *testing.T) {
-	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
-
-	legacyProfile := workerconfig.LegacyIrisBotWebhookWorkerProfile()
-	cfg := &Config{
-		WebhookConfig: WebhookConfig{
-			WorkerProfileVersion: legacyProfile.Version,
-			WorkerProfileHash:    legacyProfile.ProfileHash(),
-		},
-	}
-
-	problems := cfg.validateIrisWorkerProfileFadeout()
-	if len(problems) != 1 {
-		t.Fatalf("problems = %v, want one strict fallback problem", problems)
-	}
-
-	if !strings.Contains(problems[0], "legacy fallback profile is still active") {
-		t.Fatalf("problem = %q, want legacy fallback message", problems[0])
 	}
 }
 

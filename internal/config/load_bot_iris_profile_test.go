@@ -5,20 +5,12 @@ import (
 	"time"
 )
 
-func TestApplyBotWebhookEnvConfigFallsBackToLegacyWhenIrisProfileUnavailable(t *testing.T) {
+func TestApplyBotWebhookEnvConfigFailsWhenIrisProfileUnavailable(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, "")
 
 	cfg := unavailableIrisProfileConfig()
-	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
-		t.Fatalf("applyBotWebhookEnvConfig() error = %v, want nil fallback", err)
-	}
-
-	if cfg.WebhookWorkerCount <= 0 {
-		t.Fatalf("WebhookWorkerCount = %d, want legacy fallback value", cfg.WebhookWorkerCount)
-	}
-
-	if cfg.WebhookQueueSize <= 0 {
-		t.Fatalf("WebhookQueueSize = %d, want legacy fallback value", cfg.WebhookQueueSize)
+	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err == nil {
+		t.Fatal("applyBotWebhookEnvConfig() error = nil, want profile fetch error")
 	}
 }
 
@@ -31,16 +23,12 @@ func TestApplyBotWebhookEnvConfigStrictModeReturnsProfileFetchError(t *testing.T
 	}
 }
 
-func TestApplyBotWebhookEnvConfigUsesLegacyWhenProfileDisabled(t *testing.T) {
+func TestApplyBotWebhookEnvConfigFailsWhenProfileDisabled(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeStrict)
 
 	cfg := &Config{}
-	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
-		t.Fatalf("applyBotWebhookEnvConfig() error = %v, want nil disabled fallback", err)
-	}
-
-	if cfg.WebhookWorkerCount <= 0 {
-		t.Fatalf("WebhookWorkerCount = %d, want legacy fallback value", cfg.WebhookWorkerCount)
+	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err == nil {
+		t.Fatal("applyBotWebhookEnvConfig() error = nil, want disabled profile error")
 	}
 }
 
@@ -60,16 +48,12 @@ func unavailableIrisProfileConfig() *Config {
 	}
 }
 
-func TestApplyBotWebhookEnvConfigLegacyModeSkipsUnavailableIrisProfile(t *testing.T) {
+func TestApplyBotWebhookEnvConfigLegacyModeFailsClosed(t *testing.T) {
 	t.Setenv(irisWorkerProfileModeEnv, irisWorkerProfileModeLegacy)
 
 	cfg := unavailableIrisProfileConfig()
-	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err != nil {
-		t.Fatalf("applyBotWebhookEnvConfig() error = %v, want nil legacy mode", err)
-	}
-
-	if cfg.WebhookWorkerCount <= 0 || cfg.WorkerProfileVersion <= 0 {
-		t.Fatalf("profile was not populated from legacy fallback: workers=%d version=%d", cfg.WebhookWorkerCount, cfg.WorkerProfileVersion)
+	if err := applyBotWebhookEnvConfig(t.Context(), cfg); err == nil {
+		t.Fatal("applyBotWebhookEnvConfig() error = nil, want retired mode error")
 	}
 }
 

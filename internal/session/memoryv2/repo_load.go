@@ -2,11 +2,14 @@ package memoryv2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/valkey-io/valkey-go"
 )
+
+var errUnsupportedSessionMemorySnapshot = errors.New("unsupported session memory snapshot")
 
 func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error) {
 	client, err := r.clientOrError()
@@ -50,12 +53,7 @@ func (r *ValkeyRepository) LoadOrMigrate(ctx context.Context, sid string) (Snaps
 	}
 
 	if strings.TrimSpace(stateRaw) == "" {
-		snapshot, normalizeErr := r.normalizeLegacySession(ctx, client, sid, recentValues)
-		if normalizeErr != nil {
-			return Snapshot{}, fmt.Errorf("normalize legacy session: %w", normalizeErr)
-		}
-
-		return snapshot, nil
+		return Snapshot{}, errUnsupportedSessionMemorySnapshot
 	}
 
 	snapshot, decodeErr := decodeSnapshot(sid, stateRaw, metaResp, recentValues, recentMetaResp)

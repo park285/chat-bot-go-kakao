@@ -125,8 +125,8 @@ func TestApplyBotIrisEnvConfigLoadsH3Settings(t *testing.T) {
 	}
 }
 
-func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACFalse(t *testing.T) {
-	cfg := &Config{IrisConfig: IrisConfig{IrisWebhookRequireHMAC: true}}
+func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACTrue(t *testing.T) {
+	cfg := &Config{}
 
 	t.Setenv("IRIS_WEBHOOK_REQUIRE_HMAC", "")
 
@@ -134,8 +134,8 @@ func TestApplyBotIrisEnvConfigDefaultsWebhookRequireHMACFalse(t *testing.T) {
 		t.Fatalf("applyBotIrisEnvConfig() error = %v", err)
 	}
 
-	if cfg.IrisWebhookRequireHMAC {
-		t.Fatal("IrisWebhookRequireHMAC = true, want false")
+	if !cfg.IrisWebhookRequireHMAC {
+		t.Fatal("IrisWebhookRequireHMAC = false, want true")
 	}
 }
 

@@ -7,6 +7,10 @@ import (
 )
 
 func loadConfigFromEnv(ctx context.Context, role string, level slog.Level) (*Config, error) {
+	return loadConfigFromEnvWithOptions(ctx, role, level, loadRuntimeOptions{})
+}
+
+func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {
 	cfg := &Config{
 		LogLevel: level,
 	}
@@ -21,7 +25,9 @@ func loadConfigFromEnv(ctx context.Context, role string, level slog.Level) (*Con
 		return cfg, nil
 	}
 
-	if err := applyBotRuntimeEnvConfig(ctx, cfg); err != nil {
+	if err := applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{
+		SkipWebhookWorkerProfile: options.SkipBotWebhookProfile,
+	}); err != nil {
 		return nil, fmt.Errorf("apply bot runtime env config: %w", err)
 	}
 

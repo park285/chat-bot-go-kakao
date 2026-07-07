@@ -1,6 +1,10 @@
 package app
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +64,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-1")
+	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -124,6 +129,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-pool-1")
+	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
@@ -277,11 +283,29 @@ func serveIrisWebhookForTest(
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, messageID)
+	signIrisWebhookTestRequest(req, webhookToken, body)
 
 	rec := httptest.NewRecorder()
 	wh.ServeHTTP(rec, req)
 
 	return rec
+}
+
+var irisWebhookTestNonce atomic.Int64
+
+func signIrisWebhookTestRequest(req *http.Request, secret string, body string) {
+	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
+	nonce := fmt.Sprintf("chatbotgo-test-%d", irisWebhookTestNonce.Add(1))
+	bodyDigest := sha256.Sum256([]byte(body))
+	bodySHA256 := hex.EncodeToString(bodyDigest[:])
+	canonical := strings.Join([]string{req.Method, req.URL.RequestURI(), timestamp, nonce, bodySHA256}, "\n")
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(canonical))
+
+	req.Header.Set(webhook.HeaderIrisTimestamp, timestamp)
+	req.Header.Set(webhook.HeaderIrisNonce, nonce)
+	req.Header.Set(webhook.HeaderIrisBodySHA256, bodySHA256)
+	req.Header.Set(webhook.HeaderIrisSignature, hex.EncodeToString(mac.Sum(nil)))
 }
 
 func assertNoWebhookCallback(t *testing.T, called <-chan *webhook.Message) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/park285/shared-go/pkg/workerconfig"
 )
@@ -16,7 +15,6 @@ type IrisWorkerProfilePreflight struct {
 	ProfileID       string   `json:"profile_id"`
 	ProfileVersion  int      `json:"profile_version"`
 	ProfileHash     string   `json:"profile_hash"`
-	LegacyFallback  bool     `json:"legacy_fallback"`
 	StrictProblems  []string `json:"strict_problems,omitempty"`
 	StrictWouldPass bool     `json:"strict_would_pass"`
 }
@@ -25,7 +23,7 @@ func LoadBotForPreflight(ctx context.Context) (*Config, error) {
 	// strict 모드로 로드하면 fetch 실패 시 loadWithContext 자체가 실패해 진단 JSON을 낼 수 없다.
 	// 로드는 비치명적인 auto로 강제하고, strict 가부 평가는 PreflightIrisWorkerProfile이 별도 수행한다.
 	restore := forceIrisWorkerProfileModeEnv(irisWorkerProfileModeAuto)
-	cfg, err := loadWithContext(ctx, "bot")
+	cfg, err := loadWithContextOptions(ctx, "bot", loadRuntimeOptions{SkipBotWebhookProfile: true})
 
 	restore()
 
@@ -63,18 +61,15 @@ func buildIrisWorkerProfilePreflight(mode string, profile workerconfig.IrisBotWe
 
 	if fetchErr != nil {
 		result.FetchError = fetchErr.Error()
-		profile = workerconfig.LegacyIrisBotWebhookWorkerProfile()
 	} else {
 		result.FetchOK = true
 	}
 
-	legacy := workerconfig.LegacyIrisBotWebhookWorkerProfile()
-
 	result.ProfileID = profile.ProfileID
 	result.ProfileVersion = profile.Version
-	result.ProfileHash = profile.ProfileHash()
-	result.LegacyFallback = profile.Version == legacy.Version &&
-		strings.EqualFold(result.ProfileHash, legacy.ProfileHash())
+	if profile.Version != 0 {
+		result.ProfileHash = profile.ProfileHash()
+	}
 
 	probe := &Config{}
 

@@ -29,7 +29,15 @@ const (
 	legacyIrisRespHeaderEnv     = "IRIS_RESPONSE_HEADER_TIMEOUT"
 )
 
+type botRuntimeEnvConfigOptions struct {
+	SkipWebhookWorkerProfile bool
+}
+
 func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
+	return applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{})
+}
+
+func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, options botRuntimeEnvConfigOptions) error {
 	applyBotHTTPTransportEnvConfig(cfg)
 
 	if err := applyBotIrisEnvConfig(cfg); err != nil {
@@ -49,8 +57,10 @@ func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
 	applyBotSessionAndMessageEnvConfig(cfg)
 	applyBotClientTimeoutEnvConfig(cfg)
 
-	if err := applyBotWebhookEnvConfig(ctx, cfg); err != nil {
-		return fmt.Errorf("apply bot webhook env config: %w", err)
+	if !options.SkipWebhookWorkerProfile {
+		if err := applyBotWebhookEnvConfig(ctx, cfg); err != nil {
+			return fmt.Errorf("apply bot webhook env config: %w", err)
+		}
 	}
 
 	return nil
@@ -81,7 +91,7 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 	}
 
 	cfg.IrisWebhookToken = webhookToken
-	cfg.IrisWebhookRequireHMAC = envutil.Bool("IRIS_WEBHOOK_REQUIRE_HMAC", false)
+	cfg.IrisWebhookRequireHMAC = envutil.Bool("IRIS_WEBHOOK_REQUIRE_HMAC", true)
 
 	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN", "")
 	if err != nil {

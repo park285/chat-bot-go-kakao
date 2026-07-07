@@ -41,7 +41,7 @@ func VerifyRequiredSchema(ctx context.Context, db SQLQueryer) error {
 	}
 
 	if len(missing) > 0 {
-		return fmt.Errorf("required database schema is missing (%s); run cmd/db-migrate and required maintenance SQL before service start", strings.Join(missing, ", "))
+		return fmt.Errorf("required database schema is missing (%s); run cmd/db-migrate before service start", strings.Join(missing, ", "))
 	}
 
 	return nil

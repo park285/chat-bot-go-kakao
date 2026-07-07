@@ -70,6 +70,14 @@ func LoadMemoryMigrateContext(ctx context.Context) (*Config, error) {
 }
 
 func loadWithContext(ctx context.Context, role string) (*Config, error) {
+	return loadWithContextOptions(ctx, role, loadRuntimeOptions{})
+}
+
+type loadRuntimeOptions struct {
+	SkipBotWebhookProfile bool
+}
+
+func loadWithContextOptions(ctx context.Context, role string, options loadRuntimeOptions) (*Config, error) {
 	if err := envutil.LoadDotenv(envutil.DotenvOptions{
 		LocalEnableKey: "CHATBOTGO_LOAD_DOTENV",
 		LocalPathKey:   "CHATBOTGO_DOTENV_PATH",
@@ -82,7 +90,7 @@ func loadWithContext(ctx context.Context, role string) (*Config, error) {
 		return nil, fmt.Errorf("parse LOG_LEVEL: %w", err)
 	}
 
-	cfg, err := loadRoleEnvConfigWithError(ctx, role, level)
+	cfg, err := loadRoleEnvConfigWithErrorOptions(ctx, role, level, options)
 	if err != nil {
 		return nil, fmt.Errorf("load role env config: %w", err)
 	}
@@ -100,7 +108,11 @@ func loadRoleEnvConfig(role string, level slog.Level) *Config {
 }
 
 func loadRoleEnvConfigWithError(ctx context.Context, role string, level slog.Level) (*Config, error) {
-	cfg, err := loadConfigFromEnv(ctx, role, level)
+	return loadRoleEnvConfigWithErrorOptions(ctx, role, level, loadRuntimeOptions{})
+}
+
+func loadRoleEnvConfigWithErrorOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {
+	cfg, err := loadConfigFromEnvWithOptions(ctx, role, level, options)
 	if err != nil {
 		return nil, fmt.Errorf("load config from env: %w", err)
 	}

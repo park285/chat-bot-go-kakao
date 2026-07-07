@@ -186,13 +186,15 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
-	reqBody := bytes.NewBufferString(`{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`)
+	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`
+	reqBody := bytes.NewBufferString(webhookBody)
 	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
 	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
+	signIrisWebhookTestRequest(req, "webhook-secret", webhookBody)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Do(webhook) error = %v", err)

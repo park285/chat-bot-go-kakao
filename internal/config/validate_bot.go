@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 
@@ -214,21 +215,44 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
 		}
+	case "", "http1":
+		if transport == "http1" && !isLoopbackIrisBaseURL(parsed) {
+			return []string{"IRIS_TRANSPORT=http1 is supported only for loopback diagnostics; production Iris egress requires h3"}
+		}
+
+		return nil
 	case protocolH2C:
 		if parsed.Scheme != "http" {
 			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
 		}
+		if isLoopbackIrisBaseURL(parsed) {
+			return nil
+		}
+
+		return []string{fmt.Sprintf("IRIS_TRANSPORT=%s is supported only for loopback diagnostics; production Iris egress requires h3", transport)}
 	case protocolHTTP2:
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
 		}
-	case "", "http1":
-		return nil
+		if isLoopbackIrisBaseURL(parsed) {
+			return nil
+		}
+
+		return []string{fmt.Sprintf("IRIS_TRANSPORT=%s is supported only for loopback diagnostics; production Iris egress requires h3", transport)}
 	default:
 		return []string{fmt.Sprintf("unsupported IRIS_TRANSPORT: %s", rawTransport)}
 	}
 
 	return nil
+}
+
+func isLoopbackIrisBaseURL(parsed *url.URL) bool {
+	host := parsed.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func (c *Config) validateBotCLIProxy() []string {

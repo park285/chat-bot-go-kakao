@@ -77,27 +77,6 @@ func decodeRecentTurns(values []string) ([]Turn, error) {
 	return turns, nil
 }
 
-type legacyTurn struct {
-	Role      string    `json:"role"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"createdAt"`
-}
-
-func decodeLegacyTurns(values []string) ([]legacyTurn, error) {
-	turns := make([]legacyTurn, 0, len(values))
-	for _, value := range values {
-		var turn legacyTurn
-
-		if err := json.Unmarshal([]byte(value), &turn); err != nil {
-			return nil, fmt.Errorf("unmarshal legacy turn: %w", err)
-		}
-
-		turns = append(turns, turn)
-	}
-
-	return turns, nil
-}
-
 func decodeStateMeta(resp valkey.ValkeyResult) (StateMeta, error) {
 	values, err := resp.AsStrMap()
 	if err != nil && !valkey.IsValkeyNil(err) {

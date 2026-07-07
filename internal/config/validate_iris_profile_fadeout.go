@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-
-	"github.com/park285/shared-go/pkg/workerconfig"
 )
 
 func (c *Config) validateIrisWorkerProfileFadeout() []string {
@@ -17,7 +15,7 @@ func (c *Config) validateIrisWorkerProfileFadeout() []string {
 		return c.validateStrictIrisWorkerProfile()
 	case irisWorkerProfileModeLegacy, "off", "disabled":
 		return []string{fmt.Sprintf(
-			"%s=%s is retired; unset it for auto fallback during the fadeout window, or set %s=strict after Iris runtime diagnostics is mandatory",
+			"%s=%s is retired; unset it for auto diagnostics, or set %s=strict after Iris runtime diagnostics is mandatory",
 			irisWorkerProfileModeEnv,
 			mode,
 			irisWorkerProfileModeEnv,
@@ -39,13 +37,6 @@ func (c *Config) validateStrictIrisWorkerProfile() []string {
 	if strings.TrimSpace(c.WorkerProfileHash) == "" || c.WorkerProfileVersion == 0 {
 		return []string{
 			"IRIS_WORKER_PROFILE_MODE=strict requires a runtime worker profile from Iris diagnostics; no worker profile was applied",
-		}
-	}
-
-	legacyProfile := workerconfig.LegacyIrisBotWebhookWorkerProfile()
-	if c.WorkerProfileVersion == legacyProfile.Version && strings.EqualFold(c.WorkerProfileHash, legacyProfile.ProfileHash()) {
-		return []string{
-			"IRIS_WORKER_PROFILE_MODE=strict requires a live Iris runtime diagnostics worker profile; the legacy fallback profile is still active",
 		}
 	}
 

@@ -340,7 +340,7 @@ matchSQL := `
 
 `recall_matched_memories.sql`은 `coalesce(col, '') % $2`와 문서 expression `ILIKE`를 사용하므로 bare-column GIN과 구조적으로 매칭되지 않는다. 따라서 bare-column trigram index는 제거하고, 실제 술어와 같은 expression GIN을 도입한다.
 
-단, `memories`는 성장 가능성이 있는 runtime table이므로 일반 migration에서 non-concurrent GIN build를 수행하지 않는다. index 생성은 `scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql`의 `CREATE INDEX CONCURRENTLY`로 수행하며, service startup verifier가 index 존재를 read-only로 확인한다.
+단, `memories`는 성장 가능성이 있는 runtime table이므로 일반 migration에서 non-concurrent GIN build를 수행하지 않는다. index 생성은 `scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql`의 `CREATE INDEX CONCURRENTLY`로 수행한다. 이 SQL은 maintenance-only 성능 자산이며 service startup verifier의 필수 schema gate에는 포함하지 않는다.
 
 ```sql
 idx_memories_title_expr_trgm

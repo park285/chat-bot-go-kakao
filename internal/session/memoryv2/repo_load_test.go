@@ -1,6 +1,7 @@
 package memoryv2
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -8,53 +9,55 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-func TestLoadOrMigrateLegacyRecentRewritesOldestToNewest(t *testing.T) {
+func TestLoadOrMigrateOldRecentOnlySnapshotFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	repo, _, client := newTestRepository(t)
-	sid := "sid-legacy"
+	sid := "sid-old-recent"
 
-	seedLegacyRecentTurns(t, client, sid,
-		legacyTurn{Role: "assistant", Content: "a2", CreatedAt: time.Date(2026, time.April, 5, 15, 3, 5, 0, time.UTC)},
-		legacyTurn{Role: OwnerUser, Content: "u2", CreatedAt: time.Date(2026, time.April, 5, 15, 2, 5, 0, time.UTC)},
-		legacyTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
-		legacyTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
+	seedOldRecentTurns(t, client, sid,
+		oldRecentTurn{Role: "assistant", Content: "a2", CreatedAt: time.Date(2026, time.April, 5, 15, 3, 5, 0, time.UTC)},
+		oldRecentTurn{Role: OwnerUser, Content: "u2", CreatedAt: time.Date(2026, time.April, 5, 15, 2, 5, 0, time.UTC)},
+		oldRecentTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
+		oldRecentTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
 	)
 
-	snapshot, err := repo.LoadOrMigrate(t.Context(), sid)
-	if err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+	_, err := repo.LoadOrMigrate(t.Context(), sid)
+	if !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("LoadOrMigrate() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
 	}
 
-	assertLegacyRecentSnapshot(t, &snapshot)
-	assertStoredTurnContents(t, loadStoredTurns(t, client, sid), "u1", "a2")
+	assertKeyMissing(t, client, StateKey(sid))
+	assertKeyMissing(t, client, MetaKey(sid))
+	assertKeyMissing(t, client, RecentMetaKey(sid))
 }
 
-func TestLoadOrMigrateLegacyRecentPreservesTTLOnNormalizedBundle(t *testing.T) {
+func TestLoadOrMigrateOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
 	t.Parallel()
 
 	repo, server, client := newTestRepository(t)
-	sid := "sid-legacy-ttl"
+	sid := "sid-old-recent-ttl"
 
-	seedLegacyRecentTurns(t, client, sid,
-		legacyTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
-		legacyTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
+	seedOldRecentTurns(t, client, sid,
+		oldRecentTurn{Role: "assistant", Content: "a1", CreatedAt: time.Date(2026, time.April, 5, 15, 1, 5, 0, time.UTC)},
+		oldRecentTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
 	)
 
 	if err := client.Do(t.Context(), client.B().Expire().Key(RecentKey(sid)).Seconds(90).Build()).Error(); err != nil {
 		t.Fatalf("Expire(recent) error = %v", err)
 	}
 
-	if _, err := repo.LoadOrMigrate(t.Context(), sid); err != nil {
-		t.Fatalf("LoadOrMigrate() error = %v", err)
+	if _, err := repo.LoadOrMigrate(t.Context(), sid); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("LoadOrMigrate() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
 	}
 
-	for _, key := range []string{RecentKey(sid), StateKey(sid), MetaKey(sid), RecentMetaKey(sid)} {
-		ttl := server.TTL(key)
-		if ttl <= 0 || ttl > 90*time.Second {
-			t.Fatalf("TTL(%s) = %v, want preserved positive TTL up to original 90s", key, ttl)
-		}
+	ttl := server.TTL(RecentKey(sid))
+	if ttl <= 0 || ttl > 90*time.Second {
+		t.Fatalf("TTL(%s) = %v, want original recent TTL preserved", RecentKey(sid), ttl)
 	}
+	assertKeyMissing(t, client, StateKey(sid))
+	assertKeyMissing(t, client, MetaKey(sid))
+	assertKeyMissing(t, client, RecentMetaKey(sid))
 }
 
 func TestLoadOrMigrateStateOnlySnapshotPreservesSummaryState(t *testing.T) {
@@ -128,7 +131,13 @@ func mustMarshalState(t *testing.T, state *CanonicalState) string {
 	return string(raw)
 }
 
-func seedLegacyRecentTurns(t *testing.T, client valkey.Client, sid string, turns ...legacyTurn) {
+type oldRecentTurn struct {
+	Role      string    `json:"role"`
+	Content   string    `json:"content"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func seedOldRecentTurns(t *testing.T, client valkey.Client, sid string, turns ...oldRecentTurn) {
 	t.Helper()
 
 	values := make([]string, 0, len(turns))
@@ -141,36 +150,14 @@ func seedLegacyRecentTurns(t *testing.T, client valkey.Client, sid string, turns
 	}
 }
 
-func assertLegacyRecentSnapshot(t *testing.T, snapshot *Snapshot) {
+func assertKeyMissing(t *testing.T, client valkey.Client, key string) {
 	t.Helper()
 
-	if len(snapshot.Recent) != 4 {
-		t.Fatalf("len(snapshot.Recent) = %d, want 4", len(snapshot.Recent))
+	exists, err := client.Do(t.Context(), client.B().Exists().Key(key).Build()).AsInt64()
+	if err != nil {
+		t.Fatalf("Exists(%s) error = %v", key, err)
 	}
-
-	first := snapshot.Recent[0]
-	if first.Role != RoleUser || first.Content != "u1" || first.TurnID != 1 || first.ExchangeID != 1 {
-		t.Fatalf("snapshot.Recent[0] = %#v", first)
-	}
-
-	last := snapshot.Recent[3]
-	if last.Role != RoleAssistant || last.Content != "a2" || last.TurnID != 4 || last.ExchangeID != 2 {
-		t.Fatalf("snapshot.Recent[3] = %#v", last)
-	}
-
-	if snapshot.RecentMeta.TurnSeq != 4 || snapshot.RecentMeta.ExchangeSeq != 2 {
-		t.Fatalf("snapshot.RecentMeta = %#v", snapshot.RecentMeta)
-	}
-}
-
-func assertStoredTurnContents(t *testing.T, turns []Turn, wantFirst, wantLast string) {
-	t.Helper()
-
-	if len(turns) == 0 {
-		t.Fatal("stored turns = empty, want rewritten oldest->newest turns")
-	}
-
-	if turns[0].Content != wantFirst || turns[len(turns)-1].Content != wantLast {
-		t.Fatalf("stored turns = %#v, want oldest->newest rewrite", turns)
+	if exists != 0 {
+		t.Fatalf("Exists(%s) = %d, want missing", key, exists)
 	}
 }

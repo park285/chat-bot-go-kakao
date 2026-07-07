@@ -1,8 +1,6 @@
 package dbmigrate_test
 
 import (
-	"context"
-	"database/sql"
 	"io/fs"
 	"os"
 	"strings"
@@ -119,12 +117,12 @@ func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing schema failure")
 	}
 
-	if !strings.Contains(err.Error(), "run cmd/db-migrate and required maintenance SQL") {
-		t.Fatalf("VerifyRequiredSchema() error = %v, want db-migrate and maintenance guidance", err)
+	if !strings.Contains(err.Error(), "run cmd/db-migrate before service start") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want db-migrate guidance", err)
 	}
 }
 
-func TestVerifyRequiredSchemaFailsBeforeMaintenanceIndexes(t *testing.T) {
+func TestVerifyRequiredSchemaPassesAfterApplyWithoutMaintenanceIndexes(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
 
@@ -132,25 +130,6 @@ func TestVerifyRequiredSchemaFailsBeforeMaintenanceIndexes(t *testing.T) {
 	if err := dbmigrate.Apply(ctx, db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
-
-	err := dbmigrate.VerifyRequiredSchema(ctx, db)
-	if err == nil {
-		t.Fatal("VerifyRequiredSchema() error = nil, want missing maintenance indexes")
-	}
-	if !strings.Contains(err.Error(), "idx_memories_title_expr_trgm") {
-		t.Fatalf("VerifyRequiredSchema() error = %v, want missing maintenance index", err)
-	}
-}
-
-func TestVerifyRequiredSchemaPassesAfterApplyAndMaintenance(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	ctx := t.Context()
-
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-	if err := dbmigrate.Apply(ctx, db); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-	applyMemoryRecallIndexMaintenanceForTest(t, ctx, db)
 
 	if err := dbmigrate.VerifyRequiredSchema(ctx, db); err != nil {
 		t.Fatalf("VerifyRequiredSchema() error = %v", err)
@@ -176,6 +155,15 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"session_metadata",
 		"session_sequence_counters",
 		"user_preferences",
+	}
+
+	for _, fragment := range want {
+		if !strings.Contains(query, fragment) {
+			t.Errorf("verify_required_schema.sql missing %q", fragment)
+		}
+	}
+
+	forbidden := []string{
 		"idx_memories_title_expr_trgm",
 		"idx_memories_summary_expr_trgm",
 		"idx_memories_body_expr_trgm",
@@ -186,10 +174,9 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"pg_am",
 		"amname",
 	}
-
-	for _, fragment := range want {
-		if !strings.Contains(query, fragment) {
-			t.Errorf("verify_required_schema.sql missing %q", fragment)
+	for _, fragment := range forbidden {
+		if strings.Contains(query, fragment) {
+			t.Errorf("verify_required_schema.sql still requires maintenance-only object %q", fragment)
 		}
 	}
 }
@@ -211,33 +198,6 @@ func TestMemoryRecallExpressionIndexesStayInMaintenance(t *testing.T) {
 	for _, fragment := range want {
 		if !strings.Contains(query, fragment) {
 			t.Errorf("maintenance SQL missing %q", fragment)
-		}
-	}
-}
-
-func applyMemoryRecallIndexMaintenanceForTest(t *testing.T, ctx context.Context, db *sql.DB) {
-	t.Helper()
-
-	raw, err := os.ReadFile("../../scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql")
-	if err != nil {
-		t.Fatalf("read maintenance SQL: %v", err)
-	}
-
-	var bodyLines []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "--") {
-			continue
-		}
-		bodyLines = append(bodyLines, line)
-	}
-
-	for _, stmt := range strings.Split(strings.ReplaceAll(strings.Join(bodyLines, "\n"), "CREATE INDEX CONCURRENTLY", "CREATE INDEX"), ";") {
-		stmt = strings.TrimSpace(stmt)
-		if stmt == "" {
-			continue
-		}
-		if _, execErr := db.ExecContext(ctx, stmt); execErr != nil {
-			t.Fatalf("apply maintenance fixture %q: %v", stmt, execErr)
 		}
 	}
 }
