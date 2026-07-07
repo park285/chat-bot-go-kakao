@@ -51,7 +51,7 @@ func setMemoryRoleEnvWithFailingIrisDiagnostics(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	t.Setenv("IRIS_BASE_URL", server.URL)
-	t.Setenv("IRIS_TRANSPORT", "http1")
+	t.Setenv("IRIS_TRANSPORT", protocolHTTP1)
 	t.Setenv("IRIS_BOT_TOKEN", "memory-role-bot-token")
 	t.Cleanup(func() {
 		if got := calls.Load(); got != 0 {

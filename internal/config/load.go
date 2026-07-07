@@ -70,7 +70,12 @@ func LoadMemoryMigrateContext(ctx context.Context) (*Config, error) {
 }
 
 func loadWithContext(ctx context.Context, role string) (*Config, error) {
-	return loadWithContextOptions(ctx, role, loadRuntimeOptions{})
+	cfg, err := loadWithContextOptions(ctx, role, loadRuntimeOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("load config with context options: %w", err)
+	}
+
+	return cfg, nil
 }
 
 type loadRuntimeOptions struct {
@@ -108,7 +113,12 @@ func loadRoleEnvConfig(role string, level slog.Level) *Config {
 }
 
 func loadRoleEnvConfigWithError(ctx context.Context, role string, level slog.Level) (*Config, error) {
-	return loadRoleEnvConfigWithErrorOptions(ctx, role, level, loadRuntimeOptions{})
+	cfg, err := loadRoleEnvConfigWithErrorOptions(ctx, role, level, loadRuntimeOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("load role env config with options: %w", err)
+	}
+
+	return cfg, nil
 }
 
 func loadRoleEnvConfigWithErrorOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {

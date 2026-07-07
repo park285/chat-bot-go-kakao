@@ -67,6 +67,7 @@ func buildIrisWorkerProfilePreflight(mode string, profile workerconfig.IrisBotWe
 
 	result.ProfileID = profile.ProfileID
 	result.ProfileVersion = profile.Version
+
 	if profile.Version != 0 {
 		result.ProfileHash = profile.ProfileHash()
 	}

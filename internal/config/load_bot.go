@@ -34,7 +34,11 @@ type botRuntimeEnvConfigOptions struct {
 }
 
 func applyBotRuntimeEnvConfig(ctx context.Context, cfg *Config) error {
-	return applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{})
+	if err := applyBotRuntimeEnvConfigWithOptions(ctx, cfg, botRuntimeEnvConfigOptions{}); err != nil {
+		return fmt.Errorf("apply bot runtime env config with options: %w", err)
+	}
+
+	return nil
 }
 
 func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, options botRuntimeEnvConfigOptions) error {

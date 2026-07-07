@@ -284,10 +284,11 @@ func TestLoadFunctionsWrapErrors(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("LOG_LEVEL", tc.level)
 			t.Setenv("LONG_TERM_MEMORY_ENABLED", testBoolTrue)
+
 			if tc.name == "LoadBot wraps validation" {
 				server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
 				t.Setenv("IRIS_BASE_URL", server.URL)
-				t.Setenv("IRIS_TRANSPORT", "http1")
+				t.Setenv("IRIS_TRANSPORT", protocolHTTP1)
 				t.Setenv("IRIS_BOT_TOKEN", "test-bot-token")
 				t.Setenv("IRIS_WEBHOOK_TOKEN", "test-webhook-token")
 			}

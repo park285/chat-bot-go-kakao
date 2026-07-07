@@ -47,7 +47,7 @@ func TestIrisTransportAllowsLoopbackDiagnosticsCarveout(t *testing.T) {
 	}{
 		{name: "h2c http", transport: testProtocolH2C, baseURL: "http://127.0.0.1:3000"},
 		{name: "http2 https", transport: testProtocolHTTP2, baseURL: "https://127.0.0.1:3000"},
-		{name: "http1 http", transport: "http1", baseURL: "http://127.0.0.1:3000"},
+		{name: "http1 http", transport: protocolHTTP1, baseURL: "http://127.0.0.1:3000"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,6 +88,7 @@ func TestIrisTransportRejectsLoopbackDiagnosticsSchemeMismatch(t *testing.T) {
 			t.Parallel()
 
 			cfg := newValidSplitBotConfig()
+
 			cfg.IrisTransport = tc.transport
 			cfg.IrisBaseURL = tc.baseURL
 
@@ -114,7 +115,7 @@ func TestIrisTransportHTTP1RequiresLoopbackDiagnostics(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.IrisTransport = "http1"
+	cfg.IrisTransport = protocolHTTP1
 	cfg.IrisBaseURL = "https://iris.example"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),

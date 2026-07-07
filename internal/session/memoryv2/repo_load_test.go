@@ -55,6 +55,7 @@ func TestLoadOrMigrateOldRecentOnlySnapshotDoesNotRewriteTTL(t *testing.T) {
 	if ttl <= 0 || ttl > 90*time.Second {
 		t.Fatalf("TTL(%s) = %v, want original recent TTL preserved", RecentKey(sid), ttl)
 	}
+
 	assertKeyMissing(t, client, StateKey(sid))
 	assertKeyMissing(t, client, MetaKey(sid))
 	assertKeyMissing(t, client, RecentMetaKey(sid))
@@ -157,6 +158,7 @@ func assertKeyMissing(t *testing.T, client valkey.Client, key string) {
 	if err != nil {
 		t.Fatalf("Exists(%s) error = %v", key, err)
 	}
+
 	if exists != 0 {
 		t.Fatalf("Exists(%s) = %d, want missing", key, exists)
 	}

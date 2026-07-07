@@ -37,7 +37,7 @@ func unavailableIrisProfileConfig() *Config {
 		IrisConfig: IrisConfig{
 			IrisBaseURL:               "http://127.0.0.1:1",
 			IrisBotToken:              "bot-token",
-			IrisTransport:             "http1",
+			IrisTransport:             protocolHTTP1,
 			IrisClientTimeout:         20 * time.Millisecond,
 			IrisDialTimeout:           time.Millisecond,
 			IrisResponseHeaderTimeout: time.Millisecond,

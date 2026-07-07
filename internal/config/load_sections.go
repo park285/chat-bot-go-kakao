@@ -6,10 +6,6 @@ import (
 	"log/slog"
 )
 
-func loadConfigFromEnv(ctx context.Context, role string, level slog.Level) (*Config, error) {
-	return loadConfigFromEnvWithOptions(ctx, role, level, loadRuntimeOptions{})
-}
-
 func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.Level, options loadRuntimeOptions) (*Config, error) {
 	cfg := &Config{
 		LogLevel: level,

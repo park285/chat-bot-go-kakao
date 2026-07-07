@@ -13,6 +13,7 @@ import (
 const (
 	protocolH2C   = "h2c"
 	protocolHTTP2 = "http2"
+	protocolHTTP1 = "http1"
 )
 
 func (c *Config) validateBotSpecific() []string {
@@ -95,8 +96,8 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 		return protocolH2C, true
 	case "h2", protocolHTTP2:
 		return protocolHTTP2, true
-	case "http1", "http", "http/1.1":
-		return "http1", true
+	case protocolHTTP1, "http", "http/1.1":
+		return protocolHTTP1, true
 	default:
 		return transport, false
 	}
@@ -215,8 +216,8 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=h3 requires IRIS_BASE_URL=https://..."}
 		}
-	case "", "http1":
-		if transport == "http1" && !isLoopbackIrisBaseURL(parsed) {
+	case "", protocolHTTP1:
+		if transport == protocolHTTP1 && !isLoopbackIrisBaseURL(parsed) {
 			return []string{"IRIS_TRANSPORT=http1 is supported only for loopback diagnostics; production Iris egress requires h3"}
 		}
 
@@ -225,6 +226,7 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		if parsed.Scheme != "http" {
 			return []string{"IRIS_TRANSPORT=h2c requires IRIS_BASE_URL=http://..."}
 		}
+
 		if isLoopbackIrisBaseURL(parsed) {
 			return nil
 		}
@@ -234,6 +236,7 @@ func validateIrisTransport(rawTransport, rawBaseURL string) []string {
 		if parsed.Scheme != "https" {
 			return []string{"IRIS_TRANSPORT=http2 requires IRIS_BASE_URL=https://..."}
 		}
+
 		if isLoopbackIrisBaseURL(parsed) {
 			return nil
 		}
@@ -251,7 +254,9 @@ func isLoopbackIrisBaseURL(parsed *url.URL) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
+
 	ip := net.ParseIP(host)
+
 	return ip != nil && ip.IsLoopback()
 }
 

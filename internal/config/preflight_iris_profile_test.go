@@ -40,6 +40,7 @@ func TestBuildIrisWorkerProfilePreflightFetchErrorFails(t *testing.T) {
 	if result.FetchError == "" {
 		t.Fatal("FetchError empty, want the fetch error message")
 	}
+
 	if result.ProfileHash != "" {
 		t.Fatalf("ProfileHash = %q, want empty when fetch fails", result.ProfileHash)
 	}
@@ -68,16 +69,21 @@ func TestLoadBotForPreflightDoesNotRequireLiveWorkerProfile(t *testing.T) {
 	ctx := t.Context()
 	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > time.Second {
 		var cancel func()
+
 		ctx, cancel = contextWithTimeout(t, 100*time.Millisecond)
+
 		defer cancel()
 	}
+
 	result := cfg.PreflightIrisWorkerProfile(ctx)
 	if result.FetchOK {
 		t.Fatal("FetchOK = true, want failed diagnostics fetch")
 	}
+
 	if result.StrictWouldPass {
 		t.Fatal("StrictWouldPass = true, want false when diagnostics fetch fails")
 	}
+
 	if !strings.Contains(result.FetchError, "get Iris runtime diagnostics") {
 		t.Fatalf("FetchError = %q, want diagnostics fetch error", result.FetchError)
 	}
@@ -85,6 +91,7 @@ func TestLoadBotForPreflightDoesNotRequireLiveWorkerProfile(t *testing.T) {
 
 func contextWithTimeout(t *testing.T, timeout time.Duration) (context.Context, context.CancelFunc) {
 	t.Helper()
+
 	return context.WithTimeout(t.Context(), timeout)
 }
 

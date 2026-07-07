@@ -203,7 +203,7 @@ func setLoadTestEnv(t *testing.T) {
 
 	server := newIrisRuntimeDiagnosticsServer(t, loadTestWorkerProfileDiagnosticsJSON())
 	t.Setenv("IRIS_BASE_URL", server.URL)
-	t.Setenv("IRIS_TRANSPORT", "http1")
+	t.Setenv("IRIS_TRANSPORT", protocolHTTP1)
 }
 
 func assertConfigLoad(t *testing.T, cfg *Config) {

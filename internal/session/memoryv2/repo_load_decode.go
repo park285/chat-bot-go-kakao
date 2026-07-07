@@ -122,27 +122,6 @@ func decodeRecentMetaMap(values map[string]string) RecentMeta {
 	}
 }
 
-func countRecentExchanges(recent []Turn) int {
-	if len(recent) == 0 {
-		return 0
-	}
-
-	count := 1
-	current := recent[0].ExchangeID
-
-	for i := 1; i < len(recent); i++ {
-		if recent[i].ExchangeID == current {
-			continue
-		}
-
-		count++
-
-		current = recent[i].ExchangeID
-	}
-
-	return count
-}
-
 func parseInt(value string) int {
 	if strings.TrimSpace(value) == "" {
 		return 0

@@ -300,6 +300,7 @@ func signIrisWebhookTestRequest(req *http.Request, secret, body string) {
 	bodySHA256 := hex.EncodeToString(bodyDigest[:])
 	canonical := strings.Join([]string{req.Method, req.URL.RequestURI(), timestamp, nonce, bodySHA256}, "\n")
 	mac := hmac.New(sha256.New, []byte(secret))
+
 	_, _ = mac.Write([]byte(canonical))
 
 	req.Header.Set(webhook.HeaderIrisTimestamp, timestamp)
