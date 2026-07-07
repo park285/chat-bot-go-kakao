@@ -16,9 +16,7 @@ type (
 	PostgresChatSummaryCursorStore = chatstats.PostgresCursorStore
 )
 
-var (
-	NewPostgresChatSummaryCursorStore = chatstats.NewPostgresCursorStore
-)
+var NewPostgresChatSummaryCursorStore = chatstats.NewPostgresCursorStore
 
 func newInMemoryChatSummaryCursorStore() chatstats.CursorStore {
 	return chatstats.NewInMemoryCursorStore()

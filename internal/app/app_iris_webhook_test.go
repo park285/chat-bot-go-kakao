@@ -293,7 +293,7 @@ func serveIrisWebhookForTest(
 
 var irisWebhookTestNonce atomic.Int64
 
-func signIrisWebhookTestRequest(req *http.Request, secret string, body string) {
+func signIrisWebhookTestRequest(req *http.Request, secret, body string) {
 	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
 	nonce := fmt.Sprintf("chatbotgo-test-%d", irisWebhookTestNonce.Add(1))
 	bodyDigest := sha256.Sum256([]byte(body))
