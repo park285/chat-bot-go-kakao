@@ -6,7 +6,8 @@ import (
 )
 
 func parseResetSubcommand(rest string) ParsedCommand {
-	switch strings.TrimSpace(rest) {
+	trimmed := strings.TrimSpace(rest)
+	switch trimmed {
 	case "":
 		return ParsedCommand{Accepted: true, Kind: CommandReset}
 	case "메모리":
@@ -15,9 +16,19 @@ func parseResetSubcommand(rest string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: CommandMemoryOff}
 	case "메모리켜기":
 		return ParsedCommand{Accepted: true, Kind: CommandMemoryOn}
-	default:
-		return ParsedCommand{}
 	}
+
+	parts := strings.Fields(trimmed)
+	if len(parts) == 2 && parts[0] == "메모리" {
+		switch parts[1] {
+		case "끄기":
+			return ParsedCommand{Accepted: true, Kind: CommandMemoryOff}
+		case "켜기":
+			return ParsedCommand{Accepted: true, Kind: CommandMemoryOn}
+		}
+	}
+
+	return ParsedCommand{}
 }
 
 func parseSimSubcommand(rest string) ParsedCommand {

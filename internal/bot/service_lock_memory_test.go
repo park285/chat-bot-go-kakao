@@ -317,9 +317,23 @@ func TestServiceMemoryToggleEnablesOrDisables(t *testing.T) {
 			wantMessage:    "memory_disabled",
 		},
 		{
+			name:           "off disables memory with separated verb",
+			initialEnabled: true,
+			command:        "!리셋 메모리 끄기",
+			wantSetEnabled: false,
+			wantMessage:    "memory_disabled",
+		},
+		{
 			name:           "on enables memory",
 			initialEnabled: false,
 			command:        "!리셋 메모리켜기",
+			wantSetEnabled: true,
+			wantMessage:    "memory_enabled",
+		},
+		{
+			name:           "on enables memory with separated verb",
+			initialEnabled: false,
+			command:        "!리셋 메모리 켜기",
 			wantSetEnabled: true,
 			wantMessage:    "memory_enabled",
 		},

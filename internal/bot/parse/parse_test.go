@@ -207,6 +207,8 @@ func TestParseCommand(t *testing.T) {
 		{name: "accepts reset memory", input: "!리셋 메모리", accepted: true, kind: CommandResetMemory},
 		{name: "accepts reset memory off", input: "!리셋 메모리끄기", accepted: true, kind: CommandMemoryOff},
 		{name: "accepts reset memory on", input: "!리셋 메모리켜기", accepted: true, kind: CommandMemoryOn},
+		{name: "accepts reset memory off with separated verb", input: "!리셋 메모리 끄기", accepted: true, kind: CommandMemoryOff},
+		{name: "accepts reset memory on with separated verb", input: "!리셋 메모리 켜기", accepted: true, kind: CommandMemoryOn},
 		{name: "accepts reset memory with extra spaces", input: "!리셋    메모리   ", accepted: true, kind: CommandResetMemory},
 		{name: "accepts reset memory off with extra spaces", input: "!리셋   메모리끄기  ", accepted: true, kind: CommandMemoryOff},
 		{name: "accepts reset memory on with extra spaces", input: "!리셋   메모리켜기  ", accepted: true, kind: CommandMemoryOn},
