@@ -107,6 +107,10 @@ func (c Controller) buildMentionChatStats(
 	stats.Nickname = strings.TrimSpace(target.Nickname)
 
 	if stats.Nickname == "" {
+		stats.Nickname = c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID)
+	}
+
+	if stats.Nickname == "" {
 		stats.Nickname = latestNicknameFromHistory(stats.History)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	iris "github.com/park285/iris-client-go/iris"
 )
@@ -56,6 +57,35 @@ func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *Mess
 	return history
 }
 
+func (c Controller) loadChatStatsMemberNickname(ctx context.Context, meta *MessageMeta, roomID, targetUserID int64) string {
+	if c.Deps.Analytics == nil {
+		return ""
+	}
+
+	members, err := c.Deps.Analytics.GetMembers(ctx, roomID)
+	if err != nil {
+		c.logChatStatsMemberLookupFailure(meta, targetUserID, err)
+
+		return ""
+	}
+
+	if members == nil {
+		return ""
+	}
+
+	for _, member := range members.Members {
+		if member.UserID != targetUserID || member.Nickname == nil {
+			continue
+		}
+
+		if nickname := strings.TrimSpace(*member.Nickname); nickname != "" {
+			return nickname
+		}
+	}
+
+	return ""
+}
+
 func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID string, err error) {
 	if c.Deps.Logger == nil {
 		return
@@ -65,6 +95,25 @@ func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID
 		"chat_stats_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", userID),
+		slog.Any("error", err),
+	)
+}
+
+func (c Controller) logChatStatsMemberLookupFailure(meta *MessageMeta, targetUserID int64, err error) {
+	if c.Deps.Logger == nil {
+		return
+	}
+
+	roomID := ""
+
+	if meta != nil {
+		roomID = meta.RoomID
+	}
+
+	c.Deps.Logger.Warn(
+		"chat_stats_member_lookup_failed",
+		slog.String("room", roomID),
+		slog.Int64("target_user_id", targetUserID),
 		slog.Any("error", err),
 	)
 }
