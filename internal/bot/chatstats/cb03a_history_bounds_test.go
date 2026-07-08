@@ -44,9 +44,13 @@ func TestCB03aChatStatsHistoryScanHasTotalCap_d5b92e71(t *testing.T) {
 	stub := &cappingAnalyticsStub{}
 	ctrl := Controller{Deps: Deps{Analytics: stub}}
 
-	records, err := ctrl.loadChatStatsRoomEvents(t.Context(), 1, 2)
+	records, truncated, err := ctrl.loadChatStatsRoomEvents(t.Context(), 1, 2)
 	if err != nil {
 		t.Fatalf("loadChatStatsRoomEvents() error = %v", err)
+	}
+
+	if !truncated {
+		t.Fatal("truncated = false, want true when an additional row exists after cap")
 	}
 
 	if len(records) > chatStatsMaxTotalEvents {

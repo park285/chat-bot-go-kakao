@@ -31,6 +31,10 @@ func RenderMentionChatStats(stats ChatStatsResult) string {
 	fmt.Fprintf(&b, "  🅰️ 평균 글자: %.1f자\n", chatStatsAverageChars(stats.Total))
 	fmt.Fprintf(&b, "  📁 첨부 파일: %s개\n\n\n", formatChatStatsInt(stats.Total.FileCount))
 
+	if stats.Truncated {
+		fmt.Fprintf(&b, "※ 최대 %s건 기준입니다.\n\n", formatChatStatsInt(chatStatsMaxTotalEvents))
+	}
+
 	b.WriteString("════════ 시간대별 통계 ════════\n\n")
 	renderChatStatsHourly(&b, stats.Hourly)
 

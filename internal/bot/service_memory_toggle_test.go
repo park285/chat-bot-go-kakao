@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -87,6 +88,24 @@ func TestServiceMemoryOffAlreadyDisabled(t *testing.T) {
 
 	if len(replier.messages) != 1 || replier.messages[0] != "memory_already_disabled" {
 		t.Fatalf("messages = %#v, want [memory_already_disabled]", replier.messages)
+	}
+}
+
+func TestServiceMemoryToggleReadFailureDoesNotWrite(t *testing.T) {
+	t.Parallel()
+
+	memClient := &stubMemoryContextClient{memoryEnabledErr: errors.New("db unavailable")}
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, memClient, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋 메모리끄기", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
+
+	if memClient.setCalls != 0 {
+		t.Fatalf("setCalls = %d, want 0 when read fails", memClient.setCalls)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != "memory_toggle_failed" {
+		t.Fatalf("messages = %#v, want [memory_toggle_failed]", replier.messages)
 	}
 }
 

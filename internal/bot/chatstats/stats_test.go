@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,40 @@ func (s mentionStatsAnalyticsStub) GetMembers(context.Context, int64) (*iris.Mem
 
 func (s mentionStatsAnalyticsStub) GetRoomUserEvents(context.Context, int64, int64, int, int64) ([]iris.RoomEventRecord, error) {
 	return append([]iris.RoomEventRecord(nil), s.events...), nil
+}
+
+type pagedMentionStatsAnalyticsStub struct {
+	events []iris.RoomEventRecord
+}
+
+func (s pagedMentionStatsAnalyticsStub) QueryRecentMessages(context.Context, iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
+	return &iris.RecentMessagesResponse{}, nil
+}
+
+func (s pagedMentionStatsAnalyticsStub) QueryMemberStats(context.Context, iris.QueryMemberStatsRequest) (*iris.StatsResponse, error) {
+	return &iris.StatsResponse{}, nil
+}
+
+func (s pagedMentionStatsAnalyticsStub) GetMembers(context.Context, int64) (*iris.MemberListResponse, error) {
+	return &iris.MemberListResponse{}, nil
+}
+
+func (s pagedMentionStatsAnalyticsStub) GetRoomUserEvents(_ context.Context, _, _ int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
+	out := make([]iris.RoomEventRecord, 0, limit)
+
+	for _, event := range s.events {
+		if event.ID <= after {
+			continue
+		}
+
+		out = append(out, event)
+
+		if len(out) == limit {
+			break
+		}
+	}
+
+	return out, nil
 }
 
 func TestBuildMentionChatStatsUsesCurrentRoomMemberNicknameWhenMentionNameMissing(t *testing.T) {
@@ -104,5 +139,35 @@ func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *te
 
 	if stats.Nickname != historyNickname {
 		t.Fatalf("Nickname = %q, want history nickname %q after unresolved member nickname", stats.Nickname, historyNickname)
+	}
+}
+
+func TestBuildMentionChatStatsMarksTruncatedWhenHistoryExceedsCap(t *testing.T) {
+	t.Parallel()
+
+	events := make([]iris.RoomEventRecord, chatStatsMaxTotalEvents+1)
+	for i := range events {
+		events[i] = iris.RoomEventRecord{ID: int64(i + 1), UserID: 456}
+	}
+
+	ctrl := Controller{Deps: Deps{Analytics: pagedMentionStatsAnalyticsStub{events: events}}}
+
+	stats, err := ctrl.buildMentionChatStats(
+		t.Context(),
+		&MessageMeta{RoomID: "123"},
+		123,
+		456,
+		MentionTarget{UserID: "456"},
+	)
+	if err != nil {
+		t.Fatalf("buildMentionChatStats() error = %v", err)
+	}
+
+	if !stats.Truncated {
+		t.Fatal("Truncated = false, want true when events exceed cap")
+	}
+
+	if got := RenderMentionChatStats(stats); !strings.Contains(got, "최대 10,000건 기준") {
+		t.Fatalf("RenderMentionChatStats() missing cap note:\n%s", got)
 	}
 }

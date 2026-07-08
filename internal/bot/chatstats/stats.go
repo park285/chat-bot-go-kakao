@@ -26,12 +26,13 @@ type ChatStatsPeriodCounters struct {
 }
 
 type ChatStatsResult struct {
-	Nickname string
-	Today    ChatStatsPeriodCounters
-	Total    ChatStatsPeriodCounters
-	Hourly   [24]int
-	Weekday  [7]int
-	History  []NicknameHistoryEntry
+	Nickname  string
+	Today     ChatStatsPeriodCounters
+	Total     ChatStatsPeriodCounters
+	Hourly    [24]int
+	Weekday   [7]int
+	History   []NicknameHistoryEntry
+	Truncated bool
 }
 
 func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand) {
@@ -96,12 +97,14 @@ func (c Controller) buildMentionChatStats(
 	targetUserID int64,
 	target MentionTarget,
 ) (ChatStatsResult, error) {
-	records, err := c.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
+	records, truncated, err := c.loadChatStatsRoomEvents(ctx, roomID, targetUserID)
 	if err != nil {
 		return ChatStatsResult{}, fmt.Errorf("load chat stats room events: %w", err)
 	}
 
 	stats := SummarizeChatStatsEvents(records, targetUserID, time.Now().In(ChatStatsTimeZone))
+
+	stats.Truncated = truncated
 
 	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
 	stats.Nickname = strings.TrimSpace(target.Nickname)

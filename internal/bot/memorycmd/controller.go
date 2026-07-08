@@ -51,11 +51,17 @@ func (c Controller) handleMemoryToggle(ctx context.Context, meta *MessageMeta, e
 	}
 
 	current, err := c.Deps.Memory.IsMemoryEnabled(ctx, meta.UserID)
-	if err != nil && c.Deps.Logger != nil {
-		c.Deps.Logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.UserID))
+	if err != nil {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("memory_preference_check_failed", slog.Any("error", err), slog.String("user_id", meta.UserID))
+		}
+
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.memory.toggle_failed"), "send_memory_toggle_failure_message_failed")
+
+		return
 	}
 
-	if err == nil && current == enable {
+	if current == enable {
 		var msg string
 
 		if enable {

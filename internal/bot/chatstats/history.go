@@ -14,32 +14,66 @@ const (
 	chatStatsNicknameHistoryCap = 50
 )
 
-func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, error) {
+func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, bool, error) {
 	records := make([]iris.RoomEventRecord, 0)
 	after := int64(0)
 
 	for {
 		page, err := c.Deps.Analytics.GetRoomUserEvents(ctx, roomID, targetUserID, ChatStatsEventPageLimit, after)
 		if err != nil {
-			return nil, fmt.Errorf("get room events after %d: %w", after, err)
+			return nil, false, fmt.Errorf("get room events after %d: %w", after, err)
 		}
 
 		records = append(records, page...)
 		if len(page) < ChatStatsEventPageLimit {
-			return records, nil
+			return records, false, nil
 		}
 
 		if len(records) >= chatStatsMaxTotalEvents {
-			return records[:chatStatsMaxTotalEvents], nil
+			truncated, err := c.hasMoreChatStatsRoomEvents(ctx, roomID, targetUserID, page)
+			if err != nil {
+				c.logChatStatsTruncationCheckFailure(roomID, targetUserID, err)
+
+				truncated = true
+			}
+
+			return records[:chatStatsMaxTotalEvents], truncated, nil
 		}
 
 		nextAfter := maxRoomEventID(page)
 		if nextAfter <= after {
-			return records, nil
+			return records, false, nil
 		}
 
 		after = nextAfter
 	}
+}
+
+func (c Controller) hasMoreChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64, lastPage []iris.RoomEventRecord) (bool, error) {
+	after := maxRoomEventID(lastPage)
+	if after == 0 {
+		return false, nil
+	}
+
+	page, err := c.Deps.Analytics.GetRoomUserEvents(ctx, roomID, targetUserID, 1, after)
+	if err != nil {
+		return false, fmt.Errorf("check room events after cap %d: %w", after, err)
+	}
+
+	return len(page) > 0, nil
+}
+
+func (c Controller) logChatStatsTruncationCheckFailure(roomID, targetUserID int64, err error) {
+	if c.Deps.Logger == nil {
+		return
+	}
+
+	c.Deps.Logger.Warn(
+		"chat_stats_truncation_check_failed",
+		slog.Int64("room_id", roomID),
+		slog.Int64("target_user_id", targetUserID),
+		slog.Any("error", err),
+	)
 }
 
 func (c Controller) loadChatStatsNicknameHistory(ctx context.Context, meta *MessageMeta, userID string) []NicknameHistoryEntry {
