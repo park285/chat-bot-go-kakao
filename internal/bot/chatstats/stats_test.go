@@ -68,3 +68,41 @@ func TestBuildMentionChatStatsUsesCurrentRoomMemberNicknameWhenMentionNameMissin
 		t.Fatalf("Nickname = %q, want current room member nickname %q", stats.Nickname, currentNickname)
 	}
 }
+
+func TestBuildMentionChatStatsIgnoresUnresolvedMemberNicknameBeforeHistory(t *testing.T) {
+	t.Parallel()
+
+	const (
+		roomID       int64 = 123
+		targetUserID int64 = 456
+	)
+
+	unresolvedNickname := "456"
+	historyNickname := "이력닉"
+	ctrl := Controller{Deps: Deps{
+		Analytics: mentionStatsAnalyticsStub{
+			members: []iris.MemberInfo{{UserID: targetUserID, Nickname: &unresolvedNickname}},
+			events:  []iris.RoomEventRecord{},
+		},
+		ProfileHistory: &stubProfileHistoryLookup{history: []NicknameHistoryEntry{{
+			OldNickname: "예전닉",
+			NewNickname: historyNickname,
+			Timestamp:   time.Now().UnixMilli(),
+		}}},
+	}}
+
+	stats, err := ctrl.buildMentionChatStats(
+		t.Context(),
+		&MessageMeta{RoomID: "123"},
+		roomID,
+		targetUserID,
+		MentionTarget{UserID: "456"},
+	)
+	if err != nil {
+		t.Fatalf("buildMentionChatStats() error = %v", err)
+	}
+
+	if stats.Nickname != historyNickname {
+		t.Fatalf("Nickname = %q, want history nickname %q after unresolved member nickname", stats.Nickname, historyNickname)
+	}
+}

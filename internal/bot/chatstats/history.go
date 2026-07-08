@@ -78,12 +78,23 @@ func (c Controller) loadChatStatsMemberNickname(ctx context.Context, meta *Messa
 			continue
 		}
 
-		if nickname := strings.TrimSpace(*member.Nickname); nickname != "" {
+		if nickname := strings.TrimSpace(*member.Nickname); chatStatsMemberNicknameResolved(nickname, targetUserID) {
 			return nickname
 		}
 	}
 
 	return ""
+}
+
+func chatStatsMemberNicknameResolved(nickname string, targetUserID int64) bool {
+	trimmed := strings.TrimSpace(nickname)
+	if trimmed == "" {
+		return false
+	}
+
+	target := fmt.Sprint(targetUserID)
+
+	return trimmed != target && trimmed != "user:"+target
 }
 
 func (c Controller) logChatStatsNicknameHistoryFailure(meta *MessageMeta, userID string, err error) {
