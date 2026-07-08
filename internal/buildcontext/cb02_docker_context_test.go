@@ -73,7 +73,7 @@ func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"FROM --platform=$BUILDPLATFORM golang:1.26.4-bookworm@sha256:",
+		"FROM --platform=$BUILDPLATFORM golang:1.26.5-bookworm@sha256:",
 		"AS source-build",
 		"go mod download",
 		"go build -tags timetzdata -trimpath",

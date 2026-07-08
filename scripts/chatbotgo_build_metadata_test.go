@@ -12,7 +12,7 @@ func TestChatbotgoBuildMetadataAcceptsGoVersionIndentedEntries(t *testing.T) {
 set -euo pipefail
 . "` + filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh") + `"
 metadata="$(cat <<'EOF'
-/tmp/chat-bot: go1.26.4
+/tmp/chat-bot: go1.26.5
 	path	github.com/kapu/chat-bot-go-kakao/cmd/bot
 	mod	github.com/kapu/chat-bot-go-kakao	(devel)
 	build	-tags=timetzdata
@@ -36,7 +36,7 @@ func TestChatbotgoBuildMetadataRejectsMissingRequiredEntry(t *testing.T) {
 set -euo pipefail
 . "` + filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh") + `"
 metadata="$(cat <<'EOF'
-/tmp/chat-bot: go1.26.4
+/tmp/chat-bot: go1.26.5
 	path	github.com/kapu/chat-bot-go-kakao/cmd/bot
 	mod	github.com/kapu/chat-bot-go-kakao	(devel)
 	build	-trimpath=true

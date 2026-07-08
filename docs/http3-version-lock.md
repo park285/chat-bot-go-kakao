@@ -6,7 +6,7 @@ Phase 0 resolved the HTTP/3 dependency set on 2026-05-10.
 
 ```text
 go env GOVERSION
-go1.26.4
+go1.26.5
 
 go list -m -versions github.com/quic-go/quic-go
 latest selected: v0.59.0
