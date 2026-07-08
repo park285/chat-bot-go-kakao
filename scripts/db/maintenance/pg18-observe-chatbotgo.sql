@@ -30,11 +30,11 @@ FROM pg_stat_io
 ORDER BY object, backend_type, context;
 
 -- Connection budget
-SELECT usename, application_name, state, count(*)
+SELECT usename, application_name, state, count(pid)
 FROM pg_stat_activity
 WHERE datname = current_database()
 GROUP BY usename, application_name, state
-ORDER BY count(*) DESC;
+ORDER BY count(pid) DESC;
 
 -- Index usage for chatbotgo tables
 SELECT
