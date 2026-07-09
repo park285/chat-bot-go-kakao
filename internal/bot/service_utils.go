@@ -40,14 +40,17 @@ func withoutCancelWithRequestDeadlineValue(ctx context.Context) context.Context 
 }
 
 // enqueue 시점에 만들면 큐 대기가 ceiling을 소모한다.
+// Detached deadline 값에 핸들러(webhook receive) deadline을 물려주면 비동기 job의
+// generation 예산이 handler_timeout(기본 2m)으로 조기 캡되므로, ceiling 기준으로 다시 잡는다.
 func detachedJobContextWithCeiling(ctx context.Context, ceiling time.Duration) (context.Context, context.CancelFunc) {
-	base := withoutCancelWithRequestDeadlineValue(ctx)
-
 	if ceiling <= 0 {
-		return base, func() {}
+		return withoutCancelWithRequestDeadlineValue(ctx), func() {}
 	}
 
-	return context.WithTimeout(base, ceiling)
+	deadline := time.Now().Add(ceiling)
+	base := context.WithValue(context.WithoutCancel(ctx), bottypes.DetachedRequestDeadlineContextKey{}, deadline)
+
+	return context.WithDeadline(base, deadline)
 }
 
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *messageContext, logKey, detail, messageKey, failureLog string) {

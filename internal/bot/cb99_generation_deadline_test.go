@@ -92,3 +92,55 @@ func TestCB99GenerationTimeoutWithoutHandlerDeadlineUsesRequested_e26dd55a(t *te
 		t.Fatalf("bounded timeout = %v, want 12s when no handler deadline is present", got)
 	}
 }
+
+func TestQueuedJobCeilingOverridesHandlerDeadline(t *testing.T) {
+	t.Parallel()
+
+	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(2*time.Second))
+	defer cancel()
+
+	jobCtx, jobCancel := detachedJobContextWithCeiling(inbound, 10*time.Second)
+	defer jobCancel()
+
+	detached, ok := bottypes.DetachedRequestDeadline(jobCtx)
+	if !ok {
+		t.Fatal("expected detached request deadline value on queued job ctx")
+	}
+
+	if remaining := time.Until(detached); remaining < 8*time.Second {
+		t.Fatalf("detached deadline remaining = %v, want ~10s ceiling (handler deadline must not leak into queued jobs)", remaining)
+	}
+
+	svc := &Service{serviceRuntimeConfig: &serviceRuntimeConfig{}}
+
+	generationCtx, genCancel := svc.newGenerationContext(jobCtx, 30*time.Second)
+	defer genCancel()
+
+	deadline, ok := generationCtx.Deadline()
+	if !ok {
+		t.Fatal("generation ctx has no deadline")
+	}
+
+	if remaining := time.Until(deadline); remaining < 8*time.Second || remaining > 11*time.Second {
+		t.Fatalf("generation deadline remaining = %v, want ~10s (ceiling-bounded, not 2s handler / not 30s requested)", remaining)
+	}
+}
+
+func TestQueuedJobWithoutCeilingKeepsHandlerDeadline(t *testing.T) {
+	t.Parallel()
+
+	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(2*time.Second))
+	defer cancel()
+
+	jobCtx, jobCancel := detachedJobContextWithCeiling(inbound, 0)
+	defer jobCancel()
+
+	detached, ok := bottypes.DetachedRequestDeadline(jobCtx)
+	if !ok {
+		t.Fatal("expected detached request deadline value on ceiling-less job ctx")
+	}
+
+	if remaining := time.Until(detached); remaining > 2*time.Second {
+		t.Fatalf("detached deadline remaining = %v, want handler deadline (~2s)", remaining)
+	}
+}
