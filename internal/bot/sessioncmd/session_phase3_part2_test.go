@@ -100,6 +100,7 @@ func runSessionModelCommand(t *testing.T, model string) string {
 			testModelGPT54Mini,
 			testGeminiChatModel,
 			testKimiChatModel,
+			testGrokChatModel,
 		},
 	})
 

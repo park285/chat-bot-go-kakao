@@ -280,6 +280,15 @@ func normalizeSessionUserFacingModelAlias(model string) string {
 		return "gpt-5-4"
 	case "gpt-5-4-mini", "gpt5-4-mini", "gpt54mini", "5-4-mini", "54mini":
 		return "gpt-5-4-mini"
+	case "gpt-5-6-sol", "gpt5-6-sol", "gpt56sol", "5-6-sol", "56sol", "sol",
+		"gpt-5-6", "gpt5-6", "gpt56", "5-6", "56":
+		return "gpt-5-6-sol"
+	case "gpt-5-6-terra", "gpt5-6-terra", "gpt56terra", "5-6-terra", "56terra", "terra":
+		return "gpt-5-6-terra"
+	case "gpt-5-6-luna", "gpt5-6-luna", "gpt56luna", "5-6-luna", "56luna", "luna":
+		return "gpt-5-6-luna"
+	case "grok-4-5", "그록-4-5", "그록4-5", "그록45", "grok4-5", "grok45", "grok", "그록":
+		return "grok-4-5"
 	case "kimi-k2-6", "kimi-2-6", "kimi2-6", "kimi26", "k2-6", "k26", "kimi":
 		return "kimi-2-6"
 	}

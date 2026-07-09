@@ -238,8 +238,10 @@ func userFacingModelNames(models []string) []string {
 const (
 	shortModelGeminiPro = "재미니 3.1 프로"
 	shortModelKimi26    = "Kimi 2.6"
+	shortModelGrok45    = "그록 4.5"
 	normalizedKimiK26   = "kimi-k2-6"
 	normalizedKimi26    = "kimi-2-6"
+	normalizedGrok45    = "grok-4-5"
 )
 
 func userFacingModelName(model string) string {
@@ -249,6 +251,8 @@ func userFacingModelName(model string) string {
 		return shortModelGeminiPro
 	case normalizedKimiK26, normalizedKimi26:
 		return shortModelKimi26
+	case normalizedGrok45:
+		return shortModelGrok45
 	}
 
 	return trimmed
@@ -263,6 +267,15 @@ func normalizeUserFacingModelName(model string) string {
 		return "gpt-5-4"
 	case "gpt-5-4-mini", "gpt5-4-mini", "gpt54mini", "5-4-mini", "54mini":
 		return "gpt-5-4-mini"
+	case "gpt-5-6-sol", "gpt5-6-sol", "gpt56sol", "5-6-sol", "56sol", "sol",
+		"gpt-5-6", "gpt5-6", "gpt56", "5-6", "56":
+		return "gpt-5-6-sol"
+	case "gpt-5-6-terra", "gpt5-6-terra", "gpt56terra", "5-6-terra", "56terra", "terra":
+		return "gpt-5-6-terra"
+	case "gpt-5-6-luna", "gpt5-6-luna", "gpt56luna", "5-6-luna", "56luna", "luna":
+		return "gpt-5-6-luna"
+	case "그록-4-5", "그록4-5", "그록45", "grok4-5", "grok45", "grok", "그록":
+		return normalizedGrok45
 	case "재미니-3-1-프로", "재미니3-1프로", "gemini-3-1-pro":
 		return "gemini-3-1-pro"
 	case normalizedKimiK26, normalizedKimi26, "kimi2-6", "kimi26", "k2-6", "k26", "kimi":
@@ -294,6 +307,22 @@ func modelAliasCandidates(model string) []string {
 		candidates = append(candidates, "gpt5.4", "gpt54", "5.4", "54")
 	case "gpt-5-4-mini":
 		candidates = append(candidates, "gpt5.4mini", "gpt54mini", "5.4 mini", "54mini")
+	case "gpt-5-6-sol":
+		candidates = append(candidates, "gpt5.6-sol", "gpt5.6sol", "5.6 sol", "56sol", "sol", "gpt5.6", "gpt56", "5.6", "56")
+	case "gpt-5-6-terra":
+		candidates = append(candidates, "gpt5.6-terra", "gpt5.6terra", "5.6 terra", "56terra", "terra")
+	case "gpt-5-6-luna":
+		candidates = append(candidates, "gpt5.6-luna", "gpt5.6luna", "5.6 luna", "56luna", "luna")
+	case normalizedGrok45:
+		candidates = append(candidates,
+			"grok-4.5",
+			"grok 4.5",
+			"grok4.5",
+			"grok45",
+			"grok",
+			"그록",
+			"그록 4.5",
+		)
 	case "gemini-3-1-pro-preview":
 		candidates = append(candidates,
 			"재미니 3.1 프로",
