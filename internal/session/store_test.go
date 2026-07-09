@@ -36,7 +36,7 @@ func TestNilReceiverBehavior(t *testing.T) {
 func TestNilClientBehavior(t *testing.T) {
 	t.Parallel()
 
-	store := NewStore(nil, time.Minute, 2)
+	store := NewStore(nil, time.Minute)
 
 	loaded, err := store.Load(t.Context(), "room", "thread", "user")
 	if !errors.Is(err, errStoreUnavailable) {
@@ -149,7 +149,7 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	return NewStore(testutil.NewValkeyClient(t), time.Minute, 2)
+	return NewStore(testutil.NewValkeyClient(t), time.Minute)
 }
 
 type expectedTurn struct {

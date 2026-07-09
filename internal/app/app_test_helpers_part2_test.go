@@ -34,7 +34,7 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 		msgProvider:   msgProvider,
 		promptStore:   promptStore,
 		userTemplates: userTemplates,
-		sessionStore:  session.NewStore(valkeyEnv.client, time.Hour, 12),
+		sessionStore:  session.NewStore(valkeyEnv.client, time.Hour),
 		valkeyClient:  valkeyEnv.client,
 	}
 }

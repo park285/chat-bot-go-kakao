@@ -95,7 +95,7 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		userTemplates:  userTemplates,
 		lawProvider:    buildLawProvider(cfg, logger),
 		lawPrompts:     lawPrompts,
-		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL, cfg.Session.MaxTurns),
+		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL),
 		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),
 		metadataPool:   metadataPool,
 		metadataRepo:   metadataRepo,

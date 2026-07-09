@@ -25,14 +25,13 @@ type Session struct {
 }
 
 type Store struct {
-	client    valkey.Client
-	ttl       time.Duration
-	maxRecent int
-	memoryV2  *MemoryV2Runtime
+	client   valkey.Client
+	ttl      time.Duration
+	memoryV2 *MemoryV2Runtime
 }
 
-func NewStore(client valkey.Client, ttl time.Duration, maxRecent int) *Store {
-	store := &Store{client: client, ttl: ttl, maxRecent: maxRecent}
+func NewStore(client valkey.Client, ttl time.Duration) *Store {
+	store := &Store{client: client, ttl: ttl}
 	if client != nil {
 		store.memoryV2 = NewMemoryV2Runtime(client, ttl)
 	}

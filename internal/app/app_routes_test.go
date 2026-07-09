@@ -170,7 +170,7 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 		cfg:          &config.Config{AdminConfig: config.AdminConfig{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour}},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
-		sessionStore: session.NewStore(valkeyEnv.client, time.Minute, 2),
+		sessionStore: session.NewStore(valkeyEnv.client, time.Minute),
 		valkeyClient: valkeyEnv.client,
 	}
 	handler := app.routes()
@@ -309,7 +309,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		startedAt:    time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
-		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour, 12),
+		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   iris.NewH2CClient(irisReady.URL, "ready-token", iris.WithTransport("http1")),
 	}
