@@ -40,8 +40,8 @@ The room-isolation change is a breaking value-format change. Before (or together
 
 - Updating `DESIGNATED_USER_NAMES` is a live OpenBao KV write.
 - The existing helper replaces the whole map, not one entry.
-- The helper can print the full map value; do not paste that output into issues, PRs, chat transcripts, or logs.
-- If OpenBao Agent does not render the changed value, restart only `openbao-agent-chatbotgo.service`.
+- Helper output is redacted to presence and entry count (`DESIGNATED_USER_NAMES=present entries=N`); do not paste manual `bao kv get -field=...` output or rendered-file grep results into issues, PRs, chat transcripts, or logs.
+- The helper restarts `openbao-agent-chatbotgo.service` itself when the rendered value is stale; only manual (non-helper) updates need an explicit restart of that unit.
 - Apply the env-only change with `scripts/chatbotgo-redeploy.sh --no-build`.
 
 ## Redacted Verification
@@ -55,7 +55,7 @@ Verify with counts rather than values:
 - service health: `GET /health` and `GET /ready` return ok/ready
 - container status: `bot-chatbotgo` is healthy
 
-For env-only redeploys, a host/container binary hash mismatch from `scripts/chatbotgo-redeploy.sh --no-build` is not itself evidence that the env failed to apply. Treat it as a separate binary-sync signal. Env success requires container recreation plus the redacted env counts and health checks above.
+For env-only redeploys, `scripts/chatbotgo-redeploy.sh --no-build` verifies the container binary via Go build metadata (`go version -m` module path), not a host/container hash comparison; a metadata failure is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
 
 ## Private Procedure
 
