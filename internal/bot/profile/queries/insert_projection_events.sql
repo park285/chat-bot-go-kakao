@@ -9,8 +9,7 @@ FROM unnest(
     $5::text[],
     $6::bigint[]
 ) AS t(room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-ON CONFLICT (room_id, source_log_id) DO UPDATE SET
-    user_id = EXCLUDED.user_id,
+ON CONFLICT (room_id, user_id, source_log_id) DO UPDATE SET
     previous_display_name = EXCLUDED.previous_display_name,
     current_display_name = EXCLUDED.current_display_name,
     created_at_ms = EXCLUDED.created_at_ms

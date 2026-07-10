@@ -44,7 +44,8 @@ type drawHandlerHarness struct {
 	graftReady        bool
 
 	downloadImage        func(context.Context, string) (*ImageDownloadResult, error)
-	reserveQuota         func(context.Context, string) (int, *QuotaExceeded, bool, error)
+	reserveQuota         func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error)
+	releaseQuota         func(context.Context, string, QuotaReservation) bool
 	resolveActiveSession func(context.Context, *MessageMeta) bool
 	newDependencyContext func(context.Context) (context.Context, context.CancelFunc)
 	newGenerationContext func(context.Context, time.Duration) (context.Context, context.CancelFunc)
@@ -113,7 +114,7 @@ bot:
     no_image: "draw_no_image"
     queue_full: "draw_queue_full"
     quota_exceeded: "quota_exceeded"
-    quota_remaining: "quota_remaining"
+    quota_remaining: "quota_remaining:{Remaining}"
     quota_unavailable: "quota_unavailable"
     unavailable: "draw_unavailable"
     usage: "draw_usage"

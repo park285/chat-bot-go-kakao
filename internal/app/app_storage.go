@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/park285/shared-go/pkg/db/pgxdb"
 	"github.com/park285/shared-go/pkg/db/sqldb"
 
@@ -18,6 +19,9 @@ import (
 
 // 검증을 건너뛴 경로에서 quota 풀이 무제한 연결로 떨어지지 않도록 하는 방어용 하한값.
 const defaultQuotaMaxOpenConns = 4
+
+// webhook handler 예산(운영 worker profile 35s)보다 짧게 잡아 지연된 statement가 예산 소진 전에 실패하게 한다.
+const runtimeStatementTimeout = "10s"
 
 func resolveQuotaMaxOpenConns(configured int) int {
 	if configured <= 0 {
@@ -32,12 +36,16 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 		return nil
 	}
 
-	db, err := sql.Open("pgx", databaseURL)
+	connCfg, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
 		logger.Warn("quota_db_open_failed", slog.Any("error", err))
 
 		return nil
 	}
+
+	connCfg.RuntimeParams["statement_timeout"] = runtimeStatementTimeout
+
+	db := stdlib.OpenDB(*connCfg)
 
 	sqldb.Configure(db, sqldb.PoolConfig{
 		MaxOpenConns:    resolveQuotaMaxOpenConns(cfg.DatabaseQuotaMaxOpenConns),
@@ -60,6 +68,29 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 	return db
 }
 
+func openVerifiedMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
+	pool, repo, err := openSessionMetadataRepo(ctx, databaseURL, cfg, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open session metadata repo: %w", err)
+	}
+
+	if repo == nil {
+		if pool != nil {
+			pool.Close()
+		}
+
+		return nil, nil, errors.New("session metadata repo must not be nil")
+	}
+
+	if verifyErr := verifyRequiredSchema(ctx, pool); verifyErr != nil {
+		pool.Close()
+
+		return nil, nil, fmt.Errorf("verify database schema: %w", verifyErr)
+	}
+
+	return pool, repo, nil
+}
+
 func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
 	if databaseURL == "" {
 		return nil, nil, errors.New("DATABASE_URL is required for bot session metadata")
@@ -76,6 +107,10 @@ func openMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Confi
 		AfterConnect: func(ctx context.Context, conn *pgx.Conn) error {
 			if _, execErr := conn.Exec(ctx, "SET pg_trgm.similarity_threshold = 0.1"); execErr != nil {
 				return fmt.Errorf("set pg_trgm.similarity_threshold: %w", execErr)
+			}
+
+			if _, execErr := conn.Exec(ctx, "SET statement_timeout = '"+runtimeStatementTimeout+"'"); execErr != nil {
+				return fmt.Errorf("set statement_timeout: %w", execErr)
 			}
 
 			return nil

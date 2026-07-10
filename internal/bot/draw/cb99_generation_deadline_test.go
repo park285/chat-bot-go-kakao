@@ -26,8 +26,8 @@ func TestCB99DrawDetachedJobBoundedByRequestDeadline_e26dd55a(t *testing.T) {
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.imageCreator = creator
 		h.newGenerationContext = boundedGenerationContext
-		h.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-			return 4, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
+		h.reserveQuota = func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error) {
+			return QuotaReservation{Remaining: 4}, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
 		}
 	})
 
@@ -59,8 +59,8 @@ func TestCB99DrawDetachedJobUsesTimeoutWhenRequestDeadlineLonger_e26dd55a(t *tes
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.imageCreator = creator
 		h.newGenerationContext = boundedGenerationContext
-		h.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-			return 4, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
+		h.reserveQuota = func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error) {
+			return QuotaReservation{Remaining: 4}, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
 		}
 	})
 

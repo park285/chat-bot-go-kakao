@@ -15,16 +15,24 @@ WITH valid_state AS (
       AND e.room_id = $1
       AND (e.previous_display_name = $2 OR e.current_display_name = $2)
 ), history AS (
-    SELECT
-        e.user_id,
-        e.previous_display_name,
-        e.current_display_name,
-        e.created_at_ms,
-        e.source_log_id
-    FROM nickname_projection_events AS e
-    JOIN matched_users AS m
-      ON m.user_id = e.user_id
-    WHERE e.room_id = $1
+    SELECT user_id, previous_display_name, current_display_name, created_at_ms, source_log_id
+    FROM (
+        SELECT
+            e.user_id,
+            e.previous_display_name,
+            e.current_display_name,
+            e.created_at_ms,
+            e.source_log_id,
+            ROW_NUMBER() OVER (
+                PARTITION BY e.user_id
+                ORDER BY e.created_at_ms DESC, e.source_log_id DESC
+            ) AS recency_rank
+        FROM nickname_projection_events AS e
+        JOIN matched_users AS m
+          ON m.user_id = e.user_id
+        WHERE e.room_id = $1
+    ) AS ranked
+    WHERE recency_rank <= $4
 )
 SELECT
     (SELECT valid FROM valid_state) AS projection_valid,

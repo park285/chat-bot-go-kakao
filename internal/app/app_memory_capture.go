@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
-
-	"github.com/google/uuid"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
@@ -128,7 +128,7 @@ func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureR
 		}
 
 		records = append(records, agentmemory.Record{
-			ID:         captureRecordID(input.CaptureID, i),
+			ID:         captureRecordID(input, i),
 			ScopeKey:   scope.Key(),
 			RoomID:     strings.TrimSpace(input.RoomID),
 			UserID:     strings.TrimSpace(input.UserID),
@@ -211,10 +211,19 @@ func normalizeAgentMemoryCandidate(candidate *gemini.MemoryCandidate) normalized
 	return normalizedAgentMemoryCandidate{title: title, summary: summary, body: body, ok: true}
 }
 
-func captureRecordID(captureID string, index int) string {
-	captureID = strings.TrimSpace(captureID)
+// CaptureID 부재 시 임의 uuid로 채우면 동일 capture 재시도가 매번 새 행을 만들어
+// upsertCandidates의 멱등 계약이 깨진다.
+func captureRecordID(input *memcapture.CaptureRequest, index int) string {
+	captureID := strings.TrimSpace(input.CaptureID)
 	if captureID == "" {
-		return uuid.NewString()
+		sum := sha256.Sum256([]byte(strings.Join([]string{
+			input.RoomID,
+			input.UserID,
+			strconv.FormatInt(input.When.UTC().UnixNano(), 10),
+			input.Prompt,
+		}, "\x00")))
+
+		captureID = "cap-" + hex.EncodeToString(sum[:16])
 	}
 
 	return captureID + "-" + strconv.Itoa(index+1)

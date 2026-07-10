@@ -37,6 +37,13 @@ func NewStoreWithMetrics(pool *pgxpool.Pool, metrics StoreMetrics) *Store {
 }
 
 func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
+	if strings.TrimSpace(record.ID) == "" {
+		return Record{}, nil, errors.New("memory id must not be empty")
+	}
+
+	record.RoomID = strings.TrimSpace(record.RoomID)
+	record.UserID = strings.TrimSpace(record.UserID)
+
 	if record.CreatedAt.IsZero() {
 		record.CreatedAt = now
 	}

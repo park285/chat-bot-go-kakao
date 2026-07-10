@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	nicknameProjectionStatusFresh = "fresh"
-	nicknameProjectionTTL         = 5 * time.Minute
-	nicknameNegativeQueryMaxLen   = 100
-	nicknameNegativeQueryRoomCap  = 256
+	nicknameProjectionStatusFresh  = "fresh"
+	nicknameProjectionTTL          = 5 * time.Minute
+	nicknameNegativeQueryMaxLen    = 100
+	nicknameNegativeQueryRoomCap   = 256
+	nicknameProjectionHistoryLimit = 50
 )
 
 type NicknameProjectionStore interface {
@@ -97,7 +98,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 }
 
 func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
-	rows, err := s.db.QueryContext(ctx, queryLookupProjection, roomID, target, nicknameProjectionStatusFresh)
+	rows, err := s.db.QueryContext(ctx, queryLookupProjection, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query projection lookup: %w", err)
 	}

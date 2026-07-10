@@ -15,3 +15,5 @@
 0015 0015_drop_nickname_history.sql
 0016 0016_drop_unused_memories_indexes.sql
 0017 0017_memories_prune_updated_at_id.sql
+0018 0018_nickname_projection_events_pk_user.sql
+0019 0019_memories_id_not_empty.sql

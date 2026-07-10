@@ -12,6 +12,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -175,17 +176,20 @@ func TestNew(t *testing.T) {
 		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
 		oldOpenSessionMetadataRepo := openSessionMetadataRepo
+		oldVerifyRequiredSchema := verifyRequiredSchema
 
 		defer func() {
 			createValkeyClient = oldCreateValkeyClient
 			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
 			openSessionMetadataRepo = oldOpenSessionMetadataRepo
+			verifyRequiredSchema = oldVerifyRequiredSchema
 		}()
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
+		verifyRequiredSchema = func(context.Context, dbmigrate.PGXQueryer) error { return nil }
 		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
 			return builtBotRuntime{
 				Handler:    stubMessageHandler{},

@@ -35,12 +35,18 @@ func (e *ExceededError) Unwrap() error { return ErrExceeded }
 
 type Repo interface {
 	Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error)
+	Release(ctx context.Context, userID string, date time.Time) error
 	GetUsage(ctx context.Context, userID string, date time.Time) (int, error)
 }
 
 type ReserveResult struct {
 	Allowed bool
 	Used    int
+}
+
+type Reservation struct {
+	Remaining int
+	UsedDate  time.Time
 }
 
 type Enforcer struct {
@@ -79,17 +85,17 @@ func NewUnavailableEnforcer(limit int, failOpen bool, logger *slog.Logger) *Enfo
 
 func (e *Enforcer) Limit() int { return e.limit }
 
-func (e *Enforcer) Reserve(ctx context.Context, userID string) (int, error) {
+func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, error) {
 	if e == nil {
-		return -1, nil
+		return Reservation{Remaining: -1}, nil
 	}
 
 	if e.unavailable || e.repo == nil {
 		if e.failOpen {
-			return -1, nil
+			return Reservation{Remaining: -1}, nil
 		}
 
-		return -1, ErrUnavailable
+		return Reservation{Remaining: -1}, ErrUnavailable
 	}
 
 	today := kstToday(e.now())
@@ -103,29 +109,57 @@ func (e *Enforcer) Reserve(ctx context.Context, userID string) (int, error) {
 		}
 
 		if e.failOpen {
-			return -1, nil
+			return Reservation{Remaining: -1}, nil
 		}
 
-		return -1, fmt.Errorf("reserve image quota: %w", err)
+		return Reservation{Remaining: -1}, fmt.Errorf("reserve image quota: %w", err)
 	}
 
 	if !reserved.Allowed {
-		return 0, &ExceededError{Used: reserved.Used, Limit: e.limit}
+		return Reservation{Remaining: 0}, &ExceededError{Used: reserved.Used, Limit: e.limit}
 	}
 
-	return e.limit - reserved.Used, nil
+	return Reservation{Remaining: e.limit - reserved.Used, UsedDate: today}, nil
 }
 
 func (e *Enforcer) Execute(ctx context.Context, userID string, fn func() (*draw.DrawImageResult, error)) (*draw.DrawImageResult, int, error) {
-	remaining, err := e.Reserve(ctx, userID)
+	reservation, err := e.Reserve(ctx, userID)
 	if err != nil {
-		return nil, remaining, fmt.Errorf("reserve image quota: %w", err)
+		return nil, reservation.Remaining, fmt.Errorf("reserve image quota: %w", err)
 	}
 
 	result, fnErr := fn()
 	if fnErr != nil {
-		return nil, remaining, fmt.Errorf("image generation: %w", fnErr)
+		// remaining >= 0일 때만 실제 예약이 소비된 상태다(fail-open/미가용 경로는 -1).
+		if reservation.Remaining >= 0 {
+			e.Release(ctx, userID, reservation.UsedDate)
+		}
+
+		return nil, reservation.Remaining, fmt.Errorf("image generation: %w", fnErr)
 	}
 
-	return result, remaining, nil
+	return result, reservation.Remaining, nil
+}
+
+const quotaReleaseTimeout = 3 * time.Second
+
+func (e *Enforcer) Release(ctx context.Context, userID string, usedDate time.Time) bool {
+	if e == nil || e.repo == nil {
+		return false
+	}
+
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), quotaReleaseTimeout)
+	defer cancel()
+
+	if err := e.repo.Release(releaseCtx, userID, usedDate); err != nil {
+		if e.logger != nil {
+			e.logger.LogAttrs(releaseCtx, slog.LevelWarn, "quota_release_failed",
+				slog.String("user_id", userID),
+				slog.String("error", err.Error()))
+		}
+
+		return false
+	}
+
+	return true
 }

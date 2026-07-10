@@ -27,6 +27,7 @@ var (
 	queryObserveRoom                 = mustQuery("queries/observe_room.sql")
 	queryLookupProjection            = mustQuery("queries/lookup_projection.sql")
 	queryNegativeLookup              = mustQuery("queries/negative_lookup.sql")
+	queryLockProjectionSyncState     = mustQuery("queries/lock_projection_sync_state.sql")
 	queryClearProjectionQueryScope   = mustQuery("queries/clear_projection_query_scope.sql")
 	queryClearProjectionUserScope    = mustQuery("queries/clear_projection_user_scope.sql")
 	queryInsertProjectionEvents      = mustQuery("queries/insert_projection_events.sql")

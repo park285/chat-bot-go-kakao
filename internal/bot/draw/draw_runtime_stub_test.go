@@ -17,12 +17,20 @@ func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*I
 	return r.h.downloadImage(ctx, imageURL) //nolint:wrapcheck // 테스트 더블은 주입된 download error를 그대로 반환해 호출측 계약을 보존한다.
 }
 
-func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error) {
+func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
 	if r.h.reserveQuota == nil {
-		return -1, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
+		return QuotaReservation{Remaining: -1}, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
 	}
 
-	return r.h.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota error를 그대로 반환해 호출측 계약을 보존한다.
+	return r.h.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota 결과를 그대로 반환해 호출측 계약을 보존한다.
+}
+
+func (r drawRuntimeStub) ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool {
+	if r.h.releaseQuota != nil {
+		return r.h.releaseQuota(ctx, userID, reservation)
+	}
+
+	return true
 }
 
 func (r drawRuntimeStub) QuotaLimit() int {

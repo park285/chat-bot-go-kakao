@@ -26,4 +26,5 @@ func mustQuery(name string) string {
 var (
 	queryGetUsage     = mustQuery("queries/get_usage.sql")
 	queryReserveUsage = mustQuery("queries/reserve_usage.sql")
+	queryReleaseUsage = mustQuery("queries/release_usage.sql")
 )

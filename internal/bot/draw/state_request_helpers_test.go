@@ -12,6 +12,7 @@ import (
 
 type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
+	releaseQuota           func(context.Context, string, QuotaReservation) bool
 	quotaLimit             func() int
 	finalizeAnswer         func(context.Context, *MessageMeta, string, string, string, cliproxy.TokenUsage, string)
 	sendResponseMention    func(context.Context, *MessageMeta, string)
@@ -26,12 +27,22 @@ func (r *drawTestRuntime) DownloadImage(context.Context, string) (*ImageDownload
 	return &ImageDownloadResult{}, nil
 }
 
-func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error) {
+func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
 	if r.reserveQuota == nil {
-		return -1, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
+		return QuotaReservation{Remaining: -1}, nil, false, nil //nolint:nilnil // quota 미설정 시 (-1,nil,false,nil)은 production 어댑터와 동일한 "no quota" sentinel이다.
 	}
 
-	return r.reserveQuota(ctx, userID) //nolint:wrapcheck // 테스트 더블은 주입된 quota error를 그대로 반환해 호출측 계약을 보존한다.
+	remaining, exceeded, unavailable, err := r.reserveQuota(ctx, userID)
+
+	return QuotaReservation{Remaining: remaining}, exceeded, unavailable, err //nolint:nilnil,wrapcheck // 테스트 더블은 주입된 quota error와 상세를 그대로 반환해 호출측 계약을 보존한다.
+}
+
+func (r *drawTestRuntime) ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool {
+	if r.releaseQuota != nil {
+		return r.releaseQuota(ctx, userID, reservation)
+	}
+
+	return true
 }
 
 func (r *drawTestRuntime) QuotaLimit() int {

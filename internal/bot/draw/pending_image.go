@@ -126,14 +126,14 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 	}, true
 }
 
-func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (int, bool) {
+func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (QuotaReservation, bool) {
 	if s.Deps.Runtime.IsImageQuotaExemptRoom(meta) || s.Deps.Runtime.IsImageQuotaExemptUser(meta) {
-		return -1, true
+		return QuotaReservation{Remaining: -1}, true
 	}
 
-	remaining, qe, unavailable, err := s.Deps.Runtime.ReserveQuota(ctx, meta.UserID)
+	reservation, qe, unavailable, err := s.Deps.Runtime.ReserveQuota(ctx, meta.UserID)
 	if err == nil {
-		return remaining, true
+		return reservation, true
 	}
 
 	if qe != nil {
@@ -144,7 +144,7 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (in
 			FailureLog: "send_draw_quota_exceeded_message_failed",
 		})
 
-		return -1, false
+		return QuotaReservation{Remaining: -1}, false
 	}
 
 	if unavailable {
@@ -152,10 +152,10 @@ func (s Controller) reserveDrawQuota(ctx context.Context, meta *MessageMeta) (in
 			FailureLog: "send_draw_quota_unavailable_message_failed",
 		})
 
-		return -1, false
+		return QuotaReservation{Remaining: -1}, false
 	}
 
 	s.handleDrawGenerationError(ctx, meta, err)
 
-	return -1, false
+	return QuotaReservation{Remaining: -1}, false
 }

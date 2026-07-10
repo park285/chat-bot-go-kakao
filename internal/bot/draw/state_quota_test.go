@@ -51,9 +51,9 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 		t.Fatalf("empty image reply = %q, want bot.draw.no_image", replies[len(replies)-1])
 	}
 
-	remaining, ok := ctrl.reserveDrawQuota(t.Context(), meta)
-	if !ok || remaining != 4 {
-		t.Fatalf("reserveDrawQuota(success) = (%d, %v), want (4, true)", remaining, ok)
+	reservation, ok := ctrl.reserveDrawQuota(t.Context(), meta)
+	if !ok || reservation.Remaining != 4 {
+		t.Fatalf("reserveDrawQuota(success) = (%d, %v), want (4, true)", reservation.Remaining, ok)
 	}
 
 	rt.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {

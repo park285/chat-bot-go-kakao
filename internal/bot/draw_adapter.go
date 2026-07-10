@@ -65,15 +65,20 @@ func drawDownloadImageAdapter(s *Service) func(context.Context, string) (*draw.I
 	}
 }
 
-func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (int, *draw.QuotaExceeded, bool, error) {
-	return func(ctx context.Context, userID string) (int, *draw.QuotaExceeded, bool, error) {
+func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
+	return func(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
 		if s.quotaEnforcer == nil {
-			return -1, nil, false, nil
+			return draw.QuotaReservation{Remaining: -1}, nil, false, nil
 		}
 
-		remaining, err := s.quotaEnforcer.Reserve(ctx, userID)
+		reservation, err := s.quotaEnforcer.Reserve(ctx, userID)
+		drawReservation := draw.QuotaReservation{
+			Remaining: reservation.Remaining,
+			UsedDate:  reservation.UsedDate,
+		}
+
 		if err == nil {
-			return remaining, nil, false, nil
+			return drawReservation, nil, false, nil
 		}
 
 		wrappedErr := fmt.Errorf("reserve draw quota: %w", err)
@@ -81,10 +86,10 @@ func drawReserveQuotaAdapter(s *Service) func(context.Context, string) (int, *dr
 		var qe *quota.ExceededError
 
 		if errors.As(err, &qe) {
-			return remaining, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
+			return drawReservation, &draw.QuotaExceeded{Used: qe.Used, Limit: qe.Limit}, false, wrappedErr
 		}
 
-		return remaining, nil, errors.Is(err, quota.ErrUnavailable), wrappedErr
+		return drawReservation, nil, errors.Is(err, quota.ErrUnavailable), wrappedErr
 	}
 }
 
@@ -94,8 +99,16 @@ func (r serviceDrawRuntime) DownloadImage(ctx context.Context, imageURL string) 
 	return drawDownloadImageAdapter(r.Service)(ctx, imageURL)
 }
 
-func (r serviceDrawRuntime) ReserveQuota(ctx context.Context, userID string) (int, *draw.QuotaExceeded, bool, error) {
+func (r serviceDrawRuntime) ReserveQuota(ctx context.Context, userID string) (draw.QuotaReservation, *draw.QuotaExceeded, bool, error) {
 	return drawReserveQuotaAdapter(r.Service)(ctx, userID)
+}
+
+func (r serviceDrawRuntime) ReleaseQuota(ctx context.Context, userID string, reservation draw.QuotaReservation) bool {
+	if r.quotaEnforcer == nil {
+		return false
+	}
+
+	return r.quotaEnforcer.Release(ctx, userID, reservation.UsedDate)
 }
 
 func (r serviceDrawRuntime) QuotaLimit() int {

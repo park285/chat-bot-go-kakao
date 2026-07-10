@@ -97,14 +97,14 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 	jobRequest := cloneDrawGenerationRequest(request)
 	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 	start := make(chan bool, 1)
-	remaining := -1
+	reservation := QuotaReservation{Remaining: -1}
 
 	if ok := s.Deps.DrawPool.TrySubmit(func() {
 		if !<-start {
 			return
 		}
 
-		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
+		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, reservation, release)
 	}); !ok {
 		s.Deps.Metrics.ObserveDrawQueueFull()
 		logDrawQueueFull(s.Deps.Logger, meta)
@@ -112,7 +112,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 		return false
 	}
 
-	quotaRemaining, ok := s.reserveDrawQuota(ctx, meta)
+	quotaReservation, ok := s.reserveDrawQuota(ctx, meta)
 	if !ok {
 		release()
 
@@ -121,7 +121,7 @@ func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptTe
 		return true
 	}
 
-	remaining = quotaRemaining
+	reservation = quotaReservation
 
 	s.Deps.Metrics.ObserveDrawAccepted()
 	s.Deps.Metrics.ObserveBotAskAccepted()
@@ -143,14 +143,14 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 	jobRequest := cloneDrawGenerationRequest(request)
 	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
 	start := make(chan bool, 1)
-	remaining := -1
+	reservation := QuotaReservation{Remaining: -1}
 
 	if ok := s.Deps.DrawPool.TrySubmit(func() {
 		if !<-start {
 			return
 		}
 
-		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, remaining, release)
+		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, reservation, release)
 	}); !ok {
 		s.Deps.Metrics.ObserveDrawQueueFull()
 		logDrawQueueFull(s.Deps.Logger, meta)
@@ -158,7 +158,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 		return false
 	}
 
-	quotaRemaining, ok := s.reserveDrawQuota(ctx, meta)
+	quotaReservation, ok := s.reserveDrawQuota(ctx, meta)
 	if !ok {
 		release()
 
@@ -167,7 +167,7 @@ func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, prom
 		return true
 	}
 
-	remaining = quotaRemaining
+	reservation = quotaReservation
 
 	if observeAccepted {
 		s.Deps.Metrics.ObserveDrawAccepted()

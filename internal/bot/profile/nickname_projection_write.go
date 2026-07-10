@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -31,6 +32,17 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		}
 	}()
 
+	// sync_state 행 락은 tx 첫 문장이어야 AdvanceHead와 락 순서가 일치한다.
+	// 이미 커밋된 as_of가 이번 응답 head보다 크면 stale Iris 응답이므로 통째로 skip한다.
+	currentAsOf, lockErr := s.lockProjectionSyncState(ctx, tx, roomID)
+	if lockErr != nil {
+		return fmt.Errorf("projection write-through lock: %w", lockErr)
+	}
+
+	if currentAsOf > resp.durableHeadSourceLogID {
+		return nil
+	}
+
 	if writeErr := s.rewriteProjectionEvents(ctx, tx, roomID, resp.query, resp.matches); writeErr != nil {
 		return fmt.Errorf("projection write-through events: %w", writeErr)
 	}
@@ -50,6 +62,16 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 	committed = true
 
 	return nil
+}
+
+func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Context, tx *sql.Tx, roomID string) (int64, error) {
+	var asOf int64
+
+	if err := tx.QueryRowContext(ctx, queryLockProjectionSyncState, roomID).Scan(&asOf); err != nil {
+		return 0, fmt.Errorf("lock projection sync state: %w", err)
+	}
+
+	return asOf, nil
 }
 
 func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx *sql.Tx, roomID, query string, matches []NicknameLookupResult) error {
@@ -98,8 +120,13 @@ type projectionEventRows struct {
 	createdAtMS   []int64
 }
 
-// 한 배치에 동일 (room_id, source_log_id)가 두 번 들어가면 ON CONFLICT DO UPDATE가
-// "cannot affect row a second time"로 txn 전체를 실패시키므로, source_log_id 기준으로 dedupe한다(마지막 값 우선).
+type projectionEventKey struct {
+	userID      string
+	sourceLogID int64
+}
+
+// 한 배치에 동일 PK (room_id, user_id, source_log_id)가 두 번 들어가면 ON CONFLICT DO UPDATE가
+// "cannot affect row a second time"로 txn 전체를 실패시키므로, PK 기준으로 dedupe한다(마지막 값 우선).
 func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) projectionEventRows {
 	rows := projectionEventRows{
 		roomIDs:       make([]string, 0),
@@ -109,7 +136,7 @@ func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) p
 		currentNames:  make([]string, 0),
 		createdAtMS:   make([]int64, 0),
 	}
-	seen := make(map[int64]int)
+	seen := make(map[projectionEventKey]int)
 
 	for i := range matches {
 		userID := strings.TrimSpace(matches[i].UserID)
@@ -124,8 +151,9 @@ func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) p
 			previous := strings.TrimSpace(entry.OldNickname)
 			current := strings.TrimSpace(entry.NewNickname)
 
-			if idx, ok := seen[sourceLogID]; ok {
-				rows.userIDs[idx] = userID
+			key := projectionEventKey{userID: userID, sourceLogID: sourceLogID}
+
+			if idx, ok := seen[key]; ok {
 				rows.previousNames[idx] = previous
 				rows.currentNames[idx] = current
 				rows.createdAtMS[idx] = entry.Timestamp
@@ -133,7 +161,7 @@ func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) p
 				continue
 			}
 
-			seen[sourceLogID] = len(rows.sourceLogIDs)
+			seen[key] = len(rows.sourceLogIDs)
 			rows.roomIDs = append(rows.roomIDs, roomID)
 			rows.sourceLogIDs = append(rows.sourceLogIDs, sourceLogID)
 			rows.userIDs = append(rows.userIDs, userID)
@@ -279,9 +307,6 @@ func projectionEventSourceLogID(roomID, userID string, idx int, entry NicknameHi
 
 	h = h*31 + entry.Timestamp
 
-	if h < 0 {
-		h = -h
-	}
-
-	return h
+	// -h는 h == math.MinInt64에서 여전히 음수다.
+	return h & math.MaxInt64
 }

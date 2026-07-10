@@ -14,19 +14,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func (s Controller) runDrawJob(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, quotaRemaining int, release func()) {
+func (s Controller) runDrawJob(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, reservation QuotaReservation, release func()) {
 	defer release()
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			if s.Deps.Logger != nil {
-				s.Deps.Logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.RoomID))
-			}
 
-			s.sendDrawFailureReply(ctx, meta)
-		}
-	}()
-
-	s.handleDrawRequest(ctx, meta, promptText, request, quotaRemaining)
+	s.handleDrawRequest(ctx, meta, promptText, request, reservation)
 }
 
 func cloneMessageContext(meta *MessageMeta) *MessageMeta {

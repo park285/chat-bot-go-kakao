@@ -24,11 +24,11 @@ func TestCB02DrawCommandReservesQuotaBeforeBackend_884e2c0e(t *testing.T) {
 
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.imageCreator = creator
-		h.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
+		h.reserveQuota = func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error) {
 			reserveCalls.Add(1)
 			reserveOrder.Store(seq.Add(1))
 
-			return 4, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
+			return QuotaReservation{Remaining: 4}, nil, false, nil //nolint:nilnil // reserveQuota 계약: 한도 미초과 시 detail nil + err nil.
 		}
 	})
 
@@ -57,8 +57,8 @@ func TestCB02DrawQuotaExceededSkipsBackend_884e2c0e(t *testing.T) {
 
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.imageCreator = creator
-		h.reserveQuota = func(context.Context, string) (int, *QuotaExceeded, bool, error) {
-			return -1, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("reserve draw quota: quota exceeded") //nolint:nilnil // reserveQuota 계약: 초과 시 detail+err 동반 반환.
+		h.reserveQuota = func(context.Context, string) (QuotaReservation, *QuotaExceeded, bool, error) {
+			return QuotaReservation{Remaining: -1}, &QuotaExceeded{Used: 5, Limit: 5}, false, errors.New("reserve draw quota: quota exceeded") //nolint:nilnil // reserveQuota 계약: 초과 시 detail+err 동반 반환.
 		}
 	})
 

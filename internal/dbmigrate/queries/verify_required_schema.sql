@@ -10,7 +10,13 @@ WITH required(name, present) AS (
         ('table nickname_projection_sync_state', to_regclass('public.nickname_projection_sync_state') IS NOT NULL),
         ('table session_metadata', to_regclass('public.session_metadata') IS NOT NULL),
         ('table session_sequence_counters', to_regclass('public.session_sequence_counters') IS NOT NULL),
-        ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL)
+        ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL),
+        ('column memories.scope_key', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'memories' AND column_name = 'scope_key')),
+        ('column session_metadata.thread_id', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id'))
 )
 SELECT name
 FROM required

@@ -39,6 +39,14 @@ func RequireDSN(t *testing.T) string {
 func NewTempDB(t *testing.T, dsn, suffix string) *sql.DB {
 	t.Helper()
 
+	db, _ := NewTempDBWithDSN(t, dsn, suffix)
+
+	return db
+}
+
+func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
+	t.Helper()
+
 	name := "migtest_" + sanitizeIdent(suffix)
 	if name == "migtest_" {
 		t.Fatal("empty temp db suffix")
@@ -65,7 +73,9 @@ func NewTempDB(t *testing.T, dsn, suffix string) *sql.DB {
 
 	_ = admin.Close()
 
-	db, err := sql.Open("pgx", replaceDBName(t, dsn, name))
+	tempDSN := replaceDBName(t, dsn, name)
+
+	db, err := sql.Open("pgx", tempDSN)
 	if err != nil {
 		t.Fatalf("open temp db: %v", err)
 	}
@@ -89,7 +99,7 @@ func NewTempDB(t *testing.T, dsn, suffix string) *sql.DB {
 		}
 	})
 
-	return db
+	return db, tempDSN
 }
 
 // TableExists는 주어진 스키마에 테이블이 존재하는지 반환한다.

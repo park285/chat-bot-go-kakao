@@ -33,6 +33,8 @@ func TestManifestOrder(t *testing.T) {
 		"0015_drop_nickname_history.sql",
 		"0016_drop_unused_memories_indexes.sql",
 		"0017_memories_prune_updated_at_id.sql",
+		"0018_nickname_projection_events_pk_user.sql",
+		"0019_memories_id_not_empty.sql",
 	}
 
 	if len(got) != len(want) {
@@ -156,6 +158,9 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"session_metadata",
 		"session_sequence_counters",
 		"user_preferences",
+		"column memories.scope_key",
+		"column session_metadata.thread_id",
+		"information_schema.columns",
 	}
 
 	for _, fragment := range want {

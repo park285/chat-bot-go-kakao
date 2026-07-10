@@ -100,6 +100,11 @@ type QuotaExceeded struct {
 	Limit int
 }
 
+type QuotaReservation struct {
+	Remaining int
+	UsedDate  time.Time
+}
+
 type ReplyPolicy = bottypes.ReplyPolicy
 
 type LockScope = bottypes.LockScope
@@ -113,7 +118,8 @@ const (
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
-	ReserveQuota(ctx context.Context, userID string) (int, *QuotaExceeded, bool, error)
+	ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error)
+	ReleaseQuota(ctx context.Context, userID string, reservation QuotaReservation) bool
 	QuotaLimit() int
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)

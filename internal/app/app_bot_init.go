@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -37,11 +35,15 @@ func (b *botInitBundle) closeOnInitFailure(logger *slog.Logger) {
 		b.metadataPool.Close()
 	}
 
-	if b.quotaDB == nil {
+	closeQuotaDBQuietly(b.quotaDB, logger)
+}
+
+func closeQuotaDBQuietly(quotaDB *sql.DB, logger *slog.Logger) {
+	if quotaDB == nil {
 		return
 	}
 
-	if closeErr := b.quotaDB.Close(); closeErr != nil {
+	if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
 		logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
 	}
 }
@@ -58,35 +60,13 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 
 	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger)
-	if quotaDB != nil {
-		if verifyErr := dbmigrate.VerifyRequiredSchema(ctx, quotaDB); verifyErr != nil {
-			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
-				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
-			}
 
-			return botInitBundle{}, fmt.Errorf("verify database schema: %w", verifyErr)
-		}
-	}
-
-	metadataPool, metadataRepo, err := openSessionMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
+	// quota 핸들은 open/ping 실패 시 nil로 계속 기동하는 best-effort 경로라 검증 담체로 쓰면 fail-open이 된다.
+	metadataPool, metadataRepo, err := openVerifiedMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
-		if quotaDB != nil {
-			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
-				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
-			}
-		}
+		closeQuotaDBQuietly(quotaDB, logger)
 
-		return botInitBundle{}, fmt.Errorf("open session metadata repo: %w", err)
-	}
-
-	if metadataRepo == nil {
-		if quotaDB != nil {
-			if closeErr := quotaDB.Close(); closeErr != nil && logger != nil {
-				logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
-			}
-		}
-
-		return botInitBundle{}, errors.New("session metadata repo must not be nil")
+		return botInitBundle{}, fmt.Errorf("prepare bot storage: %w", err)
 	}
 
 	return botInitBundle{

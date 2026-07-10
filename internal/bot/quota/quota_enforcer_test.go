@@ -20,19 +20,36 @@ const (
 )
 
 type stubRepo struct {
-	usage        int
-	usageErr     error
-	reserve      ReserveResult
-	reserveErr   error
-	reserveCalls int
+	usage         int
+	usageErr      error
+	reserve       ReserveResult
+	reserveErr    error
+	reserveCalls  int
+	releaseErr    error
+	releaseCalls  int
+	reserveDate   time.Time
+	releaseDate   time.Time
+	releaseCtxErr error
+}
+
+func (s *stubRepo) Release(ctx context.Context, _ string, date time.Time) error {
+	s.releaseCalls++
+
+	s.releaseDate = date
+	s.releaseCtxErr = ctx.Err()
+
+	return s.releaseErr
 }
 
 func (s *stubRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int, error) {
 	return s.usage, s.usageErr
 }
 
-func (s *stubRepo) Reserve(_ context.Context, _ string, _ time.Time, limit int) (ReserveResult, error) {
+func (s *stubRepo) Reserve(_ context.Context, _ string, date time.Time, limit int) (ReserveResult, error) {
 	s.reserveCalls++
+
+	s.reserveDate = date
+
 	if s.reserveErr != nil {
 		return ReserveResult{}, s.reserveErr
 	}

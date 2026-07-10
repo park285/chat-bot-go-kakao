@@ -15,6 +15,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -339,11 +340,14 @@ func stubMetadataRepoOpen(t *testing.T) {
 	t.Helper()
 
 	prev := openSessionMetadataRepo
+	prevVerify := verifyRequiredSchema
 
 	openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
+	verifyRequiredSchema = func(context.Context, dbmigrate.PGXQueryer) error { return nil }
 
 	t.Cleanup(func() {
 		openSessionMetadataRepo = prev
+		verifyRequiredSchema = prevVerify
 	})
 }
 
