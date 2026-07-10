@@ -9,6 +9,7 @@ import (
 )
 
 func newPprofListener(cfg *config.Config) *http.Server {
+	// crosscutting:allow pprof mux 전체를 아래 admin.Authorizer와 rate limiter로 감싸며, 활성화 시 admin token도 설정 검증에서 강제한다
 	mux := http.NewServeMux()
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
