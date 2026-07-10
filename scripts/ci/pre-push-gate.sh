@@ -98,6 +98,7 @@ bash scripts/ci/check-workflow-secrets_test.sh
 while IFS= read -r script; do
   bash -n "$script"
 done < <(find scripts -type f -name '*.sh' | sort)
+bash scripts/ci/lib/ephemeral-postgres_test.sh
 bash scripts/check-sql-ownership.sh
 
 # 벤치는 게이트 맨 앞에서 측정한다 — lint/race/전체 테스트 뒤로 옮기면 달궈진 CPU 탓에

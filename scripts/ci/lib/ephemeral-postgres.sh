@@ -71,8 +71,27 @@ start_ephemeral_postgres() {
   fi
 
   echo "[pre-push] waiting for postgres readiness on 127.0.0.1:${host_port} (timeout ${ready_timeout}s)"
+  wait_for_ephemeral_postgres_ready "127.0.0.1" "${host_port}" "${ready_timeout}"
+
+  export TEST_DATABASE_URL="postgres://postgres:${password}@127.0.0.1:${host_port}/${database}?sslmode=disable"
+  echo "[pre-push] postgres ready; TEST_DATABASE_URL exported (127.0.0.1:${host_port}/${database}, user=postgres)"
+}
+
+ephemeral_postgres_host_port_ready() {
+  local host="$1"
+  local port="$2"
+
+  bash -c 'exec 3<>"/dev/tcp/${1}/${2}"' _ "${host}" "${port}" 2>/dev/null
+}
+
+wait_for_ephemeral_postgres_ready() {
+  local host="$1"
+  local host_port="$2"
+  local ready_timeout="$3"
   local deadline=$((SECONDS + ready_timeout))
-  until docker exec "${DB_TEST_CONTAINER}" pg_isready -q -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1; do
+
+  until docker exec "${DB_TEST_CONTAINER}" pg_isready -q -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1 \
+    && ephemeral_postgres_host_port_ready "${host}" "${host_port}"; do
     if [[ "$(docker inspect -f '{{.State.Running}}' "${DB_TEST_CONTAINER}" 2>/dev/null)" != "true" ]]; then
       echo "[pre-push] postgres container exited before becoming ready" >&2
       docker logs --tail 30 "${DB_TEST_CONTAINER}" >&2 2>&1 || true
@@ -85,7 +104,4 @@ start_ephemeral_postgres() {
     fi
     sleep 0.2
   done
-
-  export TEST_DATABASE_URL="postgres://postgres:${password}@127.0.0.1:${host_port}/${database}?sslmode=disable"
-  echo "[pre-push] postgres ready; TEST_DATABASE_URL exported (127.0.0.1:${host_port}/${database}, user=postgres)"
 }
