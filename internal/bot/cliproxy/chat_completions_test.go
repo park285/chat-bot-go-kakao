@@ -1,10 +1,13 @@
 package cliproxy
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 )
 
 func TestCompleteGoogleChatCompletions(t *testing.T) {
@@ -108,6 +111,25 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 	}
 }
 
+func TestCompleteRejectsEmptyChatCompletion(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSONResponse(t, w, `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gemini-test","choices":[]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "", 0, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: string(providerGoogleChatCompletions),
+	})
+
+	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
+	}
+}
+
 func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 	t.Parallel()
 
@@ -165,5 +187,27 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 
 	if firstTokenCalls != 1 {
 		t.Fatalf("onFirstToken calls = %d, want 1", firstTokenCalls)
+	}
+}
+
+func TestCompleteStreamRejectsEmptyChatCompletion(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestSSE(t, w,
+			"data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gemini-test\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+			"data: [DONE]\n\n",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "", 0, &ClientOptions{
+		Timeout:  time.Second,
+		Provider: string(providerGoogleChatCompletions),
+	})
+
+	_, err := client.CompleteStream(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}}, nil)
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("CompleteStream() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }

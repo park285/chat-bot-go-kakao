@@ -26,7 +26,12 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
 
-		return completionResultFromChatCompletion(completion, resolvedModel), nil
+		output, err := validateCompletion(completionResultFromChatCompletion(completion, resolvedModel))
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("validate chat completion: %w", err)
+		}
+
+		return output, nil
 	}
 
 	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
@@ -35,7 +40,12 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
 
-		return completionResultFromChatCompletion(completion, resolvedModel), nil
+		output, err := validateCompletion(completionResultFromChatCompletion(completion, resolvedModel))
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("validate chat completion: %w", err)
+		}
+
+		return output, nil
 	})
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute chat completion breaker: %w", err)
@@ -201,7 +211,12 @@ func (c *Client) runChatCompletionStream(ctx context.Context, params *openai.Cha
 		return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
 	}
 
-	return completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel), nil
+	output, err := validateCompletion(completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel))
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("validate chat completion stream: %w", err)
+	}
+
+	return output, nil
 }
 
 func chatCompletionChunkHasVisibleDelta(chunk *openai.ChatCompletionChunk) bool {

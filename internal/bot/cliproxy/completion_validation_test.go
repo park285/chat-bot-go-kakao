@@ -1,0 +1,43 @@
+package cliproxy
+
+import (
+	"errors"
+	"testing"
+
+	sharedllm "github.com/park285/shared-go/pkg/llm"
+)
+
+func TestValidateCompletionRejectsEmptyAndToolEnvelopes(t *testing.T) {
+	t.Parallel()
+
+	for _, text := range []string{
+		"",
+		"\t",
+		`{"tool_calls":[]}`,
+		`{"function_call":{}}`,
+		`{"tool_call":{}}`,
+		"{\n  \"metadata\": {},\n  \"tool_calls\": []\n}",
+	} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := validateCompletion(CompletionResult{Text: text})
+			if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+				t.Fatalf("validateCompletion() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
+			}
+		})
+	}
+}
+
+func TestValidateCompletionReturnsTrimmedText(t *testing.T) {
+	t.Parallel()
+
+	got, err := validateCompletion(CompletionResult{Text: "  answer  ", Model: "validation-model"})
+	if err != nil {
+		t.Fatalf("validateCompletion() error = %v", err)
+	}
+
+	if got.Text != "answer" || got.Model != "validation-model" {
+		t.Fatalf("validateCompletion() = %#v, want trimmed text with metadata preserved", got)
+	}
+}

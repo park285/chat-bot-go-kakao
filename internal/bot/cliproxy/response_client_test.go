@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 )
 
 func TestConvertMessages(t *testing.T) {
@@ -111,6 +113,28 @@ func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
 
 	if got.Text != "image answer" {
 		t.Fatalf("Complete().Text = %q, want %q", got.Text, "image answer")
+	}
+}
+
+func TestCompleteRejectsEmptyInputImageResponse(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSONResponse(t, w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[]}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{Timeout: time.Second})
+	_, err := client.Complete(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "describe"}},
+		InputImages: []ImageGenerationInputImage{{
+			Data:     []byte("image"),
+			MIMEType: "image/" + defaultOutputFormat,
+		}},
+	})
+
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }
 
@@ -223,13 +247,12 @@ func TestCompletePrefersFinalAnswerMessageText(t *testing.T) {
 	}
 }
 
-func TestCompleteSkipsToolCallEnvelopeWithoutFinalAnswer(t *testing.T) {
+func TestCompleteRejectsToolCallEnvelopeWithoutFinalAnswer(t *testing.T) {
 	t.Parallel()
 
-	got := completeWithRawResponse(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]}]}`)
-
-	if got.Text != "" {
-		t.Fatalf("Complete().Text = %q, want empty when only tool-call envelope is present", got.Text)
+	_, err := completeWithRawResponseResult(t, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-0","type":"message","status":"completed","phase":"commentary","role":"assistant","content":[{"type":"output_text","text":"{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":{\"query\":\"닌텐도\"}}}]}","annotations":[]}]}]}`)
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }
 

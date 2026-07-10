@@ -43,7 +43,12 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 
-		return completionResultFromPreset(response), nil
+		output, err := validateCompletion(completionResultFromPreset(response))
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("validate completion response: %w", err)
+		}
+
+		return output, nil
 	}
 
 	if c.breaker == nil {
@@ -72,7 +77,12 @@ func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req 
 			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 
-		return completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel)), nil
+		output, err := validateCompletion(completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel)))
+		if err != nil {
+			return CompletionResult{}, fmt.Errorf("validate local completion response: %w", err)
+		}
+
+		return output, nil
 	}
 
 	if c.breaker == nil {

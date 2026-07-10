@@ -1,6 +1,7 @@
 package cliproxy
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -234,6 +235,17 @@ func reasoningEffortHandler(t *testing.T, wantEffort string) http.Handler {
 func completeWithRawResponse(t *testing.T, raw string) CompletionResult {
 	t.Helper()
 
+	got, err := completeWithRawResponseResult(t, raw)
+	if err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+
+	return got
+}
+
+func completeWithRawResponseResult(t *testing.T, raw string) (CompletionResult, error) {
+	t.Helper()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertCompleteRequest(t, r, true)
 		writeTestJSONResponse(t, w, raw)
@@ -251,10 +263,10 @@ func completeWithRawResponse(t *testing.T, raw string) CompletionResult {
 		CacheKey:       testCacheKey,
 	})
 	if err != nil {
-		t.Fatalf("Complete() error = %v", err)
+		return CompletionResult{}, fmt.Errorf("complete raw response: %w", err)
 	}
 
-	return got
+	return got, nil
 }
 
 func assertStructuredResponseFormat(t *testing.T, rawText any) {

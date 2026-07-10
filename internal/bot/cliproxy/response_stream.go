@@ -129,11 +129,16 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 		return CompletionResult{}, ErrStreamIncomplete
 	}
 
-	return CompletionResult{
+	output, err := validateCompletion(CompletionResult{
 		Text:  strings.TrimSpace(state.buf.String()),
 		Usage: state.usage,
 		Model: state.model,
-	}, nil
+	})
+	if err != nil {
+		return CompletionResult{}, fmt.Errorf("validate response stream: %w", err)
+	}
+
+	return output, nil
 }
 
 func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string, onFirstToken FirstTokenFunc) error {

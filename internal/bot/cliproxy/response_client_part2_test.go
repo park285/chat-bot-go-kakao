@@ -9,6 +9,7 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 )
 
 func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
@@ -37,7 +38,7 @@ func TestStreamKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 	}
 }
 
-func TestCompleteEmptyChoices(t *testing.T) {
+func TestCompleteRejectsEmptyChoices(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -51,13 +52,9 @@ func TestCompleteEmptyChoices(t *testing.T) {
 		BreakerFailureCount: 5,
 	})
 
-	got, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
-	if err != nil {
-		t.Fatalf("Complete() error = %v", err)
-	}
-
-	if got.Text != "" {
-		t.Fatalf("Complete().Text = %q, want empty string", got.Text)
+	_, err := client.Complete(t.Context(), &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "hi"}}})
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("Complete() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }
 
@@ -137,6 +134,27 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 
 	if got.Usage.TotalTokens != 17 || got.Usage.CachedInput != 3 || got.Usage.ReasoningOutput != 2 {
 		t.Fatalf("CompleteStream().Usage = %#v", got.Usage)
+	}
+}
+
+func TestCompleteStreamRejectsEmptyOutput(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestSSE(t, w,
+			"event: response.completed\n"+
+				"data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-test\",\"usage\":{}}}\n\n",
+		)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+
+	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
+		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
+	}, nil)
+	if !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+		t.Fatalf("CompleteStream() error = %v, want %v", err, sharedllm.ErrOpenAIEmptyOutput)
 	}
 }
 
