@@ -162,8 +162,8 @@ func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 		},
 		{
 			name:      "preserves explicit scope and timestamps and tags",
-			in:        Record{ID: "c", ScopeKey: "user::explicit", UserID: "u-9", Tags: []string{"x", "y"}, CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(time.Hour)},
-			wantScope: "user::explicit",
+			in:        Record{ID: "c", ScopeKey: "user::u-9", RoomID: "r-9", UserID: "u-9", Tags: []string{"x", "y"}, CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(time.Hour)},
+			wantScope: "user::u-9",
 			wantTags:  `["x","y"]`,
 			checkTime: func(t *testing.T, got Record) {
 				t.Helper()
@@ -179,7 +179,7 @@ func TestNormalizeRecordMatchesUpsertSemantics(t *testing.T) {
 		},
 		{
 			name:      "updated_at defaults to created_at when only created set",
-			in:        Record{ID: "d", UserID: "u-2", CreatedAt: now.Add(-2 * time.Hour)},
+			in:        Record{ID: "d", RoomID: "r-2", UserID: "u-2", CreatedAt: now.Add(-2 * time.Hour)},
 			wantScope: "user::u-2",
 			wantTags:  "[]",
 			checkTime: func(t *testing.T, got Record) {

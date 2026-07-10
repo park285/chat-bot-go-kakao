@@ -35,6 +35,8 @@ func TestManifestOrder(t *testing.T) {
 		"0017_memories_prune_updated_at_id.sql",
 		"0018_nickname_projection_events_pk_user.sql",
 		"0019_memories_id_not_empty.sql",
+		"0020_memories_integrity_constraints.sql",
+		"0021_memories_integrity_constraints_validate.sql",
 	}
 
 	if len(got) != len(want) {

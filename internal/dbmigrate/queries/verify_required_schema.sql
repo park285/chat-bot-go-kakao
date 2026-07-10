@@ -16,7 +16,37 @@ WITH required(name, present) AS (
             WHERE table_schema = 'public' AND table_name = 'memories' AND column_name = 'scope_key')),
         ('column session_metadata.thread_id', EXISTS (
             SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id'))
+            WHERE table_schema = 'public' AND table_name = 'session_metadata' AND column_name = 'thread_id')),
+        ('constraint public.memories.memories_id_not_blank validated', EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.memories')
+              AND conname = 'memories_id_not_blank'
+              AND contype = 'c'
+              AND convalidated)),
+        ('constraint public.memories.memories_room_not_blank validated', EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.memories')
+              AND conname = 'memories_room_not_blank'
+              AND contype = 'c'
+              AND convalidated)),
+        ('constraint public.memories.memories_owner_scope_consistent validated', EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.memories')
+              AND conname = 'memories_owner_scope_consistent'
+              AND contype = 'c'
+              AND convalidated)),
+        ('constraint public.memories.memories_tags_json_array validated', EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.memories')
+              AND conname = 'memories_tags_json_array'
+              AND contype = 'c'
+              AND convalidated)),
+        ('constraint public.memories.memories_importance_range validated', EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public.memories')
+              AND conname = 'memories_importance_range'
+              AND contype = 'c'
+              AND convalidated))
 )
 SELECT name
 FROM required

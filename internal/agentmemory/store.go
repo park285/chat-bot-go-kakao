@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var ErrMemoryOwnershipConflict = errors.New("memory id belongs to a different owner scope")
 
 const recallCandidateMultiplier = 5
 
@@ -37,12 +40,34 @@ func NewStoreWithMetrics(pool *pgxpool.Pool, metrics StoreMetrics) *Store {
 }
 
 func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
-	if strings.TrimSpace(record.ID) == "" {
+	record.ID = strings.TrimSpace(record.ID)
+	record.ScopeKey = strings.TrimSpace(record.ScopeKey)
+	record.RoomID = strings.TrimSpace(record.RoomID)
+	record.UserID = strings.TrimSpace(record.UserID)
+	record.ThreadID = strings.TrimSpace(record.ThreadID)
+
+	if record.ID == "" {
 		return Record{}, nil, errors.New("memory id must not be empty")
 	}
 
-	record.RoomID = strings.TrimSpace(record.RoomID)
-	record.UserID = strings.TrimSpace(record.UserID)
+	if record.RoomID == "" {
+		return Record{}, nil, errors.New("memory room id must not be empty")
+	}
+
+	expectedScopeKey := Scope{RoomID: record.RoomID, UserID: record.UserID}.Key()
+	if expectedScopeKey == "" {
+		return Record{}, nil, errors.New("memory owner scope must not be empty")
+	}
+
+	if record.ScopeKey != "" && record.ScopeKey != expectedScopeKey {
+		return Record{}, nil, fmt.Errorf("memory scope key %q does not match owner %q", record.ScopeKey, expectedScopeKey)
+	}
+
+	record.ScopeKey = expectedScopeKey
+
+	if math.IsNaN(record.Importance) || math.IsInf(record.Importance, 0) || record.Importance < 0 || record.Importance > 1 {
+		return Record{}, nil, fmt.Errorf("memory importance must be finite and between 0 and 1: %v", record.Importance)
+	}
 
 	if record.CreatedAt.IsZero() {
 		record.CreatedAt = now
@@ -50,10 +75,6 @@ func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
 
 	if record.UpdatedAt.IsZero() {
 		record.UpdatedAt = record.CreatedAt
-	}
-
-	if strings.TrimSpace(record.ScopeKey) == "" {
-		record.ScopeKey = Scope{RoomID: record.RoomID, UserID: record.UserID}.Key()
 	}
 
 	tagList := cloneTags(record.Tags)
@@ -87,14 +108,24 @@ func (s *Store) Upsert(ctx context.Context, record Record) error {
 		return fmt.Errorf("normalize memory: %w", err)
 	}
 
-	if _, err := s.pool.Exec(ctx, queryUpsertMemory, upsertArgs(normalized, tags)...); err != nil {
+	var returnedID string
+
+	if err := s.pool.QueryRow(ctx, queryUpsertMemory, upsertArgs(normalized, tags)...).Scan(&returnedID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("upsert memory %q: %w", normalized.ID, ErrMemoryOwnershipConflict)
+		}
+
 		return fmt.Errorf("upsert memory: %w", err)
+	}
+
+	if returnedID != normalized.ID {
+		return fmt.Errorf("upsert memory returned id %q, want %q", returnedID, normalized.ID)
 	}
 
 	return nil
 }
 
-// UpsertBatch는 여러 record를 pgx.Batch로 단일 round-trip에 upsert한다. 정규화는 Upsert와
+// UpsertBatch는 여러 record를 pgx.Batch로 단일 transaction에 upsert한다. 정규화는 Upsert와
 // 동일(normalizeRecord)하며, record별 결과를 순서대로 읽어 실패한 record를 식별해 wrap한다.
 func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 	if len(records) == 0 {
@@ -112,6 +143,7 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 	now := time.Now().UTC()
 
 	batch := &pgx.Batch{}
+	normalizedIDs := make([]string, 0, len(records))
 
 	for i := range records {
 		normalized, tags, err := normalizeRecord(records[i], now)
@@ -120,16 +152,43 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 		}
 
 		batch.Queue(queryUpsertMemory, upsertArgs(normalized, tags)...)
+
+		normalizedIDs = append(normalizedIDs, normalized.ID)
 	}
 
-	results := s.pool.SendBatch(ctx, batch)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin memory batch: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	results := tx.SendBatch(ctx, batch)
 
 	defer func() { _ = results.Close() }()
 
 	for i := range records {
-		if _, err := results.Exec(); err != nil {
+		var returnedID string
+
+		if err := results.QueryRow().Scan(&returnedID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("upsert memory batch %d (%q): %w", i, records[i].Title, ErrMemoryOwnershipConflict)
+			}
+
 			return fmt.Errorf("upsert memory batch %d (%q): %w", i, records[i].Title, err)
 		}
+
+		if returnedID != normalizedIDs[i] {
+			return fmt.Errorf("upsert memory batch %d returned id %q, want %q", i, returnedID, normalizedIDs[i])
+		}
+	}
+
+	if err := results.Close(); err != nil {
+		return fmt.Errorf("close memory batch: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit memory batch: %w", err)
 	}
 
 	return nil

@@ -1,6 +1,8 @@
 package agentmemory
 
 import (
+	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +94,113 @@ func TestStoreUpsertBatchUpdatesExistingRecordIntegration(t *testing.T) {
 	dup := byID[env.recordID("dup")]
 	if dup.Title != "new title" || dup.Importance != 0.95 || strings.Join(dup.Tags, ",") != "new,tag" {
 		t.Fatalf("batched update row = %#v, want updated fields", dup)
+	}
+}
+
+func TestStoreUpsertBatchOwnershipCollisionRollsBackIntegration(t *testing.T) {
+	env := newIntegrationStore(t, "batch-ownership-collision")
+	ctx := t.Context()
+	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-original"}
+	original := Record{
+		ID:         env.recordID("original"),
+		RoomID:     scope.RoomID,
+		UserID:     scope.UserID,
+		ThreadID:   scope.ThreadID,
+		Title:      "original",
+		Importance: 0.5,
+	}
+
+	if err := env.store.Upsert(ctx, original); err != nil {
+		t.Fatalf("Upsert(original) error = %v", err)
+	}
+
+	fresh := Record{
+		ID:         env.recordID("fresh"),
+		RoomID:     scope.RoomID,
+		UserID:     scope.UserID,
+		ThreadID:   scope.ThreadID,
+		Title:      "must roll back",
+		Importance: 0.5,
+	}
+	collision := original
+
+	collision.ThreadID = "thread-other"
+	collision.Title = "must not overwrite"
+
+	err := env.store.UpsertBatch(ctx, []Record{fresh, collision})
+	if !errors.Is(err, ErrMemoryOwnershipConflict) {
+		t.Fatalf("UpsertBatch(collision) error = %v, want ErrMemoryOwnershipConflict", err)
+	}
+
+	got, err := env.store.List(ctx, scope, 10)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != original.ID || got[0].Title != original.Title || got[0].ThreadID != original.ThreadID {
+		t.Fatalf("rows after failed batch = %#v, want unchanged original only", got)
+	}
+}
+
+func TestStoreUpsertBatchRejectsInvalidRecordsBeforeWritingIntegration(t *testing.T) {
+	env := newIntegrationStore(t, "batch-invalid")
+	ctx := t.Context()
+	valid := Record{
+		ID:         env.recordID("valid"),
+		RoomID:     env.roomID,
+		UserID:     env.userID,
+		Title:      "must not be written",
+		Importance: 0.5,
+	}
+
+	invalid := []Record{
+		{ID: " \t ", RoomID: env.roomID, UserID: env.userID, Importance: 0.5},
+		{ID: env.recordID("blank-room"), RoomID: " \t ", UserID: env.userID, Importance: 0.5},
+		{ID: env.recordID("mismatched-scope"), ScopeKey: "user::other", RoomID: env.roomID, UserID: env.userID, Importance: 0.5},
+		{ID: env.recordID("invalid-importance"), RoomID: env.roomID, UserID: env.userID, Importance: math.NaN()},
+	}
+
+	for i := range invalid {
+		if err := env.store.UpsertBatch(ctx, []Record{valid, invalid[i]}); err == nil {
+			t.Fatalf("UpsertBatch(invalid record %d) error = nil, want rejection", i)
+		}
+	}
+
+	got, err := env.store.List(ctx, Scope{RoomID: env.roomID, UserID: env.userID}, 10)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+
+	if len(got) != 0 {
+		t.Fatalf("List() after rejected batches = %#v, want no writes", got)
+	}
+}
+
+func TestStoreUpsertBatchTrimsMemoryIdentifiersIntegration(t *testing.T) {
+	env := newIntegrationStore(t, "batch-trim-identifiers")
+	scope := Scope{RoomID: env.roomID, UserID: env.userID, ThreadID: "thread-batch"}
+	recordID := env.recordID("trimmed")
+
+	err := env.store.UpsertBatch(t.Context(), []Record{{
+		ID:         " " + recordID + " ",
+		ScopeKey:   " " + scope.Key() + " ",
+		RoomID:     " " + scope.RoomID + " ",
+		UserID:     " " + scope.UserID + " ",
+		ThreadID:   " " + scope.ThreadID + " ",
+		Importance: 0.5,
+	}})
+	if err != nil {
+		t.Fatalf("UpsertBatch() error = %v", err)
+	}
+
+	got, err := env.store.List(t.Context(), scope, 10)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != recordID || got[0].RoomID != scope.RoomID ||
+		got[0].UserID != scope.UserID || got[0].ThreadID != scope.ThreadID || got[0].ScopeKey != scope.Key() {
+		t.Fatalf("stored batch identifiers = %#v, want trimmed values", got)
 	}
 }
 
