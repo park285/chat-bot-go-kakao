@@ -95,7 +95,7 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	if !newCommandRouter().dispatch(ctx, s, meta, parsed) {
+	if !dispatchCommand(ctx, s, meta, parsed) {
 		s.observeIgnoredCommand()
 
 		return

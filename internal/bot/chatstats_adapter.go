@@ -30,7 +30,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 	return chatstats.Deps{
 		Analytics:         s.chatAnalytics,
 		Cursors:           s.chatSummaryCursors,
-		SummaryPool:       s.chatSummaryPool,
+		SummaryPool:       serviceChatSummaryQueue{s: s},
 		Generator:         s.generator,
 		Messages:          s.messages,
 		Prompts:           s.prompts,
@@ -54,6 +54,14 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		NewGenerationContext:          s.newGenerationContext,
 		MentionTargetsWithPromptNames: mentions.TargetsWithPromptNames,
 	}
+}
+
+type serviceChatSummaryQueue struct {
+	s *Service
+}
+
+func (q serviceChatSummaryQueue) TrySubmit(task func()) bool {
+	return q.s != nil && q.s.chatSummaryPool != nil && q.s.chatSummaryPool.TrySubmit(task)
 }
 
 type chatstatsMetricsAdapter struct {

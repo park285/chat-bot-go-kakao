@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,6 +35,77 @@ func TestCommandRouterCoversDeclaredCommandKinds(t *testing.T) {
 			t.Fatalf("command kind %q should remain outside command router: %s", kind, intentionalNoRouter[kind])
 		}
 	}
+}
+
+func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
+	svc := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		&stubReplier{},
+		allowGuard{},
+		&stubMetrics{},
+		Options{},
+	)
+	t.Cleanup(func() {
+		if err := svc.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	})
+
+	router, ok := svc.commands.(*commandRouter)
+	if !ok {
+		t.Fatalf("commands = %T, want *commandRouter", svc.commands)
+	}
+
+	if router.service != svc {
+		t.Fatal("command router was not composed for its owning service")
+	}
+
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
+	parsed := parse.ParsedCommand{Kind: parse.CommandAskUsage}
+
+	if !dispatchCommand(withInlineCommandJobs(t.Context()), svc, meta, parsed) {
+		t.Fatal("dispatchCommand() = false, want handled")
+	}
+
+	if svc.commands != router {
+		t.Fatal("service replaced its composed command router during dispatch")
+	}
+}
+
+func TestDispatchCommandUsesNarrowDispatcherSeam(t *testing.T) {
+	dispatcher := &recordingCommandDispatcher{handled: true}
+	svc := &Service{commands: dispatcher}
+	parsed := parse.ParsedCommand{Kind: parse.CommandAsk}
+
+	if !dispatchCommand(t.Context(), svc, &messageContext{}, parsed) {
+		t.Fatal("dispatchCommand() = false, want injected result")
+	}
+
+	if dispatcher.calls != 1 || dispatcher.lastKind != parse.CommandAsk {
+		t.Fatalf("dispatcher = %+v, want one CommandAsk call", dispatcher)
+	}
+
+	if dispatchCommand(t.Context(), &Service{}, &messageContext{}, parsed) {
+		t.Fatal("dispatchCommand() with nil dispatcher = true, want false")
+	}
+}
+
+type recordingCommandDispatcher struct {
+	calls    int
+	handled  bool
+	lastKind parse.CommandKind
+}
+
+func (d *recordingCommandDispatcher) dispatch(_ context.Context, _ *messageContext, parsed parse.ParsedCommand) bool {
+	d.calls++
+
+	d.lastKind = parsed.Kind
+
+	return d.handled
 }
 
 func declaredCommandKindsForTest(t *testing.T) []parse.CommandKind {

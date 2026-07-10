@@ -7,6 +7,9 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memorycmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -14,162 +17,198 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
 )
 
-type commandHandler func(*Service, context.Context, *messageContext, parse.ParsedCommand)
+type commandDispatcher interface {
+	dispatch(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) bool
+}
+
+type commandHandler func(*commandRouter, context.Context, *messageContext, parse.ParsedCommand)
 
 type commandRouter struct {
-	handlers map[parse.CommandKind]commandHandler
+	service     *Service
+	controllers commandControllers
+	handlers    map[parse.CommandKind]commandHandler
 }
 
-func newCommandRouter() commandRouter {
-	return commandRouter{handlers: commandHandlers}
+type commandControllers struct {
+	admin     adminchat.Controller
+	chatStats chatstats.Controller
+	draw      draw.Controller
+	image     image.Controller
+	law       law.Controller
+	memory    memorycmd.Controller
+	profile   profile.Controller
+	session   sessioncmd.Controller
+	sim       sim.Controller
 }
 
-func (r commandRouter) dispatch(ctx context.Context, svc *Service, meta *messageContext, parsed parse.ParsedCommand) bool {
+func newCommandRouter(service *Service) *commandRouter {
+	return &commandRouter{
+		service: service,
+		controllers: commandControllers{
+			admin:     adminchat.NewController(adminchatDepsVal(service)),
+			chatStats: chatstats.Controller{Deps: chatstatsDepsVal(service)},
+			draw:      newDrawPackageController(service),
+			image:     newImagePackageController(service),
+			law:       newLawPackageController(service),
+			memory:    memorycmd.Controller{Deps: memoryCmdDepsVal(service)},
+			profile:   profile.Controller{Deps: profileDepsVal(service)},
+			session:   sessioncmd.Controller{Deps: sessionCmdDeps(service)},
+			sim:       sim.Controller{Deps: simDepsVal(service)},
+		},
+		handlers: commandHandlers,
+	}
+}
+
+func dispatchCommand(ctx context.Context, s *Service, meta *messageContext, parsed parse.ParsedCommand) bool {
+	return s != nil && s.commands != nil && s.commands.dispatch(ctx, meta, parsed)
+}
+
+func (r *commandRouter) dispatch(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) bool {
 	handler, ok := r.handlers[parsed.Kind]
 	if !ok {
 		return false
 	}
 
-	if svc.rejectIfBanned(meta) {
+	if r.service.rejectIfBanned(meta) {
 		return true
 	}
 
-	handler(svc, ctx, meta, parsed)
+	handler(r, ctx, meta, parsed)
 
 	return true
 }
 
 var commandHandlers = map[parse.CommandKind]commandHandler{
-	parse.CommandAskUsage: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		s.handleAskUsageCommand(ctx, meta, parsed)
+	parse.CommandAskUsage: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleAskUsageCommand(ctx, meta, parsed)
 	},
-	parse.CommandAsk: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		s.handleAskCommand(ctx, meta, parsed)
+	parse.CommandAsk: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleAskCommand(ctx, meta, parsed)
 	},
-	parse.CommandAskImage: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newImagePackageController(s).HandleAskImageCommand(ctx, meta, parsed)
+	parse.CommandAskImage: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.image.HandleAskImageCommand(ctx, meta, parsed)
 	},
-	parse.CommandAskImageTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newImagePackageController(s).HandleAskImageTipCommand(ctx, meta, parsed)
+	parse.CommandAskImageTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.image.HandleAskImageTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandDrawImage: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newDrawPackageController(s).HandleDrawImageCommand(ctx, meta, parsed)
+	parse.CommandDrawImage: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.draw.HandleDrawImageCommand(ctx, meta, parsed)
 	},
-	parse.CommandDrawImageTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newDrawPackageController(s).HandleDrawImageTipCommand(ctx, meta, parsed)
+	parse.CommandDrawImageTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.draw.HandleDrawImageTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandProfile: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleProfileCommand(ctx, meta, parsed)
+	parse.CommandProfile: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleProfileCommand(ctx, meta, parsed)
 	},
-	parse.CommandProfileTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleProfileTipCommand(ctx, meta, parsed)
+	parse.CommandProfileTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleProfileTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandWho: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleWhoCommand(ctx, meta, parsed)
+	parse.CommandWho: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleWhoCommand(ctx, meta, parsed)
 	},
-	parse.CommandWhoTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleWhoTipCommand(ctx, meta, parsed)
+	parse.CommandWhoTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleWhoTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandNickSearch: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleNickSearchCommand(ctx, meta, parsed)
+	parse.CommandNickSearch: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleNickSearchCommand(ctx, meta, parsed)
 	},
-	parse.CommandNickSearchTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleNickSearchTipCommand(ctx, meta, parsed)
+	parse.CommandNickSearchTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleNickSearchTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandDesignatedList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleDesignatedListCommand(ctx, meta, parsed)
+	parse.CommandDesignatedList: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleDesignatedListCommand(ctx, meta, parsed)
 	},
-	parse.CommandDesignatedSearch: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(profile.Controller{Deps: profileDepsVal(s)}).HandleDesignatedSearchCommand(ctx, meta, parsed)
+	parse.CommandDesignatedSearch: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.profile.HandleDesignatedSearchCommand(ctx, meta, parsed)
 	},
-	parse.CommandSim: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimHelpCommand(ctx, meta, parsed)
+	parse.CommandSim: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimHelpCommand(ctx, meta, parsed)
 	},
-	parse.CommandSimStart: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimStartCommand(ctx, meta, parsed)
+	parse.CommandSimStart: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimStartCommand(ctx, meta, parsed)
 	},
-	parse.CommandSimAction: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimActionCommand(ctx, meta, parsed)
+	parse.CommandSimAction: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimActionCommand(ctx, meta, parsed)
 	},
-	parse.CommandSimSave: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimSaveCommand(ctx, meta, parsed)
+	parse.CommandSimSave: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimSaveCommand(ctx, meta, parsed)
 	},
-	parse.CommandSimResume: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimResumeCommand(ctx, meta, parsed)
+	parse.CommandSimResume: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimResumeCommand(ctx, meta, parsed)
 	},
-	parse.CommandSimReset: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sim.Controller{Deps: simDepsVal(s)}).HandleSimResetCommand(ctx, meta, parsed)
+	parse.CommandSimReset: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.sim.HandleSimResetCommand(ctx, meta, parsed)
 	},
-	parse.CommandReset: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleResetCommand(ctx, meta, parsed)
+	parse.CommandReset: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleResetCommand(ctx, meta, parsed)
 	},
-	parse.CommandResetMemory: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleResetMemoryCommand(ctx, meta, parsed)
+	parse.CommandResetMemory: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleResetMemoryCommand(ctx, meta, parsed)
 	},
-	parse.CommandMemoryOff: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOffCommand(ctx, meta, parsed)
+	parse.CommandMemoryOff: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.memory.HandleMemoryOffCommand(ctx, meta, parsed)
 	},
-	parse.CommandMemoryOn: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(memorycmd.Controller{Deps: memoryCmdDepsVal(s)}).HandleMemoryOnCommand(ctx, meta, parsed)
+	parse.CommandMemoryOn: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.memory.HandleMemoryOnCommand(ctx, meta, parsed)
 	},
-	parse.CommandHangang: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		s.handleHangangCommand(ctx, meta, parsed)
+	parse.CommandHangang: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleHangangCommand(ctx, meta, parsed)
 	},
-	parse.CommandChatSummary: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		release, ok := s.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(s))
+	parse.CommandChatSummary: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		release, ok := r.service.acquireUserLock(ctx, meta, userLockScopeSummary, summaryLockTimeout(r.service))
 		if !ok {
 			return
 		}
 
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatSummaryCommand(ctx, meta, parsed, release)
+		r.controllers.chatStats.HandleChatSummaryCommand(ctx, meta, parsed, release)
 	},
-	parse.CommandChatVolume: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatVolumeCommand(ctx, meta, parsed)
+	parse.CommandChatVolume: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.chatStats.HandleChatVolumeCommand(ctx, meta, parsed)
 	},
-	parse.CommandChatStats: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(chatstats.Controller{Deps: chatstatsDepsVal(s)}).HandleChatStatsCommand(ctx, meta, parsed)
+	parse.CommandChatStats: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.chatStats.HandleChatStatsCommand(ctx, meta, parsed)
 	},
-	parse.CommandLaw: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newLawPackageController(s).HandleLawCommand(ctx, meta, parsed)
+	parse.CommandLaw: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.law.HandleLawCommand(ctx, meta, parsed)
 	},
-	parse.CommandLawTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		newLawPackageController(s).HandleLawTipCommand(ctx, meta, parsed)
+	parse.CommandLawTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.law.HandleLawTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandConvert: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		s.handleConvertCommand(ctx, meta, parsed)
+	parse.CommandConvert: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleConvertCommand(ctx, meta, parsed)
 	},
-	parse.CommandConvertTip: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		s.handleConvertTipCommand(ctx, meta, parsed)
+	parse.CommandConvertTip: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleConvertTipCommand(ctx, meta, parsed)
 	},
-	parse.CommandAdmin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		adminchat.NewController(adminchatDepsVal(s)).HandleAdminCommand(ctx, meta, parsed.Admin)
+	parse.CommandAdmin: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.admin.HandleAdminCommand(ctx, meta, parsed.Admin)
 	},
-	parse.CommandSessionList: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionListCommand(ctx, meta, parsed)
+	parse.CommandSessionList: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionListCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionLoad: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionLoadCommand(ctx, meta, parsed)
+	parse.CommandSessionLoad: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionLoadCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionNew: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionNewCommand(ctx, meta, parsed)
+	parse.CommandSessionNew: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionNewCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionDelete: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionDeleteCommand(ctx, meta, parsed)
+	parse.CommandSessionDelete: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionDeleteCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionPin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionPinCommand(ctx, meta, parsed)
+	parse.CommandSessionPin: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionPinCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionUnpin: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionUnpinCommand(ctx, meta, parsed)
+	parse.CommandSessionUnpin: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionUnpinCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionModel: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionModelCommand(ctx, meta, parsed)
+	parse.CommandSessionModel: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionModelCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionModelSet: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionModelSetCommand(ctx, meta, parsed)
+	parse.CommandSessionModelSet: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionModelSetCommand(ctx, meta, parsed)
 	},
-	parse.CommandSessionModelReset: func(s *Service, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-		(sessioncmd.Controller{Deps: sessionCmdDeps(s)}).HandleSessionModelResetCommand(ctx, meta, parsed)
+	parse.CommandSessionModelReset: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.controllers.session.HandleSessionModelResetCommand(ctx, meta, parsed)
 	},
 }
 
