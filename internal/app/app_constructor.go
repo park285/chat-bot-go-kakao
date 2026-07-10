@@ -60,7 +60,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	bindWebhookDiagnostics(metrics, wh)
 
 	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
-	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger)
+	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
 	startMemoryPruneLoopIfEnabled(ctx, app, cfg, bundle.metadataPool, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 

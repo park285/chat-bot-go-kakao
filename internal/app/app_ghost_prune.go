@@ -7,12 +7,22 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/ghostprune"
 )
 
-func startGhostPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Config, catalog *session.ValkeySessionCatalog, repo *session.PGMetadataRepo, valkeyClient valkey.Client, logger *slog.Logger) {
+func startGhostPruneLoopIfEnabled(
+	ctx context.Context,
+	app *App,
+	cfg *config.Config,
+	catalog *session.ValkeySessionCatalog,
+	repo *session.PGMetadataRepo,
+	valkeyClient valkey.Client,
+	logger *slog.Logger,
+	metrics *observability.Metrics,
+) {
 	if repo == nil || catalog == nil || cfg.Session.IndexPruneInterval <= 0 {
 		return
 	}
@@ -26,6 +36,7 @@ func startGhostPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Con
 		Catalog:      catalog,
 		MetadataRepo: repo,
 		ValkeyClient: valkeyClient,
+		Metrics:      metrics,
 		Logger:       logger,
 		Interval:     cfg.Session.IndexPruneInterval,
 	}

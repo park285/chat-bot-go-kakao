@@ -17,24 +17,26 @@ type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
 
-	botAskAccepted                  atomic.Uint64
-	botIgnored                      atomic.Uint64
-	botUsageReplies                 atomic.Uint64
-	guardReviews                    atomic.Uint64
-	guardBlocks                     atomic.Uint64
-	botSafetyBlocked                atomic.Uint64
-	botTemplateFailures             atomic.Uint64
-	botGenerationFailed             atomic.Uint64
-	botReplyFailed                  atomic.Uint64
-	botAnswerReplies                atomic.Uint64
-	botMemoryCaptureEnqueueFailures atomic.Uint64
-	botAlreadyProcessing            atomic.Uint64
-	botSessionAppendFailures        atomic.Uint64
-	drawAccepted                    atomic.Uint64
-	drawQueueFull                   atomic.Uint64
-	commandQueueFull                atomic.Uint64
-	agentMemoryPruned               atomic.Uint64
-	agentMemoryPruneFailures        atomic.Uint64
+	botAskAccepted                   atomic.Uint64
+	botIgnored                       atomic.Uint64
+	botUsageReplies                  atomic.Uint64
+	guardReviews                     atomic.Uint64
+	guardBlocks                      atomic.Uint64
+	botSafetyBlocked                 atomic.Uint64
+	botTemplateFailures              atomic.Uint64
+	botGenerationFailed              atomic.Uint64
+	botReplyFailed                   atomic.Uint64
+	botAnswerReplies                 atomic.Uint64
+	botMemoryCaptureEnqueueFailures  atomic.Uint64
+	botAlreadyProcessing             atomic.Uint64
+	botSessionAppendFailures         atomic.Uint64
+	drawAccepted                     atomic.Uint64
+	drawQueueFull                    atomic.Uint64
+	commandQueueFull                 atomic.Uint64
+	agentMemoryPruned                atomic.Uint64
+	agentMemoryPruneFailures         atomic.Uint64
+	sessionGhostPruned               atomic.Uint64
+	sessionGhostPrunePartialFailures atomic.Uint64
 
 	llmInputTokens       atomic.Uint64
 	llmCachedInputTokens atomic.Uint64
@@ -100,6 +102,18 @@ func (m *Metrics) ObserveAgentMemoryPruned(count int) {
 func (m *Metrics) ObserveAgentMemoryPruneFailure() {
 	if m != nil {
 		m.agentMemoryPruneFailures.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveSessionGhostPruned(count int) {
+	if m != nil && count > 0 {
+		m.sessionGhostPruned.Add(uint64(count))
+	}
+}
+
+func (m *Metrics) ObserveSessionGhostPrunePartialFailures(count int) {
+	if m != nil && count > 0 {
+		m.sessionGhostPrunePartialFailures.Add(uint64(count))
 	}
 }
 
@@ -257,6 +271,8 @@ func (m *Metrics) Handler() http.Handler {
 			{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
 			{"chat_bot_agentmemory_pruned_total", "Total number of expired agent memory rows deleted by the retention prune loop.", m.agentMemoryPruned.Load()},
 			{"chat_bot_agentmemory_prune_failures_total", "Total number of agent memory prune cycles that failed.", m.agentMemoryPruneFailures.Load()},
+			{"chat_bot_session_ghost_pruned_total", "Total number of ghost session-index entries removed by the prune loop.", m.sessionGhostPruned.Load()},
+			{"chat_bot_session_ghost_prune_partial_failures_total", "Total number of session-index keys or scans that failed during ghost prune cycles.", m.sessionGhostPrunePartialFailures.Load()},
 			{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},
 			{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
 			{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},
