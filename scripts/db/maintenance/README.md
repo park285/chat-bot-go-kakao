@@ -9,18 +9,30 @@ Apply `pg18-final-query-optimization-indexes.sql` manually with `psql` against
 the target PostgreSQL database:
 
 ```bash
-psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-final-query-optimization-indexes.sql
+PGSERVICEFILE=/dev/null PGDATABASE="$DATABASE_URL" \
+  psql -f scripts/db/maintenance/pg18-final-query-optimization-indexes.sql
+```
+
+When using the Compose PostgreSQL service, stream the host file over stdin; the
+repository path does not exist inside the `postgres` container:
+
+```bash
+docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f deploy/compose/infra.yml \
+  exec -T postgres psql -U postgres -d chatbot -f - \
+  < scripts/db/maintenance/pg18-final-query-optimization-indexes.sql
 ```
 
 Run it with autocommit enabled. The file uses `CREATE INDEX CONCURRENTLY`, which
 PostgreSQL rejects inside an explicit transaction block.
 
-New installs are covered by `scripts/migrations/0013_recall_projection_indexes.sql`.
+New installs are covered by `scripts/migrations/0013_recall_projection_indexes.sql`
+and `scripts/migrations/0017_memories_prune_updated_at_id.sql`.
 Large live databases should keep using this manual `CONCURRENTLY` path; keep both
 index definitions in lockstep. On an already-populated database, apply this manual
-script BEFORE deploying 0013: the migration's non-concurrent `CREATE INDEX` takes a
-write-blocking lock and can exceed db-migrate's 4min `statement_timeout`, while with
-the manual indexes already in place 0013 is a name-match no-op (`IF NOT EXISTS`).
+script BEFORE deploying 0013/0017: the migrations' non-concurrent `CREATE INDEX`
+takes a write-blocking lock and can exceed db-migrate's 4min `statement_timeout`,
+while with the manual indexes already in place 0013/0017 are name-match no-ops
+(`IF NOT EXISTS`).
 
 After applying, confirm the indexes exist:
 
@@ -30,6 +42,7 @@ FROM pg_indexes
 WHERE schemaname = 'public'
   AND indexname IN (
     'idx_memories_scope_room_updated',
+    'idx_memories_updated_at_id',
     'idx_nickname_projection_user_history'
   )
 ORDER BY indexname;
@@ -68,27 +81,67 @@ Apply `pg18-memory-recall-expression-trgm-indexes.sql` manually with `psql`
 against the target PostgreSQL database:
 
 ```bash
-psql "$DATABASE_URL" -f scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql
+PGSERVICEFILE=/dev/null PGDATABASE="$DATABASE_URL" \
+  psql -f scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql
+```
+
+Compose mode likewise streams the host file into container stdin:
+
+```bash
+docker compose --env-file "$CHATBOTGO_COMMON_ENV_FILE" -f deploy/compose/infra.yml \
+  exec -T postgres psql -U postgres -d chatbot -f - \
+  < scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql
 ```
 
 Run it with autocommit enabled. The file uses `CREATE INDEX CONCURRENTLY`, which
 PostgreSQL rejects inside an explicit transaction block. Apply it after
-`cmd/db-migrate` has created the `memories` table and before deploying code whose
-startup verifier requires the expression trigram indexes.
+`cmd/db-migrate` has created the `memories` table. These indexes are
+maintenance-only recall performance assets: `VerifyRequiredSchema` intentionally
+does not require them at service startup, but `scripts/chatbotgo-redeploy.sh`
+runs `scripts/db/check-memory-recall-indexes.sh` after migration and before
+service restart.
 
-After applying, confirm the indexes exist:
+Pass criteria: the check returns the four recall expression GIN indexes plus
+`idx_memories_updated_at_id`; every row has `indisready=true` and
+`indisvalid=true`; and the owning table, access method, key expressions,
+opclasses, include-key count, uniqueness, and predicate match the maintenance
+SQL definition. A ready/valid index with the expected name but a different
+definition fails the deploy gate.
 
 ```sql
-SELECT indexname, indexdef
-FROM pg_indexes
-WHERE schemaname = 'public'
-  AND indexname IN (
+SELECT c.relname, i.indisready, i.indisvalid
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_index i ON i.indexrelid = c.oid
+WHERE n.nspname = 'public'
+  AND c.relname IN (
     'idx_memories_title_expr_trgm',
     'idx_memories_summary_expr_trgm',
     'idx_memories_body_expr_trgm',
-    'idx_memories_search_document_expr_trgm'
+    'idx_memories_search_document_expr_trgm',
+    'idx_memories_updated_at_id'
   )
-ORDER BY indexname;
+ORDER BY c.relname;
+```
+
+If any row is missing, `indisready=false`, or `indisvalid=false`, memory hot-path
+performance is not trusted for deploy. Drop failed leftovers with autocommit
+enabled, then reapply the relevant maintenance SQL:
+
+```sql
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_title_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_summary_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_body_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_search_document_expr_trgm;
+DROP INDEX CONCURRENTLY IF EXISTS idx_memories_updated_at_id;
+```
+
+```bash
+PGSERVICEFILE=/dev/null PGDATABASE="$DATABASE_URL" \
+  psql -f scripts/db/maintenance/pg18-memory-recall-expression-trgm-indexes.sql
+PGSERVICEFILE=/dev/null PGDATABASE="$DATABASE_URL" \
+  psql -f scripts/db/maintenance/pg18-final-query-optimization-indexes.sql
+scripts/db/check-memory-recall-indexes.sh
 ```
 
 ## 제거된 인덱스: idx_memories_search_doc_trgm

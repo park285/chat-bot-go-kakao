@@ -14,3 +14,4 @@
 0014 0014_projection_autovacuum.sql
 0015 0015_drop_nickname_history.sql
 0016 0016_drop_unused_memories_indexes.sql
+0017 0017_memories_prune_updated_at_id.sql

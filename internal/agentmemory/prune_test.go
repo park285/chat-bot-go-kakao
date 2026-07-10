@@ -1,6 +1,8 @@
 package agentmemory
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,5 +63,19 @@ func TestClampPruneRetention(t *testing.T) {
 				t.Fatalf("clampPruneRetention(%v) = %v, want %v", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPruneExpiredQueryUsesStableTieBreaker(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("queries/prune_expired_memories.sql")
+	if err != nil {
+		t.Fatalf("read prune query: %v", err)
+	}
+
+	query := string(raw)
+	if !strings.Contains(query, "ORDER BY updated_at ASC, id ASC") {
+		t.Fatalf("prune query must order by updated_at ASC, id ASC for stable batched deletes, got:\n%s", query)
 	}
 }

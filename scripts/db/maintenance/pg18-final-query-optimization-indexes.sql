@@ -8,6 +8,12 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_scope_room_updated
         updated_at DESC
     );
 
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_updated_at_id
+    ON memories (
+        updated_at,
+        id
+    );
+
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_nickname_projection_user_history
     ON nickname_projection_events (
         room_id,

@@ -18,8 +18,9 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memories_search_document_expr_trgm
         coalesce(title, '') || E'\n' || coalesce(summary, '') || E'\n' || coalesce(body, '')
     ) gin_trgm_ops);
 
--- Post-apply validation. The startup verifier uses the same validity contract:
--- every required index must be both indisready and indisvalid.
+-- Post-apply validation. These indexes are maintenance-only performance assets:
+-- deploy diagnostics require them to be both indisready and indisvalid, while
+-- service startup VerifyRequiredSchema intentionally does not hard-fail on them.
 --
 -- SELECT c.relname, i.indisready, i.indisvalid
 -- FROM pg_class c

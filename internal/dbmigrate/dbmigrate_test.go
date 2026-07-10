@@ -32,6 +32,7 @@ func TestManifestOrder(t *testing.T) {
 		"0014_projection_autovacuum.sql",
 		"0015_drop_nickname_history.sql",
 		"0016_drop_unused_memories_indexes.sql",
+		"0017_memories_prune_updated_at_id.sql",
 	}
 
 	if len(got) != len(want) {
@@ -198,6 +199,24 @@ func TestMemoryRecallExpressionIndexesStayInMaintenance(t *testing.T) {
 	for _, fragment := range want {
 		if !strings.Contains(query, fragment) {
 			t.Errorf("maintenance SQL missing %q", fragment)
+		}
+	}
+}
+
+func TestMigration0017AddsStablePruneIndex(t *testing.T) {
+	raw, err := os.ReadFile("../../scripts/migrations/0017_memories_prune_updated_at_id.sql")
+	if err != nil {
+		t.Fatalf("read 0017 migration: %v", err)
+	}
+
+	query := string(raw)
+
+	for _, fragment := range []string{
+		"CREATE INDEX IF NOT EXISTS idx_memories_updated_at_id",
+		"ON memories (updated_at, id)",
+	} {
+		if !strings.Contains(query, fragment) {
+			t.Errorf("0017 migration missing %q", fragment)
 		}
 	}
 }

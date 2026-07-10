@@ -227,7 +227,7 @@ func (s *Store) Reset(ctx context.Context, roomID, userID string) error {
 		return nil
 	}
 
-	if _, err := s.pool.Exec(ctx, queryResetMemories, scopeKey); err != nil {
+	if _, err := s.pool.Exec(ctx, queryResetMemories, scopeKey, strings.TrimSpace(roomID)); err != nil {
 		return fmt.Errorf("reset memories: %w", err)
 	}
 
