@@ -20,16 +20,16 @@ func buildIrisH3DialGuard(ctx context.Context, rawBaseURL string, logger *slog.L
 
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_disabled_invalid_base_url", raw, err)
+		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_blocked_invalid_base_url", raw, err)
 
-		return nil
+		return irisH3IPAllowGuard(nil)
 	}
 
 	host := parsed.Hostname()
 	if host == "" {
-		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_disabled_no_host", raw, nil)
+		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_blocked_no_host", raw, nil)
 
-		return nil
+		return irisH3IPAllowGuard(nil)
 	}
 
 	if ip := net.ParseIP(host); ip != nil {
@@ -41,9 +41,9 @@ func buildIrisH3DialGuard(ctx context.Context, rawBaseURL string, logger *slog.L
 
 	ipAddrs, err := net.DefaultResolver.LookupIPAddr(resolveCtx, host)
 	if err != nil || len(ipAddrs) == 0 {
-		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_disabled_resolve_failed", host, err)
+		irisH3DialGuardWarn(logger, "iris_h3_dial_guard_blocked_resolve_failed", host, err)
 
-		return nil
+		return irisH3IPAllowGuard(nil)
 	}
 
 	allowed := make([]net.IP, 0, len(ipAddrs))

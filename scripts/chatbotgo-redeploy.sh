@@ -218,6 +218,63 @@ verify_container_binary_build_metadata() {
   echo "[chatbotgo-redeploy] ${name} binary build metadata verified"
 }
 
+build_host_binaries_in_temp_dir() {
+  local build_output_dir
+
+  build_output_dir="$(mktemp -d)"
+  if ! BUILD_OUTPUT_DIR="$build_output_dir" scripts/build-go-binaries.sh; then
+    rm -rf "$build_output_dir"
+    return 1
+  fi
+  rm -rf "$build_output_dir"
+}
+
+container_image_label() {
+  local container_id="$1"
+  local label="$2"
+
+  docker inspect --format "{{ index .Config.Labels \"${label}\" }}" "$container_id"
+}
+
+verify_container_image_provenance() {
+  local container_id="$1"
+  local version revision created shared_go_revision iris_client_go_revision
+
+  version="$(container_image_label "$container_id" "org.opencontainers.image.version")"
+  revision="$(container_image_label "$container_id" "org.opencontainers.image.revision")"
+  created="$(container_image_label "$container_id" "org.opencontainers.image.created")"
+  shared_go_revision="$(container_image_label "$container_id" "io.kapu.shared-go.revision")"
+  iris_client_go_revision="$(container_image_label "$container_id" "io.kapu.iris-client-go.revision")"
+
+  if [[ -z "$version" || "$version" == "<no value>" || "$version" == "dev" || "$version" == "unknown" ]]; then
+    echo "[chatbotgo-redeploy] container image has no exact version provenance" >&2
+    return 1
+  fi
+  if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || ! "$shared_go_revision" =~ ^[0-9a-f]{40}$ || ! "$iris_client_go_revision" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "[chatbotgo-redeploy] container image has incomplete source revision provenance" >&2
+    return 1
+  fi
+  if [[ ! "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    echo "[chatbotgo-redeploy] container image has no creation timestamp provenance" >&2
+    return 1
+  fi
+
+  if [[ -n "${VERSION:-}" && "$version" != "$VERSION" ]]; then
+    echo "[chatbotgo-redeploy] image VERSION does not match requested build: configured=${VERSION}, actual=${version}" >&2
+    return 1
+  fi
+  if [[ -n "${CREATED:-}" && "$created" != "$CREATED" ]]; then
+    echo "[chatbotgo-redeploy] image CREATED does not match requested build: configured=${CREATED}, actual=${created}" >&2
+    return 1
+  fi
+
+  require_matching_revision "image REVISION" "${REVISION:-}" "$revision" || return 1
+  require_matching_revision "image SHARED_GO_REVISION" "${SHARED_GO_REVISION:-}" "$shared_go_revision" || return 1
+  require_matching_revision "image IRIS_CLIENT_GO_REVISION" "${IRIS_CLIENT_GO_REVISION:-}" "$iris_client_go_revision" || return 1
+
+  echo "[chatbotgo-redeploy] image provenance verified: version=${version}, revision=${revision}"
+}
+
 while (($# > 0)); do
   case "$1" in
     --no-build)
@@ -273,8 +330,10 @@ BOT_INTERNAL_HEALTH_URL="$(chatbotgo_h3_probe_url /health "$CHATBOTGO_COMMON_ENV
 log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
+  configure_chatbotgo_build_metadata "$ROOT_DIR"
+  log_step "build provenance: version=${VERSION}, revision=${REVISION}, shared-go=${SHARED_GO_REVISION}, iris-client-go=${IRIS_CLIENT_GO_REVISION}"
   log_step "building go binaries on host"
-  scripts/build-go-binaries.sh
+  build_host_binaries_in_temp_dir
   log_step "building chatbotgo images"
   if (( BUILD_NO_CACHE == 1 )); then
     compose build --no-cache bot-chatbotgo
@@ -323,6 +382,10 @@ if (( SKIP_HEALTH == 0 )); then
 fi
 
 verify_container_binary_build_metadata "bot" "$BOT_CONTAINER_ID" "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot" || {
+  dump_failure_context
+  exit 1
+}
+verify_container_image_provenance "$BOT_CONTAINER_ID" || {
   dump_failure_context
   exit 1
 }

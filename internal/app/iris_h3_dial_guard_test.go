@@ -61,11 +61,16 @@ func TestBuildIrisH3DialGuardEmptyBaseURLReturnsNil(t *testing.T) {
 	}
 }
 
-func TestBuildIrisH3DialGuardResolveFailureDegradesToNil(t *testing.T) {
+func TestBuildIrisH3DialGuardResolveFailureDeniesAll(t *testing.T) {
 	t.Parallel()
 
-	if guard := buildIrisH3DialGuard(t.Context(), "https://iris-h3-guard.invalid:31001", nil); guard != nil {
-		t.Fatal("buildIrisH3DialGuard returned non-nil for unresolvable host")
+	guard := buildIrisH3DialGuard(t.Context(), "https://iris-h3-guard.invalid:31001", nil)
+	if guard == nil {
+		t.Fatal("buildIrisH3DialGuard returned nil for unresolvable host")
+	}
+
+	if err := guard(net.ParseIP("192.0.2.10")); err == nil {
+		t.Fatal("guard allowed egress after base host resolution failed")
 	}
 }
 

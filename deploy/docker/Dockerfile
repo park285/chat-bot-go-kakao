@@ -41,11 +41,15 @@ FROM gcr.io/distroless/static-debian12@sha256:20bc6c0bc4d625a22a8fde3e55f6515709
 ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
+ARG SHARED_GO_REVISION=unknown
+ARG IRIS_CLIENT_GO_REVISION=unknown
 LABEL org.opencontainers.image.title="chat-bot-go-kakao" \
       org.opencontainers.image.source="https://github.com/park285/chat-bot-go-kakao" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
-      org.opencontainers.image.created="${CREATED}"
+      org.opencontainers.image.created="${CREATED}" \
+      io.kapu.shared-go.revision="${SHARED_GO_REVISION}" \
+      io.kapu.iris-client-go.revision="${IRIS_CLIENT_GO_REVISION}"
 
 ENV TZ=Asia/Seoul
 WORKDIR /app

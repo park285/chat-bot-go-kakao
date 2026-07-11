@@ -103,6 +103,8 @@ while IFS= read -r script; do
 done < <(find scripts -type f -name '*.sh' | sort)
 bash scripts/ci/lib/ephemeral-postgres_test.sh
 bash scripts/check-sql-ownership.sh
+bash scripts/check-db-access-policy.sh
+bash scripts/check-db-access-policy_test.sh
 
 # 벤치는 게이트 맨 앞에서 측정한다 — lint/race/전체 테스트 뒤로 옮기면 달궈진 CPU 탓에
 # mean 기반 비교가 노이즈 위반을 오탐한다(2026-07-05 +16.42% 오탐 사례).

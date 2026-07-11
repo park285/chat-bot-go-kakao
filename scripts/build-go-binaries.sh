@@ -39,6 +39,13 @@ validate_root_dir() {
   fi
 }
 
+validate_output_ownership() {
+  if [[ "${EUID:-$(id -u)}" -eq 0 && -z "${BUILD_OUTPUT_DIR:-}" ]]; then
+    echo "[build] refusing to create repo-local bin/ as root; run as the repository owner or set BUILD_OUTPUT_DIR to a temporary path" >&2
+    return 1
+  fi
+}
+
 build_binary() {
   local name="$1"
   local pkg="$2"
@@ -71,6 +78,7 @@ main() {
   require_command python3
 
   validate_root_dir
+  validate_output_ownership
   cd "$ROOT_DIR"
 
   log_step "clearing prebuilt binaries from ${OUTPUT_DIR} (block unverified host binary ingress)"

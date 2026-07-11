@@ -28,6 +28,8 @@ x-go-build-base: &go-build-base
     VERSION: ${VERSION:-dev}
     REVISION: ${REVISION:-unknown}
     CREATED: ${CREATED:-unknown}
+    SHARED_GO_REVISION: ${SHARED_GO_REVISION:-unknown}
+    IRIS_CLIENT_GO_REVISION: ${IRIS_CLIENT_GO_REVISION:-unknown}
   provenance: mode=max
   sbom: true
   additional_contexts:
