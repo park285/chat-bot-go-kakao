@@ -2,7 +2,7 @@
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
-답변 생성 및 프로세스 내 장기 메모리 관리 파이프라인(`internal/agentmemory`)을 단일 Go 봇 서비스가 관리하는 통합 챗봇 백엔드입니다.
+답변 생성과 프로세스 내 장기 메모리 파이프라인(`internal/agentmemory`)을 단일 Go 봇 서비스가 담당하는 통합 챗봇 백엔드입니다.
 
 ---
 
@@ -71,12 +71,12 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 
 ## 상세 설정 가이드 (Configuration)
 
-모든 동작 설정은 환경 변수를 기반으로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
+모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
-* **민감 키 관리:** `*_FILE` 형태의 접미사를 지원하여 파일 경로로부터 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
-* **동적 모델 변경:** 기본 모델은 `gpt-5.5`이며, CLIProxy가 지원하는 모델 별칭을 자유롭게 전환하여 활용할 수 있습니다. `SESSION_ALLOWED_MODELS`에 신규 지원 모델(예: `kimi-k2.6`)을 등록한 후, 대화 창에서 `!모델 kimi-k2.6` 명령을 입력해 즉시 교체할 수 있습니다.
+* **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
+* **동적 모델 변경:** 기본 모델은 `gpt-5.5`이며, CLIProxy가 지원하는 모델 별칭을 자유롭게 전환할 수 있습니다. `SESSION_ALLOWED_MODELS`에 신규 지원 모델(예: `kimi-k2.6`)을 등록한 후, 대화 창에서 `!모델 kimi-k2.6` 명령을 입력해 즉시 교체할 수 있습니다.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
-* **운영 환경 설정:** 운영 서버 상에서는 OpenBao Agent를 통해 실시간으로 렌더링되는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
+* **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다. `IRIS_WEBHOOK_REQUIRE_HMAC=false`는 레거시 rollout override로 간주되어 시작 검증에서 거부됩니다.
 * **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`/미설정이면 prune 루프가 비활성화됩니다.
