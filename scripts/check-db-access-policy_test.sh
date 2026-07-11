@@ -30,7 +30,8 @@ scaffold_ok() {
 
 expect_red() {
   local label="$1" root="$2" needle="$3"
-  local err="${TMP_ROOT}/$(safe_name "${label}").err"
+  local err
+  err="${TMP_ROOT}/$(safe_name "${label}").err"
   if bash "${GATE}" --root "${root}" >/dev/null 2>"${err}"; then
     cat "${err}" >&2
     record_fail "${label}: expected gate failure but it passed"
@@ -46,7 +47,8 @@ expect_red() {
 
 expect_green() {
   local label="$1" root="$2"
-  local err="${TMP_ROOT}/$(safe_name "${label}").err"
+  local err
+  err="${TMP_ROOT}/$(safe_name "${label}").err"
   if ! bash "${GATE}" --root "${root}" >/dev/null 2>"${err}"; then
     cat "${err}" >&2
     record_fail "${label}: expected gate pass but it failed"
