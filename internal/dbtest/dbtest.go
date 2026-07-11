@@ -7,7 +7,7 @@ package dbtest
 
 import (
 	"context"
-	"crypto/rand"
+	cryptorand "crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
@@ -156,7 +156,7 @@ func UniqueDatabaseName(t testing.TB, prefix string) string {
 	}
 
 	randomPart := make([]byte, randomBytes)
-	if _, err := rand.Read(randomPart); err != nil {
+	if _, err := cryptorand.Read(randomPart); err != nil {
 		t.Fatalf("generate database name suffix: %v", err)
 	}
 
