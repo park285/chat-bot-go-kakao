@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -36,12 +37,11 @@ func TestPGTrgmDependencyCheckDiscriminatesExtensionPresence(t *testing.T) {
 
 	t.Cleanup(adminPool.Close)
 
-	const dbName = "pgtrgm_check_test"
+	var ownershipToken string
+	ownershipErr := adminPool.QueryRow(ctx, dbtest.SentinelQuery).Scan(&ownershipToken)
+	dbtest.RequireOwnedAdmin(t, ownershipToken, ownershipErr)
 
-	if _, dropErr := adminPool.Exec(ctx, "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)"); dropErr != nil {
-		t.Fatalf("drop pre-existing: %v", dropErr)
-	}
-
+	dbName := dbtest.UniqueDatabaseName(t, "pgtrgm_check")
 	if _, createErr := adminPool.Exec(ctx, "CREATE DATABASE "+dbName); createErr != nil {
 		t.Fatalf("create db: %v", createErr)
 	}

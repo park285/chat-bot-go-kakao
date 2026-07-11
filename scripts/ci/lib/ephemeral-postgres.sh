@@ -7,6 +7,7 @@ cleanup_ephemeral_postgres() {
   if [[ -n "${DB_TEST_CONTAINER}" ]]; then
     docker rm -f "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
     DB_TEST_CONTAINER=""
+    unset TEST_DATABASE_URL TEST_DATABASE_OWNER_TOKEN
   fi
   if [[ -n "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP:-}" ]]; then
     "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP}"
@@ -73,7 +74,14 @@ start_ephemeral_postgres() {
   echo "[pre-push] waiting for postgres readiness on 127.0.0.1:${host_port} (timeout ${ready_timeout}s)"
   wait_for_ephemeral_postgres_ready "127.0.0.1" "${host_port}" "${ready_timeout}"
 
+  local owner_token
+  owner_token="$(openssl rand -hex 16)"
+  docker exec "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${database}" \
+    -c "CREATE TABLE ci_ephemeral_sentinel(token text NOT NULL)" \
+    -c "INSERT INTO ci_ephemeral_sentinel(token) VALUES ('${owner_token}')"
+
   export TEST_DATABASE_URL="postgres://postgres:${password}@127.0.0.1:${host_port}/${database}?sslmode=disable"
+  export TEST_DATABASE_OWNER_TOKEN="${owner_token}"
   echo "[pre-push] postgres ready; TEST_DATABASE_URL exported (127.0.0.1:${host_port}/${database}, user=postgres)"
 }
 

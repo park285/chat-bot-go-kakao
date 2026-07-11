@@ -7,7 +7,9 @@ package dbtest
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"os"
@@ -20,6 +22,14 @@ import (
 
 // DSNEnv는 테스트 DB 접속 문자열을 담는 환경변수다.
 const DSNEnv = "TEST_DATABASE_URL"
+
+const (
+	ownerTokenEnv          = "TEST_DATABASE_OWNER_TOKEN"
+	allowExternalTestDBEnv = "ALLOW_EXTERNAL_TEST_DB"
+)
+
+// SentinelQuery는 ephemeral PostgreSQL 소유권 토큰을 읽는다.
+const SentinelQuery = "SELECT token FROM ci_ephemeral_sentinel LIMIT 1"
 
 // RequireDSN은 TEST_DATABASE_URL을 반환하며, 미설정이면 테스트를 skip한다.
 func RequireDSN(t *testing.T) string {
@@ -47,10 +57,11 @@ func NewTempDB(t *testing.T, dsn, suffix string) *sql.DB {
 func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 	t.Helper()
 
-	name := "migtest_" + sanitizeIdent(suffix)
-	if name == "migtest_" {
+	sanitizedSuffix := sanitizeIdent(suffix)
+	if sanitizedSuffix == "" {
 		t.Fatal("empty temp db suffix")
 	}
+	name := UniqueDatabaseName(t, "migtest_"+sanitizedSuffix)
 
 	//nolint:usetesting // cleanup 포함 임시 DB 생명주기가 테스트 ctx와 다름
 	ctx := context.Background()
@@ -59,30 +70,18 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 	if err != nil {
 		t.Fatalf("open admin db: %v", err)
 	}
+	defer func() { _ = admin.Close() }()
 
-	for _, stmt := range []string{
-		fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", name),
-		fmt.Sprintf("CREATE DATABASE %s", name),
-	} {
-		if _, execErr := admin.ExecContext(ctx, stmt); execErr != nil {
-			_ = admin.Close()
+	var ownershipToken string
+	ownershipErr := admin.QueryRowContext(ctx, SentinelQuery).Scan(&ownershipToken)
+	RequireOwnedAdmin(t, ownershipToken, ownershipErr)
 
-			t.Fatalf("admin %q: %v", stmt, execErr)
-		}
-	}
-
-	_ = admin.Close()
-
-	tempDSN := replaceDBName(t, dsn, name)
-
-	db, err := sql.Open("pgx", tempDSN)
-	if err != nil {
-		t.Fatalf("open temp db: %v", err)
+	createStmt := fmt.Sprintf("CREATE DATABASE %s", name)
+	if _, execErr := admin.ExecContext(ctx, createStmt); execErr != nil {
+		t.Fatalf("admin %q: %v", createStmt, execErr)
 	}
 
 	t.Cleanup(func() {
-		_ = db.Close()
-
 		adminCleanup, openErr := sql.Open("pgx", dsn)
 		if openErr != nil {
 			t.Logf("cleanup open admin: %v", openErr)
@@ -99,7 +98,69 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 		}
 	})
 
+	tempDSN := replaceDBName(t, dsn, name)
+
+	db, err := sql.Open("pgx", tempDSN)
+	if err != nil {
+		t.Fatalf("open temp db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
 	return db, tempDSN
+}
+
+// RequireOwnedAdmin은 destructive test DB 작업 전에 sentinel 또는 명시적 외부 DB opt-in을 요구한다.
+func RequireOwnedAdmin(t testing.TB, gotToken string, queryErr error) {
+	t.Helper()
+
+	if err := validateAdminOwnership(gotToken, queryErr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func validateAdminOwnership(gotToken string, queryErr error) error {
+	expectedToken := strings.TrimSpace(os.Getenv(ownerTokenEnv))
+	if expectedToken == "" {
+		if os.Getenv(allowExternalTestDBEnv) == "true" {
+			return nil
+		}
+
+		return fmt.Errorf("dbtest: unproven database ownership; use the ephemeral helper or opt in to a dedicated disposable server with %s=true", allowExternalTestDBEnv)
+	}
+	if queryErr != nil {
+		return fmt.Errorf("dbtest: read ownership sentinel: %w", queryErr)
+	}
+	if gotToken != expectedToken {
+		return fmt.Errorf("dbtest: ownership sentinel mismatch")
+	}
+
+	return nil
+}
+
+// UniqueDatabaseName은 PostgreSQL 식별자 한도 안에서 실행별 난수 suffix를 붙인다.
+func UniqueDatabaseName(t testing.TB, prefix string) string {
+	t.Helper()
+
+	const (
+		randomBytes         = 4
+		maxIdentifierLength = 63
+		randomSuffixLength  = 1 + randomBytes*2
+	)
+
+	normalized := sanitizeIdent(prefix)
+	if normalized == "" {
+		t.Fatal("empty database name prefix")
+	}
+	if len(normalized) > maxIdentifierLength-randomSuffixLength {
+		normalized = normalized[:maxIdentifierLength-randomSuffixLength]
+	}
+
+	randomPart := make([]byte, randomBytes)
+	if _, err := rand.Read(randomPart); err != nil {
+		t.Fatalf("generate database name suffix: %v", err)
+	}
+
+	return normalized + "_" + hex.EncodeToString(randomPart)
 }
 
 // TableExists는 주어진 스키마에 테이블이 존재하는지 반환한다.

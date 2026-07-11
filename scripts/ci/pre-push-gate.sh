@@ -8,6 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${ROOT_DIR}"
+export GOWORK=off
 
 # pre-push가 주입한 Git 환경이 임시 fixture의 저장소 탐색에 섞이지 않도록 격리한다.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
@@ -30,16 +31,24 @@ case "${PRE_PUSH_MODE}" in
 esac
 
 RUN_DB_TESTS="${RUN_DB_TESTS:-true}"
-DB_TEST_IMAGE="${DB_TEST_IMAGE:-postgres:18.4}"
+DB_TEST_IMAGE="${DB_TEST_IMAGE:-postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4}"
 DB_TEST_READY_TIMEOUT="${DB_TEST_READY_TIMEOUT:-60}"
 
 provision_db_for_tests() {
   if [[ "${RUN_DB_TESTS}" != "true" ]]; then
+    if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
+      echo "[pre-push] RUN_DB_TESTS=false with TEST_DATABASE_URL set; unset the URL before using the emergency opt-out" >&2
+      exit 1
+    fi
     echo "[pre-push] RUN_DB_TESTS=${RUN_DB_TESTS}; skipping ephemeral postgres — DB-backed integration tests will self-skip (emergency opt-out)" >&2
     return 0
   fi
   if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
-    echo "[pre-push] TEST_DATABASE_URL already set; using external database (no ephemeral container)"
+    if [[ "${ALLOW_EXTERNAL_TEST_DB:-}" != "true" ]]; then
+      echo "[pre-push] inherited TEST_DATABASE_URL rejected; set ALLOW_EXTERNAL_TEST_DB=true only for a dedicated disposable server" >&2
+      exit 1
+    fi
+    echo "[pre-push] ALLOW_EXTERNAL_TEST_DB=true; using external database (no ephemeral container)"
     return 0
   fi
   start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
@@ -76,7 +85,12 @@ if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   exit 0
 fi
 
-if git rev-parse --verify origin/main >/dev/null 2>&1; then
+if [[ -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
+  if ! changed_files="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"; then
+    echo "failed to resolve exact pushed range ${BASE_SHA}..${HEAD_SHA}" >&2
+    exit 1
+  fi
+elif git rev-parse --verify origin/main >/dev/null 2>&1; then
   changed_files="$(git diff --name-only origin/main...HEAD 2>/dev/null || true)"
 else
   changed_files="$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
@@ -134,6 +148,11 @@ if [[ -z "${govulncheck_bin}" ]] || [[ "$("${govulncheck_bin}" -version 2>/dev/n
 fi
 echo "[pre-push] govulncheck ./..."
 "${govulncheck_bin}" ./...
+
+if [[ -f "${ROOT_DIR}/../go.work" ]]; then
+  echo "[pre-push] workspace compatibility smoke (sibling HEAD)"
+  GOWORK="${ROOT_DIR}/../go.work" go build ./...
+fi
 
 echo "════════════════════════════════════════"
 echo "  chatbotgo pre-push full gate passed"
