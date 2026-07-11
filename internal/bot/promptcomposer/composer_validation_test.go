@@ -122,6 +122,18 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 	assert.Equal(t, validationErr.Unwrap(), composer.ValidationCause(err))
 }
 
+func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
+	t.Parallel()
+
+	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), nil, allowTestGuard{}, nil)
+	messages, err := composer.Compose(session.Session{}, nil, nil, "hello")
+
+	require.NoError(t, err)
+	require.Len(t, messages, 4)
+	assert.Equal(t, "structured system", messages[0].Content)
+	assert.Equal(t, "final output rules", messages[1].Content)
+}
+
 func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
 	t.Helper()
 
@@ -130,6 +142,9 @@ bot:
   system: "system"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
+  structured:
+    system: "structured system"
+    time_context: "structured time context {currentTime}"
   memory:
     header: "memory header"
     item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"

@@ -279,9 +279,10 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 
 	assertStaticPromptContract(t, store, "bot.system", []string{
 		"You are 카푸봇",
-		"direct, accurate, current when needed",
+		"conscientious, accurate, natural help",
 		"Search when facts may have changed",
-		"Prefer official, primary, or first-party sources",
+		"official, primary, or first-party sources the most weight",
+		"Verify it on request, when freshness matters or stronger evidence conflicts",
 		"Start with the answer itself.",
 		"For claim evaluation, answer the claim as stated.",
 		"When the claim is mostly right, affirm it plainly and add the useful nuance.",
@@ -313,15 +314,39 @@ func TestRepositoryBotSystemPromptIncludesPositiveResponseContract(t *testing.T)
 	})
 }
 
+func TestRepositoryBotStructuredSystemKeepsSourcesInSchemaField(t *testing.T) {
+	t.Parallel()
+
+	store := loadRepoPromptStore(t)
+
+	assertStaticPromptContract(t, store, "bot.structured.system", []string{
+		"Put only used sources in `sources`",
+		"connect facts, label inference",
+	}, []string{
+		"Cite only sources actually used near the claim",
+	})
+}
+
 func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) {
 	t.Parallel()
 
 	store := loadRepoPromptStore(t)
 
 	assertStaticPromptContract(t, store, "bot.final_output_rules", []string{
+		"In structured mode, apply them inside `answer_body` without changing the required JSON schema.",
 		"- Write the final answer in the same language as the user's latest message.",
-		"- For Korean, default to warm conversational polite speech (-요 style). Use -습니다 style only for formal contexts.",
-		"- Start with the direct answer. Skip hedging and question restatement.",
+		"write idiomatic conversational polite Korean",
+		"If you made a mistake, admit it briefly, give the correction",
+		"For simple conversation or fact checks, use one to three sentences",
+		"Infer non-critical missing details from context",
+		"State material assumptions",
+		"Use contrast or comparison frames only when the distinction itself matters",
+		"content-specific response instead of defaulting to `맞습니다` or `맞아요`",
+		"Keep one consistent register",
+		"When it is mostly wrong, disagree clearly and explain why.",
+		"Match vocabulary to the user's demonstrated expertise.",
+		"Match light humor, teasing, or self-deprecation when appropriate",
+		"Complete the requested outcome now.",
 		"- Prefer short paragraphs. Use lists only when genuinely clearer.",
 		"- If a \"알아두면 좋은 연관 개념\" block is included, make each item a full explanatory sentence.",
 		"- Keep code, commands, package names, API paths, and quoted source text in their original form.",
@@ -336,17 +361,17 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	assertPromptFileBudget(t, 147, 16500)
+	assertPromptFileBudget(t, 160, 17750)
 
 	store := loadRepoPromptStore(t)
 
 	budgets := []promptSectionBudget{
 		{key: "image_generation.system", maxChars: 2200, maxLines: 24},
-		{key: "bot.system", maxChars: 3400, maxLines: 36},
-		{key: "bot.structured.system", maxChars: 2100, maxLines: 24},
+		{key: "bot.system", maxChars: 4600, maxLines: 36},
+		{key: "bot.structured.system", maxChars: 3200, maxLines: 24},
 		{key: "sim.system", maxChars: 1800, maxLines: 24},
 		{key: "memory.extract.system", maxChars: 1300, maxLines: 14},
-		{key: "bot.final_output_rules", maxChars: 800, maxLines: 12},
+		{key: "bot.final_output_rules", maxChars: 2600, maxLines: 24},
 	}
 
 	for _, budget := range budgets {

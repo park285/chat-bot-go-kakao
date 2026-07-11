@@ -150,6 +150,13 @@ func (c *Composer) buildStructuredMessages(
 
 	messages := []cliproxy.Message{{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)}}
 
+	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
+	if err != nil {
+		return nil, fmt.Errorf("load bot final output rules: %w", err)
+	}
+
+	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)})
+
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
 		return nil, fmt.Errorf("append answer guidance: %w", err)
