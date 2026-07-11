@@ -10,6 +10,7 @@ import (
 	cryptorand "crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -61,6 +62,7 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 	if sanitizedSuffix == "" {
 		t.Fatal("empty temp db suffix")
 	}
+
 	name := UniqueDatabaseName(t, "migtest_"+sanitizedSuffix)
 
 	//nolint:usetesting // cleanup 포함 임시 DB 생명주기가 테스트 ctx와 다름
@@ -70,9 +72,11 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 	if err != nil {
 		t.Fatalf("open admin db: %v", err)
 	}
+
 	defer func() { _ = admin.Close() }()
 
 	var ownershipToken string
+
 	ownershipErr := admin.QueryRowContext(ctx, SentinelQuery).Scan(&ownershipToken)
 	RequireOwnedAdmin(t, ownershipToken, ownershipErr)
 
@@ -104,17 +108,18 @@ func NewTempDBWithDSN(t *testing.T, dsn, suffix string) (*sql.DB, string) {
 	if err != nil {
 		t.Fatalf("open temp db: %v", err)
 	}
+
 	t.Cleanup(func() { _ = db.Close() })
 
 	return db, tempDSN
 }
 
 // RequireOwnedAdmin은 destructive test DB 작업 전에 sentinel 또는 명시적 외부 DB opt-in을 요구한다.
-func RequireOwnedAdmin(t testing.TB, gotToken string, queryErr error) {
-	t.Helper()
+func RequireOwnedAdmin(tb testing.TB, gotToken string, queryErr error) {
+	tb.Helper()
 
 	if err := validateAdminOwnership(gotToken, queryErr); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 }
 
@@ -127,19 +132,21 @@ func validateAdminOwnership(gotToken string, queryErr error) error {
 
 		return fmt.Errorf("dbtest: unproven database ownership; use the ephemeral helper or opt in to a dedicated disposable server with %s=true", allowExternalTestDBEnv)
 	}
+
 	if queryErr != nil {
 		return fmt.Errorf("dbtest: read ownership sentinel: %w", queryErr)
 	}
+
 	if gotToken != expectedToken {
-		return fmt.Errorf("dbtest: ownership sentinel mismatch")
+		return errors.New("dbtest: ownership sentinel mismatch")
 	}
 
 	return nil
 }
 
 // UniqueDatabaseName은 PostgreSQL 식별자 한도 안에서 실행별 난수 suffix를 붙인다.
-func UniqueDatabaseName(t testing.TB, prefix string) string {
-	t.Helper()
+func UniqueDatabaseName(tb testing.TB, prefix string) string {
+	tb.Helper()
 
 	const (
 		randomBytes         = 4
@@ -149,15 +156,16 @@ func UniqueDatabaseName(t testing.TB, prefix string) string {
 
 	normalized := sanitizeIdent(prefix)
 	if normalized == "" {
-		t.Fatal("empty database name prefix")
+		tb.Fatal("empty database name prefix")
 	}
+
 	if len(normalized) > maxIdentifierLength-randomSuffixLength {
 		normalized = normalized[:maxIdentifierLength-randomSuffixLength]
 	}
 
 	randomPart := make([]byte, randomBytes)
 	if _, err := cryptorand.Read(randomPart); err != nil {
-		t.Fatalf("generate database name suffix: %v", err)
+		tb.Fatalf("generate database name suffix: %v", err)
 	}
 
 	return normalized + "_" + hex.EncodeToString(randomPart)

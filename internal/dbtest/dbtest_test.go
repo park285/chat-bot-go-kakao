@@ -63,6 +63,7 @@ func TestUniqueDatabaseName(t *testing.T) {
 	if !pattern.MatchString(first) || !pattern.MatchString(second) {
 		t.Fatalf("UniqueDatabaseName() = %q, %q, want sanitized prefix and random suffix", first, second)
 	}
+
 	if first == second {
 		t.Fatalf("UniqueDatabaseName() returned duplicate %q", first)
 	}

@@ -38,6 +38,7 @@ func TestPGTrgmDependencyCheckDiscriminatesExtensionPresence(t *testing.T) {
 	t.Cleanup(adminPool.Close)
 
 	var ownershipToken string
+
 	ownershipErr := adminPool.QueryRow(ctx, dbtest.SentinelQuery).Scan(&ownershipToken)
 	dbtest.RequireOwnedAdmin(t, ownershipToken, ownershipErr)
 
