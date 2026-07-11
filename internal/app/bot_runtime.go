@@ -59,8 +59,11 @@ type botBuildInput struct {
 	QuotaDB                    *sql.DB
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
+	LawDeveloperPrompt         string
 	LawStructuredSystemPrompt  string
+	LawKeywordSystemPrompt     string
 	LawKeywordExtractionPrompt string
+	LawFollowUpDeveloperPrompt string
 	LawNoResultsMsg            string
 }
 

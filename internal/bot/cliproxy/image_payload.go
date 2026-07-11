@@ -34,7 +34,7 @@ func (c *Client) resolvedImageGenerationModel(req *ImageGenerationRequest) strin
 func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([]byte, error) {
 	content := []map[string]any{
 		{
-			payloadFieldType: "input_text",
+			payloadFieldType: payloadTypeInputText,
 			"text":           strings.TrimSpace(req.Prompt),
 		},
 	}

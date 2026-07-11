@@ -99,8 +99,11 @@ func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger,
 		QuotaDB:                    b.quotaDB,
 		LawProvider:                b.lawProvider,
 		LawSystemPrompt:            b.lawPrompts.system,
+		LawDeveloperPrompt:         b.lawPrompts.developer,
 		LawStructuredSystemPrompt:  b.lawPrompts.structuredSystem,
+		LawKeywordSystemPrompt:     b.lawPrompts.keywordSystem,
 		LawKeywordExtractionPrompt: b.lawPrompts.keywordExtraction,
+		LawFollowUpDeveloperPrompt: b.lawPrompts.followUpDeveloper,
 		LawNoResultsMsg:            b.lawPrompts.noResults,
 	}
 }

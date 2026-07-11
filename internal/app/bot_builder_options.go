@@ -70,8 +70,11 @@ func buildLawOptions(in *botBuildInput) bot.LawOptions {
 	return bot.LawOptions{
 		LawProvider:                 in.LawProvider,
 		LawSystemPrompt:             in.LawSystemPrompt,
+		LawDeveloperPrompt:          in.LawDeveloperPrompt,
 		LawStructuredSystemPrompt:   in.LawStructuredSystemPrompt,
+		LawKeywordSystemPrompt:      in.LawKeywordSystemPrompt,
 		LawKeywordExtractionPrompt:  in.LawKeywordExtractionPrompt,
+		LawFollowUpDeveloperPrompt:  in.LawFollowUpDeveloperPrompt,
 		LawKeywordExtractionTimeout: in.Cfg.LawKeywordExtractionTimeout,
 		LawNoResultsMsg:             in.LawNoResultsMsg,
 	}

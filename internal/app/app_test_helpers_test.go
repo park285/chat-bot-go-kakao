@@ -197,17 +197,20 @@ bot:
 const testPromptsYAML = `
 chat_summary:
   system: "chat summary system"
+  developer: "chat summary developer"
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  user:
+  developer: "developer"
+  developer_guidance:
     context: "user context"
     constraints: "user constraints"
     desired_output: "user desired output"
   structured:
     system: "structured system"
+    developer: "structured developer"
     time_context: "structured current time {currentTime}"
-    user:
+    developer_guidance:
       context: "structured user context"
       constraints: "structured user constraints"
       desired_output: "structured user desired output"
@@ -219,6 +222,7 @@ bot:
     item_with_body: "- [{id}] {title} | {summary} | {body}"
 sim:
   system: "sim system"
+  developer: "sim developer"
   structured:
     system: "sim structured system"
     time_context: "sim structured time context {currentTime}"
@@ -229,9 +233,11 @@ sim:
     item: "- {label}: {value}"
   save:
     system: "sim save system"
+    developer: "sim save developer"
     user: "sim save user"
   state_update:
     system: "sim state update system"
+    developer: "sim state update developer"
     user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:
@@ -242,7 +248,11 @@ memory:
 const testLawPromptsYAML = `
 law:
   system: "law system {law_text}"
+  developer: "law developer"
   structured_system: "law structured system"
+  keyword_system: "law keyword invariant"
+  keyword_extraction: "law keyword developer"
+  followup_developer: "law followup developer"
   no_results: "law no results"
 `
 

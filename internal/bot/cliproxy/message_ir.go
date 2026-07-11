@@ -31,9 +31,5 @@ func buildMessageIR(messages []Message, inputImages []ImageGenerationInputImage)
 }
 
 func (m messageIR) streamingRole() string {
-	if m.rawRole == "" {
-		return messageRoleUser
-	}
-
-	return m.rawRole
+	return string(responseRole(m.rawRole))
 }

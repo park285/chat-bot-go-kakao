@@ -40,8 +40,11 @@ type lawControllerHarness struct {
 	lawProvider                *lawbot.Provider
 	lawProviderSet             bool
 	lawSystemPrompt            string
+	lawDeveloperPrompt         string
 	lawStructuredSystemPrompt  string
+	lawKeywordSystemPrompt     string
 	lawKeywordExtractionPrompt string
+	lawFollowUpDeveloperPrompt string
 	lawNoResultsMsg            string
 	generationTimeout          time.Duration
 	keywordExtractionTimeout   time.Duration
@@ -86,18 +89,21 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 	require.NoError(t, err)
 
 	h := &lawControllerHarness{
-		generator:         &testLawGenerator{reply: testLawAnswer},
-		guard:             allowLawGuard{},
-		lawClient:         &testLawClient{context: testLawArticleFull},
-		metrics:           &testLawMetrics{},
-		sessions:          &testLawSessionStore{},
-		messages:          messages,
-		lawSystemPrompt:   testLawSystem,
-		lawNoResultsMsg:   "결과 없음",
-		generationTimeout: time.Second,
-		resolveOK:         true,
-		lockOK:            true,
-		logger:            slog.Default(),
+		generator:                  &testLawGenerator{reply: testLawAnswer},
+		guard:                      allowLawGuard{},
+		lawClient:                  &testLawClient{context: testLawArticleFull},
+		metrics:                    &testLawMetrics{},
+		sessions:                   &testLawSessionStore{},
+		messages:                   messages,
+		lawSystemPrompt:            testLawSystem,
+		lawDeveloperPrompt:         "law developer",
+		lawKeywordSystemPrompt:     "law keyword invariant",
+		lawFollowUpDeveloperPrompt: "law followup developer",
+		lawNoResultsMsg:            "결과 없음",
+		generationTimeout:          time.Second,
+		resolveOK:                  true,
+		lockOK:                     true,
+		logger:                     slog.Default(),
 	}
 
 	for _, opt := range opts {
@@ -112,8 +118,11 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 		Runtime:                    lawRuntimeStub{h},
 		LawProvider:                h.lawProvider,
 		LawSystemPrompt:            h.lawSystemPrompt,
+		LawDeveloperPrompt:         h.lawDeveloperPrompt,
 		LawStructuredSystemPrompt:  h.lawStructuredSystemPrompt,
+		LawKeywordSystemPrompt:     h.lawKeywordSystemPrompt,
 		LawKeywordExtractionPrompt: h.lawKeywordExtractionPrompt,
+		LawFollowUpDeveloperPrompt: h.lawFollowUpDeveloperPrompt,
 		LawNoResultsMsg:            h.lawNoResultsMsg,
 		GenerationTimeout:          h.generationTimeout,
 		KeywordExtractionTimeout:   h.keywordExtractionTimeout,
@@ -163,6 +172,10 @@ func withLawGuard(guard PromptGuard) func(*lawControllerHarness) {
 
 func withLawSystemPrompt(prompt string) func(*lawControllerHarness) {
 	return func(h *lawControllerHarness) { h.lawSystemPrompt = prompt }
+}
+
+func withLawDeveloperPrompt(prompt string) func(*lawControllerHarness) {
+	return func(h *lawControllerHarness) { h.lawDeveloperPrompt = prompt }
 }
 
 func withLawStructuredSystemPrompt(prompt string) func(*lawControllerHarness) {

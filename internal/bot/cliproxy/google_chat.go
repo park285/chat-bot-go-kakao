@@ -17,7 +17,11 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
 	}
 
-	params := c.buildChatCompletionParams(req, false)
+	params, buildErr := c.buildChatCompletionParams(req, false)
+	if buildErr != nil {
+		return CompletionResult{}, fmt.Errorf("build chat completion params: %w", buildErr)
+	}
+
 	resolvedModel := c.resolvedModel(req)
 
 	if c.breaker == nil {
@@ -59,7 +63,11 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 		return CompletionResult{}, errors.New("cliproxy image completion requires responses provider")
 	}
 
-	params := c.buildChatCompletionParams(req, true)
+	params, buildErr := c.buildChatCompletionParams(req, true)
+	if buildErr != nil {
+		return CompletionResult{}, fmt.Errorf("build chat completion params: %w", buildErr)
+	}
+
 	resolvedModel := c.resolvedModel(req)
 
 	if c.breaker == nil {
@@ -81,12 +89,27 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 	return output, nil
 }
 
-func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) openai.ChatCompletionNewParams {
+func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) (openai.ChatCompletionNewParams, error) {
+	if c == nil {
+		return openai.ChatCompletionNewParams{}, errors.New("cliproxy client is nil")
+	}
+
 	model := c.resolvedModel(req)
 	temperature := c.resolvedTemperature(model, req)
 
+	var messages []Message
+
+	if req != nil {
+		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		if err != nil {
+			return openai.ChatCompletionNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
+		}
+
+		messages = adaptedMessages
+	}
+
 	params := openai.ChatCompletionNewParams{
-		Messages:    convertChatMessages(req),
+		Messages:    convertChatMessages(messages),
 		Model:       model,
 		Temperature: openai.Float(temperature),
 	}
@@ -107,7 +130,7 @@ func (c *Client) buildChatCompletionParams(req *CompletionRequest, stream bool) 
 
 	c.logChatCompletionsUnsupportedFields(req)
 
-	return params
+	return params, nil
 }
 
 func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.ChatCompletionNewParamsResponseFormatUnion {
@@ -134,12 +157,8 @@ func (c *Client) chatCompletionResponseFormat(format *ResponseFormat) openai.Cha
 	}
 }
 
-func convertChatMessages(req *CompletionRequest) []openai.ChatCompletionMessageParamUnion {
-	if req == nil {
-		return nil
-	}
-
-	ir := buildMessageIR(req.Messages, nil)
+func convertChatMessages(messages []Message) []openai.ChatCompletionMessageParamUnion {
+	ir := buildMessageIR(messages, nil)
 	result := make([]openai.ChatCompletionMessageParamUnion, 0, len(ir))
 
 	for _, entry := range ir {

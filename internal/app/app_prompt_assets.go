@@ -98,9 +98,7 @@ var requiredDynamicBotPromptKeys = []string{
 	"sim.time_context",
 	"sim.state.header",
 	"sim.state.item",
-	"sim.save.system",
 	"sim.save.user",
-	"sim.state_update.system",
 	"sim.state_update.user",
 }
 
@@ -119,7 +117,13 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.system", "bot.final_output_rules", "chat_summary.system", "sim.system", "sim.final_output_rules"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic(
+		"bot.system", "bot.developer", "bot.final_output_rules",
+		"chat_summary.system", "chat_summary.developer",
+		"sim.system", "sim.developer", "sim.final_output_rules",
+		"sim.save.system", "sim.save.developer",
+		"sim.state_update.system", "sim.state_update.developer",
+	); requireErr != nil {
 		return nil, nil, nil, fmt.Errorf("require static bot prompts: %w", requireErr)
 	}
 
@@ -145,12 +149,12 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 
 func requireAnswerGuidancePrompts(promptStore *prompt.Store) error {
 	if err := promptStore.Require(
-		"bot.user.context",
-		"bot.user.constraints",
-		"bot.user.desired_output",
-		"bot.structured.user.context",
-		"bot.structured.user.constraints",
-		"bot.structured.user.desired_output",
+		"bot.developer_guidance.context",
+		"bot.developer_guidance.constraints",
+		"bot.developer_guidance.desired_output",
+		"bot.structured.developer_guidance.context",
+		"bot.structured.developer_guidance.constraints",
+		"bot.structured.developer_guidance.desired_output",
 	); err != nil {
 		return fmt.Errorf("require answer guidance prompts: %w", err)
 	}
@@ -188,7 +192,7 @@ func requireStructuredBotPrompts(cfg *config.Config, promptStore *prompt.Store) 
 		return nil
 	}
 
-	if requireErr := promptStore.RequireStatic("bot.structured.system", "sim.structured.system"); requireErr != nil {
+	if requireErr := promptStore.RequireStatic("bot.structured.system", "bot.structured.developer", "sim.structured.system"); requireErr != nil {
 		return fmt.Errorf("require structured bot prompts: %w", requireErr)
 	}
 

@@ -314,6 +314,7 @@ func simTestPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 sim:
   system: "sim system"
+  developer: "sim developer"
   final_output_rules: "final rules"
   time_context: "time {currentTime}"
   structured:
@@ -324,9 +325,11 @@ sim:
     item: "{label}: {value}"
   state_update:
     system: "state update system"
+    developer: "state update developer"
     user: "state={state}; prompt={prompt}; narrative={narrative}; answer={answer}"
   save:
     system: "save system"
+    developer: "save developer"
     user: "state={state}\nsession={session}\nhistory={history}\nreason={reason}"
 `)
 	if err != nil {

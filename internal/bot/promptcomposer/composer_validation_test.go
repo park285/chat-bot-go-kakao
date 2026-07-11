@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -129,9 +130,96 @@ func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	messages, err := composer.Compose(session.Session{}, nil, nil, "hello")
 
 	require.NoError(t, err)
-	require.Len(t, messages, 4)
-	assert.Equal(t, "structured system", messages[0].Content)
-	assert.Equal(t, "final output rules", messages[1].Content)
+	require.Len(t, messages, 5)
+	assert.Equal(t, messageRoleSystem, messages[0].Role)
+	assert.Equal(t, "system\nstructured system", messages[0].Content)
+	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
+	assert.Equal(t, "structured developer", messages[1].Content)
+	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
+	assert.Equal(t, "final output rules", messages[2].Content)
+}
+
+func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
+	t.Parallel()
+
+	composer := NewComposer(newPromptComposerTestPrompts(t), &prompt.UserTemplateStore{}, allowTestGuard{}, nil)
+	messages, err := composer.Compose(session.Session{}, nil, nil, "hello")
+
+	require.NoError(t, err)
+	require.Len(t, messages, 6)
+	assert.Equal(t, messageRoleSystem, messages[0].Role)
+	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
+	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
+	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
+	assert.Contains(t, messages[3].Content, "Answering guidance:")
+	assert.Equal(t, messageRoleUser, messages[4].Role)
+	assert.Equal(t, messageRoleUser, messages[5].Role)
+}
+
+func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		messages []cliproxy.Message
+		want     string
+	}{
+		{
+			name: "developer before invariant",
+			messages: []cliproxy.Message{
+				{Role: messageRoleDeveloper, Content: "developer"},
+				{Role: messageRoleUser, Content: "user"},
+			},
+			want: "before invariant",
+		},
+		{
+			name: "invariant after developer",
+			messages: []cliproxy.Message{
+				{Role: messageRoleSystem, Content: "invariant"},
+				{Role: messageRoleDeveloper, Content: "developer"},
+				{Role: messageRoleSystem, Content: "late invariant"},
+			},
+			want: "after developer or data",
+		},
+		{
+			name: "developer after user",
+			messages: []cliproxy.Message{
+				{Role: messageRoleSystem, Content: "invariant"},
+				{Role: messageRoleDeveloper, Content: "developer"},
+				{Role: messageRoleUser, Content: "user"},
+				{Role: messageRoleDeveloper, Content: "late developer"},
+			},
+			want: "after data",
+		},
+		{
+			name: "missing developer",
+			messages: []cliproxy.Message{
+				{Role: messageRoleSystem, Content: "invariant"},
+				{Role: messageRoleUser, Content: "user"},
+			},
+			want: "before developer",
+		},
+	}
+
+	composer := &Composer{guard: allowTestGuard{}}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := composer.validatePromptBundle(tt.messages)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+		})
+	}
+}
+
+func TestValidatePromptBundleAcceptsEmptyBundle(t *testing.T) {
+	t.Parallel()
+
+	composer := &Composer{}
+
+	assert.NoError(t, composer.validatePromptBundle([]cliproxy.Message{}))
 }
 
 func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
@@ -140,11 +228,21 @@ func newPromptComposerTestPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 bot:
   system: "system"
+  developer: "developer"
+  developer_guidance:
+    context: "developer context"
+    constraints: "developer constraints"
+    desired_output: "developer desired output"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
   structured:
     system: "structured system"
+    developer: "structured developer"
     time_context: "structured time context {currentTime}"
+    developer_guidance:
+      context: "structured developer context"
+      constraints: "structured developer constraints"
+      desired_output: "structured developer desired output"
   memory:
     header: "memory header"
     item: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} [{tags}]"

@@ -23,6 +23,11 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("load chat summary system prompt: %w", err)
 	}
 
+	developerPrompt, err := c.Deps.Prompts.Static("chat_summary.developer")
+	if err != nil {
+		return "", fmt.Errorf("load chat summary developer prompt: %w", err)
+	}
+
 	userPrompt, err := c.Deps.Prompts.Render("chat_summary.user", map[string]string{
 		"roomId":        scope.RoomID,
 		"threadId":      summaryPromptThreadID(scope.ThreadID),
@@ -39,6 +44,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 	result, err := c.Deps.Generator.Complete(generationCtx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: "system", Content: systemPrompt},
+			{Role: "developer", Content: developerPrompt},
 			{Role: "user", Content: userPrompt},
 		},
 		CacheKey: chatSummaryCacheKey(scope, messages),

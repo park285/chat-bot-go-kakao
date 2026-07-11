@@ -80,8 +80,11 @@ func loadLawIndexResolver(logger *slog.Logger) lawbot.LawNameResolver {
 
 type lawPromptBundle struct {
 	system            string
+	developer         string
 	structuredSystem  string
+	keywordSystem     string
 	keywordExtraction string
+	followUpDeveloper string
 	noResults         string
 }
 
@@ -96,8 +99,11 @@ func loadLawPrompts() lawPromptBundle {
 	var cfg struct {
 		Law struct {
 			System            string `yaml:"system"`
+			Developer         string `yaml:"developer"`
 			StructuredSystem  string `yaml:"structured_system"`
+			KeywordSystem     string `yaml:"keyword_system"`
 			KeywordExtraction string `yaml:"keyword_extraction"`
+			FollowUpDeveloper string `yaml:"followup_developer"`
 			NoResults         string `yaml:"no_results"`
 		} `yaml:"law"`
 	}
@@ -110,8 +116,11 @@ func loadLawPrompts() lawPromptBundle {
 
 	return lawPromptBundle{
 		system:            cfg.Law.System,
+		developer:         cfg.Law.Developer,
 		structuredSystem:  cfg.Law.StructuredSystem,
+		keywordSystem:     cfg.Law.KeywordSystem,
 		keywordExtraction: cfg.Law.KeywordExtraction,
+		followUpDeveloper: cfg.Law.FollowUpDeveloper,
 		noResults:         cfg.Law.NoResults,
 	}
 }
@@ -125,6 +134,18 @@ func loadLawPromptsForConfig(cfg *config.Config) (lawPromptBundle, error) {
 
 	if strings.TrimSpace(bundle.system) == "" {
 		return lawPromptBundle{}, errors.New("law system is required when law prompts are enabled")
+	}
+
+	if strings.TrimSpace(bundle.developer) == "" {
+		return lawPromptBundle{}, errors.New("law developer is required when law prompts are enabled")
+	}
+
+	if strings.TrimSpace(bundle.followUpDeveloper) == "" {
+		return lawPromptBundle{}, errors.New("law followup_developer is required when law prompts are enabled")
+	}
+
+	if strings.TrimSpace(bundle.keywordExtraction) != "" && strings.TrimSpace(bundle.keywordSystem) == "" {
+		return lawPromptBundle{}, errors.New("law keyword_system is required when keyword extraction is enabled")
 	}
 
 	if strings.TrimSpace(bundle.noResults) == "" {

@@ -29,6 +29,12 @@ func TestMigratedHandleLawFollowUpRouteWithSession(t *testing.T) {
 	assert.Equal(t, 1, h.finalizeCalls)
 	assert.Equal(t, "그러면 이 조문은 무슨 뜻인가요", h.appendedPrompt)
 	assert.Equal(t, "후속 답변입니다", h.appendedAnswer)
+	require.Len(t, h.generator.inputs, 2)
+	require.Len(t, h.generator.inputs[1].Messages, 6)
+	assert.Equal(t, messageRoleSystem, h.generator.inputs[1].Messages[0].Role)
+	assert.Equal(t, messageRoleDeveloper, h.generator.inputs[1].Messages[1].Role)
+	assert.Equal(t, messageRoleDeveloper, h.generator.inputs[1].Messages[2].Role)
+	assert.Equal(t, "law followup developer", h.generator.inputs[1].Messages[2].Content)
 }
 
 func TestMigratedHandleLawFollowUpRouteEmptySessionFallsBack(t *testing.T) {
@@ -136,7 +142,7 @@ func TestMigratedHandleLawSearchRouteKeywordsUsedForSearch(t *testing.T) {
 	require.Equal(t, 2, h.generator.calls)
 
 	lastInput := h.generator.inputs[1]
-	assert.Equal(t, "불법행위 손해배상 관련 법령 찾아줘", lastInput.Messages[2].Content)
+	assert.Equal(t, "불법행위 손해배상 관련 법령 찾아줘", lastInput.Messages[3].Content)
 	assertSingleLawReply(t, h.replies, testLawAnswer)
 }
 

@@ -88,8 +88,11 @@ func TestBuildLawOptions_MapsInput(t *testing.T) {
 		},
 		LawProvider:                provider,
 		LawSystemPrompt:            "sys",
+		LawDeveloperPrompt:         "developer",
 		LawStructuredSystemPrompt:  "structured",
+		LawKeywordSystemPrompt:     "keyword system",
 		LawKeywordExtractionPrompt: "keyword",
+		LawFollowUpDeveloperPrompt: "followup",
 		LawNoResultsMsg:            "none",
 	}
 
@@ -103,12 +106,24 @@ func TestBuildLawOptions_MapsInput(t *testing.T) {
 		t.Errorf("LawSystemPrompt = %q, want %q", got.LawSystemPrompt, "sys")
 	}
 
+	if got.LawDeveloperPrompt != "developer" {
+		t.Errorf("LawDeveloperPrompt = %q, want %q", got.LawDeveloperPrompt, "developer")
+	}
+
 	if got.LawStructuredSystemPrompt != "structured" {
 		t.Errorf("LawStructuredSystemPrompt = %q, want %q", got.LawStructuredSystemPrompt, "structured")
 	}
 
+	if got.LawKeywordSystemPrompt != "keyword system" {
+		t.Errorf("LawKeywordSystemPrompt = %q, want %q", got.LawKeywordSystemPrompt, "keyword system")
+	}
+
 	if got.LawKeywordExtractionPrompt != "keyword" {
 		t.Errorf("LawKeywordExtractionPrompt = %q, want %q", got.LawKeywordExtractionPrompt, "keyword")
+	}
+
+	if got.LawFollowUpDeveloperPrompt != "followup" {
+		t.Errorf("LawFollowUpDeveloperPrompt = %q, want %q", got.LawFollowUpDeveloperPrompt, "followup")
 	}
 
 	if got.LawKeywordExtractionTimeout != in.Cfg.LawKeywordExtractionTimeout {

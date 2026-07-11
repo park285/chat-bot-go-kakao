@@ -16,9 +16,9 @@ func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy
 	}
 
 	values := map[string]string{
-		"context":        c.requiredPromptStatic(c.userPromptKey("context")),
-		"constraints":    c.requiredPromptStatic(c.userPromptKey("constraints")),
-		"desired_output": c.requiredPromptStatic(c.userPromptKey("desired_output")),
+		"context":        c.requiredPromptStatic(c.answerGuidancePromptKey("context")),
+		"constraints":    c.requiredPromptStatic(c.answerGuidancePromptKey("constraints")),
+		"desired_output": c.requiredPromptStatic(c.answerGuidancePromptKey("desired_output")),
 	}
 
 	for key, value := range values {
@@ -34,7 +34,7 @@ func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy
 		values["desired_output"],
 	}, "\n\n")
 
-	return append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(guidance)}), nil
+	return append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(guidance)}), nil
 }
 
 func (c *Composer) appendRenderedPromptContext(messages []cliproxy.Message, memoryHits []memcapture.Hit, memories []memcapture.Record) ([]cliproxy.Message, error) {
@@ -55,12 +55,12 @@ func (c *Composer) appendRenderedPromptContext(messages []cliproxy.Message, memo
 	return messages, nil
 }
 
-func (c *Composer) userPromptKey(suffix string) string {
+func (c *Composer) answerGuidancePromptKey(suffix string) string {
 	if c != nil && c.structuredOutputsEnabled {
-		return "bot.structured.user." + suffix
+		return "bot.structured.developer_guidance." + suffix
 	}
 
-	return "bot.user." + suffix
+	return "bot.developer_guidance." + suffix
 }
 
 func (c *Composer) requiredPromptStatic(key string) string {

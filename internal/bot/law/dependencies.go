@@ -82,8 +82,11 @@ type Deps struct {
 
 	LawProvider                *lawbot.Provider
 	LawSystemPrompt            string
+	LawDeveloperPrompt         string
 	LawStructuredSystemPrompt  string
+	LawKeywordSystemPrompt     string
 	LawKeywordExtractionPrompt string
+	LawFollowUpDeveloperPrompt string
 	LawNoResultsMsg            string
 	GenerationTimeout          time.Duration
 	KeywordExtractionTimeout   time.Duration

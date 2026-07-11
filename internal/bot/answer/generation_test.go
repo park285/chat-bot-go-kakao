@@ -37,6 +37,28 @@ func TestExecuteGenerate_Success(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestExecuteGeneratePreservesCanonicalInstructionAndDataRoles(t *testing.T) {
+	t.Parallel()
+
+	wantMessages := []cliproxy.Message{
+		{Role: "system", Content: "invariant"},
+		{Role: "developer", Content: "developer"},
+		{Role: "user", Content: "untrusted memory sentinel"},
+	}
+
+	_, err := (Controller{}).executeGenerate(
+		t.Context(),
+		wantMessages,
+		func(_ context.Context, got []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			assert.Equal(t, wantMessages, got)
+
+			return cliproxy.CompletionResult{Text: "answer"}, nil
+		},
+	)
+
+	require.NoError(t, err)
+}
+
 func TestExecuteGenerate_GeneratorError(t *testing.T) {
 	t.Parallel()
 

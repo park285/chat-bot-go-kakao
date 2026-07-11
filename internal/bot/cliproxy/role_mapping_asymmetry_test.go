@@ -20,11 +20,11 @@ func roleOfTypedItem(t *testing.T, raw []byte) string {
 	return decoded.Role
 }
 
-func TestConvertMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
+func TestConvertMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 	t.Parallel()
 
 	converted := convertMessages([]Message{
-		{Role: "developer", Content: "a"},
+		{Role: messageRoleDeveloper, Content: "a"},
 		{Role: "tool", Content: "b"},
 		{Role: messageRoleAssistant, Content: "c"},
 		{Role: messageRoleSystem, Content: "d"},
@@ -34,7 +34,7 @@ func TestConvertMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
 		t.Fatalf("len(converted) = %d, want 4", len(converted))
 	}
 
-	wantRoles := []string{messageRoleUser, messageRoleUser, messageRoleAssistant, messageRoleSystem}
+	wantRoles := []string{messageRoleDeveloper, messageRoleUser, messageRoleAssistant, messageRoleSystem}
 
 	for i := range converted {
 		raw, err := json.Marshal(converted[i])
@@ -43,7 +43,7 @@ func TestConvertMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
 		}
 
 		if got := roleOfTypedItem(t, raw); got != wantRoles[i] {
-			t.Fatalf("typed item[%d] role = %q, want %q (unmapped downgraded to user)", i, got, wantRoles[i])
+			t.Fatalf("typed item[%d] role = %q, want %q", i, got, wantRoles[i])
 		}
 	}
 }
@@ -70,14 +70,12 @@ func chatMessageRole(t *testing.T, msg any) string {
 func TestConvertChatMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
 	t.Parallel()
 
-	converted := convertChatMessages(&CompletionRequest{
-		Messages: []Message{
-			{Role: "Developer", Content: "a"},
-			{Role: "TOOL", Content: "b"},
-			{Role: messageRoleAssistant, Content: "c"},
-			{Role: messageRoleSystem, Content: "d"},
-			{Role: messageRoleUser, Content: "e"},
-		},
+	converted := convertChatMessages([]Message{
+		{Role: "Developer", Content: "a"},
+		{Role: "TOOL", Content: "b"},
+		{Role: messageRoleAssistant, Content: "c"},
+		{Role: messageRoleSystem, Content: "d"},
+		{Role: messageRoleUser, Content: "e"},
 	})
 
 	if len(converted) != 5 {
@@ -93,7 +91,7 @@ func TestConvertChatMessagesDowngradesUnmappedRoleToUser(t *testing.T) {
 	}
 }
 
-func TestConvertRawMessagesPreservesUnmappedRoleAsymmetry(t *testing.T) {
+func TestConvertRawMessagesMapsDeveloperAndDowngradesUnknownRole(t *testing.T) {
 	t.Parallel()
 
 	out := convertRawMessages([]Message{
@@ -106,12 +104,12 @@ func TestConvertRawMessagesPreservesUnmappedRoleAsymmetry(t *testing.T) {
 		t.Fatalf("len(out) = %d, want 3", len(out))
 	}
 
-	wantRoles := []string{"developer", "tool", messageRoleAssistant}
+	wantRoles := []string{messageRoleDeveloper, messageRoleUser, messageRoleAssistant}
 
 	for i := range out {
 		got, _ := out[i][payloadFieldRole].(string)
 		if got != wantRoles[i] {
-			t.Fatalf("raw message[%d] role = %q, want %q (streaming preserves lowercased original)", i, got, wantRoles[i])
+			t.Fatalf("raw message[%d] role = %q, want %q", i, got, wantRoles[i])
 		}
 	}
 }

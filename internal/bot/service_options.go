@@ -87,8 +87,11 @@ type ImageOptions struct {
 type LawOptions struct {
 	LawProvider                 *lawbot.Provider
 	LawSystemPrompt             string
+	LawDeveloperPrompt          string
 	LawStructuredSystemPrompt   string
+	LawKeywordSystemPrompt      string
 	LawKeywordExtractionPrompt  string
+	LawFollowUpDeveloperPrompt  string
 	LawKeywordExtractionTimeout time.Duration
 	LawNoResultsMsg             string
 }

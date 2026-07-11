@@ -10,12 +10,14 @@ const fixedCompletionTemperature = 1.0
 
 const (
 	messageRoleSystem    = "system"
+	messageRoleDeveloper = "developer"
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
 
-	payloadFieldType    = "type"
-	payloadFieldRole    = "role"
-	payloadFieldContent = "content"
+	payloadFieldType     = "type"
+	payloadFieldRole     = "role"
+	payloadFieldContent  = "content"
+	payloadTypeInputText = "input_text"
 
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"

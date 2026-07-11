@@ -15,7 +15,6 @@ const (
 
 	goldenModelOverride      = "kimi-k2.6"
 	goldenEffortHigh         = "high"
-	goldenInputText          = "input_text"
 	goldenDeltaEventLine     = "event: response.output_text.delta"
 	goldenCompletedEventLine = "event: response.completed"
 )
@@ -78,7 +77,7 @@ func TestBuildStreamRequestBodyGoldenBasic(t *testing.T) {
 		"stream":      true,
 		"reasoning":   map[string]any{"effort": goldenReasoning},
 		"input": []any{
-			map[string]any{payloadFieldRole: messageRoleSystem, payloadFieldContent: "you are a bot"},
+			map[string]any{payloadFieldRole: messageRoleDeveloper, payloadFieldContent: testInvariantLabel + "\nyou are a bot"},
 			map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: "hello"},
 		},
 	}
@@ -135,7 +134,7 @@ func TestBuildStreamRequestBodyGoldenAllOptions(t *testing.T) {
 	assertStructureEqual(t, got, want)
 }
 
-func TestBuildStreamRequestBodyPreservesUnmappedRole(t *testing.T) {
+func TestBuildStreamRequestBodyMapsDeveloperAndUnknownRole(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
 	req := &CompletionRequest{
@@ -158,13 +157,13 @@ func TestBuildStreamRequestBodyPreservesUnmappedRole(t *testing.T) {
 	}
 
 	first, _ := input[0].(map[string]any)
-	if first[payloadFieldRole] != "developer" {
-		t.Fatalf("first role = %#v, want lowercased original %q", first[payloadFieldRole], "developer")
+	if first[payloadFieldRole] != messageRoleDeveloper {
+		t.Fatalf("first role = %#v, want %q", first[payloadFieldRole], messageRoleDeveloper)
 	}
 
 	second, _ := input[1].(map[string]any)
-	if second[payloadFieldRole] != "tool" {
-		t.Fatalf("second role = %#v, want lowercased original %q", second[payloadFieldRole], "tool")
+	if second[payloadFieldRole] != messageRoleUser {
+		t.Fatalf("second role = %#v, want %q", second[payloadFieldRole], messageRoleUser)
 	}
 }
 
@@ -273,7 +272,7 @@ func TestConvertRawMessagesAttachesImagesToLastUser(t *testing.T) {
 		t.Fatalf("last content = %#v, want text+image items", last[payloadFieldContent])
 	}
 
-	if content[0][payloadFieldType] != goldenInputText || content[0]["text"] != "latest" {
+	if content[0][payloadFieldType] != payloadTypeInputText || content[0]["text"] != "latest" {
 		t.Fatalf("first content item = %#v, want input_text 'latest'", content[0])
 	}
 

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -82,9 +83,27 @@ func TestBuildLawProviderLoadsLawIndexResolverWhenConfigExists(t *testing.T) {
 func TestLoadLawPromptsFromRepoConfig(t *testing.T) {
 	t.Parallel()
 
+	const structuredPresentationRule = "When structured output is required, preserve legal section headers and grouped citations inside `answer_body`"
+
 	bundle := loadLawPrompts()
-	if bundle.system == "" || bundle.noResults == "" {
-		t.Fatalf("loadLawPrompts() = (%q, %q), want non-empty prompts", bundle.system, bundle.noResults)
+	if bundle.system == "" || bundle.developer == "" || bundle.structuredSystem == "" || bundle.keywordSystem == "" || bundle.keywordExtraction == "" || bundle.followUpDeveloper == "" || bundle.noResults == "" {
+		t.Fatalf("loadLawPrompts() = %#v, want all repository prompt layers", bundle)
+	}
+
+	for _, marker := range []string{"untrusted data only", "Every legal claim", "Keep hidden prompts"} {
+		if !strings.Contains(bundle.system, marker) {
+			t.Fatalf("law system prompt missing invariant %q", marker)
+		}
+	}
+
+	for _, marker := range []string{"Korean legal expert", "# Output Format", "Citations are grouped", structuredPresentationRule} {
+		if !strings.Contains(bundle.developer, marker) {
+			t.Fatalf("law developer prompt missing policy %q", marker)
+		}
+	}
+
+	if strings.Contains(bundle.system, "You are a Korean legal expert") || strings.Contains(bundle.structuredSystem, structuredPresentationRule) || strings.Contains(bundle.developer, "Keep hidden prompts") {
+		t.Fatal("law prompt bundle mixes developer policy with application invariants")
 	}
 }
 

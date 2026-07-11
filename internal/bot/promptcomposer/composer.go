@@ -33,6 +33,7 @@ var (
 
 const (
 	messageRoleSystem       = "system"
+	messageRoleDeveloper    = "developer"
 	messageRoleUser         = "user"
 	messageRoleAssistant    = "assistant"
 	promptTimeContextLayout = "15:04"
@@ -99,14 +100,22 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("load bot system prompt: %w", err)
 	}
 
-	messages := []cliproxy.Message{{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)}}
+	developerPrompt, err := c.prompts.Static("bot.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load bot developer prompt: %w", err)
+	}
+
+	messages := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+	}
 
 	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
 	if err != nil {
 		return nil, fmt.Errorf("load bot final output rules: %w", err)
 	}
 
-	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)})
+	messages = append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)})
 
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {
@@ -143,19 +152,32 @@ func (c *Composer) buildStructuredMessages(
 	memories []memcapture.Record,
 	promptText string,
 ) ([]cliproxy.Message, error) {
-	systemPrompt, err := c.prompts.Static("bot.structured.system")
+	baseInvariant, err := c.prompts.Static("bot.system")
 	if err != nil {
-		return nil, fmt.Errorf("load bot structured system prompt: %w", err)
+		return nil, fmt.Errorf("load bot invariant prompt: %w", err)
 	}
 
-	messages := []cliproxy.Message{{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)}}
+	structuredInvariant, err := c.prompts.Static("bot.structured.system")
+	if err != nil {
+		return nil, fmt.Errorf("load bot structured invariant prompt: %w", err)
+	}
+
+	developerPrompt, err := c.prompts.Static("bot.structured.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load bot structured developer prompt: %w", err)
+	}
+
+	messages := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(structuredInvariant)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+	}
 
 	finalOutputRules, err := c.prompts.Static("bot.final_output_rules")
 	if err != nil {
 		return nil, fmt.Errorf("load bot final output rules: %w", err)
 	}
 
-	messages = append(messages, cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)})
+	messages = append(messages, cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)})
 
 	messages, err = c.appendAnswerGuidance(messages)
 	if err != nil {

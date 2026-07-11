@@ -20,6 +20,7 @@ const (
 	testDrawInstructions  = "draw safely"
 	testRoleUser          = "user"
 	testRoleSystem        = "system"
+	testLabeledInvariant  = "[APPLICATION INVARIANTS]\n" + testInstructions
 )
 
 func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
@@ -186,7 +187,7 @@ func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream b
 		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
 	}
 
-	assertMessage(t, messages[0], testRoleSystem, testInstructions, "messages[0]")
+	assertMessage(t, messages[0], testRoleSystem, testLabeledInvariant, "messages[0]")
 	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
 }
 
@@ -241,8 +242,8 @@ func assertMoonshotResponseFormat(t *testing.T, raw any) {
 func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
-	if got := body["model"]; got != "kimi-k2.6" {
-		t.Fatalf("model = %#v, want %#v", got, "kimi-k2.6")
+	if got := body["model"]; got != goldenModelOverride {
+		t.Fatalf("model = %#v, want %#v", got, goldenModelOverride)
 	}
 
 	if got := body["temperature"]; got != float64(1) {
@@ -270,7 +271,7 @@ func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("messages = %#v, want 2 messages", body["messages"])
 	}
 
-	assertMessage(t, messages[0], testRoleSystem, testInstructions, "messages[0]")
+	assertMessage(t, messages[0], testRoleSystem, testLabeledInvariant, "messages[0]")
 	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
 	assertMoonshotResponseFormat(t, body["response_format"])
 }
@@ -299,7 +300,7 @@ func assertMessageInput(t *testing.T, rawInput any) {
 		t.Fatalf("input = %#v, want 2 messages", rawInput)
 	}
 
-	assertMessage(t, input[0], testRoleSystem, testInstructions, "input[0]")
+	assertMessage(t, input[0], messageRoleDeveloper, testLabeledInvariant, "input[0]")
 	assertMessage(t, input[1], testRoleUser, "hi", "input[1]")
 }
 
@@ -321,10 +322,10 @@ func assertCompletionImageInput(t *testing.T, rawInput any) {
 
 	input, ok := rawInput.([]any)
 	if !ok || len(input) != 2 {
-		t.Fatalf("input = %#v, want system and user messages", rawInput)
+		t.Fatalf("input = %#v, want developer and user messages", rawInput)
 	}
 
-	assertMessage(t, input[0], testRoleSystem, testInstructions, "input[0]")
+	assertMessage(t, input[0], messageRoleDeveloper, testLabeledInvariant, "input[0]")
 	assertCompletionImageUserMessage(t, input[1])
 }
 
@@ -359,7 +360,7 @@ func assertCompletionImageTextItem(t *testing.T, rawItem any) {
 	t.Helper()
 
 	textItem, ok := rawItem.(map[string]any)
-	if !ok || textItem["type"] != "input_text" || textItem["text"] != "describe image" {
+	if !ok || textItem["type"] != payloadTypeInputText || textItem["text"] != "describe image" {
 		t.Fatalf("input[1].content[0] = %#v, want input_text describe image", rawItem)
 	}
 }

@@ -98,6 +98,7 @@ func testSummaryPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 chat_summary:
   system: "summarize"
+  developer: "format summary"
   user: "room {roomId} thread {threadId} count {messageCount} messages {messages_json}"
 `)
 	if err != nil {

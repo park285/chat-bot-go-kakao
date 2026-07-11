@@ -355,8 +355,8 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := decodeRequestBody(t, r)
-		if got := body["model"]; got != "kimi-k2.6" {
-			t.Fatalf("model = %#v, want %#v", got, "kimi-k2.6")
+		if got := body["model"]; got != goldenModelOverride {
+			t.Fatalf("model = %#v, want %#v", got, goldenModelOverride)
 		}
 
 		if got := body["temperature"]; got != float64(1) {
@@ -371,7 +371,7 @@ func TestCompleteKimi26ResponsesForcesTemperatureOne(t *testing.T) {
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages:    []Message{{Role: testRoleUser, Content: "hi"}},
-		Model:       "kimi-k2.6",
+		Model:       goldenModelOverride,
 		Temperature: &reqTemp,
 	})
 	if err != nil {

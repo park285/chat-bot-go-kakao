@@ -70,7 +70,12 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 
 func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
 	resolvedModel := c.resolvedModel(req)
-	params := c.buildResponseParams(req)
+
+	params, buildErr := c.buildResponseParams(req)
+	if buildErr != nil {
+		return CompletionResult{}, fmt.Errorf("build local completion params: %w", buildErr)
+	}
+
 	run := func() (CompletionResult, error) {
 		response, err := c.openai.Responses.New(ctx, params)
 		if err != nil {
@@ -104,10 +109,12 @@ func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req 
 
 func (c *Client) presetCompletionRequest(req *CompletionRequest) openaipreset.CompletionRequest {
 	temperature := fixedCompletionTemperature
+	profile := c.resolvedInstructionProfile(req)
 	out := openaipreset.CompletionRequest{
-		Model:           c.resolvedModel(req),
-		Temperature:     &temperature,
-		ReasoningEffort: string(c.reasoningEffort),
+		Model:              c.resolvedModel(req),
+		Temperature:        &temperature,
+		ReasoningEffort:    string(c.reasoningEffort),
+		InstructionProfile: &profile,
 	}
 
 	if req == nil {

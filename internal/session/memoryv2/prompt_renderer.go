@@ -1,28 +1,36 @@
 package memoryv2
 
 import (
-	_ "embed"
+	"embed"
 	"fmt"
 	"strings"
 )
 
-//go:embed prompts/session_memory_patch_system.txt
-var embeddedPatchSystemPrompt string
-
-//go:embed prompts/session_memory_patch_user.txt
-var embeddedPatchUserPrompt string
+//go:embed prompts/session_memory_patch_*.txt
+var embeddedPatchPrompts embed.FS
 
 type EmbeddedPromptRenderer struct{}
 
 func (EmbeddedPromptRenderer) Static(key string) (string, error) {
+	var path string
+
 	switch key {
 	case "session.memory_v2.patch.system":
-		return embeddedPatchSystemPrompt, nil
+		path = "prompts/session_memory_patch_system.txt"
+	case "session.memory_v2.patch.developer":
+		path = "prompts/session_memory_patch_developer.txt"
 	case "session.memory_v2.patch.user":
-		return embeddedPatchUserPrompt, nil
+		path = "prompts/session_memory_patch_user.txt"
 	default:
 		return "", fmt.Errorf("unsupported embedded prompt key %q", key)
 	}
+
+	raw, err := embeddedPatchPrompts.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read embedded prompt %q: %w", key, err)
+	}
+
+	return string(raw), nil
 }
 
 func (renderer EmbeddedPromptRenderer) Render(key string, data map[string]string) (string, error) {

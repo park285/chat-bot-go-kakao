@@ -293,12 +293,23 @@ image_generation:
   system: "test system instruction"
 chat_summary:
   system: "chat summary system"
+  developer: "chat summary developer"
   user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages_json}"
 bot:
   system: "system"
+  developer: "developer"
+  developer_guidance:
+    context: "developer context"
+    constraints: "developer constraints"
+    desired_output: "developer desired output"
   structured:
     system: "structured system"
+    developer: "structured developer"
     time_context: "structured current time {currentTime}"
+    developer_guidance:
+      context: "structured developer context"
+      constraints: "structured developer constraints"
+      desired_output: "structured developer desired output"
   final_output_rules: "final output rules"
   time_context: "time context {currentTime}"
   memory:
@@ -307,6 +318,7 @@ bot:
     item_with_body: "- [{id}] score={score} importance={importance} date={createdAt} | {title} | {summary} | {body} [{tags}]"
 sim:
   system: "sim system"
+  developer: "sim developer"
   structured:
     system: "sim structured system"
     time_context: "sim structured time context {currentTime}"
@@ -317,9 +329,11 @@ sim:
     item: "- {label}: {value}"
   save:
     system: "sim save system"
+    developer: "sim save developer"
     user: "sim save user"
   state_update:
     system: "sim state update system"
+    developer: "sim state update developer"
     user: "sim state update user\nstate={state}\nprompt={prompt}\nnarrative={narrative}"
 memory:
   extract:

@@ -17,7 +17,6 @@ const (
 	pendingScopeAnchor   = "anchor:"
 	pendingScopeRoomRoot = "room-root"
 
-	messageRoleSystem    = "system"
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
 )

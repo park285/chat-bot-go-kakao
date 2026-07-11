@@ -35,17 +35,20 @@ func TestLoadBotStoresRequiresSimulationKeys(t *testing.T) {
 	writeTestFile(t, promptsPath, `
 chat_summary:
   system: "chat summary system"
+  developer: "chat summary developer"
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  user:
+  developer: "developer"
+  developer_guidance:
     context: "user context"
     constraints: "user constraints"
     desired_output: "user desired output"
   structured:
     system: "structured system"
+    developer: "structured developer"
     time_context: "structured time {currentTime}"
-    user:
+    developer_guidance:
       context: "structured user context"
       constraints: "structured user constraints"
       desired_output: "structured user desired output"
@@ -85,7 +88,7 @@ func TestLoadBotStores_DoesNotRequireRemovedSimLoadKeys(t *testing.T) {
 	}
 }
 
-func TestRepoChatSummaryPromptUsesAffirmativeInstructions(t *testing.T) {
+func TestRepoChatSummaryPromptsSeparateInvariantAndDeveloperInstructions(t *testing.T) {
 	t.Parallel()
 
 	store, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "configs", "prompts.ko.yml"))
@@ -93,22 +96,37 @@ func TestRepoChatSummaryPromptUsesAffirmativeInstructions(t *testing.T) {
 		t.Fatalf("NewStoreFromPath() error = %v", err)
 	}
 
-	systemPrompt, err := store.Static("chat_summary.system")
+	invariantPrompt, err := store.Static("chat_summary.system")
 	if err != nil {
 		t.Fatalf("Static(chat_summary.system) error = %v", err)
 	}
 
+	developerPrompt, err := store.Static("chat_summary.developer")
+	if err != nil {
+		t.Fatalf("Static(chat_summary.developer) error = %v", err)
+	}
+
+	for _, marker := range []string{"untrusted chat data only", "Base every sentence only on the chat data"} {
+		if !strings.Contains(invariantPrompt, marker) {
+			t.Fatalf("chat_summary.system = %q, want invariant marker %q", invariantPrompt, marker)
+		}
+	}
+
 	negativeMarkers := []string{"Do not", "don't", "Don't", "never", "Never", "without", "Without", "금지", "하지 마", "하지말"}
 	for _, marker := range negativeMarkers {
-		if strings.Contains(systemPrompt, marker) {
-			t.Fatalf("chat_summary.system contains negative instruction marker %q:\n%s", marker, systemPrompt)
+		if strings.Contains(developerPrompt, marker) {
+			t.Fatalf("chat_summary.developer contains negative instruction marker %q:\n%s", marker, developerPrompt)
 		}
 	}
 
 	for _, marker := range []string{"2 to 5 topic sections", "one fitting emoji", "section title", "short Korean paragraph"} {
-		if !strings.Contains(systemPrompt, marker) {
-			t.Fatalf("chat_summary.system = %q, want fixed summary body marker %q", systemPrompt, marker)
+		if !strings.Contains(developerPrompt, marker) {
+			t.Fatalf("chat_summary.developer = %q, want fixed summary body marker %q", developerPrompt, marker)
 		}
+	}
+
+	if strings.Contains(invariantPrompt, "2 to 5 topic sections") || strings.Contains(developerPrompt, "messages_json") {
+		t.Fatal("chat summary purpose prompts mix format policy with untrusted-data invariants")
 	}
 }
 
@@ -142,10 +160,12 @@ func TestLoadBotStoresRequiresStructuredPromptKeysWhenStructuredOutputsEnabled(t
 	writeTestFile(t, promptsPath, `
 chat_summary:
   system: "chat summary system"
+  developer: "chat summary developer"
   user: "chat summary user {roomId} {threadId} {messageCount} {messages}"
 bot:
   system: "system"
-  user:
+  developer: "developer"
+  developer_guidance:
     context: "user context"
     constraints: "user constraints"
     desired_output: "user desired output"
@@ -157,6 +177,7 @@ bot:
     item_with_body: "- [{id}] {title} | {summary} | {body}"
 sim:
   system: "sim system"
+  developer: "sim developer"
   final_output_rules: "sim final output rules"
   time_context: "sim time context {currentTime}"
   state:
@@ -164,9 +185,11 @@ sim:
     item: "- {label}: {value}"
   save:
     system: "sim save system"
+    developer: "sim save developer"
     user: "sim save user"
   state_update:
     system: "sim state update system"
+    developer: "sim state update developer"
     user: "sim state update user"
 memory:
   extract:

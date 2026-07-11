@@ -23,19 +23,60 @@ func (c *Composer) validatePromptBundle(messages []cliproxy.Message) error {
 	}
 
 	parts := make([]string, 0, len(messages))
+	seenInvariant := false
+	seenDeveloper := false
+	seenData := false
+
 	for i, message := range messages {
 		role := strings.ToLower(strings.TrimSpace(message.Role))
-		if role == messageRoleAssistant {
-			continue
-		}
+		switch role {
+		case messageRoleSystem:
+			if seenDeveloper || seenData {
+				return fmt.Errorf("validate prompt bundle: invariant message at index %d appears after developer or data", i)
+			}
 
-		if i == 0 && role == messageRoleSystem {
+			seenInvariant = true
+
 			continue
+		case messageRoleDeveloper:
+			if !seenInvariant {
+				return fmt.Errorf("validate prompt bundle: developer message at index %d appears before invariant", i)
+			}
+
+			if seenData {
+				return fmt.Errorf("validate prompt bundle: developer message at index %d appears after data", i)
+			}
+
+			seenDeveloper = true
+
+			continue
+		case messageRoleAssistant:
+			if !seenDeveloper {
+				return fmt.Errorf("validate prompt bundle: data message at index %d appears before developer", i)
+			}
+
+			seenData = true
+
+			continue
+		default:
+			if !seenDeveloper {
+				return fmt.Errorf("validate prompt bundle: data message at index %d appears before developer", i)
+			}
+
+			seenData = true
 		}
 
 		if trimmed := strings.TrimSpace(message.Content); trimmed != "" {
 			parts = append(parts, trimmed)
 		}
+	}
+
+	if !seenInvariant {
+		return errors.New("validate prompt bundle: missing invariant prefix")
+	}
+
+	if !seenDeveloper {
+		return errors.New("validate prompt bundle: missing developer prefix")
 	}
 
 	if len(parts) == 0 {

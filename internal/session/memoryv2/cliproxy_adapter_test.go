@@ -33,7 +33,8 @@ func TestCliproxyCompletionClientCompletePassesStructuredOutput(t *testing.T) {
 	result, err := adapter.Complete(t.Context(), CompletionRequest{
 		Model: "gpt-test",
 		Messages: []Message{
-			{Role: "system", Content: "instructions"},
+			{Role: "system", Content: "invariants"},
+			{Role: "developer", Content: "instructions"},
 			{Role: OwnerUser, Content: "hi"},
 		},
 		StructuredOutput: &StructuredOutput{

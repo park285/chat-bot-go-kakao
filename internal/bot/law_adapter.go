@@ -107,8 +107,11 @@ func lawDepsVal(s *Service) law.Deps {
 
 		LawProvider:                s.lawProvider,
 		LawSystemPrompt:            s.lawSystemPrompt,
+		LawDeveloperPrompt:         s.lawDeveloperPrompt,
 		LawStructuredSystemPrompt:  s.lawStructuredSystemPrompt,
+		LawKeywordSystemPrompt:     s.lawKeywordSystemPrompt,
 		LawKeywordExtractionPrompt: s.lawKeywordExtractionPrompt,
+		LawFollowUpDeveloperPrompt: s.lawFollowUpDeveloperPrompt,
 		LawNoResultsMsg:            s.lawNoResultsMsg,
 		GenerationTimeout:          s.generationTimeout,
 		KeywordExtractionTimeout:   s.lawKeywordExtractionTimeout,

@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	messageRoleSystem = "system"
-	messageRoleUser   = "user"
+	messageRoleSystem    = "system"
+	messageRoleDeveloper = "developer"
+	messageRoleUser      = "user"
 )
 
 var koreaStandardTime = func() *time.Location {

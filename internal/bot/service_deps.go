@@ -110,8 +110,11 @@ type serviceFeatureDeps struct {
 	quotaEnforcer              *quota.Enforcer
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string
+	lawDeveloperPrompt         string
 	lawStructuredSystemPrompt  string
+	lawKeywordSystemPrompt     string
 	lawKeywordExtractionPrompt string
+	lawFollowUpDeveloperPrompt string
 	lawNoResultsMsg            string
 	answerRenderer             func(string) string
 	structuredOutputsEnabled   bool
@@ -147,8 +150,11 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		quotaEnforcer:              opts.QuotaEnforcer,
 		lawProvider:                opts.LawProvider,
 		lawSystemPrompt:            opts.LawSystemPrompt,
+		lawDeveloperPrompt:         opts.LawDeveloperPrompt,
 		lawStructuredSystemPrompt:  opts.LawStructuredSystemPrompt,
+		lawKeywordSystemPrompt:     opts.LawKeywordSystemPrompt,
 		lawKeywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+		lawFollowUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
 		lawNoResultsMsg:            opts.LawNoResultsMsg,
 		answerRenderer:             opts.AnswerRenderer,
 		structuredOutputsEnabled:   opts.StructuredOutputsEnabled,

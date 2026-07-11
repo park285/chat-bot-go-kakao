@@ -39,9 +39,11 @@ func newLawTestService(t *testing.T, opts ...func(*lawTestService)) *lawTestServ
 			DefaultChatModel: "gpt-5.4",
 		},
 		LawOptions: LawOptions{
-			LawProvider:     lawbot.NewProvider(h.lawClient, 10, 0, nil),
-			LawSystemPrompt: testLawSystemPrompt,
-			LawNoResultsMsg: testNoResults,
+			LawProvider:                lawbot.NewProvider(h.lawClient, 10, 0, nil),
+			LawSystemPrompt:            testLawSystemPrompt,
+			LawDeveloperPrompt:         "law developer",
+			LawFollowUpDeveloperPrompt: "law followup developer",
+			LawNoResultsMsg:            testNoResults,
 		},
 	}
 

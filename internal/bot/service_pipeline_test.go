@@ -29,13 +29,14 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 8 {
+	if generator.calls != 1 || len(generator.input.Messages) != 9 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
 	wantPrefix := []cliproxy.Message{
 		{Role: promptcomposer.MessageRoleSystem, Content: testRoleSystem},
-		{Role: promptcomposer.MessageRoleSystem, Content: "final output rules"},
+		{Role: promptcomposer.MessageRoleDeveloper, Content: "developer"},
+		{Role: promptcomposer.MessageRoleDeveloper, Content: "final output rules"},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)

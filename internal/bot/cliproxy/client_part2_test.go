@@ -65,8 +65,8 @@ func assertImageGenerationInput(t *testing.T, rawInput any) {
 		t.Fatalf("input[0].content[0] = %#v, want object", content[0])
 	}
 
-	if got := contentItem["type"]; got != "input_text" {
-		t.Fatalf("input[0].content[0].type = %#v, want %#v", got, "input_text")
+	if got := contentItem["type"]; got != payloadTypeInputText {
+		t.Fatalf("input[0].content[0].type = %#v, want %#v", got, payloadTypeInputText)
 	}
 
 	if got := contentItem["text"]; got != "blue cube" {

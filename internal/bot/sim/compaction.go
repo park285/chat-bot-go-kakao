@@ -23,9 +23,19 @@ const (
 var errSimCheckpointSessionReset = errors.New("simulation checkpoint session reset failed")
 
 func (s Controller) compactSimulation(ctx context.Context, meta *messageContext, state *simstate.SimState, reason string) (*simstate.Checkpoint, error) {
-	systemPrompt, err := s.Deps.Prompts.Static("sim.save.system")
+	baseInvariant, err := s.Deps.Prompts.Static("sim.system")
 	if err != nil {
-		return nil, fmt.Errorf("load sim save system prompt: %w", err)
+		return nil, fmt.Errorf("load sim invariant prompt: %w", err)
+	}
+
+	saveInvariant, err := s.Deps.Prompts.Static("sim.save.system")
+	if err != nil {
+		return nil, fmt.Errorf("load sim save invariant prompt: %w", err)
+	}
+
+	developerPrompt, err := s.Deps.Prompts.Static("sim.save.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load sim save developer prompt: %w", err)
 	}
 
 	userPrompt, err := s.renderSimCompactionPrompt(ctx, meta, state, reason)
@@ -35,7 +45,8 @@ func (s Controller) compactSimulation(ctx context.Context, meta *messageContext,
 
 	output, err := s.Deps.Generator.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
-			{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+			{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(saveInvariant)},
+			{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
 			{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
 		},
 		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta) + ":sim:save",

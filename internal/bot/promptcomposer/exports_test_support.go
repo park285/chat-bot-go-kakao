@@ -80,8 +80,9 @@ func (c *Composer) SafeMemoryPromptRecords(memories []memcapture.Record) ([]memc
 }
 
 const (
-	MessageRoleSystem = messageRoleSystem
-	MessageRoleUser   = messageRoleUser
+	MessageRoleSystem    = messageRoleSystem
+	MessageRoleDeveloper = messageRoleDeveloper
+	MessageRoleUser      = messageRoleUser
 )
 
 func NewTestPromptMemoryBlock(itemKey, itemBody string, hits []memcapture.Hit, records []memcapture.Record) PromptMemoryBlock {

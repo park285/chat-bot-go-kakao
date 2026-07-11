@@ -70,6 +70,11 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		return Patch{}, fmt.Errorf("load patch system prompt: %w", err)
 	}
 
+	developerPrompt, err := g.prompts.Static("session.memory_v2.patch.developer")
+	if err != nil {
+		return Patch{}, fmt.Errorf("load patch developer prompt: %w", err)
+	}
+
 	userPromptData, err := renderPatchPromptData(input)
 	if err != nil {
 		return Patch{}, fmt.Errorf("build patch prompt data: %w", err)
@@ -84,6 +89,7 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		Model: g.model,
 		Messages: []Message{
 			{Role: "system", Content: systemPrompt},
+			{Role: "developer", Content: developerPrompt},
 			{Role: OwnerUser, Content: userPrompt},
 		},
 		StructuredOutput: &StructuredOutput{

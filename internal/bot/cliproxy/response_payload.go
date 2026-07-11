@@ -14,7 +14,15 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 )
 
-func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseNewParams {
+func (c *Client) buildResponseParams(req *CompletionRequest) (responses.ResponseNewParams, error) {
+	if c == nil {
+		return responses.ResponseNewParams{}, errors.New("cliproxy client is nil")
+	}
+
+	if req == nil {
+		req = &CompletionRequest{}
+	}
+
 	model := c.defaultModel
 
 	if override := strings.TrimSpace(req.Model); override != "" {
@@ -23,9 +31,14 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 
 	temperature := c.resolvedTemperature(model, req)
 
+	adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+	if err != nil {
+		return responses.ResponseNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
+	}
+
 	params := responses.ResponseNewParams{
 		Model:       model,
-		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(req.Messages, req.InputImages...)},
+		Input:       responses.ResponseNewParamsInputUnion{OfInputItemList: convertMessages(adaptedMessages, req.InputImages...)},
 		Temperature: openai.Float(temperature),
 	}
 
@@ -65,7 +78,7 @@ func (c *Client) buildResponseParams(req *CompletionRequest) responses.ResponseN
 		params.PromptCacheKey = openai.String(cacheKey)
 	}
 
-	return params
+	return params, nil
 }
 
 func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) {
@@ -115,7 +128,12 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool
 	}
 
 	if req != nil {
-		payload["input"] = convertRawMessages(req.Messages, req.InputImages...)
+		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		if err != nil {
+			return nil, fmt.Errorf("adapt instruction messages: %w", err)
+		}
+
+		payload["input"] = convertRawMessages(adaptedMessages, req.InputImages...)
 	}
 
 	c.applyStreamWebSearchPayload(payload, req)
@@ -158,7 +176,7 @@ func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputI
 
 func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
 	items := []map[string]any{{
-		payloadFieldType: "input_text",
+		payloadFieldType: payloadTypeInputText,
 		"text":           content,
 	}}
 	attachedImages := false
@@ -349,6 +367,8 @@ func responseRole(role string) responses.EasyInputMessageRole {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case messageRoleAssistant:
 		return responses.EasyInputMessageRoleAssistant
+	case messageRoleDeveloper:
+		return responses.EasyInputMessageRoleDeveloper
 	case messageRoleSystem:
 		return responses.EasyInputMessageRoleSystem
 	default:

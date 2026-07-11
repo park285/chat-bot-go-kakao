@@ -77,7 +77,16 @@ func (s Controller) generateSimulationStateUpdate(ctx context.Context, meta *mes
 		return simstate.SimState{}, false
 	}
 
-	systemPrompt, err := s.Deps.Prompts.Static("sim.state_update.system")
+	baseInvariant, err := s.Deps.Prompts.Static("sim.system")
+	if err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("sim_state_update_invariant_load_failed", slog.Any("error", err))
+		}
+
+		return simstate.SimState{}, false
+	}
+
+	stateInvariant, err := s.Deps.Prompts.Static("sim.state_update.system")
 	if err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("sim_state_update_system_load_failed", slog.Any("error", err))
@@ -86,9 +95,19 @@ func (s Controller) generateSimulationStateUpdate(ctx context.Context, meta *mes
 		return simstate.SimState{}, false
 	}
 
+	developerPrompt, err := s.Deps.Prompts.Static("sim.state_update.developer")
+	if err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("sim_state_update_developer_load_failed", slog.Any("error", err))
+		}
+
+		return simstate.SimState{}, false
+	}
+
 	output, err := s.Deps.Generator.Complete(ctx, &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
-			{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
+			{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(stateInvariant)},
+			{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
 			{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
 		},
 		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta) + ":sim:state-update",

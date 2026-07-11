@@ -23,7 +23,20 @@ func (c *Client) CountInputTokens(ctx context.Context, req *CompletionRequest) (
 	}
 
 	if c.usesChatCompletions() {
-		return estimateChatCompletionInputTokens(req), nil
+		if req == nil {
+			return estimateChatCompletionInputTokens(nil), nil
+		}
+
+		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		if err != nil {
+			return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
+		}
+
+		adaptedReq := *req
+
+		adaptedReq.Messages = adaptedMessages
+
+		return estimateChatCompletionInputTokens(&adaptedReq), nil
 	}
 
 	payload, err := c.buildInputTokenRequestBody(req)

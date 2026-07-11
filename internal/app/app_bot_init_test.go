@@ -23,7 +23,7 @@ func TestPrepareBotInitRequiresStructuredLawPromptWhenStructuredOutputsEnabled(t
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
-	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"law system {law_text}\"\n  no_results: \"law no results\"\n")
+	writeTestFile(t, filepath.Join(configDir, "prompts.law.yml"), "law:\n  system: \"law system {law_text}\"\n  developer: \"law developer\"\n  followup_developer: \"law followup developer\"\n  no_results: \"law no results\"\n")
 	t.Chdir(dir)
 
 	cfg := newMemoryHTTPTransportConfig(paths)

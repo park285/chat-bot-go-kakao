@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -47,6 +48,11 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 		return nil, fmt.Errorf("load sim system prompt: %w", err)
 	}
 
+	developerPrompt, err := c.prompts.Static("sim.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load sim developer prompt: %w", err)
+	}
+
 	finalOutputRules, err := c.prompts.Static("sim.final_output_rules")
 	if err != nil {
 		return nil, fmt.Errorf("load sim final output rules: %w", err)
@@ -64,13 +70,14 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 		return nil, fmt.Errorf("render sim state block: %w", err)
 	}
 
-	messages := make([]cliproxy.Message, 0, 4+len(sess.Turns)+1)
+	messages := make([]cliproxy.Message, 0, 5+len(sess.Turns)+1)
 
 	messages = append(messages,
 		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(finalOutputRules)},
-		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
-		cliproxy.Message{Role: messageRoleSystem, Content: stateBlock},
+		cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)},
+		cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)},
+		cliproxy.Message{Role: messageRoleUser, Content: stateBlock},
 	)
 
 	messages = append(messages, sessionTurnMessages(sess)...)
@@ -84,9 +91,24 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 }
 
 func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
-	systemPrompt, err := c.prompts.Static("sim.structured.system")
+	baseInvariant, err := c.prompts.Static("sim.system")
 	if err != nil {
-		return nil, fmt.Errorf("load sim structured system prompt: %w", err)
+		return nil, fmt.Errorf("load sim invariant prompt: %w", err)
+	}
+
+	structuredInvariant, err := c.prompts.Static("sim.structured.system")
+	if err != nil {
+		return nil, fmt.Errorf("load sim structured invariant prompt: %w", err)
+	}
+
+	developerPrompt, err := c.prompts.Static("sim.developer")
+	if err != nil {
+		return nil, fmt.Errorf("load sim developer prompt: %w", err)
+	}
+
+	finalOutputRules, err := c.prompts.Static("sim.final_output_rules")
+	if err != nil {
+		return nil, fmt.Errorf("load sim final output rules: %w", err)
 	}
 
 	timeContext, err := c.prompts.Render("sim.structured.time_context", map[string]string{
@@ -101,12 +123,14 @@ func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess ses
 		return nil, fmt.Errorf("render sim state block: %w", err)
 	}
 
-	messages := make([]cliproxy.Message, 0, 3+len(sess.Turns)+1)
+	messages := make([]cliproxy.Message, 0, 5+len(sess.Turns)+1)
 
 	messages = append(messages,
-		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(systemPrompt)},
-		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(timeContext)},
-		cliproxy.Message{Role: messageRoleSystem, Content: stateBlock},
+		cliproxy.Message{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(structuredInvariant)},
+		cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		cliproxy.Message{Role: messageRoleDeveloper, Content: strings.TrimSpace(finalOutputRules)},
+		cliproxy.Message{Role: messageRoleUser, Content: strings.TrimSpace(timeContext)},
+		cliproxy.Message{Role: messageRoleUser, Content: stateBlock},
 	)
 
 	messages = append(messages, sessionTurnMessages(sess)...)
@@ -188,19 +212,60 @@ func joinFlagPairs(flags map[string]string) string {
 
 func (c *simPromptComposer) validatePromptBundle(messages []cliproxy.Message) error {
 	parts := make([]string, 0, len(messages))
+	seenInvariant := false
+	seenDeveloper := false
+	seenData := false
+
 	for i, message := range messages {
 		role := strings.ToLower(strings.TrimSpace(message.Role))
-		if role == "assistant" {
-			continue
-		}
+		switch role {
+		case messageRoleSystem:
+			if seenDeveloper || seenData {
+				return fmt.Errorf("validate sim prompt bundle: invariant message at index %d appears after developer or data", i)
+			}
 
-		if i == 0 && role == messageRoleSystem {
+			seenInvariant = true
+
 			continue
+		case messageRoleDeveloper:
+			if !seenInvariant {
+				return fmt.Errorf("validate sim prompt bundle: developer message at index %d appears before invariant", i)
+			}
+
+			if seenData {
+				return fmt.Errorf("validate sim prompt bundle: developer message at index %d appears after data", i)
+			}
+
+			seenDeveloper = true
+
+			continue
+		case "assistant":
+			if !seenDeveloper {
+				return fmt.Errorf("validate sim prompt bundle: data message at index %d appears before developer", i)
+			}
+
+			seenData = true
+
+			continue
+		default:
+			if !seenDeveloper {
+				return fmt.Errorf("validate sim prompt bundle: data message at index %d appears before developer", i)
+			}
+
+			seenData = true
 		}
 
 		if trimmed := strings.TrimSpace(message.Content); trimmed != "" {
 			parts = append(parts, trimmed)
 		}
+	}
+
+	if !seenInvariant {
+		return errors.New("validate sim prompt bundle: missing invariant prefix")
+	}
+
+	if !seenDeveloper {
+		return errors.New("validate sim prompt bundle: missing developer prefix")
 	}
 
 	if len(parts) == 0 {
