@@ -101,8 +101,8 @@ func (r serviceImageRuntime) ImageLockTimeout() time.Duration {
 	return imageLockTimeout(r.Service)
 }
 
-func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, task func(jobCtx context.Context)) bool {
-	return enqueueCommandJob(ctx, r.Service, "image", meta, nil, func(jobCtx context.Context, _ *messageContext) {
+func (r serviceImageRuntime) EnqueueCommandJob(ctx context.Context, meta *image.MessageMeta, release func(), task func(jobCtx context.Context)) bool {
+	return enqueueCommandJob(ctx, r.Service, "image", meta, release, func(jobCtx context.Context, _ *messageContext) {
 		task(jobCtx)
 	})
 }

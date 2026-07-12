@@ -5,12 +5,40 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 )
 
 const testSummaryCommand = "!요약"
 
 type summaryThrottleAnalyticsStub struct{}
+
+type summaryRecordingQueue struct {
+	submitCalls int
+	tasks       []workerpool.JobSpec
+}
+
+func (q *summaryRecordingQueue) TrySubmit(task workerpool.JobSpec) bool {
+	q.submitCalls++
+
+	if task.OnAdmitted != nil {
+		task.OnAdmitted()
+	}
+
+	q.tasks = append(q.tasks, task)
+
+	return true
+}
+
+func (q *summaryRecordingQueue) CloseContext(context.Context) error {
+	for _, task := range q.tasks {
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), workerpool.JobOutcomeShutdown)
+		}
+	}
+
+	return nil
+}
 
 func (summaryThrottleAnalyticsStub) QueryRecentMessages(context.Context, iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
 	return &iris.RecentMessagesResponse{}, nil
@@ -34,7 +62,7 @@ func TestCB99AsyncChatSummaryThrottledPerUser_57aa77f8(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	generator := &stubGenerator{reply: testActionAnswer}
-	summaryQueue := &askCommandRecordingQueue{accept: true}
+	summaryQueue := &summaryRecordingQueue{}
 
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
 		ChatAnalytics: summaryThrottleAnalyticsStub{},
@@ -63,7 +91,7 @@ func TestCB99AsyncChatSummarySubmitsWhenLockFree_57aa77f8(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	generator := &stubGenerator{reply: testActionAnswer}
-	summaryQueue := &askCommandRecordingQueue{accept: true}
+	summaryQueue := &summaryRecordingQueue{}
 
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{
 		ChatAnalytics: summaryThrottleAnalyticsStub{},

@@ -22,7 +22,11 @@ const (
 )
 
 func replyContext(ctx context.Context) context.Context {
-	return context.WithoutCancel(ctx)
+	if ctx == nil {
+		return context.Background()
+	}
+
+	return ctx
 }
 
 func replyClientRequestID(meta *MessageMeta, kind, payload string) string {

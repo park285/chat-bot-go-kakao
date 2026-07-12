@@ -116,7 +116,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 		return iris.ReplyRequest{}, false
 	}
 
-	if req.Type != "image" || req.Room != captureTestRoomID {
+	if req.Type != string(userLockScopeImage) || req.Room != captureTestRoomID {
 		t.Errorf("unexpected metadata: %+v", req)
 		http.Error(w, "bad metadata", http.StatusBadRequest)
 
@@ -129,7 +129,7 @@ func assertConfirmedImageReplyMetadata(t *testing.T, w http.ResponseWriter, r *h
 func assertConfirmedImageReplyImage(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
 	t.Helper()
 
-	file, _, err := r.FormFile("image")
+	file, _, err := r.FormFile(string(userLockScopeImage))
 	if err != nil {
 		t.Errorf("FormFile(image) error = %v", err)
 		http.Error(w, "missing image", http.StatusBadRequest)
@@ -189,7 +189,7 @@ func newConfirmedImageReplyTestServer(t *testing.T, requestID string, statusFn f
 				Delivery:  "async",
 				RequestID: requestID,
 				Room:      captureTestRoomID,
-				Type:      "image",
+				Type:      string(userLockScopeImage),
 			})
 		case iris.PathReplyStatus + "/" + requestID:
 			state.statusCount++

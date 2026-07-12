@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/park285/shared-go/pkg/workerpool"
 	"golang.org/x/time/rate"
 )
 
@@ -16,16 +17,24 @@ type Publisher interface {
 
 type Metrics interface {
 	ObserveBotMemoryCaptureEnqueueFailure()
+	ObserveBotMemoryCaptureStaleDrop()
 }
 
 type TaskQueue interface {
-	TrySubmit(task func()) bool
-	StopAndWait()
+	TrySubmit(workerpool.JobSpec) bool
 }
 
 type noopMetrics struct{}
 
 func (noopMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+
+func (noopMetrics) ObserveBotMemoryCaptureStaleDrop() {}
+
+type Config struct {
+	JobTimeout      time.Duration
+	MaxQueueAge     time.Duration
+	DBCommitReserve time.Duration
+}
 
 func newMetrics(m Metrics) Metrics {
 	if m == nil {
@@ -36,12 +45,14 @@ func newMetrics(m Metrics) Metrics {
 }
 
 type Coordinator struct {
-	publisher      Publisher
-	captureTimeout time.Duration
-	indexPool      TaskQueue
-	indexLimiter   *rate.Limiter
-	logger         *slog.Logger
-	metrics        Metrics
+	publisher       Publisher
+	captureTimeout  time.Duration
+	indexPool       TaskQueue
+	indexLimiter    *rate.Limiter
+	logger          *slog.Logger
+	metrics         Metrics
+	maxQueueAge     time.Duration
+	dbCommitReserve time.Duration
 }
 
 func NewCoordinator(
@@ -52,13 +63,26 @@ func NewCoordinator(
 	logger *slog.Logger,
 	metrics Metrics,
 ) *Coordinator {
+	return NewManagedCoordinator(publisher, Config{JobTimeout: captureTimeout}, indexPool, indexLimiter, logger, metrics)
+}
+
+func NewManagedCoordinator(
+	publisher Publisher,
+	config Config,
+	indexPool TaskQueue,
+	indexLimiter *rate.Limiter,
+	logger *slog.Logger,
+	metrics Metrics,
+) *Coordinator {
 	return &Coordinator{
-		publisher:      publisher,
-		captureTimeout: captureTimeout,
-		indexPool:      indexPool,
-		indexLimiter:   indexLimiter,
-		logger:         logger,
-		metrics:        newMetrics(metrics),
+		publisher:       publisher,
+		captureTimeout:  config.JobTimeout,
+		indexPool:       indexPool,
+		indexLimiter:    indexLimiter,
+		logger:          logger,
+		metrics:         newMetrics(metrics),
+		maxQueueAge:     config.MaxQueueAge,
+		dbCommitReserve: config.DBCommitReserve,
 	}
 }
 
@@ -67,7 +91,7 @@ func (c *Coordinator) publish(ctx context.Context, roomID, userID, threadID, pro
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.captureTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.captureTimeout)
 	defer cancel()
 
 	if err := c.waitForPublishAllowance(ctx, roomID); err != nil {
@@ -75,14 +99,15 @@ func (c *Coordinator) publish(ctx context.Context, roomID, userID, threadID, pro
 	}
 
 	req := CaptureRequest{
-		CaptureID: uuid.NewString(),
-		RoomID:    roomID,
-		UserID:    userID,
-		ThreadID:  threadID,
-		Prompt:    promptText,
-		Answer:    answer,
-		Model:     model,
-		When:      time.Now().UTC(),
+		CaptureID:     uuid.NewString(),
+		RoomID:        roomID,
+		UserID:        userID,
+		ThreadID:      threadID,
+		Prompt:        promptText,
+		Answer:        answer,
+		Model:         model,
+		When:          time.Now().UTC(),
+		CommitReserve: c.dbCommitReserve,
 	}
 	if err := c.publisher.Publish(ctx, &req); err != nil {
 		c.observePublishFailure("memory_capture_publish_failed", roomID, err)
@@ -106,9 +131,25 @@ func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, pro
 		return
 	}
 
-	if ok := c.indexPool.TrySubmit(func() {
-		c.publish(ctx, roomID, userID, threadID, promptText, answer, model)
-	}); ok {
+	job := workerpool.JobSpec{
+		Context:     ctx,
+		Kind:        "capture",
+		Timeout:     c.captureTimeout,
+		MaxQueueAge: c.maxQueueAge,
+		Run: func(jobCtx context.Context) {
+			c.publish(jobCtx, roomID, userID, threadID, promptText, answer, model)
+		},
+		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) {
+			if outcome == workerpool.JobOutcomeStale {
+				if c.logger != nil {
+					c.logger.Warn("memory_capture_stale_dropped", slog.String("room", roomID))
+				}
+
+				c.metrics.ObserveBotMemoryCaptureStaleDrop()
+			}
+		},
+	}
+	if ok := c.indexPool.TrySubmit(job); ok {
 		return
 	}
 

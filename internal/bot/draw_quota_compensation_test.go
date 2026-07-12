@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -50,8 +52,18 @@ func (r recordingQuotaDrawRuntime) ReserveQuota(ctx context.Context, userID stri
 	return reservation, exceeded, unavailable, nil
 }
 
-func (q *quotaDrawQueue) TrySubmit(task func()) bool {
-	q.wg.Go(task)
+func (q *quotaDrawQueue) TrySubmit(task workerpool.JobSpec) bool {
+	if task.OnAdmitted != nil {
+		task.OnAdmitted()
+	}
+
+	q.wg.Go(func() {
+		task.Run(context.WithoutCancel(task.Context))
+
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+		}
+	})
 
 	return true
 }
@@ -62,6 +74,14 @@ func (q *quotaDrawQueue) StopAndWait() {
 
 func (q *quotaDrawQueue) StopAndWaitContext(context.Context) error {
 	q.StopAndWait()
+
+	return nil
+}
+
+func (q *quotaDrawQueue) CloseContext(ctx context.Context) error {
+	if err := q.StopAndWaitContext(ctx); err != nil {
+		return fmt.Errorf("stop quota draw queue: %w", err)
+	}
 
 	return nil
 }

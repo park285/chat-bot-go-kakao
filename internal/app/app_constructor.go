@@ -11,12 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/iris"
 	"github.com/park285/iris-client-go/webhook"
-	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
@@ -43,14 +43,26 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
-	webhookTaskPool := workerpool.NewQueued(workerpool.QueuedConfig{
-		Workers:   cfg.WebhookWorkerCount,
-		QueueSize: cfg.WebhookQueueSize,
-	})
-
-	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, botRuntime.Handler, webhookTaskPool)
+	inboxRuntime, webhookMessageHandler, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger)
 	if err != nil {
-		webhookTaskPool.StopAndWait()
+		_ = botRuntime.Service.CloseContext(ctx)
+		_ = botRuntime.IrisClient.Close()
+
+		bundle.closeOnInitFailure(logger)
+		CloseRuntimeOnInitError(ctx, runtime, logger)
+
+		return nil, fmt.Errorf("build durable webhook inbox: %w", err)
+	}
+
+	wh, err := buildIrisWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, webhookMessageHandler, nil)
+	if err != nil {
+		if inboxRuntime != nil {
+			_ = inboxRuntime.CloseContext(context.Background())
+		}
+
+		_ = botRuntime.Service.CloseContext(ctx)
+		_ = botRuntime.IrisClient.Close()
+
 		bundle.closeOnInitFailure(logger)
 		CloseRuntimeOnInitError(ctx, runtime, logger)
 
@@ -59,7 +71,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bindWebhookDiagnostics(metrics, wh)
 
-	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, webhookTaskPool, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
+	app := newApp(cfg, logger, logCloser, traceShutdown, bundle.sessionStore, valkeyClient, writerGuard, wh, inboxRuntime, nil, botRuntime.Service, botRuntime.IrisClient, metrics, bundle.quotaDB, bundle.metadataPool)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
 	startMemoryPruneLoopIfEnabled(ctx, app, cfg, bundle.metadataPool, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
@@ -76,6 +88,7 @@ func newApp(
 	valkeyClient valkey.Client,
 	writerGuard *runtimekit.ValkeyWriterGuard,
 	wh *webhook.Handler,
+	webhookInbox *webhookinbox.Runtime,
 	webhookTaskPool interface{ StopAndWait() },
 	botCloser interface{ Close() error },
 	irisClient *iris.H2CClient,
@@ -88,6 +101,7 @@ func newApp(
 		logger:          logger,
 		logCloser:       logCloser,
 		webhook:         wh,
+		webhookInbox:    webhookInbox,
 		webhookTaskPool: webhookTaskPool,
 		botCloser:       botCloser,
 		metrics:         metrics,
@@ -101,6 +115,7 @@ func newApp(
 		quotaDB:         quotaDB,
 		metadataPool:    metadataPool,
 	}
+	bindWorkerDiagnostics(metrics, botCloser, sessionStore, webhookInbox)
 
 	return app
 }

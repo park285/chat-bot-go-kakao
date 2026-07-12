@@ -21,7 +21,6 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		webhook.WithWebhookLogger(logger),
 		webhook.WithContext(ctx),
 		webhook.WithMetrics(metrics),
-		webhook.WithTaskPool(taskPool),
 		webhook.WithWorkerCount(cfg.WebhookWorkerCount),
 		webhook.WithQueueSize(cfg.WebhookQueueSize),
 		webhook.WithEnqueueTimeout(cfg.WebhookEnqueueTimeout),
@@ -30,6 +29,12 @@ func buildIrisWebhookHandler(ctx context.Context, logger *slog.Logger, metrics *
 		webhook.WithDedupTimeout(cfg.WebhookDedupTimeout),
 		webhook.WithDedupMode(webhook.DedupModeAfterDecode),
 		webhook.WithMaxBodyBytes(cfg.WebhookMaxBodyBytes),
+	}
+
+	if admitter, ok := handler.(webhook.MessageAdmitter); ok {
+		webhookOptions = append(webhookOptions, webhook.WithDurableAdmission(admitter))
+	} else if taskPool != nil {
+		webhookOptions = append(webhookOptions, webhook.WithTaskPool(taskPool))
 	}
 
 	if valkeyClient != nil {

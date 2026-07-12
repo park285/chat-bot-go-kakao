@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/park285/shared-go/pkg/runtime/lifecycle"
 )
@@ -52,18 +53,30 @@ func (a *App) Run(ctx context.Context) error {
 	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
 	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
 	a.startWriterGuardMonitor(errCh)
+	a.startWorkerProfileDriftLoop(ctx)
 
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.cfg.HTTPShutdownTimeout)
-		defer cancel()
-
-		if err := a.Close(shutdownCtx); err != nil {
+		if err := a.Close(context.WithoutCancel(ctx)); err != nil {
 			return fmt.Errorf("close app after run context cancellation: %w", err)
 		}
 
 		return nil
 	case err := <-errCh:
+		closeErr := a.Close(context.WithoutCancel(ctx))
+
+		if err == nil {
+			if closeErr != nil {
+				return fmt.Errorf("close app after runtime exit: %w", closeErr)
+			}
+
+			return nil
+		}
+
+		if closeErr != nil {
+			return errors.Join(err, fmt.Errorf("close app after runtime failure: %w", closeErr))
+		}
+
 		return err
 	}
 }
@@ -107,18 +120,88 @@ func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh ch
 }
 
 func (a *App) Close(ctx context.Context) error {
-	// 백그라운드 goroutine을 먼저 중지하고 종료를 대기하여 닫힌 리소스 접근을 방지한다.
-	a.stopGhostPruneLoop(ctx)
-	a.stopMemoryPruneLoop(ctx)
-	a.stopReadyCacheWarmer(ctx)
+	if a == nil {
+		return nil
+	}
 
-	steps := append(a.closeSteps(), a.runtimeTailCloseStep())
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
-	if err := lifecycle.RunCloseSteps(ctx, a.logger, steps); err != nil {
-		return fmt.Errorf("close app: %w", err)
+	httpTimeout, workerTimeout := a.shutdownTimeouts()
+
+	var closeErrs []error
+
+	if err := runCloseStage(ctx, httpTimeout, a.h3IngressCloseSteps(), a.logger); err != nil {
+		closeErrs = append(closeErrs, fmt.Errorf("stop ingress: %w", err))
+	}
+
+	if err := runCloseStage(ctx, workerTimeout, a.webhookAdmissionCloseSteps(), a.logger); err != nil {
+		closeErrs = append(closeErrs, fmt.Errorf("stop webhook admission: %w", err))
+	}
+
+	maintenanceCtx, maintenanceCancel := boundedShutdownContext(ctx, workerTimeout)
+	a.stopGhostPruneLoop(maintenanceCtx)
+	a.stopMemoryPruneLoop(maintenanceCtx)
+	a.stopReadyCacheWarmer(maintenanceCtx)
+	a.stopWorkerProfileDriftLoop(maintenanceCtx)
+	maintenanceCancel()
+
+	if err := runCloseStage(ctx, workerTimeout, a.workerCloseSteps(), a.logger); err != nil {
+		closeErrs = append(closeErrs, fmt.Errorf("stop workers: %w", err))
+	}
+
+	resourceSteps := append(a.resourceCloseSteps(), a.runtimeTailCloseStep())
+	if err := runCloseStage(ctx, httpTimeout, resourceSteps, a.logger); err != nil {
+		closeErrs = append(closeErrs, fmt.Errorf("close runtime resources: %w", err))
+	}
+
+	if len(closeErrs) > 0 {
+		return fmt.Errorf("close app: %w", errors.Join(closeErrs...))
 	}
 
 	return nil
+}
+
+func (a *App) shutdownTimeouts() (time.Duration, time.Duration) {
+	httpTimeout := 10 * time.Second
+	workerTimeout := 30 * time.Second
+
+	if a != nil && a.cfg != nil {
+		if a.cfg.HTTPShutdownTimeout > 0 {
+			httpTimeout = a.cfg.HTTPShutdownTimeout
+		}
+
+		if a.cfg.WorkerShutdownTimeout > 0 {
+			workerTimeout = a.cfg.WorkerShutdownTimeout
+		}
+	}
+
+	return httpTimeout, workerTimeout
+}
+
+func runCloseStage(parent context.Context, timeout time.Duration, steps []lifecycle.CloseStep, logger *slog.Logger) error {
+	if len(steps) == 0 {
+		return nil
+	}
+
+	ctx, cancel := boundedShutdownContext(parent, timeout)
+
+	defer cancel()
+
+	if err := lifecycle.RunCloseSteps(ctx, logger, steps); err != nil {
+		return fmt.Errorf("run close stage: %w", err)
+	}
+
+	return nil
+}
+
+func boundedShutdownContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout <= 0 {
+		return context.WithCancel(parent)
+	}
+
+	return context.WithTimeout(parent, timeout)
 }
 
 func (a *App) runtimeTailCloseStep() lifecycle.CloseStep {
@@ -158,16 +241,41 @@ func (a *App) stopGhostPruneLoop(ctx context.Context) {
 	}
 }
 
-//nolint:funlen,maintidx // close 순서를 의도적으로 한곳에 모아 shutdown 시퀀싱이 드러나도록 유지한다. CloseStep 래핑으로 길이만 늘 뿐 분기 복잡도는 없다.
 func (a *App) closeSteps() []lifecycle.CloseStep {
-	steps := make([]lifecycle.CloseStep, 0, 10)
+	steps := append(a.h3IngressCloseSteps(), a.webhookAdmissionCloseSteps()...)
 
-	if a.webhook != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name:  "webhook",
-			Close: func(context.Context) error { return a.webhook.Close() },
-		})
+	steps = append(steps, a.workerCloseSteps()...)
+	steps = append(steps, a.resourceCloseSteps()...)
+
+	return steps
+}
+
+func (a *App) h3IngressCloseSteps() []lifecycle.CloseStep {
+	if a == nil || a.h3Server == nil {
+		return nil
 	}
+
+	return []lifecycle.CloseStep{{
+		Name:  "h3 ingress",
+		Close: func(ctx context.Context) error { return a.shutdownHTTP3Server(ctx) },
+	}}
+}
+
+func (a *App) webhookAdmissionCloseSteps() []lifecycle.CloseStep {
+	if a == nil || a.webhook == nil {
+		return nil
+	}
+
+	return []lifecycle.CloseStep{{
+		Name: "webhook admission",
+		Close: func(ctx context.Context) error {
+			return a.webhook.CloseContext(ctx)
+		},
+	}}
+}
+
+func (a *App) workerCloseSteps() []lifecycle.CloseStep {
+	steps := make([]lifecycle.CloseStep, 0, 4)
 
 	if a.webhookTaskPool != nil {
 		steps = append(steps, lifecycle.CloseStep{
@@ -186,6 +294,13 @@ func (a *App) closeSteps() []lifecycle.CloseStep {
 		})
 	}
 
+	if a.webhookInbox != nil {
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "webhook inbox",
+			Close: a.webhookInbox.CloseContext,
+		})
+	}
+
 	if a.botCloser != nil {
 		steps = append(steps, lifecycle.CloseStep{
 			Name: "bot",
@@ -200,6 +315,23 @@ func (a *App) closeSteps() []lifecycle.CloseStep {
 			},
 		})
 	}
+
+	if a.sessionStore != nil {
+		if closer, ok := a.sessionStore.(interface {
+			CloseContext(context.Context) error
+		}); ok {
+			steps = append(steps, lifecycle.CloseStep{
+				Name:  "session compaction pool",
+				Close: closer.CloseContext,
+			})
+		}
+	}
+
+	return steps
+}
+
+func (a *App) resourceCloseSteps() []lifecycle.CloseStep {
+	steps := make([]lifecycle.CloseStep, 0, 7)
 
 	if a.irisClient != nil {
 		steps = append(steps, lifecycle.CloseStep{
@@ -225,27 +357,6 @@ func (a *App) closeSteps() []lifecycle.CloseStep {
 		})
 	}
 
-	if a.h3Server != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name:  "h3 server",
-			Close: func(ctx context.Context) error { return a.shutdownHTTP3Server(ctx) },
-		})
-	}
-
-	if a.metricsServer != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name:  "metrics server",
-			Close: func(ctx context.Context) error { return a.shutdownMetricsServer(ctx) },
-		})
-	}
-
-	if a.pprofServer != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name:  "pprof server",
-			Close: func(ctx context.Context) error { return a.shutdownPprofServer(ctx) },
-		})
-	}
-
 	if a.quotaDB != nil {
 		steps = append(steps, lifecycle.CloseStep{
 			Name:  "quota db",
@@ -264,42 +375,19 @@ func (a *App) closeSteps() []lifecycle.CloseStep {
 		})
 	}
 
+	if a.metricsServer != nil {
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "metrics server",
+			Close: func(ctx context.Context) error { return a.shutdownMetricsServer(ctx) },
+		})
+	}
+
+	if a.pprofServer != nil {
+		steps = append(steps, lifecycle.CloseStep{
+			Name:  "pprof server",
+			Close: func(ctx context.Context) error { return a.shutdownPprofServer(ctx) },
+		})
+	}
+
 	return steps
-}
-
-func (a *App) shutdownHTTP3Server(ctx context.Context) error {
-	err := a.h3Server.Shutdown(ctx)
-	if err == nil || errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		if closeErr := a.h3Server.Close(); closeErr != nil && !errors.Is(closeErr, http.ErrServerClosed) {
-			return fmt.Errorf("force close h3 server after graceful shutdown deadline: %w", closeErr)
-		}
-
-		if a.logger != nil {
-			a.logger.Info("h3_graceful_shutdown_forced_close", slog.Any("reason", err))
-		}
-
-		return nil
-	}
-
-	return fmt.Errorf("shutdown h3 server: %w", err)
-}
-
-func (a *App) shutdownMetricsServer(ctx context.Context) error {
-	if err := a.metricsServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown metrics server: %w", err)
-	}
-
-	return nil
-}
-
-func (a *App) shutdownPprofServer(ctx context.Context) error {
-	if err := a.pprofServer.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown pprof server: %w", err)
-	}
-
-	return nil
 }

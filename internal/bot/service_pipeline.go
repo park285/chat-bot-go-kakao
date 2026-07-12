@@ -21,7 +21,7 @@ func (s *Service) newDependencyContext(ctx context.Context) (context.Context, co
 		timeout = s.generationTimeout
 	}
 
-	return withDetachedTimeout(ctx, timeout)
+	return withChildTimeout(ctx, timeout)
 }
 
 // generation_started의 elapsed_before_generation이 이 구간들의 소요 시간을 요약하므로 INFO에서는 잉여다.
@@ -71,29 +71,11 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *messageContext,
 }
 
 func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return withDetachedTimeout(ctx, generationTimeoutBoundedByHandlerDeadline(ctx, timeout))
-}
-
-func generationTimeoutBoundedByHandlerDeadline(ctx context.Context, timeout time.Duration) time.Duration {
-	deadline, ok := bottypes.DetachedRequestDeadline(ctx)
-	if !ok {
-		return timeout
-	}
-
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
-		return timeout
-	}
-
-	if timeout <= 0 || remaining < timeout {
-		return remaining
-	}
-
-	return timeout
+	return withChildTimeout(ctx, timeout)
 }
 
 func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return withDetachedTimeout(ctx, s.sessionAppendTimeout)
+	return withChildTimeout(ctx, s.sessionAppendTimeout)
 }
 
 func validateAnswerOutputs(output answerOutput) error {

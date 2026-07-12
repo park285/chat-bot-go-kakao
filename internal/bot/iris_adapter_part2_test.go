@@ -86,7 +86,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 			return
 		}
 
-		files := r.MultipartForm.File["image"]
+		files := r.MultipartForm.File[string(userLockScopeImage)]
 		if len(files) != 1 {
 			t.Errorf("image files = %d, want 1", len(files))
 			http.Error(w, "missing image", http.StatusBadRequest)
@@ -101,7 +101,7 @@ func TestConfirmedImageReplySenderPreservesMIMEType(t *testing.T) {
 			Delivery:  "sent",
 			RequestID: "req-mp4",
 			Room:      captureTestRoomID,
-			Type:      "image",
+			Type:      string(userLockScopeImage),
 		})
 	}))
 	defer server.Close()
@@ -141,7 +141,7 @@ func TestConfirmedImageReplySender_TreatsOmittedAcceptedDefaultsAsQueued(t *test
 			writeConfirmedImageReplyJSON(t, w, map[string]any{
 				"requestId": "req-omitted",
 				"room":      captureTestRoomID,
-				"type":      "image",
+				"type":      userLockScopeImage,
 			})
 		case iris.PathReplyStatus + "/req-omitted":
 			state.statusCount++

@@ -60,7 +60,6 @@ func (s Controller) handleSimStartCommand(ctx context.Context, meta *messageCont
 	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		s.runSimulationPipeline(jobCtx, jobMeta, "", parse.CommandSimStart)
 	}) {
-		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.queue_full"), "send_sim_start_queue_full_message_failed")
 	}
 }
@@ -95,7 +94,6 @@ func (s Controller) handleSimActionCommand(ctx context.Context, meta *messageCon
 	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		s.runSimulationPipeline(jobCtx, jobMeta, parsed.Prompt, parse.CommandSimAction)
 	}) {
-		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.queue_full"), "send_sim_action_queue_full_message_failed")
 	}
 }
@@ -181,7 +179,6 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *messageConte
 	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		s.runSimSaveCompaction(jobCtx, jobMeta, state)
 	}) {
-		release()
 		s.Deps.Runtime.SendSimReply(ctx, meta, s.Deps.Messages.Get("bot.errors.queue_full"), "send_sim_save_queue_full_message_failed")
 	}
 }

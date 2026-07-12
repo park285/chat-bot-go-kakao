@@ -20,9 +20,9 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewQueued(workerpool.QueuedConfig{Workers: 1, QueueSize: 1})
+	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
 
-	t.Cleanup(pool.StopAndWait)
+	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
 	svc.commandPool = pool
 
@@ -50,7 +50,7 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 		t.Fatal("EnqueueImageQuestion() = false, want true")
 	}
 
-	want := maxCommandJobTimeout(svc)
+	want := commandJobTimeout(svc, "image")
 
 	select {
 	case got := <-result:
@@ -63,7 +63,7 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 		}
 
 		if got.remaining < want-time.Second || got.remaining > want+5*time.Second {
-			t.Fatalf("image job ceiling remaining = %v, want ~%v (maxCommandJobTimeout) measured from job start", got.remaining, want)
+			t.Fatalf("image job ceiling remaining = %v, want ~%v measured from job start", got.remaining, want)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("image command job did not run within 2s")

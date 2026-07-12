@@ -89,7 +89,7 @@ func (r lawRuntimeStub) PromptCacheKey(meta *MessageMeta) string {
 	return "law-cache:" + meta.RoomID + ":" + meta.ThreadID + ":" + meta.UserID
 }
 
-func (r lawRuntimeStub) WithDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+func (r lawRuntimeStub) WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	base := context.WithoutCancel(ctx)
 
 	if timeout <= 0 {

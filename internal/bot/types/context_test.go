@@ -177,26 +177,6 @@ func TestSessionKeyArgsNilReceiver(t *testing.T) {
 	}
 }
 
-func TestDetachedRequestDeadline(t *testing.T) {
-	deadline := time.Now().Add(5 * time.Minute)
-	ctx := context.WithValue(t.Context(), DetachedRequestDeadlineContextKey{}, deadline)
-
-	got, ok := DetachedRequestDeadline(ctx)
-	if !ok || !got.Equal(deadline) {
-		t.Fatalf("DetachedRequestDeadline = (%v, %v), want (%v, true)", got, ok, deadline)
-	}
-}
-
-func TestDetachedRequestDeadlineAbsentAndNil(t *testing.T) {
-	if _, ok := DetachedRequestDeadline(t.Context()); ok {
-		t.Fatal("expected no deadline on bare context")
-	}
-
-	if _, ok := DetachedRequestDeadline(nil); ok { //nolint:staticcheck // nil ctx 허용 동작 자체를 고정하는 테스트
-		t.Fatal("expected no deadline on nil context")
-	}
-}
-
 func TestRequestTimeoutRemainingUsesCtxDeadlineFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -208,20 +188,6 @@ func TestRequestTimeoutRemainingUsesCtxDeadlineFirst(t *testing.T) {
 
 	if d <= 0 || d > 10*time.Second {
 		t.Fatalf("remaining %v outside (0, 10s]", d)
-	}
-}
-
-func TestRequestTimeoutRemainingFallsBackToDetached(t *testing.T) {
-	deadline := time.Now().Add(30 * time.Second)
-	ctx := context.WithValue(t.Context(), DetachedRequestDeadlineContextKey{}, deadline)
-
-	d, ok := RequestTimeoutRemaining(ctx)
-	if !ok {
-		t.Fatal("expected remaining from detached deadline fallback")
-	}
-
-	if d <= 0 || d > 30*time.Second {
-		t.Fatalf("remaining %v outside (0, 30s]", d)
 	}
 }
 

@@ -37,6 +37,7 @@ func TestManifestOrder(t *testing.T) {
 		"0019_memories_id_not_empty.sql",
 		"0020_memories_integrity_constraints.sql",
 		"0021_memories_integrity_constraints_validate.sql",
+		"0022_webhook_inbox.sql",
 	}
 
 	if len(got) != len(want) {
@@ -160,6 +161,14 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"session_metadata",
 		"session_sequence_counters",
 		"user_preferences",
+		"webhook_inbox",
+		"idx_webhook_inbox_claim",
+		"idx_webhook_inbox_ordering",
+		"idx_webhook_inbox_processing_lease",
+		"column webhook_inbox.message_id",
+		"column webhook_inbox.ordering_key",
+		"column webhook_inbox.payload",
+		"column webhook_inbox.status",
 		"column memories.scope_key",
 		"column session_metadata.thread_id",
 		"information_schema.columns",

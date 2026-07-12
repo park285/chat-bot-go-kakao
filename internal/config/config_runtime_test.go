@@ -16,6 +16,7 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 	t.Setenv("HTTP_WRITE_TIMEOUT", "33s")
 	t.Setenv("HTTP_IDLE_TIMEOUT", "77s")
 	t.Setenv("HTTP_SHUTDOWN_TIMEOUT", "11s")
+	t.Setenv("WORKER_SHUTDOWN_TIMEOUT", "47s")
 
 	applySharedServerTimeoutEnvConfig(cfg)
 
@@ -37,6 +38,10 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 
 	if cfg.HTTPShutdownTimeout != 11*time.Second {
 		t.Fatalf("HTTPShutdownTimeout = %v, want %v", cfg.HTTPShutdownTimeout, 11*time.Second)
+	}
+
+	if cfg.WorkerShutdownTimeout != 47*time.Second {
+		t.Fatalf("WorkerShutdownTimeout = %v, want %v", cfg.WorkerShutdownTimeout, 47*time.Second)
 	}
 }
 

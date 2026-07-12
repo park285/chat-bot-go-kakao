@@ -21,25 +21,16 @@ func (s Controller) executeGenerate(
 	messages []cliproxy.Message,
 	generate GenerateFunc,
 ) (cliproxy.CompletionResult, error) {
-	type generationResult struct {
-		answer cliproxy.CompletionResult
-		err    error
+	answer, err := generate(ctx, messages)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("execute generation: %w", err)
 	}
 
-	resultCh := make(chan generationResult, 1)
-
-	// crosscutting:allow 생성 결과는 resultCh로 합류되고, 대기는 ctx.Done으로 제한된다
-	go func() {
-		answer, err := generate(ctx, messages)
-		resultCh <- generationResult{answer: answer, err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		return cliproxy.CompletionResult{}, fmt.Errorf("generation context done: %w", ctx.Err())
-	case result := <-resultCh:
-		return result.answer, result.err
+	if cause := context.Cause(ctx); cause != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("generation context done: %w", cause)
 	}
+
+	return answer, nil
 }
 
 func (s Controller) generateAnswer(

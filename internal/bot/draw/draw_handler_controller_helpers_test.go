@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -99,13 +100,49 @@ type asyncTaskQueue struct {
 	wg     sync.WaitGroup
 }
 
-func (q *asyncTaskQueue) TrySubmit(task func()) bool {
+func (q *asyncTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
 	if q.reject {
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
+		}
+
 		return false
 	}
 
+	if task.OnAdmitted != nil {
+		task.OnAdmitted()
+	}
+
 	q.wg.Go(func() {
-		task()
+		base := task.Context
+		if base == nil {
+			base = context.Background()
+		}
+
+		jobCtx := context.WithoutCancel(base)
+		cancel := func() {}
+
+		if task.Timeout > 0 {
+			jobCtx, cancel = context.WithTimeout(jobCtx, task.Timeout)
+		}
+
+		defer cancel()
+
+		outcome := workerpool.JobOutcomeSuccess
+
+		func() {
+			defer func() {
+				if recover() != nil {
+					outcome = workerpool.JobOutcomePanic
+				}
+			}()
+
+			task.Run(jobCtx)
+		}()
+
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), outcome)
+		}
 	})
 
 	return true

@@ -237,6 +237,8 @@ func (h *lawControllerHarness) sendReplyWithPolicy(_ context.Context, _ *Message
 
 func (h *lawControllerHarness) enqueueCommandJob(ctx context.Context, meta *MessageMeta, release func(), run func(context.Context, *MessageMeta)) bool {
 	if h.queueFull {
+		release()
+
 		return false
 	}
 

@@ -4,18 +4,23 @@ import (
 	"context"
 	"testing"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 )
 
 type askCommandRecordingQueue struct {
 	accept      bool
 	submitCalls int
-	tasks       []func()
+	tasks       []workerpool.JobSpec
 }
 
-func (q *askCommandRecordingQueue) TrySubmit(task func()) bool {
+func (q *askCommandRecordingQueue) TrySubmit(task workerpool.JobSpec) bool {
 	q.submitCalls++
 	if !q.accept {
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
+		}
+
 		return false
 	}
 
@@ -24,9 +29,17 @@ func (q *askCommandRecordingQueue) TrySubmit(task func()) bool {
 	return true
 }
 
-func (q *askCommandRecordingQueue) StopAndWait() {}
+func (q *askCommandRecordingQueue) CloseContext(ctx context.Context) error {
+	for _, task := range q.tasks {
+		if task.Finalize != nil {
+			task.Finalize(ctx, workerpool.JobOutcomeShutdown)
+		}
+	}
 
-func (q *askCommandRecordingQueue) StopAndWaitContext(context.Context) error { return nil }
+	q.tasks = nil
+
+	return nil
+}
 
 func TestAskCommandUsageRejectsBannedUserEarly(t *testing.T) {
 	t.Parallel()

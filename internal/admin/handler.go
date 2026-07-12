@@ -24,24 +24,28 @@ type DependencyStatus struct {
 }
 
 type RuntimeSummary struct {
-	TraceConfigured      bool                      `json:"traceConfigured"`
-	MetricsEnabled       bool                      `json:"metricsEnabled"`
-	GuardEnabled         bool                      `json:"guardEnabled"`
-	WebhookWorkerCount   int                       `json:"webhookWorkerCount"`
-	WebhookQueueSize     int                       `json:"webhookQueueSize"`
-	WorkerProfileVersion int                       `json:"workerProfileVersion"`
-	WorkerProfileHash    string                    `json:"workerProfileHash,omitempty"`
-	SessionMaxTurns      int                       `json:"sessionMaxTurns"`
-	MemoryTopK           int                       `json:"memoryTopK"`
-	MemoryContextLimit   int                       `json:"memoryContextLimit"`
-	HandlerTimeout       string                    `json:"handlerTimeout"`
-	ShutdownTimeout      string                    `json:"shutdownTimeout"`
-	MemoryIndexTimeout   string                    `json:"memoryIndexTimeout"`
-	Transport            string                    `json:"transport"`
-	DrawWorkerProfile    *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
-	DrawPool             *DrawPoolSummary          `json:"drawPool,omitempty"`
-	DrawCounters         *DrawCountersSummary      `json:"drawCounters,omitempty"`
-	WebhookReceive       *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
+	TraceConfigured            bool                      `json:"traceConfigured"`
+	MetricsEnabled             bool                      `json:"metricsEnabled"`
+	GuardEnabled               bool                      `json:"guardEnabled"`
+	WebhookWorkerCount         int                       `json:"webhookWorkerCount"`
+	WebhookQueueSize           int                       `json:"webhookQueueSize"`
+	WorkerProfileVersion       int                       `json:"workerProfileVersion"`
+	WorkerProfileHash          string                    `json:"workerProfileHash,omitempty"`
+	IrisPipelineProfileHash    string                    `json:"irisPipelineProfileHash,omitempty"`
+	ChatbotJobProfileHash      string                    `json:"chatbotJobProfileHash,omitempty"`
+	EffectiveWorkerProfileHash string                    `json:"effectiveWorkerProfileHash,omitempty"`
+	SessionMaxTurns            int                       `json:"sessionMaxTurns"`
+	MemoryTopK                 int                       `json:"memoryTopK"`
+	MemoryContextLimit         int                       `json:"memoryContextLimit"`
+	HandlerTimeout             string                    `json:"handlerTimeout"`
+	ShutdownTimeout            string                    `json:"shutdownTimeout"`
+	WorkerShutdownTimeout      string                    `json:"workerShutdownTimeout"`
+	MemoryIndexTimeout         string                    `json:"memoryIndexTimeout"`
+	Transport                  string                    `json:"transport"`
+	DrawWorkerProfile          *DrawWorkerProfileSummary `json:"drawWorkerProfile,omitempty"`
+	DrawPool                   *DrawPoolSummary          `json:"drawPool,omitempty"`
+	DrawCounters               *DrawCountersSummary      `json:"drawCounters,omitempty"`
+	WebhookReceive             *WebhookReceiveSummary    `json:"webhookReceive,omitempty"`
 }
 
 type DrawWorkerProfileSummary struct {

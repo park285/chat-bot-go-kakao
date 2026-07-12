@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -13,7 +14,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
+
+var errWorkerPoolClosePanic = errors.New("worker pool close panicked")
 
 func (s *Service) Close() error {
 	if err := s.CloseContext(context.Background()); err != nil {
@@ -28,29 +32,55 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		return nil
 	}
 
-	pools := []struct {
+	type closeTarget struct {
 		name string
-		pool captureTaskQueue
-	}{
-		{"command pool", s.commandPool},
-		{"draw pool", s.drawPool},
-		{"chat summary pool", s.chatSummaryPool},
-		{"index pool", s.indexPool},
+		pool managedTaskQueue
 	}
 
-	var firstErr error
+	targets := make([]closeTarget, 0, 4)
 
-	for _, p := range pools {
-		if p.pool == nil {
-			continue
-		}
-
-		if err := p.pool.StopAndWaitContext(ctx); err != nil && firstErr == nil {
-			firstErr = fmt.Errorf("stop %s: %w", p.name, err)
+	for _, target := range []closeTarget{
+		{name: "command", pool: s.commandPool},
+		{name: "draw", pool: s.drawPool},
+		{name: "chat summary", pool: s.chatSummaryPool},
+		{name: "index", pool: s.indexPool},
+	} {
+		if target.pool != nil {
+			targets = append(targets, target)
 		}
 	}
 
-	return firstErr
+	result := make(chan error, len(targets))
+	logger := slog.Default()
+
+	if core := s.serviceCoreDeps; core != nil && core.logger != nil {
+		logger = core.logger
+	}
+
+	for _, target := range targets {
+		go runtimekit.RecoverLogged(logger, "worker_pool_close", func() {
+			closeErr := errWorkerPoolClosePanic
+
+			defer func() { result <- closeErr }()
+
+			if err := target.pool.CloseContext(ctx); err != nil {
+				closeErr = fmt.Errorf("stop %s pool: %w", target.name, err)
+
+				return
+			}
+
+			closeErr = nil
+		})
+	}
+
+	errs := make([]error, 0, len(targets))
+	for range targets {
+		if err := <-result; err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
@@ -289,7 +319,6 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		(answer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
-		release()
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.queue_full"), replyPolicy{
 			failureLog: "send_ask_queue_full_message_failed",
 		})

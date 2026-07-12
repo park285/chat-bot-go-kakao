@@ -339,7 +339,7 @@ func (c *Config) validateBotWebhookAndAgentMemory() []string {
 }
 
 func (c *Config) validateDrawWorkerPool() []string {
-	profile := c.DrawWorkerProfile
+	profile := normalizeDrawWorkerProfile(c.DrawWorkerProfile)
 	if profile.Version == 0 {
 		profile.Version = defaultDrawWorkerProfileVersion
 	}

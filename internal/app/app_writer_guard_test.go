@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/valkey-io/valkey-go"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -22,12 +24,18 @@ func TestAppCloseReleasesWriterGuard(t *testing.T) {
 		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
 	}
 
+	observer, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{valkeyEnv.addr}, DisableCache: true})
+	if err != nil {
+		t.Fatalf("create observer Valkey client: %v", err)
+	}
+	defer observer.Close()
+
 	app := &App{writerGuard: guard, valkeyClient: valkeyEnv.client}
 	if closeErr := app.Close(t.Context()); closeErr != nil {
 		t.Fatalf("Close() error = %v", closeErr)
 	}
 
-	exists, err := valkeyEnv.client.Do(t.Context(), valkeyEnv.client.B().Exists().Key(key).Build()).AsInt64()
+	exists, err := observer.Do(t.Context(), observer.B().Exists().Key(key).Build()).AsInt64()
 	if err != nil {
 		t.Fatalf("Exists(%q) error = %v", key, err)
 	}

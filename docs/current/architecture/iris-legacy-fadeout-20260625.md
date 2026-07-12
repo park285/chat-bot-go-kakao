@@ -32,7 +32,7 @@ The third mode is the highest-risk residue because it permanently opts out of th
 This PR retires explicit legacy pinning in `chat-bot-go-kakao` configuration validation:
 
 - `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled` now fails bot config validation.
-- `IRIS_WORKER_PROFILE_MODE=auto` remains allowed so a single controlled fallback path still exists during the fadeout window.
+- `IRIS_WORKER_PROFILE_MODE=auto` remains temporarily accepted only as a deprecated alias of `strict`; it no longer falls back.
 - `IRIS_WORKER_PROFILE_MODE=strict` remains allowed, but it now also fails validation if the final applied profile is still the shared legacy fallback profile.
 
 The key distinction is intentional: fallback is still possible only through `auto`, but operators can no longer deliberately pin the process to legacy behavior and forget to complete the cutover.
@@ -57,7 +57,7 @@ This is the implementation target. It now rejects explicit legacy worker-profile
 
 ### hololive-bot
 
-`hololive-bot` still consumes Iris runtime diagnostics for worker profile sizing, but it is a compatibility-assessment target here, not a code-change target. The important boundary is to avoid touching `hololive-app` while keeping bot-runtime behavior in mind. A follow-up should align its worker-profile fallback policy with the same `auto` versus `strict` posture once the chatbot change has soaked.
+`hololive-bot` consumes the same shared strict diagnostics envelope decoder and rejects identity/hash mismatches. `twentyq-bot` does not consume this worker-profile contract.
 
 ## Fadeout phases
 
@@ -65,7 +65,7 @@ This is the implementation target. It now rejects explicit legacy worker-profile
 
 Status: implemented in this PR.
 
-`chat-bot-go-kakao` no longer accepts `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled`. This closes the most dangerous operator footgun without removing the automatic fallback safety net.
+`chat-bot-go-kakao` no longer accepts `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled`, and `auto` is a warning-only strict alias. There is no automatic profile fallback.
 
 ### Phase 2 — production strict mode
 

@@ -40,43 +40,21 @@ func (r drawGenerationRequest) Prompt() string {
 	return r.prompt
 }
 
-func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, reservation QuotaReservation) {
-	remaining := reservation.Remaining
-	imageAcquired := false
-
-	defer func() {
-		recovered := recover()
-
-		if reservation.Remaining >= 0 && !imageAcquired && s.Deps.Runtime.ReleaseQuota(ctx, meta.UserID, reservation) {
-			remaining++
-		}
-
-		if recovered != nil {
-			if s.Deps.Logger != nil {
-				s.Deps.Logger.Error("draw_job_panic", slog.Any("panic", recovered), slog.String("room", meta.RoomID))
-			}
-
-			s.sendDrawFailureReply(ctx, meta)
-		}
-
-		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
-	}()
-
-	genCtx, cancel := s.Deps.Runtime.NewGenerationContext(ctx, drawImageTimeout)
-	defer cancel()
-
-	result, err := s.generateDrawImage(genCtx, request)
+func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest) bool {
+	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
-		return
+		return false
 	}
 
-	imageAcquired = result != nil && len(result.ImageData) > 0
+	imageAcquired := result != nil && len(result.ImageData) > 0
 
 	if s.sendDrawResult(ctx, meta, result) {
 		s.finalizeDraw(ctx, meta, promptText, result, request)
 	}
+
+	return imageAcquired
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) drawGenerationRequest {

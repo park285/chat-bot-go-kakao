@@ -68,7 +68,6 @@ func (c Controller) HandleLawCommand(ctx context.Context, meta *MessageMeta, par
 	if !c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *MessageMeta) {
 		c.HandleLaw(jobCtx, jobMeta, parsed.Prompt)
 	}) {
-		release()
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_law_queue_full_message_failed",
 		})

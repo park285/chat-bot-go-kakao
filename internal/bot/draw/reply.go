@@ -14,12 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-func (s Controller) runDrawJob(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, reservation QuotaReservation, release func()) {
-	defer release()
-
-	s.handleDrawRequest(ctx, meta, promptText, request, reservation)
-}
-
 func cloneMessageContext(meta *MessageMeta) *MessageMeta {
 	if meta == nil {
 		return &MessageMeta{}

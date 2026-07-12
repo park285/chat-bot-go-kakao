@@ -134,12 +134,16 @@ func (r *simTestRuntime) RenderAnswerOutput(answer string) string {
 func (r *simTestRuntime) EnqueueCommandJob(ctx context.Context, meta *messageContext, release func(), run func(context.Context, *messageContext)) bool {
 	r.enqueued++
 
-	_ = ctx
-	_ = meta
-	_ = release
-	_ = run
+	if r.queueFull {
+		release()
 
-	return !r.queueFull
+		return false
+	}
+
+	run(ctx, meta)
+	release()
+
+	return true
 }
 
 func (r *simTestRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {

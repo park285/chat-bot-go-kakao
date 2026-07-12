@@ -214,7 +214,7 @@ func (c Controller) completeLawRoute(
 	timeout time.Duration,
 ) (cliproxy.CompletionResult, time.Duration, bool) {
 	startedAt := time.Now()
-	routeCtx, cancel := c.Deps.Runtime.WithDetachedTimeout(ctx, timeout)
+	routeCtx, cancel := c.Deps.Runtime.WithTimeout(ctx, timeout)
 
 	defer cancel()
 

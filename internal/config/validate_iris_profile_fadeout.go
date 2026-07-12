@@ -15,7 +15,7 @@ func (c *Config) validateIrisWorkerProfileFadeout() []string {
 		return c.validateStrictIrisWorkerProfile()
 	case irisWorkerProfileModeLegacy, "off", "disabled":
 		return []string{fmt.Sprintf(
-			"%s=%s is retired; unset it for auto diagnostics, or set %s=strict after Iris runtime diagnostics is mandatory",
+			"%s=%s is retired; set %s=strict (auto is only a deprecated strict alias)",
 			irisWorkerProfileModeEnv,
 			mode,
 			irisWorkerProfileModeEnv,

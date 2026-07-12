@@ -24,12 +24,13 @@ type Context struct {
 }
 
 type CaptureRequest struct {
-	CaptureID string
-	RoomID    string
-	UserID    string
-	ThreadID  string
-	Prompt    string
-	Answer    string
-	Model     string
-	When      time.Time
+	CaptureID     string
+	RoomID        string
+	UserID        string
+	ThreadID      string
+	Prompt        string
+	Answer        string
+	Model         string
+	When          time.Time
+	CommitReserve time.Duration
 }

@@ -3,7 +3,6 @@ package bot
 import (
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -58,27 +57,26 @@ func newServiceCoreDeps(
 
 type serviceAsyncDeps struct {
 	memoryCapture   *memcapture.Coordinator
-	indexPool       captureTaskQueue
+	indexPool       managedTaskQueue
 	indexLimiter    *rate.Limiter
-	commandPool     captureTaskQueue
-	commandJobs     sync.WaitGroup
-	drawPool        captureTaskQueue
-	chatSummaryPool captureTaskQueue
+	commandPool     managedTaskQueue
+	drawPool        managedTaskQueue
+	chatSummaryPool managedTaskQueue
 }
 
 func newServiceAsyncDeps(
 	opts *Options,
 	publisher capturePublisher,
-	pool captureTaskQueue,
+	pool managedTaskQueue,
 	limiter *rate.Limiter,
-	commandPool captureTaskQueue,
-	drawPool captureTaskQueue,
-	chatSummaryPool captureTaskQueue,
+	commandPool managedTaskQueue,
+	drawPool managedTaskQueue,
+	chatSummaryPool managedTaskQueue,
 	logger *slog.Logger,
 	metrics botMetrics,
 ) *serviceAsyncDeps {
 	return &serviceAsyncDeps{
-		memoryCapture:   newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts.CaptureTimeout, pool, limiter, logger, metrics),
+		memoryCapture:   newMemoryCaptureCoordinatorIfEnabled(opts.LongTermMemoryEnabled, publisher, opts, pool, limiter, logger, metrics),
 		indexPool:       pool,
 		indexLimiter:    limiter,
 		commandPool:     commandPool,
@@ -197,8 +195,7 @@ type serviceRuntimeConfig struct {
 	generationTimeout            time.Duration
 	imageVisionTimeout           time.Duration
 	imageVisionMinBudget         time.Duration
-	commandWorkers               int
-	commandQueueSize             int
+	workerPolicy                 managedWorkerPolicy
 	streamGen                    streamGenerator
 	streamGenerationTimeout      time.Duration
 	streamNotifyFirstDelay       time.Duration
@@ -217,16 +214,43 @@ type serviceRuntimeConfig struct {
 	webSearchResearcher          answer.WebSearchResearcher
 }
 
+type managedWorkerPolicy struct {
+	commandMaxQueueAge        time.Duration
+	commandCleanupTimeout     time.Duration
+	commandAskJobTimeout      time.Duration
+	commandImageJobTimeout    time.Duration
+	commandLawJobTimeout      time.Duration
+	commandSimJobTimeout      time.Duration
+	drawJobTimeout            time.Duration
+	drawMaxQueueAge           time.Duration
+	drawCleanupTimeout        time.Duration
+	chatSummaryJobTimeout     time.Duration
+	chatSummaryMaxQueueAge    time.Duration
+	chatSummaryCleanupTimeout time.Duration
+}
+
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
 	designatedUserNames := normalizeRoomScopedUserNames(opts.DesignatedUserNames)
 	designatedNameIndex, _ := profile.BuildDesignatedNameIndex(designatedUserNames)
 
 	return &serviceRuntimeConfig{
-		generationTimeout:            opts.GenerationTimeout,
-		imageVisionTimeout:           opts.ImageVisionTimeout,
-		imageVisionMinBudget:         opts.ImageVisionMinBudget,
-		commandWorkers:               opts.CommandWorkers,
-		commandQueueSize:             opts.CommandQueueSize,
+		generationTimeout:    opts.GenerationTimeout,
+		imageVisionTimeout:   opts.ImageVisionTimeout,
+		imageVisionMinBudget: opts.ImageVisionMinBudget,
+		workerPolicy: managedWorkerPolicy{
+			commandMaxQueueAge:        opts.CommandMaxQueueAge,
+			commandCleanupTimeout:     opts.CommandCleanupTimeout,
+			commandAskJobTimeout:      opts.CommandAskJobTimeout,
+			commandImageJobTimeout:    opts.CommandImageJobTimeout,
+			commandLawJobTimeout:      opts.CommandLawJobTimeout,
+			commandSimJobTimeout:      opts.CommandSimJobTimeout,
+			drawJobTimeout:            opts.DrawJobTimeout,
+			drawMaxQueueAge:           opts.DrawMaxQueueAge,
+			drawCleanupTimeout:        opts.DrawCleanupTimeout,
+			chatSummaryJobTimeout:     opts.ChatSummaryJobTimeout,
+			chatSummaryMaxQueueAge:    opts.ChatSummaryMaxQueueAge,
+			chatSummaryCleanupTimeout: opts.ChatSummaryCleanupTimeout,
+		},
 		streamGen:                    resolveStreamGenerator(generator),
 		streamGenerationTimeout:      positiveDuration(opts.StreamGenerationTimeout, 3*time.Minute),
 		streamNotifyFirstDelay:       positiveDuration(opts.StreamNotifyFirstDelay, 10*time.Second),
