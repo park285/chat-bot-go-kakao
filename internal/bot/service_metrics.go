@@ -14,6 +14,7 @@ type botMetrics interface {
 	ObserveBotReplyFailure()
 	ObserveBotAnswerReply()
 	ObserveBotMemoryCaptureEnqueueFailure()
+	ObserveBotMemoryCaptureStaleDrop()
 	ObserveBotSessionAppendFailure()
 	ObserveBotAlreadyProcessing()
 	ObserveDrawAccepted()
@@ -51,6 +52,8 @@ func (noopBotMetrics) ObserveBotReplyFailure() {}
 func (noopBotMetrics) ObserveBotAnswerReply() {}
 
 func (noopBotMetrics) ObserveBotMemoryCaptureEnqueueFailure() {}
+
+func (noopBotMetrics) ObserveBotMemoryCaptureStaleDrop() {}
 
 func (noopBotMetrics) ObserveBotSessionAppendFailure() {}
 

@@ -65,6 +65,10 @@ func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
 	return drawImageTimeout
 }
 
+func (r drawRuntimeStub) DrawLockTimeout() time.Duration {
+	return drawMaxQueueAge + drawImageTimeout + lockSlack
+}
+
 func (r drawRuntimeStub) RejectIfBanned(meta *MessageMeta) bool {
 	return r.h.rejectIfBanned(meta)
 }

@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -27,21 +27,37 @@ type MemoryV2Runtime struct {
 	logger         *slog.Logger
 	guard          memoryv2.Guard
 
-	compactMu       sync.Mutex
-	compactInFlight map[string]struct{}
-	compactPending  map[string]struct{}
-	beforeIdle      func(string)
+	compactMu          sync.Mutex
+	compactInFlight    map[string]struct{}
+	compactPending     map[string]struct{}
+	beforeIdle         func(string)
+	compactPoolMu      sync.Mutex
+	compactPool        *workerpool.ManagedPool
+	compactPoolConfig  workerpool.ManagedConfig
+	compactMaxQueueAge time.Duration
+	compactPoolClosed  bool
 }
 
 type MemoryV2Options struct {
-	PatchClient    *cliproxy.Client
-	PatchModel     string
-	DefaultModel   string
-	PatchTimeout   time.Duration
-	CompactTimeout time.Duration
-	Logger         *slog.Logger
-	Guard          memoryv2.Guard
+	PatchClient              *cliproxy.Client
+	PatchModel               string
+	DefaultModel             string
+	PatchTimeout             time.Duration
+	CompactTimeout           time.Duration
+	Logger                   *slog.Logger
+	Guard                    memoryv2.Guard
+	CompactionWorkers        int
+	CompactionQueueSize      int
+	CompactionMaxQueueAge    time.Duration
+	CompactionCleanupTimeout time.Duration
 }
+
+const (
+	defaultMemoryV2CompactionWorkers        = 2
+	defaultMemoryV2CompactionQueueSize      = 64
+	defaultMemoryV2CompactionMaxQueueAge    = 30 * time.Second
+	defaultMemoryV2CompactionCleanupTimeout = 5 * time.Second
+)
 
 type memoryV2PatchGenerator interface {
 	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memoryv2.Patch, error)
@@ -57,6 +73,12 @@ func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtim
 		compactTimeout:  20 * time.Second,
 		compactInFlight: map[string]struct{}{},
 		compactPending:  map[string]struct{}{},
+		compactPoolConfig: workerpool.ManagedConfig{
+			Workers:         defaultMemoryV2CompactionWorkers,
+			QueueSize:       defaultMemoryV2CompactionQueueSize,
+			FinalizeTimeout: defaultMemoryV2CompactionCleanupTimeout,
+		},
+		compactMaxQueueAge: defaultMemoryV2CompactionMaxQueueAge,
 	}
 }
 
@@ -76,6 +98,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 	timeout := resolveMemoryV2PatchTimeout(opts)
 
 	s.memoryV2.compactTimeout = resolveMemoryV2CompactTimeout(opts, timeout)
+	s.memoryV2.configureCompactionPool(opts)
 
 	if opts.PatchClient == nil {
 		s.memoryV2.generator = nil
@@ -151,119 +174,6 @@ func (s *Store) appendMemoryV2(ctx context.Context, sid, roomID, userID, prompt,
 	s.scheduleMemoryV2Compaction(ctx, sid)
 
 	return nil
-}
-
-func (r *MemoryV2Runtime) markPendingCompaction(sid string) {
-	r.compactMu.Lock()
-
-	r.compactPending[sid] = struct{}{}
-	r.compactMu.Unlock()
-}
-
-func (r *MemoryV2Runtime) finishCompaction(sid string) bool {
-	if r.beforeIdle != nil {
-		r.beforeIdle(sid)
-	}
-
-	r.compactMu.Lock()
-	defer r.compactMu.Unlock()
-
-	if _, ok := r.compactPending[sid]; ok {
-		return true
-	}
-
-	delete(r.compactInFlight, sid)
-
-	return false
-}
-
-func (r *MemoryV2Runtime) claimPendingCompaction(sid string) bool {
-	r.compactMu.Lock()
-	defer r.compactMu.Unlock()
-
-	if _, ok := r.compactPending[sid]; !ok {
-		return false
-	}
-
-	delete(r.compactPending, sid)
-
-	return true
-}
-
-func (s *Store) scheduleMemoryV2Compaction(parent context.Context, sid string) {
-	if !s.canScheduleMemoryV2Compaction() {
-		return
-	}
-
-	s.memoryV2.markPendingCompaction(sid)
-
-	if !s.memoryV2.tryStartCompaction(sid) {
-		return
-	}
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				logger := s.memoryV2.logger
-				if logger == nil {
-					logger = slog.Default()
-				}
-
-				logger.Error("goroutine_panic_recovered",
-					slog.String("goroutine", "memoryv2_compaction"),
-					slog.String("panic", fmt.Sprint(r)),
-					slog.String("stack", string(debug.Stack())),
-				)
-			}
-		}()
-
-		s.runMemoryV2CompactionLoop(parent, sid)
-	}()
-}
-
-func (s *Store) canScheduleMemoryV2Compaction() bool {
-	return s != nil && s.memoryV2 != nil && s.memoryV2.generator != nil
-}
-
-func (s *Store) runMemoryV2CompactionLoop(parent context.Context, sid string) {
-	for {
-		if !s.memoryV2.claimPendingCompaction(sid) {
-			if !s.memoryV2.finishCompaction(sid) {
-				return
-			}
-
-			continue
-		}
-
-		if s.runMemoryV2CompactionOnce(parent, sid) {
-			continue
-		}
-
-		if !s.memoryV2.finishCompaction(sid) {
-			return
-		}
-	}
-}
-
-func (s *Store) runMemoryV2CompactionOnce(parent context.Context, sid string) bool {
-	compactCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), s.memoryV2.compactTimeout)
-	compacted, err := s.maybeCompactMemoryV2(compactCtx, sid)
-
-	cancel()
-
-	if err != nil {
-		if s.memoryV2.logger != nil {
-			s.memoryV2.logger.Warn("session_memoryv2_compact_failed", slog.Any("error", err), slog.String("sid", sid))
-		}
-
-		return false
-	}
-
-	if compacted && s.memoryV2.logger != nil {
-		s.memoryV2.logger.Debug("session_memoryv2_compacted", slog.String("sid", sid))
-	}
-
-	return true
 }
 
 func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, error) {

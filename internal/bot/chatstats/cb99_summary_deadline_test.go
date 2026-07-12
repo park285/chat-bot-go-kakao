@@ -7,9 +7,9 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -47,8 +47,23 @@ func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {
 
 type asyncSummaryPool struct{}
 
-func (asyncSummaryPool) TrySubmit(task func()) bool {
-	go task()
+func (asyncSummaryPool) TrySubmit(task workerpool.JobSpec) bool {
+	go func() {
+		jobCtx := context.WithoutCancel(task.Context)
+		cancel := func() {}
+
+		if task.Timeout > 0 {
+			jobCtx, cancel = context.WithTimeout(jobCtx, task.Timeout)
+		}
+
+		defer cancel()
+
+		task.Run(jobCtx)
+
+		if task.Finalize != nil {
+			task.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+		}
+	}()
 
 	return true
 }
@@ -81,16 +96,6 @@ type stubSummaryCursors struct{}
 
 func (stubSummaryCursors) Load(_ context.Context, _ Scope) (int64, bool, error) { return 0, false, nil }
 func (stubSummaryCursors) Store(_ context.Context, _ Scope, _ int64) error      { return nil }
-
-func boundedSummaryGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if deadline, ok := bottypes.DetachedRequestDeadline(ctx); ok {
-		if remaining := time.Until(deadline); remaining > 0 && (timeout <= 0 || remaining < timeout) {
-			timeout = remaining
-		}
-	}
-
-	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
-}
 
 func testSummaryPrompts(t *testing.T) *prompt.Store {
 	t.Helper()
@@ -137,7 +142,7 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 		Prompts:                 testSummaryPrompts(t),
 		Metrics:                 noopSummaryMetrics{},
 		GenerationTimeout:       generationTimeout,
-		NewGenerationContext:    boundedSummaryGenerationContext,
+		NewGenerationContext:    context.WithTimeout,
 		RejectIfBanned:          func(*MessageMeta) bool { return false },
 		SendReplyWithPolicy:     func(context.Context, *MessageMeta, string, ReplyPolicy) bool { return true },
 		SendChatAnalyticsError:  func(context.Context, *MessageMeta, string) {},
@@ -154,12 +159,9 @@ func runSummaryDeadlineCase(t *testing.T, deadlineUntil, generationTimeout time.
 	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(deadlineUntil))
 	t.Cleanup(cancel)
 
-	start, ok := c.enqueueChatSummary(inbound, &MessageMeta{RoomID: "1"}, func() {})
-	if !ok {
+	if ok := c.enqueueChatSummary(inbound, &MessageMeta{RoomID: "1"}, func() {}); !ok {
 		t.Fatal("enqueueChatSummary returned not ok")
 	}
-
-	start <- true
 
 	select {
 	case <-gen.done:
@@ -175,16 +177,16 @@ func runSummaryDeadlineCase(t *testing.T, deadlineUntil, generationTimeout time.
 	return deadline, hasDeadline
 }
 
-func TestCB99SummaryDetachedJobBoundedByRequestDeadline_e26dd55a(t *testing.T) {
+func TestSummaryJobBudgetStartsAtDequeueAndIgnoresInboundDeadline(t *testing.T) {
 	t.Parallel()
 
 	deadline, hasDeadline := runSummaryDeadlineCase(t, 5*time.Second, 10*time.Minute)
 	if !hasDeadline {
-		t.Fatal("summary generation ctx has no deadline; detached job is unbounded past request deadline")
+		t.Fatal("summary generation ctx has no deadline; managed job budget is missing")
 	}
 
-	if remaining := time.Until(deadline); remaining > 6*time.Second {
-		t.Fatalf("summary generation deadline remaining = %v, want clamped to ~5s request deadline (min(deadline, GenerationTimeout))", remaining)
+	if remaining := time.Until(deadline); remaining < 9*time.Minute || remaining > 10*time.Minute {
+		t.Fatalf("summary generation deadline remaining = %v, want dequeue-time 10m budget without webhook deadline leakage", remaining)
 	}
 }
 

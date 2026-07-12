@@ -55,17 +55,32 @@ type Options struct {
 }
 
 type AsyncOptions struct {
-	CaptureTimeout       time.Duration
-	CaptureWorkers       int
-	CaptureQueueSize     int
-	CaptureRateLimit     float64
-	CaptureRateBurst     int
-	CommandWorkers       int
-	CommandQueueSize     int
-	ChatSummaryWorkers   int
-	ChatSummaryQueueSize int
-	DrawWorkers          int
-	DrawQueueSize        int
+	CaptureTimeout            time.Duration
+	CaptureMaxQueueAge        time.Duration
+	CaptureCleanupTimeout     time.Duration
+	CaptureDBCommitReserve    time.Duration
+	CaptureWorkers            int
+	CaptureQueueSize          int
+	CaptureRateLimit          float64
+	CaptureRateBurst          int
+	CommandWorkers            int
+	CommandQueueSize          int
+	CommandMaxQueueAge        time.Duration
+	CommandCleanupTimeout     time.Duration
+	CommandAskJobTimeout      time.Duration
+	CommandImageJobTimeout    time.Duration
+	CommandLawJobTimeout      time.Duration
+	CommandSimJobTimeout      time.Duration
+	ChatSummaryWorkers        int
+	ChatSummaryQueueSize      int
+	ChatSummaryJobTimeout     time.Duration
+	ChatSummaryMaxQueueAge    time.Duration
+	ChatSummaryCleanupTimeout time.Duration
+	DrawWorkers               int
+	DrawQueueSize             int
+	DrawJobTimeout            time.Duration
+	DrawMaxQueueAge           time.Duration
+	DrawCleanupTimeout        time.Duration
 }
 
 type SimOptions struct {
@@ -129,6 +144,9 @@ func withDefaultOptions(opts *Options) *Options {
 	}
 
 	opts.CaptureTimeout = positiveDuration(opts.CaptureTimeout, 20*time.Second)
+	opts.CaptureMaxQueueAge = positiveDuration(opts.CaptureMaxQueueAge, 30*time.Second)
+	opts.CaptureCleanupTimeout = positiveDuration(opts.CaptureCleanupTimeout, 5*time.Second)
+	opts.CaptureDBCommitReserve = positiveDuration(opts.CaptureDBCommitReserve, 3*time.Second)
 	opts.GenerationTimeout = positiveDuration(opts.GenerationTimeout, 45*time.Second)
 	opts.ImageVisionTimeout = positiveDuration(opts.ImageVisionTimeout, 90*time.Second)
 	opts.ImageVisionMinBudget = positiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
@@ -138,10 +156,18 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.CaptureQueueSize = positiveInt(opts.CaptureQueueSize, 256)
 	opts.CommandWorkers = positiveInt(opts.CommandWorkers, 4)
 	opts.CommandQueueSize = positiveInt(opts.CommandQueueSize, 128)
+	opts.CommandMaxQueueAge = positiveDuration(opts.CommandMaxQueueAge, 30*time.Second)
+	opts.CommandCleanupTimeout = positiveDuration(opts.CommandCleanupTimeout, 15*time.Second)
 	opts.ChatSummaryWorkers = positiveInt(opts.ChatSummaryWorkers, 4)
 	opts.ChatSummaryQueueSize = positiveInt(opts.ChatSummaryQueueSize, 64)
+	opts.ChatSummaryJobTimeout = positiveDuration(opts.ChatSummaryJobTimeout, 2*time.Minute)
+	opts.ChatSummaryMaxQueueAge = positiveDuration(opts.ChatSummaryMaxQueueAge, 30*time.Second)
+	opts.ChatSummaryCleanupTimeout = positiveDuration(opts.ChatSummaryCleanupTimeout, 15*time.Second)
 	opts.DrawWorkers = positiveInt(opts.DrawWorkers, 2)
 	opts.DrawQueueSize = positiveInt(opts.DrawQueueSize, 32)
+	opts.DrawJobTimeout = positiveDuration(opts.DrawJobTimeout, 10*time.Minute)
+	opts.DrawMaxQueueAge = positiveDuration(opts.DrawMaxQueueAge, 30*time.Second)
+	opts.DrawCleanupTimeout = positiveDuration(opts.DrawCleanupTimeout, 15*time.Second)
 	opts.CaptureRateBurst = positiveInt(opts.CaptureRateBurst, 1)
 
 	if opts.ObservedImageStore == nil {

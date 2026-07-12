@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
@@ -70,7 +71,13 @@ func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcap
 
 	captureInput := resolveAgentMemoryCaptureRequest(input)
 
-	candidates, err := p.extractor.ExtractMemories(ctx, &gemini.MemoryExtractionInput{
+	extractionCtx, cancel, err := memoryExtractionContext(ctx, captureInput.CommitReserve)
+	if err != nil {
+		return fmt.Errorf("create memory extraction context: %w", err)
+	}
+	defer cancel()
+
+	candidates, err := p.extractor.ExtractMemories(extractionCtx, &gemini.MemoryExtractionInput{
 		RoomID:   captureInput.RoomID,
 		UserID:   captureInput.UserID,
 		ThreadID: captureInput.ThreadID,
@@ -96,6 +103,26 @@ func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcap
 	}
 
 	return nil
+}
+
+func memoryExtractionContext(ctx context.Context, commitReserve time.Duration) (context.Context, context.CancelFunc, error) {
+	if commitReserve <= 0 {
+		return ctx, func() {}, nil
+	}
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return ctx, func() {}, nil
+	}
+
+	extractionDeadline := deadline.Add(-commitReserve)
+	if !time.Now().Before(extractionDeadline) {
+		return nil, nil, fmt.Errorf("memory capture budget is smaller than commit reserve %s", commitReserve)
+	}
+
+	extractionCtx, cancel := context.WithDeadline(ctx, extractionDeadline)
+
+	return extractionCtx, cancel, nil
 }
 
 type disabledCapturePublisher struct{}

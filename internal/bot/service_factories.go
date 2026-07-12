@@ -2,7 +2,6 @@ package bot
 
 import (
 	"log/slog"
-	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
 	"golang.org/x/time/rate"
@@ -18,31 +17,35 @@ func newCaptureLimiter(opts *Options) *rate.Limiter {
 	return rate.NewLimiter(rate.Limit(opts.CaptureRateLimit), opts.CaptureRateBurst)
 }
 
-func newCapturePool(opts *Options) captureTaskQueue {
-	return workerpool.NewQueued(workerpool.QueuedConfig{
-		Workers:   opts.CaptureWorkers,
-		QueueSize: opts.CaptureQueueSize,
+func newCapturePool(opts *Options) managedTaskQueue {
+	return workerpool.NewManaged(workerpool.ManagedConfig{
+		Workers:         opts.CaptureWorkers,
+		QueueSize:       opts.CaptureQueueSize,
+		FinalizeTimeout: opts.CaptureCleanupTimeout,
 	})
 }
 
-func newCommandPool(opts *Options) captureTaskQueue {
-	return workerpool.NewQueued(workerpool.QueuedConfig{
-		Workers:   opts.CommandWorkers,
-		QueueSize: opts.CommandQueueSize,
+func newCommandPool(opts *Options) managedTaskQueue {
+	return workerpool.NewManaged(workerpool.ManagedConfig{
+		Workers:         opts.CommandWorkers,
+		QueueSize:       opts.CommandQueueSize,
+		FinalizeTimeout: opts.CommandCleanupTimeout,
 	})
 }
 
-func newDrawPool(opts *Options) captureTaskQueue {
-	return workerpool.NewQueued(workerpool.QueuedConfig{
-		Workers:   opts.DrawWorkers,
-		QueueSize: opts.DrawQueueSize,
+func newDrawPool(opts *Options) managedTaskQueue {
+	return workerpool.NewManaged(workerpool.ManagedConfig{
+		Workers:         opts.DrawWorkers,
+		QueueSize:       opts.DrawQueueSize,
+		FinalizeTimeout: opts.DrawCleanupTimeout,
 	})
 }
 
-func newChatSummaryPool(opts *Options) captureTaskQueue {
-	return workerpool.NewQueued(workerpool.QueuedConfig{
-		Workers:   opts.ChatSummaryWorkers,
-		QueueSize: opts.ChatSummaryQueueSize,
+func newChatSummaryPool(opts *Options) managedTaskQueue {
+	return workerpool.NewManaged(workerpool.ManagedConfig{
+		Workers:         opts.ChatSummaryWorkers,
+		QueueSize:       opts.ChatSummaryQueueSize,
+		FinalizeTimeout: opts.ChatSummaryCleanupTimeout,
 	})
 }
 
@@ -78,10 +81,14 @@ func defaultSessionMaxPinned(n int) int {
 	return n
 }
 
-func newMemoryCaptureCoordinatorIfEnabled(enabled bool, publisher capturePublisher, captureTimeout time.Duration, pool captureTaskQueue, limiter *rate.Limiter, logger *slog.Logger, metrics botMetrics) *memcapture.Coordinator {
+func newMemoryCaptureCoordinatorIfEnabled(enabled bool, publisher capturePublisher, opts *Options, pool managedTaskQueue, limiter *rate.Limiter, logger *slog.Logger, metrics botMetrics) *memcapture.Coordinator {
 	if !enabled {
 		return nil
 	}
 
-	return memcapture.NewCoordinator(publisher, captureTimeout, pool, limiter, logger, metrics)
+	return memcapture.NewManagedCoordinator(publisher, memcapture.Config{
+		JobTimeout:      opts.CaptureTimeout,
+		MaxQueueAge:     opts.CaptureMaxQueueAge,
+		DBCommitReserve: opts.CaptureDBCommitReserve,
+	}, pool, limiter, logger, metrics)
 }

@@ -24,6 +24,7 @@ import (
 
 type testValkeyClientEnv struct {
 	client  valkey.Client
+	addr    string
 	cleanup func()
 }
 
@@ -46,6 +47,7 @@ func newTestValkeyClient(t *testing.T) testValkeyClientEnv {
 
 	return testValkeyClientEnv{
 		client:  vc,
+		addr:    server.Addr(),
 		cleanup: func() { vc.Close(); server.Close() },
 	}
 }

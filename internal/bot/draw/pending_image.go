@@ -61,13 +61,12 @@ func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *Messa
 
 	request := s.buildUploadedDrawEditRequest(snapshot.prompt, snapshot.systemInstruction, baseImage)
 
-	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
+	release, locked := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !locked {
 		return
 	}
 
 	if !s.enqueueDrawEdit(ctx, meta, promptText, request, release, observeAccepted) {
-		release()
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{
 			FailureLog: "send_draw_queue_full_message_failed",
 		})

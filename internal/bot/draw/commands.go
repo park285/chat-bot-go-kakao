@@ -3,17 +3,20 @@ package draw
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 const (
 	drawImageTimeout           = 10 * time.Minute
 	drawImageRefreshAfterEdits = 4
+	drawMaxQueueAge            = 30 * time.Second
 	lockSlack                  = 15 * time.Second
 )
 
@@ -62,14 +65,13 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 		return
 	}
 
-	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, drawImageTimeout+lockSlack)
+	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !ok {
 		return
 	}
 
 	acceptedMessageKey := drawAcceptedMessageKey(request)
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
-		release()
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{
 			FailureLog: "send_draw_queue_full_message_failed",
 		})
@@ -91,98 +93,146 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 }
 
 func (s Controller) enqueueDraw(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
+	return s.enqueueDrawJob(ctx, meta, promptText, request, acceptedMessageKey, release, true)
+}
+
+func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
+	return s.enqueueDrawJob(ctx, meta, promptText, request, "bot.draw.edit_accepted", release, observeAccepted)
+}
+
+type drawJobState struct {
+	started       bool
+	imageAcquired bool
+}
+
+func (s Controller) enqueueDrawJob(
+	ctx context.Context,
+	meta *MessageMeta,
+	promptText string,
+	request drawGenerationRequest,
+	acceptedMessageKey string,
+	release func(),
+	observeAccepted bool,
+) bool {
 	if s.Deps.DrawPool == nil {
+		releaseDrawLock(release)
+
 		return false
 	}
 
 	jobMeta := cloneMessageContext(meta)
 	jobRequest := cloneDrawGenerationRequest(request)
-	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
-	start := make(chan bool, 1)
-	reservation := QuotaReservation{Remaining: -1}
+	reservation, ok := s.reserveDrawQuota(ctx, meta)
 
-	if ok := s.Deps.DrawPool.TrySubmit(func() {
-		if !<-start {
-			return
-		}
-
-		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, reservation, release)
-	}); !ok {
-		s.Deps.Metrics.ObserveDrawQueueFull()
-		logDrawQueueFull(s.Deps.Logger, meta)
-
-		return false
-	}
-
-	quotaReservation, ok := s.reserveDrawQuota(ctx, meta)
 	if !ok {
-		release()
-
-		start <- false
+		releaseDrawLock(release)
 
 		return true
 	}
 
-	reservation = quotaReservation
+	state := &drawJobState{}
+	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	s.Deps.Metrics.ObserveDrawAccepted()
-	s.Deps.Metrics.ObserveBotAskAccepted()
-	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
-		FailureLog: "send_draw_accepted_message_failed",
-	})
+	var finalizeOnce sync.Once
 
-	start <- true
+	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+		finalizeOnce.Do(func() {
+			s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
+			finishInbox(outcome)
+		})
+	}
+	job := workerpool.JobSpec{
+		Context:     ctx,
+		Kind:        drawJobKind(jobRequest),
+		Timeout:     s.drawJobTimeout(),
+		MaxQueueAge: s.drawMaxQueueAge(),
+		Run: func(jobCtx context.Context) {
+			state.started = true
+
+			if observeAccepted {
+				s.Deps.Metrics.ObserveDrawAccepted()
+				s.Deps.Metrics.ObserveBotAskAccepted()
+			}
+
+			s.Deps.Runtime.SendReplyWithPolicy(jobCtx, jobMeta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
+				FailureLog: "send_draw_edit_accepted_message_failed",
+			})
+
+			state.imageAcquired = s.handleDrawRequest(jobCtx, jobMeta, promptText, jobRequest)
+		},
+		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+			finalize(cleanupCtx, outcome)
+		},
+	}
+
+	if ok := s.Deps.DrawPool.TrySubmit(job); !ok {
+		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
+
+		return false
+	}
 
 	return true
 }
 
-func (s Controller) enqueueDrawEdit(ctx context.Context, meta *MessageMeta, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
-	if s.Deps.DrawPool == nil {
-		return false
+func (s Controller) finalizeDrawJob(
+	ctx context.Context,
+	meta *MessageMeta,
+	reservation QuotaReservation,
+	state *drawJobState,
+	release func(),
+	outcome workerpool.JobOutcome,
+) {
+	releaseDrawLock(release)
+
+	remaining := reservation.Remaining
+	if reservation.Remaining >= 0 && !state.imageAcquired && s.Deps.Runtime.ReleaseQuota(ctx, meta.UserID, reservation) {
+		remaining++
 	}
 
-	jobMeta := cloneMessageContext(meta)
-	jobRequest := cloneDrawGenerationRequest(request)
-	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
-	start := make(chan bool, 1)
-	reservation := QuotaReservation{Remaining: -1}
-
-	if ok := s.Deps.DrawPool.TrySubmit(func() {
-		if !<-start {
-			return
-		}
-
-		s.runDrawJob(jobCtx, jobMeta, promptText, jobRequest, reservation, release)
-	}); !ok {
+	switch outcome {
+	case workerpool.JobOutcomeRejected:
 		s.Deps.Metrics.ObserveDrawQueueFull()
 		logDrawQueueFull(s.Deps.Logger, meta)
-
-		return false
+	case workerpool.JobOutcomePanic:
+		s.Deps.Metrics.ObserveBotGenerationFailure()
+		s.sendDrawFailureReply(ctx, meta)
+	case workerpool.JobOutcomeStale, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled:
+		s.sendDrawFailureReply(ctx, meta)
 	}
 
-	quotaReservation, ok := s.reserveDrawQuota(ctx, meta)
-	if !ok {
+	if state.started {
+		s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
+	}
+}
+
+func releaseDrawLock(release func()) {
+	if release != nil {
 		release()
+	}
+}
 
-		start <- false
-
-		return true
+func drawJobKind(request drawGenerationRequest) string {
+	if request.edit != nil {
+		return "draw.edit"
 	}
 
-	reservation = quotaReservation
+	return "draw.generate"
+}
 
-	if observeAccepted {
-		s.Deps.Metrics.ObserveDrawAccepted()
-		s.Deps.Metrics.ObserveBotAskAccepted()
+func (s Controller) drawJobTimeout() time.Duration {
+	if s.Deps.JobTimeout > 0 {
+		return s.Deps.JobTimeout
 	}
 
-	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.edit_accepted"), ReplyPolicy{
-		FailureLog: "send_draw_edit_accepted_message_failed",
-	})
+	return drawImageTimeout
+}
 
-	start <- true
+func (s Controller) drawMaxQueueAge() time.Duration {
+	if s.Deps.MaxQueueAge > 0 {
+		return s.Deps.MaxQueueAge
+	}
 
-	return true
+	return drawMaxQueueAge
 }
 
 func logDrawQueueFull(logger *slog.Logger, meta *MessageMeta) {

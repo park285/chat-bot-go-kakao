@@ -107,15 +107,52 @@ type MemoryStoreConfig struct {
 }
 
 type WebhookConfig struct {
-	WebhookWorkerCount    int
-	WebhookQueueSize      int
-	WebhookEnqueueTimeout time.Duration
-	WebhookHandlerTimeout time.Duration
-	WorkerProfileVersion  int
-	WorkerProfileHash     string
-	WebhookDedupTTL       time.Duration
-	WebhookDedupTimeout   time.Duration
-	WebhookMaxBodyBytes   int64
+	WebhookWorkerCount         int
+	WebhookQueueSize           int
+	WebhookEnqueueTimeout      time.Duration
+	WebhookHandlerTimeout      time.Duration
+	WorkerProfileVersion       int
+	WorkerProfileHash          string
+	IrisPipelineProfileHash    string
+	ChatbotJobProfileHash      string
+	EffectiveWorkerProfileHash string
+	WebhookDedupTTL            time.Duration
+	WebhookDedupTimeout        time.Duration
+	WebhookMaxBodyBytes        int64
+}
+
+type WorkerJobConfig struct {
+	InboxWorkers              int
+	InboxQueueSize            int
+	InboxJobTimeout           time.Duration
+	InboxMaxQueueAge          time.Duration
+	InboxCleanupTimeout       time.Duration
+	CommandAskJobTimeout      time.Duration
+	CommandImageJobTimeout    time.Duration
+	CommandLawJobTimeout      time.Duration
+	CommandSimJobTimeout      time.Duration
+	CommandMaxQueueAge        time.Duration
+	CommandCleanupTimeout     time.Duration
+	DrawJobTimeout            time.Duration
+	DrawMaxQueueAge           time.Duration
+	DrawCleanupTimeout        time.Duration
+	DrawPrimaryTimeout        time.Duration
+	DrawFallbackReserve       time.Duration
+	DrawCleanupReserve        time.Duration
+	ChatSummaryWorkers        int
+	ChatSummaryQueueSize      int
+	ChatSummaryJobTimeout     time.Duration
+	ChatSummaryMaxQueueAge    time.Duration
+	ChatSummaryCleanupTimeout time.Duration
+	CaptureMaxQueueAge        time.Duration
+	CaptureCleanupTimeout     time.Duration
+	CaptureDBCommitReserve    time.Duration
+	CompactionWorkers         int
+	CompactionQueueSize       int
+	CompactionJobTimeout      time.Duration
+	CompactionMaxQueueAge     time.Duration
+	CompactionCleanupTimeout  time.Duration
+	WorkerShutdownTimeout     time.Duration
 }
 
 type HTTPServerConfig struct {
@@ -228,6 +265,7 @@ type Config struct {
 	ImageConfig
 
 	MemoryStoreConfig
+	WorkerJobConfig
 
 	WebhookConfig
 	HTTPServerConfig

@@ -3,6 +3,7 @@ package observability
 import (
 	"net/http"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,10 @@ type Metrics struct {
 	botReplyFailed                   atomic.Uint64
 	botAnswerReplies                 atomic.Uint64
 	botMemoryCaptureEnqueueFailures  atomic.Uint64
+	botMemoryCaptureStaleDrops       atomic.Uint64
+	workerProfileDrift               atomic.Uint64
+	workerProfileMatch               atomic.Int64
+	irisProfileObservedAt            atomic.Int64
 	botAlreadyProcessing             atomic.Uint64
 	botSessionAppendFailures         atomic.Uint64
 	drawAccepted                     atomic.Uint64
@@ -52,6 +57,8 @@ type Metrics struct {
 	webSearchResearchCalls     atomic.Uint64
 	webSearchAcceptedSources   atomic.Uint64
 	webSearchRejectedSources   atomic.Uint64
+	workerDiagnosticsMu        sync.RWMutex
+	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
 }
 
 var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
@@ -259,37 +266,8 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		counters := []struct {
-			name  string
-			help  string
-			value uint64
-		}{
-			{"chat_bot_bot_ask_accepted_total", "Total number of messages accepted by the !질문 parser.", m.botAskAccepted.Load()},
-			{"chat_bot_bot_ignored_total", "Total number of inbound messages ignored because they do not match !질문.", m.botIgnored.Load()},
-			{"chat_bot_bot_usage_replies_total", "Total number of usage replies sent for empty !질문 commands.", m.botUsageReplies.Load()},
-			{"chat_bot_guard_reviews_total", "Total number of inputs flagged for non-blocking guard review.", m.guardReviews.Load()},
-			{"chat_bot_guard_blocks_total", "Total number of inputs blocked by the injection guard.", m.guardBlocks.Load()},
-			{"chat_bot_bot_safety_blocked_total", "Total number of prompts blocked by the guard.", m.botSafetyBlocked.Load()},
-			{"chat_bot_bot_template_failures_total", "Total number of template rendering or guard failure fallbacks.", m.botTemplateFailures.Load()},
-			{"chat_bot_bot_generation_failures_total", "Total number of generation failures returned by CLIProxy.", m.botGenerationFailed.Load()},
-			{"chat_bot_bot_reply_failures_total", "Total number of reply delivery failures to Iris.", m.botReplyFailed.Load()},
-			{"chat_bot_bot_answer_replies_total", "Total number of successful answer replies sent back to Iris.", m.botAnswerReplies.Load()},
-			{"chat_bot_bot_memory_capture_enqueue_failures_total", "Total number of long-term memory capture publish failures.", m.botMemoryCaptureEnqueueFailures.Load()},
-			{"chat_bot_bot_already_processing_total", "Total number of ask requests rejected because the user already has an active question.", m.botAlreadyProcessing.Load()},
-			{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
-			{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
-			{"chat_bot_agentmemory_pruned_total", "Total number of expired agent memory rows deleted by the retention prune loop.", m.agentMemoryPruned.Load()},
-			{"chat_bot_agentmemory_prune_failures_total", "Total number of agent memory prune cycles that failed.", m.agentMemoryPruneFailures.Load()},
-			{"chat_bot_session_ghost_pruned_total", "Total number of ghost session-index entries removed by the prune loop.", m.sessionGhostPruned.Load()},
-			{"chat_bot_session_ghost_prune_partial_failures_total", "Total number of session-index keys or scans that failed during ghost prune cycles.", m.sessionGhostPrunePartialFailures.Load()},
-			{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},
-			{"chat_bot_llm_input_tokens_total", "Total input tokens sent to the LLM for answer generation.", m.llmInputTokens.Load()},
-			{"chat_bot_llm_cached_input_tokens_total", "Input tokens served from the LLM prompt cache (subset of llm_input_tokens_total).", m.llmCachedInputTokens.Load()},
-		}
-		for _, c := range counters {
-			if !obsmetrics.WriteCounter(w, c.name, c.help, c.value) {
-				return
-			}
+		if !m.writeScalarCounters(w) {
+			return
 		}
 
 		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) {
@@ -309,6 +287,18 @@ func (m *Metrics) Handler() http.Handler {
 		}
 
 		if !obsmetrics.WriteGauge(w, "chat_bot_chatstats_cursor_entries", "Current number of entries held in the in-memory chat-summary cursor store.", strconv.FormatInt(m.chatStatsCursorEntries.Load(), 10)) {
+			return
+		}
+
+		if !obsmetrics.WriteGauge(w, "chat_bot_worker_profile_match", "Whether the latest Iris profile hash matches the immutable startup snapshot.", strconv.FormatInt(m.workerProfileMatch.Load(), 10)) {
+			return
+		}
+
+		if !obsmetrics.WriteGauge(w, "iris_profile_observed_at", "Unix timestamp of the latest successfully decoded Iris worker profile observation.", strconv.FormatInt(m.irisProfileObservedAt.Load(), 10)) {
+			return
+		}
+
+		if !m.writeWorkerDiagnostics(w) {
 			return
 		}
 

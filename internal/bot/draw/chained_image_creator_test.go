@@ -49,11 +49,20 @@ type controllableImageEditor struct {
 
 	editResult *DrawImageResult
 	editErr    error
+	editDelay  time.Duration
 	editCalls  int
 }
 
-func (c *controllableImageEditor) GenerateImageEdit(_ context.Context, _ *DrawImageEditRequest) (*DrawImageResult, error) {
+//nolint:wrapcheck // 테스트 stub은 실제 취소 동작과 주입된 sentinel을 그대로 재현한다.
+func (c *controllableImageEditor) GenerateImageEdit(ctx context.Context, _ *DrawImageEditRequest) (*DrawImageResult, error) {
 	c.editCalls++
+	if c.editDelay > 0 {
+		select {
+		case <-time.After(c.editDelay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 
 	if c.editErr != nil {
 		return nil, c.editErr
@@ -87,6 +96,11 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("nil fallback returns primary error", testChainedNilFallback)
 	t.Run("edit unsupported primary uses fallback editor", testChainedEditUnsupportedPrimaryUsesFallbackEditor)
 	t.Run("edit fallback unsupported preserves primary edit error", testChainedEditFallbackUnsupportedPreservesPrimaryError)
+	t.Run("primary attempt preserves fallback and cleanup reserve", testChainedPrimaryAttemptPreservesReserves)
+	t.Run("parent deadline prevents generate fallback", testChainedParentDeadlinePreventsGenerateFallback)
+	t.Run("insufficient reserves skip primary and fallback", testChainedInsufficientReservesSkipAttempts)
+	t.Run("edit primary attempt preserves fallback and cleanup reserve", testChainedEditPrimaryAttemptPreservesReserves)
+	t.Run("parent deadline prevents edit fallback", testChainedParentDeadlinePreventsEditFallback)
 }
 
 func testChainedPrimarySuccess(t *testing.T) {

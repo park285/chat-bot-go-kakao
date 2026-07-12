@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -152,6 +153,15 @@ func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
 	store := NewStore(testutil.NewValkeyClient(t), time.Minute)
+	t.Cleanup(func() {
+		//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		if err := store.CloseContext(ctx); err != nil {
+			t.Errorf("CloseContext() error = %v", err)
+		}
+	})
 
 	store.memoryV2.guard = allowMemoryV2Guard{}
 

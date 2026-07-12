@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoad(t *testing.T) {
@@ -117,6 +118,30 @@ func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 	}
 }
 
+func TestLoadWorkerProfileAppliesDurableInboxPool(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
+		"version":1,
+		"profile_id":"chatbotgo-inbox-test",
+		"inbox_pool":{"workers":3,"queue_size":24,"job_timeout_ms":42000,"max_queue_age_ms":180000,"cleanup_timeout_ms":7000},
+		"draw_pool":{"workers":1,"queue_size":8},
+		"validation":{"min_queue_per_worker":8}
+	}`)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if cfg.InboxWorkers != 3 || cfg.InboxQueueSize != 24 {
+		t.Fatalf("inbox pool = (%d,%d), want (3,24)", cfg.InboxWorkers, cfg.InboxQueueSize)
+	}
+
+	if cfg.InboxJobTimeout != 42*time.Second || cfg.InboxMaxQueueAge != 3*time.Minute || cfg.InboxCleanupTimeout != 7*time.Second {
+		t.Fatalf("inbox budgets = (%v,%v,%v)", cfg.InboxJobTimeout, cfg.InboxMaxQueueAge, cfg.InboxCleanupTimeout)
+	}
+}
+
 func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")
@@ -154,6 +179,27 @@ func TestLoadRejectsEmptyDrawWorkerProfileFile(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_WORKER_PROFILE_JSON_FILE is empty") {
 		t.Fatalf("Load() error = %v, want empty draw worker profile file error", err)
+	}
+}
+
+func TestLoadRejectsUnknownAndTrailingJobProfileFields(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "unknown", raw: `{"version":1,"profile_id":"bad","unknown":true}`, want: "unknown field"},
+		{name: "trailing", raw: `{"version":1,"profile_id":"bad"}{}`, want: "multiple JSON values"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setLoadTestEnv(t)
+			t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", test.raw)
+
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Load() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }
 

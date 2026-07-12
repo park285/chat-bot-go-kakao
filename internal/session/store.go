@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -107,6 +108,55 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 	}
 
 	return nil
+}
+
+func (s *Store) CloseContext(ctx context.Context) error {
+	if s == nil || s.memoryV2 == nil {
+		return nil
+	}
+
+	runtime := s.memoryV2
+	runtime.compactPoolMu.Lock()
+
+	runtime.compactPoolClosed = true
+
+	pool := runtime.compactPool
+	runtime.compactPoolMu.Unlock()
+
+	if pool == nil {
+		return nil
+	}
+
+	if err := pool.CloseContext(ctx); err != nil {
+		return fmt.Errorf("close memoryv2 compaction pool: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) Close() error {
+	if err := s.CloseContext(context.Background()); err != nil {
+		return fmt.Errorf("close session store: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool) {
+	if s == nil || s.memoryV2 == nil {
+		return workerpool.ManagedSnapshot{}, false
+	}
+
+	s.memoryV2.compactPoolMu.Lock()
+
+	pool := s.memoryV2.compactPool
+	s.memoryV2.compactPoolMu.Unlock()
+
+	if pool == nil {
+		return workerpool.ManagedSnapshot{Outcomes: make(map[workerpool.JobOutcome]uint64)}, true
+	}
+
+	return pool.Snapshot(), true
 }
 
 func (s *Store) clientOrError() (valkey.Client, error) {

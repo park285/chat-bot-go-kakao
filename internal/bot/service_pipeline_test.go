@@ -140,7 +140,7 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	assertSingleReply(t, replier.messages, testActionAnswer)
 }
 
-func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) {
+func TestServiceNewSessionAppendContextRemainsChildOfJob(t *testing.T) {
 	t.Parallel()
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
@@ -151,8 +151,8 @@ func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) 
 	appendCtx, appendCancel := svc.newSessionAppendContext(parentCtx)
 	defer appendCancel()
 
-	if err := appendCtx.Err(); err != nil {
-		t.Fatalf("appendCtx.Err() = %v, want nil", err)
+	if err := appendCtx.Err(); err != context.Canceled {
+		t.Fatalf("appendCtx.Err() = %v, want context.Canceled inherited from job", err)
 	}
 
 	deadline, ok := appendCtx.Deadline()

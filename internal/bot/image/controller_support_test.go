@@ -153,18 +153,24 @@ func (r imageRuntimeStub) ImageLockTimeout() time.Duration {
 	return time.Minute
 }
 
-func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *MessageMeta, task func(jobCtx context.Context)) bool {
+func (r imageRuntimeStub) EnqueueCommandJob(ctx context.Context, _ *MessageMeta, release func(), task func(jobCtx context.Context)) bool {
 	if r.h.queueReject {
+		release()
+
 		return false
 	}
 
 	if r.h.inlineJobs {
+		defer release()
+
 		task(ctx)
 
 		return true
 	}
 
 	r.h.jobWG.Go(func() {
+		defer release()
+
 		task(ctx)
 	})
 

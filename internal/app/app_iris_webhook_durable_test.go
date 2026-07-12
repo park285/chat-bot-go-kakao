@@ -1,0 +1,85 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/observability"
+)
+
+type durableTestHandler struct {
+	admitted chan *webhook.Message
+	handled  chan *webhook.Message
+	err      error
+}
+
+func (h *durableTestHandler) AdmitMessage(_ context.Context, message *webhook.Message) error {
+	if h.admitted != nil {
+		h.admitted <- message
+	}
+
+	return h.err
+}
+
+func (h *durableTestHandler) HandleMessage(_ context.Context, message *webhook.Message) {
+	if h.handled != nil {
+		handled := h.handled
+		handled <- message
+	}
+}
+
+func TestBuildIrisWebhookHandler_UsesDurableAdmissionBeforeOK(t *testing.T) {
+	webhookToken := testConfiguredWebhookToken
+	handler := &durableTestHandler{
+		admitted: make(chan *webhook.Message, 1),
+		handled:  make(chan *webhook.Message, 1),
+	}
+
+	wh, err := buildIrisWebhookHandler(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		observability.NewMetrics(),
+		nil,
+		&config.Config{
+			IrisConfig: config.IrisConfig{IrisWebhookToken: webhookToken},
+			WebhookConfig: config.WebhookConfig{
+				WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Second,
+				WebhookHandlerTimeout: time.Second, WebhookDedupTTL: time.Second,
+				WebhookDedupTimeout: time.Second, WebhookMaxBodyBytes: 1 << 20,
+			},
+		},
+		handler,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("buildIrisWebhookHandler() error = %v", err)
+	}
+
+	t.Cleanup(func() { _ = wh.Close() })
+
+	rec := serveIrisWebhookForTest(t, wh, webhookToken, "mid-durable-1", validIrisWebhookBody)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	select {
+	case admitted := <-handler.admitted:
+		if admitted == nil || admitted.JSON == nil || admitted.JSON.MessageID != "mid-durable-1" {
+			t.Fatalf("admitted = %#v, want durable message identity", admitted)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for durable admission")
+	}
+
+	select {
+	case <-handler.handled:
+		t.Fatal("durable admission path called in-memory handler")
+	default:
+	}
+}

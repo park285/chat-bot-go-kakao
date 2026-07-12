@@ -1,0 +1,64 @@
+# Durable webhook inbox runbook
+
+## Contract
+
+`POST /webhook/iris` returns `200 OK` only after the decoded message is committed to PostgreSQL `webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is promoted into the canonical message payload and used as the unique idempotency key.
+
+The runtime claims rows with `FOR UPDATE SKIP LOCKED` and records these states:
+
+- `pending`: committed and waiting for claim
+- `processing`: claimed; `attempts` incremented and `claimed_at` recorded
+- `retry`: a timeout, panic, cancellation, or shutdown requires another attempt
+- `succeeded`: synchronous handling or the routed command/draw/summary managed finalizer completed
+- `dead`: `max_attempts` was exhausted
+- `stale`: the configured inbox/managed queue age was exceeded
+
+Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. 동일한 `room + thread`의 bounded SHA-256 ordering key에서는 앞 row가 terminal 상태가 되기 전까지 다음 row를 claim하지 않습니다. Queue rejection after a user-visible downstream overload response is terminal processing, while shutdown/timeout/panic is retryable. A processing lease covers the inbox queue + dispatch + cleanup lifetime, the longest configured downstream queue + job + cleanup lifetime, and a safety margin. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
+
+이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 `succeeded` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
+
+Terminal transitions (`succeeded`, `dead`, `stale`) immediately replace `payload` with an empty JSON object. The row keeps only the idempotency identity and operational state needed to reject duplicate delivery and diagnose lifecycle state; retryable rows retain the payload until they reach a terminal state.
+
+Terminal identity rows are not pruned automatically. Do not add a retention job until the maximum Iris redelivery window and the required idempotency retention SLA are fixed; premature deletion can re-admit an old producer message.
+
+## Startup prerequisite
+
+Apply `scripts/migrations/0022_webhook_inbox.sql` through the normal migration binary before starting the bot:
+
+```bash
+go run ./cmd/db-migrate
+```
+
+Schema verification fails startup when `webhook_inbox` is absent. Do not bypass this check or create the table manually with a divergent schema.
+
+For rollback, keep the table and indexes intact. After the new runtime has admitted any row, do not downgrade to a build that does not consume `webhook_inbox` while `pending`, `processing`, or `retry` rows remain. Stop delivery/admission first and drain or explicitly account for every non-terminal row before such a rollback.
+
+## Observation
+
+Use application metrics rather than dumping payloads:
+
+- `chat_bot_worker_queue_depth{lane="inbox"}` includes durable `pending`/`retry` backlog and claimed in-memory jobs.
+- `chat_bot_worker_in_flight{lane="inbox"}` reports PostgreSQL `processing` claims, including claims waiting for a tracked command/draw/summary finalizer.
+- `chat_bot_worker_oldest_queue_age_seconds{lane="inbox"}` includes the oldest non-terminal durable row age.
+- `chat_bot_worker_outcomes_total{lane="inbox",outcome="..."}` reports successful persisted state transitions.
+
+For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs.
+
+```sql
+SELECT status, COUNT(*)
+FROM webhook_inbox
+GROUP BY status
+ORDER BY status;
+
+SELECT id, message_id, status, attempts, available_at, claimed_at, created_at, last_error
+FROM webhook_inbox
+WHERE status IN ('pending', 'processing', 'retry', 'dead', 'stale')
+ORDER BY created_at
+LIMIT 100;
+```
+
+## Shutdown and recovery
+
+Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey/telemetry resources. `HTTP_SHUTDOWN_TIMEOUT` and `WORKER_SHUTDOWN_TIMEOUT` are independent. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
+
+Do not manually change `processing` rows during an ordinary restart. The lease recovery pass requeues abandoned claims. Manual row mutation, deployment, restart, and OpenBao changes require their normal separate approval.

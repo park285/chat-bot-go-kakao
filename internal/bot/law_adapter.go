@@ -41,8 +41,8 @@ func (r serviceLawRuntime) AcquireUserLock(ctx context.Context, meta *law.Messag
 	return r.acquireUserLock(ctx, meta, userLockScope(scope), ttl)
 }
 
-func (r serviceLawRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
-	return commandLockTimeout(r.Service, jobTimeout)
+func (r serviceLawRuntime) CommandLockTimeout(_ time.Duration) time.Duration {
+	return commandLockTimeout(r.Service, commandJobTimeout(r.Service, string(parse.CommandLaw)))
 }
 
 func (r serviceLawRuntime) EnqueueCommandJob(ctx context.Context, meta *law.MessageMeta, release func(), run func(context.Context, *law.MessageMeta)) bool {
@@ -93,8 +93,8 @@ func (r serviceLawRuntime) PromptCacheKey(meta *law.MessageMeta) string {
 	return promptCacheKey(meta)
 }
 
-func (r serviceLawRuntime) WithDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return withDetachedTimeout(ctx, timeout)
+func (r serviceLawRuntime) WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return withChildTimeout(ctx, timeout)
 }
 
 func (r serviceLawRuntime) IsNilLawProvider() bool {

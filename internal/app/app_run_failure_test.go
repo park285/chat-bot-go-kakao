@@ -1,0 +1,48 @@
+package app
+
+import (
+	"log/slog"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/quic-go/quic-go/http3"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+)
+
+type trackingBotCloser struct {
+	closed atomic.Bool
+}
+
+func (c *trackingBotCloser) Close() error {
+	c.closed.Store(true)
+
+	return nil
+}
+
+func TestRunClosesWorkersAfterListenerFailure(t *testing.T) {
+	t.Parallel()
+
+	closer := &trackingBotCloser{}
+	app := &App{
+		cfg: &config.Config{
+			HTTPServerConfig: config.HTTPServerConfig{
+				HTTPTransports:      []string{""},
+				HTTPShutdownTimeout: 100 * time.Millisecond,
+			},
+			WorkerJobConfig: config.WorkerJobConfig{WorkerShutdownTimeout: 100 * time.Millisecond},
+		},
+		logger:    slog.New(slog.DiscardHandler),
+		h3Server:  &http3.Server{Addr: "127.0.0.1:-1"},
+		botCloser: closer,
+	}
+
+	if err := app.Run(t.Context()); err == nil {
+		t.Fatal("Run() error = nil, want listener failure")
+	}
+
+	if !closer.closed.Load() {
+		t.Fatal("worker closer was not called after listener failure")
+	}
+}

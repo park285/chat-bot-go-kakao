@@ -266,21 +266,58 @@ func TestCommandLockTimeoutIncludesQueueWait(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{
 		AsyncOptions: AsyncOptions{
-			CaptureTimeout: time.Second,
-
-			CommandWorkers:   2,
-			CommandQueueSize: 4,
+			CaptureTimeout:        time.Second,
+			CommandWorkers:        2,
+			CommandQueueSize:      4,
+			CommandMaxQueueAge:    20 * time.Millisecond,
+			CommandCleanupTimeout: 30 * time.Millisecond,
 		}, GenerationTimeout: 10 * time.Millisecond,
 		ImageVisionTimeout: 90 * time.Millisecond,
 	})
 
-	want := 4*100*time.Millisecond + userLockSlack
+	want := 20*time.Millisecond + 10*time.Millisecond + 30*time.Millisecond + userLockSlack
 	if got := commandLockTimeout(svc, 10*time.Millisecond); got != want {
 		t.Fatalf("commandLockTimeout = %v, want %v", got, want)
 	}
 }
 
-func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
+func TestCommandLockTimeoutsUseKindSpecificJobBudgets(t *testing.T) {
+	t.Parallel()
+
+	svc := &Service{serviceRuntimeConfig: &serviceRuntimeConfig{
+		generationTimeout:       45 * time.Second,
+		streamGenerationTimeout: 10 * time.Minute,
+		streamGen:               &stubStreamGenerator{},
+		workerPolicy: managedWorkerPolicy{
+			commandMaxQueueAge:     20 * time.Second,
+			commandCleanupTimeout:  15 * time.Second,
+			commandAskJobTimeout:   3 * time.Minute,
+			commandImageJobTimeout: 2 * time.Minute,
+			commandLawJobTimeout:   90 * time.Second,
+			commandSimJobTimeout:   80 * time.Second,
+		},
+	}}
+
+	tests := []struct {
+		name string
+		got  time.Duration
+		job  time.Duration
+	}{
+		{name: "ask", got: askLockTimeout(svc), job: 3 * time.Minute},
+		{name: "image", got: imageLockTimeout(svc), job: 2 * time.Minute},
+		{name: "law", got: (serviceLawRuntime{svc}).CommandLockTimeout(time.Second), job: 90 * time.Second},
+		{name: "sim", got: (serviceSimRuntime{svc}).CommandLockTimeout(time.Second), job: 80 * time.Second},
+	}
+
+	for _, test := range tests {
+		want := svc.workerPolicy.commandMaxQueueAge + test.job + svc.workerPolicy.commandCleanupTimeout + userLockSlack
+		if test.got != want {
+			t.Errorf("%s lock timeout = %v, want %v", test.name, test.got, want)
+		}
+	}
+}
+
+func TestCloseDropsQueuedCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 	t.Parallel()
 
 	publisher := &stubPublisher{}
@@ -294,7 +331,7 @@ func TestCloseDrainsCommandJobsBeforeMemoryCapturePool(t *testing.T) {
 		t.Fatalf("Close() error = %v", err)
 	}
 
-	if got := publisher.requestCount(); got != 1 {
-		t.Fatalf("memory capture requests = %d, want 1", got)
+	if got := publisher.requestCount(); got != 0 {
+		t.Fatalf("memory capture requests = %d, want 0 for command dropped during shutdown", got)
 	}
 }

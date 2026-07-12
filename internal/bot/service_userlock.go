@@ -178,7 +178,7 @@ func (s *Service) newUserLockReleaseFunc(
 	handle userLockHandle,
 ) func() {
 	return func() {
-		releaseCtx, cancel := withDetachedTimeout(ctx, time.Second)
+		releaseCtx, cancel := withDetachedCleanupTimeout(ctx, time.Second)
 		defer cancel()
 
 		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && s.logger != nil {

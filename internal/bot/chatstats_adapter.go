@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/park285/shared-go/pkg/workerpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 )
@@ -38,7 +40,9 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		Metrics:           chatstatsMetricsAdapter{s.metrics},
 		Logger:            s.logger,
 		ProfileHistory:    chatstatsProfileHistoryAdapter{s: s},
-		GenerationTimeout: s.generationTimeout,
+		GenerationTimeout: s.workerPolicy.chatSummaryJobTimeout,
+		JobTimeout:        s.workerPolicy.chatSummaryJobTimeout,
+		MaxQueueAge:       s.workerPolicy.chatSummaryMaxQueueAge,
 		RejectIfBanned: func(meta *chatstats.MessageMeta) bool {
 			return s.rejectIfBanned(meta)
 		},
@@ -61,7 +65,7 @@ type serviceChatSummaryQueue struct {
 	s *Service
 }
 
-func (q serviceChatSummaryQueue) TrySubmit(task func()) bool {
+func (q serviceChatSummaryQueue) TrySubmit(task workerpool.JobSpec) bool {
 	return q.s != nil && q.s.chatSummaryPool != nil && q.s.chatSummaryPool.TrySubmit(task)
 }
 

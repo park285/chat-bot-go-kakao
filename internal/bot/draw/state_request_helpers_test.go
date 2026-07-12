@@ -75,6 +75,10 @@ func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
 	return drawImageTimeout
 }
 
+func (r *drawTestRuntime) DrawLockTimeout() time.Duration {
+	return drawMaxQueueAge + drawImageTimeout + lockSlack
+}
+
 func (r *drawTestRuntime) RejectIfBanned(*MessageMeta) bool {
 	return false
 }

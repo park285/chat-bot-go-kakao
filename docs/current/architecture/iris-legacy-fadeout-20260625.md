@@ -19,23 +19,23 @@ Explicitly out of scope for this pass:
 
 The remaining legacy risk is not one single old endpoint. It is a fallback shape that lets bot services keep running even when they are not consuming the runtime worker profile emitted by Iris diagnostics. That fallback was useful during the HTTP/3 and runtime-diagnostics rollout, but it now hides misconfiguration because the service can start with static queue/worker values while operators believe Iris-driven runtime sizing is active.
 
-The current `chat-bot-go-kakao` behavior has three separate modes:
+The current `chat-bot-go-kakao` behavior has two accepted labels and one rejected legacy family:
 
-1. `auto`, the default: try Iris diagnostics, fall back to the static legacy profile if unavailable.
-2. `strict`: try Iris diagnostics and fail on fetch errors.
-3. `legacy`/`off`/`disabled`: skip Iris diagnostics and pin the static legacy profile.
+1. `strict`: fetch Iris diagnostics and fail on fetch, envelope, identity, or hash errors.
+2. `auto`, the default: a deprecated warning-only alias of `strict` with identical fail-closed behavior.
+3. `legacy`/`off`/`disabled`: rejected during configuration validation.
 
-The third mode is the highest-risk residue because it permanently opts out of the new contract. The first mode is still useful as a short fadeout safety net, but only if it is treated as temporary and observable. The second mode is the target production posture once Iris diagnostics are consistently available.
+The rejected legacy family was the highest-risk residue because it permanently opted out of the new contract. `auto` remains only for one-release configuration compatibility and must not be described or operated as a fallback. `strict` is the target and current production posture.
 
 ## Code-level decision in this PR
 
 This PR retires explicit legacy pinning in `chat-bot-go-kakao` configuration validation:
 
 - `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled` now fails bot config validation.
-- `IRIS_WORKER_PROFILE_MODE=auto` remains allowed so a single controlled fallback path still exists during the fadeout window.
+- `IRIS_WORKER_PROFILE_MODE=auto` remains temporarily accepted only as a deprecated alias of `strict`; it no longer falls back.
 - `IRIS_WORKER_PROFILE_MODE=strict` remains allowed, but it now also fails validation if the final applied profile is still the shared legacy fallback profile.
 
-The key distinction is intentional: fallback is still possible only through `auto`, but operators can no longer deliberately pin the process to legacy behavior and forget to complete the cutover.
+The key distinction is intentional: neither accepted label permits fallback. `auto` preserves only the old configuration spelling while emitting a deprecation warning.
 
 ## Repository-by-repository outcome
 
@@ -57,7 +57,7 @@ This is the implementation target. It now rejects explicit legacy worker-profile
 
 ### hololive-bot
 
-`hololive-bot` still consumes Iris runtime diagnostics for worker profile sizing, but it is a compatibility-assessment target here, not a code-change target. The important boundary is to avoid touching `hololive-app` while keeping bot-runtime behavior in mind. A follow-up should align its worker-profile fallback policy with the same `auto` versus `strict` posture once the chatbot change has soaked.
+`hololive-bot` consumes the same shared strict diagnostics envelope decoder and rejects identity/hash mismatches. `twentyq-bot` does not consume this worker-profile contract.
 
 ## Fadeout phases
 
@@ -65,7 +65,7 @@ This is the implementation target. It now rejects explicit legacy worker-profile
 
 Status: implemented in this PR.
 
-`chat-bot-go-kakao` no longer accepts `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled`. This closes the most dangerous operator footgun without removing the automatic fallback safety net.
+`chat-bot-go-kakao` no longer accepts `IRIS_WORKER_PROFILE_MODE=legacy`, `off`, or `disabled`, and `auto` is a warning-only strict alias. There is no automatic profile fallback.
 
 ### Phase 2 — production strict mode
 

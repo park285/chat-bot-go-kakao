@@ -10,6 +10,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -48,7 +49,7 @@ type CursorStore interface {
 }
 
 type TaskQueue interface {
-	TrySubmit(task func()) bool
+	TrySubmit(workerpool.JobSpec) bool
 }
 
 type Generator interface {
@@ -79,6 +80,8 @@ type Deps struct {
 	Logger            *slog.Logger
 	ProfileHistory    ProfileHistoryLookup
 	GenerationTimeout time.Duration
+	JobTimeout        time.Duration
+	MaxQueueAge       time.Duration
 
 	RejectIfBanned                func(meta *MessageMeta) bool
 	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool

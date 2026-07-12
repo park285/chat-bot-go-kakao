@@ -139,6 +139,10 @@ func (r serviceDrawRuntime) ImageLockTimeout() time.Duration {
 	return imageLockTimeout(r.Service)
 }
 
+func (r serviceDrawRuntime) DrawLockTimeout() time.Duration {
+	return r.workerPolicy.drawMaxQueueAge + r.workerPolicy.drawJobTimeout + r.workerPolicy.drawCleanupTimeout + userLockSlack
+}
+
 func (r serviceDrawRuntime) RejectIfBanned(meta *draw.MessageMeta) bool {
 	return r.rejectIfBanned(meta)
 }
@@ -197,6 +201,8 @@ func drawDepsVal(s *Service) draw.Deps {
 		Logger:       s.logger,
 		DrawPool:     s.drawPool,
 		DrawStates:   s.drawStates,
+		JobTimeout:   s.workerPolicy.drawJobTimeout,
+		MaxQueueAge:  s.workerPolicy.drawMaxQueueAge,
 	}
 }
 

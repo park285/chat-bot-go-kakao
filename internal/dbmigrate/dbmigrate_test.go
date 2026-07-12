@@ -37,6 +37,7 @@ func TestManifestOrder(t *testing.T) {
 		"0019_memories_id_not_empty.sql",
 		"0020_memories_integrity_constraints.sql",
 		"0021_memories_integrity_constraints_validate.sql",
+		"0022_webhook_inbox.sql",
 	}
 
 	if len(got) != len(want) {
@@ -160,9 +161,27 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"session_metadata",
 		"session_sequence_counters",
 		"user_preferences",
+		"webhook_inbox",
+		"idx_webhook_inbox_claim",
+		"idx_webhook_inbox_ordering",
+		"idx_webhook_inbox_processing_lease",
+		"'message_id'",
+		"'ordering_key'",
+		"'payload'",
+		"'status'",
+		"'completed_at'",
+		"'last_error'",
+		"'updated_at'",
+		"webhook_inbox_message_id_unique",
+		"webhook_inbox_payload_object",
+		"webhook_inbox_status_valid",
 		"column memories.scope_key",
 		"column session_metadata.thread_id",
 		"information_schema.columns",
+		"pg_get_constraintdef",
+		"pg_get_indexdef",
+		"indisvalid",
+		"indisready",
 	}
 
 	for _, fragment := range want {
@@ -176,9 +195,6 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"idx_memories_summary_expr_trgm",
 		"idx_memories_body_expr_trgm",
 		"idx_memories_search_document_expr_trgm",
-		"pg_index",
-		"indisvalid",
-		"indisready",
 		"pg_am",
 		"amname",
 	}

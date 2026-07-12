@@ -19,11 +19,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
 )
 
+//nolint:gosec // 테스트용 webhook auth fixture다.
+const testConfiguredWebhookToken = "cfg-webhook-token"
+
 func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	//nolint:gosec // 테스트용 webhook auth fixture다.
-	webhookToken := "cfg-webhook-token"
+	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
 
 	wh, err := buildIrisWebhookHandler(
@@ -86,8 +88,7 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	//nolint:gosec // 테스트용 webhook auth fixture다.
-	webhookToken := "cfg-webhook-token"
+	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
 	taskPool := &recordingWebhookTaskPool{}
 
@@ -155,8 +156,7 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	//nolint:gosec // 테스트용 webhook auth fixture다.
-	webhookToken := "cfg-webhook-token"
+	webhookToken := testConfiguredWebhookToken
 	called := make(chan *webhook.Message, 1)
 
 	wh, err := buildIrisWebhookHandler(
@@ -206,8 +206,7 @@ func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *test
 func TestBuildIrisWebhookHandler_MalformedJSONDoesNotConsumeDedupSlot(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	//nolint:gosec // 테스트용 webhook auth fixture다.
-	webhookToken := "cfg-webhook-token"
+	webhookToken := testConfiguredWebhookToken
 	wh, called := newValkeyBackedIrisWebhookHandler(t, webhookToken)
 
 	messageID := "mid-unit-malformed-1"

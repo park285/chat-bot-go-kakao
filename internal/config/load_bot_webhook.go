@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -15,6 +16,13 @@ func applyBotWebhookEnvConfig(ctx context.Context, cfg *Config) error {
 	mode := resolveIrisWorkerProfileMode()
 	if mode == irisWorkerProfileModeLegacy {
 		return fmt.Errorf("%s=%s is retired; allowed values are auto or strict", irisWorkerProfileModeEnv, mode)
+	}
+
+	if mode == irisWorkerProfileModeAuto {
+		slog.Warn(
+			"iris_worker_profile_mode_auto_deprecated",
+			slog.String("replacement", irisWorkerProfileModeStrict),
+		)
 	}
 
 	profile, err := fetchIrisBotWebhookWorkerProfile(ctx, cfg)
@@ -72,12 +80,12 @@ func fetchIrisBotWebhookWorkerProfile(ctx context.Context, cfg *Config) (workerc
 		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("get Iris runtime diagnostics: %w", err)
 	}
 
-	profile, err := workerconfig.DecodeIrisBotWebhookWorkerProfileFromRuntimeDiagnostics(bytes.NewReader(diagnostics))
+	envelope, err := workerconfig.DecodeRuntimeWorkerProfileEnvelope(bytes.NewReader(diagnostics))
 	if err != nil {
 		return workerconfig.IrisBotWebhookWorkerProfile{}, fmt.Errorf("decode Iris bot webhook worker profile: %w", err)
 	}
 
-	return profile, nil
+	return envelope.Profile, nil
 }
 
 func applyIrisBotWebhookWorkerProfile(cfg *Config, profile workerconfig.IrisBotWebhookWorkerProfile) {
@@ -87,6 +95,9 @@ func applyIrisBotWebhookWorkerProfile(cfg *Config, profile workerconfig.IrisBotW
 	cfg.WebhookHandlerTimeout = profile.Receive.HandlerTimeout
 	cfg.WorkerProfileVersion = profile.Version
 	cfg.WorkerProfileHash = profile.ProfileHash()
+	cfg.IrisPipelineProfileHash = cfg.WorkerProfileHash
+	refreshEffectiveWorkerProfileHash(cfg)
+
 	cfg.WebhookDedupTTL = profile.Receive.DedupTTL
 	cfg.WebhookDedupTimeout = profile.Receive.DedupTimeout
 	cfg.WebhookMaxBodyBytes = profile.Receive.MaxBodyBytes

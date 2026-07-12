@@ -33,5 +33,7 @@ func loadConfigFromEnvWithOptions(ctx context.Context, role string, level slog.L
 		return nil, fmt.Errorf("apply memory runtime env config: %w", err)
 	}
 
+	applyChatBotJobProfile(cfg)
+
 	return cfg, nil
 }

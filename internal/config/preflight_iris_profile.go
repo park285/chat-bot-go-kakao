@@ -20,8 +20,8 @@ type IrisWorkerProfilePreflight struct {
 }
 
 func LoadBotForPreflight(ctx context.Context) (*Config, error) {
-	// strict 모드로 로드하면 fetch 실패 시 loadWithContext 자체가 실패해 진단 JSON을 낼 수 없다.
-	// 로드는 비치명적인 auto로 강제하고, strict 가부 평가는 PreflightIrisWorkerProfile이 별도 수행한다.
+	// 진단용 config load에서는 fetch를 생략하고 auto(strict alias)로 mode parsing만 통과시킨다.
+	// 실제 envelope identity/hash 검증은 PreflightIrisWorkerProfile의 fetch가 수행한다.
 	restore := forceIrisWorkerProfileModeEnv(irisWorkerProfileModeAuto)
 	cfg, err := loadWithContextOptions(ctx, "bot", loadRuntimeOptions{SkipBotWebhookProfile: true})
 

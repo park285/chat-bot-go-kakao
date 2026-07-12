@@ -2,24 +2,54 @@ package bot
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
+type blockingClosePool struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+type panickingClosePool struct{}
+
+func (panickingClosePool) TrySubmit(workerpool.JobSpec) bool { return false }
+func (panickingClosePool) CloseContext(context.Context) error {
+	panic("close panic")
+}
+
+func (p *blockingClosePool) TrySubmit(workerpool.JobSpec) bool { return false }
+func (p *blockingClosePool) CloseContext(ctx context.Context) error {
+	p.once.Do(func() { close(p.started) })
+
+	select {
+	case <-p.release:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for blocking pool release: %w", ctx.Err())
+	}
+}
+
 func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 	t.Parallel()
 
-	pool := workerpool.NewQueued(workerpool.QueuedConfig{Workers: 1, QueueSize: 1})
+	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+
+	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
 	blockRelease := make(chan struct{})
 	started := make(chan struct{})
 
-	if ok := pool.TrySubmit(func() {
+	if ok := pool.TrySubmit(workerpool.JobSpec{Run: func(context.Context) {
 		close(started)
 		<-blockRelease
-	}); !ok {
+	}}); !ok {
 		t.Fatal("TrySubmit() = false, want true")
 	}
 
@@ -57,6 +87,143 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 	}
 }
 
+func TestServiceCloseContextReportsPoolPanic(t *testing.T) {
+	t.Parallel()
+
+	service := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: panickingClosePool{}}}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+
+	defer cancel()
+
+	err := service.CloseContext(ctx)
+	if !errors.Is(err, errWorkerPoolClosePanic) {
+		t.Fatalf("CloseContext() error = %v, want errWorkerPoolClosePanic", err)
+	}
+}
+
+func TestServiceCloseContextStopsAllPoolsConcurrently(t *testing.T) {
+	t.Parallel()
+
+	first := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
+	second := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
+	svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: first, drawPool: second}}
+	done := make(chan error, 1)
+
+	go func() { done <- svc.CloseContext(t.Context()) }()
+
+	for name, started := range map[string]<-chan struct{}{"command": first.started, "draw": second.started} {
+		select {
+		case <-started:
+		case <-time.After(100 * time.Millisecond):
+			close(first.release)
+			close(second.release)
+			t.Fatalf("%s pool shutdown did not start concurrently", name)
+		}
+	}
+
+	close(first.release)
+	close(second.release)
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("CloseContext() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("CloseContext() did not finish")
+	}
+}
+
+func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+		GenerationTimeout:  45 * time.Second,
+		ImageVisionTimeout: 90 * time.Second,
+		LawOptions: LawOptions{
+			LawKeywordExtractionTimeout: 12 * time.Second,
+		},
+		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+	})
+
+	tests := []struct {
+		kind string
+		want time.Duration
+	}{
+		{kind: "ask", want: 10 * time.Minute},
+		{kind: string(userLockScopeImage), want: 135 * time.Second},
+		{kind: "law", want: 57 * time.Second},
+		{kind: "sim", want: 90 * time.Second},
+		{kind: "other", want: 45 * time.Second},
+	}
+	for _, test := range tests {
+		if got := commandJobTimeout(svc, test.kind); got != test.want {
+			t.Errorf("commandJobTimeout(%q) = %v, want %v", test.kind, got, test.want)
+		}
+	}
+}
+
+func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
+	t.Parallel()
+
+	pool := newCommandPool(withDefaultOptions(&Options{}))
+	managed, ok := any(pool).(*workerpool.ManagedPool)
+
+	if !ok {
+		t.Fatalf("newCommandPool() = %T, want *workerpool.ManagedPool", pool)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+
+	defer cancel()
+
+	if err := managed.CloseContext(ctx); err != nil {
+		t.Fatalf("CloseContext() error = %v", err)
+	}
+}
+
+func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubStreamGenerator{answer: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
+		GenerationTimeout:  45 * time.Second,
+		ImageVisionTimeout: 90 * time.Second,
+		LawOptions: LawOptions{
+			LawKeywordExtractionTimeout: 12 * time.Second,
+		},
+		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+	})
+
+	svc.inlineCommandJobs = false
+
+	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
+
+	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
+
+	svc.commandPool = pool
+
+	remaining := make(chan time.Duration, 1)
+
+	if ok := enqueueCommandJob(t.Context(), svc, "law", &messageContext{}, func() {}, func(jobCtx context.Context, _ *messageContext) {
+		deadline, hasDeadline := jobCtx.Deadline()
+		if !hasDeadline {
+			remaining <- 0
+			return
+		}
+
+		remaining <- time.Until(deadline)
+	}); !ok {
+		t.Fatal("enqueueCommandJob() = false")
+	}
+
+	got := <-remaining
+	want := 57 * time.Second
+
+	if got < want-time.Second || got > want+time.Second {
+		t.Fatalf("law job remaining = %v, want ~%v; stream budget must not leak", got, want)
+	}
+}
+
 func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 	t.Parallel()
 
@@ -67,13 +234,13 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewQueued(workerpool.QueuedConfig{Workers: 1, QueueSize: 1})
+	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
 
-	t.Cleanup(pool.StopAndWait)
+	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
 	svc.commandPool = pool
 
-	wantCeiling := maxCommandJobTimeout(svc)
+	wantCeiling := commandJobTimeout(svc, "ask")
 
 	type observed struct {
 		deadline time.Time
@@ -103,7 +270,7 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 		gotCeiling := got.deadline.Sub(enqueuedAt)
 
 		if gotCeiling < wantCeiling-time.Second || gotCeiling > wantCeiling+5*time.Second {
-			t.Fatalf("job ceiling = %v, want ~%v (maxCommandJobTimeout)", gotCeiling, wantCeiling)
+			t.Fatalf("job ceiling = %v, want ~%v", gotCeiling, wantCeiling)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("command job did not run within 2s")
@@ -119,9 +286,9 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 
 	svc.inlineCommandJobs = false
 
-	pool := workerpool.NewQueued(workerpool.QueuedConfig{Workers: 1, QueueSize: 1})
+	pool := workerpool.NewManaged(workerpool.ManagedConfig{Workers: 1, QueueSize: 1})
 
-	t.Cleanup(pool.StopAndWait)
+	t.Cleanup(func() { closeManagedPoolForTest(t, pool) })
 
 	svc.commandPool = pool
 
@@ -145,7 +312,7 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}
 
-	want := maxCommandJobTimeout(svc)
+	want := commandJobTimeout(svc, "ask")
 
 	select {
 	case got := <-result:
@@ -158,5 +325,18 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("command job did not run within 2s")
+	}
+}
+
+func closeManagedPoolForTest(t *testing.T, pool *workerpool.ManagedPool) {
+	t.Helper()
+
+	//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+
+	defer cancel()
+
+	if err := pool.CloseContext(ctx); err != nil {
+		t.Errorf("CloseContext() error = %v", err)
 	}
 }

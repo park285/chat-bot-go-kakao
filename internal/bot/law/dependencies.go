@@ -75,7 +75,7 @@ type Runtime interface {
 	ShouldUseStructuredOutputs() bool
 	StructuredResponseFormat() *cliproxy.ResponseFormat
 	PromptCacheKey(meta *MessageMeta) string
-	WithDetachedTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	WithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	IsNilLawProvider() bool
 }
 

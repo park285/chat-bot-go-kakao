@@ -22,14 +22,11 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 		releaseAsk()
 	}
 
-	submitted := c.Deps.Runtime.EnqueueCommandJob(ctx, meta, func(jobCtx context.Context) {
-		defer release()
-
+	submitted := c.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context) {
 		c.ProcessImageQuestion(jobCtx, meta, imageURL, prompt)
 	})
 
 	if !submitted {
-		release()
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.queue_full"), ReplyPolicy{
 			FailureLog: "send_image_queue_full_message_failed",
 		})

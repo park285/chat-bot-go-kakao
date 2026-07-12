@@ -9,6 +9,7 @@ import (
 	"time"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -101,7 +102,7 @@ func checkDrawGuard(guard PromptGuard, text string, source promptguard.Source, e
 }
 
 type TaskQueue interface {
-	TrySubmit(task func()) bool
+	TrySubmit(workerpool.JobSpec) bool
 }
 
 type Metrics interface {
@@ -142,6 +143,7 @@ type Runtime interface {
 	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	AskLockTimeout() time.Duration
 	ImageLockTimeout() time.Duration
+	DrawLockTimeout() time.Duration
 	RejectIfBanned(meta *MessageMeta) bool
 	SkipThreadedImageIfGraftNotReady(meta *MessageMeta) bool
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
@@ -168,6 +170,8 @@ type Deps struct {
 	Logger       *slog.Logger
 	DrawPool     TaskQueue
 	DrawStates   StateRepository
+	JobTimeout   time.Duration
+	MaxQueueAge  time.Duration
 }
 
 type Controller struct {

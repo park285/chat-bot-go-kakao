@@ -20,6 +20,7 @@ import (
 const (
 	defaultImagePrimaryTimeout  = 90 * time.Second
 	defaultImageFallbackBudget  = 90 * time.Second
+	defaultImageCleanupBudget   = 15 * time.Second
 	ima2ImagePrimaryTimeout     = 0
 	ima2ImageFallbackBudget     = 45 * time.Second
 	cliproxyImagePrimaryTimeout = 0
@@ -39,7 +40,20 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 
 	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
 
-	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, in.Logger)
+	if in.Cfg.DrawPrimaryTimeout > 0 {
+		primaryTimeout = in.Cfg.DrawPrimaryTimeout
+	}
+
+	if in.Cfg.DrawFallbackReserve > 0 {
+		minFallback = in.Cfg.DrawFallbackReserve
+	}
+
+	cleanupReserve := in.Cfg.DrawCleanupReserve
+	if cleanupReserve <= 0 {
+		cleanupReserve = defaultImageCleanupBudget
+	}
+
+	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, cleanupReserve, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
@@ -155,14 +169,21 @@ func buildGeminiVertexImageCreator(ctx context.Context, in *botBuildInput) image
 	return &geminiImageCreatorAdapter{client: fallbackClient}
 }
 
-func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback time.Duration, logger *slog.Logger) imageCreatorIface {
+func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback, cleanupReserve time.Duration, logger *slog.Logger) imageCreatorIface {
 	if len(creators) == 0 {
 		return nil
 	}
 
 	chained := creators[len(creators)-1]
 	for i := len(creators) - 2; i >= 0; i-- {
-		chained = draw.NewChainedImageCreator(creators[i], chained, primaryTimeout, minFallback, logger)
+		chained = draw.NewChainedImageCreatorWithReserves(
+			creators[i],
+			chained,
+			primaryTimeout,
+			minFallback,
+			cleanupReserve,
+			logger,
+		)
 	}
 
 	return chained

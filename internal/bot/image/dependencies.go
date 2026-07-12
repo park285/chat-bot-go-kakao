@@ -52,7 +52,7 @@ type Runtime interface {
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
-	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
+	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, release func(), task func(jobCtx context.Context)) bool
 	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)

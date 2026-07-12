@@ -51,7 +51,7 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	applyBotImageEnvConfig(cfg)
 
 	if err := applyBotDrawWorkerProfileEnvConfig(cfg); err != nil {
-		return fmt.Errorf("apply bot draw worker profile env config: %w", err)
+		return fmt.Errorf("apply ChatBotGo job worker profile env config: %w", err)
 	}
 
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
@@ -118,19 +118,6 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageQuotaExemptUserIDs = envutil.List("IMAGE_QUOTA_EXEMPT_USER_IDS")
 	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
 	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
-}
-
-func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
-	profile, err := loadDrawWorkerProfileFromEnv(cfg.DrawWorkers, cfg.DrawQueueSize)
-	if err != nil {
-		return fmt.Errorf("load draw worker profile: %w", err)
-	}
-
-	cfg.DrawWorkers = profile.DrawPool.Workers
-	cfg.DrawQueueSize = profile.DrawPool.QueueSize
-	cfg.DrawWorkerProfile = profile
-
-	return nil
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) error {

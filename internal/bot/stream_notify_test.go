@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -130,6 +131,50 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	doneCh := make(chan struct{})
 	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(ctx, &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
 	assertNoReplies(t, replier.messages)
+}
+
+func TestRunWithProgressNotifiersJoinsInFlightReply(t *testing.T) {
+	replier := &stubReplier{started: make(chan struct{}, 1), release: make(chan struct{})}
+	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
+
+	svc.streamNotifyFirstDelay = time.Millisecond
+	svc.streamNotifySecondDelay = time.Second
+
+	result := make(chan error, 1)
+
+	go func() {
+		_, err := (answer.Controller{Deps: answerDepsVal(svc)}).RunWithProgressNotifiers(
+			t.Context(),
+			&messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
+			func() (cliproxy.CompletionResult, error) {
+				select {
+				case <-replier.started:
+				case <-time.After(time.Second):
+					return cliproxy.CompletionResult{}, errors.New("notifier did not start")
+				}
+
+				return cliproxy.CompletionResult{Text: "ok"}, nil
+			},
+		)
+		result <- err
+	}()
+
+	select {
+	case err := <-result:
+		t.Fatalf("RunWithProgressNotifiers() returned before notifier joined: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	close(replier.release)
+
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("RunWithProgressNotifiers() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("RunWithProgressNotifiers() did not return after notifier completed")
+	}
 }
 
 func newMinimalServiceWithStreamGen(t *testing.T, replier *stubReplier, gen *stubStreamGenerator) *Service {

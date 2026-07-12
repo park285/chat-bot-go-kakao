@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
 	"golang.org/x/time/rate"
 )
 
@@ -40,6 +41,14 @@ func (f *fakePublisher) snapshot() []CaptureRequest {
 type fakeMetrics struct {
 	mu             sync.Mutex
 	enqueueFailure int
+	staleDrops     int
+}
+
+func (m *fakeMetrics) ObserveBotMemoryCaptureStaleDrop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.staleDrops++
 }
 
 func (m *fakeMetrics) ObserveBotMemoryCaptureEnqueueFailure() {
@@ -56,34 +65,57 @@ func (m *fakeMetrics) failureCount() int {
 	return m.enqueueFailure
 }
 
+func (m *fakeMetrics) staleDropCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.staleDrops
+}
+
 // inlineQueue는 TrySubmit을 즉시 동기 실행하여 goroutine 비결정성을 제거한다.
 type inlineQueue struct {
 	submitted int
-	stopped   bool
+	last      workerpool.JobSpec
 }
 
-func (q *inlineQueue) TrySubmit(task func()) bool {
+func (q *inlineQueue) TrySubmit(task workerpool.JobSpec) bool {
 	q.submitted++
 
-	task()
+	q.last = task
+
+	task.Run(context.WithoutCancel(task.Context))
+
+	if task.Finalize != nil {
+		task.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+	}
 
 	return true
 }
-
-func (q *inlineQueue) StopAndWait() { q.stopped = true }
 
 // rejectingQueue는 큐 포화를 흉내내 TrySubmit이 항상 false를 반환한다.
 type rejectingQueue struct {
 	submitted int
 }
 
-func (q *rejectingQueue) TrySubmit(func()) bool {
+type staleQueue struct{}
+
+func (staleQueue) TrySubmit(task workerpool.JobSpec) bool {
+	if task.Finalize != nil {
+		task.Finalize(context.Background(), workerpool.JobOutcomeStale)
+	}
+
+	return true
+}
+
+func (q *rejectingQueue) TrySubmit(task workerpool.JobSpec) bool {
 	q.submitted++
+
+	if task.Finalize != nil {
+		task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
+	}
 
 	return false
 }
-
-func (q *rejectingQueue) StopAndWait() {}
 
 func TestEnqueueNilPoolPublishesInline(t *testing.T) {
 	pub := &fakePublisher{}
@@ -144,6 +176,27 @@ func TestEnqueueWithPoolSubmitsTaskThenPublishes(t *testing.T) {
 	}
 }
 
+func TestManagedCaptureWiresQueueAgeTimeoutAndCommitReserve(t *testing.T) {
+	pub := &fakePublisher{}
+	queue := &inlineQueue{}
+	c := NewManagedCoordinator(pub, Config{
+		JobTimeout:      20 * time.Second,
+		MaxQueueAge:     30 * time.Second,
+		DBCommitReserve: 3 * time.Second,
+	}, queue, nil, nil, &fakeMetrics{})
+
+	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "model")
+
+	if queue.last.Timeout != 20*time.Second || queue.last.MaxQueueAge != 30*time.Second {
+		t.Fatalf("job policy = timeout:%v maxQueueAge:%v", queue.last.Timeout, queue.last.MaxQueueAge)
+	}
+
+	calls := pub.snapshot()
+	if len(calls) != 1 || calls[0].CommitReserve != 3*time.Second {
+		t.Fatalf("capture requests = %#v, want commit reserve 3s", calls)
+	}
+}
+
 func TestEnqueueQueueFullDropsAndCountsFailure(t *testing.T) {
 	pub := &fakePublisher{}
 	metrics := &fakeMetrics{}
@@ -162,6 +215,20 @@ func TestEnqueueQueueFullDropsAndCountsFailure(t *testing.T) {
 
 	if metrics.failureCount() != 1 {
 		t.Fatalf("expected 1 enqueue failure on queue full, got %d", metrics.failureCount())
+	}
+}
+
+func TestEnqueueStaleDropHasDedicatedMetric(t *testing.T) {
+	metrics := &fakeMetrics{}
+	c := NewManagedCoordinator(&fakePublisher{}, Config{
+		JobTimeout:  time.Second,
+		MaxQueueAge: 20 * time.Millisecond,
+	}, staleQueue{}, nil, nil, metrics)
+
+	c.Enqueue(t.Context(), "room-stale", "user", "thread", "p", "a", "model")
+
+	if metrics.staleDropCount() != 1 {
+		t.Fatalf("stale drops = %d, want 1", metrics.staleDropCount())
 	}
 }
 
@@ -242,17 +309,17 @@ func TestNewMetricsNilUsesNoopWithoutPanic(t *testing.T) {
 	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "model")
 }
 
-func TestPublishUsesDetachedTimeoutNotCallerCancel(t *testing.T) {
+func TestManagedCaptureJobUsesDequeueContextAfterCallerCancel(t *testing.T) {
 	pub := &fakePublisher{}
 	metrics := &fakeMetrics{}
-	c := NewCoordinator(pub, time.Second, nil, nil, nil, metrics)
+	c := NewCoordinator(pub, time.Second, &inlineQueue{}, nil, nil, metrics)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // 호출자 컨텍스트를 미리 취소
 
 	c.Enqueue(ctx, "room7", "user7", "thread7", "p", "a", "model")
 
-	// publish는 context.WithoutCancel로 detach하므로 취소된 호출자 ctx에도 진행된다.
+	// 실제 ManagedPool과 같은 dequeue context를 쓰므로 webhook 취소가 capture budget으로 전파되지 않는다.
 	if got := len(pub.snapshot()); got != 1 {
 		t.Fatalf("expected publish to proceed despite caller cancel, got %d", got)
 	}

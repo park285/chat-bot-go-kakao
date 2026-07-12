@@ -43,6 +43,8 @@ func (s *stubMetrics) ObserveBotAnswerReply() { s.answerReplies++ }
 
 func (s *stubMetrics) ObserveBotMemoryCaptureEnqueueFailure() { s.captureEnqueueFailed++ }
 
+func (s *stubMetrics) ObserveBotMemoryCaptureStaleDrop() {}
+
 func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++ }
 
 func (s *stubMetrics) ObserveBotAlreadyProcessing() { s.alreadyProcessing++ }

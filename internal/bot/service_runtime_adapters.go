@@ -175,8 +175,8 @@ func (r serviceSimRuntime) EnqueueCommandJob(ctx context.Context, meta *messageC
 	return enqueueCommandJob(ctx, r.Service, "sim", meta, release, run)
 }
 
-func (r serviceSimRuntime) CommandLockTimeout(jobTimeout time.Duration) time.Duration {
-	return commandLockTimeout(r.Service, jobTimeout)
+func (r serviceSimRuntime) CommandLockTimeout(_ time.Duration) time.Duration {
+	return commandLockTimeout(r.Service, commandJobTimeout(r.Service, "sim"))
 }
 
 func (r serviceSimRuntime) PromptCacheKey(meta *messageContext) string {

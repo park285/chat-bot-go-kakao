@@ -68,6 +68,7 @@ func (r *MemoryV2Runtime) waitStartCompaction(ctx context.Context, sid string) e
 
 func (r *MemoryV2Runtime) abortCompaction(sid string) {
 	r.compactMu.Lock()
+	delete(r.compactPending, sid)
 	delete(r.compactInFlight, sid)
 	r.compactMu.Unlock()
 }

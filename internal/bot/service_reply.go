@@ -276,5 +276,9 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, m
 }
 
 func replyContext(ctx context.Context) context.Context {
-	return context.WithoutCancel(ctx)
+	if ctx == nil {
+		return context.Background()
+	}
+
+	return ctx
 }

@@ -3,7 +3,10 @@ package bot
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
+
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
@@ -15,6 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 type commandDispatcher interface {
@@ -224,37 +228,56 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	jobMeta := cloneMessageContext(meta)
-	ceiling := maxCommandJobTimeout(s)
+	ceiling := commandJobTimeout(s, commandKind)
+	releaseOnce := sync.OnceFunc(func() { releaseCommandLock(release) })
 
 	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
-		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+		jobCtx := context.WithoutCancel(ctx)
+		cancel := func() {}
+
+		if ceiling > 0 {
+			jobCtx, cancel = context.WithTimeoutCause(jobCtx, ceiling, workerpool.ErrJobTimeout)
+		}
 
 		defer cancel()
-		defer releaseCommandLock(release)
+		defer releaseOnce()
 
 		run(jobCtx, jobMeta)
 
 		return true
 	}
 
-	s.commandJobs.Add(1)
+	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	if ok := s.commandPool.TrySubmit(func() {
-		jobCtx, cancel := detachedJobContextWithCeiling(ctx, ceiling)
+	var finalizeOnce sync.Once
 
-		defer cancel()
-		defer s.commandJobs.Done()
-		defer releaseCommandLock(release)
+	finalize := func(outcome workerpool.JobOutcome) {
+		finalizeOnce.Do(func() {
+			releaseOnce()
 
-		run(jobCtx, jobMeta)
-	}); !ok {
-		s.commandJobs.Done()
-		s.observeCommandQueueFull(commandKind, meta)
+			if outcome == workerpool.JobOutcomeRejected {
+				s.observeCommandQueueFull(commandKind, meta)
+			}
 
-		return false
+			finishInbox(outcome)
+		})
+	}
+	accepted := s.commandPool.TrySubmit(workerpool.JobSpec{
+		Context:     ctx,
+		Kind:        commandKind,
+		Timeout:     ceiling,
+		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
+		Run: func(jobCtx context.Context) {
+			run(jobCtx, jobMeta)
+		},
+		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) { finalize(outcome) },
+	})
+
+	if !accepted {
+		finalize(workerpool.JobOutcomeRejected)
 	}
 
-	return true
+	return accepted
 }
 
 func (s *Service) observeCommandQueueFull(commandKind string, meta *messageContext) {
@@ -284,41 +307,68 @@ func releaseCommandLock(release func()) {
 }
 
 func askLockTimeout(s *Service) time.Duration {
-	lockTimeout := s.generationTimeout
-	if s.streamGen != nil {
-		lockTimeout = s.streamGenerationTimeout
-	}
-
-	return commandLockTimeout(s, lockTimeout)
+	return commandLockTimeout(s, commandJobTimeout(s, string(parse.CommandAsk)))
 }
 
 func imageLockTimeout(s *Service) time.Duration {
-	return commandLockTimeout(s, s.imageVisionTimeout+s.generationTimeout)
+	return commandLockTimeout(s, commandJobTimeout(s, string(userLockScopeImage)))
 }
 
 func summaryLockTimeout(s *Service) time.Duration {
-	return commandLockTimeout(s, s.generationTimeout)
+	if s == nil {
+		return 0
+	}
+
+	return s.workerPolicy.chatSummaryMaxQueueAge + s.workerPolicy.chatSummaryJobTimeout + s.workerPolicy.chatSummaryCleanupTimeout + userLockSlack
+}
+
+func commandJobTimeout(s *Service, commandKind string) time.Duration {
+	if s == nil {
+		return 0
+	}
+
+	switch commandKind {
+	case string(parse.CommandAsk):
+		if s.workerPolicy.commandAskJobTimeout > 0 {
+			return s.workerPolicy.commandAskJobTimeout
+		}
+
+		if s.streamGen != nil {
+			return s.streamGenerationTimeout
+		}
+
+		return s.generationTimeout
+	case string(userLockScopeImage):
+		if s.workerPolicy.commandImageJobTimeout > 0 {
+			return s.workerPolicy.commandImageJobTimeout
+		}
+
+		return s.imageVisionTimeout + s.generationTimeout
+	case string(parse.CommandLaw):
+		if s.workerPolicy.commandLawJobTimeout > 0 {
+			return s.workerPolicy.commandLawJobTimeout
+		}
+
+		return s.lawKeywordExtractionTimeout + s.generationTimeout
+	case "sim":
+		if s.workerPolicy.commandSimJobTimeout > 0 {
+			return s.workerPolicy.commandSimJobTimeout
+		}
+
+		return 2 * s.generationTimeout
+	default:
+		return s.generationTimeout
+	}
 }
 
 func commandLockTimeout(s *Service, jobTimeout time.Duration) time.Duration {
+	if s == nil {
+		return 0
+	}
+
 	if jobTimeout <= 0 {
 		jobTimeout = s.generationTimeout
 	}
 
-	maxJobTimeout := maxCommandJobTimeout(s)
-	workers := max(s.commandWorkers, 1)
-	queueSize := max(s.commandQueueSize, 0)
-
-	queuedBatches := (queueSize + workers - 1) / workers
-
-	return time.Duration(queuedBatches+2)*max(jobTimeout, maxJobTimeout) + userLockSlack
-}
-
-func maxCommandJobTimeout(s *Service) time.Duration {
-	maxTimeout := max(s.generationTimeout, s.imageVisionTimeout+s.generationTimeout)
-	if s.streamGen != nil {
-		maxTimeout = max(maxTimeout, s.streamGenerationTimeout)
-	}
-
-	return maxTimeout
+	return s.workerPolicy.commandMaxQueueAge + jobTimeout + s.workerPolicy.commandCleanupTimeout + userLockSlack
 }

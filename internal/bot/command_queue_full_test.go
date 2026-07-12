@@ -8,21 +8,24 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	"github.com/park285/shared-go/pkg/workerpool"
 )
 
 type rejectingTaskQueue struct {
 	submits int
 }
 
-func (q *rejectingTaskQueue) TrySubmit(func()) bool {
+func (q *rejectingTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
 	q.submits++
+
+	if task.Finalize != nil {
+		task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
+	}
 
 	return false
 }
 
-func (q *rejectingTaskQueue) StopAndWait() {}
-
-func (q *rejectingTaskQueue) StopAndWaitContext(context.Context) error { return nil }
+func (q *rejectingTaskQueue) CloseContext(context.Context) error { return nil }
 
 func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 	t.Parallel()

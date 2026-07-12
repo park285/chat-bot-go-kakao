@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	"github.com/park285/shared-go/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 const (
@@ -38,20 +41,11 @@ func (c Controller) HandleChatSummaryCommand(ctx context.Context, meta *MessageM
 		return
 	}
 
-	start, ok := c.enqueueChatSummary(ctx, meta, release)
-	if !ok {
-		releaseSummaryLock(release)
+	if !c.enqueueChatSummary(ctx, meta, release) {
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat summary queue is full")
 
 		return
 	}
-
-	if !c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{FailureLog: "send_chat_summary_progress_failed"}) {
-		start <- false
-		return
-	}
-
-	start <- true
 }
 
 func releaseSummaryLock(release func()) {
@@ -60,30 +54,101 @@ func releaseSummaryLock(release func()) {
 	}
 }
 
-func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, release func()) (chan<- bool, bool) {
+func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, release func()) bool {
 	if c.Deps.SummaryPool == nil {
-		return nil, false
+		releaseSummaryLock(release)
+
+		return false
 	}
 
 	jobMeta := cloneMessageMeta(meta)
-	jobCtx := bottypes.WithoutCancelWithRequestDeadlineValue(ctx)
-	start := make(chan bool, 1)
+	state := &summaryJobState{}
+	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	if ok := c.Deps.SummaryPool.TrySubmit(func() {
-		defer releaseSummaryLock(release)
+	var finalizeOnce sync.Once
 
-		if !<-start {
-			return
-		}
+	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+		finalizeOnce.Do(func() {
+			defer finishInbox(outcome)
 
-		if err := c.runChatSummary(jobCtx, jobMeta); err != nil {
-			c.Deps.SendChatAnalyticsError(jobCtx, jobMeta, err.Error())
-		}
-	}); !ok {
-		return nil, false
+			releaseSummaryLock(release)
+
+			if state.failureReported || outcome == workerpool.JobOutcomeRejected || outcome == workerpool.JobOutcomeShutdown {
+				return
+			}
+
+			detail := state.failureDetail
+			if detail == "" {
+				detail = summaryOutcomeDetail(outcome)
+			}
+
+			if detail != "" {
+				c.Deps.SendChatAnalyticsError(cleanupCtx, jobMeta, detail)
+			}
+		})
+	}
+	job := workerpool.JobSpec{
+		Context:     ctx,
+		Kind:        "summary",
+		Timeout:     c.summaryJobTimeout(),
+		MaxQueueAge: c.Deps.MaxQueueAge,
+		Run: func(jobCtx context.Context) {
+			state.progressSent = c.Deps.SendReplyWithPolicy(jobCtx, jobMeta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
+				FailureLog: "send_chat_summary_progress_failed",
+			})
+			if !state.progressSent {
+				return
+			}
+
+			if err := c.runChatSummary(jobCtx, jobMeta); err != nil {
+				state.failureDetail = err.Error()
+
+				if context.Cause(jobCtx) == nil {
+					c.Deps.SendChatAnalyticsError(jobCtx, jobMeta, state.failureDetail)
+
+					state.failureReported = true
+				}
+			}
+		},
+		Finalize: finalize,
 	}
 
-	return start, true
+	if ok := c.Deps.SummaryPool.TrySubmit(job); !ok {
+		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
+
+		return false
+	}
+
+	return true
+}
+
+type summaryJobState struct {
+	failureDetail   string
+	failureReported bool
+	progressSent    bool
+}
+
+func (c Controller) summaryJobTimeout() time.Duration {
+	if c.Deps.JobTimeout > 0 {
+		return c.Deps.JobTimeout
+	}
+
+	return c.Deps.GenerationTimeout
+}
+
+func summaryOutcomeDetail(outcome workerpool.JobOutcome) string {
+	switch outcome {
+	case workerpool.JobOutcomeStale:
+		return "chat summary queue age exceeded"
+	case workerpool.JobOutcomePanic:
+		return "chat summary job panicked"
+	case workerpool.JobOutcomeTimeout:
+		return "chat summary job timed out"
+	case workerpool.JobOutcomeCanceled:
+		return "chat summary job canceled"
+	default:
+		return ""
+	}
 }
 
 func (c Controller) runChatSummary(ctx context.Context, meta *MessageMeta) error {

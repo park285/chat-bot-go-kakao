@@ -1,0 +1,383 @@
+package webhookinbox
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
+)
+
+const (
+	testInboxMessage = "hello"
+	testInboxRoom    = "room"
+)
+
+func TestStableMessageIDPrefersProducerIdentity(t *testing.T) {
+	sourceLogID := int64(42)
+	generation := int64(3)
+	tests := []struct {
+		name    string
+		message *webhook.Message
+		want    string
+	}{
+		{
+			name:    "message id",
+			message: &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "mid-1", ChatLogID: "chat-1"}},
+			want:    "message:mid-1",
+		},
+		{
+			name:    "chat log id is room scoped",
+			message: &webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ChatLogID: "chat-1"}},
+			want:    "chatlog:room:chat-1",
+		},
+		{
+			name: "source identity",
+			message: &webhook.Message{JSON: &webhook.MessageJSON{
+				SourceAccountID: "account", SourceGenerationID: &generation, SourceLogID: &sourceLogID,
+			}},
+			want: "source:account:3:42",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := StableMessageID(test.message)
+			if err != nil {
+				t.Fatalf("StableMessageID() error = %v", err)
+			}
+
+			if got != test.want {
+				t.Fatalf("StableMessageID() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestStableMessageIDRejectsPayloadOnlyFallback(t *testing.T) {
+	_, err := StableMessageID(&webhook.Message{Msg: "same", Room: testInboxRoom})
+	if !errors.Is(err, ErrMissingMessageIdentity) {
+		t.Fatalf("StableMessageID() error = %v, want ErrMissingMessageIdentity", err)
+	}
+}
+
+func TestStableOrderingKeyIsBoundedAndThreadScoped(t *testing.T) {
+	threadA := "thread-a"
+	threadB := "thread-b"
+	first := StableOrderingKey(&webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ThreadID: &threadA}})
+	same := StableOrderingKey(&webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ThreadID: &threadA}})
+	different := StableOrderingKey(&webhook.Message{Room: testInboxRoom, JSON: &webhook.MessageJSON{ThreadID: &threadB}})
+
+	if first != same || first == different {
+		t.Fatalf("ordering keys = %q, %q, %q; want stable same-thread and distinct cross-thread keys", first, same, different)
+	}
+
+	if strings.Contains(first, testInboxRoom) || strings.Contains(first, threadA) || len(first) != len("sha256:")+sha256.Size*2 {
+		t.Fatalf("ordering key = %q, want bounded redacted digest", first)
+	}
+}
+
+func TestRepositoryAdmissionClaimAndSuccess(t *testing.T) {
+	repo, db := newTestRepository(t)
+	message := &webhook.Message{Msg: testInboxMessage, Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "mid-1"}}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("Admit() error = %v", err)
+	}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("duplicate Admit() error = %v", err)
+	}
+
+	assertInboxStatusCount(t, db, "pending", 1)
+
+	items, err := repo.Claim(t.Context(), 10)
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+
+	if len(items) != 1 || items[0].Attempts != 1 || items[0].Message.Msg != testInboxMessage {
+		t.Fatalf("Claim() = %#v, want one decoded attempt", items)
+	}
+
+	if err := repo.MarkSucceeded(t.Context(), items[0]); err != nil {
+		t.Fatalf("MarkSucceeded() error = %v", err)
+	}
+
+	assertInboxStatusCount(t, db, "succeeded", 1)
+	assertInboxPayloadRedacted(t, db, "succeeded")
+
+	if err := repo.MarkSucceeded(t.Context(), items[0]); !errors.Is(err, ErrClaimLost) {
+		t.Fatalf("second MarkSucceeded() error = %v, want ErrClaimLost", err)
+	}
+}
+
+func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
+	repo, db := newTestRepository(t)
+
+	for _, id := range []string{"retry", "lease"} {
+		if err := repo.Admit(t.Context(), &webhook.Message{
+			Msg:  id,
+			Room: testInboxRoom,
+			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &id},
+		}); err != nil {
+			t.Fatalf("Admit(%s) error = %v", id, err)
+		}
+	}
+
+	items, err := repo.Claim(t.Context(), 2)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("Claim() items=%d error=%v, want 2", len(items), err)
+	}
+
+	if retryErr := repo.MarkRetry(t.Context(), items[0], "failed", time.Now(), 1); retryErr != nil {
+		t.Fatalf("MarkRetry(dead) error = %v", retryErr)
+	}
+
+	assertInboxStatusCount(t, db, "dead", 1)
+	assertInboxPayloadRedacted(t, db, "dead")
+
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, items[1].ID); execErr != nil {
+		t.Fatalf("age processing claim: %v", execErr)
+	}
+
+	recovered, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute))
+	if err != nil || recovered != 1 {
+		t.Fatalf("RecoverExpiredClaims() = %d, %v, want 1, nil", recovered, err)
+	}
+
+	assertInboxStatusCount(t, db, "retry", 1)
+}
+
+func TestRepositoryClaimPreservesRoomThreadOrdering(t *testing.T) {
+	repo, _ := newTestRepository(t)
+	thread := "thread-1"
+
+	for _, id := range []string{"ordered-1", "ordered-2"} {
+		message := &webhook.Message{
+			Msg:  id,
+			Room: testInboxRoom,
+			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &thread},
+		}
+		if err := repo.Admit(t.Context(), message); err != nil {
+			t.Fatalf("Admit(%s) error = %v", id, err)
+		}
+	}
+
+	first, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("first Claim() error = %v", err)
+	}
+
+	if len(first) != 1 || first[0].MessageID != "message:ordered-1" {
+		t.Fatalf("first Claim() = %#v, want only the first same-key row", first)
+	}
+
+	if markErr := repo.MarkSucceeded(t.Context(), first[0]); markErr != nil {
+		t.Fatalf("MarkSucceeded(first) error = %v", markErr)
+	}
+
+	second, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("second Claim() error = %v", err)
+	}
+
+	if len(second) != 1 || second[0].MessageID != "message:ordered-2" {
+		t.Fatalf("second Claim() = %#v, want the next same-key row", second)
+	}
+}
+
+func TestRepositoryClaimAllowsDifferentThreadsInParallel(t *testing.T) {
+	repo, _ := newTestRepository(t)
+
+	for index, thread := range []string{"thread-a", "thread-b"} {
+		id := fmt.Sprintf("parallel-%d", index)
+		message := &webhook.Message{
+			Msg:  id,
+			Room: testInboxRoom,
+			JSON: &webhook.MessageJSON{MessageID: id, ThreadID: &thread},
+		}
+
+		if err := repo.Admit(t.Context(), message); err != nil {
+			t.Fatalf("Admit(%s) error = %v", id, err)
+		}
+	}
+
+	items, err := repo.Claim(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+
+	if len(items) != 2 {
+		t.Fatalf("Claim() items = %d, want both distinct ordering keys", len(items))
+	}
+}
+
+func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
+	repo, db := newTestRepository(t)
+	if err := repo.Admit(t.Context(), &webhook.Message{Msg: "old", Room: testInboxRoom, JSON: &webhook.MessageJSON{MessageID: "old"}}); err != nil {
+		t.Fatalf("Admit() error = %v", err)
+	}
+
+	if _, err := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes'`); err != nil {
+		t.Fatalf("age inbox row: %v", err)
+	}
+
+	snapshot, err := repo.ReadBacklogSnapshot(t.Context())
+	if err != nil || snapshot.Pending != 1 || snapshot.Processing != 0 || snapshot.OldestAge < time.Minute {
+		t.Fatalf("ReadBacklogSnapshot() = %#v, %v", snapshot, err)
+	}
+
+	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute))
+	if err != nil || marked != 1 {
+		t.Fatalf("MarkStaleBefore() = %d, %v, want 1, nil", marked, err)
+	}
+
+	assertInboxStatusCount(t, db, "stale", 1)
+	assertInboxPayloadRedacted(t, db, "stale")
+}
+
+func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
+	repo, db := newTestRepository(t)
+	message := &webhook.Message{
+		Msg:  "recover after crash",
+		Room: testInboxRoom,
+		JSON: &webhook.MessageJSON{MessageID: "crash-recovery", ChatLogID: "crash-recovery"},
+	}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("Admit() error = %v", err)
+	}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("duplicate Admit() error = %v", err)
+	}
+
+	claimed, claimErr := repo.Claim(t.Context(), 1)
+	if claimErr != nil || len(claimed) != 1 {
+		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed), claimErr)
+	}
+
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed[0].ID); execErr != nil {
+		t.Fatalf("age abandoned claim: %v", execErr)
+	}
+
+	handler := &recordingHandler{called: make(chan *webhook.Message, 1)}
+	config := testRuntimeConfig()
+
+	config.MaxQueueAge = 100 * time.Millisecond
+	config.JobTimeout = 100 * time.Millisecond
+	config.CleanupTimeout = 50 * time.Millisecond
+	config.ProcessingLease = time.Second
+
+	runtime, runtimeErr := NewRuntime(t.Context(), repo, handler, config)
+	if runtimeErr != nil {
+		t.Fatalf("NewRuntime() error = %v", runtimeErr)
+	}
+
+	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+	select {
+	case got := <-handler.called:
+		if got.JSON == nil || got.JSON.MessageID != "crash-recovery" {
+			t.Fatalf("recovered message = %#v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for recovered inbox message")
+	}
+
+	waitForRecoveredInboxState(t, db)
+}
+
+func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Second)
+
+	for {
+		var (
+			status   string
+			attempts int
+			rows     int
+		)
+
+		err := db.QueryRowContext(t.Context(), `
+			SELECT min(status), max(attempts), count(*)
+			FROM webhook_inbox
+			WHERE message_id = 'message:crash-recovery'
+		`).Scan(&status, &attempts, &rows)
+		if err != nil {
+			t.Fatalf("query recovered inbox state: %v", err)
+		}
+
+		if status == "succeeded" {
+			if attempts != 2 || rows != 1 {
+				t.Fatalf("recovered state attempts=%d rows=%d, want 2/1", attempts, rows)
+			}
+
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("recovered status = %q, want succeeded", status)
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func newTestRepository(t *testing.T) (*Repository, *sql.DB) {
+	t.Helper()
+
+	dsn := dbtest.RequireDSN(t)
+	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("dbmigrate.Apply() error = %v", err)
+	}
+
+	pool, err := pgxpool.New(t.Context(), tempDSN)
+	if err != nil {
+		t.Fatalf("pgxpool.New() error = %v", err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	return NewRepository(pool), db
+}
+
+func assertInboxStatusCount(t *testing.T, db *sql.DB, status string, want int) {
+	t.Helper()
+
+	var got int
+
+	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM webhook_inbox WHERE status = $1`, status).Scan(&got); err != nil {
+		t.Fatalf("query status %s: %v", status, err)
+	}
+
+	if got != want {
+		t.Fatalf("status %s count = %d, want %d", status, got, want)
+	}
+}
+
+func assertInboxPayloadRedacted(t *testing.T, db *sql.DB, status string) {
+	t.Helper()
+
+	var payload string
+
+	if err := db.QueryRowContext(t.Context(), `SELECT payload::text FROM webhook_inbox WHERE status = $1 LIMIT 1`, status).Scan(&payload); err != nil {
+		t.Fatalf("query payload for status %s: %v", status, err)
+	}
+
+	if payload != "{}" {
+		t.Fatalf("payload for status %s = %s, want redacted object", status, payload)
+	}
+}

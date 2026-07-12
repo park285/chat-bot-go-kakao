@@ -12,38 +12,59 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
+const imageAttemptHandoffSlack = 10 * time.Millisecond
+
 var ErrImageGenerationRefused = errors.New("image generation refused")
 
 var ErrImageEditUnsupported = errors.New("image edit unsupported")
 
+var ErrInsufficientImageBudget = errors.New("insufficient image generation budget")
+
 type chainedImageCreator struct {
-	primary        ImageCreator
-	fallback       ImageCreator
-	primaryTimeout time.Duration
-	minFallback    time.Duration
-	logger         *slog.Logger
-	primaryOff     atomic.Bool
+	primary         ImageCreator
+	fallback        ImageCreator
+	primaryTimeout  time.Duration
+	fallbackReserve time.Duration
+	cleanupReserve  time.Duration
+	logger          *slog.Logger
+	primaryOff      atomic.Bool
 }
 
 //nolint:revive // 호출자는 ImageCreator 인터페이스를 쓰며, 구체 타입은 내부 배선을 위해 의도된 것이다.
 func NewChainedImageCreator(primary, fallback ImageCreator, primaryTimeout, minFallback time.Duration, logger *slog.Logger) *chainedImageCreator {
+	return NewChainedImageCreatorWithReserves(primary, fallback, primaryTimeout, minFallback, 0, logger)
+}
+
+// NewChainedImageCreatorWithReserves는 primary, fallback, cleanup 예산을 parent job deadline 안에서 분리한다.
+//
+//nolint:revive // 호출자는 ImageCreator 인터페이스를 쓰며, 구체 타입은 내부 배선을 위해 의도된 것이다.
+func NewChainedImageCreatorWithReserves(
+	primary, fallback ImageCreator,
+	primaryTimeout, fallbackReserve, cleanupReserve time.Duration,
+	logger *slog.Logger,
+) *chainedImageCreator {
 	return &chainedImageCreator{
 		primary: primary, fallback: fallback,
-		primaryTimeout: primaryTimeout, minFallback: minFallback, logger: logger,
+		primaryTimeout: primaryTimeout, fallbackReserve: fallbackReserve, cleanupReserve: cleanupReserve, logger: logger,
 	}
 }
 
 //nolint:wrapcheck // 그대로 통과시키는 에러는 chain 경계를 넘어 sentinel 정체성을 보존한다.
 func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error) {
 	if c.primaryOff.Load() && c.fallback != nil {
-		return c.fallback.GenerateImage(ctx, prompt, systemInstruction)
+		fallbackCtx, cancel, ok := c.fallbackContext(ctx)
+		if !ok {
+			return nil, fmt.Errorf("create fallback image edit context: %w", imageBudgetError(ctx))
+		}
+
+		defer cancel()
+
+		return c.fallback.GenerateImage(fallbackCtx, prompt, systemInstruction)
 	}
 
-	primaryCtx := ctx
-	cancel := func() {}
-
-	if c.primaryTimeout > 0 {
-		primaryCtx, cancel = context.WithTimeout(ctx, c.primaryTimeout)
+	primaryCtx, cancel, ok := c.primaryContext(ctx)
+	if !ok {
+		return nil, imageBudgetError(ctx)
 	}
 
 	result, err := c.primary.GenerateImage(primaryCtx, prompt, systemInstruction)
@@ -67,7 +88,8 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 			slog.String("reason", "invalid_api_key"))
 	}
 
-	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < c.minFallback {
+	fallbackCtx, fallbackCancel, ok := c.fallbackContext(ctx)
+	if !ok {
 		c.logger.LogAttrs(ctx, slog.LevelWarn, "draw_primary_failed",
 			slog.String("error", err.Error()),
 			slog.Bool("fallback_attempted", false),
@@ -76,11 +98,13 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 		return nil, err
 	}
 
+	defer fallbackCancel()
+
 	c.logger.LogAttrs(ctx, slog.LevelWarn, "draw_primary_failed",
 		slog.String("error", err.Error()),
 		slog.Bool("fallback_attempted", true))
 
-	result, fallbackErr := c.fallback.GenerateImage(ctx, prompt, systemInstruction)
+	result, fallbackErr := c.fallback.GenerateImage(fallbackCtx, prompt, systemInstruction)
 	if fallbackErr != nil {
 		c.logger.LogAttrs(ctx, slog.LevelError, "draw_fallback_used",
 			slog.String("outcome", "failed"),
@@ -97,7 +121,14 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 
 func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error) {
 	if c.primaryOff.Load() && c.fallback != nil {
-		result, err := generateImageEditWithCreator(ctx, c.fallback, req)
+		fallbackCtx, cancel, ok := c.fallbackContext(ctx)
+		if !ok {
+			return nil, fmt.Errorf("create fallback image edit context: %w", imageBudgetError(ctx))
+		}
+
+		defer cancel()
+
+		result, err := generateImageEditWithCreator(fallbackCtx, c.fallback, req)
 		if err != nil {
 			return nil, fmt.Errorf("generate image edit with fallback: %w", err)
 		}
@@ -115,9 +146,18 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 	}
 
 	if c.fallback != nil {
+		fallbackCtx, cancel, ok := c.fallbackContext(ctx)
+		if !ok {
+			c.logEditFallback(ctx, nil, false)
+
+			return nil, fmt.Errorf("create fallback image edit context: %w", imageBudgetError(ctx))
+		}
+
+		defer cancel()
+
 		c.logEditFallback(ctx, nil, true)
 
-		result, err := generateImageEditWithCreator(ctx, c.fallback, req)
+		result, err := generateImageEditWithCreator(fallbackCtx, c.fallback, req)
 		if err != nil {
 			return nil, fmt.Errorf("generate image edit with fallback: %w", err)
 		}
@@ -129,7 +169,15 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawIm
 }
 
 func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor ImageEditor, req *DrawImageEditRequest) (*DrawImageResult, error) {
-	result, err := primaryEditor.GenerateImageEdit(ctx, req)
+	primaryCtx, cancel, ok := c.primaryContext(ctx)
+	if !ok {
+		return nil, fmt.Errorf("create primary image edit context: %w", imageBudgetError(ctx))
+	}
+
+	result, err := primaryEditor.GenerateImageEdit(primaryCtx, req)
+
+	cancel()
+
 	if err == nil {
 		return result, nil
 	}
@@ -138,9 +186,18 @@ func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Con
 		return nil, fmt.Errorf("generate image edit with primary: %w", err)
 	}
 
+	fallbackCtx, fallbackCancel, ok := c.fallbackContext(ctx)
+	if !ok {
+		c.logEditFallback(ctx, err, false)
+
+		return nil, fmt.Errorf("generate image edit with primary: %w", err)
+	}
+
+	defer fallbackCancel()
+
 	c.logEditFallback(ctx, err, true)
 
-	fallbackResult, fallbackErr := generateImageEditWithCreator(ctx, c.fallback, req)
+	fallbackResult, fallbackErr := generateImageEditWithCreator(fallbackCtx, c.fallback, req)
 	if fallbackErr != nil {
 		if errors.Is(fallbackErr, ErrImageEditUnsupported) {
 			return nil, fmt.Errorf("generate image edit with primary: %w", err)
@@ -194,11 +251,89 @@ func (c *chainedImageCreator) shouldFallback(ctx context.Context, err error) boo
 		return false
 	}
 
-	if ctx.Err() == context.Canceled {
+	if context.Cause(ctx) != nil {
 		return false
 	}
 
 	return true
+}
+
+func (c *chainedImageCreator) primaryContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	budget, ok := c.primaryBudget(ctx)
+	if !ok {
+		return nil, func() {}, false
+	}
+
+	if budget <= 0 {
+		return ctx, func() {}, true
+	}
+
+	primaryCtx, cancel := context.WithTimeout(ctx, budget)
+
+	return primaryCtx, cancel, true
+}
+
+func (c *chainedImageCreator) primaryBudget(ctx context.Context) (time.Duration, bool) {
+	budget := c.primaryTimeout
+	deadline, ok := ctx.Deadline()
+
+	if !ok {
+		return budget, true
+	}
+
+	reserved := c.cleanupReserve
+	if c.fallback != nil {
+		reserved += c.fallbackReserve
+	}
+
+	remaining := time.Until(deadline)
+	if reserved <= 0 && (budget <= 0 || remaining < budget) {
+		return 0, true
+	}
+
+	available := remaining - reserved - imageAttemptHandoffSlack
+	if available <= 0 {
+		return 0, false
+	}
+
+	if budget <= 0 || available < budget {
+		budget = available
+	}
+
+	return budget, true
+}
+
+func (c *chainedImageCreator) fallbackContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	if context.Cause(ctx) != nil {
+		return nil, func() {}, false
+	}
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return ctx, func() {}, true
+	}
+
+	remaining := time.Until(deadline)
+	if remaining < c.fallbackReserve+c.cleanupReserve {
+		return nil, func() {}, false
+	}
+
+	fallbackBudget := remaining - c.cleanupReserve
+	if fallbackBudget <= 0 {
+		return nil, func() {}, false
+	}
+
+	fallbackCtx, cancel := context.WithTimeout(ctx, fallbackBudget)
+
+	return fallbackCtx, cancel, true
+}
+
+func imageBudgetError(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return fmt.Errorf("image budget context done: %w", cause)
+	}
+
+	return ErrInsufficientImageBudget
 }
 
 func shouldDisablePrimaryAfterError(err error) bool {
