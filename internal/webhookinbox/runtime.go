@@ -153,17 +153,19 @@ func (r *Runtime) CloseContext(ctx context.Context) error {
 		r.cancel()
 	})
 
+	var closeErr error
+
 	select {
 	case <-r.done:
 	case <-ctx.Done():
-		return fmt.Errorf("wait for webhook inbox consumer: %w", ctx.Err())
+		closeErr = fmt.Errorf("wait for webhook inbox consumer: %w", ctx.Err())
 	}
 
 	if err := r.pool.CloseContext(ctx); err != nil {
-		return fmt.Errorf("close webhook inbox managed pool: %w", err)
+		closeErr = errors.Join(closeErr, fmt.Errorf("close webhook inbox managed pool: %w", err))
 	}
 
-	return nil
+	return closeErr
 }
 
 func (r *Runtime) consume(ctx context.Context) {

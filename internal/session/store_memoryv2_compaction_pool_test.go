@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/pkg/workerpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
@@ -87,5 +89,58 @@ func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 
 	for _, sid := range sids {
 		waitForCompactionIdle(t, store, sid)
+	}
+}
+
+func TestMemoryV2AbortCompactionClearsPendingAndInFlightState(t *testing.T) {
+	runtime := &MemoryV2Runtime{
+		compactPending:  make(map[string]struct{}),
+		compactInFlight: make(map[string]struct{}),
+	}
+
+	const sid = "sid-rejected"
+
+	runtime.markPendingCompaction(sid)
+
+	if !runtime.tryStartCompaction(sid) {
+		t.Fatal("tryStartCompaction() = false, want true")
+	}
+
+	runtime.abortCompaction(sid)
+
+	runtime.compactMu.Lock()
+	defer runtime.compactMu.Unlock()
+
+	if _, ok := runtime.compactPending[sid]; ok {
+		t.Fatal("compactPending retains aborted sid")
+	}
+
+	if _, ok := runtime.compactInFlight[sid]; ok {
+		t.Fatal("compactInFlight retains aborted sid")
+	}
+}
+
+func TestMemoryV2CompactionSnapshotExistsBeforeFirstJob(t *testing.T) {
+	store := newTestStore(t)
+	store.memoryV2.configureCompactionPool(MemoryV2Options{
+		CompactionWorkers:   1,
+		CompactionQueueSize: 2,
+	})
+
+	snapshot, present := store.CompactionPoolSnapshot()
+	if !present {
+		t.Fatal("CompactionPoolSnapshot() present = false, want zero-state lane")
+	}
+
+	if snapshot.QueueDepth != 0 || snapshot.InFlight != 0 || snapshot.OldestQueueAge != 0 {
+		t.Fatalf("CompactionPoolSnapshot() = %#v, want zero state", snapshot)
+	}
+
+	if snapshot.Outcomes == nil {
+		t.Fatal("CompactionPoolSnapshot() Outcomes = nil")
+	}
+
+	if snapshot.Outcomes[workerpool.JobOutcomeRejected] != 0 {
+		t.Fatalf("rejected outcomes = %d, want 0", snapshot.Outcomes[workerpool.JobOutcomeRejected])
 	}
 }

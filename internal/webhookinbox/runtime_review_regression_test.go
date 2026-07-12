@@ -2,6 +2,10 @@ package webhookinbox
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +21,40 @@ func (cancellationAwareHandler) HandleMessage(ctx context.Context, _ *webhook.Me
 type blockingInboxHandler struct {
 	started chan struct{}
 	release chan struct{}
+}
+
+type shutdownAwareHandler struct {
+	started  chan struct{}
+	canceled chan struct{}
+}
+
+func (h *shutdownAwareHandler) HandleMessage(ctx context.Context, _ *webhook.Message) {
+	close(h.started)
+	<-ctx.Done()
+	close(h.canceled)
+}
+
+type secondClaimBlockingStore struct {
+	*fakeStore
+
+	claimCalls atomic.Int32
+	blockOnce  sync.Once
+	blocked    chan struct{}
+	release    chan struct{}
+}
+
+func (s *secondClaimBlockingStore) Claim(ctx context.Context, limit int) ([]Item, error) {
+	if s.claimCalls.Add(1) > 1 {
+		s.blockOnce.Do(func() { close(s.blocked) })
+		<-s.release
+	}
+
+	items, err := s.fakeStore.Claim(ctx, limit)
+	if err != nil {
+		return nil, fmt.Errorf("claim from fake store: %w", err)
+	}
+
+	return items, nil
 }
 
 func (h *blockingInboxHandler) HandleMessage(context.Context, *webhook.Message) {
@@ -148,5 +186,55 @@ func TestRuntimeSnapshotIncludesDurableProcessingClaims(t *testing.T) {
 		}
 
 		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestRuntimeCloseDeadlineStillCancelsManagedJobs(t *testing.T) {
+	baseStore := newFakeStore()
+
+	baseStore.claims = [][]Item{{{
+		ID: 10, MessageID: "message:10", Message: webhook.Message{Msg: "shutdown", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now(),
+	}}}
+
+	store := &secondClaimBlockingStore{fakeStore: baseStore, blocked: make(chan struct{}), release: make(chan struct{})}
+	handler := &shutdownAwareHandler{started: make(chan struct{}), canceled: make(chan struct{})}
+	config := testRuntimeConfig()
+
+	config.JobTimeout = 10 * time.Second
+	config.ProcessingLease = 20 * time.Second
+
+	runtime, err := NewRuntime(t.Context(), store, handler, config)
+	if err != nil {
+		t.Fatalf("NewRuntime() error = %v", err)
+	}
+
+	t.Cleanup(func() {
+		close(store.release)
+		closeRuntimeForTest(t, runtime)
+	})
+
+	select {
+	case <-handler.started:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for inbox job")
+	}
+
+	select {
+	case <-store.blocked:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for consumer to enter blocking claim")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+
+	if closeErr := runtime.CloseContext(ctx); !errors.Is(closeErr, context.DeadlineExceeded) {
+		t.Fatalf("CloseContext() error = %v, want deadline exceeded", closeErr)
+	}
+
+	select {
+	case <-handler.canceled:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("managed inbox job was not canceled after close deadline")
 	}
 }

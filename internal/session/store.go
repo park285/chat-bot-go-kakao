@@ -153,7 +153,7 @@ func (s *Store) CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool) {
 	s.memoryV2.compactPoolMu.Unlock()
 
 	if pool == nil {
-		return workerpool.ManagedSnapshot{}, false
+		return workerpool.ManagedSnapshot{Outcomes: make(map[workerpool.JobOutcome]uint64)}, true
 	}
 
 	return pool.Snapshot(), true

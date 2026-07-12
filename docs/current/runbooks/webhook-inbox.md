@@ -15,6 +15,8 @@ The runtime claims rows with `FOR UPDATE SKIP LOCKED` and records these states:
 
 Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. 동일한 `room + thread`의 bounded SHA-256 ordering key에서는 앞 row가 terminal 상태가 되기 전까지 다음 row를 claim하지 않습니다. Queue rejection after a user-visible downstream overload response is terminal processing, while shutdown/timeout/panic is retryable. A processing lease covers the inbox queue + dispatch + cleanup lifetime, the longest configured downstream queue + job + cleanup lifetime, and a safety margin. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
 
+이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 `succeeded` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
+
 Terminal transitions (`succeeded`, `dead`, `stale`) immediately replace `payload` with an empty JSON object. The row keeps only the idempotency identity and operational state needed to reject duplicate delivery and diagnose lifecycle state; retryable rows retain the payload until they reach a terminal state.
 
 Terminal identity rows are not pruned automatically. Do not add a retention job until the maximum Iris redelivery window and the required idempotency retention SLA are fixed; premature deletion can re-admit an old producer message.

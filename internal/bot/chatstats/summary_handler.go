@@ -92,12 +92,10 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 		Kind:        "summary",
 		Timeout:     c.summaryJobTimeout(),
 		MaxQueueAge: c.Deps.MaxQueueAge,
-		OnAdmitted: func() {
-			state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
+		Run: func(jobCtx context.Context) {
+			state.progressSent = c.Deps.SendReplyWithPolicy(jobCtx, jobMeta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
 				FailureLog: "send_chat_summary_progress_failed",
 			})
-		},
-		Run: func(jobCtx context.Context) {
 			if !state.progressSent {
 				return
 			}

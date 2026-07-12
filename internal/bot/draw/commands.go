@@ -146,18 +146,18 @@ func (s Controller) enqueueDrawJob(
 		Kind:        drawJobKind(jobRequest),
 		Timeout:     s.drawJobTimeout(),
 		MaxQueueAge: s.drawMaxQueueAge(),
-		OnAdmitted: func() {
+		Run: func(jobCtx context.Context) {
+			state.started = true
+
 			if observeAccepted {
 				s.Deps.Metrics.ObserveDrawAccepted()
 				s.Deps.Metrics.ObserveBotAskAccepted()
 			}
 
-			s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
+			s.Deps.Runtime.SendReplyWithPolicy(jobCtx, jobMeta, s.Deps.Messages.Get(acceptedMessageKey), ReplyPolicy{
 				FailureLog: "send_draw_edit_accepted_message_failed",
 			})
-		},
-		Run: func(jobCtx context.Context) {
-			state.started = true
+
 			state.imageAcquired = s.handleDrawRequest(jobCtx, jobMeta, promptText, jobRequest)
 		},
 		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {

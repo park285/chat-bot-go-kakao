@@ -48,10 +48,6 @@ func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {
 type asyncSummaryPool struct{}
 
 func (asyncSummaryPool) TrySubmit(task workerpool.JobSpec) bool {
-	if task.OnAdmitted != nil {
-		task.OnAdmitted()
-	}
-
 	go func() {
 		jobCtx := context.WithoutCancel(task.Context)
 		cancel := func() {}

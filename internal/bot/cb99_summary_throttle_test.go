@@ -21,10 +21,6 @@ type summaryRecordingQueue struct {
 func (q *summaryRecordingQueue) TrySubmit(task workerpool.JobSpec) bool {
 	q.submitCalls++
 
-	if task.OnAdmitted != nil {
-		task.OnAdmitted()
-	}
-
 	q.tasks = append(q.tasks, task)
 
 	return true

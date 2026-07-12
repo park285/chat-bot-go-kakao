@@ -109,10 +109,6 @@ func (q *asyncTaskQueue) TrySubmit(task workerpool.JobSpec) bool {
 		return false
 	}
 
-	if task.OnAdmitted != nil {
-		task.OnAdmitted()
-	}
-
 	q.wg.Go(func() {
 		base := task.Context
 		if base == nil {

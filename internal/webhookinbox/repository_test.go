@@ -245,6 +245,95 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 	assertInboxPayloadRedacted(t, db, "stale")
 }
 
+func TestRuntimeRecoversClaimAfterSimulatedProcessCrash(t *testing.T) {
+	repo, db := newTestRepository(t)
+	message := &webhook.Message{
+		Msg:  "recover after crash",
+		Room: testInboxRoom,
+		JSON: &webhook.MessageJSON{MessageID: "crash-recovery", ChatLogID: "crash-recovery"},
+	}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("Admit() error = %v", err)
+	}
+
+	if err := repo.Admit(t.Context(), message); err != nil {
+		t.Fatalf("duplicate Admit() error = %v", err)
+	}
+
+	claimed, claimErr := repo.Claim(t.Context(), 1)
+	if claimErr != nil || len(claimed) != 1 {
+		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed), claimErr)
+	}
+
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE webhook_inbox SET claimed_at = NOW() - INTERVAL '2 seconds' WHERE id = $1`, claimed[0].ID); execErr != nil {
+		t.Fatalf("age abandoned claim: %v", execErr)
+	}
+
+	handler := &recordingHandler{called: make(chan *webhook.Message, 1)}
+	config := testRuntimeConfig()
+
+	config.MaxQueueAge = 100 * time.Millisecond
+	config.JobTimeout = 100 * time.Millisecond
+	config.CleanupTimeout = 50 * time.Millisecond
+	config.ProcessingLease = time.Second
+
+	runtime, runtimeErr := NewRuntime(t.Context(), repo, handler, config)
+	if runtimeErr != nil {
+		t.Fatalf("NewRuntime() error = %v", runtimeErr)
+	}
+
+	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+	select {
+	case got := <-handler.called:
+		if got.JSON == nil || got.JSON.MessageID != "crash-recovery" {
+			t.Fatalf("recovered message = %#v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for recovered inbox message")
+	}
+
+	waitForRecoveredInboxState(t, db)
+}
+
+func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Second)
+
+	for {
+		var (
+			status   string
+			attempts int
+			rows     int
+		)
+
+		err := db.QueryRowContext(t.Context(), `
+			SELECT min(status), max(attempts), count(*)
+			FROM webhook_inbox
+			WHERE message_id = 'message:crash-recovery'
+		`).Scan(&status, &attempts, &rows)
+		if err != nil {
+			t.Fatalf("query recovered inbox state: %v", err)
+		}
+
+		if status == "succeeded" {
+			if attempts != 2 || rows != 1 {
+				t.Fatalf("recovered state attempts=%d rows=%d, want 2/1", attempts, rows)
+			}
+
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("recovered status = %q, want succeeded", status)
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func newTestRepository(t *testing.T) (*Repository, *sql.DB) {
 	t.Helper()
 

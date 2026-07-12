@@ -127,13 +127,30 @@ type stubReplier struct {
 	messages []string
 	commands []ReplyCommand
 	err      error
+	started  chan struct{}
+	release  chan struct{}
 }
 
-func (s *stubReplier) SendReply(_ context.Context, command ReplyCommand) error {
+func (s *stubReplier) SendReply(ctx context.Context, command ReplyCommand) error {
 	s.calls++
 
 	s.messages = append(s.messages, command.Message)
 	s.commands = append(s.commands, command)
+
+	if s.started != nil {
+		select {
+		case s.started <- struct{}{}:
+		default:
+		}
+	}
+
+	if s.release != nil {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return fmt.Errorf("stub reply context: %w", ctx.Err())
+		}
+	}
 
 	return s.err
 }

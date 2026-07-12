@@ -14,10 +14,6 @@ import (
 type synchronousSummaryPool struct{}
 
 func (synchronousSummaryPool) TrySubmit(job workerpool.JobSpec) bool {
-	if job.OnAdmitted != nil {
-		job.OnAdmitted()
-	}
-
 	job.Run(context.Background())
 
 	if job.Finalize != nil {

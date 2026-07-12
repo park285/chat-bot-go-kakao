@@ -48,6 +48,7 @@ func TestHandleDrawImage_ReturnsBeforeGenerationCompletes(t *testing.T) {
 		t.Fatal("HandleDrawImageCommand blocked until image generation completed")
 	}
 
+	require.Eventually(t, func() bool { return len(h.replySnapshot()) == 1 }, time.Second, time.Millisecond)
 	assert.Equal(t, []string{testDrawAccepted}, h.replySnapshot())
 	assert.Empty(t, h.replier.snapshot())
 
@@ -172,6 +173,7 @@ func TestHandleDrawImage_SameUserDifferentRoomThreadsAcceptedSeparately(t *testi
 	waitForBlockingImageCreatorStarted(t, imgCreator)
 	h.handleDraw(t, "dog", &MessageMeta{RoomID: "room-2", UserID: testUserID, ThreadID: "thread-2", ThreadScope: 2})
 
+	require.Eventually(t, func() bool { return len(h.replySnapshot()) == 2 }, time.Second, time.Millisecond)
 	assert.Equal(t, []string{testDrawAccepted, testDrawAccepted}, h.replySnapshot())
 	assert.Equal(t, 2, h.metrics.accepted)
 	assert.Equal(t, 0, h.alreadyProcessing)

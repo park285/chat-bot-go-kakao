@@ -53,10 +53,6 @@ func (r recordingQuotaDrawRuntime) ReserveQuota(ctx context.Context, userID stri
 }
 
 func (q *quotaDrawQueue) TrySubmit(task workerpool.JobSpec) bool {
-	if task.OnAdmitted != nil {
-		task.OnAdmitted()
-	}
-
 	q.wg.Go(func() {
 		task.Run(context.WithoutCancel(task.Context))
 
