@@ -3,11 +3,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
 	"github.com/park285/shared-go/pkg/workerconfig"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -24,8 +24,8 @@ func (a *App) observeWorkerProfile(ctx context.Context, observedAt time.Time) er
 		return nil
 	}
 
-	client, ok := a.irisClient.(workerProfileDiagnosticsClient)
-	if !ok {
+	client := a.irisDiagnosticsClient
+	if client == nil {
 		return nil
 	}
 
@@ -60,7 +60,7 @@ func (a *App) startWorkerProfileDriftLoop(parent context.Context) {
 		return
 	}
 
-	if _, ok := a.irisClient.(workerProfileDiagnosticsClient); !ok {
+	if a.irisDiagnosticsClient == nil {
 		return
 	}
 

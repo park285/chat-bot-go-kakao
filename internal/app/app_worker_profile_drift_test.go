@@ -2,13 +2,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
+	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -67,6 +68,18 @@ func testWorkerProfileDiagnostics() json.RawMessage {
 }`)
 }
 
+func TestWorkerProfileDiagnosticsClientAcceptsProductionIrisClient(t *testing.T) {
+	t.Parallel()
+
+	client := iris.NewH2CClient("http://127.0.0.1:1", "test-token", iris.WithTransport("http1"))
+
+	t.Cleanup(func() { _ = client.Close() })
+
+	if _, ok := any(client).(workerProfileDiagnosticsClient); !ok {
+		t.Fatal("production Iris client does not implement workerProfileDiagnosticsClient")
+	}
+}
+
 func TestObserveWorkerProfileExportsMatchDriftAndObservedTime(t *testing.T) {
 	t.Parallel()
 
@@ -75,9 +88,9 @@ func TestObserveWorkerProfileExportsMatchDriftAndObservedTime(t *testing.T) {
 		cfg: &config.Config{WebhookConfig: config.WebhookConfig{
 			IrisPipelineProfileHash: testObservedIrisProfileHash,
 		}},
-		metrics:    metrics,
-		irisClient: workerProfileIrisStub{raw: testWorkerProfileDiagnostics()},
-		logger:     slog.New(slog.DiscardHandler),
+		metrics:               metrics,
+		irisDiagnosticsClient: workerProfileIrisStub{raw: testWorkerProfileDiagnostics()},
+		logger:                slog.New(slog.DiscardHandler),
 	}
 	observedAt := time.Unix(1_800_000_000, 0).UTC()
 

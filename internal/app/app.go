@@ -37,6 +37,7 @@ type App struct {
 	sessionStore           appSessionManager
 	readyCache             *runtimekit.ReadyStatusCache
 	irisClient             appIrisClient
+	irisDiagnosticsClient  workerProfileDiagnosticsClient
 	valkeyClient           valkey.Client
 	writerGuard            *runtimekit.ValkeyWriterGuard
 	quotaDB                *sql.DB
