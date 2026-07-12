@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
-	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 )
 
 func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {
@@ -55,7 +54,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	waitForPublisherRequests(t, publisher, 1)
 
 	requests := publisher.snapshotRequests()
-	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer || requests[0].ModelAnswer != testActionAnswer {
+	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
 	}
 }
@@ -167,7 +166,7 @@ func TestServiceNewSessionAppendContextUsesDetachedBoundedTimeout(t *testing.T) 
 	}
 }
 
-func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
+func TestServiceLogsQuestionMetadataWithoutContentOrHash(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
@@ -198,9 +197,8 @@ func TestServiceLogsQuestionPreviewInsteadOfRawQuestionText(t *testing.T) {
 		t.Fatalf("question_received = %#v", entry["question_received"])
 	}
 
-	expectedHash := loghash.Hash("안녕\n주민번호는 1234가 아니고 그냥 테스트야")
-	if entry["question_hash"] != expectedHash {
-		t.Fatalf("question_hash = %#v, want %#v", entry["question_hash"], expectedHash)
+	if _, exists := entry["question_hash"]; exists {
+		t.Fatalf("question_hash should not be logged: %#v", entry["question_hash"])
 	}
 
 	if _, exists := entry["question_text"]; exists {

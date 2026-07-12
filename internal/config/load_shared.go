@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ func applySharedRuntimeEnvConfig(cfg *Config) {
 	applySharedAdminEnvConfig(cfg)
 	applySharedStorageEnvConfig(cfg)
 	applySharedPromptAndGuardEnvConfig(cfg)
+	applySharedWebSearchEnvConfig(cfg)
 	applySharedServerTimeoutEnvConfig(cfg)
 }
 
@@ -54,12 +56,16 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.NicknameHistoryDisplayLimits = positiveIntMap(envutil.Map("NICKNAME_HISTORY_DISPLAY_LIMITS"))
 	cfg.ImageThreadGraftReady = envutil.Bool("IMAGE_THREAD_GRAFT_READY", false)
 	cfg.PlaintextRenderEnabled = envutil.Bool("PLAINTEXT_RENDER_ENABLED", false)
-	cfg.WebSearchEnabled = envutil.Bool("WEB_SEARCH_ENABLED", false)
 	cfg.LongTermMemoryEnabled = envutil.Bool("LONG_TERM_MEMORY_ENABLED", false)
 	cfg.AdminRateLimit = envutil.Int("ADMIN_RATE_LIMIT", 60)
 	cfg.AdminRateWindow = envutil.Duration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envutil.Int("ADMIN_AUDIT_MAX_ENTRIES", 500)
 	cfg.AdminAuditRetention = envutil.Duration("ADMIN_AUDIT_RETENTION", 30*24*time.Hour)
+}
+
+func applySharedWebSearchEnvConfig(cfg *Config) {
+	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeDisabled)))
+	cfg.WebSearchResearchTimeout = envutil.Duration("WEB_SEARCH_RESEARCH_TIMEOUT", 15*time.Second)
 }
 
 func positiveIntMap(values map[string]string) map[string]int {
@@ -100,8 +106,7 @@ func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.ResponseRendererPath = envutil.String("RESPONSE_RENDERER_PATH", "configs/response_renderer.yml")
 	cfg.UserTemplatesDir = envutil.String("USER_TEMPLATES_DIR", "configs/user_templates")
 	cfg.GuardEnabled = envutil.Bool("GUARD_ENABLED", true)
-	cfg.GuardThreshold = envutil.Float("GUARD_THRESHOLD", 1.0)
-	cfg.GuardRulepacksDir = envutil.String("GUARD_RULEPACKS_DIR", "configs/rulepacks")
+	cfg.GuardRulepacksDir = cleanOptionalPath(envutil.String("GUARD_RULEPACKS_DIR", ""))
 	cfg.GuardCacheSize = envutil.Int("GUARD_CACHE_SIZE", 10000)
 	cfg.GuardCacheTTL = envutil.Duration("GUARD_CACHE_TTL", time.Hour)
 	cfg.GuardEscalationEnabled = envutil.Bool("GUARD_ESCALATION_ENABLED", false)
@@ -109,6 +114,15 @@ func applySharedPromptAndGuardEnvConfig(cfg *Config) {
 	cfg.GuardEscalationThreshold = envutil.Int("GUARD_ESCALATION_THRESHOLD", 5)
 	cfg.GuardEscalationBaseMute = envutil.Duration("GUARD_ESCALATION_BASE_MUTE", 5*time.Minute)
 	cfg.GuardEscalationMaxMute = envutil.Duration("GUARD_ESCALATION_MAX_MUTE", time.Hour)
+}
+
+func cleanOptionalPath(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+
+	return filepath.Clean(value)
 }
 
 func applySharedServerTimeoutEnvConfig(cfg *Config) {

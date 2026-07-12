@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
@@ -109,8 +111,8 @@ func (r serviceImageRuntime) HandleGuardFailure(ctx context.Context, meta *image
 	r.handleGuardFailure(ctx, meta, err)
 }
 
-func (r serviceImageRuntime) EnsureSafeFrom(input, source string) error {
-	return r.guard.EnsureSafeFrom(input, source) //nolint:wrapcheck // guard 위반 에러를 그대로 전달해 image guard 실패 처리 계약을 보존한다.
+func (r serviceImageRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return r.guard.Check(req) //nolint:wrapcheck // guard 위반 에러를 그대로 전달해 image guard 실패 처리 계약을 보존한다.
 }
 
 func imageDownloadImageAdapter(s *Service) func(context.Context, string) (*image.ImageDownloadResult, error) {

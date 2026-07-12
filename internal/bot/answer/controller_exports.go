@@ -7,8 +7,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
-func (s Controller) FinalizeAnswer(ctx context.Context, meta *messageContext, promptText, answerText, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-	s.finalizeAnswer(ctx, meta, promptText, answerText, modelAnswer, usage, model)
+func (s Controller) FinalizeAnswer(ctx context.Context, meta *messageContext, promptText, answerText string, usage cliproxy.TokenUsage, model string) {
+	s.finalizeAnswer(ctx, meta, promptText, answerText, usage, model)
 }
 
 func (s Controller) RunWithProgressNotifiers(

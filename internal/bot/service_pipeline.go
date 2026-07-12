@@ -123,7 +123,6 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *messageContex
 			slog.String("failure_class", classifyGenerationError(err)),
 			slog.Duration("generation_timeout", generationTimeout),
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(promptText))),
-			slog.Any("question_hash", lazyHash(promptText)),
 		}
 
 		attrs = appendRequestTimeoutRemaining(ctx, attrs)

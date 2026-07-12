@@ -260,7 +260,7 @@ func (h *drawHandlerHarness) handleGuardFailure(_ context.Context, _ *MessageMet
 	h.sendReplyWithPolicy(context.Background(), nil, "safety_blocked", ReplyPolicy{})
 }
 
-func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *MessageMeta, promptText, answer, _ string, _ cliproxy.TokenUsage, _ string) {
+func (h *drawHandlerHarness) finalizeAnswer(_ context.Context, _ *MessageMeta, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
 	h.mu.Lock()
 
 	h.finalized = append(h.finalized, drawFinalizedAnswer{prompt: promptText, answer: answer})

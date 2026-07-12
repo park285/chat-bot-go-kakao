@@ -159,8 +159,8 @@ func normalizeProviderName(raw string) string {
 		return ""
 	case "openai_responses":
 		return "openai_responses"
-	case "google_chat_completions":
-		return "google_chat_completions"
+	case string(providerGoogleChatCompletions):
+		return string(providerGoogleChatCompletions)
 	case "moonshot_chat_completions":
 		return "moonshot_chat_completions"
 	default:

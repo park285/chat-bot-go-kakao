@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -173,10 +175,13 @@ func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *MessageMeta, 
 	r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.safety_blocked"))
 }
 
-func (r imageRuntimeStub) EnsureSafeFrom(input, source string) error {
-	r.h.guardInputs = append(r.h.guardInputs, input+"|"+source)
+func (r imageRuntimeStub) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	r.h.guardInputs = append(r.h.guardInputs, req.Text+"|"+string(req.Source))
+	if r.h.guardErr != nil {
+		return promptguard.Evaluation{}, r.h.guardErr
+	}
 
-	return r.h.guardErr
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 func (r imageRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error) {

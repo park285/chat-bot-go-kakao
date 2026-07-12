@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"google.golang.org/genai"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
 func TestExtractGenerateContentText(t *testing.T) {
@@ -43,6 +45,13 @@ func TestMemoryCandidateSchema(t *testing.T) {
 	required, ok := schema["required"].([]string)
 	if !ok || len(required) != 5 {
 		t.Fatalf("required = %#v", schema["required"])
+	}
+
+	properties := schema["properties"].(map[string]any)
+	if properties["title"].(map[string]any)["maxLength"] != memcapture.MaxTitleRunes ||
+		properties["summary"].(map[string]any)["maxLength"] != memcapture.MaxSummaryRunes ||
+		properties[fieldBody].(map[string]any)["maxLength"] != memcapture.MaxBodyRunes {
+		t.Fatalf("schema limits = %#v", properties)
 	}
 }
 
@@ -123,7 +132,7 @@ func TestNormalizeMemoryCandidate(t *testing.T) {
 		Summary:    "답변은 한국어를 선호함",
 		Body:       "한국어로 답변받고 싶어함",
 		Tags:       []string{" Preference ", "LANGUAGE"},
-		Importance: 1.2,
+		Importance: 0.9,
 	})
 	if !ok {
 		t.Fatal("normalizeMemoryCandidate() ok = false, want true")
@@ -134,7 +143,7 @@ func TestNormalizeMemoryCandidate(t *testing.T) {
 		Summary:    "답변은 한국어를 선호함",
 		Body:       "한국어로 답변받고 싶어함",
 		Tags:       []string{"language", "preference"},
-		Importance: 1,
+		Importance: 0.9,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("normalizeMemoryCandidate() = %#v, want %#v", got, want)
@@ -142,6 +151,10 @@ func TestNormalizeMemoryCandidate(t *testing.T) {
 
 	if _, ok := normalizeMemoryCandidate(&MemoryCandidate{Title: "", Summary: "x", Body: "y"}); ok {
 		t.Fatal("normalizeMemoryCandidate() accepted empty title candidate")
+	}
+
+	if _, ok := normalizeMemoryCandidate(&MemoryCandidate{Title: "t", Summary: "s", Body: "b", Importance: 1.2}); ok {
+		t.Fatal("normalizeMemoryCandidate() accepted out-of-range importance")
 	}
 }
 
@@ -153,23 +166,5 @@ func TestMemoryCandidateIdentity(t *testing.T) {
 	want := "preferred language\n한국어로 답변받고 싶어함"
 	if got != want {
 		t.Fatalf("memoryCandidateIdentity() = %q, want %q", got, want)
-	}
-}
-
-func TestClamp01(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		input float64
-		want  float64
-	}{
-		{input: -1, want: 0},
-		{input: 0.4, want: 0.4},
-		{input: 2, want: 1},
-	}
-	for _, tt := range tests {
-		if got := clamp01(tt.input); got != tt.want {
-			t.Fatalf("clamp01(%v) = %v, want %v", tt.input, got, tt.want)
-		}
 	}
 }

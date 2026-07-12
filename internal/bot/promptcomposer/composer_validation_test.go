@@ -1,11 +1,14 @@
 package promptcomposer
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,23 +25,38 @@ const (
 
 type allowTestGuard struct{}
 
-func (allowTestGuard) EnsureSafeFrom(string, string) error { return nil }
-
-type keywordTestGuard struct {
-	keyword string
-	err     error
+func (allowTestGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
-func (g keywordTestGuard) EnsureSafeFrom(input, _ string) error {
-	if strings.Contains(input, g.keyword) {
-		if g.err != nil {
-			return g.err
-		}
+type keywordTestGuard struct {
+	keyword  string
+	err      error
+	decision promptguard.Decision
+	requests *[]promptguard.CheckRequest
+}
 
-		return errors.New("blocked by test guard")
+func (g keywordTestGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	if g.requests != nil {
+		*g.requests = append(*g.requests, req)
 	}
 
-	return nil
+	if strings.Contains(req.Text, g.keyword) {
+		decision := g.decision
+		if decision == "" {
+			decision = promptguard.DecisionBlock
+		}
+
+		evaluation := promptguard.Evaluation{Decision: decision}
+
+		if g.err != nil {
+			return evaluation, g.err
+		}
+
+		return evaluation, &promptguard.BlockedError{Decision: decision}
+	}
+
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 func TestValidationErrorWrapsCause(t *testing.T) {
@@ -62,6 +80,44 @@ func TestValidationCauseExtractsValidationErrorCause(t *testing.T) {
 	assert.Equal(t, cause, composer.ValidationCause(err))
 	assert.NoError(t, composer.ValidationCause(errors.New("plain error")))
 	assert.NoError(t, composer.ValidationCause(nil))
+}
+
+func TestComposeFiltersPersistentSessionFieldsBeforePromptAssembly(t *testing.T) {
+	t.Parallel()
+
+	const rejected = "review-me session injection"
+
+	requests := make([]promptguard.CheckRequest, 0)
+	composer := NewComposer(newPromptComposerTestPrompts(t), nil, keywordTestGuard{
+		keyword: rejected, decision: promptguard.DecisionReview, requests: &requests,
+	}, nil)
+
+	messages, err := composer.Compose(session.Session{
+		Summary: rejected,
+		Turns: []session.Turn{
+			{Role: messageRoleUser, Content: "safe prior question"},
+			{Role: messageRoleAssistant, Content: rejected},
+		},
+	}, nil, nil, "current question")
+	require.NoError(t, err)
+
+	for _, message := range messages {
+		assert.NotContains(t, message.Content, rejected)
+	}
+
+	persistent := make([]promptguard.CheckRequest, 0, 3)
+
+	for _, request := range requests {
+		if request.Source == promptguard.SourceSessionContext {
+			persistent = append(persistent, request)
+		}
+	}
+
+	require.Len(t, persistent, 3)
+
+	for _, request := range persistent {
+		assert.Equal(t, promptguard.EnforcementPersistent, request.Enforcement)
+	}
 }
 
 func TestSafeMemoryPromptRecordsFiltersUnsafeAndEmptyRecords(t *testing.T) {
@@ -100,6 +156,64 @@ func TestFilterSafeMemoriesKeepsOnlySafeRecordHits(t *testing.T) {
 
 	assert.Equal(t, []memcapture.Hit{{ID: testGuardResultSafe, Score: 0.91}}, filteredHits)
 	assert.Equal(t, []memcapture.Record{records[0]}, filteredRecords)
+}
+
+func TestSafeMemoryPromptRecordsChecksTagsWithPersistentSource(t *testing.T) {
+	t.Parallel()
+
+	var requests []promptguard.CheckRequest
+
+	composer := &Composer{guard: keywordTestGuard{keyword: "tag-sentinel", requests: &requests}}
+	records := []memcapture.Record{
+		{ID: "safe", Title: memoryTemplateFieldTitle, Tags: []string{"safe-tag"}},
+		{ID: "unsafe-tag", Title: memoryTemplateFieldTitle, Tags: []string{"tag-sentinel"}},
+	}
+
+	filteredRecords, safeIDs := composer.SafeMemoryPromptRecords(records)
+
+	require.Equal(t, []memcapture.Record{records[0]}, filteredRecords)
+	assert.Equal(t, map[string]struct{}{"safe": {}}, safeIDs)
+	require.Len(t, requests, 2)
+
+	for _, request := range requests {
+		assert.Equal(t, promptguard.SourceRetrievedMemory, request.Source)
+		assert.Equal(t, promptguard.EnforcementPersistent, request.Enforcement)
+		assert.Contains(t, request.Text, `"tags"`)
+	}
+}
+
+func TestSafeMemoryPromptRecordsRejectsReview(t *testing.T) {
+	t.Parallel()
+
+	composer := &Composer{guard: keywordTestGuard{keyword: "review-me", decision: promptguard.DecisionReview}}
+	records := []memcapture.Record{{ID: "review", Title: "review-me"}}
+
+	filteredRecords, safeIDs := composer.SafeMemoryPromptRecords(records)
+
+	assert.Empty(t, filteredRecords)
+	assert.Empty(t, safeIDs)
+}
+
+func TestSafeMemoryPromptRecordsContinuesWithoutUnavailableContentAndDoesNotLogIt(t *testing.T) {
+	t.Parallel()
+
+	const sentinel = "private-memory-sentinel"
+
+	var logs bytes.Buffer
+
+	composer := &Composer{
+		guard:  keywordTestGuard{keyword: sentinel, err: promptguard.ErrGuardUnavailable},
+		logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	records := []memcapture.Record{{ID: "memory-id-sentinel", Title: sentinel}}
+
+	filteredRecords, safeIDs := composer.SafeMemoryPromptRecords(records)
+
+	assert.Empty(t, filteredRecords)
+	assert.Empty(t, safeIDs)
+	assert.NotContains(t, logs.String(), sentinel)
+	assert.NotContains(t, logs.String(), "memory-id-sentinel")
+	assert.Contains(t, logs.String(), "guard_unavailable=1")
 }
 
 func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {

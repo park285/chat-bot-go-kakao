@@ -24,8 +24,9 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 
 	resolvedModel := c.resolvedModel(req)
 
-	if c.breaker == nil {
-		completion, err := c.openai.Chat.Completions.New(ctx, params)
+	breaker := c.breakerForRequest(req)
+	if breaker == nil {
+		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
@@ -38,8 +39,8 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
-		completion, err := c.openai.Chat.Completions.New(ctx, params)
+	output, err := executeWithBreaker(breaker, func() (CompletionResult, error) {
+		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
 		}
@@ -70,7 +71,8 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 
 	resolvedModel := c.resolvedModel(req)
 
-	if c.breaker == nil {
+	breaker := c.breakerForRequest(req)
+	if breaker == nil {
 		output, err := c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
@@ -79,7 +81,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
+	output, err := executeWithBreaker(breaker, func() (CompletionResult, error) {
 		return c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 	})
 	if err != nil {

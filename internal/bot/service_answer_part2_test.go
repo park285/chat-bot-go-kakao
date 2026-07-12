@@ -180,8 +180,8 @@ func TestServiceGenerationFailureLogIncludesSafeContext(t *testing.T) {
 		t.Fatalf("question_text should not be logged: %#v", failure["question_text"])
 	}
 
-	if failure["question_hash"] == "" {
-		t.Fatalf("question_hash missing: %#v", failure)
+	if _, exists := failure["question_hash"]; exists {
+		t.Fatalf("question_hash should not be logged: %#v", failure["question_hash"])
 	}
 
 	if _, exists := failure["question_preview"]; exists {

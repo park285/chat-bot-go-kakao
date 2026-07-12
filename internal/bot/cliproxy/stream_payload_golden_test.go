@@ -114,7 +114,7 @@ func TestBuildStreamRequestBodyGoldenAllOptions(t *testing.T) {
 		"model":            goldenModelOverride,
 		"temperature":      fixedCompletionTemperature,
 		"stream":           true,
-		"tool_choice":      "auto",
+		"tool_choice":      toolChoiceAuto,
 		"tools":            []any{map[string]any{"type": "web_search"}},
 		"prompt_cache_key": "golden-cache",
 		"reasoning":        map[string]any{"effort": goldenEffortHigh},

@@ -2,12 +2,14 @@ package answer
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 )
 
 func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
@@ -24,7 +26,7 @@ func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.managedCalls)
@@ -44,7 +46,7 @@ func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
 
 	meta := testMetaManaged("session-123")
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, sessions.appendCalls)
 	assert.Equal(t, 1, sessions.managedCalls)
@@ -65,7 +67,7 @@ func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, sessions.appendCalls)
 }
@@ -84,7 +86,7 @@ func TestFinalizeAnswer_AppendError_IncrementsCounter(t *testing.T) {
 		Logger:   testLogger(),
 	}}
 
-	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metrics.sessionAppendFailed)
 }
@@ -103,7 +105,7 @@ func TestFinalizeAnswer_AppendSuccess_NoCounter(t *testing.T) {
 		Logger:   testLogger(),
 	}}
 
-	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), testMeta(), "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metrics.sessionAppendFailed)
 }
@@ -124,7 +126,7 @@ func TestFinalizeAnswer_MetadataIncrement_OnManagedSuccess(t *testing.T) {
 
 	meta := testMetaManaged("session-456")
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, metadataRepo.calls)
 }
@@ -145,7 +147,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 
 	meta := testMetaManaged("session-789")
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -166,7 +168,7 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
 
 	meta := testMeta()
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, metadataRepo.calls)
 }
@@ -189,9 +191,10 @@ func TestFinalizeAnswer_MemoryCapture_WhenEnabled(t *testing.T) {
 
 	meta.MemoryEnabled = true
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 1, capture.calls)
+	assert.Equal(t, "answer", capture.answer)
 }
 
 func TestFinalizeAnswer_MemoryCapture_SkippedWhenDisabled(t *testing.T) {
@@ -212,7 +215,7 @@ func TestFinalizeAnswer_MemoryCapture_SkippedWhenDisabled(t *testing.T) {
 
 	meta.MemoryEnabled = false
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 
 	assert.Equal(t, 0, capture.calls)
 }
@@ -234,7 +237,7 @@ func TestFinalizeAnswer_MemoryCapture_SkippedWhenNilCoordinator(t *testing.T) {
 
 	meta.MemoryEnabled = true
 
-	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", "raw", cliproxy.TokenUsage{}, testModel)
+	ctrl.finalizeAnswer(t.Context(), meta, "prompt", "answer", cliproxy.TokenUsage{}, testModel)
 }
 
 func TestResolveStoredModel(t *testing.T) {
@@ -266,12 +269,14 @@ func TestResolveStoredModel(t *testing.T) {
 func TestValidateAnswerOutputs(t *testing.T) {
 	t.Parallel()
 
+	protected := strings.Repeat("canonical instruction token ", 12)
+	protection, err := generationprotect.NewFromInstructionTexts(protected)
+	require.NoError(t, err)
+
 	t.Run("passes_when_validation_succeeds", func(t *testing.T) {
 		t.Parallel()
 
-		runtime := &stubRuntime{}
-
-		err := validateAnswerOutputs(runtime, AnswerOutput{
+		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   "good answer",
 			StorageText: "good answer",
 		})
@@ -279,44 +284,34 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("fails_on_reply_validation_error", func(t *testing.T) {
+	t.Run("fails_on_protected_reply_overlap", func(t *testing.T) {
 		t.Parallel()
 
-		runtime := &stubRuntime{validateErr: errors.New("unsafe content")}
-
-		err := validateAnswerOutputs(runtime, AnswerOutput{
-			ReplyText:   "bad answer",
-			StorageText: "bad answer",
+		err := validateAnswerOutputs(protection, AnswerOutput{
+			ReplyText:   protected,
+			StorageText: "safe storage",
 		})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate reply text")
 	})
 
-	t.Run("skips_storage_validation_when_same_as_reply", func(t *testing.T) {
+	t.Run("fails_on_protected_storage_overlap", func(t *testing.T) {
 		t.Parallel()
 
-		callCount := 0
-		runtime := &stubRuntime{}
-
-		runtime.validateErr = nil
-
-		err := validateAnswerOutputs(runtime, AnswerOutput{
-			ReplyText:   "same text",
-			StorageText: "same text",
+		err := validateAnswerOutputs(protection, AnswerOutput{
+			ReplyText:   "safe reply",
+			StorageText: protected,
 		})
 
-		require.NoError(t, err)
-
-		_ = callCount
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "validate storage text")
 	})
 
 	t.Run("skips_storage_validation_when_empty", func(t *testing.T) {
 		t.Parallel()
 
-		runtime := &stubRuntime{}
-
-		err := validateAnswerOutputs(runtime, AnswerOutput{
+		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   "reply",
 			StorageText: "",
 		})

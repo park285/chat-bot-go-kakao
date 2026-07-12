@@ -8,7 +8,10 @@ import (
 	"strings"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -95,13 +98,38 @@ func (c Controller) lawPromptsForAnswer() (string, string) {
 	return strings.Replace(invariantPrompt, "{law_text}", "", 1), strings.Replace(c.Deps.LawDeveloperPrompt, "{law_text}", "", 1)
 }
 
-func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMeta, lawContext string) bool {
-	if c.Deps.Guard == nil {
-		return true
+func (c Controller) lawOutputProtection(followUp bool) (generationprotect.GenerationProtection, error) {
+	invariantPrompt, developerPrompt := c.lawPromptsForAnswer()
+	protected := []string{strings.TrimSpace(invariantPrompt), strings.TrimSpace(developerPrompt)}
+
+	if followUp {
+		protected = append(protected, strings.TrimSpace(c.Deps.LawFollowUpDeveloperPrompt))
 	}
 
-	if err := c.Deps.Guard.EnsureSafeFrom(lawContext, "law_context"); err != nil {
-		c.Deps.Logger.Warn("law_context_guard_rejected", slog.Any("error", err))
+	protection, err := generationprotect.NewFromInstructionTexts(protected...)
+	if err != nil {
+		return generationprotect.GenerationProtection{}, fmt.Errorf("create law output protection: %w", err)
+	}
+
+	return protection, nil
+}
+
+func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMeta, lawContext string) bool {
+	if c.Deps.Guard == nil {
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
+			FailureLog: "send_law_context_guard_unavailable_failed",
+		})
+
+		return false
+	}
+
+	if _, err := c.Deps.Guard.Check(promptguard.CheckRequest{
+		Text: lawContext, Source: promptguard.SourceLawContext, Enforcement: promptguard.EnforcementPersistent,
+	}); err != nil {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_context_guard_rejected", slog.Any("error", err))
+		}
+
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_context_guard_rejection_failed",
 		})
@@ -113,6 +141,13 @@ func (c Controller) ensureLawContextAllowed(ctx context.Context, meta *MessageMe
 }
 
 func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (cliproxy.CompletionResult, error) {
+	filteredSession, err := c.filterLawSessionContext(sess)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("validate law followup session context: %w", err)
+	}
+
+	sess = filteredSession
+
 	invariantPrompt, developerPrompt := c.lawPromptsForAnswer()
 
 	messages := make([]cliproxy.Message, 0, 3+len(sess.Turns)+1)
@@ -128,6 +163,11 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
+
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("create law followup generation protection: %w", err)
+	}
 
 	ctx, cancel := c.Deps.Runtime.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
 	defer cancel()
@@ -150,6 +190,10 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law followup answer: %w", err)
 	}
 
+	if err := protection.Validate(answer.Text); err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("validate law followup output: %w", err)
+	}
+
 	if c.Deps.Metrics != nil {
 		c.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput)
 	}
@@ -159,11 +203,18 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 
 func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *MessageMeta, query string) bool {
 	if c.Deps.Guard == nil {
-		return true
+		c.Deps.Runtime.HandleGuardFailure(ctx, meta, promptguard.ErrGuardUnavailable)
+
+		return false
 	}
 
-	if err := c.Deps.Guard.EnsureSafeFrom(query, "user_prompt"); err != nil {
-		c.Deps.Logger.Warn("law_guard_rejected", slog.Any("error", err))
+	if _, err := c.Deps.Guard.Check(promptguard.CheckRequest{
+		Text: query, Source: promptguard.SourceUserPrompt, Enforcement: promptguard.EnforcementInteractive,
+	}); err != nil {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_guard_rejected", slog.Any("error", err))
+		}
+
 		c.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return false
@@ -173,6 +224,13 @@ func (c Controller) ensureLawQueryAllowed(ctx context.Context, meta *MessageMeta
 }
 
 func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (cliproxy.CompletionResult, error) {
+	filteredSession, err := c.filterLawSessionContext(sess)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("validate law session context: %w", err)
+	}
+
+	sess = filteredSession
+
 	invariantPrompt, developerPrompt := c.lawPromptsForAnswer()
 
 	messages := make([]cliproxy.Message, 0, 3+len(sess.Turns)+1)
@@ -188,6 +246,11 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
+
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("create law generation protection: %w", err)
+	}
 
 	ctx, cancel := c.Deps.Runtime.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
 	defer cancel()
@@ -208,6 +271,10 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 	answer, err := c.Deps.Generator.Complete(ctx, req)
 	if err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("complete law answer: %w", err)
+	}
+
+	if err := protection.Validate(answer.Text); err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("validate law output: %w", err)
 	}
 
 	if c.Deps.Metrics != nil {

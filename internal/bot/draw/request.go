@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -238,7 +240,7 @@ func (s Controller) renderDrawSessionContext(sess session.Session) string {
 			continue
 		}
 
-		if err := s.Deps.Guard.EnsureSafeFrom(content, "session_context"); err != nil {
+		if err := checkDrawGuard(s.Deps.Guard, content, promptguard.SourceSessionContext, promptguard.EnforcementPersistent); err != nil {
 			if s.Deps.Logger != nil {
 				s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
 			}

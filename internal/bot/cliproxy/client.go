@@ -88,10 +88,10 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 		return output, nil
 	}
 
-	if hasCompletionInputImages(req) {
-		output, err := c.completeOpenAIResponsesWithLocalInput(ctx, req)
+	if hasCompletionInputImages(req) || (req != nil && req.DisableRetries) {
+		output, err := c.completeOpenAIResponsesDirect(ctx, req)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("complete responses with local input: %w", err)
+			return CompletionResult{}, fmt.Errorf("complete responses directly: %w", err)
 		}
 
 		return output, nil
@@ -174,7 +174,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 		return CompletionResult{}, fmt.Errorf("build streaming request body: %w", err)
 	}
 
-	if c.breaker == nil {
+	if c.breakerForRequest(req) == nil {
 		output, streamErr := c.runStream(ctx, payload, resolvedModel, onFirstToken)
 		if streamErr != nil {
 			return CompletionResult{}, fmt.Errorf("streaming completion: %w", streamErr)
@@ -183,7 +183,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, func() (CompletionResult, error) {
+	output, err := executeWithBreaker(c.breakerForRequest(req), func() (CompletionResult, error) {
 		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
 	})
 	if err != nil {
@@ -191,6 +191,14 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 	}
 
 	return output, nil
+}
+
+func (c *Client) breakerForRequest(req *CompletionRequest) *responseBreaker {
+	if c == nil || (req != nil && req.DisableCircuitBreaker) {
+		return nil
+	}
+
+	return c.breaker
 }
 
 func (c *Client) resolvedTemperature(_ string, _ *CompletionRequest) float64 {
@@ -220,4 +228,8 @@ func (c *Client) SupportsStrictStructuredOutputs() bool {
 	}
 
 	return c.provider != providerMoonshotChatCompletions
+}
+
+func (c *Client) SupportsIsolatedWebSearch() bool {
+	return c != nil && c.provider == providerOpenAIResponses && c.responsesPreset != nil
 }

@@ -16,7 +16,8 @@ func TestAgentMemoryCapturePublisherUsesBatchPath(t *testing.T) {
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
 	store := &fakeAgentMemoryStore{}
 	publisher := &agentMemoryCapturePublisher{
-		store: store,
+		store:     store,
+		validator: &fakeMemoryCandidateValidator{},
 		extractor: &fakeMemoryExtractor{candidates: []gemini.MemoryCandidate{
 			{Title: "t1", Summary: testMemorySummary, Body: "b1", Importance: 0.2},
 			{Title: "t2", Summary: testMemorySummary, Body: "b2", Importance: 0.5},
@@ -48,7 +49,8 @@ func TestAgentMemoryCapturePublisherFallsBackToPerRecordOnBatchError(t *testing.
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
 	store := &fakeAgentMemoryStore{batchErr: errors.New("batch send failed")}
 	publisher := &agentMemoryCapturePublisher{
-		store: store,
+		store:     store,
+		validator: &fakeMemoryCandidateValidator{},
 		extractor: &fakeMemoryExtractor{candidates: []gemini.MemoryCandidate{
 			{Title: "t1", Summary: testMemorySummary, Body: "b1", Importance: 0.2},
 			{Title: "t2", Summary: testMemorySummary, Body: "b2", Importance: 0.5},
@@ -82,7 +84,8 @@ func TestAgentMemoryCapturePublisherFallbackPreservesPerRecordErrors(t *testing.
 		upsertErrID: map[string]error{"cap-3-2": errors.New("row 2 conflict")},
 	}
 	publisher := &agentMemoryCapturePublisher{
-		store: store,
+		store:     store,
+		validator: &fakeMemoryCandidateValidator{},
 		extractor: &fakeMemoryExtractor{candidates: []gemini.MemoryCandidate{
 			{Title: "good", Summary: testMemorySummary, Body: "b1", Importance: 0.2},
 			{Title: "bad", Summary: testMemorySummary, Body: "b2", Importance: 0.5},
@@ -94,9 +97,8 @@ func TestAgentMemoryCapturePublisherFallbackPreservesPerRecordErrors(t *testing.
 		t.Fatal("Publish() error = nil, want per-record error from fallback")
 	}
 
-	// 실패 record의 title이 에러 context에 보존돼야 한다(per-record wrap 유지).
-	if !strings.Contains(err.Error(), "bad") || !strings.Contains(err.Error(), "row 2 conflict") {
-		t.Fatalf("Publish() error = %v, want wrapped per-record context for \"bad\"", err)
+	if strings.Contains(err.Error(), "bad") || !strings.Contains(err.Error(), "row 2 conflict") {
+		t.Fatalf("Publish() error = %v, want content-free per-record context", err)
 	}
 
 	// 성공한 record는 여전히 기록돼야 한다(부분 성공 보존).

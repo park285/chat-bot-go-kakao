@@ -167,8 +167,8 @@ func (r serviceDrawRuntime) HandleGuardFailure(ctx context.Context, meta *draw.M
 	r.handleGuardFailure(ctx, meta, err)
 }
 
-func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *draw.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+func (r serviceDrawRuntime) FinalizeAnswer(ctx context.Context, meta *draw.MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r serviceDrawRuntime) LogImageDownloadFailure(userID string, err error, imageURL string) {

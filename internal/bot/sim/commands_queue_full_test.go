@@ -64,6 +64,7 @@ func TestSimCommandsQueueFullReplyQueueFull(t *testing.T) {
 			hasState := tc.name != "start"
 			ctrl := Controller{Deps: Deps{
 				Runtime:        runtime,
+				Guard:          &simTestGuard{},
 				Metrics:        &simTestMetrics{},
 				SimStates:      &simTestStateStore{state: simTestState(), has: hasState},
 				SimCheckpoints: &simTestCheckpointStore{},

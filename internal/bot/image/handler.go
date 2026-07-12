@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"strings"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
@@ -108,7 +110,10 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 		return
 	}
 
-	if guardErr := c.Deps.Runtime.EnsureSafeFrom(prompt, "user_prompt"); guardErr != nil {
+	_, guardErr := c.Deps.Runtime.Check(promptguard.CheckRequest{
+		Text: prompt, Source: promptguard.SourceImagePrompt, Enforcement: promptguard.EnforcementInteractive,
+	})
+	if guardErr != nil {
 		c.Deps.Runtime.HandleGuardFailure(ctx, meta, guardErr)
 
 		return

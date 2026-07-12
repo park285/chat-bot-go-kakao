@@ -2,10 +2,13 @@ package draw
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
 	"time"
+
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -81,7 +84,20 @@ type SessionStore interface {
 }
 
 type PromptGuard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
+}
+
+func checkDrawGuard(guard PromptGuard, text string, source promptguard.Source, enforcement promptguard.Enforcement) error {
+	if guard == nil {
+		return promptguard.ErrGuardUnavailable
+	}
+
+	_, err := guard.Check(promptguard.CheckRequest{Text: text, Source: source, Enforcement: enforcement})
+	if err != nil {
+		return fmt.Errorf("check draw guard: %w", err)
+	}
+
+	return nil
 }
 
 type TaskQueue interface {
@@ -133,7 +149,7 @@ type Runtime interface {
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
 	SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
-	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string)
+	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 	IsImageQuotaExemptRoom(meta *MessageMeta) bool
 	IsImageQuotaExemptUser(meta *MessageMeta) bool

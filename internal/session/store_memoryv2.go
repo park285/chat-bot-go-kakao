@@ -25,6 +25,7 @@ type MemoryV2Runtime struct {
 	defaultModel   string
 	compactTimeout time.Duration
 	logger         *slog.Logger
+	guard          memoryv2.Guard
 
 	compactMu       sync.Mutex
 	compactInFlight map[string]struct{}
@@ -39,6 +40,7 @@ type MemoryV2Options struct {
 	PatchTimeout   time.Duration
 	CompactTimeout time.Duration
 	Logger         *slog.Logger
+	Guard          memoryv2.Guard
 }
 
 type memoryV2PatchGenerator interface {
@@ -64,6 +66,7 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 	}
 
 	s.memoryV2.logger = opts.Logger
+	s.memoryV2.guard = opts.Guard
 	s.memoryV2.repo.SetLogger(opts.Logger)
 
 	defaultModel := resolveMemoryV2DefaultModel(opts)
@@ -91,41 +94,6 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) {
 		timeout,
 		memoryv2.PatchSchemaJSON,
 	)
-}
-
-func resolveMemoryV2DefaultModel(opts MemoryV2Options) string {
-	defaultModel := strings.TrimSpace(opts.DefaultModel)
-	if defaultModel == "" {
-		defaultModel = strings.TrimSpace(opts.PatchModel)
-	}
-
-	if defaultModel == "" {
-		defaultModel = "gpt-5.4-nano"
-	}
-
-	return defaultModel
-}
-
-func resolveMemoryV2PatchTimeout(opts MemoryV2Options) time.Duration {
-	timeout := opts.PatchTimeout
-	if timeout <= 0 {
-		timeout = 12 * time.Second
-	}
-
-	return timeout
-}
-
-func resolveMemoryV2CompactTimeout(opts MemoryV2Options, patchTimeout time.Duration) time.Duration {
-	compactTimeout := opts.CompactTimeout
-	if compactTimeout <= 0 {
-		compactTimeout = patchTimeout + 5*time.Second
-	}
-
-	if compactTimeout < 15*time.Second {
-		compactTimeout = 15 * time.Second
-	}
-
-	return compactTimeout
 }
 
 func (s *Store) loadMemoryV2(ctx context.Context, sid string) (Session, error) {
@@ -363,10 +331,15 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 		return false, nil
 	}
 
+	filteredTurns, err := filterMemoryV2CompactionTurns(s.memoryV2.guard, s.memoryV2.logger, compact.Turns)
+	if err != nil {
+		return false, fmt.Errorf("filter memoryv2 compaction turns: %w", err)
+	}
+
 	patch, err := s.memoryV2.generator.GeneratePatch(ctx, memoryv2.PatchGenInput{
 		ExistingState: snapshot.State,
 		ExistingIndex: memoryv2.BuildExistingIndex(snapshot.State),
-		Turns:         compact.Turns,
+		Turns:         filteredTurns.Turns,
 	})
 	if err != nil {
 		return false, fmt.Errorf("generate memoryv2 patch: %w", err)
@@ -374,8 +347,15 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 
 	validateErr := memoryv2.ValidatePatch(&patch, &snapshot.State, compact.Turns)
 	if validateErr != nil {
-		return false, fmt.Errorf("validate memoryv2 patch: %w", validateErr)
+		return false, fmt.Errorf("validate memoryv2 patch: %w", memoryV2PatchValidationReason(validateErr))
 	}
+
+	filteredPatch, err := filterMemoryV2PatchForPersistence(s.memoryV2.guard, s.memoryV2.logger, &patch)
+	if err != nil {
+		return false, fmt.Errorf("filter memoryv2 patch for persistence: %w", err)
+	}
+
+	patch = filteredPatch
 
 	nextState := memoryv2.MergePatch(&snapshot.State, &patch)
 	memoryv2.PruneState(&nextState, s.memoryV2.prune)

@@ -142,7 +142,7 @@ func TestSimPromptComposerComposeAndGuard(t *testing.T) {
 	messages, err := composer.Compose(&state, session.Session{
 		Summary: "session summary",
 		Turns: []session.Turn{
-			{Role: "assistant", Content: "assistant turn"},
+			{Role: messageRoleAssistant, Content: "assistant turn"},
 			{Role: "tool", Content: "user-like turn"},
 			{Role: messageRoleUser, Content: ""},
 		},
@@ -160,13 +160,13 @@ func TestSimPromptComposerComposeAndGuard(t *testing.T) {
 
 	assertStructuredSimPromptMessages(t, structured)
 
-	blockedGuard := &simTestGuard{errBySource: map[string]error{"sim_bundle": errors.New("blocked bundle")}}
+	blockedGuard := &simTestGuard{errBySource: map[string]error{"prompt_bundle": errors.New("blocked bundle")}}
 
 	_, err = newSimPromptComposer(simTestPrompts(t), blockedGuard, nil).Compose(&state, session.Session{}, "blocked")
 
 	assertSimPromptValidationError(t, err)
 
-	stateBlockedGuard := &simTestGuard{errBySource: map[string]error{"sim_state": errors.New("blocked state")}}
+	stateBlockedGuard := &simTestGuard{errBySource: map[string]error{"simulation_state": errors.New("blocked state")}}
 
 	_, err = newSimPromptComposer(simTestPrompts(t), stateBlockedGuard, nil).Compose(&state, session.Session{}, "blocked")
 
@@ -254,6 +254,7 @@ func TestCompactSimulationKeepsStateSessionHistoryAndReasonInUserLayer(t *testin
 	ctrl := Controller{Deps: Deps{
 		Runtime:     &simTestRuntime{},
 		Generator:   generator,
+		Guard:       &simTestGuard{},
 		Prompts:     simTestPrompts(t),
 		SimSessions: &simTestSessionStore{sess: session.Session{Summary: sessionSentinel}},
 		SimHistory:  &simTestHistoryStore{records: []simstate.TurnRecord{{Reason: historySentinel, State: state}}},

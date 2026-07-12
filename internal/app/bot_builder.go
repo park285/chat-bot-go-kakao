@@ -86,6 +86,7 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 			DefaultModel: in.Cfg.CLIProxyModel,
 			PatchTimeout: in.Cfg.CLIProxyTimeout,
 			Logger:       in.Logger,
+			Guard:        deps.Boundary.Guard,
 		})
 	}
 

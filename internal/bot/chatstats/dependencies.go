@@ -9,6 +9,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -54,6 +55,10 @@ type Generator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
 }
 
+type PromptGuard interface {
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
+}
+
 type Metrics interface {
 	ObserveBotGenerationFailure()
 }
@@ -67,6 +72,7 @@ type Deps struct {
 	Cursors           CursorStore
 	SummaryPool       TaskQueue
 	Generator         Generator
+	Guard             PromptGuard
 	Messages          *messageprovider.Provider
 	Prompts           *prompt.Store
 	Metrics           Metrics

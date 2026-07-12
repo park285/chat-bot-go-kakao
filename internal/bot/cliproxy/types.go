@@ -14,10 +14,15 @@ const (
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
 
+	MessageRoleSystem    = messageRoleSystem
+	MessageRoleDeveloper = messageRoleDeveloper
+	MessageRoleUser      = messageRoleUser
+
 	payloadFieldType     = "type"
 	payloadFieldRole     = "role"
 	payloadFieldContent  = "content"
 	payloadTypeInputText = "input_text"
+	toolChoiceAuto       = "auto"
 
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"
@@ -36,14 +41,16 @@ type ResponseFormat struct {
 }
 
 type CompletionRequest struct {
-	Messages        []Message
-	InputImages     []ImageGenerationInputImage
-	CacheKey        string
-	AllowWebSearch  bool
-	ReasoningEffort string
-	Model           string
-	Temperature     *float64
-	ResponseFormat  *ResponseFormat
+	Messages              []Message
+	InputImages           []ImageGenerationInputImage
+	CacheKey              string
+	AllowWebSearch        bool
+	DisableRetries        bool
+	DisableCircuitBreaker bool
+	ReasoningEffort       string
+	Model                 string
+	Temperature           *float64
+	ResponseFormat        *ResponseFormat
 }
 
 type TokenUsage struct {

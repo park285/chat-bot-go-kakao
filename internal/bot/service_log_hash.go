@@ -3,10 +3,7 @@ package bot
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"log/slog"
 	"strings"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 )
 
 func normalizeForLog(value string) string {
@@ -23,12 +20,6 @@ func hashForLog(value string) string {
 	sum := sha256.Sum256([]byte(normalized))
 
 	return hex.EncodeToString(sum[:])
-}
-
-type lazyHash string
-
-func (h lazyHash) LogValue() slog.Value {
-	return slog.StringValue(loghash.Hash(string(h)))
 }
 
 func promptCacheKey(meta *messageContext) string {

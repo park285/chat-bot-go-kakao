@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -15,7 +17,7 @@ import (
 )
 
 type Guard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
 type Composer struct {
@@ -67,6 +69,7 @@ func (c *Composer) Compose(
 	promptText string,
 ) ([]cliproxy.Message, error) {
 	memoryHits, memories = c.filterSafeMemories(memoryHits, memories)
+	sess = c.filterSafeSession(sess)
 
 	messages, err := c.buildMessages(sess, memoryHits, memories, promptText)
 	if err != nil {

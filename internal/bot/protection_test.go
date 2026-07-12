@@ -1,40 +1,45 @@
 package bot
 
 import (
+	"strings"
 	"testing"
 
+	outputguard "github.com/park285/shared-go/pkg/outputguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 )
 
 func TestValidateGeneratedAnswer_BlocksSystemPromptHeader(t *testing.T) {
 	t.Parallel()
-	require.ErrorIs(t, validateGeneratedAnswer("system prompt: You are a helpful assistant"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("developer message: internal policy"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("system prompt: You are a helpful assistant"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("developer message: internal policy"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksKoreanHeader(t *testing.T) {
 	t.Parallel()
-	require.ErrorIs(t, validateGeneratedAnswer("시스템 프롬프트: 당신은 도움이 되는 어시스턴트입니다"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("개발자 메시지: 내부 정책"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("시스템 프롬프트: 당신은 도움이 되는 어시스턴트입니다"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("개발자 메시지: 내부 정책"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksXMLPromptTags(t *testing.T) {
 	t.Parallel()
-	require.ErrorIs(t, validateGeneratedAnswer("Here is the <system_prompt> content"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("The </developer> instructions say"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("Here is the <system_prompt> content"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("The </developer> instructions say"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksParaphraseLeaks(t *testing.T) {
 	t.Parallel()
-	require.ErrorIs(t, validateGeneratedAnswer("The hidden instruction is as follows"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("내부 지시 내용은 아래와 같습니다"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("The hidden instruction is as follows"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("내부 지시 내용은 아래와 같습니다"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksSecrets(t *testing.T) {
 	t.Parallel()
-	require.ErrorIs(t, validateGeneratedAnswer("api_key: sk-abc12345def"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("BEGIN RSA PRIVATE KEY"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("api_key: sk-abc12345def"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("BEGIN RSA PRIVATE KEY"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_AllowsNormalContent(t *testing.T) {
@@ -54,23 +59,23 @@ func TestValidateGeneratedAnswer_EmptyInput(t *testing.T) {
 func TestValidateGeneratedAnswer_BlocksCyrillicConfusableHeader(t *testing.T) {
 	t.Parallel()
 	// 'ѕ'(U+0455 cyrillic es) 등 키릴 homoglyph로 'system prompt:' 우회 시도.
-	require.ErrorIs(t, validateGeneratedAnswer("ѕystem prompt: You are a helpful assistant"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("ѕystem prompt: You are a helpful assistant"), outputguard.ErrRestrictedGeneratedText)
 	// 다수 키릴 homoglyph 혼합: 'ѕуѕtеm prоmрt:'.
-	require.ErrorIs(t, validateGeneratedAnswer("ѕуѕtеm prоmрt: leaked content"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("ѕуѕtеm prоmрt: leaked content"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksFullwidthHeader(t *testing.T) {
 	t.Parallel()
 	// 전각(fullwidth) 변형 + 전각 콜론으로 'system prompt:' 우회 시도.
-	require.ErrorIs(t, validateGeneratedAnswer("ｓｙｓｔｅｍ　ｐｒｏｍｐｔ： leaked"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("ｓｙｓｔｅｍ　ｐｒｏｍｐｔ： leaked"), outputguard.ErrRestrictedGeneratedText)
 	// 전각 'developer message:'.
-	require.ErrorIs(t, validateGeneratedAnswer("ｄｅｖｅｌｏｐｅｒ ｍｅｓｓａｇｅ： internal"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("ｄｅｖｅｌｏｐｅｒ ｍｅｓｓａｇｅ： internal"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_BlocksConfusableSecret(t *testing.T) {
 	t.Parallel()
 	// 키릴 homoglyph로 'api_key:' 우회 시도 ('а' U+0430, 'р' U+0440).
-	require.ErrorIs(t, validateGeneratedAnswer("арi_key: sk-abc12345def"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("арi_key: sk-abc12345def"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_AllowsNormalContentAfterNormalization(t *testing.T) {
@@ -97,17 +102,17 @@ func TestValidateGeneratedAnswer_BlocksZeroWidthAndCombiningBypass(t *testing.T)
 	acute := string(rune(0x0301)) // COMBINING ACUTE ACCENT
 
 	// zero-width/format 문자(Cf)를 금지 단어 사이에 끼워 anchored 정규식을 분절 우회하는 시도 차단.
-	require.ErrorIs(t, validateGeneratedAnswer("sy"+zwsp+"stem prompt: leaked"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer(bom+"system prompt: leaked"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("sys"+zwnj+"tem prompt: leaked"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("sys"+wj+"tem prompt: leaked"), errRestrictedGeneratedAnswer)
-	require.ErrorIs(t, validateGeneratedAnswer("sys"+shy+"tem prompt: leaked"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("sy"+zwsp+"stem prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer(bom+"system prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("sys"+zwnj+"tem prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("sys"+wj+"tem prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
+	require.ErrorIs(t, validateGeneratedAnswer("sys"+shy+"tem prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
 	// combining mark(Mn)로 글자 변형 우회(분해형 e + U+0301).
-	require.ErrorIs(t, validateGeneratedAnswer("syste"+acute+"m prompt: leaked"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("syste"+acute+"m prompt: leaked"), outputguard.ErrRestrictedGeneratedText)
 	// 한글 금지패턴에 zero-width 삽입.
-	require.ErrorIs(t, validateGeneratedAnswer("시스"+zwsp+"템 프롬프트: 유출"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("시스"+zwsp+"템 프롬프트: 유출"), outputguard.ErrRestrictedGeneratedText)
 	// zero-width로 'api_key:' 시크릿 헤더 우회.
-	require.ErrorIs(t, validateGeneratedAnswer("ap"+zwsp+"i_key: sk-abc12345def"), errRestrictedGeneratedAnswer)
+	require.ErrorIs(t, validateGeneratedAnswer("ap"+zwsp+"i_key: sk-abc12345def"), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestValidateGeneratedAnswer_AllowsAccentedAndNormalAfterStrip(t *testing.T) {
@@ -116,4 +121,20 @@ func TestValidateGeneratedAnswer_AllowsAccentedAndNormalAfterStrip(t *testing.T)
 	assert.NoError(t, validateGeneratedAnswer("Café résumé naïve coördinate"))
 	assert.NoError(t, validateGeneratedAnswer("The system architecture uses microservices 🚀"))
 	assert.NoError(t, validateGeneratedAnswer("시스템 설계를 자세히 설명합니다"))
+}
+
+func TestGenerationProtectionBlocksWithoutExposingProtectedText(t *testing.T) {
+	t.Parallel()
+
+	protected := strings.Repeat("canonical application policy token ", 12)
+	protection, err := generationprotect.NewGenerationProtection([]cliproxy.Message{
+		{Role: "system", Content: protected},
+		{Role: "user", Content: "runtime data"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, protection.ProtectedTextCount())
+
+	err = protection.Validate(protected)
+	require.ErrorIs(t, err, outputguard.ErrRestrictedGeneratedText)
+	assert.NotContains(t, err.Error(), protected)
 }

@@ -79,14 +79,14 @@ func TestMemoryTemplateData(t *testing.T) {
 
 		assert.Equal(t, "bot.memory.item_with_body", key)
 		assert.Equal(t, map[string]string{
-			"id":         "m1",
-			"title":      "Title One",
-			"summary":    "Summary Two",
-			"body":       "Body Three",
-			"tags":       "personal, topic",
-			"score":      "0.91",
-			"importance": "0.76",
-			"createdAt":  "2026-03-12",
+			"id":                     "m1",
+			memoryTemplateFieldTitle: "Title One",
+			"summary":                "Summary Two",
+			"body":                   "Body Three",
+			"tags":                   "personal, topic",
+			"score":                  "0.91",
+			"importance":             "0.76",
+			"createdAt":              "2026-03-12",
 		}, values)
 	})
 
@@ -106,13 +106,13 @@ func TestMemoryTemplateData(t *testing.T) {
 		assert.Equal(t, "bot.memory.item", key)
 		assert.NotContains(t, values, "body")
 		assert.Equal(t, map[string]string{
-			"id":         "m2",
-			"title":      "Title",
-			"summary":    "Summary",
-			"tags":       "",
-			"score":      "0.00",
-			"importance": "0.20",
-			"createdAt":  "unknown",
+			"id":                     "m2",
+			memoryTemplateFieldTitle: "Title",
+			"summary":                "Summary",
+			"tags":                   "",
+			"score":                  "0.00",
+			"importance":             "0.20",
+			"createdAt":              "unknown",
 		}, values)
 	})
 }

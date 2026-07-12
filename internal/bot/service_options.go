@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -31,7 +32,7 @@ type Options struct {
 	ImageVisionMinBudget         time.Duration
 	SessionAppendTimeout         time.Duration
 	LongTermMemoryEnabled        bool
-	WebSearchEnabled             bool
+	WebSearchResearcher          answer.WebSearchResearcher
 	BannedUserIDs                []string
 	BannedRoomIDs                []string
 	DesignatedUserNames          map[string]string

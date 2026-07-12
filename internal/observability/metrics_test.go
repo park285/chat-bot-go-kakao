@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
 
 func TestMetricsHandlerRendersTextCounters(t *testing.T) {
@@ -95,6 +97,35 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestGuardEvaluationMetricUsesOnlyBoundedLabels(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveGuardEvaluation(promptguard.EvaluationEvent{
+		Source:       promptguard.SourceMemoryCandidate,
+		Decision:     promptguard.DecisionReview,
+		CacheHit:     true,
+		PolicyDigest: "POLICY_DIGEST_SENTINEL",
+		Families:     []string{"FAMILY_SENTINEL"},
+		RuleIDs:      []string{"RULE_SENTINEL"},
+	})
+	metrics.ObserveGuardEvaluation(promptguard.EvaluationEvent{Source: promptguard.Source("UNBOUNDED_SOURCE"), Decision: promptguard.DecisionAllow})
+	metrics.ObserveGuardEvaluation(promptguard.EvaluationEvent{Source: promptguard.SourceUserPrompt, Decision: promptguard.Decision("UNBOUNDED_DECISION")})
+
+	body := renderMetrics(t, metrics)
+	want := `chat_bot_guard_evaluations_total{cache_hit="true",decision="review",source="memory_candidate"} 1`
+
+	if !strings.Contains(body, want) {
+		t.Fatalf("body missing %q:\n%s", want, body)
+	}
+
+	for _, forbidden := range []string{"POLICY_DIGEST_SENTINEL", "FAMILY_SENTINEL", "RULE_SENTINEL", "UNBOUNDED_SOURCE", "UNBOUNDED_DECISION"} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("guard metric exposed forbidden label value %q:\n%s", forbidden, body)
 		}
 	}
 }

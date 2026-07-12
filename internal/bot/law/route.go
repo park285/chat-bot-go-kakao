@@ -8,14 +8,37 @@ import (
 	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-func appendLawSearchTerm(plan *lawbot.RetrievalPlan, legacySearches *[]string, value string) {
+const (
+	maxLawRouteOutputBytes  = 16 << 10
+	maxLawRouteOutputRunes  = 4096
+	maxLawRoutePrimaryRunes = 128
+	maxLawRouteRelatedRunes = 128
+	maxLawRouteRelatedCount = 2
+	maxLawRouteSearchRunes  = 512
+)
+
+func boundedLawRouteValue(value string, maxRunes int) (string, bool) {
+	trimmed := strings.TrimSpace(value)
+	return trimmed, utf8.RuneCountInString(trimmed) <= maxRunes
+}
+
+func appendLawSearchTerm(plan *lawbot.RetrievalPlan, legacySearches *[]string, value string) bool {
 	search := strings.TrimSpace(value)
 	if search == "" {
-		return
+		return true
+	}
+
+	var ok bool
+
+	search, ok = boundedLawRouteValue(search, maxLawRouteSearchRunes)
+
+	if !ok {
+		return false
 	}
 
 	*legacySearches = append(*legacySearches, search)
@@ -23,9 +46,11 @@ func appendLawSearchTerm(plan *lawbot.RetrievalPlan, legacySearches *[]string, v
 	if plan.Search == "" {
 		plan.Search = search
 	}
+
+	return true
 }
 
-func applyLawPlanLine(plan *lawbot.RetrievalPlan, legacySearches *[]string, trimmed string) {
+func applyLawPlanLine(plan *lawbot.RetrievalPlan, legacySearches *[]string, trimmed string) bool {
 	head, value, ok := strings.Cut(trimmed, " ")
 	if !ok {
 		head = trimmed
@@ -36,19 +61,41 @@ func applyLawPlanLine(plan *lawbot.RetrievalPlan, legacySearches *[]string, trim
 	case "MODE":
 		plan.Mode = lawbot.ParseRetrievalMode(value)
 	case "PRIMARY":
-		plan.Primary = strings.TrimSpace(value)
+		primary, valid := boundedLawRouteValue(value, maxLawRoutePrimaryRunes)
+		if !valid {
+			return false
+		}
+
+		plan.Primary = primary
 	case "RELATED":
-		if related := strings.TrimSpace(value); related != "" {
+		related, valid := boundedLawRouteValue(value, maxLawRouteRelatedRunes)
+		if !valid {
+			return false
+		}
+
+		if related != "" {
+			if len(plan.Related) >= maxLawRouteRelatedCount {
+				return false
+			}
+
 			plan.Related = append(plan.Related, related)
 		}
 	case "SEARCH":
-		appendLawSearchTerm(plan, legacySearches, value)
+		if !appendLawSearchTerm(plan, legacySearches, value) {
+			return false
+		}
 	case "CASE":
 		plan.CaseMode = lawbot.ParseCaseMode(value)
 	}
+
+	return true
 }
 
 func ParseLawRoute(raw, originalQuery string) Route {
+	if len(raw) > maxLawRouteOutputBytes || utf8.RuneCountInString(raw) > maxLawRouteOutputRunes {
+		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(originalQuery)}
+	}
+
 	lines := strings.Split(strings.TrimSpace(raw), "\n")
 	plan := lawbot.RetrievalPlan{OriginalQuery: originalQuery}
 	legacySearches := make([]string, 0, len(lines))
@@ -65,7 +112,9 @@ func ParseLawRoute(raw, originalQuery string) Route {
 			return Route{Kind: RouteFollowUp, Plan: lawbot.NormalizeRetrievalPlan(&followUpPlan)}
 		}
 
-		applyLawPlanLine(&plan, &legacySearches, trimmed)
+		if !applyLawPlanLine(&plan, &legacySearches, trimmed) {
+			return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(originalQuery)}
+		}
 	}
 
 	if plan.Search == "" && len(legacySearches) > 0 {
@@ -77,27 +126,96 @@ func ParseLawRoute(raw, originalQuery string) Route {
 
 func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query string, sess session.Session) Route {
 	if strings.TrimSpace(c.Deps.LawKeywordExtractionPrompt) == "" {
-		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
+		return defaultLawQueryRoute(query)
 	}
 
+	filteredSession, ok := c.lawRouteSession(sess)
+	if !ok {
+		return defaultLawQueryRoute(query)
+	}
+
+	sess = filteredSession
+
+	messages := c.lawRouteMessages(sess, query)
+
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_route_output_protection_unavailable")
+		}
+
+		return defaultLawQueryRoute(query)
+	}
+
+	timeout := c.lawRouteTimeout()
+	raw, elapsed, ok := c.completeLawRoute(ctx, meta, messages, timeout)
+
+	if !ok {
+		return defaultLawQueryRoute(query)
+	}
+
+	if !validLawRouteOutput(raw.Text, protection) {
+		if c.Deps.Logger != nil {
+			c.Deps.Logger.Warn("law_route_output_rejected", slog.Duration("elapsed", elapsed))
+		}
+
+		return defaultLawQueryRoute(query)
+	}
+
+	route := ParseLawRoute(raw.Text, query)
+
+	route = c.validateLawFollowUp(route, sess, query)
+	c.logLawRouteDecision(route, elapsed, timeout)
+
+	return route
+}
+
+func defaultLawQueryRoute(query string) Route {
+	return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
+}
+
+func (c Controller) lawRouteSession(sess session.Session) (session.Session, bool) {
+	filtered, err := c.filterLawSessionContext(sess)
+	if err == nil {
+		return filtered, true
+	}
+
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Warn("law_route_session_guard_unavailable")
+	}
+
+	return session.Session{}, false
+}
+
+func (c Controller) lawRouteMessages(sess session.Session, query string) []cliproxy.Message {
 	messages := make([]cliproxy.Message, 0, 2+len(sess.Turns)+1)
 
 	messages = append(messages,
 		cliproxy.Message{Role: messageRoleSystem, Content: c.Deps.LawKeywordSystemPrompt},
 		cliproxy.Message{Role: messageRoleDeveloper, Content: c.Deps.LawKeywordExtractionPrompt},
 	)
-
 	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
-	timeout := c.Deps.GenerationTimeout
+	return append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
+}
+
+func (c Controller) lawRouteTimeout() time.Duration {
 	if c.Deps.KeywordExtractionTimeout > 0 {
-		timeout = c.Deps.KeywordExtractionTimeout
+		return c.Deps.KeywordExtractionTimeout
 	}
 
-	startedAt := time.Now()
+	return c.Deps.GenerationTimeout
+}
 
+func (c Controller) completeLawRoute(
+	ctx context.Context,
+	meta *MessageMeta,
+	messages []cliproxy.Message,
+	timeout time.Duration,
+) (cliproxy.CompletionResult, time.Duration, bool) {
+	startedAt := time.Now()
 	routeCtx, cancel := c.Deps.Runtime.WithDetachedTimeout(ctx, timeout)
+
 	defer cancel()
 
 	raw, err := c.Deps.Generator.Complete(routeCtx, &cliproxy.CompletionRequest{
@@ -106,36 +224,49 @@ func (c Controller) RouteLawQuery(ctx context.Context, meta *MessageMeta, query 
 		AllowWebSearch: false,
 		Model:          c.lawCompletionModel(),
 	})
-	if err != nil {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Warn("law_route_query_failed", slog.Duration("timeout", timeout), slog.Duration("elapsed", time.Since(startedAt)), slog.Any("error", err))
-		}
+	elapsed := time.Since(startedAt)
 
-		return Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
-	}
-
-	route := ParseLawRoute(raw.Text, query)
-	if route.Kind == RouteFollowUp && !CanUseLawFollowUp(sess, query) {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Info("law_followup_rejected", slog.Bool("has_grounded_context", HasGroundedLawTurn(sess)))
-		}
-
-		route = Route{Kind: RouteSearch, Plan: lawbot.DefaultRetrievalPlan(query)}
+	if err == nil {
+		return raw, elapsed, true
 	}
 
 	if c.Deps.Logger != nil {
-		c.Deps.Logger.Info("law_route_decided",
-			slog.String("kind", string(route.Plan.Mode)),
-			slog.String("mode", string(route.Plan.Mode)),
-			slog.Int("primary_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Primary))),
-			slog.Any("primary_hash", lazyHash(route.Plan.Primary)),
-			slog.Int("related_count", len(route.Plan.Related)),
-			slog.String("case_mode", string(route.Plan.CaseMode)),
-			slog.Int("search_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Search))),
-			slog.Any("search_hash", lazyHash(route.Plan.Search)),
-			slog.Duration("elapsed", time.Since(startedAt)),
-			slog.Duration("timeout", timeout))
+		c.Deps.Logger.Warn("law_route_query_failed", slog.Duration("timeout", timeout), slog.Duration("elapsed", elapsed))
 	}
 
-	return route
+	return cliproxy.CompletionResult{}, elapsed, false
+}
+
+func validLawRouteOutput(text string, protection generationprotect.GenerationProtection) bool {
+	return len(text) <= maxLawRouteOutputBytes &&
+		utf8.RuneCountInString(text) <= maxLawRouteOutputRunes &&
+		protection.Validate(text) == nil
+}
+
+func (c Controller) validateLawFollowUp(route Route, sess session.Session, query string) Route {
+	if route.Kind != RouteFollowUp || CanUseLawFollowUp(sess, query) {
+		return route
+	}
+
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Info("law_followup_rejected", slog.Bool("has_grounded_context", HasGroundedLawTurn(sess)))
+	}
+
+	return defaultLawQueryRoute(query)
+}
+
+func (c Controller) logLawRouteDecision(route Route, elapsed, timeout time.Duration) {
+	if c.Deps.Logger == nil {
+		return
+	}
+
+	c.Deps.Logger.Info("law_route_decided",
+		slog.String("kind", string(route.Plan.Mode)),
+		slog.String("mode", string(route.Plan.Mode)),
+		slog.Int("primary_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Primary))),
+		slog.Int("related_count", len(route.Plan.Related)),
+		slog.String("case_mode", string(route.Plan.CaseMode)),
+		slog.Int("search_length", utf8.RuneCountInString(strings.TrimSpace(route.Plan.Search))),
+		slog.Duration("elapsed", elapsed),
+		slog.Duration("timeout", timeout))
 }

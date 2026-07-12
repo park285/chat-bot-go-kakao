@@ -80,6 +80,8 @@ func (stubMessageHandler) HandleMessage(context.Context, *webhook.Message) {}
 const (
 	testRoomID        = "room-1"
 	testMemorySummary = "summary"
+	testMemoryBody    = "body"
+	testSafeTitle     = "safe"
 	testViewerUserID  = "viewer-1"
 )
 

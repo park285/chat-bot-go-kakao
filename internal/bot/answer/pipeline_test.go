@@ -3,6 +3,7 @@ package answer
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,11 +138,17 @@ func TestRunPipeline_GenerationError_StopsPipeline(t *testing.T) {
 func TestRunPipeline_ValidationBlocked(t *testing.T) {
 	t.Parallel()
 
+	protected := strings.Repeat("protected canonical instruction ", 12)
+
 	runtime := &stubRuntime{
-		validateErr: errors.New("blocked content"),
+		promptComposer: &stubComposer{messages: []cliproxy.Message{
+			{Role: cliproxy.MessageRoleSystem, Content: protected},
+			{Role: cliproxy.MessageRoleDeveloper, Content: "developer instruction"},
+			{Role: cliproxy.MessageRoleUser, Content: "question"},
+		}},
 		prepareOutput: AnswerOutput{
-			ReplyText:   "bad reply",
-			StorageText: "bad reply",
+			ReplyText:   protected,
+			StorageText: protected,
 		},
 	}
 
@@ -167,13 +174,32 @@ func TestRunPipeline_ValidationBlocked(t *testing.T) {
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return cliproxy.CompletionResult{Text: "bad answer", Model: testModel}, nil
+			return cliproxy.CompletionResult{Text: protected, Model: testModel}, nil
 		},
 	)
 
 	assert.Empty(t, runtime.answerSent)
 	require.Len(t, runtime.answerBlocked, 1)
 	assert.Equal(t, 0, sessions.appendCalls)
+}
+
+func TestRunPipelineRejectsMissingCanonicalProtectionBeforeGeneration(t *testing.T) {
+	t.Parallel()
+
+	runtime := &stubRuntime{promptComposer: &stubComposer{messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}}}}
+	ctrl := Controller{Deps: Deps{
+		Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger(),
+	}}
+
+	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, 5*time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			t.Fatal("generation ran without canonical protected text")
+
+			return cliproxy.CompletionResult{}, nil
+		})
+
+	require.Len(t, runtime.answerBlocked, 1)
+	assert.Empty(t, runtime.answerSent)
 }
 
 func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {

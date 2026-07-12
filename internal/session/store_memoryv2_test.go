@@ -20,6 +20,7 @@ type stubMemoryV2PatchGenerator struct {
 	calls int
 	patch memoryv2.Patch
 	err   error
+	input memoryv2.PatchGenInput
 }
 
 type blockingMemoryV2PatchGenerator struct {
@@ -40,8 +41,10 @@ type countingMemoryV2PatchGenerator struct {
 	started chan int
 }
 
-func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memoryv2.Patch, error) {
+func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, input memoryv2.PatchGenInput) (memoryv2.Patch, error) {
 	g.calls++
+
+	g.input = input
 
 	return g.patch, g.err
 }

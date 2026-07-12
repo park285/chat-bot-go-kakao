@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -14,7 +16,7 @@ type drawTestRuntime struct {
 	reserveQuota           func(context.Context, string) (int, *QuotaExceeded, bool, error)
 	releaseQuota           func(context.Context, string, QuotaReservation) bool
 	quotaLimit             func() int
-	finalizeAnswer         func(context.Context, *MessageMeta, string, string, string, cliproxy.TokenUsage, string)
+	finalizeAnswer         func(context.Context, *MessageMeta, string, string, cliproxy.TokenUsage, string)
 	sendResponseMention    func(context.Context, *MessageMeta, string)
 	sendReplyWithPolicy    func(context.Context, *MessageMeta, string, ReplyPolicy) bool
 	isImageQuotaExemptRoom func(*MessageMeta) bool
@@ -103,9 +105,9 @@ func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *Message
 
 func (r *drawTestRuntime) HandleGuardFailure(context.Context, *MessageMeta, error) {}
 
-func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+func (r *drawTestRuntime) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	if r.finalizeAnswer != nil {
-		r.finalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+		r.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 	}
 }
 
@@ -132,13 +134,16 @@ type drawTestGuard struct {
 	calls       []string
 }
 
-func (g *drawTestGuard) EnsureSafeFrom(input, source string) error {
-	g.calls = append(g.calls, source+":"+input)
+func (g *drawTestGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	source := string(req.Source)
+
+	g.calls = append(g.calls, source+":"+req.Text)
+
 	if err := g.errBySource[source]; err != nil {
-		return err
+		return promptguard.Evaluation{}, err
 	}
 
-	return nil
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 type drawTestSessionStore struct {
@@ -214,7 +219,7 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 
 	ctrl := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{
-			finalizeAnswer: func(_ context.Context, _ *MessageMeta, promptText, answer, _ string, _ cliproxy.TokenUsage, _ string) {
+			finalizeAnswer: func(_ context.Context, _ *MessageMeta, promptText, answer string, _ cliproxy.TokenUsage, _ string) {
 				finalizedPrompt = promptText
 				finalizedAnswer = answer
 			},

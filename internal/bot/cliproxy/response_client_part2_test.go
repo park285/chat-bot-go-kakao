@@ -95,6 +95,47 @@ func TestCompleteCircuitBreakerOpensAfterRepeatedFailures(t *testing.T) {
 	}
 }
 
+func TestCompleteCircuitBreakerIgnoresIsolatedResearchFailures(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+
+		http.Error(w, "upstream failed", http.StatusBadGateway)
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 2,
+	})
+	isolate := &CompletionRequest{
+		Messages:              []Message{{Role: testRoleUser, Content: "research"}},
+		DisableRetries:        true,
+		DisableCircuitBreaker: true,
+	}
+
+	for range 3 {
+		if _, err := client.Complete(t.Context(), isolate); err == nil {
+			t.Fatal("isolated Complete() error = nil")
+		}
+	}
+
+	hitsAfterResearch := hits
+	ordinary := &CompletionRequest{Messages: []Message{{Role: testRoleUser, Content: "synthesis"}}}
+
+	if _, err := client.Complete(t.Context(), ordinary); err == nil || errors.Is(err, errResponseBreakerOpen) {
+		t.Fatalf("first synthesis Complete() error = %v, want upstream failure through closed breaker", err)
+	}
+
+	if hits <= hitsAfterResearch {
+		t.Fatalf("synthesis request did not reach upstream: hits=%d research_hits=%d", hits, hitsAfterResearch)
+	}
+}
+
 func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 	t.Parallel()
 
@@ -128,8 +169,8 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 		t.Fatalf("CompleteStream().Text = %q, want %q", got.Text, "hello world")
 	}
 
-	if got.Model != "gpt-test" {
-		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, "gpt-test")
+	if got.Model != testModelName {
+		t.Fatalf("CompleteStream().Model = %q, want %q", got.Model, testModelName)
 	}
 
 	if got.Usage.TotalTokens != 17 || got.Usage.CachedInput != 3 || got.Usage.ReasoningOutput != 2 {

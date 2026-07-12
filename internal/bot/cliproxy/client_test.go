@@ -18,6 +18,7 @@ const (
 	testAssistantResponse = "assistant_response"
 	testSchemaTypeObject  = "object"
 	testDrawInstructions  = "draw safely"
+	testModelName         = "gpt-test"
 	testRoleUser          = "user"
 	testRoleSystem        = "system"
 	testLabeledInvariant  = "[APPLICATION INVARIANTS]\n" + testInstructions
@@ -102,8 +103,8 @@ func assertCompleteRequestBody(t *testing.T, body map[string]any, wantWebSearch 
 		return
 	}
 
-	if got := body["tool_choice"]; got != "auto" {
-		t.Fatalf("tool_choice = %#v, want %#v", got, "auto")
+	if got := body["tool_choice"]; got != toolChoiceAuto {
+		t.Fatalf("tool_choice = %#v, want %#v", got, toolChoiceAuto)
 	}
 
 	tools, ok := body["tools"].([]any)
@@ -279,8 +280,8 @@ func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 func assertCompleteRequestCommonBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
-	if got := body["model"]; got != "gpt-test" {
-		t.Fatalf("model = %#v, want %#v", got, "gpt-test")
+	if got := body["model"]; got != testModelName {
+		t.Fatalf("model = %#v, want %#v", got, testModelName)
 	}
 
 	if got := body["temperature"]; got != float64(1) {

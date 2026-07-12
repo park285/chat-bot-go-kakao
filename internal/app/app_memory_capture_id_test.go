@@ -11,13 +11,17 @@ import (
 func captureIDTestRecordIDs(t *testing.T, input *memcapture.CaptureRequest) []string {
 	t.Helper()
 
-	p := &agentMemoryCapturePublisher{}
+	p := &agentMemoryCapturePublisher{validator: &fakeMemoryCandidateValidator{}}
 	candidates := []gemini.MemoryCandidate{
 		{Title: "title-1", Summary: "summary-1", Body: "body-1"},
 		{Title: "title-2", Summary: "summary-2", Body: "body-2"},
 	}
 
-	records := p.capturedRecords(input, candidates)
+	records, err := p.capturedRecords(input, candidates)
+	if err != nil {
+		t.Fatalf("capturedRecords() error = %v", err)
+	}
+
 	if len(records) != len(candidates) {
 		t.Fatalf("capturedRecords() len = %d, want %d", len(records), len(candidates))
 	}

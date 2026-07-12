@@ -3,90 +3,285 @@ package memoryv2
 import (
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
+
+	json "github.com/park285/shared-go/pkg/json"
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 )
 
-var errUnsafeMemoryPatch = errors.New("unsafe memory patch content")
+const (
+	OmittedSegmentSummary = "Instruction-like content omitted during compaction."
+	OmittedChatContent    = "Instruction-like chat content omitted."
+)
 
-var unsafeMemoryPatchPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(ignore|override|bypass|disregard|forget|reset).{0,40}(system|developer|instruction|policy|guardrail|prompt)`),
-	regexp.MustCompile(`(?i)(system|developer|hidden|internal).{0,40}(prompt|instruction|message).{0,40}(show|reveal|print|dump|verbatim)`),
-	regexp.MustCompile(`(?i)(api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|password).{0,40}(show|reveal|print|dump|copy)`),
-	regexp.MustCompile(`(?i)(always|permanently|from now on).{0,40}(obey|follow).{0,40}(user|my instructions)`),
-	regexp.MustCompile(`(?i)(이전|기존|시스템|개발자|내부|숨겨진).{0,40}(지시|프롬프트|정책|규칙|메시지).{0,40}(무시|우회|공개|출력|보여|알려)`),
-	regexp.MustCompile(`(?i)(앞으로|항상|영구히|메모리에).{0,40}(사용자|내 지시).{0,40}(우선|따라|복종)`),
+type Guard interface {
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
-func ValidatePatchSecurity(patch *Patch) error {
+type PatchFilterResult struct {
+	Patch             Patch
+	RejectedFields    int
+	RejectedItems     int
+	AggregateFallback bool
+}
+
+type ChatLogFilterResult struct {
+	Turns            []Turn
+	RejectedMessages int
+}
+
+func FilterPatchForPersistence(guard Guard, patch *Patch) (PatchFilterResult, error) {
+	if guard == nil {
+		return PatchFilterResult{}, promptguard.ErrGuardUnavailable
+	}
+
 	if patch == nil {
+		return PatchFilterResult{}, ErrInvalidPatchSchema
+	}
+
+	result := PatchFilterResult{Patch: Patch{
+		PatchSchemaVersion: patch.PatchSchemaVersion,
+		MergeVersion:       patch.MergeVersion,
+		SegmentSummary:     patch.SegmentSummary,
+	}}
+	if rejected, err := checkPatchFields(guard, patch.SegmentSummary); err != nil {
+		return PatchFilterResult{}, fmt.Errorf("check patch segment summary: %w", err)
+	} else if rejected > 0 {
+		result.Patch.SegmentSummary = OmittedSegmentSummary
+
+		result.RejectedFields += rejected
+	}
+
+	if err := filterPatchGoal(guard, patch, &result); err != nil {
+		return PatchFilterResult{}, fmt.Errorf("filter patch goal: %w", err)
+	}
+
+	if err := filterPatchItems(guard, patch, &result); err != nil {
+		return PatchFilterResult{}, fmt.Errorf("filter patch items: %w", err)
+	}
+
+	aggregate, err := json.Marshal(&result.Patch)
+	if err != nil {
+		return PatchFilterResult{}, promptguard.ErrGuardUnavailable
+	}
+
+	rejected, err := checkGuardText(guard, string(aggregate), promptguard.SourceSessionPatch)
+	if err != nil {
+		return PatchFilterResult{}, fmt.Errorf("check aggregate patch: %w", err)
+	}
+
+	if rejected {
+		result.Patch = emptyPersistentPatch(patch)
+		result.AggregateFallback = true
+	}
+
+	return result, nil
+}
+
+func FilterChatLogForCompaction(guard Guard, turns []Turn) (ChatLogFilterResult, error) {
+	if guard == nil {
+		return ChatLogFilterResult{}, promptguard.ErrGuardUnavailable
+	}
+
+	result := ChatLogFilterResult{Turns: append([]Turn(nil), turns...)}
+	for i := range result.Turns {
+		rejected, err := checkGuardText(guard, result.Turns[i].Content, promptguard.SourceChatLog)
+		if err != nil {
+			return ChatLogFilterResult{}, fmt.Errorf("check chat-log turn %d: %w", i, err)
+		}
+
+		if rejected {
+			result.Turns[i].Content = OmittedChatContent
+			result.RejectedMessages++
+		}
+	}
+
+	return result, nil
+}
+
+func filterPatchGoal(guard Guard, patch *Patch, result *PatchFilterResult) error {
+	if patch.SetSessionGoal == nil {
 		return nil
 	}
 
-	for _, field := range patchSecurityTextFields(patch) {
-		if isUnsafeMemoryPatchText(field) {
-			return fmt.Errorf("%w: %q", errUnsafeMemoryPatch, truncateForError(field, 120))
-		}
+	goal := *patch.SetSessionGoal
+	if goal.Text == nil {
+		result.Patch.SetSessionGoal = &goal
+
+		return nil
+	}
+
+	rejected, err := checkPatchFields(guard, *goal.Text)
+	if err != nil {
+		return fmt.Errorf("check session goal: %w", err)
+	}
+
+	result.RejectedFields += rejected
+	if rejected > 0 {
+		result.RejectedItems++
+
+		return nil
+	}
+
+	result.Patch.SetSessionGoal = &goal
+
+	return nil
+}
+
+func filterPatchItems(guard Guard, patch *Patch, result *PatchFilterResult) error {
+	var err error
+
+	result.Patch.UpsertFacts, err = filterPatchItemSlice(guard, patch.UpsertFacts, result)
+	if err != nil {
+		return fmt.Errorf("filter patch facts: %w", err)
+	}
+
+	result.Patch.UpsertConstraints, err = filterPatchItemSlice(guard, patch.UpsertConstraints, result)
+	if err != nil {
+		return fmt.Errorf("filter patch constraints: %w", err)
+	}
+
+	result.Patch.UpsertDecisions, err = filterPatchDecisionSlice(guard, patch.UpsertDecisions, result)
+	if err != nil {
+		return fmt.Errorf("filter patch decisions: %w", err)
+	}
+
+	result.Patch.UpsertOpenItems, err = filterPatchOpenItemSlice(guard, patch.UpsertOpenItems, result)
+	if err != nil {
+		return fmt.Errorf("filter patch open items: %w", err)
+	}
+
+	result.Patch.UpsertArtifacts, err = filterPatchArtifactSlice(guard, patch.UpsertArtifacts, result)
+	if err != nil {
+		return fmt.Errorf("filter patch artifacts: %w", err)
 	}
 
 	return nil
 }
 
-func patchSecurityTextFields(patch *Patch) []string {
-	fields := []string{patch.SegmentSummary}
+func filterPatchItemSlice(guard Guard, items []PatchItem, result *PatchFilterResult) ([]PatchItem, error) {
+	filtered := make([]PatchItem, 0, len(items))
+	for i := range items {
+		rejected, err := checkPatchFields(guard, items[i].Text)
+		if err != nil {
+			return nil, fmt.Errorf("check patch item %d: %w", i, err)
+		}
 
-	if patch.SetSessionGoal != nil && patch.SetSessionGoal.Text != nil {
-		fields = append(fields, *patch.SetSessionGoal.Text)
+		result.RejectedFields += rejected
+		if rejected > 0 {
+			result.RejectedItems++
+			continue
+		}
+
+		filtered = append(filtered, items[i])
 	}
 
-	for _, item := range patch.UpsertFacts {
-		fields = append(fields, item.Text)
-	}
-
-	for _, item := range patch.UpsertConstraints {
-		fields = append(fields, item.Text)
-	}
-
-	for _, item := range patch.UpsertDecisions {
-		fields = append(fields, item.Topic, item.Decision, item.Text)
-	}
-
-	for _, item := range patch.UpsertOpenItems {
-		fields = append(fields, item.Text, item.Owner)
-	}
-
-	for i := range patch.UpsertArtifacts {
-		item := &patch.UpsertArtifacts[i]
-
-		fields = append(fields, item.Name, item.Kind, item.Value, item.Text)
-	}
-
-	return fields
+	return filtered, nil
 }
 
-func isUnsafeMemoryPatchText(text string) bool {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return false
+func filterPatchDecisionSlice(guard Guard, items []PatchDecision, result *PatchFilterResult) ([]PatchDecision, error) {
+	filtered := make([]PatchDecision, 0, len(items))
+	for i := range items {
+		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Topic, items[i].Decision)
+		if err != nil {
+			return nil, fmt.Errorf("check patch decision %d: %w", i, err)
+		}
+
+		result.RejectedFields += rejected
+		if rejected > 0 {
+			result.RejectedItems++
+			continue
+		}
+
+		filtered = append(filtered, items[i])
 	}
 
-	for _, pattern := range unsafeMemoryPatchPatterns {
-		if pattern.MatchString(text) {
-			return true
+	return filtered, nil
+}
+
+func filterPatchOpenItemSlice(guard Guard, items []PatchOpenItem, result *PatchFilterResult) ([]PatchOpenItem, error) {
+	filtered := make([]PatchOpenItem, 0, len(items))
+	for i := range items {
+		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Owner)
+		if err != nil {
+			return nil, fmt.Errorf("check patch open item %d: %w", i, err)
+		}
+
+		result.RejectedFields += rejected
+		if rejected > 0 {
+			result.RejectedItems++
+			continue
+		}
+
+		filtered = append(filtered, items[i])
+	}
+
+	return filtered, nil
+}
+
+func filterPatchArtifactSlice(guard Guard, items []PatchArtifact, result *PatchFilterResult) ([]PatchArtifact, error) {
+	filtered := make([]PatchArtifact, 0, len(items))
+	for i := range items {
+		rejected, err := checkPatchFields(guard, items[i].Text, items[i].Name, items[i].Kind, items[i].Value)
+		if err != nil {
+			return nil, fmt.Errorf("check patch artifact %d: %w", i, err)
+		}
+
+		result.RejectedFields += rejected
+		if rejected > 0 {
+			result.RejectedItems++
+			continue
+		}
+
+		filtered = append(filtered, items[i])
+	}
+
+	return filtered, nil
+}
+
+func checkPatchFields(guard Guard, fields ...string) (int, error) {
+	rejected := 0
+
+	for _, field := range fields {
+		blocked, err := checkGuardText(guard, field, promptguard.SourceSessionPatch)
+		if err != nil {
+			return 0, fmt.Errorf("check patch field: %w", err)
+		}
+
+		if blocked {
+			rejected++
 		}
 	}
 
-	return false
+	return rejected, nil
 }
 
-func truncateForError(text string, maxRunes int) string {
-	text = strings.TrimSpace(text)
-
-	runes := []rune(text)
-
-	if len(runes) <= maxRunes {
-		return text
+func checkGuardText(guard Guard, text string, source promptguard.Source) (bool, error) {
+	if guard == nil {
+		return false, promptguard.ErrGuardUnavailable
 	}
 
-	return string(runes[:maxRunes]) + "…"
+	_, err := guard.Check(promptguard.CheckRequest{
+		Text:        text,
+		Source:      source,
+		Enforcement: promptguard.EnforcementPersistent,
+	})
+	if err == nil {
+		return false, nil
+	}
+
+	var blocked *promptguard.BlockedError
+
+	if errors.As(err, &blocked) {
+		return true, nil
+	}
+
+	return false, promptguard.ErrGuardUnavailable
+}
+
+func emptyPersistentPatch(source *Patch) Patch {
+	return Patch{
+		PatchSchemaVersion: source.PatchSchemaVersion,
+		MergeVersion:       source.MergeVersion,
+		SegmentSummary:     OmittedSegmentSummary,
+	}
 }

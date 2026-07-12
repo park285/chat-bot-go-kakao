@@ -104,8 +104,8 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 
 	structuredComposer := &stubComposer{
 		messages: []cliproxy.Message{
-			{Role: "system", Content: "structured"},
-			{Role: "user", Content: "test"},
+			{Role: cliproxy.MessageRoleSystem, Content: "structured"},
+			{Role: cliproxy.MessageRoleUser, Content: "test"},
 		},
 	}
 

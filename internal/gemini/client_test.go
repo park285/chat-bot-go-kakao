@@ -101,7 +101,7 @@ func testPromptStore(t *testing.T) *prompt.Store {
 memory:
   extract:
     system: "extract system"
-    user: "roomId={roomId}; userId={userId}; threadId={threadId}; prompt={prompt}; answer={answer}"
+    user: "{payload_json}"
 `)
 	if err != nil {
 		t.Fatalf("NewStoreFromYAML() error = %v", err)

@@ -22,6 +22,8 @@ type memoryTemplateRenderData struct {
 	values map[string]string
 }
 
+const memoryTemplateFieldTitle = "title"
+
 func promptContextBlocks(memoryHits []memcapture.Hit, memories []memcapture.Record) []promptMemoryBlock {
 	return []promptMemoryBlock{{
 		headerKey: "bot.memory.header",
@@ -90,13 +92,13 @@ func memoryTemplateData(block *promptMemoryBlock, item *memcapture.Record, hit m
 	key := block.itemKey
 
 	values := map[string]string{
-		"id":         item.ID,
-		"title":      sanitizeMemoryTemplateValue(item.Title),
-		"summary":    sanitizeMemoryTemplateValue(item.Summary),
-		"tags":       formatMemoryTags(item.Tags),
-		"score":      formatMemoryMetric(hit.Score),
-		"importance": formatMemoryMetric(item.Importance),
-		"createdAt":  formatMemoryDate(memoryDisplayTime(item)),
+		"id":                     item.ID,
+		memoryTemplateFieldTitle: sanitizeMemoryTemplateValue(item.Title),
+		"summary":                sanitizeMemoryTemplateValue(item.Summary),
+		"tags":                   formatMemoryTags(item.Tags),
+		"score":                  formatMemoryMetric(hit.Score),
+		"importance":             formatMemoryMetric(item.Importance),
+		"createdAt":              formatMemoryDate(memoryDisplayTime(item)),
 	}
 	if body := strings.TrimSpace(item.Body); body != "" {
 		key = block.itemBody

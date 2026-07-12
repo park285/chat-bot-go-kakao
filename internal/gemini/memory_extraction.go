@@ -1,15 +1,20 @@
 package gemini
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
 
-	json "github.com/park285/shared-go/pkg/json"
+	sharedjson "github.com/park285/shared-go/pkg/json"
 	"google.golang.org/genai"
+
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
 const (
@@ -43,7 +48,21 @@ type memoryExtractionPrompts struct {
 	user   string
 }
 
-const maxMemoryCandidates = 3
+type memoryExtractionMetadata struct {
+	RoomID    string `json:"room_id"`
+	UserID    string `json:"user_id"`
+	ThreadID  string `json:"thread_id"`
+	Timestamp string `json:"timestamp"`
+}
+
+type memoryExtractionPayload struct {
+	SchemaVersion     int                      `json:"schema_version"`
+	Metadata          memoryExtractionMetadata `json:"metadata"`
+	UserMessage       string                   `json:"user_message"`
+	AssistantResponse string                   `json:"assistant_response"`
+}
+
+const maxMemoryCandidates = memcapture.MaxCandidates
 
 func (c *Client) ExtractMemories(ctx context.Context, input ...MemoryExtractionInput) ([]MemoryCandidate, error) {
 	extractCtx, cancel := context.WithTimeout(ctx, c.timeout)
@@ -56,6 +75,11 @@ func (c *Client) ExtractMemories(ctx context.Context, input ...MemoryExtractionI
 		return nil, fmt.Errorf("build memory extraction prompts: %w", err)
 	}
 
+	protection, err := generationprotect.NewFromInstructionTexts(prompts.system)
+	if err != nil {
+		return nil, fmt.Errorf("create memory extraction generation protection: %w", err)
+	}
+
 	resp, err := c.indexAPI().GenerateContent(extractCtx, c.indexModel, genai.Text(prompts.user), buildMemoryExtractionConfig(prompts.system))
 	if err != nil {
 		return nil, fmt.Errorf("gemini extract memory: %w", err)
@@ -64,6 +88,10 @@ func (c *Client) ExtractMemories(ctx context.Context, input ...MemoryExtractionI
 	raw := extractGenerateContentText(resp)
 	if raw == "" {
 		return nil, errors.New("gemini extract memory returned empty content")
+	}
+
+	if protectionErr := protection.Validate(raw); protectionErr != nil {
+		return nil, fmt.Errorf("validate memory extraction output: %w", protectionErr)
 	}
 
 	memories, err := parseMemoryExtraction(raw)
@@ -94,13 +122,23 @@ func (c *Client) buildMemoryExtractionPrompts(input *MemoryExtractionInput) (mem
 		return memoryExtractionPrompts{}, fmt.Errorf("load memory extract system prompt: %w", err)
 	}
 
+	payload, err := sharedjson.MarshalEscapeHTML(memoryExtractionPayload{
+		SchemaVersion: 1,
+		Metadata: memoryExtractionMetadata{
+			RoomID:    resolvedInput.RoomID,
+			UserID:    resolvedInput.UserID,
+			ThreadID:  resolvedInput.ThreadID,
+			Timestamp: resolvedInput.When.UTC().Format(time.RFC3339),
+		},
+		UserMessage:       resolvedInput.Prompt,
+		AssistantResponse: resolvedInput.Answer,
+	})
+	if err != nil {
+		return memoryExtractionPrompts{}, fmt.Errorf("marshal memory extraction payload: %w", err)
+	}
+
 	userPrompt, err := c.prompts.Render("memory.extract.user", map[string]string{
-		"roomId":    resolvedInput.RoomID,
-		"userId":    resolvedInput.UserID,
-		"threadId":  resolvedInput.ThreadID,
-		"timestamp": resolvedInput.When.UTC().Format(time.RFC3339),
-		"prompt":    resolvedInput.Prompt,
-		"answer":    resolvedInput.Answer,
+		"payload_json": string(payload),
 	})
 	if err != nil {
 		return memoryExtractionPrompts{}, fmt.Errorf("render memory extract prompt: %w", err)
@@ -128,13 +166,13 @@ func memoryCandidateSchema() map[string]any {
 		"additionalProperties": false,
 		"required":             []string{"title", "summary", fieldBody, "tags", "importance"},
 		"properties": map[string]any{
-			"title":   map[string]any{fieldType: "string"},
-			"summary": map[string]any{fieldType: "string"},
-			fieldBody: map[string]any{fieldType: "string"},
+			"title":   map[string]any{fieldType: "string", "maxLength": memcapture.MaxTitleRunes},
+			"summary": map[string]any{fieldType: "string", "maxLength": memcapture.MaxSummaryRunes},
+			fieldBody: map[string]any{fieldType: "string", "maxLength": memcapture.MaxBodyRunes},
 			"tags": map[string]any{
 				fieldType:  "array",
-				"items":    map[string]any{fieldType: "string"},
-				"maxItems": 12,
+				"items":    map[string]any{fieldType: "string", "maxLength": memcapture.MaxTagRunes},
+				"maxItems": memcapture.MaxTags,
 			},
 			"importance": map[string]any{fieldType: "number", "minimum": 0, "maximum": 1},
 		},
@@ -183,8 +221,19 @@ func extractGenerateContentText(resp *genai.GenerateContentResponse) string {
 func parseMemoryExtraction(raw string) ([]MemoryCandidate, error) {
 	var result MemoryExtractionResult
 
-	if err := json.Unmarshal([]byte(raw), &result); err != nil {
+	decoder := sharedjson.NewDecoder(bytes.NewBufferString(raw))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&result); err != nil {
 		return nil, fmt.Errorf("decode gemini memory candidate: %w", err)
+	}
+
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, errors.New("decode gemini memory candidate: trailing JSON content")
+	}
+
+	if len(result.Memories) > maxMemoryCandidates {
+		return nil, fmt.Errorf("decode gemini memory candidate: memories exceeds %d items", maxMemoryCandidates)
 	}
 
 	return normalizeMemoryCandidates(result.Memories), nil
@@ -254,15 +303,26 @@ func normalizeMemoryCandidate(candidate *MemoryCandidate) (MemoryCandidate, bool
 		normalizedCandidate = *candidate
 	}
 
+	if strings.TrimSpace(normalizedCandidate.Title) == "" ||
+		strings.TrimSpace(normalizedCandidate.Summary) == "" ||
+		strings.TrimSpace(normalizedCandidate.Body) == "" {
+		return MemoryCandidate{}, false
+	}
+
+	if err := memcapture.ValidateGuardDocument(memcapture.GuardDocument{
+		Title: normalizedCandidate.Title, Summary: normalizedCandidate.Summary, Body: normalizedCandidate.Body, Tags: normalizedCandidate.Tags,
+	}); err != nil {
+		return MemoryCandidate{}, false
+	}
+
+	if err := memcapture.ValidateImportance(normalizedCandidate.Importance); err != nil {
+		return MemoryCandidate{}, false
+	}
+
 	normalizedCandidate.Title = strings.TrimSpace(normalizedCandidate.Title)
 	normalizedCandidate.Summary = strings.TrimSpace(normalizedCandidate.Summary)
 	normalizedCandidate.Body = strings.TrimSpace(normalizedCandidate.Body)
 	normalizedCandidate.Tags = normalizeTags(normalizedCandidate.Tags)
-
-	normalizedCandidate.Importance = clamp01(normalizedCandidate.Importance)
-	if normalizedCandidate.Title == "" || normalizedCandidate.Summary == "" || normalizedCandidate.Body == "" {
-		return MemoryCandidate{}, false
-	}
 
 	return normalizedCandidate, true
 }
@@ -277,16 +337,4 @@ func memoryCandidateIdentity(candidate *MemoryCandidate) string {
 
 func normalizeCandidateIdentity(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
-}
-
-func clamp01(v float64) float64 {
-	if v < 0 {
-		return 0
-	}
-
-	if v > 1 {
-		return 1
-	}
-
-	return v
 }

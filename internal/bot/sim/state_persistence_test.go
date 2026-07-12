@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -17,6 +19,7 @@ func TestCommitSimulationTurnAppendsHistoryAndRollsBackOnSendFailure(t *testing.
 	runtime := &simTestRuntime{sendAnswerOK: true}
 	ctrl := Controller{Deps: Deps{
 		Runtime:     runtime,
+		Guard:       &simTestGuard{},
 		Messages:    nil,
 		SimStates:   stateStore,
 		SimSessions: sessionStore,
@@ -71,6 +74,7 @@ func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testin
 	historyStore := &simTestHistoryStore{}
 	ctrl := Controller{Deps: Deps{
 		Runtime:        &simTestRuntime{sendAnswerOK: true},
+		Guard:          &simTestGuard{},
 		SimStates:      stateStore,
 		SimSessions:    sessionStore,
 		SimCheckpoints: checkpointStore,
@@ -104,6 +108,115 @@ func TestApplyCheckpointStatePersistsHistoryAndRollsBackOnResetFailure(t *testin
 
 	if len(stateStore.saved) != 2 || stateStore.saved[1].Session.Turn != previous.Session.Turn {
 		t.Fatalf("rollback state saves = %#v, want checkpoint save then previous rollback", stateStore.saved)
+	}
+}
+
+func TestPersistSimulationStateRejectsReviewAndKeepsCurrentState(t *testing.T) {
+	t.Parallel()
+
+	const sentinel = "SIM_STATE_SENTINEL"
+
+	current := simTestState()
+	next := current
+
+	next.Narrative.Summary = []string{sentinel}
+
+	stateStore := &simTestStateStore{state: current, has: true}
+	guard := &simTestGuard{blockedSubstring: sentinel, decision: promptguard.DecisionReview}
+	ctrl := Controller{Deps: Deps{
+		Runtime:   &simTestRuntime{},
+		Guard:     guard,
+		SimStates: stateStore,
+	}}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+
+	err := ctrl.persistSimulationState(t.Context(), meta, &next)
+	if err == nil {
+		t.Fatal("persistSimulationState() error = nil, want Review rejection")
+	}
+
+	if len(stateStore.saved) != 0 || !reflect.DeepEqual(stateStore.state, current) {
+		t.Fatalf("rejected state changed store: saved=%#v current=%#v", stateStore.saved, stateStore.state)
+	}
+
+	requireSimulationGuardRequests(t, guard.requests)
+}
+
+func TestApplyCheckpointStateRejectsUnsafeCheckpointBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+
+	const sentinel = "SIM_CHECKPOINT_SENTINEL"
+
+	previous := simTestState()
+	checkpoint := &simstate.Checkpoint{
+		Version: simstate.SaveVersion, SavedAt: time.Now().UTC(), SourceTurn: 20, Reason: sentinel, State: simTestState(),
+	}
+	stateStore := &simTestStateStore{state: previous, has: true}
+	checkpointStore := &simTestCheckpointStore{}
+	sessionStore := &simTestSessionStore{}
+	guard := &simTestGuard{blockedSubstring: sentinel, decision: promptguard.DecisionBlock}
+	ctrl := Controller{Deps: Deps{
+		Runtime: &simTestRuntime{}, Guard: guard, SimStates: stateStore, SimCheckpoints: checkpointStore, SimSessions: sessionStore,
+	}}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+
+	err := ctrl.applyCheckpointState(t.Context(), meta, &previous, true, checkpoint, true)
+	if err == nil {
+		t.Fatal("applyCheckpointState() error = nil, want checkpoint rejection")
+	}
+
+	if len(checkpointStore.saved) != 0 || len(stateStore.saved) != 0 || sessionStore.resets != 0 {
+		t.Fatalf("unsafe checkpoint caused writes: checkpoints=%d states=%d resets=%d", len(checkpointStore.saved), len(stateStore.saved), sessionStore.resets)
+	}
+
+	requireSimulationGuardRequests(t, guard.requests)
+}
+
+func TestLoadSimulationTurnStateExcludesUnsafeLegacyStateWithoutDeletingIt(t *testing.T) {
+	t.Parallel()
+
+	const sentinel = "LEGACY_SIM_STATE_SENTINEL"
+
+	legacy := simTestState()
+
+	legacy.World.Progress = sentinel
+
+	stateStore := &simTestStateStore{state: legacy, has: true}
+	runtime := &simTestRuntime{}
+	guard := &simTestGuard{blockedSubstring: sentinel, decision: promptguard.DecisionReview}
+	ctrl := Controller{Deps: Deps{
+		Runtime: runtime, Guard: guard, SimStates: stateStore, SimSessions: &simTestSessionStore{},
+	}}
+	meta := &messageContext{RoomID: testRoom, ThreadID: testThread, UserID: messageRoleUser}
+
+	loaded, ok := ctrl.loadSimulationTurnState(t.Context(), meta)
+
+	if ok || !loaded.hasState {
+		t.Fatalf("loadSimulationTurnState() = (%#v, %v), want excluded legacy state", loaded, ok)
+	}
+
+	if stateStore.resets != 0 || len(stateStore.saved) != 0 || !reflect.DeepEqual(stateStore.state, legacy) {
+		t.Fatalf("legacy state was mutated: resets=%d saved=%#v state=%#v", stateStore.resets, stateStore.saved, stateStore.state)
+	}
+
+	if len(runtime.guardFailures) != 1 {
+		t.Fatalf("guard failures = %#v, want one reset/recovery response path", runtime.guardFailures)
+	}
+
+	requireSimulationGuardRequests(t, guard.requests)
+}
+
+func requireSimulationGuardRequests(t *testing.T, requests []promptguard.CheckRequest) {
+	t.Helper()
+
+	if len(requests) == 0 {
+		t.Fatal("simulation guard requests are empty")
+	}
+
+	for _, request := range requests {
+		if request.Source != promptguard.SourceSimulationState || request.Enforcement != promptguard.EnforcementPersistent {
+			t.Fatalf("simulation guard request = %#v", request)
+		}
 	}
 }
 

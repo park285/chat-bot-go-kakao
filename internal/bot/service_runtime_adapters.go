@@ -111,7 +111,7 @@ func answerDepsVal(s *Service) answer.Deps {
 		SessionAppendTimeout:    s.sessionAppendTimeout,
 		ImageVisionMinBudget:    s.imageVisionMinBudget,
 		LongTermMemoryEnabled:   s.longTermMemoryEnabled,
-		WebSearchEnabled:        s.webSearchEnabled,
+		WebSearchResearcher:     s.webSearchResearcher,
 	}
 }
 

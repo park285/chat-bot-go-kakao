@@ -3,8 +3,11 @@ package agentmemory
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 )
 
 func TestNormalizeRecordRejectsEmptyID(t *testing.T) {
@@ -35,6 +38,37 @@ func TestNormalizeRecordTrimsRoomAndUserID(t *testing.T) {
 
 	if got.ScopeKey != "user::u1" {
 		t.Fatalf("normalizeRecord() ScopeKey=%q, want user::u1", got.ScopeKey)
+	}
+}
+
+func TestNormalizeRecordEnforcesMemoryDocumentLimits(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC)
+	valid := Record{ID: "m1", RoomID: "r1", UserID: "u1", Title: "title", Summary: "summary", Body: "body"}
+	tests := []struct {
+		name   string
+		mutate func(*Record)
+	}{
+		{name: "title", mutate: func(record *Record) { record.Title = strings.Repeat("가", memcapture.MaxTitleRunes+1) }},
+		{name: "summary", mutate: func(record *Record) { record.Summary = strings.Repeat("나", memcapture.MaxSummaryRunes+1) }},
+		{name: "body", mutate: func(record *Record) { record.Body = strings.Repeat("다", memcapture.MaxBodyRunes+1) }},
+		{name: "tag count", mutate: func(record *Record) { record.Tags = make([]string, memcapture.MaxTags+1) }},
+		{name: "tag length", mutate: func(record *Record) { record.Tags = []string{strings.Repeat("라", memcapture.MaxTagRunes+1)} }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			record := valid
+			test.mutate(&record)
+
+			_, _, err := normalizeRecord(record, now)
+			if !errors.Is(err, memcapture.ErrInvalidMemoryDocument) {
+				t.Fatalf("normalizeRecord() error = %v, want ErrInvalidMemoryDocument", err)
+			}
+		})
 	}
 }
 

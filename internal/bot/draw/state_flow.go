@@ -39,7 +39,7 @@ func (s Controller) appendDrawSession(ctx context.Context, meta *MessageMeta, pr
 		return
 	}
 
-	s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, answer, cliproxy.TokenUsage{}, "")
+	s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, cliproxy.TokenUsage{}, "")
 }
 
 func drawEditFallbackPrompt(req *DrawImageEditRequest) string {

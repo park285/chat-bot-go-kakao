@@ -3,28 +3,49 @@ package sim
 import (
 	"context"
 	"strings"
-	"testing"
 	"time"
+
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
 
 type simTestGuard struct {
-	errBySource map[string]error
-	calls       []string
+	errBySource      map[string]error
+	blockedSubstring string
+	decision         promptguard.Decision
+	unavailable      bool
+	calls            []string
+	requests         []promptguard.CheckRequest
 }
 
-func (g *simTestGuard) EnsureSafeFrom(input, source string) error {
-	g.calls = append(g.calls, source+":"+input)
-	if err := g.errBySource[source]; err != nil {
-		return err
+func (g *simTestGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.requests = append(g.requests, req)
+	if g.unavailable {
+		return promptguard.Evaluation{}, promptguard.ErrGuardUnavailable
 	}
 
-	return nil
+	source := string(req.Source)
+
+	g.calls = append(g.calls, source+":"+req.Text)
+
+	if g.blockedSubstring != "" && strings.Contains(req.Text, g.blockedSubstring) {
+		decision := g.decision
+		if decision == "" {
+			decision = promptguard.DecisionBlock
+		}
+
+		return promptguard.Evaluation{Decision: decision}, &promptguard.BlockedError{Decision: decision}
+	}
+
+	if err := g.errBySource[source]; err != nil {
+		return promptguard.Evaluation{}, err
+	}
+
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 type simTestRuntime struct {
@@ -306,37 +327,6 @@ func (s *simTestHistoryStore) Reset(context.Context, string, string, string) err
 	s.resets++
 
 	return nil
-}
-
-func simTestPrompts(t *testing.T) *prompt.Store {
-	t.Helper()
-
-	store, err := prompt.NewStoreFromYAML(`
-sim:
-  system: "sim system"
-  developer: "sim developer"
-  final_output_rules: "final rules"
-  time_context: "time {currentTime}"
-  structured:
-    system: "structured system"
-    time_context: "structured time {currentTime}"
-  state:
-    header: "state header"
-    item: "{label}: {value}"
-  state_update:
-    system: "state update system"
-    developer: "state update developer"
-    user: "state={state}; prompt={prompt}; narrative={narrative}; answer={answer}"
-  save:
-    system: "save system"
-    developer: "save developer"
-    user: "state={state}\nsession={session}\nhistory={history}\nreason={reason}"
-`)
-	if err != nil {
-		t.Fatalf("create prompt store: %v", err)
-	}
-
-	return store
 }
 
 func simTestState() simstate.SimState {

@@ -7,6 +7,10 @@ func (c *Config) validateMemorySpecific() []string {
 
 	problems := make([]string, 0, 24)
 
+	if !c.GuardEnabled {
+		problems = append(problems, "GUARD_ENABLED must be true when LONG_TERM_MEMORY_ENABLED is true")
+	}
+
 	problems = append(problems, c.validateMemoryGemini()...)
 	problems = append(problems, c.validateMemoryDatabase()...)
 	problems = append(problems, c.validateMemorySearch()...)

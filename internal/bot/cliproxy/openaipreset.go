@@ -51,7 +51,8 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 		return output, nil
 	}
 
-	if c.breaker == nil {
+	breaker := c.breakerForRequest(req)
+	if breaker == nil {
 		output, err := run()
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("run completion response: %w", err)
@@ -60,7 +61,7 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, run)
+	output, err := executeWithBreaker(breaker, run)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
 	}
@@ -68,7 +69,7 @@ func (c *Client) completeOpenAIResponsesWithPreset(ctx context.Context, req *Com
 	return output, nil
 }
 
-func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
+func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *CompletionRequest) (CompletionResult, error) {
 	resolvedModel := c.resolvedModel(req)
 
 	params, buildErr := c.buildResponseParams(req)
@@ -77,7 +78,7 @@ func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req 
 	}
 
 	run := func() (CompletionResult, error) {
-		response, err := c.openai.Responses.New(ctx, params)
+		response, err := c.openai.Responses.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
@@ -90,7 +91,8 @@ func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req 
 		return output, nil
 	}
 
-	if c.breaker == nil {
+	breaker := c.breakerForRequest(req)
+	if breaker == nil {
 		output, err := run()
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("run local completion response: %w", err)
@@ -99,7 +101,7 @@ func (c *Client) completeOpenAIResponsesWithLocalInput(ctx context.Context, req 
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breaker, run)
+	output, err := executeWithBreaker(breaker, run)
 	if err != nil {
 		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
 	}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -34,10 +36,17 @@ func newStructuredSimPromptComposer(prompts *prompt.Store, guard PromptGuard, lo
 }
 
 func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
+	filteredSession, err := c.filterSessionContext(sess)
+	if err != nil {
+		return nil, &promptValidationError{cause: fmt.Errorf("validate simulation session context: %w", err)}
+	}
+
+	sess = filteredSession
+
 	if c.structuredOutputsEnabled {
-		messages, err := c.composeStructured(state, sess, promptText)
-		if err != nil {
-			return nil, fmt.Errorf("build structured sim prompt messages: %w", err)
+		messages, composeErr := c.composeStructured(state, sess, promptText)
+		if composeErr != nil {
+			return nil, fmt.Errorf("build structured sim prompt messages: %w", composeErr)
 		}
 
 		return messages, nil
@@ -88,6 +97,66 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 	}
 
 	return messages, nil
+}
+
+func (c *simPromptComposer) filterSessionContext(sess session.Session) (session.Session, error) {
+	filtered := sess
+
+	filtered.Turns = make([]session.Turn, 0, len(sess.Turns))
+
+	rejected := 0
+
+	keep := func(text string) (bool, error) {
+		if strings.TrimSpace(text) == "" {
+			return false, nil
+		}
+
+		err := checkSimGuard(c.guard, text, promptguard.SourceSessionContext, promptguard.EnforcementPersistent)
+		if err == nil {
+			return true, nil
+		}
+
+		blocked, unavailable := classifySimGuardError(err)
+		if unavailable {
+			return false, promptguard.ErrGuardUnavailable
+		}
+
+		if blocked {
+			rejected++
+		}
+
+		return false, nil
+	}
+
+	if strings.TrimSpace(sess.Summary) != "" {
+		allowed, err := keep(sess.Summary)
+		if err != nil {
+			return session.Session{}, fmt.Errorf("filter simulation session summary: %w", err)
+		}
+
+		if allowed {
+			filtered.Summary = sess.Summary
+		} else {
+			filtered.Summary = ""
+		}
+	}
+
+	for _, turn := range sess.Turns {
+		allowed, err := keep(turn.Content)
+		if err != nil {
+			return session.Session{}, fmt.Errorf("filter simulation session turn: %w", err)
+		}
+
+		if allowed {
+			filtered.Turns = append(filtered.Turns, turn)
+		}
+	}
+
+	if rejected > 0 && c.logger != nil {
+		c.logger.Warn("simulation_session_context_excluded", slog.Int("guard_rejected", rejected))
+	}
+
+	return filtered, nil
 }
 
 func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess session.Session, promptText string) ([]cliproxy.Message, error) {
@@ -190,7 +259,7 @@ func (c *simPromptComposer) renderStateBlock(state *simstate.SimState) (string, 
 	}
 
 	block := strings.Join(lines, "\n")
-	if err := c.guard.EnsureSafeFrom(block, "sim_state"); err != nil {
+	if err := checkSimGuard(c.guard, block, promptguard.SourceSimulationState, promptguard.EnforcementPersistent); err != nil {
 		return "", &promptValidationError{cause: fmt.Errorf("validate sim state block: %w", err)}
 	}
 
@@ -239,14 +308,12 @@ func (c *simPromptComposer) validatePromptBundle(messages []cliproxy.Message) er
 			seenDeveloper = true
 
 			continue
-		case "assistant":
+		case messageRoleAssistant:
 			if !seenDeveloper {
 				return fmt.Errorf("validate sim prompt bundle: data message at index %d appears before developer", i)
 			}
 
 			seenData = true
-
-			continue
 		default:
 			if !seenDeveloper {
 				return fmt.Errorf("validate sim prompt bundle: data message at index %d appears before developer", i)
@@ -272,7 +339,7 @@ func (c *simPromptComposer) validatePromptBundle(messages []cliproxy.Message) er
 		return nil
 	}
 
-	if err := c.guard.EnsureSafeFrom(strings.Join(parts, "\n\n"), "sim_bundle"); err != nil {
+	if err := checkSimGuard(c.guard, strings.Join(parts, "\n\n"), promptguard.SourcePromptBundle, promptguard.EnforcementInteractive); err != nil {
 		return fmt.Errorf("validate sim prompt bundle: %w", err)
 	}
 

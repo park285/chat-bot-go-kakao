@@ -10,13 +10,14 @@ import (
 
 type contextBlockedGuard struct{}
 
-func (contextBlockedGuard) EnsureSafeFrom(_, source string) error {
-	return &promptguard.BlockedError{
+func (contextBlockedGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionBlock}, &promptguard.BlockedError{
 		Score:     1.9,
 		Threshold: 1.0,
 		Families:  []string{"jailbreak", "policy_bypass"},
 		Rules:     []string{"jailbreak_terms_ko", "policy_bypass_ko"},
-		Source:    source,
+		Source:    string(req.Source),
+		Decision:  promptguard.DecisionBlock,
 	}
 }
 

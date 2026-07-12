@@ -265,7 +265,7 @@ func TestCompletePerRequestModelOverride(t *testing.T) {
 		wantModel string
 	}{
 		{name: "override", reqModel: " custom-model ", wantModel: "custom-model"},
-		{name: "fallback to client default", reqModel: "", wantModel: "gpt-test"},
+		{name: "fallback to client default", reqModel: "", wantModel: testModelName},
 	}
 
 	for _, tc := range cases {

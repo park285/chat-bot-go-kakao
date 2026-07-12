@@ -32,6 +32,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		Cursors:           s.chatSummaryCursors,
 		SummaryPool:       serviceChatSummaryQueue{s: s},
 		Generator:         s.generator,
+		Guard:             s.guard,
 		Messages:          s.messages,
 		Prompts:           s.prompts,
 		Metrics:           chatstatsMetricsAdapter{s.metrics},

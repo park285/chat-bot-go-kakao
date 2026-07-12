@@ -173,7 +173,6 @@ func logIncomingMessage(logger *slog.Logger, msg *IncomingMessage, meta *message
 		attrs = append(
 			attrs,
 			slog.Int("question_length", utf8.RuneCountInString(strings.TrimSpace(parsed.Prompt))),
-			slog.Any("question_hash", lazyHash(parsed.Prompt)),
 		)
 	}
 

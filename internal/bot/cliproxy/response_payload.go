@@ -214,7 +214,7 @@ func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *Comple
 		return
 	}
 
-	payload["tool_choice"] = "auto"
+	payload["tool_choice"] = toolChoiceAuto
 	payload["tools"] = []map[string]any{{payloadFieldType: "web_search"}}
 }
 

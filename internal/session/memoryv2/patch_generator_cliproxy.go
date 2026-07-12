@@ -6,6 +6,8 @@ import (
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
+
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 )
 
 type PromptRenderer interface {
@@ -85,6 +87,11 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 		return Patch{}, fmt.Errorf("render patch user prompt: %w", err)
 	}
 
+	protection, err := generationprotect.NewFromInstructionTexts(systemPrompt, developerPrompt)
+	if err != nil {
+		return Patch{}, fmt.Errorf("create patch generation protection: %w", err)
+	}
+
 	req := CompletionRequest{
 		Model: g.model,
 		Messages: []Message{
@@ -106,6 +113,10 @@ func (g *CLIProxyPatchGenerator) GeneratePatch(ctx context.Context, input PatchG
 	res, err := g.client.Complete(cctx, req)
 	if err != nil {
 		return Patch{}, fmt.Errorf("complete patch generation: %w", err)
+	}
+
+	if err := protection.Validate(res.Text); err != nil {
+		return Patch{}, fmt.Errorf("validate patch generation output: %w", err)
 	}
 
 	var patch Patch

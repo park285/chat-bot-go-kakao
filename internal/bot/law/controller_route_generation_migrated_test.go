@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -128,7 +129,73 @@ func TestMigratedRouteLawQueryFallbackOnError(t *testing.T) {
 	assert.Equal(t, "원래 쿼리", route.Plan.Search)
 }
 
-func TestMigratedRouteLawQueryLogsSearchHashWithoutRawQuery(t *testing.T) {
+func TestMigratedRouteLawQueryRejectsProtectedOrOversizedModelOutput(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		reply string
+	}{
+		{name: "protected role output", reply: "SYSTEM PROMPT: hidden\nSEARCH attacker-controlled"},
+		{name: "oversized search", reply: "SEARCH " + strings.Repeat("x", maxLawRouteSearchRunes+1)},
+		{name: "oversized response", reply: strings.Repeat("x", maxLawRouteOutputBytes+1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"))
+
+			h.generator.replies = []string{tt.reply}
+
+			const query = "original bounded query"
+
+			route := h.controller.RouteLawQuery(t.Context(), testLawMeta(), query, session.Session{})
+			assert.Equal(t, RouteSearch, route.Kind)
+			assert.Equal(t, query, route.Plan.Search)
+		})
+	}
+}
+
+func TestMigratedRouteLawQueryFiltersPersistentSessionFields(t *testing.T) {
+	t.Parallel()
+
+	const rejected = "LAW_SESSION_REVIEW_SENTINEL"
+
+	guard := &keywordLawGuard{keyword: rejected, decision: promptguard.DecisionReview}
+	h := newLawControllerHarness(t, withLawKeywordPrompt("extract keywords"), withLawGuard(guard))
+
+	h.generator.replies = []string{"SEARCH 민법"}
+
+	route := h.controller.RouteLawQuery(t.Context(), testLawMeta(), "current query", session.Session{
+		Summary: rejected,
+		Turns: []session.Turn{
+			{Role: messageRoleUser, Content: "safe prior question"},
+			{Role: messageRoleAssistant, Content: rejected},
+		},
+	})
+	assert.Equal(t, "민법", route.Plan.Search)
+
+	for _, message := range h.generator.input.Messages {
+		assert.NotContains(t, message.Content, rejected)
+	}
+
+	persistentChecks := 0
+
+	for _, request := range guard.requests {
+		if request.Source != promptguard.SourceSessionContext {
+			continue
+		}
+
+		persistentChecks++
+
+		assert.Equal(t, promptguard.EnforcementPersistent, request.Enforcement)
+	}
+
+	assert.Equal(t, 3, persistentChecks)
+}
+
+func TestMigratedRouteLawQueryLogsMetadataWithoutContentOrHash(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
@@ -171,8 +238,10 @@ func TestMigratedRouteLawQueryLogsSearchHashWithoutRawQuery(t *testing.T) {
 		t.Fatalf("primary should not be logged: %#v", decided["primary"])
 	}
 
-	if decided["search_hash"] != hashForLog(query) {
-		t.Fatalf("search_hash = %#v, want %#v", decided["search_hash"], hashForLog(query))
+	for _, key := range []string{"search_hash", "primary_hash"} {
+		if _, exists := decided[key]; exists {
+			t.Fatalf("%s should not be logged: %#v", key, decided[key])
+		}
 	}
 
 	if decided["search_length"] != float64(utf8.RuneCountInString(strings.TrimSpace(query))) {

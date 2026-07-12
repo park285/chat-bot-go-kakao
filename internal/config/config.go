@@ -12,6 +12,8 @@ const (
 	ImageBackendGeminiVertex = "gemini_vertex"
 	DefaultImageBackends     = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
 	DefaultIMA2ImageSize     = "1024x1536"
+	WebSearchModeDisabled    = "disabled"
+	WebSearchModeIsolated    = "isolated"
 )
 
 type IrisConfig struct {
@@ -176,7 +178,6 @@ type AdminConfig struct {
 
 type GuardConfig struct {
 	GuardEnabled      bool
-	GuardThreshold    float64
 	GuardRulepacksDir string
 	GuardCacheSize    int
 	GuardCacheTTL     time.Duration
@@ -186,6 +187,11 @@ type GuardConfig struct {
 	GuardEscalationThreshold int
 	GuardEscalationBaseMute  time.Duration
 	GuardEscalationMaxMute   time.Duration
+}
+
+type WebSearchConfig struct {
+	WebSearchMode            string
+	WebSearchResearchTimeout time.Duration
 }
 
 type AssetPathsConfig struct {
@@ -230,6 +236,7 @@ type Config struct {
 	StreamConfig
 	AssetPathsConfig
 	GuardConfig
+	WebSearchConfig
 	LawBotConfig
 
 	ServerPort    int
@@ -253,7 +260,6 @@ type Config struct {
 	LongTermMemoryEnabled        bool
 	PlaintextRenderEnabled       bool
 	PromptsStructuredOutputs     bool
-	WebSearchEnabled             bool
 }
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.

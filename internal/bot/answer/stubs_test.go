@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -21,7 +22,6 @@ type stubRuntime struct {
 	answerSent       []string
 	mentionSent      bool
 	logStages        []string
-	validateErr      error
 	prepareOutput    AnswerOutput
 	cacheKey         string
 	useStructured    bool
@@ -82,10 +82,6 @@ func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.C
 	return AnswerOutput{ReplyText: rawAnswer, StorageText: rawAnswer}
 }
 
-func (s *stubRuntime) ValidateGeneratedAnswer(_ string) error {
-	return s.validateErr
-}
-
 func (s *stubRuntime) PromptCacheKey(_ *messageContext) string {
 	return s.cacheKey
 }
@@ -116,25 +112,31 @@ type stubSessionStore struct {
 	managedCalls  int
 	lastManagedID string
 	lastUsage     cliproxy.TokenUsage
+	lastPrompt    string
+	lastAnswer    string
 }
 
 func (s *stubSessionStore) Load(_ context.Context, _, _, _ string) (session.Session, error) {
 	return s.loadSession, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, _, _ string, usage cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
 	s.appendCalls++
 
 	s.lastUsage = usage
+	s.lastPrompt = promptText
+	s.lastAnswer = answer
 
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, _, _ string, usage cliproxy.TokenUsage, _ string) error {
+func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
 	s.managedCalls++
 
 	s.lastManagedID = sessionID
 	s.lastUsage = usage
+	s.lastPrompt = promptText
+	s.lastAnswer = answer
 
 	return s.appendErr
 }
@@ -148,9 +150,17 @@ var _ SessionStore = (*stubSessionStore)(nil)
 type stubGenerator struct {
 	result cliproxy.CompletionResult
 	err    error
+	input  *cliproxy.CompletionRequest
 }
 
-func (s *stubGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+	if req != nil {
+		copied := *req
+
+		copied.Messages = append([]cliproxy.Message(nil), req.Messages...)
+		s.input = &copied
+	}
+
 	return s.result, s.err
 }
 
@@ -164,16 +174,30 @@ type stubCountingGenerator struct {
 	countErr      error
 	countCalls    int
 	completeCalls int
+	countRequests [][]cliproxy.Message
+	input         *cliproxy.CompletionRequest
 }
 
-func (s *stubCountingGenerator) Complete(_ context.Context, _ *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	s.completeCalls++
+
+	if req != nil {
+		copyReq := *req
+
+		copyReq.Messages = append([]cliproxy.Message(nil), req.Messages...)
+		s.input = &copyReq
+	}
 
 	return s.result, s.err
 }
 
-func (s *stubCountingGenerator) CountInputTokens(_ context.Context, _ *cliproxy.CompletionRequest) (int, error) {
+func (s *stubCountingGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
 	s.countCalls++
+
+	if req != nil {
+		s.countRequests = append(s.countRequests, append([]cliproxy.Message(nil), req.Messages...))
+	}
+
 	if len(s.counts) > 0 {
 		index := s.countCalls - 1
 		if index >= len(s.counts) {
@@ -230,8 +254,12 @@ type stubGuard struct {
 	err error
 }
 
-func (s *stubGuard) EnsureSafeFrom(_, _ string) error {
-	return s.err
+func (s *stubGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	if s.err != nil {
+		return promptguard.Evaluation{}, s.err
+	}
+
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 var _ PromptGuard = (*stubGuard)(nil)
@@ -300,11 +328,14 @@ func (s *stubMetadataRepo) IncrementTurnCount(_ context.Context, _, _ string) er
 var _ SessionMetadataRepo = (*stubMetadataRepo)(nil)
 
 type stubMemoryCapture struct {
-	calls int
+	calls  int
+	answer string
 }
 
-func (s *stubMemoryCapture) Enqueue(_ context.Context, _, _, _, _, _, _, _ string) {
+func (s *stubMemoryCapture) Enqueue(_ context.Context, _, _, _, _, answer, _ string) {
 	s.calls++
+
+	s.answer = answer
 }
 
 var _ MemoryCaptureCoordinator = (*stubMemoryCapture)(nil)
@@ -324,7 +355,11 @@ func (s *stubComposer) Compose(_ session.Session, _ []memcapture.Hit, _ []memcap
 		return s.messages, nil
 	}
 
-	return []cliproxy.Message{{Role: "user", Content: "test"}}, nil
+	return []cliproxy.Message{
+		{Role: cliproxy.MessageRoleSystem, Content: "test invariant"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "test developer instruction"},
+		{Role: cliproxy.MessageRoleUser, Content: "test"},
+	}, nil
 }
 
 func (s *stubComposer) ValidationCause(_ error) error {
@@ -336,33 +371,3 @@ func (s *stubComposer) ValidationCause(_ error) error {
 }
 
 var _ PromptComposer = (*stubComposer)(nil)
-
-// -- stubMessages: 테스트용 최소 messageprovider --
-
-func testMessages() *messageprovider.Provider {
-	p, _ := messageprovider.NewFromYAML("bot:\n  errors:\n    template_failed: template error\n  notify:\n    progress: generating\n    progress_extended: still generating")
-	return p
-}
-
-// -- 테스트 헬퍼 --
-
-func testMeta() *messageContext {
-	return &messageContext{
-		RoomID:   "room-test",
-		ThreadID: "thread-test",
-		UserID:   "user-test",
-	}
-}
-
-func testMetaManaged(sessionID string) *messageContext {
-	return &messageContext{
-		RoomID:          "room-test",
-		ThreadID:        "thread-test",
-		UserID:          "user-test",
-		ActiveSessionID: sessionID,
-	}
-}
-
-func testLogger() *slog.Logger {
-	return slog.New(slog.DiscardHandler)
-}

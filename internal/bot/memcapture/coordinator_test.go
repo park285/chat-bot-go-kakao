@@ -90,7 +90,7 @@ func TestEnqueueNilPoolPublishesInline(t *testing.T) {
 	metrics := &fakeMetrics{}
 	c := NewCoordinator(pub, time.Second, nil, nil, nil, metrics)
 
-	c.Enqueue(t.Context(), "room1", "user1", "thread1", "prompt", "answer", "modelAnswer", "model-x")
+	c.Enqueue(t.Context(), "room1", "user1", "thread1", "prompt", "answer", "model-x")
 
 	calls := pub.snapshot()
 	if len(calls) != 1 {
@@ -102,7 +102,7 @@ func TestEnqueueNilPoolPublishesInline(t *testing.T) {
 		t.Fatalf("routing fields not forwarded: %+v", got)
 	}
 
-	if got.Prompt != "prompt" || got.Answer != "answer" || got.ModelAnswer != "modelAnswer" || got.Model != "model-x" {
+	if got.Prompt != "prompt" || got.Answer != "answer" || got.Model != "model-x" {
 		t.Fatalf("content fields not forwarded: %+v", got)
 	}
 
@@ -129,7 +129,7 @@ func TestEnqueueWithPoolSubmitsTaskThenPublishes(t *testing.T) {
 	queue := &inlineQueue{}
 	c := NewCoordinator(pub, time.Second, queue, nil, nil, metrics)
 
-	c.Enqueue(t.Context(), "room2", "user2", "thread2", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room2", "user2", "thread2", "p", "a", "model")
 
 	if queue.submitted != 1 {
 		t.Fatalf("expected 1 TrySubmit, got %d", queue.submitted)
@@ -150,7 +150,7 @@ func TestEnqueueQueueFullDropsAndCountsFailure(t *testing.T) {
 	queue := &rejectingQueue{}
 	c := NewCoordinator(pub, time.Second, queue, nil, nil, metrics)
 
-	c.Enqueue(t.Context(), "room3", "user3", "thread3", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room3", "user3", "thread3", "p", "a", "model")
 
 	if queue.submitted != 1 {
 		t.Fatalf("expected 1 rejected TrySubmit, got %d", queue.submitted)
@@ -170,7 +170,7 @@ func TestPublishFailureCountsFailureAndDoesNotPanic(t *testing.T) {
 	metrics := &fakeMetrics{}
 	c := NewCoordinator(pub, time.Second, nil, nil, nil, metrics)
 
-	c.Enqueue(t.Context(), "room4", "user4", "thread4", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room4", "user4", "thread4", "p", "a", "model")
 
 	if got := len(pub.snapshot()); got != 1 {
 		t.Fatalf("expected publish attempted once, got %d", got)
@@ -188,7 +188,7 @@ func TestRateLimiterDenialSkipsPublishAndCountsFailure(t *testing.T) {
 	limiter := rate.NewLimiter(rate.Limit(1), 0)
 	c := NewCoordinator(pub, time.Second, nil, limiter, nil, metrics)
 
-	c.Enqueue(t.Context(), "room5", "user5", "thread5", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room5", "user5", "thread5", "p", "a", "model")
 
 	if got := len(pub.snapshot()); got != 0 {
 		t.Fatalf("expected publish skipped under rate limit denial, got %d", got)
@@ -205,7 +205,7 @@ func TestRateLimiterAllowedProceedsToPublish(t *testing.T) {
 	limiter := rate.NewLimiter(rate.Inf, 1)
 	c := NewCoordinator(pub, time.Second, nil, limiter, nil, metrics)
 
-	c.Enqueue(t.Context(), "room6", "user6", "thread6", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room6", "user6", "thread6", "p", "a", "model")
 
 	if got := len(pub.snapshot()); got != 1 {
 		t.Fatalf("expected publish under allowing limiter, got %d", got)
@@ -220,14 +220,14 @@ func TestNilCoordinatorEnqueueIsNoOp(t *testing.T) {
 	var c *Coordinator
 
 	// nil receiver에서 panic 없이 즉시 반환되어야 한다.
-	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "model")
 }
 
 func TestNilPublisherPublishIsNoOp(t *testing.T) {
 	metrics := &fakeMetrics{}
 	c := NewCoordinator(nil, time.Second, nil, nil, nil, metrics)
 
-	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "model")
 
 	if metrics.failureCount() != 0 {
 		t.Fatalf("expected no failure metric for nil publisher no-op, got %d", metrics.failureCount())
@@ -239,7 +239,7 @@ func TestNewMetricsNilUsesNoopWithoutPanic(t *testing.T) {
 	c := NewCoordinator(pub, time.Second, &rejectingQueue{}, nil, nil, nil)
 
 	// metrics가 nil이면 noopMetrics로 대체되어 큐 포화 경로에서도 panic하지 않아야 한다.
-	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "m", "model")
+	c.Enqueue(t.Context(), "room", "user", "thread", "p", "a", "model")
 }
 
 func TestPublishUsesDetachedTimeoutNotCallerCancel(t *testing.T) {
@@ -250,7 +250,7 @@ func TestPublishUsesDetachedTimeoutNotCallerCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // 호출자 컨텍스트를 미리 취소
 
-	c.Enqueue(ctx, "room7", "user7", "thread7", "p", "a", "m", "model")
+	c.Enqueue(ctx, "room7", "user7", "thread7", "p", "a", "model")
 
 	// publish는 context.WithoutCancel로 detach하므로 취소된 호출자 ctx에도 진행된다.
 	if got := len(pub.snapshot()); got != 1 {

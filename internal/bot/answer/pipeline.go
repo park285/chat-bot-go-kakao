@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -35,7 +36,7 @@ func (s Controller) runPipeline(
 ) {
 	pipelineStartedAt := time.Now()
 
-	if err := s.Deps.Guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
+	if err := checkAnswerPrompt(s.Deps.Guard, promptText); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return
@@ -57,6 +58,13 @@ func (s Controller) runPipeline(
 		return
 	}
 
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create answer generation protection: %w", err))
+
+		return
+	}
+
 	answerResult, err := s.generateAnswer(ctx, meta, promptText, commandKind, generationTimeout, time.Since(pipelineStartedAt), messages, generate)
 	if err != nil {
 		return
@@ -65,7 +73,7 @@ func (s Controller) runPipeline(
 	parseModel := resolveStoredModel(answerResult.Model, meta.SessionModel)
 	output := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
 
-	if err := validateAnswerOutputs(s.Deps.Runtime, output); err != nil {
+	if err := validateAnswerOutputs(protection, output); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
@@ -75,7 +83,13 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Text, answerResult.Usage, resolveStoredModel(meta.SessionModel, answerResult.Model))
+	if err := protection.Validate(output.StorageText); err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate storage text before persistence: %w", err))
+
+		return
+	}
+
+	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(meta.SessionModel, answerResult.Model))
 }
 
 func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptText string) {
@@ -89,13 +103,24 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 			req := cliproxy.CompletionRequest{
 				Messages:       messages,
 				CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
-				AllowWebSearch: s.Deps.WebSearchEnabled,
+				AllowWebSearch: false,
 				Model:          meta.SessionModel,
 			}
 
 			preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, &req)
 			if err != nil {
 				return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages for generation: %w", err)
+			}
+
+			researchContext, hasResearchContext := resolveWebResearchContext(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, promptText)
+			if hasResearchContext {
+				preparedMessages = insertBeforeFinalUser(preparedMessages, researchContext)
+				req.Messages = preparedMessages
+
+				preparedMessages, err = s.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, &req, &researchContext)
+				if err != nil {
+					return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages with web research: %w", err)
+				}
 			}
 
 			req.Messages = preparedMessages

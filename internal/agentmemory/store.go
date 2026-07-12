@@ -69,6 +69,10 @@ func normalizeRecord(record Record, now time.Time) (Record, []byte, error) {
 		return Record{}, nil, fmt.Errorf("memory importance must be finite and between 0 and 1: %v", record.Importance)
 	}
 
+	if err := normalizeMemoryDocument(&record); err != nil {
+		return Record{}, nil, fmt.Errorf("validate memory document: %w", err)
+	}
+
 	if record.CreatedAt.IsZero() {
 		record.CreatedAt = now
 	}
@@ -148,7 +152,7 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 	for i := range records {
 		normalized, tags, err := normalizeRecord(records[i], now)
 		if err != nil {
-			return fmt.Errorf("normalize memory %d (%q): %w", i, records[i].Title, err)
+			return fmt.Errorf("normalize memory %d: %w", i, err)
 		}
 
 		batch.Queue(queryUpsertMemory, upsertArgs(normalized, tags)...)
@@ -172,10 +176,10 @@ func (s *Store) UpsertBatch(ctx context.Context, records []Record) error {
 
 		if err := results.QueryRow().Scan(&returnedID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return fmt.Errorf("upsert memory batch %d (%q): %w", i, records[i].Title, ErrMemoryOwnershipConflict)
+				return fmt.Errorf("upsert memory batch %d: %w", i, ErrMemoryOwnershipConflict)
 			}
 
-			return fmt.Errorf("upsert memory batch %d (%q): %w", i, records[i].Title, err)
+			return fmt.Errorf("upsert memory batch %d: %w", i, err)
 		}
 
 		if returnedID != normalizedIDs[i] {

@@ -11,6 +11,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
 )
@@ -23,6 +24,10 @@ const (
 var errSimCheckpointSessionReset = errors.New("simulation checkpoint session reset failed")
 
 func (s Controller) compactSimulation(ctx context.Context, meta *messageContext, state *simstate.SimState, reason string) (*simstate.Checkpoint, error) {
+	if err := s.validateSimState(state); err != nil {
+		return nil, fmt.Errorf("validate sim state before compaction: %w", err)
+	}
+
 	baseInvariant, err := s.Deps.Prompts.Static("sim.system")
 	if err != nil {
 		return nil, fmt.Errorf("load sim invariant prompt: %w", err)
@@ -43,17 +48,28 @@ func (s Controller) compactSimulation(ctx context.Context, meta *messageContext,
 		return nil, fmt.Errorf("render sim compaction prompt: %w", err)
 	}
 
+	messages := []cliproxy.Message{
+		{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(saveInvariant)},
+		{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
+		{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
+	}
+
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		return nil, fmt.Errorf("create sim checkpoint generation protection: %w", err)
+	}
+
 	output, err := s.Deps.Generator.Complete(ctx, &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{
-			{Role: messageRoleSystem, Content: strings.TrimSpace(baseInvariant) + "\n" + strings.TrimSpace(saveInvariant)},
-			{Role: messageRoleDeveloper, Content: strings.TrimSpace(developerPrompt)},
-			{Role: messageRoleUser, Content: strings.TrimSpace(userPrompt)},
-		},
+		Messages:       messages,
 		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta) + ":sim:save",
 		AllowWebSearch: false,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("generate sim checkpoint compaction: %w", err)
+	}
+
+	if protectionErr := protection.Validate(output.Text); protectionErr != nil {
+		return nil, fmt.Errorf("validate compacted sim output: %w", protectionErr)
 	}
 
 	compacted, err := s.parseCompactedSimulationState(output.Text, state)
@@ -87,17 +103,34 @@ func (s Controller) renderSimCompactionPrompt(ctx context.Context, meta *message
 		return "", fmt.Errorf("load sim history for compaction: %w", err)
 	}
 
+	filteredSession, rejectedSessionFields, err := filterSimCompactionSession(s.Deps.Guard, sess)
+	if err != nil {
+		return "", fmt.Errorf("filter sim session for compaction: %w", err)
+	}
+
+	filteredHistory, rejectedHistoryRecords, err := filterSimCompactionHistory(s.Deps.Guard, history)
+	if err != nil {
+		return "", fmt.Errorf("filter sim history for compaction: %w", err)
+	}
+
+	if s.Deps.Logger != nil && (rejectedSessionFields > 0 || rejectedHistoryRecords > 0) {
+		s.Deps.Logger.Warn("sim_compaction_content_omitted",
+			slog.Int("rejected_session_fields", rejectedSessionFields),
+			slog.Int("rejected_history_records", rejectedHistoryRecords),
+		)
+	}
+
 	stateRaw, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim state for compaction: %w", err)
 	}
 
-	sessionRaw, err := json.Marshal(sess)
+	sessionRaw, err := json.Marshal(filteredSession)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim session for compaction: %w", err)
 	}
 
-	historyRaw, err := json.Marshal(history)
+	historyRaw, err := json.Marshal(filteredHistory)
 	if err != nil {
 		return "", fmt.Errorf("marshal sim history for compaction: %w", err)
 	}
@@ -138,12 +171,21 @@ func (s Controller) parseCompactedSimulationState(output string, previous *simst
 }
 
 func (s Controller) applyCheckpointState(ctx context.Context, meta *messageContext, previousState *simstate.SimState, hadPreviousState bool, checkpoint *simstate.Checkpoint, persistCheckpoint bool) error {
+	if checkpoint == nil {
+		return errors.New("simulation checkpoint is nil")
+	}
+
 	storeCtx, cancel := s.Deps.Runtime.NewSessionAppendContext(ctx)
+
 	defer cancel()
 
 	if persistCheckpoint {
 		if s.Deps.SimCheckpoints == nil {
 			return errors.New("simulation checkpoint store unavailable")
+		}
+
+		if err := validateSimCheckpoint(s.Deps.Guard, checkpoint); err != nil {
+			return fmt.Errorf("validate sim checkpoint before save: %w", err)
 		}
 
 		if err := s.Deps.SimCheckpoints.SaveCheckpoint(storeCtx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, *checkpoint); err != nil {
@@ -153,6 +195,10 @@ func (s Controller) applyCheckpointState(ctx context.Context, meta *messageConte
 
 	if s.Deps.SimStates == nil {
 		return errors.New("simulation state store unavailable")
+	}
+
+	if err := s.validateSimState(&checkpoint.State); err != nil {
+		return fmt.Errorf("validate sim checkpoint state before save: %w", err)
 	}
 
 	if err := s.Deps.SimStates.Save(storeCtx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, checkpoint.State); err != nil {
@@ -221,16 +267,24 @@ func (s Controller) maybeAutoCheckpointBeforeTurn(ctx context.Context, meta *mes
 }
 
 func (s Controller) rollbackLoadedSimState(ctx context.Context, meta *messageContext, previousState *simstate.SimState, hadPreviousState bool) {
-	if hadPreviousState {
-		if err := s.Deps.SimStates.Save(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, *previousState); err != nil && s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("sim_state_rollback_failed", slog.Any("error", err))
+	if !hadPreviousState {
+		if err := s.Deps.SimStates.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil && s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("sim_state_reset_after_failed_load_failed", slog.Any("error", err))
 		}
 
 		return
 	}
 
-	if err := s.Deps.SimStates.Reset(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID); err != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("sim_state_reset_after_failed_load_failed", slog.Any("error", err))
+	if err := s.validateSimState(previousState); err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("sim_state_rollback_validation_failed", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	if err := s.Deps.SimStates.Save(ctx, meta.RoomID, meta.SessionThreadKey(), meta.UserID, *previousState); err != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("sim_state_rollback_failed", slog.Any("error", err))
 	}
 }
 

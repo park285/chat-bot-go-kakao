@@ -14,7 +14,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 )
 
-func TestProviderBuildContext_GrepRetryFailureLogsRedactedWord(t *testing.T) {
+func TestProviderBuildContext_GrepRetryFailureLogsNoWordOrHash(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
@@ -52,5 +52,5 @@ func TestProviderBuildContext_GrepRetryFailureLogsRedactedWord(t *testing.T) {
 	assert.Equal(t, "law_grep_retry_failed", entry["msg"])
 	assert.NotContains(t, entry, "word")
 	assert.EqualValues(t, 4, entry["word_length"])
-	assert.NotEmpty(t, entry["word_hash"])
+	assert.NotContains(t, entry, "word_hash")
 }

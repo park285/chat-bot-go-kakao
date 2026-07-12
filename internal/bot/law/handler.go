@@ -119,7 +119,7 @@ func (c Controller) HandleLaw(ctx context.Context, meta *MessageMeta, query stri
 		return
 	}
 
-	c.Deps.Runtime.FinalizeAnswer(ctx, meta, query, result.StorageText, result.RawAnswer, result.Usage, result.Model)
+	c.Deps.Runtime.FinalizeAnswer(ctx, meta, query, result.StorageText, result.Usage, result.Model)
 }
 
 func (c Controller) loadLawSession(ctx context.Context, meta *MessageMeta) session.Session {

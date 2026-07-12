@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/beopmang"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
@@ -230,12 +232,14 @@ func (c *delayedLookupLawClient) Overview(context.Context, beopmang.OverviewOpti
 
 type allowLawGuard struct{}
 
-func (allowLawGuard) EnsureSafeFrom(string, string) error { return nil }
+func (allowLawGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
+}
 
 type failingLawGuard struct{}
 
-func (failingLawGuard) EnsureSafeFrom(string, string) error {
-	return errors.New("guard failed")
+func (failingLawGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{}, errors.New("guard failed")
 }
 
 type guardCall struct {
@@ -247,9 +251,10 @@ type recordingGuard struct {
 	calls []guardCall
 }
 
-func (g *recordingGuard) EnsureSafeFrom(input, source string) error {
-	g.calls = append(g.calls, guardCall{input: input, source: source})
-	return nil
+func (g *recordingGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.calls = append(g.calls, guardCall{input: req.Text, source: string(req.Source)})
+
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 type sequenceGuard struct {
@@ -257,15 +262,35 @@ type sequenceGuard struct {
 	results []error
 }
 
-func (g *sequenceGuard) EnsureSafeFrom(input, source string) error {
-	g.calls = append(g.calls, guardCall{input: input, source: source})
+type keywordLawGuard struct {
+	keyword  string
+	decision promptguard.Decision
+	requests []promptguard.CheckRequest
+}
+
+func (g *keywordLawGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.requests = append(g.requests, req)
+	if !strings.Contains(req.Text, g.keyword) {
+		return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
+	}
+
+	decision := g.decision
+	if decision == "" {
+		decision = promptguard.DecisionBlock
+	}
+
+	return promptguard.Evaluation{Decision: decision}, &promptguard.BlockedError{Decision: decision}
+}
+
+func (g *sequenceGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.calls = append(g.calls, guardCall{input: req.Text, source: string(req.Source)})
 	if len(g.results) == 0 {
-		return nil
+		return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 	}
 
 	result := g.results[0]
 
 	g.results = g.results[1:]
 
-	return result
+	return promptguard.Evaluation{}, result
 }

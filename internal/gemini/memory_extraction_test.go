@@ -42,9 +42,9 @@ func parseMemoryExtractionBasicCases() []parseMemoryExtractionTestCase {
 			wantError: "decode gemini memory candidate",
 		},
 		{
-			name:  "importance clamped",
+			name:  "out of range importance rejected",
 			input: `{"memories":[{"title":"t","body":"b","summary":"s","importance":1.5,"tags":["food"]}]}`,
-			want:  []MemoryCandidate{{Title: "t", Body: "b", Summary: "s", Importance: 1, Tags: []string{"food"}}},
+			want:  []MemoryCandidate{},
 		},
 		{
 			name:  "blank body skipped",
@@ -65,18 +65,14 @@ func parseMemoryExtractionEdgeCases() []parseMemoryExtractionTestCase {
 			want: []MemoryCandidate{{Title: "Title", Body: "Body", Summary: "first", Importance: 0.8, Tags: []string{"food"}}},
 		},
 		{
-			name: "max candidates capped at 3",
+			name: "too many candidates rejected",
 			input: `{"memories":[
 				{"title":"one","body":"body-1","summary":"s1","importance":0.1,"tags":["a"]},
 				{"title":"two","body":"body-2","summary":"s2","importance":0.2,"tags":["b"]},
 				{"title":"three","body":"body-3","summary":"s3","importance":0.3,"tags":["c"]},
 				{"title":"four","body":"body-4","summary":"s4","importance":0.4,"tags":["d"]}
 			]}`,
-			want: []MemoryCandidate{
-				{Title: testContent, Body: "body-1", Summary: "s1", Importance: 0.1, Tags: []string{"a"}},
-				{Title: "two", Body: "body-2", Summary: "s2", Importance: 0.2, Tags: []string{"b"}},
-				{Title: "three", Body: "body-3", Summary: "s3", Importance: 0.3, Tags: []string{"c"}},
-			},
+			wantError: "memories exceeds 3 items",
 		},
 	}
 }
@@ -126,7 +122,7 @@ func normalizeMemoryCandidatesCases() []normalizeMemoryCandidatesTestCase {
 			}},
 		},
 		{
-			name: "keeps first three normalized unique candidates",
+			name: "rejects invalid importance without clamping",
 			candidates: []MemoryCandidate{
 				{Title: " One ", Summary: "first", Body: "body-1", Importance: -1, Tags: []string{"B", "a"}},
 				{Title: "Two", Summary: "second", Body: "body-2", Importance: 0.2, Tags: []string{"c", "C"}},
@@ -134,9 +130,8 @@ func normalizeMemoryCandidatesCases() []normalizeMemoryCandidatesTestCase {
 				{Title: "four", Summary: "fourth", Body: "body-4", Importance: 0.4, Tags: []string{"e"}},
 			},
 			want: []MemoryCandidate{
-				{Title: "One", Summary: "first", Body: "body-1", Importance: 0, Tags: []string{"a", "b"}},
 				{Title: "Two", Summary: "second", Body: "body-2", Importance: 0.2, Tags: []string{"c"}},
-				{Title: "three", Summary: "third", Body: "body-3", Importance: 1, Tags: []string{"d"}},
+				{Title: "four", Summary: "fourth", Body: "body-4", Importance: 0.4, Tags: []string{"e"}},
 			},
 		},
 	}

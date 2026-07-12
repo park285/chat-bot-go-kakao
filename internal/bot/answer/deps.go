@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -43,7 +45,7 @@ type Deps struct {
 	SessionAppendTimeout    time.Duration
 	ImageVisionMinBudget    time.Duration
 	LongTermMemoryEnabled   bool
-	WebSearchEnabled        bool
+	WebSearchResearcher     WebSearchResearcher
 }
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
@@ -60,7 +62,6 @@ type Runtime interface {
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) AnswerOutput
-	ValidateGeneratedAnswer(answer string) error
 	PromptCacheKey(meta *messageContext) string
 	NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 	NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
@@ -81,6 +82,10 @@ type StreamGenerator interface {
 	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
 }
 
+type WebSearchResearcher interface {
+	Research(ctx context.Context, query string) (cliproxy.Message, error)
+}
+
 type InputTokenCounter interface {
 	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
 }
@@ -90,7 +95,7 @@ type GenerationBudgetCompactor interface {
 }
 
 type PromptGuard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
 type BotMetrics interface {
@@ -124,7 +129,7 @@ type SessionMetadataRepo interface {
 }
 
 type MemoryCaptureCoordinator interface {
-	Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, modelAnswer, model string)
+	Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, model string)
 }
 
 type PromptComposer interface {

@@ -137,7 +137,6 @@ func (p *Provider) retryGrepArticlesByWord(
 					slog.String("law_id", target.LawID),
 					slog.String("law_name", target.LawName),
 					slog.Int("word_length", utf8.RuneCountInString(strings.TrimSpace(word))),
-					slog.String("word_hash", hashForLog(word)),
 					slog.Any("error", err))
 			}
 

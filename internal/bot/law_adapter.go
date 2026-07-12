@@ -77,8 +77,8 @@ func (r serviceLawRuntime) HandleGuardFailure(ctx context.Context, meta *law.Mes
 	r.handleGuardFailure(ctx, meta, err)
 }
 
-func (r serviceLawRuntime) FinalizeAnswer(ctx context.Context, meta *law.MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+func (r serviceLawRuntime) FinalizeAnswer(ctx context.Context, meta *law.MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+	(answerpkg.Controller{Deps: answerDepsVal(r.Service)}).FinalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r serviceLawRuntime) ShouldUseStructuredOutputs() bool {

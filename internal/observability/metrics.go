@@ -46,6 +46,12 @@ type Metrics struct {
 
 	agentMemoryUpsertBatchSize *obsmetrics.Histogram
 	llmGenerationDuration      *obsmetrics.Histogram
+	guardEvaluations           *obsmetrics.CounterVec
+	webSearchResearchDuration  *obsmetrics.Histogram
+	webSearchResearchTerminal  *obsmetrics.CounterVec
+	webSearchResearchCalls     atomic.Uint64
+	webSearchAcceptedSources   atomic.Uint64
+	webSearchRejectedSources   atomic.Uint64
 }
 
 var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
@@ -57,6 +63,9 @@ func NewMetrics() *Metrics {
 		WebhookMetrics:             obsmetrics.NewWebhookMetrics("chat_bot"),
 		agentMemoryUpsertBatchSize: obsmetrics.NewHistogram(agentMemoryUpsertBatchSizeBuckets),
 		llmGenerationDuration:      obsmetrics.NewHistogram(llmGenerationDurationBuckets),
+		guardEvaluations:           newGuardEvaluationMetric(),
+		webSearchResearchDuration:  newWebSearchDurationMetric(),
+		webSearchResearchTerminal:  newWebSearchTerminalMetric(),
 	}
 }
 
@@ -281,6 +290,10 @@ func (m *Metrics) Handler() http.Handler {
 			if !obsmetrics.WriteCounter(w, c.name, c.help, c.value) {
 				return
 			}
+		}
+
+		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) {
+			return
 		}
 
 		if m.agentMemoryUpsertBatchSize != nil {

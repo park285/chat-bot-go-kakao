@@ -7,10 +7,11 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	appendCtx, cancel := s.Deps.Runtime.NewSessionAppendContext(ctx)
 	defer cancel()
 
@@ -41,19 +42,19 @@ func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, pr
 	}
 
 	if s.Deps.MemoryCapture != nil && meta.MemoryEnabled {
-		s.Deps.MemoryCapture.Enqueue(ctx, meta.RoomID, meta.UserID, meta.CaptureThreadID(), promptText, answer, modelAnswer, model)
+		s.Deps.MemoryCapture.Enqueue(ctx, meta.RoomID, meta.UserID, meta.CaptureThreadID(), promptText, answer, model)
 	}
 }
 
 var resolveStoredModel = bottypes.ResolveStoredModel
 
-func validateAnswerOutputs(runtime Runtime, output AnswerOutput) error {
-	if err := runtime.ValidateGeneratedAnswer(output.ReplyText); err != nil {
+func validateAnswerOutputs(protection generationprotect.GenerationProtection, output AnswerOutput) error {
+	if err := protection.Validate(output.ReplyText); err != nil {
 		return fmt.Errorf("validate reply text: %w", err)
 	}
 
 	if storage := strings.TrimSpace(output.StorageText); storage != "" && storage != output.ReplyText {
-		if err := runtime.ValidateGeneratedAnswer(storage); err != nil {
+		if err := protection.Validate(storage); err != nil {
 			return fmt.Errorf("validate storage text: %w", err)
 		}
 	}

@@ -40,7 +40,7 @@ func assertSimDynamicContext(t *testing.T, messages []cliproxy.Message) {
 func assertSimPromptTail(t *testing.T, messages []cliproxy.Message) {
 	t.Helper()
 
-	if messages[5].Role != messageRoleUser || messages[6].Role != "assistant" || messages[7].Role != messageRoleUser || messages[8].Content != "go north" {
+	if messages[5].Role != messageRoleUser || messages[6].Role != messageRoleAssistant || messages[7].Role != messageRoleUser || messages[8].Content != "go north" {
 		t.Fatalf("Compose() tail messages = %#v, want session and user prompt", messages[5:])
 	}
 }

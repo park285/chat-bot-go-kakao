@@ -84,6 +84,42 @@ func TestMigratedHandleLawCommandSuccess(t *testing.T) {
 	assert.Equal(t, int64(1), h.releaseCalls.Load())
 }
 
+func TestMigratedHandleLawCommandBlocksProtectedInstructionOutput(t *testing.T) {
+	t.Parallel()
+
+	protected := strings.Repeat("canonical law instruction token ", 12)
+	h := newLawControllerHarness(t,
+		withLawSystemPrompt(protected),
+		func(h *lawControllerHarness) { h.generator.reply = protected },
+	)
+
+	h.controller.HandleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: testLawArticle})
+
+	assert.NotContains(t, h.replies, protected)
+	assert.Equal(t, 0, h.finalizeCalls)
+}
+
+func TestMigratedHandleLawCommandBlocksProtectedRenderedAndStoredVariants(t *testing.T) {
+	t.Parallel()
+
+	protected := strings.Repeat("canonical rendered law policy token ", 12)
+	h := newLawControllerHarness(t,
+		withLawSystemPrompt(protected),
+		func(h *lawControllerHarness) {
+			h.generator.reply = "safe raw answer"
+			h.prepareOutput = func(*MessageMeta, string, string, string) AnswerOutput {
+				return AnswerOutput{ReplyText: protected, StorageText: protected}
+			}
+		},
+	)
+
+	h.controller.HandleLawCommand(t.Context(), testLawMeta(), parse.ParsedCommand{Prompt: testLawArticle})
+
+	assert.NotContains(t, h.replies, protected)
+	assert.Equal(t, 1, h.answerBlocked)
+	assert.Equal(t, 0, h.finalizeCalls)
+}
+
 func TestMigratedHandleLawPreGenerationFailures(t *testing.T) {
 	t.Parallel()
 

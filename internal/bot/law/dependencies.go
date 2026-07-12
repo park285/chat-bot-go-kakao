@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -52,7 +54,7 @@ type Generator interface {
 }
 
 type PromptGuard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
 //nolint:interfacebloat // 법령 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
@@ -69,7 +71,7 @@ type Runtime interface {
 	ValidateAnswerOutputs(output AnswerOutput) error
 	HandleAnswerBlocked(ctx context.Context, meta *MessageMeta, err error)
 	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
-	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string)
+	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string)
 	ShouldUseStructuredOutputs() bool
 	StructuredResponseFormat() *cliproxy.ResponseFormat
 	PromptCacheKey(meta *MessageMeta) string

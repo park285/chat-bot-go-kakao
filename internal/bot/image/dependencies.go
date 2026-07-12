@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -52,7 +54,7 @@ type Runtime interface {
 	ImageLockTimeout() time.Duration
 	EnqueueCommandJob(ctx context.Context, meta *MessageMeta, task func(jobCtx context.Context)) bool
 	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 	DownloadImage(ctx context.Context, imageURL string) (*ImageDownloadResult, error)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 }

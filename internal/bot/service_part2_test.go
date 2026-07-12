@@ -207,30 +207,34 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 
 type blockedGuard struct{}
 
-func (blockedGuard) EnsureSafeFrom(string, string) error {
-	return &promptguard.BlockedError{Score: 1, Threshold: 0.65}
+func (blockedGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionBlock}, &promptguard.BlockedError{Score: 1, Threshold: 0.65, Decision: promptguard.DecisionBlock}
 }
 
 type allowGuard struct{}
 
-func (allowGuard) EnsureSafeFrom(string, string) error { return nil }
+func (allowGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
+}
 
 type pairGuard struct {
 	first  string
 	second string
 }
 
-func (g pairGuard) EnsureSafeFrom(input, _ string) error {
-	if strings.Contains(input, g.first) && strings.Contains(input, g.second) {
-		return &promptguard.BlockedError{Score: 1, Threshold: 0.65}
+func (g pairGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	if strings.Contains(req.Text, g.first) && strings.Contains(req.Text, g.second) {
+		return promptguard.Evaluation{Decision: promptguard.DecisionBlock}, &promptguard.BlockedError{Score: 1, Threshold: 0.65, Decision: promptguard.DecisionBlock}
 	}
 
-	return nil
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 type failingGuard struct{}
 
-func (failingGuard) EnsureSafeFrom(string, string) error { return errors.New("guard failed") }
+func (failingGuard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{}, errors.New("guard failed")
+}
 
 type stubAdminAudit struct {
 	appended []audit.AuditEntry

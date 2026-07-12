@@ -12,7 +12,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/loghash"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -228,7 +227,7 @@ func (c Controller) logMemberIdentityDecodeFailure(meta *MessageMeta, eventType,
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
 		slog.String("event_type", eventType),
-		slog.Any("payload_hash", lazyHash(raw)),
+		slog.Int("payload_bytes", len(raw)),
 	)
 }
 
@@ -238,10 +237,4 @@ func ensureMeta(meta *MessageMeta) *MessageMeta {
 	}
 
 	return meta
-}
-
-type lazyHash string
-
-func (h lazyHash) LogValue() slog.Value {
-	return slog.StringValue(loghash.Hash(string(h)))
 }

@@ -13,7 +13,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
   ├─ X-Iris-Token 헤더 검증 및 Valkey 기반 메시지 중복 필터링
   ├─ 사용자 입력 명령어 파싱 (예: !질문, !리셋, !관리자 등)
   ├─ 챗 세션 정보(Valkey) 및 장기 메모리(in-process agent memory, PostgreSQL) 정보 로드
-  ├─ YAML 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> CLIProxy API 기반 답변 추출
+  ├─ shared-go embedded v3 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> CLIProxy API 기반 답변 추출
   ├─ Iris /reply 엔드포인트 호출을 통한 답변 전달 -> 세션 최신화 -> 캡처 큐 등록
   └─ 프로세스 내 백그라운드 캡처 워커 기동: LLM 메모리 요약 추출 -> PostgreSQL memories 테이블 저장
 ```
@@ -26,7 +26,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 | 세션 저장소 | Valkey |
 | 백그라운드 캡처 | 프로세스 내 비동기 고루틴 워커 (별도 외부 메시지 큐 미사용) |
 | 장기 기억 장치 | In-process agent memory (PostgreSQL memories 테이블, pg_trgm 삼중자 인덱스, pgx 라이브러리) |
-| 보안 가드레일 | YAML 룰팩 정책 구성 (`configs/rulepacks/`) |
+| 보안 가드레일 | shared-go embedded promptguard v3 + optional application rules-only overlay |
 | JSON 엔진 | Sonic (고성능 JSON 파서) |
 
 > 유지보수 참고: 답변 생성 LLM 클라이언트인 `internal/bot/cliproxy`는 circuit breaker·SSE 스트리밍·vision을 갖춘 의도적 리치 로컬 패키지입니다. twentyq-bot이 수렴한 shared-go `openaipreset`(cliproxy provider)과 이름/역할이 겹쳐 보이지만 수렴·대체 대상이 아니므로, stale로 오인해 제거하지 마십시오.
@@ -79,6 +79,10 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다. `IRIS_WEBHOOK_REQUIRE_HMAC=false`는 레거시 rollout override로 간주되어 시작 검증에서 거부됩니다.
+* **Prompt guard v3:** baseline policy와 한/영 rule은 `shared-go` 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
+* **Persistent enforcement:** 기억 후보·retrieval·session patch·simulation state처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
+* **격리형 web research:** `WEB_SEARCH_MODE` 기본값은 `disabled`입니다. `isolated`는 `GUARD_ENABLED=true`일 때만 허용되며, 현재 질문·locale·날짜와 research-only instruction만 포함한 non-retried LLM call을 최대 한 번 추가한 뒤 검증된 bounded JSON만 provider tool이 없는 본 답변 synthesis에 전달합니다. 연구 실패는 partial data 없이 `web_search_error` context로 강등됩니다.
+* **비용·배포 gate:** `isolated`는 요청당 LLM call을 하나 더 만들 수 있으므로 별도의 incremental-cost 및 deploy 승인이 없으면 배포 설정을 `WEB_SEARCH_MODE=disabled`로 유지해야 합니다.
 * **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`/미설정이면 prune 루프가 비활성화됩니다.
 
 ### CLIProxy 인증 세션 갱신 절차

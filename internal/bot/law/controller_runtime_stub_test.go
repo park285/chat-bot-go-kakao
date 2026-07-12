@@ -73,8 +73,8 @@ func (r lawRuntimeStub) HandleGuardFailure(ctx context.Context, meta *MessageMet
 	r.h.handleGuardFailure(ctx, meta, err)
 }
 
-func (r lawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
-	r.h.finalizeAnswer(ctx, meta, promptText, answer, modelAnswer, usage, model)
+func (r lawRuntimeStub) FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
+	r.h.finalizeAnswer(ctx, meta, promptText, answer, usage, model)
 }
 
 func (r lawRuntimeStub) ShouldUseStructuredOutputs() bool {

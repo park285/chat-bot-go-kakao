@@ -73,7 +73,6 @@ type lawControllerHarness struct {
 	finalizeCalls  int
 	appendedPrompt string
 	appendedAnswer string
-	appendedRaw    string
 	appendedModel  string
 	appendedUsage  cliproxy.TokenUsage
 	appendManaged  bool
@@ -302,12 +301,11 @@ func (h *lawControllerHarness) handleGuardFailure(context.Context, *MessageMeta,
 	h.replies = append(h.replies, h.messages.Get("bot.errors.template_failed"))
 }
 
-func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *MessageMeta, promptText, answer, modelAnswer string, usage cliproxy.TokenUsage, model string) {
+func (h *lawControllerHarness) finalizeAnswer(_ context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string) {
 	h.finalizeCalls++
 
 	h.appendedPrompt = promptText
 	h.appendedAnswer = answer
-	h.appendedRaw = modelAnswer
 	h.appendedUsage = usage
 	h.appendedModel = model
 	h.appendedUser = meta.UserID

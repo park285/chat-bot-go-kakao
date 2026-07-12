@@ -10,15 +10,20 @@ import (
 
 func seedMemoryV2Exchange(t *testing.T, store *Store, sid string, inputTokens int) {
 	t.Helper()
+	seedMemoryV2ExchangeWithContent(t, store, sid, "질문", "답변", inputTokens)
+}
+
+func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, answer string, inputTokens int) {
+	t.Helper()
 
 	if _, err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
 		SID:      sid,
 		RoomID:   "room-1",
 		UserID:   "user-1",
-		UserTurn: memoryv2.Turn{Role: memoryv2.RoleUser, Content: "질문", ReplayTokensEst: 700},
+		UserTurn: memoryv2.Turn{Role: memoryv2.RoleUser, Content: prompt, ReplayTokensEst: 700},
 		AssistTurn: memoryv2.Turn{
 			Role:            memoryv2.RoleAssistant,
-			Content:         "답변",
+			Content:         answer,
 			ReplayTokensEst: 700,
 		},
 		Usage: memoryv2.RequestUsage{

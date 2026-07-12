@@ -2,8 +2,11 @@ package sim
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
+
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -70,7 +73,20 @@ type Generator interface {
 }
 
 type PromptGuard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
+}
+
+func checkSimGuard(guard PromptGuard, text string, source promptguard.Source, enforcement promptguard.Enforcement) error {
+	if guard == nil {
+		return promptguard.ErrGuardUnavailable
+	}
+
+	_, err := guard.Check(promptguard.CheckRequest{Text: text, Source: source, Enforcement: enforcement})
+	if err != nil {
+		return fmt.Errorf("check simulation guard: %w", err)
+	}
+
+	return nil
 }
 
 type BotMetrics interface {

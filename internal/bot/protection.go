@@ -6,10 +6,10 @@ import (
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
 )
 
-var errRestrictedGeneratedAnswer = outputguard.ErrRestrictedGeneratedText
+var generatedOutputGuard = outputguard.NewGuard()
 
 func validateGeneratedAnswer(answer string) error {
-	if err := outputguard.ValidateGeneratedText(answer); err != nil {
+	if err := generatedOutputGuard.Validate(outputguard.CheckRequest{Text: answer}); err != nil {
 		return fmt.Errorf("validate generated answer: %w", err)
 	}
 

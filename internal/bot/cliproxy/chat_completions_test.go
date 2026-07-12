@@ -26,7 +26,7 @@ func TestCompleteGoogleChatCompletions(t *testing.T) {
 
 	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
 		Timeout:  time.Second,
-		Provider: "google_chat_completions",
+		Provider: string(providerGoogleChatCompletions),
 	})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
@@ -148,7 +148,7 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 
 	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
 		Timeout:  time.Second,
-		Provider: "google_chat_completions",
+		Provider: string(providerGoogleChatCompletions),
 	})
 
 	firstTokenCalls := 0

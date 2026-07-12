@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
@@ -149,7 +151,17 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	return NewStore(testutil.NewValkeyClient(t), time.Minute)
+	store := NewStore(testutil.NewValkeyClient(t), time.Minute)
+
+	store.memoryV2.guard = allowMemoryV2Guard{}
+
+	return store
+}
+
+type allowMemoryV2Guard struct{}
+
+func (allowMemoryV2Guard) Check(promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
 }
 
 type expectedTurn struct {

@@ -2,9 +2,12 @@ package law
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+
+	outputguard "github.com/park285/shared-go/pkg/outputguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -15,6 +18,12 @@ import (
 func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageMeta, query string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.generateLawFollowUpAnswer(ctx, meta, query, sess)
 	if err != nil {
+		if errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+			c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
+
+			return AnswerResult{}, false
+		}
+
 		c.Deps.Logger.Error("law_followup_generation_failed", slog.Any("error", err))
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_followup_generation_error_failed",
@@ -23,14 +32,35 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageM
 		return AnswerResult{}, false
 	}
 
-	return c.buildLawAnswerResult(ctx, meta, query, answer)
+	return c.buildLawAnswerResult(ctx, meta, query, answer, true)
 }
 
-func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult) (AnswerResult, bool) {
+func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult, followUp bool) (AnswerResult, bool) {
 	parseModel := resolveStoredModel(answer.Model, meta.SessionModel)
 	output := c.Deps.Runtime.PrepareAnswerOutput(meta, query, parseModel, answer.Text)
 
 	output.StorageText = PreserveLawGrounding(parseModel, answer.Text, output.StorageText)
+
+	protection, err := c.lawOutputProtection(followUp)
+	if err != nil {
+		c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create law output protection: %w", err))
+
+		return AnswerResult{}, false
+	}
+
+	if err := protection.Validate(output.ReplyText); err != nil {
+		c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate rendered law output: %w", err))
+
+		return AnswerResult{}, false
+	}
+
+	if storage := strings.TrimSpace(output.StorageText); storage != "" && storage != output.ReplyText {
+		if err := protection.Validate(storage); err != nil {
+			c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate stored law output: %w", err))
+
+			return AnswerResult{}, false
+		}
+	}
 
 	if err := c.Deps.Runtime.ValidateAnswerOutputs(output); err != nil {
 		c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
@@ -85,6 +115,12 @@ func (c Controller) handleLawFollowUp(ctx context.Context, meta *MessageMeta, qu
 func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, query, lawContext string, sess session.Session) (AnswerResult, bool) {
 	answer, err := c.GenerateLawAnswer(ctx, meta, query, lawContext, sess)
 	if err != nil {
+		if errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+			c.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
+
+			return AnswerResult{}, false
+		}
+
 		c.Deps.Logger.Error("law_generation_failed", slog.Any("error", err))
 		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.generation_failed"), ReplyPolicy{
 			FailureLog: "send_law_generation_error_failed",
@@ -93,7 +129,7 @@ func (c Controller) generateLawReply(ctx context.Context, meta *MessageMeta, que
 		return AnswerResult{}, false
 	}
 
-	return c.buildLawAnswerResult(ctx, meta, query, answer)
+	return c.buildLawAnswerResult(ctx, meta, query, answer, false)
 }
 
 func (c Controller) BuildLawContext(ctx context.Context, plan *lawbot.RetrievalPlan) (string, error) {

@@ -173,7 +173,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			PromptsPath:  "configs/prompts.ko.yml",
 		}, GuardConfig: config.GuardConfig{
 			GuardEnabled:   false,
-			GuardThreshold: 0.65,
 			GuardCacheSize: 1000,
 			GuardCacheTTL:  time.Hour,
 		},

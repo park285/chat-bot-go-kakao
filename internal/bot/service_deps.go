@@ -10,6 +10,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -213,7 +214,7 @@ type serviceRuntimeConfig struct {
 	imageQuotaExemptUsers        map[string]struct{}
 	imageThreadGraftReady        bool
 	longTermMemoryEnabled        bool
-	webSearchEnabled             bool
+	webSearchResearcher          answer.WebSearchResearcher
 }
 
 func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntimeConfig {
@@ -241,6 +242,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:        opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:        opts.LongTermMemoryEnabled,
-		webSearchEnabled:             opts.WebSearchEnabled,
+		webSearchResearcher:          opts.WebSearchResearcher,
 	}
 }

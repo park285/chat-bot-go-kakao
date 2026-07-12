@@ -7,7 +7,10 @@ import (
 	"strings"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -15,7 +18,7 @@ import (
 )
 
 func (s Controller) runSimulationPipeline(ctx context.Context, meta *messageContext, promptText string, commandKind parse.CommandKind) {
-	if err := s.Deps.Guard.EnsureSafeFrom(promptText, "user_prompt"); err != nil {
+	if err := checkSimGuard(s.Deps.Guard, promptText, promptguard.SourceUserPrompt, promptguard.EnforcementInteractive); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return
@@ -73,6 +76,13 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *messa
 		return simulationNarrativeResult{}, false
 	}
 
+	protection, err := generationprotect.NewGenerationProtection(messages)
+	if err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("create sim narrative generation protection: %w", err))
+
+		return simulationNarrativeResult{}, false
+	}
+
 	req := &cliproxy.CompletionRequest{
 		Messages:       messages,
 		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta) + ":sim:narrative",
@@ -96,7 +106,18 @@ func (s Controller) generateSimulationNarrative(ctx context.Context, meta *messa
 		s.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), narrative.Usage.InputTokens, narrative.Usage.CachedInput)
 	}
 
+	if err := protection.Validate(narrative.Text); err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate sim narrative output: %w", err))
+
+		return simulationNarrativeResult{}, false
+	}
+
 	result := s.processSimulationNarrativeOutput(meta, normalizedPrompt, commandKind, resolveStoredModel(narrative.Model, meta.SessionModel), narrative.Text)
+	if err := protection.Validate(result.rendered); err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate rendered sim narrative: %w", err))
+
+		return simulationNarrativeResult{}, false
+	}
 
 	if err := validateSimulationNarrativeResult(s.Deps.Runtime, result); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)

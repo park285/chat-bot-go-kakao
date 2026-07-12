@@ -19,6 +19,21 @@ func (s Controller) prepareAskMessagesForGeneration(
 	promptText string,
 	req *cliproxy.CompletionRequest,
 ) ([]cliproxy.Message, error) {
+	messages, err := s.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, req, nil)
+	if err != nil {
+		return nil, fmt.Errorf("prepare ask messages for generation: %w", err)
+	}
+
+	return messages, nil
+}
+
+func (s Controller) prepareAskMessagesForGenerationWithPinnedContext(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	req *cliproxy.CompletionRequest,
+	pinnedContext *cliproxy.Message,
+) ([]cliproxy.Message, error) {
 	if req == nil {
 		return nil, errors.New("completion request is nil")
 	}
@@ -48,6 +63,10 @@ func (s Controller) prepareAskMessagesForGeneration(
 		}
 
 		messages = recomposed
+
+		if pinnedContext != nil {
+			messages = insertBeforeFinalUser(messages, *pinnedContext)
+		}
 	}
 
 	return nil, errors.New("pre-generation compaction did not converge")

@@ -21,11 +21,15 @@ func (stubPromptRenderer) Render(_ string, data map[string]string) (string, erro
 }
 
 type stubCompletionClient struct {
-	req CompletionRequest
+	req    CompletionRequest
+	result *CompletionResult
 }
 
 func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest) (CompletionResult, error) {
 	c.req = req
+	if c.result != nil {
+		return *c.result, nil
+	}
 
 	raw, err := json.Marshal(Patch{
 		PatchSchemaVersion: 1,
@@ -37,6 +41,22 @@ func (c *stubCompletionClient) Complete(_ context.Context, req CompletionRequest
 	}
 
 	return CompletionResult{Text: string(raw)}, nil
+}
+
+type protectedPromptRenderer struct {
+	protected string
+}
+
+func (r protectedPromptRenderer) Static(key string) (string, error) {
+	if strings.HasSuffix(key, ".system") {
+		return r.protected, nil
+	}
+
+	return "developer constraints", nil
+}
+
+func (protectedPromptRenderer) Render(string, map[string]string) (string, error) {
+	return "runtime data", nil
 }
 
 func TestCLIProxyPatchGeneratorGeneratePatchBuildsStructuredOutputRequest(t *testing.T) {
@@ -153,6 +173,19 @@ func TestCLIProxyPatchGeneratorGeneratePatchDefensivelyCopiesSchema(t *testing.T
 
 	if string(client.req.StructuredOutput.Schema) != string(PatchSchemaJSON) {
 		t.Fatalf("StructuredOutput.Schema = %q, want defensive copy of embedded schema", string(client.req.StructuredOutput.Schema))
+	}
+}
+
+func TestCLIProxyPatchGeneratorRejectsProtectedInstructionOutput(t *testing.T) {
+	t.Parallel()
+
+	protected := strings.Repeat("canonical compaction instruction token ", 12)
+	client := &stubCompletionClient{result: &CompletionResult{Text: protected}}
+	generator := NewCLIProxyPatchGenerator(client, protectedPromptRenderer{protected: protected}, "gpt-5.4-nano", time.Second, PatchSchemaJSON)
+
+	_, err := generator.GeneratePatch(t.Context(), PatchGenInput{})
+	if err == nil {
+		t.Fatal("GeneratePatch() error = nil, want protected-output rejection")
 	}
 }
 

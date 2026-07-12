@@ -18,6 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -71,6 +72,7 @@ type boundaryClients struct {
 	Guard          *promptguard.Guard
 	CLIProxyClient *cliproxy.Client
 	Generator      chatGenerator
+	WebSearch      *websearch.Pipeline
 	IrisClient     *iris.H2CClient
 	Publisher      interface {
 		Publish(context.Context, *memcapture.CaptureRequest) error

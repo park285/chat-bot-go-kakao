@@ -1134,7 +1134,7 @@ func pendingImageKey(meta *messageContext) string {
 
 #### Task 2: 이미지 다운로드 전 사전 검증
 
-`imageGen` nil 체크와 `guard.EnsureSafe`가 다운로드 후 실행되고 있었음. 비전 비활성 또는 unsafe prompt 시 불필요한 네트워크 I/O 발생. 다운로드 전으로 이동.
+`imageGen` nil 체크와 `guard.Check`가 다운로드 후 실행되고 있었음. 비전 비활성 또는 unsafe prompt 시 불필요한 네트워크 I/O 발생. 다운로드 전으로 이동.
 
 #### Task 3: 답변 파이프라인 공통화
 

@@ -187,7 +187,6 @@ func loadMemoryEnvValues() map[string]string {
 func loadGuardEnvValues() map[string]string {
 	return map[string]string{
 		"GUARD_ENABLED":       testBoolTrue,
-		"GUARD_THRESHOLD":     "0.8",
 		"GUARD_RULEPACKS_DIR": "rulepacks",
 		"GUARD_CACHE_SIZE":    "123",
 		"GUARD_CACHE_TTL":     "30m",

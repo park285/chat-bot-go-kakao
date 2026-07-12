@@ -11,10 +11,8 @@ import (
 func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
 	t.Helper()
 
-	const wantModel = "gpt-test"
-
-	if got := body["model"]; got != wantModel {
-		t.Fatalf("model = %#v, want %#v", got, wantModel)
+	if got := body["model"]; got != testModelName {
+		t.Fatalf("model = %#v, want %#v", got, testModelName)
 	}
 
 	if got := body["instructions"]; got != testDrawInstructions {

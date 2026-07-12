@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -32,7 +34,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 		return
 	}
 
-	if err := s.Deps.Guard.EnsureSafeFrom(parsed.Prompt, "user_prompt"); err != nil {
+	if err := checkDrawGuard(s.Deps.Guard, parsed.Prompt, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return

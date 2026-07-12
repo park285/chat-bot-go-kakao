@@ -27,7 +27,7 @@ func TestExecuteGenerate_Success(t *testing.T) {
 
 	got, err := ctrl.executeGenerate(
 		t.Context(),
-		[]cliproxy.Message{{Role: "user", Content: "hi"}},
+		[]cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "hi"}},
 		func(_ context.Context, _ []cliproxy.Message) (cliproxy.CompletionResult, error) {
 			return want, nil
 		},
@@ -41,9 +41,9 @@ func TestExecuteGeneratePreservesCanonicalInstructionAndDataRoles(t *testing.T) 
 	t.Parallel()
 
 	wantMessages := []cliproxy.Message{
-		{Role: "system", Content: "invariant"},
-		{Role: "developer", Content: "developer"},
-		{Role: "user", Content: "untrusted memory sentinel"},
+		{Role: cliproxy.MessageRoleSystem, Content: "invariant"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
+		{Role: cliproxy.MessageRoleUser, Content: "untrusted memory sentinel"},
 	}
 
 	_, err := (Controller{}).executeGenerate(

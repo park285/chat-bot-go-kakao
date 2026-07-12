@@ -3,6 +3,8 @@ package bot
 import (
 	"context"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
@@ -98,7 +100,7 @@ type replier interface {
 }
 
 type promptGuard interface {
-	EnsureSafeFrom(input, source string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
 
 type hangangReporter interface {

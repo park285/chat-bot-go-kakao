@@ -4,27 +4,49 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCB03gWebSearchDisabledByDefault_c44c7add(t *testing.T) {
-	t.Setenv("WEB_SEARCH_ENABLED", "")
+	t.Setenv("WEB_SEARCH_MODE", "")
 
 	cfg := &Config{}
-	applySharedAdminEnvConfig(cfg)
+	applySharedWebSearchEnvConfig(cfg)
 
-	if cfg.WebSearchEnabled {
-		t.Fatal("WebSearchEnabled = true by default; web search must be gated (CB-03g c44c7add)")
+	if cfg.WebSearchMode != WebSearchModeDisabled {
+		t.Fatalf("WebSearchMode = %q, want %q", cfg.WebSearchMode, WebSearchModeDisabled)
 	}
 }
 
-func TestCB03gWebSearchEnabledViaEnv_c44c7add(t *testing.T) {
-	t.Setenv("WEB_SEARCH_ENABLED", "true")
+func TestWebSearchModeValidationRejectsUnknownAndNegativeTimeout(t *testing.T) {
+	t.Parallel()
 
-	cfg := &Config{}
-	applySharedAdminEnvConfig(cfg)
+	cfg := &Config{WebSearchConfig: WebSearchConfig{
+		WebSearchMode: "direct", WebSearchResearchTimeout: -time.Second,
+	}, GuardConfig: GuardConfig{GuardEnabled: true}}
+	problems := cfg.validateWebSearch(nil)
 
-	if !cfg.WebSearchEnabled {
-		t.Fatal("WEB_SEARCH_ENABLED=true did not enable web search")
+	for _, want := range []string{
+		"WEB_SEARCH_MODE must be disabled or isolated",
+		"WEB_SEARCH_RESEARCH_TIMEOUT must be >= 0",
+	} {
+		if !slices.Contains(problems, want) {
+			t.Fatalf("validateWebSearch() = %v, missing %q", problems, want)
+		}
+	}
+}
+
+func TestWebSearchIsolatedRequiresGuard(t *testing.T) {
+	t.Parallel()
+
+	cfg := &Config{
+		WebSearchConfig: WebSearchConfig{WebSearchMode: WebSearchModeIsolated},
+		GuardConfig:     GuardConfig{GuardEnabled: false},
+	}
+	problems := cfg.validateWebSearch(nil)
+
+	if !slices.Contains(problems, "GUARD_ENABLED must be true when WEB_SEARCH_MODE=isolated") {
+		t.Fatalf("validateWebSearch() = %v", problems)
 	}
 }
 

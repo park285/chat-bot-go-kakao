@@ -172,6 +172,12 @@ func (s Controller) handleSimSaveCommand(ctx context.Context, meta *messageConte
 		return
 	}
 
+	if !s.guardSimState(ctx, meta, &state) {
+		release()
+
+		return
+	}
+
 	if !s.Deps.Runtime.EnqueueCommandJob(ctx, meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		s.runSimSaveCompaction(jobCtx, jobMeta, state)
 	}) {

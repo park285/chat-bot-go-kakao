@@ -55,8 +55,8 @@ func TestGenerateImage(t *testing.T) {
 		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
 	}
 
-	if got.Model != "gpt-test" {
-		t.Fatalf("GenerateImage().Model = %q, want %q", got.Model, "gpt-test")
+	if got.Model != testModelName {
+		t.Fatalf("GenerateImage().Model = %q, want %q", got.Model, testModelName)
 	}
 }
 

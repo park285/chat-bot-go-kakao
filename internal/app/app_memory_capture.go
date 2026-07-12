@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	promptguard "github.com/park285/shared-go/pkg/promptguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
@@ -22,8 +24,10 @@ type memoryExtractor interface {
 }
 
 type memoryCandidateValidator interface {
-	EnsureSafe(input string) error
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 }
+
+var errMemoryCandidateValidationUnavailable = errors.New("memory candidate validation unavailable")
 
 type geminiMemoryExtractor struct {
 	client *gemini.Client
@@ -58,6 +62,10 @@ type agentMemoryCapturePublisher struct {
 func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcapture.CaptureRequest) error {
 	if p == nil || p.store == nil || p.extractor == nil {
 		return errors.New("agent memory capture publisher unavailable")
+	}
+
+	if p.validator == nil {
+		return errMemoryCandidateValidationUnavailable
 	}
 
 	captureInput := resolveAgentMemoryCaptureRequest(input)
@@ -97,7 +105,11 @@ func (disabledCapturePublisher) Publish(context.Context, *memcapture.CaptureRequ
 }
 
 func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) (int, []error) {
-	records := p.capturedRecords(input, candidates)
+	records, err := p.capturedRecords(input, candidates)
+	if err != nil {
+		return 0, []error{err}
+	}
+
 	if len(records) == 0 {
 		return 0, nil
 	}
@@ -111,19 +123,43 @@ func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, inpu
 	return upsertRecordsIndividually(ctx, p.store, records)
 }
 
-func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) []agentmemory.Record {
+func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) ([]agentmemory.Record, error) {
+	if p.validator == nil {
+		return nil, errMemoryCandidateValidationUnavailable
+	}
+
+	if len(candidates) > memcapture.MaxCandidates {
+		return nil, fmt.Errorf("%w: candidates exceeds %d items", memcapture.ErrInvalidMemoryDocument, memcapture.MaxCandidates)
+	}
+
 	scope := agentmemory.Scope{RoomID: input.RoomID, UserID: input.UserID, ThreadID: input.ThreadID}
 
 	records := make([]agentmemory.Record, 0, len(candidates))
+	rejected := 0
+	invalid := 0
 
 	for i := range candidates {
 		normalized := normalizeAgentMemoryCandidate(&candidates[i])
 		if !normalized.ok {
+			invalid++
 			continue
 		}
 
-		document := strings.TrimSpace(strings.Join([]string{normalized.title, normalized.summary, normalized.body}, "\n"))
-		if p.blockedCapturedCandidate(document, normalized.title) {
+		document, err := memcapture.MarshalGuardDocument(memcapture.GuardDocument{
+			Title: normalized.title, Summary: normalized.summary, Body: normalized.body, Tags: normalized.tags,
+		})
+		if err != nil {
+			invalid++
+			continue
+		}
+
+		blocked, err := p.blockedCapturedCandidate(string(document))
+		if err != nil {
+			return nil, fmt.Errorf("validate captured memory candidate: %w", err)
+		}
+
+		if blocked {
+			rejected++
 			continue
 		}
 
@@ -136,14 +172,21 @@ func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureR
 			Title:      normalized.title,
 			Summary:    normalized.summary,
 			Body:       normalized.body,
-			Tags:       append([]string(nil), candidates[i].Tags...),
+			Tags:       append([]string(nil), normalized.tags...),
 			Importance: candidates[i].Importance,
 			SourceKind: captureTypeChatTurn,
 			CreatedAt:  input.When.UTC(),
 		})
 	}
 
-	return records
+	if p.logger != nil && (rejected > 0 || invalid > 0) {
+		p.logger.Warn("memory_candidates_rejected",
+			slog.Int("guard_rejected", rejected),
+			slog.Int("invalid", invalid),
+		)
+	}
+
+	return records, nil
 }
 
 func upsertRecordsIndividually(ctx context.Context, store agentMemoryStore, records []agentmemory.Record) (int, []error) {
@@ -153,7 +196,7 @@ func upsertRecordsIndividually(ctx context.Context, store agentMemoryStore, reco
 
 	for i := range records {
 		if err := store.Upsert(ctx, records[i]); err != nil {
-			errs = append(errs, fmt.Errorf("upsert memory document for %q: %w", records[i].Title, err))
+			errs = append(errs, fmt.Errorf("upsert memory document %d: %w", i, err))
 
 			continue
 		}
@@ -164,20 +207,27 @@ func upsertRecordsIndividually(ctx context.Context, store agentMemoryStore, reco
 	return stored, errs
 }
 
-func (p *agentMemoryCapturePublisher) blockedCapturedCandidate(document, title string) bool {
+func (p *agentMemoryCapturePublisher) blockedCapturedCandidate(document string) (bool, error) {
 	if p.validator == nil {
-		return false
+		return false, errMemoryCandidateValidationUnavailable
 	}
 
-	if err := p.validator.EnsureSafe(document); err != nil {
-		if p.logger != nil {
-			p.logger.Warn("memory_candidate_blocked", slog.String("title", title), slog.Any("error", err))
-		}
-
-		return true
+	_, err := p.validator.Check(promptguard.CheckRequest{
+		Text:        document,
+		Source:      promptguard.SourceMemoryCandidate,
+		Enforcement: promptguard.EnforcementPersistent,
+	})
+	if err == nil {
+		return false, nil
 	}
 
-	return false
+	var blocked *promptguard.BlockedError
+
+	if errors.As(err, &blocked) {
+		return true, nil
+	}
+
+	return false, errMemoryCandidateValidationUnavailable
 }
 
 func resolveAgentMemoryCaptureRequest(input *memcapture.CaptureRequest) memcapture.CaptureRequest {
@@ -192,6 +242,7 @@ type normalizedAgentMemoryCandidate struct {
 	title   string
 	summary string
 	body    string
+	tags    []string
 	ok      bool
 }
 
@@ -203,12 +254,23 @@ func normalizeAgentMemoryCandidate(candidate *gemini.MemoryCandidate) normalized
 	title := strings.TrimSpace(candidate.Title)
 	summary := strings.TrimSpace(candidate.Summary)
 	body := strings.TrimSpace(candidate.Body)
+	tags := append([]string(nil), candidate.Tags...)
 
 	if title == "" || summary == "" || body == "" {
 		return normalizedAgentMemoryCandidate{}
 	}
 
-	return normalizedAgentMemoryCandidate{title: title, summary: summary, body: body, ok: true}
+	if err := memcapture.ValidateGuardDocument(memcapture.GuardDocument{
+		Title: title, Summary: summary, Body: body, Tags: tags,
+	}); err != nil {
+		return normalizedAgentMemoryCandidate{}
+	}
+
+	if err := memcapture.ValidateImportance(candidate.Importance); err != nil {
+		return normalizedAgentMemoryCandidate{}
+	}
+
+	return normalizedAgentMemoryCandidate{title: title, summary: summary, body: body, tags: tags, ok: true}
 }
 
 // CaptureID 부재 시 임의 uuid로 채우면 동일 capture 재시도가 매번 새 행을 만들어

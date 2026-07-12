@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -19,23 +20,17 @@ import (
 )
 
 func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClients, error) {
-	guard, err := promptguard.NewGuard(promptguard.Config{
-		Enabled:      in.Cfg.GuardEnabled,
-		Threshold:    in.Cfg.GuardThreshold,
-		RulepacksDir: in.Cfg.GuardRulepacksDir,
-		CacheMaxSize: in.Cfg.GuardCacheSize,
-		CacheTTL:     in.Cfg.GuardCacheTTL,
-		OnReview: func(promptguard.Evaluation) {
-			if in.Metrics != nil {
-				in.Metrics.ObserveGuardReview()
-			}
-		},
-	}, in.Logger)
+	guard, err := buildPromptGuard(in)
 	if err != nil {
-		return boundaryClients{}, fmt.Errorf("create guard: %w", err)
+		return boundaryClients{}, fmt.Errorf("build prompt guard: %w", err)
 	}
 
 	cliProxyClient := buildCLIProxyClient(in)
+
+	webSearch, err := buildWebSearchResearcher(in, cliProxyClient, guard)
+	if err != nil {
+		return boundaryClients{}, fmt.Errorf("build web search researcher: %w", err)
+	}
 
 	generator := chatGenerator(cliProxyClient)
 
@@ -80,11 +75,47 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		Guard:           guard,
 		CLIProxyClient:  cliProxyClient,
 		Generator:       generator,
+		WebSearch:       webSearch.researcher,
 		IrisClient:      irisClient,
 		Publisher:       publisher,
 		ContextClient:   contextClient,
 		HangangReporter: buildHangangReporter(in),
 	}, nil
+}
+
+func buildPromptGuard(in *botBuildInput) (*promptguard.Guard, error) {
+	guard, err := promptguard.NewGuard(promptguard.Config{
+		Enabled:             in.Cfg.GuardEnabled,
+		RulepacksDir:        in.Cfg.GuardRulepacksDir,
+		UseEmbeddedDefaults: true,
+		CacheMaxSize:        in.Cfg.GuardCacheSize,
+		CacheTTL:            in.Cfg.GuardCacheTTL,
+		OnEvaluation: func(event promptguard.EvaluationEvent) {
+			if in.Metrics != nil {
+				if event.Decision == promptguard.DecisionReview {
+					in.Metrics.ObserveGuardReview()
+				}
+
+				in.Metrics.ObserveGuardEvaluation(event)
+			}
+		},
+	}, in.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("create guard: %w", err)
+	}
+
+	if in.Cfg.GuardEnabled {
+		digest := guard.PolicyDigest()
+		if digest == "" {
+			return nil, errors.New("create guard: empty effective policy digest")
+		}
+
+		if in.Logger != nil {
+			in.Logger.Info("prompt_guard_policy_loaded", slog.String("policy_digest", digest))
+		}
+	}
+
+	return guard, nil
 }
 
 func configuredMemoryContextLimit(in *botBuildInput) int {

@@ -166,7 +166,7 @@ func TestHandleDrawImage_BackgroundJobStoresStateAfterRequestContextCanceled(t *
 
 func TestHandleDrawImage_GuardBlocked(t *testing.T) {
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.guard = &drawTestGuard{errBySource: map[string]error{"user_prompt": errors.New("blocked")}}
+		h.guard = &drawTestGuard{errBySource: map[string]error{"image_prompt": errors.New("blocked")}}
 	})
 
 	h.handleDraw(t, "bad", &MessageMeta{RoomID: testRoomID, UserID: testUserID})

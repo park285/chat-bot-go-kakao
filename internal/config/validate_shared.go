@@ -53,11 +53,30 @@ func (c *Config) validateSharedBase() []string {
 
 	problems = appendRequiredString(problems, c.PromptsPath, "PROMPTS_PATH is required")
 
-	if c.GuardEnabled && c.GuardRulepacksDir == "" {
-		problems = append(problems, "GUARD_RULEPACKS_DIR is required when guard is enabled")
-	}
+	problems = c.validateWebSearch(problems)
 
 	problems = c.validateGuardEscalation(problems)
+
+	return problems
+}
+
+func (c *Config) validateWebSearch(problems []string) []string {
+	mode := strings.TrimSpace(c.WebSearchMode)
+	if mode == "" {
+		mode = WebSearchModeDisabled
+	}
+
+	if mode != WebSearchModeDisabled && mode != WebSearchModeIsolated {
+		problems = append(problems, "WEB_SEARCH_MODE must be disabled or isolated")
+	}
+
+	if mode == WebSearchModeIsolated && !c.GuardEnabled {
+		problems = append(problems, "GUARD_ENABLED must be true when WEB_SEARCH_MODE=isolated")
+	}
+
+	if c.WebSearchResearchTimeout < 0 {
+		problems = append(problems, "WEB_SEARCH_RESEARCH_TIMEOUT must be >= 0")
+	}
 
 	return problems
 }

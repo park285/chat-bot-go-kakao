@@ -2,6 +2,7 @@ package bot
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
@@ -208,7 +210,7 @@ func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
+func TestServiceAskPublishesOnlyValidatedStorageAnswer(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
@@ -234,8 +236,12 @@ func TestServiceAskPublishesRawModelAnswerSeparately(t *testing.T) {
 		t.Fatalf("captured storage answer = %q, want %q", requests[0].Answer, answer.CompactCasualReply)
 	}
 
-	if requests[0].ModelAnswer != rawAnswer {
-		t.Fatalf("captured model answer = %q, want raw answer", requests[0].ModelAnswer)
+	if requests[0].Answer == rawAnswer {
+		t.Fatal("raw model answer crossed the capture boundary")
+	}
+
+	if _, exists := reflect.TypeFor[memcapture.CaptureRequest]().FieldByName("ModelAnswer"); exists {
+		t.Fatal("CaptureRequest still exposes ModelAnswer")
 	}
 
 	if requests[0].Model != "gpt-5.4-mini-actual" {
