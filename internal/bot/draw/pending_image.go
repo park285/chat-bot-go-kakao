@@ -121,6 +121,12 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 		)
 	}
 
+	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: result.Data}, defaultDrawStateLimits()); err != nil {
+		s.handleDrawGenerationError(ctx, meta, err)
+
+		return DrawImageBlob{}, false
+	}
+
 	return DrawImageBlob{
 		Data:     append([]byte(nil), result.Data...),
 		MIMEType: result.MIMEType,

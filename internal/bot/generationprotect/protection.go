@@ -3,7 +3,6 @@ package generationprotect
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
@@ -13,11 +12,9 @@ import (
 
 var ErrGenerationProtectionUnavailable = errors.New("generation protection unavailable")
 
-var sharedOutputGuard = outputguard.NewGuard()
-
 type GenerationProtection struct {
-	guard          *outputguard.Guard
-	protectedTexts []string
+	guard              *outputguard.BoundGuard
+	protectedTextCount int
 }
 
 func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection, error) {
@@ -43,7 +40,7 @@ func NewGenerationProtection(messages []cliproxy.Message) (GenerationProtection,
 
 func NewFromInstructionTexts(protectedTexts ...string) (GenerationProtection, error) {
 	protected := make([]string, 0, len(protectedTexts))
-	for _, text := range slices.Clone(protectedTexts) {
+	for _, text := range protectedTexts {
 		if strings.TrimSpace(text) != "" {
 			protected = append(protected, text)
 		}
@@ -53,20 +50,20 @@ func NewFromInstructionTexts(protectedTexts ...string) (GenerationProtection, er
 		return GenerationProtection{}, ErrGenerationProtectionUnavailable
 	}
 
-	evaluation := sharedOutputGuard.Check(outputguard.CheckRequest{ProtectedTexts: protected})
-	if evaluation.Decision == outputguard.DecisionBlock {
+	guard, err := outputguard.NewGuard().Bind(protected)
+	if err != nil {
 		return GenerationProtection{}, ErrGenerationProtectionUnavailable
 	}
 
-	return GenerationProtection{guard: sharedOutputGuard, protectedTexts: protected}, nil
+	return GenerationProtection{guard: guard, protectedTextCount: len(protected)}, nil
 }
 
 func (p GenerationProtection) Validate(text string) error {
-	if p.guard == nil || len(p.protectedTexts) == 0 {
+	if p.guard == nil || p.protectedTextCount == 0 {
 		return ErrGenerationProtectionUnavailable
 	}
 
-	if err := p.guard.Validate(outputguard.CheckRequest{Text: text, ProtectedTexts: p.protectedTexts}); err != nil {
+	if err := p.guard.Validate(text); err != nil {
 		return fmt.Errorf("validate generated text with request protection: %w", err)
 	}
 
@@ -74,5 +71,5 @@ func (p GenerationProtection) Validate(text string) error {
 }
 
 func (p GenerationProtection) ProtectedTextCount() int {
-	return len(p.protectedTexts)
+	return p.protectedTextCount
 }

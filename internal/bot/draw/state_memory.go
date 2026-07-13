@@ -8,15 +8,17 @@ import (
 )
 
 type inMemoryDrawStateStore struct {
-	mu    sync.Mutex
-	items map[string]*drawStateRecord
-	now   func() time.Time
+	mu     sync.Mutex
+	items  map[string]*drawStateRecord
+	now    func() time.Time
+	limits drawStateLimits
 }
 
 func newInMemoryDrawStateStore() *inMemoryDrawStateStore {
 	return &inMemoryDrawStateStore{
-		items: make(map[string]*drawStateRecord),
-		now:   time.Now,
+		items:  make(map[string]*drawStateRecord),
+		now:    time.Now,
+		limits: defaultDrawStateLimits(),
 	}
 }
 
@@ -25,54 +27,80 @@ func NewInMemoryStateStore() StateRepository {
 }
 
 func (s *inMemoryDrawStateStore) Store(_ context.Context, state *ImageState, meta *MessageMeta) error {
-	keys, err := drawStateStoreKeys(meta)
+	limits := normalizeDrawStateLimits(s.limits)
+
+	prepared, err := prepareDrawStateRecord(state, meta, s.now(), limits.maxTTL, limits)
 	if err != nil {
-		return fmt.Errorf("resolve draw state keys: %w", err)
+		return fmt.Errorf("prepare draw state record: %w", err)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := s.now()
+	now := prepared.record.StoredAt
 	s.deleteExpiredLocked(now)
 
-	record := newDrawStateRecord(state, meta, now)
-	s.storeRecordLocked(keys, &record)
-	s.evictOverCapLocked()
+	usage, err := s.usageLocked(drawStateReplacementSet(prepared.keys), prepared.userKey, limits)
+	if err != nil {
+		return fmt.Errorf("measure draw state usage: %w", err)
+	}
+
+	if err := validateDrawStateCapacity(usage, prepared, limits); err != nil {
+		return fmt.Errorf("validate draw state capacity: %w", err)
+	}
+
+	s.storeRecordLocked(prepared.keys, &prepared.record)
 
 	return nil
 }
 
-func (s *inMemoryDrawStateStore) evictOverCapLocked() {
-	for len(s.items) > drawStateMaxRecords {
-		var (
-			oldestKey string
-			oldestAt  time.Time
-			found     bool
-		)
-
-		for key, item := range s.items {
-			if !found || item.StoredAt.Before(oldestAt) {
-				oldestKey = key
-				oldestAt = item.StoredAt
-				found = true
-			}
-		}
-
-		if !found {
-			return
-		}
-
-		delete(s.items, oldestKey)
-	}
-}
-
 func (s *inMemoryDrawStateStore) deleteExpiredLocked(now time.Time) {
+	ttl := normalizeDrawStateLimits(s.limits).maxTTL
 	for candidate, item := range s.items {
-		if now.Sub(item.StoredAt) > drawStateTTL {
+		if now.Sub(item.StoredAt) > ttl {
 			delete(s.items, candidate)
 		}
 	}
+}
+
+func (s *inMemoryDrawStateStore) usageLocked(
+	replacements map[string]struct{},
+	userKey string,
+	limits drawStateLimits,
+) (drawStateUsage, error) {
+	var usage drawStateUsage
+
+	for key, record := range s.items {
+		if _, replaced := replacements[key]; replaced {
+			continue
+		}
+
+		if err := validateDrawStateRecord(record, limits); err != nil {
+			return drawStateUsage{}, fmt.Errorf("validate existing draw state %q: %w", key, err)
+		}
+
+		encodedBytes, err := encodedDrawStateRecordSize(record, limits)
+		if err != nil {
+			return drawStateUsage{}, fmt.Errorf("measure existing draw state %q: %w", key, err)
+		}
+
+		usage.records++
+
+		usage.encodedBytes += encodedBytes
+
+		recordUserKey := record.userKey
+		if recordUserKey == "" {
+			recordUserKey = record.Meta.UserID
+		}
+
+		if recordUserKey == userKey {
+			usage.userRecords++
+
+			usage.userBytes += encodedBytes
+		}
+	}
+
+	return usage, nil
 }
 
 func (s *inMemoryDrawStateStore) storeRecordLocked(keys []string, record *drawStateRecord) {
@@ -104,12 +132,21 @@ func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*Ima
 		return nil, false, nil
 	}
 
-	if s.now().Sub(found.StoredAt) > drawStateTTL {
+	limits := normalizeDrawStateLimits(s.limits)
+	if s.now().Sub(found.StoredAt) > limits.maxTTL {
 		for _, key := range keys {
 			delete(s.items, key)
 		}
 
 		return nil, false, nil
+	}
+
+	if err := validateDrawStateRecord(found, limits); err != nil {
+		return nil, false, fmt.Errorf("validate stored draw state: %w", err)
+	}
+
+	if _, err := encodedDrawStateRecordSize(found, limits); err != nil {
+		return nil, false, fmt.Errorf("validate stored draw state size: %w", err)
 	}
 
 	return found.toState(), true, nil

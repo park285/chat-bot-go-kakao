@@ -183,7 +183,7 @@ func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken F
 	var event responseDeltaEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode output_text.delta: %w", err)
+		return fmt.Errorf("decode output_text.delta: %w", ErrMalformedProviderEnvelope)
 	}
 
 	if !state.notified && onFirstToken != nil {
@@ -201,7 +201,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	var event responseCompletedEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode response.completed: %w", err)
+		return fmt.Errorf("decode response.completed: %w", ErrMalformedProviderEnvelope)
 	}
 
 	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
@@ -220,7 +220,7 @@ func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) e
 	var envelope map[string]any
 
 	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
-		return fmt.Errorf("decode stream event %q: %w", eventType, err)
+		return fmt.Errorf("decode stream event %q: %w", eventType, ErrMalformedProviderEnvelope)
 	}
 
 	return nil

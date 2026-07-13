@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
@@ -14,10 +16,12 @@ import (
 var errDrawStateBackendUnavailable = errors.New("draw state backend unavailable")
 
 type ValkeyDrawStateStore struct {
+	mu     sync.Mutex
 	client valkey.Client
 	ttl    time.Duration
 	logger *slog.Logger
 	now    func() time.Time
+	limits drawStateLimits
 }
 
 type drawStateRawCandidate struct {
@@ -35,31 +39,141 @@ func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *sl
 		ttl:    ttl,
 		logger: logger,
 		now:    time.Now,
+		limits: defaultDrawStateLimits(),
 	}
 }
 
 func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *MessageMeta) error {
-	keys, err := drawStateStoreKeys(meta)
-	if err != nil {
-		return fmt.Errorf("resolve draw state keys: %w", err)
-	}
-
 	if s == nil || s.client == nil {
 		return errDrawStateBackendUnavailable
 	}
 
-	record := newDrawStateRecord(state, meta, s.now())
+	limits := normalizeDrawStateLimits(s.limits)
 
-	raw, err := json.Marshal(record)
+	prepared, err := prepareDrawStateRecord(state, meta, s.now(), s.ttl, limits)
 	if err != nil {
-		return fmt.Errorf("encode draw state record: %w", err)
+		return fmt.Errorf("prepare draw state record: %w", err)
 	}
 
-	if err := s.storeEncodedRecord(ctx, keys, string(raw)); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	usage, err := s.currentUsage(ctx, drawStateReplacementSet(prepared.keys), prepared.userKey, limits)
+	if err != nil {
+		return fmt.Errorf("measure draw state usage: %w", err)
+	}
+
+	if err := validateDrawStateCapacity(usage, prepared, limits); err != nil {
+		return fmt.Errorf("validate draw state capacity: %w", err)
+	}
+
+	if err := s.storeEncodedRecord(ctx, prepared.keys, string(prepared.raw)); err != nil {
 		return fmt.Errorf("store encoded draw state record: %w", err)
 	}
 
 	return nil
+}
+
+func (s *ValkeyDrawStateStore) currentUsage(
+	ctx context.Context,
+	replacements map[string]struct{},
+	userKey string,
+	limits drawStateLimits,
+) (drawStateUsage, error) {
+	keys, err := s.scanStateKeys(ctx, replacements, limits)
+	if err != nil {
+		return drawStateUsage{}, fmt.Errorf("scan draw state keys: %w", err)
+	}
+
+	if len(keys) == 0 {
+		return drawStateUsage{}, nil
+	}
+
+	commands := make([]valkey.Completed, 0, len(keys))
+	for _, key := range keys {
+		commands = append(commands, s.client.B().Strlen().Key(key).Build())
+	}
+
+	values := s.client.DoMulti(ctx, commands...)
+	encodedUserKey := escapeDrawStateKeyPart(userKey)
+
+	var usage drawStateUsage
+
+	for i := range values {
+		rawBytes, rawErr := values[i].AsInt64()
+		if rawErr != nil {
+			return drawStateUsage{}, fmt.Errorf("measure draw state usage record %q: %w", keys[i], rawErr)
+		}
+
+		if rawBytes == 0 {
+			continue
+		}
+
+		if rawBytes > int64(limits.maxEncodedRecordBytes) {
+			return drawStateUsage{}, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing encoded record bytes", int(rawBytes), limits.maxEncodedRecordBytes))
+		}
+
+		usage.records++
+
+		usage.encodedBytes += int(rawBytes)
+
+		if drawStateKeyUserPart(keys[i]) == encodedUserKey {
+			usage.userRecords++
+
+			usage.userBytes += int(rawBytes)
+		}
+	}
+
+	return usage, nil
+}
+
+func drawStateKeyUserPart(key string) string {
+	separator := strings.LastIndexByte(key, ':')
+	if separator < 0 || separator == len(key)-1 {
+		return ""
+	}
+
+	return key[separator+1:]
+}
+
+func (s *ValkeyDrawStateStore) scanStateKeys(
+	ctx context.Context,
+	replacements map[string]struct{},
+	limits drawStateLimits,
+) ([]string, error) {
+	seen := make(map[string]struct{}, limits.maxRecords)
+	keys := make([]string, 0, limits.maxRecords)
+
+	var cursor uint64
+
+	for {
+		scan, err := s.client.Do(ctx, s.client.B().Scan().Cursor(cursor).Match(drawStateKeyPrefix+"*").Count(128).Build()).AsScanEntry()
+		if err != nil {
+			return nil, fmt.Errorf("scan draw state records: %w", err)
+		}
+
+		for _, key := range scan.Elements {
+			if _, replaced := replacements[key]; replaced {
+				continue
+			}
+
+			if _, duplicate := seen[key]; duplicate {
+				continue
+			}
+
+			seen[key] = struct{}{}
+			keys = append(keys, key)
+
+			if len(keys) > limits.maxRecords {
+				return nil, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing global record count", len(keys), limits.maxRecords))
+			}
+		}
+
+		cursor = scan.Cursor
+		if cursor == 0 {
+			return keys, nil
+		}
+	}
 }
 
 func (s *ValkeyDrawStateStore) storeEncodedRecord(ctx context.Context, keys []string, raw string) error {
@@ -84,6 +198,11 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		return nil, false, errDrawStateBackendUnavailable
 	}
 
+	limits := normalizeDrawStateLimits(s.limits)
+	if err := validateDrawStateTTL(s.ttl, limits); err != nil {
+		return nil, false, fmt.Errorf("validate draw state TTL: %w", err)
+	}
+
 	for _, key := range keys {
 		candidate, getErr := s.getOne(ctx, key)
 		if getErr != nil {
@@ -92,6 +211,10 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 
 		if !candidate.found {
 			continue
+		}
+
+		if len(candidate.raw) > limits.maxEncodedRecordBytes {
+			return nil, false, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("encoded record bytes", len(candidate.raw), limits.maxEncodedRecordBytes))
 		}
 
 		var record drawStateRecord
@@ -103,6 +226,13 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		if s.ttl > 0 && s.now().Sub(record.StoredAt) > s.ttl {
 			continue
 		}
+
+		if err := validateDrawStateRecord(&record, limits); err != nil {
+			return nil, false, fmt.Errorf("validate draw state record: %w", err)
+		}
+
+		record.encodedBytes = len(candidate.raw)
+		record.userKey = strings.TrimSpace(record.Meta.UserID)
 
 		return record.toState(), true, nil
 	}

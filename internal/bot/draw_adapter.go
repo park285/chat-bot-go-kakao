@@ -201,8 +201,11 @@ func drawDepsVal(s *Service) draw.Deps {
 		Logger:       s.logger,
 		DrawPool:     s.drawPool,
 		DrawStates:   s.drawStates,
-		JobTimeout:   s.workerPolicy.drawJobTimeout,
-		MaxQueueAge:  s.workerPolicy.drawMaxQueueAge,
+		AcquirePaidWork: func(ctx context.Context, meta *draw.MessageMeta) (func(), bool) {
+			return acquirePaidWork(ctx, s, meta)
+		},
+		JobTimeout:  s.workerPolicy.drawJobTimeout,
+		MaxQueueAge: s.workerPolicy.drawMaxQueueAge,
 	}
 }
 

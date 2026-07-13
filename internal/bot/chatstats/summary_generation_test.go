@@ -95,7 +95,7 @@ func TestGenerateChatSummarySanitizesRejectedMessageFields(t *testing.T) {
 
 	store, err := prompt.NewStoreFromYAML(`
 chat_summary:
-  system: "system"
+  system: "test system instruction"
   developer: "developer"
   user: "messages_json: {messages_json}"
 `)

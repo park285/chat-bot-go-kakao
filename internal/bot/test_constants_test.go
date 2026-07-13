@@ -56,7 +56,7 @@ const (
 	testMessageTypeText    = "text"
 	testReplyTypeImage     = "image"
 
-	testLawSystemPrompt = "system\n{law_text}"
+	testLawSystemPrompt = "test law system instruction\n{law_text}"
 	testManualSave      = "manual_save"
 	testSimNarrative    = "서사 본문"
 	testSimGoNorth      = "!시뮬 북쪽으로 간다"

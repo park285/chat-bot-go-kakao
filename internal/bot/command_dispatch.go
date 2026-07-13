@@ -242,7 +242,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 		defer cancel()
 		defer releaseOnce()
 
-		run(jobCtx, jobMeta)
+		runPaidCommandJob(jobCtx, s, jobMeta, run)
 
 		return true
 	}
@@ -268,7 +268,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 		Timeout:     ceiling,
 		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
 		Run: func(jobCtx context.Context) {
-			run(jobCtx, jobMeta)
+			runPaidCommandJob(jobCtx, s, jobMeta, run)
 		},
 		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) { finalize(outcome) },
 	})

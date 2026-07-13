@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -23,6 +24,10 @@ func TestCB02DrawStateStoreTTLAndPerUserCap_487d4414(t *testing.T) {
 
 		state := &ImageState{Prompt: "p" + strconv.Itoa(i), Image: DrawImageBlob{Data: []byte("x")}}
 		if err := store.Store(t.Context(), state, meta); err != nil {
+			if errors.Is(err, ErrDrawStateLimitExceeded) {
+				break
+			}
+
 			t.Fatalf("Store() error = %v", err)
 		}
 
@@ -48,7 +53,7 @@ func TestCB02DrawStateExpiresAfterTTL_487d4414(t *testing.T) {
 		now:   func() time.Time { return now },
 	}
 
-	meta := &MessageMeta{RoomID: "room-1", UserID: "user-1"}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
 	if err := store.Store(t.Context(), &ImageState{Prompt: "p", Image: DrawImageBlob{Data: []byte("x")}}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
 	}

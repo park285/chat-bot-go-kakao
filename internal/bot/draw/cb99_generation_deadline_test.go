@@ -21,7 +21,7 @@ func TestDrawJobBudgetStartsAtDequeueAndIgnoresInboundDeadline(t *testing.T) {
 	inbound, cancel := context.WithDeadline(t.Context(), time.Now().Add(5*time.Second))
 	t.Cleanup(cancel)
 
-	h.ctrl.HandleDrawImageCommand(inbound, &MessageMeta{RoomID: "room-1", UserID: "user-1"}, parseDrawCommand("a red apple"))
+	h.ctrl.HandleDrawImageCommand(inbound, &MessageMeta{RoomID: testRoomID, UserID: testUserID}, parseDrawCommand("a red apple"))
 	h.wait(t)
 
 	if creator.calls != 1 {

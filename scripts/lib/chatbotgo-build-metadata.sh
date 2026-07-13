@@ -45,31 +45,13 @@ require_matching_revision() {
 
 configure_chatbotgo_build_metadata() {
   local root_dir="$1"
-  local shared_go_path iris_client_go_path
-  local chatbotgo_revision shared_go_revision iris_client_go_revision
-
-  shared_go_path="${SHARED_GO_WORKSPACE_PATH:-$root_dir/../shared-go}"
-  iris_client_go_path="${IRIS_CLIENT_GO_WORKSPACE_PATH:-$root_dir/../iris-client-go}"
-  if [[ ! -d "$shared_go_path" || ! -d "$iris_client_go_path" ]]; then
-    echo "[chatbotgo-redeploy] required build workspaces were not found" >&2
-    return 1
-  fi
-
-  SHARED_GO_WORKSPACE_PATH="$(cd "$shared_go_path" && pwd)"
-  IRIS_CLIENT_GO_WORKSPACE_PATH="$(cd "$iris_client_go_path" && pwd)"
-  export SHARED_GO_WORKSPACE_PATH IRIS_CLIENT_GO_WORKSPACE_PATH
+  local chatbotgo_revision
 
   chatbotgo_revision="$(clean_git_source_revision "$root_dir" "chat-bot-go-kakao")" || return 1
-  shared_go_revision="$(clean_git_source_revision "$SHARED_GO_WORKSPACE_PATH" "shared-go")" || return 1
-  iris_client_go_revision="$(clean_git_source_revision "$IRIS_CLIENT_GO_WORKSPACE_PATH" "iris-client-go")" || return 1
 
   require_matching_revision "REVISION" "${REVISION:-}" "$chatbotgo_revision" || return 1
-  require_matching_revision "SHARED_GO_REVISION" "${SHARED_GO_REVISION:-}" "$shared_go_revision" || return 1
-  require_matching_revision "IRIS_CLIENT_GO_REVISION" "${IRIS_CLIENT_GO_REVISION:-}" "$iris_client_go_revision" || return 1
 
   REVISION="$chatbotgo_revision"
-  SHARED_GO_REVISION="$shared_go_revision"
-  IRIS_CLIENT_GO_REVISION="$iris_client_go_revision"
   if [[ -z "${VERSION:-}" || "$VERSION" == "dev" || "$VERSION" == "unknown" ]]; then
     VERSION="0.0.0+g${chatbotgo_revision:0:12}"
   fi
@@ -77,7 +59,7 @@ configure_chatbotgo_build_metadata() {
     CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   fi
 
-  export VERSION REVISION CREATED SHARED_GO_REVISION IRIS_CLIENT_GO_REVISION
+  export VERSION REVISION CREATED
 }
 
 metadata_has_normalized_line() {
@@ -132,4 +114,23 @@ verify_go_build_metadata_entries() {
     echo "[chatbotgo-redeploy] ${name} binary metadata missing module path" >&2
     return 1
   fi
+}
+
+verify_production_module_metadata() {
+  local name="$1"
+  local metadata="$2"
+  local module expected required
+
+  for module in github.com/park285/shared-go github.com/park285/iris-client-go; do
+    if ! expected="$(GOWORK=off GOFLAGS=-mod=readonly go list -mod=readonly -m -f '{{.Version}} {{.Sum}}' "$module")"; then
+      echo "[chatbotgo-redeploy] ${name} could not resolve reviewed module metadata for ${module}" >&2
+      return 1
+    fi
+
+    required=$'dep\t'"${module}"$'\t'"${expected/ /$'\t'}"
+    if ! metadata_has_normalized_line "$metadata" "$required"; then
+      echo "[chatbotgo-redeploy] ${name} binary module metadata mismatch for ${module}" >&2
+      return 1
+    fi
+  done
 }

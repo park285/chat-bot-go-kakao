@@ -149,6 +149,15 @@ func (s Controller) enqueueDrawJob(
 		Run: func(jobCtx context.Context) {
 			state.started = true
 
+			if s.Deps.AcquirePaidWork != nil {
+				releasePaidWork, admitted := s.Deps.AcquirePaidWork(jobCtx, jobMeta)
+				if !admitted {
+					return
+				}
+
+				defer releasePaidWork()
+			}
+
 			if observeAccepted {
 				s.Deps.Metrics.ObserveDrawAccepted()
 				s.Deps.Metrics.ObserveBotAskAccepted()

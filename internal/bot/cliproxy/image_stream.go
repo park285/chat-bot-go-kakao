@@ -137,8 +137,8 @@ type imageGenerationOutputItemDoneEvent struct {
 }
 
 type imageGenerationCompletedEvent struct {
-	Type     string             `json:"type"`
-	Response responses.Response `json:"response"`
+	Type     string              `json:"type"`
+	Response *responses.Response `json:"response"`
 }
 
 type imageGenerationPartialImageEvent struct {
@@ -165,7 +165,7 @@ func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType
 		var envelope imageGenerationEventEnvelope
 
 		if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
-			return fmt.Errorf("decode image generation event envelope: %w", err)
+			return fmt.Errorf("decode image generation event envelope: %w", ErrMalformedProviderEnvelope)
 		}
 
 		effectiveType = strings.TrimSpace(envelope.Type)
@@ -213,7 +213,7 @@ func processImageGenerationTextDelta(state *imageGenerationStreamState, payload 
 	var event imageGenerationTextDeltaEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode image generation text delta: %w", err)
+		return fmt.Errorf("decode image generation text delta: %w", ErrMalformedProviderEnvelope)
 	}
 
 	state.text.WriteString(event.Delta)
@@ -225,7 +225,7 @@ func processImageGenerationOutputItemDone(state *imageGenerationStreamState, pay
 	var event imageGenerationOutputItemDoneEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode image generation output item done: %w", err)
+		return fmt.Errorf("decode image generation output item done: %w", ErrMalformedProviderEnvelope)
 	}
 
 	if err := consumeImageGenerationOutputItem(state, &event.Item, outputFormat); err != nil {
@@ -239,10 +239,14 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 	var event imageGenerationCompletedEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode image generation completed event: %w", err)
+		return fmt.Errorf("decode image generation completed event: %w", ErrMalformedProviderEnvelope)
 	}
 
-	if err := consumeCompletedImageGenerationResponse(state, &event.Response, outputFormat); err != nil {
+	if event.Type != "response.completed" || event.Response == nil || strings.TrimSpace(event.Response.ID) == "" || event.Response.Status != "completed" || event.Response.Output == nil {
+		return fmt.Errorf("validate image generation completed event: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if err := consumeCompletedImageGenerationResponse(state, event.Response, outputFormat); err != nil {
 		return fmt.Errorf("consume completed image generation response: %w", err)
 	}
 
@@ -253,7 +257,7 @@ func processImageGenerationPartialImage(state *imageGenerationStreamState, paylo
 	var event imageGenerationPartialImageEvent
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode image generation partial image event: %w", err)
+		return fmt.Errorf("decode image generation partial image event: %w", ErrMalformedProviderEnvelope)
 	}
 
 	if strings.TrimSpace(event.PartialImageB64) == "" {
@@ -262,7 +266,7 @@ func processImageGenerationPartialImage(state *imageGenerationStreamState, paylo
 
 	imageData, err := base64.StdEncoding.DecodeString(event.PartialImageB64)
 	if err != nil {
-		return fmt.Errorf("decode image generation partial image: %w", err)
+		return fmt.Errorf("decode image generation partial image: %w", ErrMalformedProviderEnvelope)
 	}
 
 	state.partialImageData = imageData
@@ -284,21 +288,23 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 		state.text.WriteString(completion.Text)
 	}
 
-	if len(state.imageData) > 0 {
-		return nil
-	}
-
 	imageData, mimeType, err := extractGeneratedImage(response, outputFormat)
 	if err != nil {
 		if errors.Is(err, ErrNoGeneratedImage) {
+			if len(state.imageData) > 0 {
+				return nil
+			}
+
 			return nil
 		}
 
 		return fmt.Errorf("extract generated image from completed response: %w", err)
 	}
 
-	state.imageData = imageData
-	state.mimeType = mimeType
+	if len(state.imageData) == 0 {
+		state.imageData = imageData
+		state.mimeType = mimeType
+	}
 
 	return nil
 }

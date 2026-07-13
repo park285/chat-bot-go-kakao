@@ -48,6 +48,12 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, pr
 		return false
 	}
 
+	if err := validateGeneratedDrawImage(result, defaultDrawStateLimits()); err != nil {
+		s.handleDrawGenerationError(ctx, meta, err)
+
+		return false
+	}
+
 	imageAcquired := result != nil && len(result.ImageData) > 0
 
 	if s.sendDrawResult(ctx, meta, result) {

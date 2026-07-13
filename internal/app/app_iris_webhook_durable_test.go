@@ -63,7 +63,9 @@ func TestBuildIrisWebhookHandler_UsesDurableAdmissionBeforeOK(t *testing.T) {
 
 	t.Cleanup(func() { _ = wh.Close() })
 
-	rec := serveIrisWebhookForTest(t, wh, webhookToken, "mid-durable-1", validIrisWebhookBody)
+	body := `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1","messageId":"mid-durable-1"}`
+	rec := serveIrisWebhookForTest(t, wh, webhookToken, "mid-durable-1", body)
+
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ServeHTTP() status = %d, want %d", rec.Code, http.StatusOK)
 	}

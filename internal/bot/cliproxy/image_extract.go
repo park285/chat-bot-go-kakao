@@ -10,13 +10,23 @@ import (
 
 func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion, outputFormat string) ([]byte, string, error) {
 	imageCall := item.AsImageGenerationCall()
-	if strings.TrimSpace(imageCall.Result) == "" {
-		return nil, "", ErrNoGeneratedImage
+
+	imageData, mimeType, err := decodeGeneratedImageCall(imageCall, outputFormat)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode output item generated image: %w", err)
+	}
+
+	return imageData, mimeType, nil
+}
+
+func decodeGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
+	if imageCall.Status != "completed" || strings.TrimSpace(imageCall.Result) == "" {
+		return nil, "", ErrMalformedProviderEnvelope
 	}
 
 	imageData, err := base64.StdEncoding.DecodeString(imageCall.Result)
 	if err != nil {
-		return nil, "", fmt.Errorf("decode generated image: %w", err)
+		return nil, "", fmt.Errorf("decode generated image: %w", ErrMalformedProviderEnvelope)
 	}
 
 	return imageData, imageGenerationMIMEType(outputFormat), nil
@@ -24,8 +34,15 @@ func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion
 
 func extractGeneratedImage(response *responses.Response, outputFormat string) ([]byte, string, error) {
 	if response == nil {
-		return nil, "", ErrNoGeneratedImage
+		return nil, "", ErrMalformedProviderEnvelope
 	}
+
+	var (
+		imageData []byte
+		mimeType  string
+	)
+
+	foundImageCall := false
 
 	for i := range response.Output {
 		item := response.Output[i]
@@ -33,17 +50,21 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 			continue
 		}
 
-		imageCall := item.AsImageGenerationCall()
-		if strings.TrimSpace(imageCall.Result) == "" {
-			continue
-		}
+		foundImageCall = true
 
-		imageData, err := base64.StdEncoding.DecodeString(imageCall.Result)
+		decodedImage, decodedMIMEType, err := decodeGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
 		if err != nil {
-			return nil, "", fmt.Errorf("decode generated image: %w", err)
+			return nil, "", fmt.Errorf("decode generated image output item: %w", err)
 		}
 
-		return imageData, imageGenerationMIMEType(outputFormat), nil
+		if len(imageData) == 0 {
+			imageData = decodedImage
+			mimeType = decodedMIMEType
+		}
+	}
+
+	if foundImageCall {
+		return imageData, mimeType, nil
 	}
 
 	return nil, "", ErrNoGeneratedImage

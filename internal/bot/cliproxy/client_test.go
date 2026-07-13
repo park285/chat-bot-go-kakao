@@ -18,6 +18,7 @@ const (
 	testAssistantResponse = "assistant_response"
 	testSchemaTypeObject  = "object"
 	testDrawInstructions  = "draw safely"
+	testImagePrompt       = "blue cube"
 	testModelName         = "gpt-test"
 	testRoleUser          = "user"
 	testRoleSystem        = "system"

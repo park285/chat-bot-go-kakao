@@ -33,7 +33,7 @@ func TestGenerateImage(t *testing.T) {
 	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
-		Prompt:       "blue cube",
+		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
 		Action:       defaultAction,
@@ -120,7 +120,7 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 	defer cancel()
 
 	got, err := client.GenerateImage(ctx, &ImageGenerationRequest{
-		Prompt:       "blue cube",
+		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
 		Action:       defaultAction,
@@ -174,7 +174,7 @@ func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
 	defer server.Close()
 
 	got, err := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second}).GenerateImage(t.Context(), &ImageGenerationRequest{
-		Prompt:       "blue cube",
+		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
 		Action:       defaultAction,

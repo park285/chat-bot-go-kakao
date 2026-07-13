@@ -93,22 +93,7 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 		Timeout:     c.summaryJobTimeout(),
 		MaxQueueAge: c.Deps.MaxQueueAge,
 		Run: func(jobCtx context.Context) {
-			state.progressSent = c.Deps.SendReplyWithPolicy(jobCtx, jobMeta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
-				FailureLog: "send_chat_summary_progress_failed",
-			})
-			if !state.progressSent {
-				return
-			}
-
-			if err := c.runChatSummary(jobCtx, jobMeta); err != nil {
-				state.failureDetail = err.Error()
-
-				if context.Cause(jobCtx) == nil {
-					c.Deps.SendChatAnalyticsError(jobCtx, jobMeta, state.failureDetail)
-
-					state.failureReported = true
-				}
-			}
+			c.runQueuedChatSummary(jobCtx, jobMeta, state)
 		},
 		Finalize: finalize,
 	}
@@ -120,6 +105,34 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 	}
 
 	return true
+}
+
+func (c Controller) runQueuedChatSummary(ctx context.Context, meta *MessageMeta, state *summaryJobState) {
+	if c.Deps.AcquirePaidWork != nil {
+		releasePaidWork, admitted := c.Deps.AcquirePaidWork(ctx, meta)
+		if !admitted {
+			return
+		}
+
+		defer releasePaidWork()
+	}
+
+	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.progress"), ReplyPolicy{
+		FailureLog: "send_chat_summary_progress_failed",
+	})
+	if !state.progressSent {
+		return
+	}
+
+	if err := c.runChatSummary(ctx, meta); err != nil {
+		state.failureDetail = err.Error()
+
+		if context.Cause(ctx) == nil {
+			c.Deps.SendChatAnalyticsError(ctx, meta, state.failureDetail)
+
+			state.failureReported = true
+		}
+	}
 }
 
 type summaryJobState struct {

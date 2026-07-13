@@ -1,7 +1,10 @@
 package generationprotect
 
 import (
+	"errors"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
@@ -41,6 +44,69 @@ func TestNewGenerationProtectionRejectsEmptyAndOversizeSets(t *testing.T) {
 
 	_, err = NewFromInstructionTexts(protected...)
 	assert.ErrorIs(t, err, ErrGenerationProtectionUnavailable)
+}
+
+func TestNewGenerationProtectionRejectsInvalidShortInstruction(t *testing.T) {
+	t.Parallel()
+
+	_, err := NewFromInstructionTexts("short")
+
+	require.ErrorIs(t, err, ErrGenerationProtectionUnavailable)
+}
+
+func TestGenerationProtectionOwnsOneRequestLifetime(t *testing.T) {
+	t.Parallel()
+
+	firstProtected := longProtectionTestText("first request")
+	secondProtected := longProtectionTestText("second request")
+	first, err := NewFromInstructionTexts(firstProtected)
+	require.NoError(t, err)
+
+	second, err := NewFromInstructionTexts(secondProtected)
+	require.NoError(t, err)
+
+	require.ErrorIs(t, first.Validate(firstProtected), outputguard.ErrRestrictedGeneratedText)
+	assert.NoError(t, first.Validate(secondProtected))
+	assert.NoError(t, second.Validate(firstProtected))
+	require.ErrorIs(t, second.Validate(secondProtected), outputguard.ErrRestrictedGeneratedText)
+}
+
+func TestGenerationProtectionRetainsOnlyBoundGuardAndMetadata(t *testing.T) {
+	t.Parallel()
+
+	typeOfProtection := reflect.TypeFor[GenerationProtection]()
+	for field := range typeOfProtection.Fields() {
+		if field.Type.Kind() == reflect.String || field.Type.Kind() == reflect.Slice {
+			t.Fatalf("GenerationProtection retains raw protected data in %q", field.Name)
+		}
+	}
+}
+
+func TestGenerationProtectionConcurrentRequestBindings(t *testing.T) {
+	t.Parallel()
+
+	const requests = 32
+
+	var group sync.WaitGroup
+
+	for request := range requests {
+		group.Go(func() {
+			protected := longProtectionTestText("request " + string(rune('a'+request)))
+
+			protection, err := NewFromInstructionTexts(protected)
+			if err != nil {
+				t.Errorf("NewFromInstructionTexts() error = %v", err)
+
+				return
+			}
+
+			if err := protection.Validate(protected); !errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+				t.Errorf("Validate() error = %v, want %v", err, outputguard.ErrRestrictedGeneratedText)
+			}
+		})
+	}
+
+	group.Wait()
 }
 
 func TestZeroGenerationProtectionFailsClosed(t *testing.T) {

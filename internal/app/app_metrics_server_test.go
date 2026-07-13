@@ -17,6 +17,7 @@ func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 	cfg := &config.Config{}
 
 	cfg.MetricsListenAddr = testLocalhostAddr
+	cfg.MetricsAuthToken = "0123456789abcdef0123456789abcdef"
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
 	cfg.HTTPReadTimeout = 10 * time.Second
 	cfg.HTTPWriteTimeout = 10 * time.Second
@@ -32,8 +33,28 @@ func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 	metricsRec := httptest.NewRecorder()
 	server.Handler.ServeHTTP(metricsRec, metricsReq)
 
+	if metricsRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated /metrics status = %d, want %d", metricsRec.Code, http.StatusUnauthorized)
+	}
+
+	metricsReq = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	metricsReq.Header.Set("Authorization", "Bearer wrong-token")
+
+	metricsRec = httptest.NewRecorder()
+	server.Handler.ServeHTTP(metricsRec, metricsReq)
+
+	if metricsRec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong-token /metrics status = %d, want %d", metricsRec.Code, http.StatusUnauthorized)
+	}
+
+	metricsReq = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody)
+	metricsReq.Header.Set("Authorization", "Bearer "+cfg.MetricsAuthToken)
+
+	metricsRec = httptest.NewRecorder()
+	server.Handler.ServeHTTP(metricsRec, metricsReq)
+
 	if metricsRec.Code != http.StatusOK {
-		t.Fatalf("/metrics status = %d, want %d", metricsRec.Code, http.StatusOK)
+		t.Fatalf("authenticated /metrics status = %d, want %d", metricsRec.Code, http.StatusOK)
 	}
 
 	if body := metricsRec.Body.String(); !strings.Contains(body, "go_goroutines") {

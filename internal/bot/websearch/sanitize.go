@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -19,6 +20,7 @@ import (
 var blockedResearchIPPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.88.99.0/24"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("192.0.2.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),
@@ -26,9 +28,17 @@ var blockedResearchIPPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("240.0.0.0/4"),
 	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("100:0:0:1::/64"),
 	netip.MustParsePrefix("2001:2::/48"),
 	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("3fff::/20"),
+	netip.MustParsePrefix("5f00::/16"),
 }
+
+var researchMarkdownURL = regexp.MustCompile(`(?i)\[[^\]]*\]\(\s*https?://[^)]*\)`)
+
+var researchURL = regexp.MustCompile(`(?i)https?://[^\s<>()\[\]]+`)
 
 func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, error) {
 	if len(raw) > MaxEncodedResultBytes {
@@ -45,7 +55,7 @@ func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, e
 	}
 
 	for i := range result.Queries {
-		result.Queries[i] = strings.TrimSpace(result.Queries[i])
+		result.Queries[i] = sanitizeResearchSynthesisText(result.Queries[i])
 		if !validText(result.Queries[i], MaxQueryRunes) {
 			return "", 0, 0, ErrInvalidOutput
 		}
@@ -55,7 +65,7 @@ func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, e
 		}
 	}
 
-	safeSources := make([]Source, 0, len(result.Sources))
+	safeSources := make([]SynthesisSource, 0, len(result.Sources))
 	rejected := 0
 
 	for i := range result.Sources {
@@ -76,9 +86,13 @@ func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, e
 		return "", 0, rejected, ErrNoSafeSources
 	}
 
-	result.Sources = safeSources
+	synthesis := SynthesisResearchResult{
+		SchemaVersion: result.SchemaVersion,
+		Queries:       append([]string(nil), result.Queries...),
+		Sources:       safeSources,
+	}
 
-	encoded, err := sharedjson.Marshal(result)
+	encoded, err := sharedjson.Marshal(synthesis)
 
 	if err != nil || len(encoded) > MaxEncodedResultBytes {
 		return "", 0, rejected, ErrInvalidOutput
@@ -112,33 +126,40 @@ func validResearchShape(result ResearchResult) bool {
 	return result.SchemaVersion == SchemaVersion && len(result.Queries) <= MaxQueries && len(result.Sources) <= MaxSources
 }
 
-func sanitizeSource(guard Guard, source Source) (Source, error) {
-	source.Title = strings.TrimSpace(source.Title)
+func sanitizeSource(guard Guard, source ResearchSource) (SynthesisSource, error) {
+	source.Title = sanitizeResearchSynthesisText(source.Title)
 	source.URL = strings.TrimSpace(source.URL)
-	source.Excerpt = strings.TrimSpace(source.Excerpt)
+	source.Excerpt = sanitizeResearchSynthesisText(source.Excerpt)
 
 	if !validText(source.Title, MaxTitleRunes) || !validText(source.URL, MaxURLRunes) || !validText(source.Excerpt, MaxExcerptRunes) {
-		return Source{}, ErrUnsafeResult
+		return SynthesisSource{}, ErrUnsafeResult
 	}
 
-	if !validPublicHTTPSURL(source.URL) {
-		return Source{}, ErrUnsafeResult
+	if !validResearchURLInput(source.URL) {
+		return SynthesisSource{}, ErrUnsafeResult
 	}
 
 	for _, value := range []string{source.Title, source.URL, source.Excerpt} {
 		if err := checkResearchText(guard, value); err != nil {
-			return Source{}, fmt.Errorf("check research source field: %w", err)
+			return SynthesisSource{}, fmt.Errorf("check research source field: %w", err)
 		}
 	}
 
-	return source, nil
+	return SynthesisSource{Title: source.Title, Excerpt: source.Excerpt}, nil
 }
 
 func validText(value string, maxRunes int) bool {
 	return value != "" && utf8.RuneCountInString(value) <= maxRunes
 }
 
-func validPublicHTTPSURL(raw string) bool {
+func sanitizeResearchSynthesisText(value string) string {
+	value = researchMarkdownURL.ReplaceAllString(value, "")
+	value = researchURL.ReplaceAllString(value, "")
+
+	return strings.TrimSpace(value)
+}
+
+func validResearchURLInput(raw string) bool {
 	target, err := url.Parse(raw)
 	if err != nil || !validResearchURLTarget(target) {
 		return false
@@ -175,7 +196,7 @@ func validPublicResearchHost(rawHost string) bool {
 }
 
 func blockedResearchHostname(host string) bool {
-	for _, suffix := range []string{"localhost", "local", "internal", "lan", "home", "test", "invalid"} {
+	for _, suffix := range []string{"localhost", "local", "internal", "lan", "home", "test", "invalid", "example", "example.com", "example.net", "example.org"} {
 		if host == suffix || strings.HasSuffix(host, "."+suffix) {
 			return true
 		}

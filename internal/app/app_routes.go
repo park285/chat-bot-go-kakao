@@ -29,7 +29,13 @@ func (a *App) routes() http.Handler {
 	mux.Handle(webhook.PathWebhook, a.requireH3Webhook(a.webhook))
 
 	if a.metrics != nil && a.metricsRouteEnabled() {
-		mux.Handle("/metrics", a.metrics.Handler())
+		token := ""
+
+		if a.cfg != nil {
+			token = a.cfg.MetricsAuthToken
+		}
+
+		mux.Handle("/metrics", authenticatedMetricsHandler(a.metrics.Handler(), token))
 	}
 
 	a.registerReadyRuntimeRoute(mux)

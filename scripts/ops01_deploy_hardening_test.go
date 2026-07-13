@@ -153,6 +153,10 @@ func TestOPS01MetricsListenerBindsContainerWideBehindLoopbackPublish_272c6886(t 
 		t.Fatalf("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK = %q, want explicit true default", got)
 	}
 
+	if got := strings.TrimSpace(bot.Environment["CHATBOTGO_METRICS_AUTH_TOKEN_FILE"]); got != "${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}" {
+		t.Fatalf("CHATBOTGO_METRICS_AUTH_TOKEN_FILE = %q, want mounted token-file default", got)
+	}
+
 	foundLoopbackPublish := false
 
 	for _, port := range bot.Ports {

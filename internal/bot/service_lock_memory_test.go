@@ -176,7 +176,7 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 	<-done
 }
 
-func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
+func TestServiceAskLockRemainsRoomScopedWhilePaidWorkAdmissionIsGlobal(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan struct{})
@@ -185,6 +185,8 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, gen, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
+
+	svc.paidWork = newPaidWorkLimiter(0, 0)
 
 	thread1 := captureTestThreadID
 	done := make(chan struct{})
@@ -201,7 +203,7 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 
 	<-started
 
-	// 같은 유저라도 room+thread가 다르면 ask lock에 걸리지 않아야 한다.
+	// room+thread 일관성 락은 분리되지만 유료 작업은 사용자 전역 admission에서 직렬화된다.
 	thread2 := "thread-2"
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 second",
@@ -209,12 +211,12 @@ func TestServiceAskLock_IsScopedByRoomAndThread(t *testing.T) {
 		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &thread2},
 	})
 
-	if metrics.alreadyProcessing != 0 {
-		t.Fatalf("alreadyProcessing = %d, want 0", metrics.alreadyProcessing)
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
 	}
 
-	if gen.calls != 2 {
-		t.Fatalf("generator.calls = %d, want 2", gen.calls)
+	if gen.calls != 1 {
+		t.Fatalf("generator.calls = %d, want 1", gen.calls)
 	}
 
 	close(unblock)

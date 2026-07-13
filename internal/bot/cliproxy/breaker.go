@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
+
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 )
 
 var errResponseBreakerOpen = errors.New("cliproxy response breaker open")
@@ -17,6 +20,19 @@ const (
 	responseBreakerStateClosed   responseBreakerState = "closed"
 	responseBreakerStateOpen     responseBreakerState = "open"
 	responseBreakerStateHalfOpen responseBreakerState = "half_open"
+)
+
+type breakerExecutionToken struct {
+	generation uint64
+	permitID   uint64
+}
+
+type breakerResultClass uint8
+
+const (
+	breakerResultSuccess breakerResultClass = iota
+	breakerResultExcluded
+	breakerResultFailure
 )
 
 type responseBreaker struct {
@@ -30,6 +46,9 @@ type responseBreaker struct {
 	state               responseBreakerState
 	consecutiveFailures uint32
 	halfOpenRequests    uint32
+	generation          uint64
+	nextPermitID        uint64
+	halfOpenPermits     map[uint64]struct{}
 	openedAt            time.Time
 	halfOpenedAt        time.Time
 	lastResetAt         time.Time
@@ -50,11 +69,13 @@ func newResponseBreaker(name string, opt *ClientOptions) *responseBreaker {
 		failureThreshold:    normalizedOpt.BreakerFailureCount,
 		halfOpenMaxRequests: normalizedOpt.BreakerHalfOpenMax,
 		state:               responseBreakerStateClosed,
+		generation:          1,
+		halfOpenPermits:     make(map[uint64]struct{}),
 		lastResetAt:         time.Now().UTC(),
 	}
 }
 
-func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, error) {
+func executeWithBreaker[T any](ctx context.Context, b *responseBreaker, fn func() (T, error)) (T, error) {
 	var zero T
 
 	if b == nil {
@@ -66,13 +87,13 @@ func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, err
 		return output, nil
 	}
 
-	probeToken, err := b.beforeExecute()
+	executionToken, err := b.beforeExecute()
 	if err != nil {
 		return zero, fmt.Errorf("response breaker before execute: %w", err)
 	}
 
 	output, err := fn()
-	b.afterExecute(probeToken, err)
+	b.afterExecute(ctx, executionToken, err)
 
 	if err != nil {
 		return zero, fmt.Errorf("response breaker execute: %w", err)
@@ -81,7 +102,7 @@ func executeWithBreaker[T any](b *responseBreaker, fn func() (T, error)) (T, err
 	return output, nil
 }
 
-func (b *responseBreaker) beforeExecute() (bool, error) {
+func (b *responseBreaker) beforeExecute() (breakerExecutionToken, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -90,72 +111,97 @@ func (b *responseBreaker) beforeExecute() (bool, error) {
 
 	if b.state == responseBreakerStateOpen {
 		if now.Sub(b.openedAt) < b.openTimeout {
-			return false, errResponseBreakerOpen
+			return breakerExecutionToken{}, errResponseBreakerOpen
 		}
 
 		b.enterHalfOpen(now)
 	}
 
 	if b.state == responseBreakerStateHalfOpen {
-		if b.halfOpenRequests >= b.halfOpenMaxRequests {
-			if b.openTimeout > 0 && now.Sub(b.halfOpenedAt) >= b.openTimeout {
-				b.openedAt = now
-				b.transitionState(responseBreakerStateOpen)
-			}
-
-			return false, errResponseBreakerOpen
+		executionToken, err := b.beforeHalfOpenExecute(now)
+		if err != nil {
+			return breakerExecutionToken{}, fmt.Errorf("admit half-open breaker execution: %w", err)
 		}
 
-		b.halfOpenRequests++
-
-		return true, nil
+		return executionToken, nil
 	}
 
-	return false, nil
+	return breakerExecutionToken{generation: b.generation}, nil
+}
+
+func (b *responseBreaker) beforeHalfOpenExecute(now time.Time) (breakerExecutionToken, error) {
+	if b.halfOpenRequests >= b.halfOpenMaxRequests {
+		if b.openTimeout > 0 && now.Sub(b.halfOpenedAt) >= b.openTimeout {
+			b.openedAt = now
+			b.transitionState(responseBreakerStateOpen)
+		}
+
+		return breakerExecutionToken{}, errResponseBreakerOpen
+	}
+
+	b.nextPermitID++
+	if b.nextPermitID == 0 {
+		b.nextPermitID++
+	}
+
+	b.halfOpenPermits[b.nextPermitID] = struct{}{}
+	b.halfOpenRequests = uint32(len(b.halfOpenPermits))
+
+	return breakerExecutionToken{
+		generation: b.generation,
+		permitID:   b.nextPermitID,
+	}, nil
 }
 
 func (b *responseBreaker) enterHalfOpen(now time.Time) {
 	b.transitionState(responseBreakerStateHalfOpen)
 
-	b.halfOpenRequests = 0
 	b.halfOpenedAt = now
 }
 
-func (b *responseBreaker) releaseHalfOpenProbe() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	if b.state == responseBreakerStateHalfOpen && b.halfOpenRequests > 0 {
-		b.halfOpenRequests--
-	}
-}
-
-func (b *responseBreaker) afterExecute(probeToken bool, err error) {
+func (b *responseBreaker) afterExecute(ctx context.Context, executionToken breakerExecutionToken, err error) {
 	if b == nil {
 		return
 	}
 
-	if breakerExcludesError(err) {
-		if probeToken {
-			b.releaseHalfOpenProbe()
-		}
-
-		return
-	}
+	resultClass := classifyBreakerResult(ctx, err)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if err == nil {
-		b.consecutiveFailures = 0
-		b.halfOpenRequests = 0
+	if executionToken.generation == 0 || executionToken.generation != b.generation {
+		return
+	}
 
+	if executionToken.permitID != 0 {
+		if b.state != responseBreakerStateHalfOpen {
+			return
+		}
+
+		if _, ok := b.halfOpenPermits[executionToken.permitID]; !ok {
+			return
+		}
+
+		delete(b.halfOpenPermits, executionToken.permitID)
+
+		b.halfOpenRequests = uint32(len(b.halfOpenPermits))
+	} else if b.state != responseBreakerStateClosed {
+		return
+	}
+
+	switch resultClass {
+	case breakerResultExcluded:
+		return
+	case breakerResultSuccess:
+		b.consecutiveFailures = 0
 		b.lastResetAt = time.Now().UTC()
+
 		if b.state != responseBreakerStateClosed {
 			b.transitionState(responseBreakerStateClosed)
 		}
 
 		return
+	case breakerResultFailure:
 	}
 
 	if b.state == responseBreakerStateHalfOpen {
@@ -193,6 +239,13 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 	previous := b.state
 
 	b.state = next
+	b.generation++
+
+	if b.generation == 0 {
+		b.generation++
+	}
+
+	b.clearHalfOpenPermits()
 
 	if b.logger != nil {
 		b.logger.Warn("cliproxy_breaker_state_changed",
@@ -203,6 +256,53 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 	}
 }
 
-func breakerExcludesError(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+func (b *responseBreaker) clearHalfOpenPermits() {
+	clear(b.halfOpenPermits)
+
+	b.halfOpenRequests = 0
+}
+
+func classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
+	if err == nil {
+		return breakerResultSuccess
+	}
+
+	if errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) || errors.Is(err, ErrMalformedModelOutput) || errors.Is(err, ErrNoGeneratedImage) {
+		return breakerResultExcluded
+	}
+
+	if ctx != nil && ctx.Err() != nil {
+		return breakerResultExcluded
+	}
+
+	if errors.Is(err, context.Canceled) {
+		return breakerResultExcluded
+	}
+
+	if errors.Is(err, context.DeadlineExceeded) && !containsNonContextTimeout(err) {
+		return breakerResultExcluded
+	}
+
+	return breakerResultFailure
+}
+
+func containsNonContextTimeout(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		return slices.ContainsFunc(joined.Unwrap(), containsNonContextTimeout)
+	}
+
+	unwrapped := errors.Unwrap(err)
+	if unwrapped == nil && errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+
+	if timeoutErr, ok := err.(interface{ Timeout() bool }); ok && timeoutErr.Timeout() {
+		return true
+	}
+
+	return containsNonContextTimeout(unwrapped)
 }

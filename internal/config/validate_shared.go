@@ -66,12 +66,8 @@ func (c *Config) validateWebSearch(problems []string) []string {
 		mode = WebSearchModeDisabled
 	}
 
-	if mode != WebSearchModeDisabled && mode != WebSearchModeIsolated {
-		problems = append(problems, "WEB_SEARCH_MODE must be disabled or isolated")
-	}
-
-	if mode == WebSearchModeIsolated && !c.GuardEnabled {
-		problems = append(problems, "GUARD_ENABLED must be true when WEB_SEARCH_MODE=isolated")
+	if mode != WebSearchModeDisabled {
+		problems = append(problems, "WEB_SEARCH_MODE must be disabled until trusted fetch is implemented")
 	}
 
 	if c.WebSearchResearchTimeout < 0 {

@@ -18,7 +18,7 @@ func TestBreaker_UnrelatedTimeout_4ed67a8d(t *testing.T) {
 		t.Fatalf("half-open probe rejected: %v", err)
 	}
 
-	if !probeToken {
+	if probeToken.permitID == 0 {
 		t.Fatal("beforeExecute in half-open did not grant a probe token")
 	}
 
@@ -36,11 +36,11 @@ func TestBreaker_UnrelatedTimeout_4ed67a8d(t *testing.T) {
 		t.Fatal("second concurrent probe should be rejected while the single slot is held")
 	}
 
-	if unrelatedToken {
+	if unrelatedToken.permitID != 0 {
 		t.Fatal("rejected request must not hold a probe token")
 	}
 
-	b.afterExecute(unrelatedToken, context.DeadlineExceeded)
+	b.afterExecute(t.Context(), unrelatedToken, context.DeadlineExceeded)
 
 	b.mu.Lock()
 
@@ -51,7 +51,7 @@ func TestBreaker_UnrelatedTimeout_4ed67a8d(t *testing.T) {
 		t.Fatalf("halfOpenRequests = %d after unrelated timeout, want 1 (probe slot must not be released by a non-probe request)", after)
 	}
 
-	b.afterExecute(probeToken, context.DeadlineExceeded)
+	b.afterExecute(t.Context(), probeToken, context.DeadlineExceeded)
 
 	b.mu.Lock()
 

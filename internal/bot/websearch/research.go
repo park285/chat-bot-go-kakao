@@ -89,7 +89,7 @@ func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, []st
 			{Role: cliproxy.MessageRoleDeveloper, Content: p.developer},
 			{Role: cliproxy.MessageRoleUser, Content: "research_request_json:\n" + string(input)},
 		},
-		AllowWebSearch:        true,
+		AllowWebSearch:        false,
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
 		ResponseFormat: &cliproxy.ResponseFormat{

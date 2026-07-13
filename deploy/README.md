@@ -2,12 +2,14 @@
 
 ## Docker
 
-- `docker/Dockerfile`: `bot` image build definition. Build context is the repository root.
+- `docker/Dockerfile`: checksum-verified production target `bot` and explicit sibling-source development target `bot-workspace`. Production Compose always selects `bot`; `bot-workspace` requires manually supplied `shared_go_workspace` and `iris_client_go_workspace` contexts.
 
 ## Compose
 
 - `compose/infra.yml`: local/infra stack (`bot`, `valkey`, `postgres`).
 - `compose/chatbotgo.yml`: production ChatBotGo lane (`bot-chatbotgo`) that joins the infra network.
+
+The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, Compose reads it through `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token`; health and readiness endpoints remain on their existing listeners and do not use this token.
 
 Use repository scripts for operational restarts:
 

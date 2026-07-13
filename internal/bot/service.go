@@ -25,6 +25,7 @@ type Service struct {
 	downloadImageFn   func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
 	inlineCommandJobs bool
 	nicknameEvents    *memberidentity.NicknameEventDeduper
+	paidWork          *paidWorkLimiter
 	observedRoomsMu   sync.Mutex
 	observedRooms     map[string]struct{}
 }
@@ -128,6 +129,7 @@ func buildService(
 		escalationCtl:        newEscalationController(features.escalation, core.metrics, core.logger),
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
+		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
 		observedRooms:        make(map[string]struct{}),
 	}
 

@@ -39,7 +39,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *CompletionReq
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(breaker, func() (CompletionResult, error) {
+	output, err := executeWithBreaker(ctx, breaker, func() (CompletionResult, error) {
 		completion, err := c.openai.Chat.Completions.New(ctx, params, completionRequestOptions(req)...)
 		if err != nil {
 			return CompletionResult{}, fmt.Errorf("create chat completion: %w", err)
@@ -81,7 +81,7 @@ func (c *Client) completeStreamChatCompletions(ctx context.Context, req *Complet
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(breaker, func() (CompletionResult, error) {
+	output, err := executeWithBreaker(ctx, breaker, func() (CompletionResult, error) {
 		return c.runChatCompletionStream(ctx, &params, resolvedModel, onFirstToken)
 	})
 	if err != nil {

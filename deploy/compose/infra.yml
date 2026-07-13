@@ -45,9 +45,6 @@ x-build: &default-build
     CREATED: ${CREATED:-unknown}
   provenance: mode=max
   sbom: true
-  additional_contexts:
-    shared_go_workspace: ${SHARED_GO_WORKSPACE_PATH:-../../../shared-go}
-    iris_client_go_workspace: ${IRIS_CLIENT_GO_WORKSPACE_PATH:-../../../iris-client-go}
 
 x-app-file-log-env: &app-file-log-env
   LOG_LEVEL: ${LOG_LEVEL:-info}

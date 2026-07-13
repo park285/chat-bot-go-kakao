@@ -42,7 +42,7 @@ func TestWebSearchPackageCannotImportDurableState(t *testing.T) {
 	}
 }
 
-func TestOnlyResearchBoundaryCanEnableProviderWebSearch(t *testing.T) {
+func TestProviderWebSearchRemainsDisabledWithoutTrustedFetch(t *testing.T) {
 	t.Parallel()
 
 	botRoot := filepath.Clean("..")
@@ -85,8 +85,7 @@ func TestOnlyResearchBoundaryCanEnableProviderWebSearch(t *testing.T) {
 		t.Fatalf("walk bot source: %v", err)
 	}
 
-	want := filepath.ToSlash(filepath.Join("..", "websearch", "research.go"))
-	if len(enabledAt) != 1 || enabledAt[0] != want {
-		t.Fatalf("AllowWebSearch=true locations = %v, want [%s]", enabledAt, want)
+	if len(enabledAt) != 0 {
+		t.Fatalf("AllowWebSearch=true locations = %v, want none without trusted fetch", enabledAt)
 	}
 }

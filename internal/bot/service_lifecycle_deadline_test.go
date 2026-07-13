@@ -204,7 +204,7 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 
 	remaining := make(chan time.Duration, 1)
 
-	if ok := enqueueCommandJob(t.Context(), svc, "law", &messageContext{}, func() {}, func(jobCtx context.Context, _ *messageContext) {
+	if ok := enqueueCommandJob(t.Context(), svc, "law", &messageContext{UserID: "user-1"}, func() {}, func(jobCtx context.Context, _ *messageContext) {
 		deadline, hasDeadline := jobCtx.Deadline()
 		if !hasDeadline {
 			remaining <- 0

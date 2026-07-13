@@ -33,7 +33,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 
 	wantPrefix := []cliproxy.Message{
-		{Role: promptcomposer.MessageRoleSystem, Content: testRoleSystem},
+		{Role: promptcomposer.MessageRoleSystem, Content: "test system instruction"},
 		{Role: promptcomposer.MessageRoleDeveloper, Content: "developer"},
 		{Role: promptcomposer.MessageRoleDeveloper, Content: "final output rules"},
 	}

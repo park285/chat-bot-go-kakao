@@ -83,8 +83,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **Worker profile 계약:** Iris pipeline profile은 strict diagnostics envelope와 producer hash까지 검증합니다. ChatBotGo job profile은 시작 시 immutable snapshot으로 적용하며, 관측된 Iris hash drift는 metric/로그로 알린 뒤 controlled restart로 갱신합니다.
 * **Prompt guard v3:** baseline policy와 한/영 rule은 `shared-go` 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** 기억 후보·retrieval·session patch·simulation state처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
-* **격리형 web research:** `WEB_SEARCH_MODE` 기본값은 `disabled`입니다. `isolated`는 `GUARD_ENABLED=true`일 때만 허용되며, 현재 질문·locale·날짜와 research-only instruction만 포함한 non-retried LLM call을 최대 한 번 추가한 뒤 검증된 bounded JSON만 provider tool이 없는 본 답변 synthesis에 전달합니다. 연구 실패는 partial data 없이 `web_search_error` context로 강등됩니다.
-* **비용·배포 gate:** `isolated`는 요청당 LLM call을 하나 더 만들 수 있으므로 별도의 incremental-cost 및 deploy 승인이 없으면 배포 설정을 `WEB_SEARCH_MODE=disabled`로 유지해야 합니다.
+* **격리형 web research:** `WEB_SEARCH_MODE`는 trusted fetch 경계가 구현될 때까지 `disabled`만 허용됩니다. 연구 경로가 다시 활성화될 때도 raw provider 결과의 URL은 synthesis wire에 전달하지 않고, 검증된 fetch 산출물만 untrusted evidence로 전달해야 합니다.
 * **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`/미설정이면 prune 루프가 비활성화됩니다.
 
 ### CLIProxy 인증 세션 갱신 절차

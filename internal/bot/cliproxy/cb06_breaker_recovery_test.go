@@ -24,7 +24,7 @@ func tripBreakerOpen(b *responseBreaker, failureThreshold uint32) {
 			continue
 		}
 
-		b.afterExecute(probeToken, errors.New("backend failure"))
+		b.afterExecute(context.Background(), probeToken, errors.New("backend failure"))
 	}
 }
 
@@ -44,14 +44,14 @@ func TestCB06BreakerHalfOpenRecoversAfterExcludedProbe_b0e9f218(t *testing.T) {
 		t.Fatalf("half-open probe rejected: %v", err)
 	}
 
-	b.afterExecute(probeToken, context.DeadlineExceeded)
+	b.afterExecute(t.Context(), probeToken, context.DeadlineExceeded)
 
 	nextToken, err := b.beforeExecute()
 	if err != nil {
 		t.Fatalf("breaker stuck after excluded probe released slot: %v", err)
 	}
 
-	b.afterExecute(nextToken, nil)
+	b.afterExecute(t.Context(), nextToken, nil)
 
 	if b.state != responseBreakerStateClosed {
 		t.Fatalf("state = %q, want closed after successful probe", b.state)

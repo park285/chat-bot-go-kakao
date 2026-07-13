@@ -160,18 +160,19 @@ type Runtime interface {
 type Deps struct {
 	Runtime Runtime
 
-	Sessions     SessionStore
-	ImageCreator ImageCreator
-	ImageReplier ReplySender
-	Guard        PromptGuard
-	Messages     *messageprovider.Provider
-	Prompts      *prompt.Store
-	Metrics      Metrics
-	Logger       *slog.Logger
-	DrawPool     TaskQueue
-	DrawStates   StateRepository
-	JobTimeout   time.Duration
-	MaxQueueAge  time.Duration
+	Sessions        SessionStore
+	ImageCreator    ImageCreator
+	ImageReplier    ReplySender
+	Guard           PromptGuard
+	Messages        *messageprovider.Provider
+	Prompts         *prompt.Store
+	Metrics         Metrics
+	Logger          *slog.Logger
+	DrawPool        TaskQueue
+	DrawStates      StateRepository
+	AcquirePaidWork func(ctx context.Context, meta *MessageMeta) (func(), bool)
+	JobTimeout      time.Duration
+	MaxQueueAge     time.Duration
 }
 
 type Controller struct {

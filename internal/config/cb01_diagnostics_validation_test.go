@@ -64,6 +64,15 @@ func TestCB01MetricsRejectsNonLoopbackBindWithoutOverride_272c6886(t *testing.T)
 		t.Fatalf("override should allow non-loopback metrics bind, got %#v", problems)
 	}
 
+	if problems := cfg.validateBotDiagnostics(); !containsSubstring(problems, "CHATBOTGO_METRICS_AUTH_TOKEN must contain at least 32 bytes") {
+		t.Fatalf("non-loopback metrics must require authentication, got %#v", problems)
+	}
+
+	cfg.MetricsAuthToken = "0123456789abcdef0123456789abcdef"
+	if problems := cfg.validateBotDiagnostics(); containsSubstring(problems, "CHATBOTGO_METRICS_AUTH_TOKEN") {
+		t.Fatalf("strong metrics token should satisfy authentication validation, got %#v", problems)
+	}
+
 	cfg.MetricsAllowNonLoopback = false
 	cfg.MetricsListenAddr = "127.0.0.1:31091"
 

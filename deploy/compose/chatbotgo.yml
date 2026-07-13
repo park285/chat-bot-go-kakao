@@ -28,13 +28,8 @@ x-go-build-base: &go-build-base
     VERSION: ${VERSION:-dev}
     REVISION: ${REVISION:-unknown}
     CREATED: ${CREATED:-unknown}
-    SHARED_GO_REVISION: ${SHARED_GO_REVISION:-unknown}
-    IRIS_CLIENT_GO_REVISION: ${IRIS_CLIENT_GO_REVISION:-unknown}
   provenance: mode=max
   sbom: true
-  additional_contexts:
-    shared_go_workspace: ${SHARED_GO_WORKSPACE_PATH:-../../../shared-go}
-    iris_client_go_workspace: ${IRIS_CLIENT_GO_WORKSPACE_PATH:-../../../iris-client-go}
 
 x-go-healthcheck: &go-healthcheck
   interval: 30s
@@ -72,6 +67,7 @@ services:
       METRICS_ENABLED: "true"
       CHATBOTGO_METRICS_ADDR: ${CHATBOTGO_METRICS_ADDR:-0.0.0.0:31091}
       CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK: ${CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK:-true}
+      CHATBOTGO_METRICS_AUTH_TOKEN_FILE: ${CHATBOTGO_METRICS_AUTH_TOKEN_FILE:-/run/chatbotgo/certs/metrics-auth-token}
       CHATBOTGO_PPROF_ADDR: ${CHATBOTGO_PPROF_ADDR:-}
     healthcheck:
       <<: *go-healthcheck

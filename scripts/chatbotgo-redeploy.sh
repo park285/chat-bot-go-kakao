@@ -215,6 +215,10 @@ verify_container_binary_build_metadata() {
     return 1
   fi
 
+  if ! verify_production_module_metadata "$name" "$metadata"; then
+    return 1
+  fi
+
   echo "[chatbotgo-redeploy] ${name} binary build metadata verified"
 }
 
@@ -238,19 +242,17 @@ container_image_label() {
 
 verify_container_image_provenance() {
   local container_id="$1"
-  local version revision created shared_go_revision iris_client_go_revision
+  local version revision created
 
   version="$(container_image_label "$container_id" "org.opencontainers.image.version")"
   revision="$(container_image_label "$container_id" "org.opencontainers.image.revision")"
   created="$(container_image_label "$container_id" "org.opencontainers.image.created")"
-  shared_go_revision="$(container_image_label "$container_id" "io.kapu.shared-go.revision")"
-  iris_client_go_revision="$(container_image_label "$container_id" "io.kapu.iris-client-go.revision")"
 
   if [[ -z "$version" || "$version" == "<no value>" || "$version" == "dev" || "$version" == "unknown" ]]; then
     echo "[chatbotgo-redeploy] container image has no exact version provenance" >&2
     return 1
   fi
-  if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || ! "$shared_go_revision" =~ ^[0-9a-f]{40}$ || ! "$iris_client_go_revision" =~ ^[0-9a-f]{40}$ ]]; then
+  if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
     echo "[chatbotgo-redeploy] container image has incomplete source revision provenance" >&2
     return 1
   fi
@@ -269,8 +271,6 @@ verify_container_image_provenance() {
   fi
 
   require_matching_revision "image REVISION" "${REVISION:-}" "$revision" || return 1
-  require_matching_revision "image SHARED_GO_REVISION" "${SHARED_GO_REVISION:-}" "$shared_go_revision" || return 1
-  require_matching_revision "image IRIS_CLIENT_GO_REVISION" "${IRIS_CLIENT_GO_REVISION:-}" "$iris_client_go_revision" || return 1
 
   echo "[chatbotgo-redeploy] image provenance verified: version=${version}, revision=${revision}"
 }
@@ -331,7 +331,7 @@ log_step "redeploying chatbotgo stack"
 log_step "runtime uid/gid: ${CHATBOTGO_UID}:${CHATBOTGO_GID}"
 if [[ -n "$BUILD_FLAG" ]]; then
   configure_chatbotgo_build_metadata "$ROOT_DIR"
-  log_step "build provenance: version=${VERSION}, revision=${REVISION}, shared-go=${SHARED_GO_REVISION}, iris-client-go=${IRIS_CLIENT_GO_REVISION}"
+  log_step "build provenance: version=${VERSION}, revision=${REVISION}; dependency versions and sums come from reviewed go.mod/go.sum"
   log_step "building go binaries on host"
   build_host_binaries_in_temp_dir
   log_step "building chatbotgo images"

@@ -84,32 +84,47 @@ func TestRunStreamNotifiers_NoNotifyWhenDoneBeforeFirst(t *testing.T) {
 func TestRunStreamNotifiers_FirstNotifyOnly(t *testing.T) {
 	t.Parallel()
 
-	assertStreamNotifierCount(t, 10*time.Millisecond, 200*time.Millisecond, 50*time.Millisecond, 1)
+	assertStreamNotifierCount(t, 10*time.Millisecond, time.Hour, 1)
 }
 
 func TestRunStreamNotifiers_BothNotifies(t *testing.T) {
 	t.Parallel()
 
-	assertStreamNotifierCount(t, 10*time.Millisecond, 30*time.Millisecond, 100*time.Millisecond, 2)
+	assertStreamNotifierCount(t, 10*time.Millisecond, 30*time.Millisecond, 2)
 }
 
-func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay, finishAfter time.Duration, wantMessages int) {
+func assertStreamNotifierCount(t *testing.T, firstDelay, secondDelay time.Duration, wantMessages int) {
 	t.Helper()
 
-	replier := &stubReplier{}
+	replier := &stubReplier{started: make(chan struct{}, wantMessages)}
 	svc := newMinimalServiceWithStreamGen(t, replier, &stubStreamGenerator{answer: "ok"})
 
 	svc.streamNotifyFirstDelay = firstDelay
 	svc.streamNotifySecondDelay = secondDelay
 
 	doneCh := make(chan struct{})
+	finished := make(chan struct{})
 
 	go func() {
-		time.Sleep(finishAfter)
-		close(doneCh)
+		(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+		close(finished)
 	}()
 
-	(answer.Controller{Deps: answerDepsVal(svc)}).RunStreamNotifiers(t.Context(), &messageContext{UserID: captureTestUserID, RoomID: captureTestRoomID}, doneCh)
+	for range wantMessages {
+		select {
+		case <-replier.started:
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for stream notification")
+		}
+	}
+
+	close(doneCh)
+
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("stream notifier did not stop after completion")
+	}
 
 	if len(replier.messages) != wantMessages {
 		t.Fatalf("messages = %d, want %d", len(replier.messages), wantMessages)

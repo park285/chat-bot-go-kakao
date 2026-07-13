@@ -55,23 +55,65 @@ EOF
 	}
 }
 
-func TestConfigureChatbotgoBuildMetadataUsesCleanSourceRevisions(t *testing.T) {
+func TestVerifyProductionModuleMetadataMatchesReviewedModules(t *testing.T) {
+	root := repoRoot(t)
+	script := `
+set -euo pipefail
+. "$LIB"
+cd "$ROOT"
+metadata="fixture"
+for module in github.com/park285/shared-go github.com/park285/iris-client-go; do
+  expected="$(GOWORK=off GOFLAGS=-mod=readonly go list -mod=readonly -m -f '{{.Version}} {{.Sum}}' "$module")"
+  metadata+=$'\n\tdep\t'"${module}"$'\t'"${expected/ /$'\t'}"
+done
+verify_production_module_metadata "bot" "$metadata"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = append(os.Environ(),
+		"LIB="+filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"ROOT="+root,
+	)
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("verify_production_module_metadata failed: %v\n%s", err, out)
+	}
+}
+
+func TestVerifyProductionModuleMetadataRejectsWorkspaceReplacement(t *testing.T) {
+	root := repoRoot(t)
+	script := `
+set -euo pipefail
+. "$LIB"
+cd "$ROOT"
+metadata=$'fixture\n\tdep\tgithub.com/park285/shared-go\t(devel)\n\tdep\tgithub.com/park285/iris-client-go\t(devel)'
+verify_production_module_metadata "bot" "$metadata"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = append(os.Environ(),
+		"LIB="+filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"ROOT="+root,
+	)
+
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("workspace-replaced metadata unexpectedly accepted:\n%s", out)
+	}
+}
+
+func TestConfigureChatbotgoBuildMetadataUsesCleanApplicationRevision(t *testing.T) {
 	root := initBuildMetadataGitRepo(t, "chatbotgo")
-	sharedGo := initBuildMetadataGitRepo(t, "shared-go")
-	irisClientGo := initBuildMetadataGitRepo(t, "iris-client-go")
 	script := `
 set -euo pipefail
 . "$LIB"
 configure_chatbotgo_build_metadata "$ROOT"
-printf '%s\n' "$VERSION" "$REVISION" "$SHARED_GO_REVISION" "$IRIS_CLIENT_GO_REVISION" "$CREATED"
+printf '%s\n' "$VERSION" "$REVISION" "$CREATED"
 `
 	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
 
 	cmd.Env = append(os.Environ(),
 		"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
 		"ROOT="+root,
-		"SHARED_GO_WORKSPACE_PATH="+sharedGo,
-		"IRIS_CLIENT_GO_WORKSPACE_PATH="+irisClientGo,
 	)
 
 	out, err := cmd.CombinedOutput()
@@ -80,26 +122,24 @@ printf '%s\n' "$VERSION" "$REVISION" "$SHARED_GO_REVISION" "$IRIS_CLIENT_GO_REVI
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) != 5 {
-		t.Fatalf("metadata lines = %q, want 5 lines", lines)
+	if len(lines) != 3 {
+		t.Fatalf("metadata lines = %q, want 3 lines", lines)
 	}
 
-	for i, revision := range lines[1:4] {
-		if len(revision) != 40 {
-			t.Fatalf("revision[%d] = %q, want full SHA", i, revision)
-		}
+	if len(lines[1]) != 40 {
+		t.Fatalf("revision = %q, want full SHA", lines[1])
 	}
 
 	if lines[0] != "0.0.0+g"+lines[1][:12] {
 		t.Fatalf("VERSION = %q, want revision-derived version", lines[0])
 	}
 
-	if lines[4] == "" || lines[4] == "unknown" {
-		t.Fatalf("CREATED = %q, want timestamp", lines[4])
+	if lines[2] == "" || lines[2] == "unknown" {
+		t.Fatalf("CREATED = %q, want timestamp", lines[2])
 	}
 }
 
-func TestConfigureChatbotgoBuildMetadataRejectsDirtyDependency(t *testing.T) {
+func TestConfigureChatbotgoBuildMetadataDoesNotUseSiblingWorkspaces(t *testing.T) {
 	root := initBuildMetadataGitRepo(t, "chatbotgo")
 	sharedGo := initBuildMetadataGitRepo(t, "shared-go")
 	irisClientGo := initBuildMetadataGitRepo(t, "iris-client-go")
@@ -122,13 +162,8 @@ configure_chatbotgo_build_metadata "$ROOT"
 		"IRIS_CLIENT_GO_WORKSPACE_PATH="+irisClientGo,
 	)
 
-	out, err := cmd.CombinedOutput()
-	if err == nil {
-		t.Fatalf("configure_chatbotgo_build_metadata unexpectedly accepted dirty dependency\n%s", out)
-	}
-
-	if !strings.Contains(string(out), "refusing to build from dirty shared-go worktree") {
-		t.Fatalf("dirty dependency error = %q", out)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("configure_chatbotgo_build_metadata used sibling workspace: %v\n%s", err, out)
 	}
 }
 

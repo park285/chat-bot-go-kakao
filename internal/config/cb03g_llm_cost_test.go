@@ -18,7 +18,7 @@ func TestCB03gWebSearchDisabledByDefault_c44c7add(t *testing.T) {
 	}
 }
 
-func TestWebSearchModeValidationRejectsUnknownAndNegativeTimeout(t *testing.T) {
+func TestWebSearchModeValidationRejectsEnabledModesAndNegativeTimeout(t *testing.T) {
 	t.Parallel()
 
 	cfg := &Config{WebSearchConfig: WebSearchConfig{
@@ -27,7 +27,7 @@ func TestWebSearchModeValidationRejectsUnknownAndNegativeTimeout(t *testing.T) {
 	problems := cfg.validateWebSearch(nil)
 
 	for _, want := range []string{
-		"WEB_SEARCH_MODE must be disabled or isolated",
+		"WEB_SEARCH_MODE must be disabled until trusted fetch is implemented",
 		"WEB_SEARCH_RESEARCH_TIMEOUT must be >= 0",
 	} {
 		if !slices.Contains(problems, want) {
@@ -36,7 +36,7 @@ func TestWebSearchModeValidationRejectsUnknownAndNegativeTimeout(t *testing.T) {
 	}
 }
 
-func TestWebSearchIsolatedRequiresGuard(t *testing.T) {
+func TestWebSearchIsolatedRemainsDisabledWithoutTrustedFetch(t *testing.T) {
 	t.Parallel()
 
 	cfg := &Config{
@@ -45,7 +45,7 @@ func TestWebSearchIsolatedRequiresGuard(t *testing.T) {
 	}
 	problems := cfg.validateWebSearch(nil)
 
-	if !slices.Contains(problems, "GUARD_ENABLED must be true when WEB_SEARCH_MODE=isolated") {
+	if !slices.Contains(problems, "WEB_SEARCH_MODE must be disabled until trusted fetch is implemented") {
 		t.Fatalf("validateWebSearch() = %v", problems)
 	}
 }

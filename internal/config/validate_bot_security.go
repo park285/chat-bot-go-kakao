@@ -3,10 +3,18 @@ package config
 import "strings"
 
 func (c *Config) validateBotDiagnostics() []string {
+	const minMetricsAuthTokenBytes = 32
+
 	var problems []string
 
-	if c.MetricsEnabled && strings.TrimSpace(c.MetricsListenAddr) != "" && !isLoopbackBindAddr(c.MetricsListenAddr) && !c.MetricsAllowNonLoopback {
-		problems = append(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback (set CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK=true to override)")
+	if c.MetricsEnabled && strings.TrimSpace(c.MetricsListenAddr) != "" && !isLoopbackBindAddr(c.MetricsListenAddr) {
+		if !c.MetricsAllowNonLoopback {
+			problems = append(problems, "CHATBOTGO_METRICS_ADDR must bind to loopback (set CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK=true to override)")
+		}
+
+		if len(strings.TrimSpace(c.MetricsAuthToken)) < minMetricsAuthTokenBytes {
+			problems = append(problems, "CHATBOTGO_METRICS_AUTH_TOKEN must contain at least 32 bytes when metrics bind outside loopback")
+		}
 	}
 
 	if strings.TrimSpace(c.PprofListenAddr) != "" {

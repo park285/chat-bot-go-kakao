@@ -82,6 +82,7 @@ type Deps struct {
 	GenerationTimeout time.Duration
 	JobTimeout        time.Duration
 	MaxQueueAge       time.Duration
+	AcquirePaidWork   func(ctx context.Context, meta *MessageMeta) (func(), bool)
 
 	RejectIfBanned                func(meta *MessageMeta) bool
 	SendReplyWithPolicy           func(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool

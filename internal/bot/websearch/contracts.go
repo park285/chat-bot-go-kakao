@@ -47,14 +47,25 @@ var (
 )
 
 type ResearchResult struct {
-	SchemaVersion int      `json:"schema_version"`
-	Queries       []string `json:"queries"`
-	Sources       []Source `json:"sources"`
+	SchemaVersion int              `json:"schema_version"`
+	Queries       []string         `json:"queries"`
+	Sources       []ResearchSource `json:"sources"`
 }
 
-type Source struct {
+type ResearchSource struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
+	Excerpt string `json:"excerpt"`
+}
+
+type SynthesisResearchResult struct {
+	SchemaVersion int               `json:"schema_version"`
+	Queries       []string          `json:"queries"`
+	Sources       []SynthesisSource `json:"sources"`
+}
+
+type SynthesisSource struct {
+	Title   string `json:"title"`
 	Excerpt string `json:"excerpt"`
 }
 

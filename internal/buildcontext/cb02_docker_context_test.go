@@ -74,14 +74,14 @@ func TestCB02DockerfileBuildsBinariesFromSource_1caa4570(t *testing.T) {
 
 	for _, want := range []string{
 		"FROM --platform=$BUILDPLATFORM golang:1.26.5-bookworm@sha256:",
-		"AS source-build",
+		"AS production-build",
 		"go mod download",
 		"go build -tags timetzdata -trimpath",
 		"-o /out/bot ./cmd/bot",
 		"-o /out/db-migrate ./cmd/db-migrate",
 		"-o /out/healthcheck ./cmd/healthcheck",
-		"go version -m /out/bot | grep -q -- '-pgo='",
-		"COPY --from=source-build",
+		"go version -m /out/bot > /out/build-modules.txt",
+		"COPY --from=production-build",
 	} {
 		if !strings.Contains(dockerfile, want) {
 			t.Fatalf("Dockerfile missing source-build contract %q", want)

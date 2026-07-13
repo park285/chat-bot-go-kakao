@@ -135,7 +135,7 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 		return result, nil
 	}
 
-	result, err := executeWithBreaker(c.breaker, func() (*ImageGenerationResult, error) {
+	result, err := executeWithBreaker(ctx, c.breaker, func() (*ImageGenerationResult, error) {
 		return c.runImageGenerationStream(ctx, payload, model, outputFormat)
 	})
 	if err != nil {
@@ -183,7 +183,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 		return output, nil
 	}
 
-	output, err := executeWithBreaker(c.breakerForRequest(req), func() (CompletionResult, error) {
+	output, err := executeWithBreaker(ctx, c.breakerForRequest(req), func() (CompletionResult, error) {
 		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
 	})
 	if err != nil {

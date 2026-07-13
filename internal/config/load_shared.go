@@ -37,6 +37,7 @@ func applySharedBaseEnvConfig(cfg *Config) {
 	cfg.MetricsPublicEnabled = envutil.Bool("METRICS_PUBLIC_ENABLED", false)
 	cfg.MetricsListenAddr = envutil.String("CHATBOTGO_METRICS_ADDR", "")
 	cfg.MetricsAllowNonLoopback = envutil.Bool("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false)
+	cfg.MetricsAuthToken = envutil.StringOrFile("CHATBOTGO_METRICS_AUTH_TOKEN", "")
 	cfg.PprofListenAddr = envutil.String("CHATBOTGO_PPROF_ADDR", "")
 	cfg.PprofAllowNonLoopback = envutil.Bool("CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", false)
 	cfg.ReadyRuntimePublic = envutil.Bool("READY_RUNTIME_PUBLIC", false)

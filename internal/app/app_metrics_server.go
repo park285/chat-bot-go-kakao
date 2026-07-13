@@ -1,7 +1,10 @@
 package app
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"net/http"
+	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/observability"
@@ -12,7 +15,7 @@ import (
 func newMetricsListener(cfg *config.Config, metrics *observability.Metrics) *http.Server {
 	// crosscutting:allow 내부 전용 평문 metrics 리스너(외부 미노출), 단일 Prometheus 핸들러
 	mux := http.NewServeMux()
-	mux.Handle("/metrics", metrics.Handler())
+	mux.Handle("/metrics", authenticatedMetricsHandler(metrics.Handler(), cfg.MetricsAuthToken))
 
 	return &http.Server{
 		Addr:              cfg.MetricsListenAddr,
@@ -22,6 +25,28 @@ func newMetricsListener(cfg *config.Config, metrics *observability.Metrics) *htt
 		WriteTimeout:      cfg.HTTPWriteTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
 	}
+}
+
+func authenticatedMetricsHandler(next http.Handler, token string) http.Handler {
+	if strings.TrimSpace(token) == "" {
+		return next
+	}
+
+	expected := sha256.Sum256([]byte(token))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme, candidate, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+		candidateHash := sha256.Sum256([]byte(candidate))
+
+		if !ok || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(expected[:], candidateHash[:]) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (a *App) metricsListenerEnabled() bool {

@@ -12,7 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
-const validResearchJSON = `{"schema_version":1,"queries":["current topic"],"sources":[{"title":"Official source","url":"https://example.com/news","excerpt":"Current factual evidence."}]}`
+const validResearchJSON = `{"schema_version":1,"queries":["current topic"],"sources":[{"title":"Official source","url":"https://www.iana.org/domains/reserved","excerpt":"Current factual evidence."}]}`
 
 type researchTestGenerator struct {
 	result   cliproxy.CompletionResult
@@ -94,7 +94,7 @@ func newResearchTestPipeline(t *testing.T, generator Generator, guard Guard, met
 func assertIsolatedResearchRequest(t *testing.T, req *cliproxy.CompletionRequest) {
 	t.Helper()
 
-	if req == nil || !req.AllowWebSearch || !req.DisableRetries || !req.DisableCircuitBreaker || req.CacheKey != "" || req.Model != "" {
+	if req == nil || req.AllowWebSearch || !req.DisableRetries || !req.DisableCircuitBreaker || req.CacheKey != "" || req.Model != "" {
 		t.Fatalf("research request boundary = %#v", req)
 	}
 

@@ -108,6 +108,10 @@ var ErrStreamIncomplete = errors.New("cliproxy response stream did not complete"
 
 var ErrStreamFailed = errors.New("cliproxy response stream reported failure")
 
+var ErrMalformedProviderEnvelope = errors.New("cliproxy provider response envelope is malformed")
+
+var ErrMalformedModelOutput = errors.New("cliproxy model output is malformed")
+
 var ErrInputTokenCountUnsupported = errors.New("cliproxy input token count unavailable")
 
 type provider string

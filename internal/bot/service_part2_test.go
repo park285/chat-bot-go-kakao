@@ -14,6 +14,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
@@ -317,7 +318,7 @@ chat_summary:
   developer: "chat summary developer"
   user: "roomId: {roomId}\nthreadId: {threadId}\ncount: {messageCount}\n{messages_json}"
 bot:
-  system: "system"
+  system: "test system instruction"
   developer: "developer"
   developer_guidance:
     context: "developer context"
@@ -363,6 +364,15 @@ memory:
 `)
 	if err != nil {
 		t.Fatalf("NewStoreFromYAML() error = %v", err)
+	}
+
+	systemPrompt, err := store.Static("bot.system")
+	if err != nil {
+		t.Fatalf("Static(bot.system) error = %v", err)
+	}
+
+	if _, err := generationprotect.NewFromInstructionTexts(systemPrompt); err != nil {
+		t.Fatalf("bot.system generation protection error = %v", err)
 	}
 
 	return store
