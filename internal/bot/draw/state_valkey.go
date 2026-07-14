@@ -144,47 +144,85 @@ func (s *ValkeyDrawStateStore) scanStateKeys(
 	seen := make(map[string]struct{}, limits.maxRecords)
 	keys := make([]string, 0, limits.maxRecords)
 
-	var cursor uint64
+	nodes := s.client.Nodes()
+	if len(nodes) == 0 {
+		nodes = map[string]valkey.Client{"default": s.client}
+	}
 
-	for {
-		scan, err := s.client.Do(ctx, s.client.B().Scan().Cursor(cursor).Match(drawStateKeyPrefix+"*").Count(128).Build()).AsScanEntry()
-		if err != nil {
-			return nil, fmt.Errorf("scan draw state records: %w", err)
-		}
+	for nodeName, client := range nodes {
+		var cursor uint64
 
-		for _, key := range scan.Elements {
-			if _, replaced := replacements[key]; replaced {
-				continue
+		for {
+			scan, err := client.Do(ctx, client.B().Scan().Cursor(cursor).Match(drawStateKeyPrefix+"*").Count(128).Build()).AsScanEntry()
+			if err != nil {
+				return nil, fmt.Errorf("scan draw state records on node %q: %w", nodeName, err)
 			}
 
-			if _, duplicate := seen[key]; duplicate {
-				continue
+			for _, key := range scan.Elements {
+				if _, replaced := replacements[key]; replaced {
+					continue
+				}
+
+				if _, duplicate := seen[key]; duplicate {
+					continue
+				}
+
+				seen[key] = struct{}{}
+				keys = append(keys, key)
+
+				if len(keys) > limits.maxRecords {
+					return nil, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing global record count", len(keys), limits.maxRecords))
+				}
 			}
 
-			seen[key] = struct{}{}
-			keys = append(keys, key)
-
-			if len(keys) > limits.maxRecords {
-				return nil, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing global record count", len(keys), limits.maxRecords))
+			cursor = scan.Cursor
+			if cursor == 0 {
+				break
 			}
-		}
-
-		cursor = scan.Cursor
-		if cursor == 0 {
-			return keys, nil
 		}
 	}
+
+	return keys, nil
 }
 
 func (s *ValkeyDrawStateStore) storeEncodedRecord(ctx context.Context, keys []string, raw string) error {
-	for _, key := range keys {
-		resp := s.client.Do(ctx, s.client.B().Set().Key(key).Value(raw).Px(s.ttl).Build())
-		if err := resp.Error(); err != nil {
-			return fmt.Errorf("store draw state record: %w", err)
+	if err := s.client.Dedicated(func(client valkey.DedicatedClient) error {
+		if bindErr := bindDrawStateTransaction(ctx, client, s.client.Mode(), keys); bindErr != nil {
+			return fmt.Errorf("bind dedicated draw state transaction: %w", bindErr)
 		}
+
+		return storeDrawStateTransaction(ctx, client, keys, raw, s.ttl)
+	}); err != nil {
+		return fmt.Errorf("run draw state transaction on dedicated connection: %w", err)
 	}
 
 	return nil
+}
+
+func bindDrawStateTransaction(
+	ctx context.Context,
+	client valkey.DedicatedClient,
+	mode valkey.ClientMode,
+	keys []string,
+) error {
+	bindingKey := drawStateClusterBindingKey(mode, keys)
+	if bindingKey == "" {
+		return nil
+	}
+
+	if err := client.Do(ctx, client.B().Exists().Key(bindingKey).Build()).Error(); err != nil {
+		return fmt.Errorf("bind draw state transaction to key %q: %w", bindingKey, err)
+	}
+
+	return nil
+}
+
+func drawStateClusterBindingKey(mode valkey.ClientMode, keys []string) string {
+	if mode != valkey.ClientModeCluster || len(keys) == 0 {
+		return ""
+	}
+
+	return keys[0]
 }
 
 //nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
@@ -202,6 +240,8 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 	if err := validateDrawStateTTL(s.ttl, limits); err != nil {
 		return nil, false, fmt.Errorf("validate draw state TTL: %w", err)
 	}
+
+	var found *drawStateRecord
 
 	for _, key := range keys {
 		candidate, getErr := s.getOne(ctx, key)
@@ -234,10 +274,16 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		record.encodedBytes = len(candidate.raw)
 		record.userKey = strings.TrimSpace(record.Meta.UserID)
 
-		return record.toState(), true, nil
+		if found == nil || record.StoredAt.After(found.StoredAt) {
+			found = &record
+		}
 	}
 
-	return nil, false, nil
+	if found == nil {
+		return nil, false, nil
+	}
+
+	return found.toState(), true, nil
 }
 
 func (s *ValkeyDrawStateStore) getOne(ctx context.Context, key string) (drawStateRawCandidate, error) {

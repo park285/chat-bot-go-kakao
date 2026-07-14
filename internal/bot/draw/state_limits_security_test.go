@@ -23,7 +23,7 @@ func TestDrawStateBackendsEnforceRawAndEncodedRecordLimits(t *testing.T) {
 			t.Parallel()
 
 			err := backend.store.Store(t.Context(), &ImageState{
-				Image: DrawImageBlob{Data: make([]byte, limits.maxImageBytes+1), MIMEType: "image/png"},
+				Image: DrawImageBlob{Data: make([]byte, limits.maxImageBytes+1), MIMEType: testImageMimePng},
 			}, &MessageMeta{RoomID: "room-raw", UserID: "user-raw"})
 			if !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("Store() error = %v, want ErrDrawStateLimitExceeded", err)
@@ -34,7 +34,7 @@ func TestDrawStateBackendsEnforceRawAndEncodedRecordLimits(t *testing.T) {
 			t.Parallel()
 
 			err := backend.store.Store(t.Context(), &ImageState{
-				Image: DrawImageBlob{Data: make([]byte, 120), MIMEType: "image/png"},
+				Image: DrawImageBlob{Data: make([]byte, 120), MIMEType: testImageMimePng},
 			}, &MessageMeta{RoomID: "room-encoded", UserID: "user-encoded"})
 			if !errors.Is(err, ErrDrawStateLimitExceeded) {
 				t.Fatalf("Store() error = %v, want encoded-size limit error", err)
@@ -59,7 +59,7 @@ func TestDrawStateBackendsEnforceUserAndGlobalAggregates(t *testing.T) {
 		t.Run(backend.name, func(t *testing.T) {
 			t.Parallel()
 
-			state := &ImageState{Image: DrawImageBlob{Data: []byte("image"), MIMEType: "image/png"}}
+			state := &ImageState{Image: DrawImageBlob{Data: []byte("image"), MIMEType: testImageMimePng}}
 			if err := backend.store.Store(t.Context(), state, &MessageMeta{RoomID: testRoomID, UserID: testUserID}); err != nil {
 				t.Fatalf("first Store(): %v", err)
 			}
@@ -82,7 +82,7 @@ func TestDrawStateBackendsEnforceUserAndGlobalAggregates(t *testing.T) {
 func TestDrawStateBackendsEnforceAggregateEncodedBytes(t *testing.T) {
 	t.Parallel()
 
-	state := &ImageState{Image: DrawImageBlob{Data: []byte("image-payload"), MIMEType: "image/png"}}
+	state := &ImageState{Image: DrawImageBlob{Data: []byte("image-payload"), MIMEType: testImageMimePng}}
 	meta := &MessageMeta{RoomID: "room-a", UserID: "user-a"}
 
 	prepared, err := prepareDrawStateRecord(state, meta, time.Now(), drawStateTTL, defaultDrawStateLimits())
@@ -171,8 +171,9 @@ func newDrawStateLimitBackends(t *testing.T, limits drawStateLimits) []drawState
 	server := miniredis.RunT(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
+		InitAddress:       []string{server.Addr()},
+		DisableCache:      true,
+		ForceSingleClient: true,
 	})
 	if err != nil {
 		t.Fatalf("new Valkey client: %v", err)

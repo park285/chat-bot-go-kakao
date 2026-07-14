@@ -119,34 +119,37 @@ func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*Ima
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	limits := normalizeDrawStateLimits(s.limits)
+
 	var found *drawStateRecord
 
 	for _, key := range keys {
 		item, ok := s.items[key]
-		if ok && found == nil {
+		if !ok {
+			continue
+		}
+
+		if s.now().Sub(item.StoredAt) > limits.maxTTL {
+			delete(s.items, key)
+
+			continue
+		}
+
+		if err := validateDrawStateRecord(item, limits); err != nil {
+			return nil, false, fmt.Errorf("validate stored draw state: %w", err)
+		}
+
+		if _, err := encodedDrawStateRecordSize(item, limits); err != nil {
+			return nil, false, fmt.Errorf("validate stored draw state size: %w", err)
+		}
+
+		if found == nil || item.StoredAt.After(found.StoredAt) {
 			found = item
 		}
 	}
 
 	if found == nil {
 		return nil, false, nil
-	}
-
-	limits := normalizeDrawStateLimits(s.limits)
-	if s.now().Sub(found.StoredAt) > limits.maxTTL {
-		for _, key := range keys {
-			delete(s.items, key)
-		}
-
-		return nil, false, nil
-	}
-
-	if err := validateDrawStateRecord(found, limits); err != nil {
-		return nil, false, fmt.Errorf("validate stored draw state: %w", err)
-	}
-
-	if _, err := encodedDrawStateRecordSize(found, limits); err != nil {
-		return nil, false, fmt.Errorf("validate stored draw state size: %w", err)
 	}
 
 	return found.toState(), true, nil

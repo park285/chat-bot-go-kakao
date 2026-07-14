@@ -38,7 +38,7 @@ func drawStateMetaToMessageMeta(meta drawStateMeta) *MessageMeta {
 }
 
 func drawStateStoreKeys(meta *MessageMeta) ([]string, error) {
-	keys, err := drawStateScopes(meta)
+	keys, err := drawStateTaggedScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state store keys: %w", err)
 	}
@@ -47,15 +47,45 @@ func drawStateStoreKeys(meta *MessageMeta) ([]string, error) {
 }
 
 func drawStateLookupScopes(meta *MessageMeta) ([]string, error) {
-	keys, err := drawStateScopes(meta)
+	keys, err := drawStateTaggedScopes(meta)
 	if err != nil {
 		return nil, fmt.Errorf("resolve draw state lookup scopes: %w", err)
+	}
+
+	legacy, err := drawStateScopes(meta)
+	if err != nil {
+		return nil, fmt.Errorf("resolve legacy draw state lookup scopes: %w", err)
+	}
+
+	return appendUniqueDrawStateKeys(keys, legacy), nil
+}
+
+func drawStateScopes(meta *MessageMeta) ([]string, error) {
+	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
+		return drawStateKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build legacy draw state scopes: %w", err)
 	}
 
 	return keys, nil
 }
 
-func drawStateScopes(meta *MessageMeta) ([]string, error) {
+func drawStateTaggedScopes(meta *MessageMeta) ([]string, error) {
+	keys, err := drawStateScopesWithBuilder(meta, func(encodedRoom, encodedUser, scope string) string {
+		return drawStateKeyPrefix + "{" + encodedRoom + ":" + encodedUser + "}:" + scope + ":" + encodedUser
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build tagged draw state scopes: %w", err)
+	}
+
+	return keys, nil
+}
+
+func drawStateScopesWithBuilder(
+	meta *MessageMeta,
+	build func(encodedRoom, encodedUser, scope string) string,
+) ([]string, error) {
 	if meta == nil {
 		return nil, ErrDrawStateCoordinationKey
 	}
@@ -70,31 +100,45 @@ func drawStateScopes(meta *MessageMeta) ([]string, error) {
 	encodedRoom := escapeDrawStateKeyPart(room)
 	encodedUser := escapeDrawStateKeyPart(user)
 
-	build := func(scope string) string {
-		return drawStateKeyPrefix + encodedRoom + ":" + scope + ":" + encodedUser
-	}
-
 	if tid := strings.TrimSpace(meta.ObservedThreadID); tid != "" {
-		keys := []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}
+		keys := []string{build(encodedRoom, encodedUser, pendingScopeThread+escapeDrawStateKeyPart(tid))}
 
 		if isOpenChat(meta) {
-			keys = append(keys, build(pendingScopeAnchor+escapeDrawStateKeyPart(tid)))
+			keys = append(keys, build(encodedRoom, encodedUser, pendingScopeAnchor+escapeDrawStateKeyPart(tid)))
 		}
 
 		return keys, nil
 	}
 
 	if tid := strings.TrimSpace(meta.ThreadID); tid != "" {
-		return []string{build(pendingScopeThread + escapeDrawStateKeyPart(tid))}, nil
+		return []string{build(encodedRoom, encodedUser, pendingScopeThread+escapeDrawStateKeyPart(tid))}, nil
 	}
 
 	if isOpenChat(meta) {
 		if anchor := strings.TrimSpace(meta.ChatLogID); anchor != "" {
-			return []string{build(pendingScopeAnchor + escapeDrawStateKeyPart(anchor))}, nil
+			return []string{build(encodedRoom, encodedUser, pendingScopeAnchor+escapeDrawStateKeyPart(anchor))}, nil
 		}
 	}
 
-	return []string{build(pendingScopeRoomRoot)}, nil
+	return []string{build(encodedRoom, encodedUser, pendingScopeRoomRoot)}, nil
+}
+
+func appendUniqueDrawStateKeys(keys, additional []string) []string {
+	seen := make(map[string]struct{}, len(keys)+len(additional))
+	result := make([]string, 0, len(keys)+len(additional))
+
+	for _, group := range [][]string{keys, additional} {
+		for _, key := range group {
+			if _, ok := seen[key]; ok {
+				continue
+			}
+
+			seen[key] = struct{}{}
+			result = append(result, key)
+		}
+	}
+
+	return result
 }
 
 func escapeDrawStateKeyPart(raw string) string {
