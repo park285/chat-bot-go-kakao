@@ -149,7 +149,7 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 			"event: response.output_text.delta\n"+
 				"data: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\n",
 			"event: response.completed\n"+
-				"data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-test\",\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":3},\"output_tokens\":5,\"output_tokens_details\":{\"reasoning_tokens\":2},\"total_tokens\":17}}}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-test\",\"status\":\"completed\",\"usage\":{\"input_tokens\":12,\"input_tokens_details\":{\"cached_tokens\":3},\"output_tokens\":5,\"output_tokens_details\":{\"reasoning_tokens\":2},\"total_tokens\":17}}}\n\n",
 		)
 	}))
 	defer server.Close()

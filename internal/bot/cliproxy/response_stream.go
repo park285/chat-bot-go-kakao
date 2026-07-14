@@ -58,11 +58,14 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 }
 
 type responseCompletedEvent struct {
-	Type     string `json:"type"`
-	Response struct {
-		Model string                  `json:"model"`
-		Usage responses.ResponseUsage `json:"usage"`
-	} `json:"response"`
+	Type     string                     `json:"type"`
+	Response *responseCompletedResponse `json:"response"`
+}
+
+type responseCompletedResponse struct {
+	Model  string                  `json:"model"`
+	Status json.RawMessage         `json:"status"`
+	Usage  responses.ResponseUsage `json:"usage"`
 }
 
 type responseDeltaEvent struct {
@@ -202,6 +205,18 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return fmt.Errorf("decode response.completed: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if event.Type != "response.completed" || event.Response == nil {
+		return fmt.Errorf("validate response.completed: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if len(event.Response.Status) > 0 {
+		var status string
+
+		if err := json.Unmarshal(event.Response.Status, &status); err != nil || status != "completed" {
+			return fmt.Errorf("validate response.completed status: %w", ErrMalformedProviderEnvelope)
+		}
 	}
 
 	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))

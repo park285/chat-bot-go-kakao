@@ -73,11 +73,87 @@ func TestMalformedProviderEnvelopeOpensBreaker(t *testing.T) {
 	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
 		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
 	})
-	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: "hello"}}}
+	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
 
 	for attempt := 1; attempt <= 2; attempt++ {
 		_, err := client.CompleteStream(t.Context(), req, nil)
 		if !errors.Is(err, ErrMalformedProviderEnvelope) {
+			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
+		}
+	}
+
+	if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, errResponseBreakerOpen) {
+		t.Fatalf("post-threshold error = %v, want %v", err, errResponseBreakerOpen)
+	}
+
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("provider hits = %d, want 2", got)
+	}
+}
+
+func TestMalformedTextCompletionEnvelopeOpensBreaker(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		payload string
+	}{
+		{name: "empty object", payload: `{}`},
+		{name: "missing response", payload: `{"type":"response.completed"}`},
+		{name: "null response", payload: `{"type":"response.completed","response":null}`},
+		{name: "mismatched type", payload: `{"type":"response.in_progress","response":{}}`},
+		{name: "null status", payload: `{"type":"response.completed","response":{"status":null}}`},
+		{name: "numeric status", payload: `{"type":"response.completed","response":{"status":1}}`},
+		{name: "object status", payload: `{"type":"response.completed","response":{"status":{}}}`},
+		{name: "boolean status", payload: `{"type":"response.completed","response":{"status":true}}`},
+		{name: "empty status", payload: `{"type":"response.completed","response":{"status":""}}`},
+		{name: "failed status", payload: `{"type":"response.completed","response":{"status":"failed"}}`},
+		{name: "incomplete status", payload: `{"type":"response.completed","response":{"status":"incomplete"}}`},
+	}
+
+	for _, tt := range tests {
+		for _, withDelta := range []bool{false, true} {
+			state := "without delta"
+
+			if withDelta {
+				state = "with delta"
+			}
+
+			t.Run(tt.name+"/"+state, func(t *testing.T) {
+				t.Parallel()
+				assertTextProviderEnvelopeOpensBreaker(t, tt.payload, withDelta)
+			})
+		}
+	}
+}
+
+func assertTextProviderEnvelopeOpensBreaker(t *testing.T, completedData string, withDelta bool) {
+	t.Helper()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+
+		events := make([]string, 0, 2)
+
+		if withDelta {
+			events = append(events, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"partial output\"}\n\n")
+		}
+
+		events = append(events, "event: response.completed\ndata: "+completedData+"\n\n")
+		writeTestSSE(t, w, events...)
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 2, BreakerOpenTimeout: time.Minute,
+	})
+	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, ErrMalformedProviderEnvelope) {
 			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
 		}
 	}
