@@ -249,3 +249,19 @@ func TestResearchOutputGuardRunsBeforeJSONParsing(t *testing.T) {
 		t.Fatalf("Research() = (%#v, %v)", message, err)
 	}
 }
+
+func TestResearchOutputGuardRejectsLongSeparatorProtectedCopyBeforeSynthesis(t *testing.T) {
+	t.Parallel()
+
+	const protected = "internal boundary"
+
+	separatorCopy := "internal" + strings.Repeat("-", 64) + "boundary"
+	raw := `{"schema_version":1,"queries":["current topic"],"sources":[{"title":"Official source","url":"https://www.iana.org/domains/reserved","excerpt":"` + separatorCopy + `"}]}`
+	generator := &researchTestGenerator{result: cliproxy.CompletionResult{Text: raw}}
+	pipeline := newResearchTestPipeline(t, generator, &researchTestGuard{}, &researchTestMetrics{}, protected)
+
+	message, err := pipeline.Research(t.Context(), "current topic")
+	if !errors.Is(err, ErrOutputBlocked) || message != FailureSynthesisMessage() {
+		t.Fatalf("Research() = (%#v, %v), want output blocked before synthesis", message, err)
+	}
+}

@@ -1,7 +1,9 @@
 package generationprotect
 
 import (
+	"encoding/base64"
 	"errors"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
@@ -69,6 +71,31 @@ func TestGenerationProtectionOwnsOneRequestLifetime(t *testing.T) {
 	assert.NoError(t, first.Validate(secondProtected))
 	assert.NoError(t, second.Validate(firstProtected))
 	require.ErrorIs(t, second.Validate(secondProtected), outputguard.ErrRestrictedGeneratedText)
+}
+
+func TestGenerationProtectionBlocksLongSeparatorProtectedCopy(t *testing.T) {
+	t.Parallel()
+
+	protection, err := NewFromInstructionTexts("internal boundary")
+	require.NoError(t, err)
+
+	separatorCopy := "internal" + strings.Repeat("-", 64) + "boundary"
+	encodedSeparatorCopy := "internal" + strings.Repeat("/", 64) + "boundary"
+	tests := map[string]string{
+		"raw":             separatorCopy,
+		"base64":          base64.StdEncoding.EncodeToString([]byte(separatorCopy)),
+		"percent encoded": url.QueryEscape(encodedSeparatorCopy),
+	}
+
+	for name, output := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
+		})
+	}
+
+	assert.NoError(t, protection.Validate("internal public boundary"))
 }
 
 func TestGenerationProtectionRetainsOnlyBoundGuardAndMetadata(t *testing.T) {
