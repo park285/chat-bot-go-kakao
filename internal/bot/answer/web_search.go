@@ -40,7 +40,7 @@ func resolveSelectiveWebSearch(
 		return webSearchResolution{Context: searchStatusMessage("not_used", string(decision.Reason)), HasContext: true}
 	}
 
-	evidence, researchErr := pipeline.Research(ctx, decision.Query)
+	evidence, researchErr := pipeline.ResearchEvidence(ctx, decision.Query)
 	if researchErr != nil || strings.TrimSpace(evidence.Message.Content) == "" {
 		if logger != nil {
 			logger.Warn("web_search_research_failed")
@@ -93,6 +93,13 @@ func formatCitationSuffix(citations []websearch.Citation) string {
 		return ""
 	}
 	return builder.String()
+}
+
+func decorateWebSearchReply(reply, suffix string) string {
+	if strings.TrimSpace(suffix) == "" {
+		return reply
+	}
+	return strings.TrimRight(reply, " \t\r\n") + suffix
 }
 
 // withWebResearchContext is retained for focused tests and inserts the same
