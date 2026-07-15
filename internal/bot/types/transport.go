@@ -12,6 +12,7 @@ type IncomingMessage struct {
 	ThreadID    string
 	ThreadScope int
 	Type        string
+	IsMine      bool
 	Attachment  string
 }
 
