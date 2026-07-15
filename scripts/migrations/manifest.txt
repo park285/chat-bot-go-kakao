@@ -20,3 +20,4 @@
 0020 0020_memories_integrity_constraints.sql
 0021 0021_memories_integrity_constraints_validate.sql
 0022 0022_webhook_inbox.sql
+0023 0023_mention_inbox.sql
