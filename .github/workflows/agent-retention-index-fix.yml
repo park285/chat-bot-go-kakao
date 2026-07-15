@@ -1,0 +1,133 @@
+name: agent retention index fix
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-retention-index-fix
+  cancel-in-progress: false
+
+env:
+  GOPRIVATE: github.com/park285/*
+
+jobs:
+  apply-and-verify:
+    if: github.head_ref == 'agent/security-hardening-20260715'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout patch branch
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: agent/security-hardening-20260715
+          persist-credentials: true
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}" || { echo 'MODULES_TOKEN is required' >&2; exit 1; }
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Apply retention index patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, old: str, new: str) -> None:
+              target = Path(path)
+              text = target.read_text(encoding='utf-8')
+              if text.count(old) != 1:
+                  raise SystemExit(f'{path}: unexpected patch state for {old!r}')
+              target.write_text(text.replace(old, new, 1), encoding='utf-8')
+
+          Path('scripts/migrations/0023_webhook_inbox_terminal_retention_index.sql').write_text(
+              """CREATE INDEX IF NOT EXISTS idx_webhook_inbox_terminal_retention
+              ON webhook_inbox (completed_at, id)
+              WHERE status IN ('succeeded', 'dead', 'stale')
+                AND completed_at IS NOT NULL;
+              """.replace('              ', ''),
+              encoding='utf-8',
+          )
+          replace_once(
+              'scripts/migrations/manifest.txt',
+              '0022 0022_webhook_inbox.sql\n',
+              '0022 0022_webhook_inbox.sql\n0023 0023_webhook_inbox_terminal_retention_index.sql\n',
+          )
+          replace_once(
+              'internal/dbmigrate/queries/verify_required_schema.sql',
+              """        ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
+              ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry'''])
+              """.replace('              ', ''),
+              """        ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
+              ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
+              ('idx_webhook_inbox_terminal_retention', ARRAY['(completed_at, id)'], ARRAY['status', '''succeeded''', '''dead''', '''stale''', 'completed_at is not null'])
+              """.replace('              ', ''),
+          )
+          replace_once(
+              'internal/dbmigrate/verify_webhook_inbox_contract_test.go',
+              """        {
+              \t\t\tname: "claim index shape",
+              \t\t\tddl: []string{
+              \t\t\t\t"DROP INDEX idx_webhook_inbox_claim",
+              \t\t\t\t"CREATE INDEX idx_webhook_inbox_claim ON webhook_inbox (id)",
+              \t\t\t},
+              \t\t\twant: "idx_webhook_inbox_claim",
+              \t\t},
+              """.replace('              ', ''),
+              """        {
+              \t\t\tname: "claim index shape",
+              \t\t\tddl: []string{
+              \t\t\t\t"DROP INDEX idx_webhook_inbox_claim",
+              \t\t\t\t"CREATE INDEX idx_webhook_inbox_claim ON webhook_inbox (id)",
+              \t\t\t},
+              \t\t\twant: "idx_webhook_inbox_claim",
+              \t\t},
+              \t\t{
+              \t\t\tname: "terminal retention index shape",
+              \t\t\tddl: []string{
+              \t\t\t\t"DROP INDEX idx_webhook_inbox_terminal_retention",
+              \t\t\t\t"CREATE INDEX idx_webhook_inbox_terminal_retention ON webhook_inbox (id)",
+              \t\t\t},
+              \t\t\twant: "idx_webhook_inbox_terminal_retention",
+              \t\t},
+              """.replace('              ', ''),
+          )
+          Path('.agent-diagnostics/go-test.log').unlink(missing_ok=True)
+          try:
+              Path('.agent-diagnostics').rmdir()
+          except OSError:
+              pass
+          PY
+          gofmt -w internal/dbmigrate/verify_webhook_inbox_contract_test.go
+
+      - name: Verify workflow policy
+        run: |
+          bash scripts/ci/check-workflow-secrets_test.sh
+          bash scripts/ci/check-workflow-secrets.sh .github/workflows/ci.yml .github/workflows/security.yml
+
+      - name: Run Go tests and vet
+        run: |
+          go test -count=1 ./...
+          go vet ./...
+          git diff --check
+
+      - name: Commit verified patch
+        run: |
+          git checkout HEAD -- .github/workflows/agent-retention-index-fix.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'security: index bounded webhook retention pruning'
+          git push origin HEAD:agent/security-hardening-20260715
