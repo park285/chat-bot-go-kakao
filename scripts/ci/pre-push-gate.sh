@@ -13,6 +13,8 @@ export GOWORK=off
 # pre-push가 주입한 Git 환경이 임시 fixture의 저장소 탐색에 섞이지 않도록 격리한다.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
+bash "${ROOT_DIR}/scripts/check-release-version.sh"
+
 source scripts/ci/lib/ephemeral-postgres.sh
 
 if [[ "${FULL_PRE_PUSH:-false}" == "true" ]]; then

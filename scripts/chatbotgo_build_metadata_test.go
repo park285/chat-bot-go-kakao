@@ -130,12 +130,32 @@ printf '%s\n' "$VERSION" "$REVISION" "$CREATED"
 		t.Fatalf("revision = %q, want full SHA", lines[1])
 	}
 
-	if lines[0] != "0.0.0+g"+lines[1][:12] {
-		t.Fatalf("VERSION = %q, want revision-derived version", lines[0])
+	if lines[0] != "0.1.0" {
+		t.Fatalf("VERSION = %q, want VERSION file value", lines[0])
 	}
 
 	if lines[2] == "" || lines[2] == "unknown" {
 		t.Fatalf("CREATED = %q, want timestamp", lines[2])
+	}
+}
+
+func TestConfigureChatbotgoBuildMetadataRejectsVersionOverride(t *testing.T) {
+	root := initBuildMetadataGitRepo(t, "chatbotgo")
+	script := `
+set -euo pipefail
+. "$LIB"
+configure_chatbotgo_build_metadata "$ROOT"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = append(os.Environ(),
+		"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"ROOT="+root,
+		"VERSION=9.9.9",
+	)
+
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("mismatched VERSION unexpectedly accepted:\n%s", out)
 	}
 }
 
@@ -179,10 +199,13 @@ func initBuildMetadataGitRepo(t *testing.T, name string) string {
 	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte(name+"\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile %s: %v", name, err)
 	}
+	if err := os.WriteFile(filepath.Join(repo, "VERSION"), []byte("0.1.0\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile VERSION: %v", err)
+	}
 
 	for _, args := range [][]string{
 		{"init", "-q"},
-		{"add", "tracked.txt"},
+		{"add", "tracked.txt", "VERSION"},
 		{"-c", "core.hooksPath=/dev/null", "-c", "user.name=Test User", "-c", "user.email=test@example.com", "commit", "-q", "-m", "initial"},
 	} {
 		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // 테스트 내부의 고정 Git 인자만 실행한다.

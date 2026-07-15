@@ -1,9 +1,13 @@
 # 변경 이력
 
-ChatBotGo는 semantic version tag를 운영하지 않습니다. 아래 `[날짜-SHA]`는 실제 commit을
-가리키는 릴리즈 기준점이며 새 version이나 tag를 뜻하지 않습니다.
+현재 릴리즈 버전은 루트 `VERSION`에서 관리하고 Git tag는 `v<version>` 형식을 사용합니다.
+버전 관리 절차는 [릴리즈 버전 관리](docs/RELEASE_VERSIONING.md)를 따릅니다. 기존
+`[날짜-SHA]` 항목은 버전 관리 도입 전의 실제 commit 기준점이며 추정 버전이나 새 tag를
+뜻하지 않습니다.
 
 ## 미출시
+
+## v0.1.0 - 2026-07-15
 
 ### 수정
 
@@ -20,6 +24,10 @@ ChatBotGo는 semantic version tag를 운영하지 않습니다. 아래 `[날짜-
 
 - worker diagnostics와 metric에 finalizer queue, running, delayed, timeout, panic, quiescence
   상태를 추가하고 close drain deadline test를 보강했습니다.
+
+### 릴리즈
+
+- 루트 `VERSION`을 build metadata와 연결하고 SemVer 릴리즈 검증 절차를 도입했습니다.
 
 ## [2026-07-14-f69cfe2bb]
 

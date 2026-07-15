@@ -46,15 +46,28 @@ require_matching_revision() {
 configure_chatbotgo_build_metadata() {
   local root_dir="$1"
   local chatbotgo_revision
+  local release_version
 
   chatbotgo_revision="$(clean_git_source_revision "$root_dir" "chat-bot-go-kakao")" || return 1
 
   require_matching_revision "REVISION" "${REVISION:-}" "$chatbotgo_revision" || return 1
 
-  REVISION="$chatbotgo_revision"
-  if [[ -z "${VERSION:-}" || "$VERSION" == "dev" || "$VERSION" == "unknown" ]]; then
-    VERSION="0.0.0+g${chatbotgo_revision:0:12}"
+  if [[ ! -r "${root_dir}/VERSION" ]]; then
+    echo "[chatbotgo-redeploy] VERSION file is missing or unreadable: ${root_dir}/VERSION" >&2
+    return 1
   fi
+  release_version="$(<"${root_dir}/VERSION")"
+  if [[ ! "${release_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "[chatbotgo-redeploy] VERSION must use MAJOR.MINOR.PATCH: ${release_version}" >&2
+    return 1
+  fi
+  if [[ -n "${VERSION:-}" && "${VERSION}" != "dev" && "${VERSION}" != "unknown" && "${VERSION}" != "${release_version}" ]]; then
+    echo "[chatbotgo-redeploy] configured VERSION does not match the repository VERSION: configured=${VERSION}, actual=${release_version}" >&2
+    return 1
+  fi
+
+  REVISION="$chatbotgo_revision"
+  VERSION="${release_version}"
   if [[ -z "${CREATED:-}" || "$CREATED" == "unknown" ]]; then
     CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   fi
