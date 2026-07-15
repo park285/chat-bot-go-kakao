@@ -1,0 +1,46 @@
+name: agent-push-artifact-export
+
+on:
+  push:
+    branches:
+      - agent/selective-isolated-search-luna
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    if: ${{ !contains(github.event.head_commit.message, '[artifact-export]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Create source archive
+        run: tar --exclude='./.git' -czf /tmp/chat-bot-go-kakao-source.tar.gz .
+
+      - name: Upload source archive
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: agent-source-archive
+          path: /tmp/chat-bot-go-kakao-source.tar.gz
+          retention-days: 1
+
+      - name: Publish artifact locator
+        run: |
+          set -euo pipefail
+          {
+            printf 'run_id=%s\n' "${GITHUB_RUN_ID}"
+            printf 'artifact_id=%s\n' "${{ steps.upload.outputs.artifact-id }}"
+            printf 'source_sha=%s\n' "${GITHUB_SHA}"
+          } > .agent-artifact-locator
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .agent-artifact-locator
+          git commit -m 'chore: publish source artifact locator [artifact-export]'
+          git push origin HEAD:agent/selective-isolated-search-luna
