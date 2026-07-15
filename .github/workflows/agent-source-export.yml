@@ -1,4 +1,4 @@
-name: agent-source-export
+name: agent-implementation-runner
 
 on:
   push:
@@ -9,10 +9,10 @@ permissions:
   contents: write
 
 jobs:
-  export:
+  apply-and-check:
     if: ${{ !contains(github.event.head_commit.message, '[agent-workflow]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -20,25 +20,32 @@ jobs:
           persist-credentials: true
           fetch-depth: 0
 
-      - name: Export source snapshot
+      - name: Apply implementation stage and record checks
         run: |
-          set -euo pipefail
-          rm -rf .agent-export
-          mkdir -p .agent-export
-          tar \
-            --exclude='./.git' \
-            --exclude='./.agent-export' \
-            -czf /tmp/chat-bot-go-kakao-source.tar.gz .
-          split -b 200000 -d -a 3 /tmp/chat-bot-go-kakao-source.tar.gz .agent-export/source.tar.gz.part-
-          {
-            printf 'source_sha=%s\n' "${GITHUB_SHA}"
-            printf 'archive_bytes=%s\n' "$(stat -c '%s' /tmp/chat-bot-go-kakao-source.tar.gz)"
-            printf 'part_bytes=200000\n'
-            printf 'part_count=%s\n' "$(find .agent-export -type f -name 'source.tar.gz.part-*' | wc -l)"
-            sha256sum /tmp/chat-bot-go-kakao-source.tar.gz
-          } > .agent-export/manifest.txt
+          set -uo pipefail
+          if [[ ! -f .agent/apply.py ]]; then
+            echo 'No .agent/apply.py present; nothing to run.'
+            exit 0
+          fi
+
+          set +e
+          python3 .agent/apply.py > /tmp/agent-result.log 2>&1
+          status=$?
+          set -e
+
+          cp /tmp/agent-result.log .agent-result.log
+          printf '%s\n' "${status}" > .agent-status
+
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A .agent-export
-          git commit -m 'chore: export source snapshot [agent-workflow]'
+          git add -A
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+
+          if [[ "${status}" -eq 0 ]]; then
+            git commit -m 'chore: apply implementation stage [agent-workflow]'
+          else
+            git commit -m 'chore: record implementation failure [agent-workflow]'
+          fi
           git push origin HEAD:agent/selective-isolated-search-luna
