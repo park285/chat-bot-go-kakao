@@ -86,7 +86,7 @@ type StreamGenerator interface {
 
 type WebSearchResearcher interface {
 	Decide(ctx context.Context, messages []cliproxy.Message) (websearch.Decision, error)
-	Research(ctx context.Context, query string) (websearch.Evidence, error)
+	ResearchEvidence(ctx context.Context, query string) (websearch.Evidence, error)
 }
 
 type InputTokenCounter interface {
