@@ -9,6 +9,13 @@ func RecentKey(sid string) string {
 	return fmt.Sprintf("chatbot:session:{%s}:recent", sid)
 }
 
+// LegacyRecentKey is the pre-memory-v2 transcript list. Catalog
+// lifecycle operations retain it so delete, pin, and unpin cannot
+// orphan private conversation data created before the key migration.
+func LegacyRecentKey(sid string) string {
+	return fmt.Sprintf("chatbot:session:{%s}", sid)
+}
+
 func RecentMetaKey(sid string) string {
 	return fmt.Sprintf("chatbot:session:{%s}:recent_meta", sid)
 }

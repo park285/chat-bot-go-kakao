@@ -270,13 +270,20 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 30)
 
+	legacyKey := memoryv2.LegacyRecentKey(sessionID)
+	seedStringKey(t, ctx, client, legacyKey, `[{"role":"user","content":"legacy"}]`)
+
+	if err := client.Do(ctx, client.B().Expire().Key(legacyKey).Seconds(30).Build()).Error(); err != nil {
+		t.Fatalf("Expire(%s) error = %v", legacyKey, err)
+	}
+
 	if err := catalog.PinSession(ctx, sessionID); err != nil {
 		t.Fatalf("PinSession() error = %v", err)
 	}
 
-	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
+	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
-			t.Fatalf("TTL(%s) = %v, want persisted bundle key without ttl", key, ttl)
+			t.Fatalf("TTL(%s) = %v, want persisted lifecycle key without ttl", key, ttl)
 		}
 	}
 }
@@ -289,6 +296,7 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 	sessionID := mustNewSessionID(t)
 
 	seedManagedSessionBundle(ctx, t, client, sessionID, 0)
+	seedStringKey(t, ctx, client, memoryv2.LegacyRecentKey(sessionID), `[{"role":"user","content":"legacy"}]`)
 	seedStringKey(t, ctx, client, testPinnedSessionKey(sessionID), "1")
 
 	if err := catalog.UnpinSession(ctx, sessionID); err != nil {
@@ -297,9 +305,9 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	assertKeyMissing(t, ctx, client, testPinnedSessionKey(sessionID))
 
-	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
+	for _, key := range sessionLifecycleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {
-			t.Fatalf("TTL(%s) = %v, want positive ttl after unpin", key, ttl)
+			t.Fatalf("TTL(%s) = %v, want positive lifecycle ttl after unpin", key, ttl)
 		}
 	}
 }
