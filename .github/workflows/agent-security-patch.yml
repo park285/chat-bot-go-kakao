@@ -59,23 +59,40 @@ jobs:
                   raise SystemExit(f"{path}: expected one correction target, found {count}")
               target.write_text(text.replace(old, new, 1), encoding="utf-8")
 
-          replace_once(
-              "internal/session/catalog.go",
-              '''func sessionStorageKeys(sessionID string) []string {
+          catalog_path = Path("internal/session/catalog.go")
+          catalog = catalog_path.read_text(encoding="utf-8")
+          generated = '''func sessionStorageKeys(sessionID string) []string {
           \tkeys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
           \tkeys = append(keys, sessionKey(sessionID, "", ""))
           \tkeys = append(keys, memoryv2.SessionBundleKeys(sessionID)...)
           \treturn keys
           }
-          ''',
-              '''func sessionStorageKeys(sessionID string) []string {
+          '''
+          corrected = '''func sessionStorageKeys(sessionID string) []string {
+          \treturn memoryv2.SessionBundleKeys(sessionID)
+          }
+
+          func sessionLifecycleKeys(sessionID string) []string {
           \tkeys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
           \tkeys = append(keys, memoryv2.LegacyRecentKey(sessionID))
-          \tkeys = append(keys, memoryv2.SessionBundleKeys(sessionID)...)
+          \tkeys = append(keys, sessionStorageKeys(sessionID)...)
           \treturn keys
           }
-          ''',
-          )
+          '''
+          if catalog.count(generated) != 1:
+              raise SystemExit("catalog.go: unexpected generated session key block")
+          catalog = catalog.replace(generated, corrected, 1)
+          old_delete = "deleteKeys := append(sessionStorageKeys(sessionID), memoryv2.PinnedKey(sessionID))"
+          new_delete = "deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID))"
+          if catalog.count(old_delete) != 1:
+              raise SystemExit("catalog.go: unexpected delete key expression")
+          catalog = catalog.replace(old_delete, new_delete, 1)
+          old_loop = "for _, key := range sessionStorageKeys(sessionID) {"
+          if catalog.count(old_loop) != 2:
+              raise SystemExit("catalog.go: expected pin and unpin key loops")
+          catalog = catalog.replace(old_loop, "for _, key := range sessionLifecycleKeys(sessionID) {")
+          catalog_path.write_text(catalog, encoding="utf-8")
+
           replace_once(
               "internal/session/memoryv2/keys.go",
               '''func RecentKey(sid string) string {
@@ -125,6 +142,13 @@ jobs:
           \t}
           ''',
           )
+
+          diagnostic = Path(".agent-diagnostics/go-test.log")
+          diagnostic.unlink(missing_ok=True)
+          try:
+              diagnostic.parent.rmdir()
+          except OSError:
+              pass
           PY
 
       - name: Format changed Go files
@@ -196,7 +220,7 @@ jobs:
           else
             echo "test log unavailable; inspect workflow step output" > .agent-diagnostics/go-test.log
           fi
-          git config user.name "github-actions[bot]]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .agent-diagnostics/go-test.log
           if ! git diff --cached --quiet; then
