@@ -1,0 +1,17 @@
+WITH selected AS (
+    SELECT claim.id
+    FROM mention_digest_claims AS claim
+    WHERE claim.state = 'delivered'
+      AND claim.completed_at < $1
+      AND NOT EXISTS (
+          SELECT 1
+          FROM mention_inbox_items AS item
+          WHERE item.claim_id = claim.id
+      )
+    ORDER BY claim.completed_at, claim.id
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+DELETE FROM mention_digest_claims AS claim
+USING selected
+WHERE claim.id = selected.id;
