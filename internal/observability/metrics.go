@@ -48,6 +48,7 @@ type Metrics struct {
 
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
+	mentionDigestPending     atomic.Int64
 
 	agentMemoryUpsertBatchSize *obsmetrics.Histogram
 	llmGenerationDuration      *obsmetrics.Histogram
@@ -57,6 +58,11 @@ type Metrics struct {
 	webSearchResearchCalls     atomic.Uint64
 	webSearchAcceptedSources   atomic.Uint64
 	webSearchRejectedSources   atomic.Uint64
+	mentionInboxRecord         *obsmetrics.CounterVec
+	mentionInboxResolve        *obsmetrics.CounterVec
+	mentionDigestClaim         *obsmetrics.CounterVec
+	mentionDigestSend          *obsmetrics.CounterVec
+	mentionDigestItems         *obsmetrics.Histogram
 	workerDiagnosticsMu        sync.RWMutex
 	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
 }
@@ -73,6 +79,11 @@ func NewMetrics() *Metrics {
 		guardEvaluations:           newGuardEvaluationMetric(),
 		webSearchResearchDuration:  newWebSearchDurationMetric(),
 		webSearchResearchTerminal:  newWebSearchTerminalMetric(),
+		mentionInboxRecord:         newMentionInboxRecordMetric(),
+		mentionInboxResolve:        newMentionInboxResolveMetric(),
+		mentionDigestClaim:         newMentionDigestClaimMetric(),
+		mentionDigestSend:          newMentionDigestSendMetric(),
+		mentionDigestItems:         newMentionDigestItemsMetric(),
 	}
 }
 
@@ -270,7 +281,7 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) {
+		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) || !m.writeMentionInboxMetrics(w) {
 			return
 		}
 

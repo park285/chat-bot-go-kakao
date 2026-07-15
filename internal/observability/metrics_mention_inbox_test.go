@@ -1,0 +1,37 @@
+package observability
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestMentionInboxMetricsUseOnlyBoundedLabels(t *testing.T) {
+	metrics := NewMetrics()
+	metrics.ObserveMentionInboxRecord("stored", 2)
+	metrics.ObserveMentionInboxRecord("room-raw-id", 1)
+	metrics.ObserveMentionInboxResolve("delivered", 2)
+	metrics.ObserveMentionDigestClaim("created")
+	metrics.ObserveMentionDigestSend("success")
+	metrics.ObserveMentionDigestItems(2)
+	metrics.SetMentionDigestPending(7)
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	body := recorder.Body.String()
+
+	for _, want := range []string{
+		`chat_bot_mention_inbox_record_total{result="stored"} 2`,
+		`chat_bot_mention_inbox_resolve_total{reason="delivered"} 2`,
+		`chat_bot_mention_digest_claim_total{result="created"} 1`,
+		`chat_bot_mention_digest_send_total{result="success"} 1`,
+		`chat_bot_mention_digest_pending 7`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "room-raw-id") {
+		t.Fatalf("metrics body contains unbounded label value:\n%s", body)
+	}
+}
