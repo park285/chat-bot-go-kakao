@@ -169,8 +169,10 @@ func TestCLIProxyImageCreatorEditRetriesWithoutInputFidelityWhenModelRejects(t *
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", "gpt-test", "low", 0.4, &cliproxy.ClientOptions{
-		Timeout:        time.Second,
-		BreakerEnabled: false,
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 1,
+		BreakerOpenTimeout:  time.Minute,
 	})
 	adapter := &cliproxyImageCreatorAdapter{client: client}
 

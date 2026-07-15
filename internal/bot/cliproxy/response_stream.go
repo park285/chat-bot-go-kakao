@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	maxTextStreamBytes    = 1 << 20
-	maxSSEEventBytes      = 10 << 20
-	maxSSEEventTypeBytes  = 256
-	maxSSEEventDataLines  = 1024
-	maxSSEScannerLineSize = maxSSEEventBytes
+	maxTextStreamBytes         = 1 << 20
+	maxSSEEventBytes           = 10 << 20
+	maxSSEEventTypeBytes       = 256
+	maxSSEEventDataLines       = 1024
+	maxSSEScannerLineSize      = maxSSEEventBytes
+	responseCompletedEventType = "response.completed"
 )
 
 type boundedTextAccumulator struct {
@@ -71,12 +72,7 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if readErr != nil {
-			return CompletionResult{}, fmt.Errorf("read streaming error body: %w", readErr)
-		}
-
-		return CompletionResult{}, fmt.Errorf("streaming status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return CompletionResult{}, contentFreeProviderStatusError("streaming", resp.StatusCode)
 	}
 
 	result, err := c.consumeSSEStream(resp.Body, requestedModel, onFirstToken)
@@ -229,7 +225,13 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 	}
 
 	payload := strings.Join(dataLines, "\n")
-	if payload == "[DONE]" {
+	isDone := payload == "[DONE]"
+
+	if isDone && strings.TrimSpace(eventType) != "" {
+		return fmt.Errorf("semantic header on [DONE] event: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if isDone {
 		if state.phase == sseStreamOpen || state.done {
 			return fmt.Errorf("invalid [DONE] event: %w", ErrMalformedProviderEnvelope)
 		}
@@ -243,14 +245,19 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 		return fmt.Errorf("semantic event after stream terminal state: %w", ErrMalformedProviderEnvelope)
 	}
 
-	switch eventType {
+	effectiveType, err := resolveResponseStreamEventType(eventType, payload)
+	if err != nil {
+		return fmt.Errorf("resolve response stream event type: %w", err)
+	}
+
+	switch effectiveType {
 	case "response.output_text.delta":
 		if err := decodeOutputTextDelta(state, payload, onFirstToken); err != nil {
 			return fmt.Errorf("output_text.delta event: %w", err)
 		}
 
 		return nil
-	case "response.completed":
+	case responseCompletedEventType:
 		if err := decodeCompletedEvent(state, payload); err != nil {
 			return fmt.Errorf("completed event: %w", err)
 		}
@@ -259,11 +266,7 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 		return nil
 	case "response.error", "response.failed", "response.incomplete":
-		if err := validateStreamEventType(eventType, payload); err != nil {
-			return fmt.Errorf("%s event: %w", eventType, err)
-		}
-
-		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, eventType)
+		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, effectiveType)
 		state.phase = sseStreamFailed
 
 		return nil
@@ -274,6 +277,32 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 		return nil
 	}
+}
+
+func resolveResponseStreamEventType(eventType, payload string) (string, error) {
+	var envelope struct {
+		Type string `json:"type"`
+	}
+
+	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
+		if headerType := strings.TrimSpace(eventType); headerType != "" {
+			return headerType, nil
+		}
+
+		return "", fmt.Errorf("decode response stream envelope: %w", ErrMalformedProviderEnvelope)
+	}
+
+	payloadType := strings.TrimSpace(envelope.Type)
+	if payloadType == "" {
+		return "", fmt.Errorf("missing response stream event type: %w", ErrMalformedProviderEnvelope)
+	}
+
+	headerType := strings.TrimSpace(eventType)
+	if headerType != "" && headerType != payloadType {
+		return "", fmt.Errorf("response stream event type mismatch: %w", ErrMalformedProviderEnvelope)
+	}
+
+	return payloadType, nil
 }
 
 func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken FirstTokenFunc) error {
@@ -319,7 +348,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 		return fmt.Errorf("decode response.completed: %w", ErrMalformedProviderEnvelope)
 	}
 
-	if event.Type != "response.completed" || event.Response == nil {
+	if event.Type != responseCompletedEventType || event.Response == nil {
 		return fmt.Errorf("validate response.completed: %w", ErrMalformedProviderEnvelope)
 	}
 
@@ -339,11 +368,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	return nil
 }
 
-func decodeOpaqueStreamEvent(state *sseStreamState, payload string) error {
-	if state.buf.Len() > 0 {
-		return nil
-	}
-
+func decodeOpaqueStreamEvent(_ *sseStreamState, payload string) error {
 	var envelope map[string]any
 
 	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {

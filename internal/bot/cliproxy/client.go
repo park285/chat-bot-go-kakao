@@ -45,14 +45,12 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		commonOpts = append(commonOpts, option.WithHeader("x-goog-api-client", "chat-bot-go-kakao-openai/1.0"))
 	}
 
-	// non-streaming 클라이언트: http.Client.Timeout 적용
 	nonStreamHTTP := &http.Client{
 		Timeout:   normalizedOpt.Timeout,
 		Transport: transport,
 	}
 	client := openai.NewClient(append(commonOpts, option.WithHTTPClient(nonStreamHTTP))...)
 
-	// 스트리밍 전용 클라이언트: http.Client.Timeout 비활성 (context deadline만 사용)
 	streamClient := openai.NewClient(append(commonOpts, option.WithHTTPClient(&http.Client{
 		Timeout:   0,
 		Transport: transport,
@@ -136,7 +134,16 @@ func (c *Client) GenerateImage(ctx context.Context, req *ImageGenerationRequest)
 	}
 
 	result, err := executeWithBreaker(ctx, c.breaker, func() (*ImageGenerationResult, error) {
-		return c.runImageGenerationStream(ctx, payload, model, outputFormat)
+		result, streamErr := c.runImageGenerationStream(ctx, payload, model, outputFormat)
+		if strings.TrimSpace(req.InputFidelity) != "" && IsProviderStatus(streamErr, http.StatusBadRequest) {
+			streamErr = excludeFromBreakerAccounting(streamErr)
+		}
+
+		if streamErr != nil {
+			return nil, fmt.Errorf("image generation stream: %w", streamErr)
+		}
+
+		return result, nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("execute image generation breaker: %w", err)

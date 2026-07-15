@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
@@ -196,7 +197,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 	}
 
 	result, err := a.generateImageEdit(ctx, req, "high")
-	if err != nil && isUnsupportedInputFidelityModelError(err) {
+	if err != nil && shouldRetryWithoutInputFidelity(err) {
 		result, err = a.generateImageEdit(ctx, req, "")
 	}
 
@@ -248,15 +249,8 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	return result, nil
 }
 
-func isUnsupportedInputFidelityModelError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	message := err.Error()
-
-	return strings.Contains(message, "invalid_input_fidelity_model") ||
-		strings.Contains(message, "does not support the 'input_fidelity' parameter")
+func shouldRetryWithoutInputFidelity(err error) bool {
+	return cliproxy.IsProviderStatus(err, http.StatusBadRequest)
 }
 
 func imageGenerationVisibleTextToolInstruction() string {

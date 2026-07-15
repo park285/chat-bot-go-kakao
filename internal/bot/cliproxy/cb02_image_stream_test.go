@@ -35,7 +35,7 @@ func TestCB02CompletedImageStreamReturnsFinalImage_46d97e36(t *testing.T) {
 	}
 
 	completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}]}}`
-	if err := processKnownImageGenerationSSEEvent(state, "response.completed", completedEvent, "png"); err != nil {
+	if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
 		t.Fatalf("completed event error = %v", err)
 	}
 

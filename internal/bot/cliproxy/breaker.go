@@ -35,6 +35,26 @@ const (
 	breakerResultFailure
 )
 
+type breakerExcludedError struct {
+	cause error
+}
+
+func (e *breakerExcludedError) Error() string {
+	return e.cause.Error()
+}
+
+func (e *breakerExcludedError) Unwrap() error {
+	return e.cause
+}
+
+func excludeFromBreakerAccounting(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return &breakerExcludedError{cause: err}
+}
+
 type responseBreaker struct {
 	mu                  sync.Mutex
 	name                string
@@ -265,6 +285,12 @@ func (b *responseBreaker) clearHalfOpenPermits() {
 func classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
 	if err == nil {
 		return breakerResultSuccess
+	}
+
+	var excluded *breakerExcludedError
+
+	if errors.As(err, &excluded) {
+		return breakerResultExcluded
 	}
 
 	if errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) || errors.Is(err, ErrMalformedModelOutput) || errors.Is(err, ErrNoGeneratedImage) {

@@ -146,6 +146,33 @@ func TestConsumeSSEStreamDoesNotExposePostTerminalEventName(t *testing.T) {
 	}
 }
 
+func TestConsumeSSEStreamRejectsSemanticHeadersOnDone(t *testing.T) {
+	client := newGoldenStreamClient(t)
+	completed := strings.Join([]string{
+		goldenDeltaEventLine,
+		`data: {"type":"response.output_text.delta","delta":"final answer"}`,
+		"",
+		goldenCompletedEventLine,
+		goldenCompletedDataLine,
+		"",
+	}, "\n")
+
+	for _, eventType := range []string{"response.failed", responseCompletedEventType} {
+		t.Run(eventType, func(t *testing.T) {
+			raw := completed + "\nevent: " + eventType + "\ndata: [DONE]\n\n"
+
+			_, err := runGoldenSSE(t, client, raw, nil)
+			if !errors.Is(err, ErrMalformedProviderEnvelope) {
+				t.Fatalf("error = %v, want %v", err, ErrMalformedProviderEnvelope)
+			}
+
+			if strings.Contains(err.Error(), eventType) {
+				t.Fatalf("error = %q, must not expose provider event name", err)
+			}
+		})
+	}
+}
+
 func TestConsumeSSEStreamRejectsDoneBeforeTerminal(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
@@ -182,6 +209,27 @@ func TestConsumeSSEStreamRejectsFailurePayloadTypeMismatch(t *testing.T) {
 	_, err := runGoldenSSE(t, client, raw, nil)
 	if !errors.Is(err, ErrMalformedProviderEnvelope) {
 		t.Fatalf("error = %v, want %v for mismatched failure payload type", err, ErrMalformedProviderEnvelope)
+	}
+}
+
+func TestConsumeSSEStreamRejectsOpaqueHeaderFailurePayloadAfterDelta(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw := strings.Join([]string{
+		goldenDeltaEventLine,
+		`data: {"type":"response.output_text.delta","delta":"partial"}`,
+		"",
+		"event: response.created",
+		`data: {"type":"response.failed","error":{"message":"provider failed"}}`,
+		"",
+		goldenCompletedEventLine,
+		goldenCompletedDataLine,
+		"",
+	}, "\n")
+
+	_, err := runGoldenSSE(t, client, raw, nil)
+	if !errors.Is(err, ErrMalformedProviderEnvelope) {
+		t.Fatalf("error = %v, want %v for mismatched opaque event type", err, ErrMalformedProviderEnvelope)
 	}
 }
 
