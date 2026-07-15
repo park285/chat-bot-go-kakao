@@ -71,12 +71,7 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if readErr != nil {
-			return CompletionResult{}, fmt.Errorf("read streaming error body: %w", readErr)
-		}
-
-		return CompletionResult{}, fmt.Errorf("streaming status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return CompletionResult{}, contentFreeProviderStatusError(resp.Body, "streaming", resp.StatusCode)
 	}
 
 	result, err := c.consumeSSEStream(resp.Body, requestedModel, onFirstToken)
