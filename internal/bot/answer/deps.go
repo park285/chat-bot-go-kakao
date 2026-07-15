@@ -11,6 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -84,7 +85,8 @@ type StreamGenerator interface {
 }
 
 type WebSearchResearcher interface {
-	Research(ctx context.Context, query string) (cliproxy.Message, error)
+	Decide(ctx context.Context, messages []cliproxy.Message) (websearch.Decision, error)
+	Research(ctx context.Context, query string) (websearch.Evidence, error)
 }
 
 type InputTokenCounter interface {
