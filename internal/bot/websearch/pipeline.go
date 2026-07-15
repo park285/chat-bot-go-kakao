@@ -13,7 +13,15 @@ const (
 	failureContext  = "UNTRUSTED_WEB_RESEARCH_STATUS\n{\"search_status\":\"web_search_error\"}"
 )
 
-func (p *Pipeline) Research(ctx context.Context, query string) (Evidence, error) {
+// Research preserves the original message-only contract for existing callers.
+// New answer orchestration uses ResearchEvidence so validated citation URLs stay
+// outside the model-visible synthesis message.
+func (p *Pipeline) Research(ctx context.Context, query string) (cliproxy.Message, error) {
+	evidence, err := p.ResearchEvidence(ctx, query)
+	return evidence.Message, err
+}
+
+func (p *Pipeline) ResearchEvidence(ctx context.Context, query string) (Evidence, error) {
 	request, err := p.buildRequest(query)
 	if err != nil {
 		p.observe(Observation{Status: StatusInvalidOutput})
