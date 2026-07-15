@@ -17,6 +17,8 @@ const (
 	goldenEffortHigh         = "high"
 	goldenDeltaEventLine     = "event: response.output_text.delta"
 	goldenCompletedEventLine = "event: response.completed"
+	goldenCompletedDataLine  = `data: {"type":"response.completed","response":{"model":"gpt-test"}}`
+	goldenDoneDataLine       = "data: [DONE]"
 )
 
 func newGoldenStreamClient(t *testing.T) *Client {

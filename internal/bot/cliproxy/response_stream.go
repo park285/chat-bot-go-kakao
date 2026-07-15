@@ -16,6 +16,36 @@ import (
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
 
+const (
+	maxTextStreamBytes    = 1 << 20
+	maxSSEEventBytes      = 10 << 20
+	maxSSEEventTypeBytes  = 256
+	maxSSEEventDataLines  = 1024
+	maxSSEScannerLineSize = maxSSEEventBytes
+)
+
+type boundedTextAccumulator struct {
+	buf strings.Builder
+}
+
+func (a *boundedTextAccumulator) writeDelta(delta string) error {
+	if len(delta) > maxTextStreamBytes-a.buf.Len() {
+		return fmt.Errorf("stream text exceeds %d bytes: %w", maxTextStreamBytes, ErrMalformedProviderEnvelope)
+	}
+
+	a.buf.WriteString(delta)
+
+	return nil
+}
+
+func (a *boundedTextAccumulator) Len() int {
+	return a.buf.Len()
+}
+
+func (a *boundedTextAccumulator) String() string {
+	return a.buf.String()
+}
+
 func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
 	if c == nil || c.streamHTTP == nil {
 		return CompletionResult{}, errors.New("streaming http client unavailable")
@@ -73,46 +103,95 @@ type responseDeltaEvent struct {
 	Delta string `json:"delta"`
 }
 
+type sseStreamPhase uint8
+
+const (
+	sseStreamOpen sseStreamPhase = iota
+	sseStreamCompleted
+	sseStreamFailed
+)
+
 type sseStreamState struct {
-	buf       strings.Builder
-	usage     TokenUsage
-	model     string
-	notified  bool
-	completed bool
-	failure   error
+	buf      boundedTextAccumulator
+	usage    TokenUsage
+	model    string
+	notified bool
+	phase    sseStreamPhase
+	done     bool
+	failure  error
+}
+
+type sseEventBuffer struct {
+	eventType string
+	dataLines []string
+	dataBytes int
+}
+
+func (event *sseEventBuffer) reset() {
+	event.eventType = ""
+	event.dataLines = nil
+	event.dataBytes = 0
+}
+
+func (event *sseEventBuffer) addLine(line string) error {
+	if value, ok := strings.CutPrefix(line, "event:"); ok {
+		if len(value) > maxSSEEventTypeBytes {
+			return fmt.Errorf("sse event type exceeds %d bytes: %w", maxSSEEventTypeBytes, ErrMalformedProviderEnvelope)
+		}
+
+		event.eventType = strings.TrimSpace(value)
+
+		return nil
+	}
+
+	value, ok := strings.CutPrefix(line, "data:")
+	if !ok {
+		return nil
+	}
+
+	if len(event.dataLines) >= maxSSEEventDataLines {
+		return fmt.Errorf("sse event exceeds %d data lines: %w", maxSSEEventDataLines, ErrMalformedProviderEnvelope)
+	}
+
+	separatorBytes := 0
+
+	if len(event.dataLines) > 0 {
+		separatorBytes = 1
+	}
+
+	remaining := maxSSEEventBytes - event.dataBytes
+	if separatorBytes > remaining || len(value) > remaining-separatorBytes {
+		return fmt.Errorf("sse event data exceeds %d bytes: %w", maxSSEEventBytes, ErrMalformedProviderEnvelope)
+	}
+
+	event.dataLines = append(event.dataLines, strings.TrimSpace(value))
+
+	event.dataBytes += separatorBytes + len(value)
+
+	return nil
 }
 
 func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
 	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
 
 	state := &sseStreamState{model: strings.TrimSpace(requestedModel)}
-
-	var eventType string
-
-	var dataLines []string
+	event := sseEventBuffer{}
 
 	for scanner.Scan() {
 		line := scanner.Text()
 		if line == "" {
-			if err := c.processSSEEvent(state, eventType, dataLines, onFirstToken); err != nil {
+			if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
 				return CompletionResult{}, fmt.Errorf("process sse event: %w", err)
 			}
 
-			eventType = ""
-			dataLines = nil
+			event.reset()
 
 			continue
 		}
 
-		if value, ok := strings.CutPrefix(line, "event:"); ok {
-			eventType = strings.TrimSpace(value)
-
-			continue
-		}
-
-		if value, ok := strings.CutPrefix(line, "data:"); ok {
-			dataLines = append(dataLines, strings.TrimSpace(value))
+		if err := event.addLine(line); err != nil {
+			return CompletionResult{}, fmt.Errorf("buffer sse event: %w", err)
 		}
 	}
 
@@ -120,7 +199,7 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 		return CompletionResult{}, fmt.Errorf("scan streaming response: %w", err)
 	}
 
-	if err := c.processSSEEvent(state, eventType, dataLines, onFirstToken); err != nil {
+	if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
 		return CompletionResult{}, fmt.Errorf("process trailing sse event: %w", err)
 	}
 
@@ -128,7 +207,7 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirst
 		return CompletionResult{}, fmt.Errorf("streaming response failed: %w", state.failure)
 	}
 
-	if !state.completed {
+	if state.phase != sseStreamCompleted {
 		return CompletionResult{}, ErrStreamIncomplete
 	}
 
@@ -151,7 +230,17 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 	payload := strings.Join(dataLines, "\n")
 	if payload == "[DONE]" {
+		if state.phase == sseStreamOpen || state.done {
+			return fmt.Errorf("invalid [DONE] event: %w", ErrMalformedProviderEnvelope)
+		}
+
+		state.done = true
+
 		return nil
+	}
+
+	if state.phase != sseStreamOpen {
+		return fmt.Errorf("semantic event after stream terminal state: %w", ErrMalformedProviderEnvelope)
 	}
 
 	switch eventType {
@@ -166,16 +255,21 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 			return fmt.Errorf("completed event: %w", err)
 		}
 
-		state.completed = true
+		state.phase = sseStreamCompleted
 
 		return nil
 	case "response.error", "response.failed", "response.incomplete":
-		state.failure = fmt.Errorf("%w: %s %s", ErrStreamFailed, eventType, truncateStreamError(payload))
+		if err := validateStreamEventType(eventType, payload); err != nil {
+			return fmt.Errorf("%s event: %w", eventType, err)
+		}
+
+		state.failure = fmt.Errorf("%w: %s", ErrStreamFailed, eventType)
+		state.phase = sseStreamFailed
 
 		return nil
 	default:
-		if err := decodeOpaqueStreamEvent(state, eventType, payload); err != nil {
-			return fmt.Errorf("opaque event %q: %w", eventType, err)
+		if err := decodeOpaqueStreamEvent(state, payload); err != nil {
+			return fmt.Errorf("opaque stream event: %w", err)
 		}
 
 		return nil
@@ -189,13 +283,31 @@ func decodeOutputTextDelta(state *sseStreamState, payload string, onFirstToken F
 		return fmt.Errorf("decode output_text.delta: %w", ErrMalformedProviderEnvelope)
 	}
 
-	if !state.notified && onFirstToken != nil {
+	if event.Type != "response.output_text.delta" {
+		return fmt.Errorf("validate output_text.delta type: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if err := state.buf.writeDelta(event.Delta); err != nil {
+		return fmt.Errorf("append output_text.delta: %w", err)
+	}
+
+	if event.Delta != "" && !state.notified && onFirstToken != nil {
 		onFirstToken()
 
 		state.notified = true
 	}
 
-	state.buf.WriteString(event.Delta)
+	return nil
+}
+
+func validateStreamEventType(eventType, payload string) error {
+	var event struct {
+		Type string `json:"type"`
+	}
+
+	if err := json.Unmarshal([]byte(payload), &event); err != nil || event.Type != eventType {
+		return ErrMalformedProviderEnvelope
+	}
 
 	return nil
 }
@@ -227,7 +339,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	return nil
 }
 
-func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) error {
+func decodeOpaqueStreamEvent(state *sseStreamState, payload string) error {
 	if state.buf.Len() > 0 {
 		return nil
 	}
@@ -235,19 +347,8 @@ func decodeOpaqueStreamEvent(state *sseStreamState, eventType, payload string) e
 	var envelope map[string]any
 
 	if err := json.Unmarshal([]byte(payload), &envelope); err != nil {
-		return fmt.Errorf("decode stream event %q: %w", eventType, ErrMalformedProviderEnvelope)
+		return fmt.Errorf("decode stream event: %w", ErrMalformedProviderEnvelope)
 	}
 
 	return nil
-}
-
-func truncateStreamError(payload string) string {
-	const maxLen = 256
-
-	trimmed := strings.TrimSpace(payload)
-	if len(trimmed) > maxLen {
-		return trimmed[:maxLen]
-	}
-
-	return trimmed
 }

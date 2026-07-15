@@ -93,9 +93,9 @@ func TestConsumeSSEStreamHandlesDoneSentinelAndOpaqueEvents(t *testing.T) {
 		`data: {"type":"response.output_text.delta","delta":"ok"}`,
 		"",
 		goldenCompletedEventLine,
-		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
+		goldenCompletedDataLine,
 		"",
-		"data: [DONE]",
+		goldenDoneDataLine,
 		"",
 	}, "\n")
 
@@ -118,7 +118,7 @@ func TestConsumeSSEStreamMultiLineDataJoined(t *testing.T) {
 		`data: "delta":"joined"}`,
 		"",
 		goldenCompletedEventLine,
-		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
+		goldenCompletedDataLine,
 		"",
 	}, "\n")
 

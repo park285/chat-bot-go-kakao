@@ -91,6 +91,44 @@ func TestMalformedProviderEnvelopeOpensBreaker(t *testing.T) {
 	}
 }
 
+func TestPostTerminalProviderCorruptionOpensBreaker(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writeTestSSE(t, w,
+			"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+			"event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"late\"}\n\n",
+		)
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", "", 0, &ClientOptions{
+		Timeout:             time.Second,
+		BreakerEnabled:      true,
+		BreakerFailureCount: 2,
+		BreakerOpenTimeout:  time.Minute,
+	})
+	req := &CompletionRequest{Messages: []Message{{Role: MessageRoleUser, Content: testGeneratedImagePayload}}}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, ErrMalformedProviderEnvelope) {
+			t.Fatalf("attempt %d error = %v, want %v", attempt, err, ErrMalformedProviderEnvelope)
+		}
+	}
+
+	if _, err := client.CompleteStream(t.Context(), req, nil); !errors.Is(err, errResponseBreakerOpen) {
+		t.Fatalf("post-threshold error = %v, want %v", err, errResponseBreakerOpen)
+	}
+
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("provider hits = %d, want 2", got)
+	}
+}
+
 func TestMalformedTextCompletionEnvelopeOpensBreaker(t *testing.T) {
 	t.Parallel()
 

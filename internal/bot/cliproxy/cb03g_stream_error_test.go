@@ -24,20 +24,20 @@ func TestCB03gStreamErrorEventTreatedAsFailure_77d00ed6(t *testing.T) {
 	}
 }
 
-func TestCB03gIncompleteStreamWithoutCompletedIsFailure_77d00ed6(t *testing.T) {
+func TestCB03gDoneBeforeTerminalIsMalformed_77d00ed6(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
 	raw := strings.Join([]string{
 		goldenDeltaEventLine,
 		`data: {"type":"response.output_text.delta","delta":"partial buffer"}`,
 		"",
-		"data: [DONE]",
+		goldenDoneDataLine,
 		"",
 	}, "\n")
 
 	_, err := runGoldenSSE(t, client, raw, nil)
-	if !errors.Is(err, ErrStreamIncomplete) {
-		t.Fatalf("error = %v, want ErrStreamIncomplete when response.completed is absent", err)
+	if !errors.Is(err, ErrMalformedProviderEnvelope) {
+		t.Fatalf("error = %v, want ErrMalformedProviderEnvelope when [DONE] precedes a terminal event", err)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestCB03gCompletedStreamSucceeds_77d00ed6(t *testing.T) {
 		`data: {"type":"response.output_text.delta","delta":"final answer"}`,
 		"",
 		goldenCompletedEventLine,
-		`data: {"type":"response.completed","response":{"model":"gpt-test"}}`,
+		goldenCompletedDataLine,
 		"",
 	}, "\n")
 
