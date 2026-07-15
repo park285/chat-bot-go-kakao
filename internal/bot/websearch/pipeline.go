@@ -13,47 +13,48 @@ const (
 	failureContext  = "UNTRUSTED_WEB_RESEARCH_STATUS\n{\"search_status\":\"web_search_error\"}"
 )
 
-func (p *Pipeline) Research(ctx context.Context, query string) (cliproxy.Message, error) {
+func (p *Pipeline) Research(ctx context.Context, query string) (Evidence, error) {
 	request, err := p.buildRequest(query)
 	if err != nil {
 		p.observe(Observation{Status: StatusInvalidOutput})
-
-		return FailureSynthesisMessage(), ErrInvalidRequest
+		return FailureEvidence(), ErrInvalidRequest
 	}
 
 	researchCtx, cancel, ok := p.researchContext(ctx)
 	if !ok {
 		p.observe(Observation{Status: StatusSkippedBudget})
-
-		return FailureSynthesisMessage(), ErrInsufficientBudget
+		return FailureEvidence(), ErrInsufficientBudget
 	}
-
 	defer cancel()
 
 	startedAt := p.now()
 	result, callErr := p.generator.Complete(researchCtx, request)
 	duration := max(time.Duration(0), p.now().Sub(startedAt))
-
 	if callErr != nil {
 		p.observe(Observation{Status: StatusCallError, Called: true, Duration: duration})
-
-		return FailureSynthesisMessage(), ErrResearchCall
+		return FailureEvidence(), ErrResearchCall
 	}
 
-	encoded, accepted, rejected, sanitizeErr := p.sanitize(result.Text)
+	evidence, accepted, rejected, sanitizeErr := p.sanitizeEvidence(result.Text)
 	if sanitizeErr != nil {
 		status := terminalStatusForError(sanitizeErr)
 		p.observe(Observation{Status: status, Called: true, Duration: duration, RejectedSources: rejected})
-
-		return FailureSynthesisMessage(), sanitizeErr
+		return FailureEvidence(), sanitizeErr
 	}
 
 	p.observe(Observation{
 		Status: StatusSuccess, Called: true, Duration: duration,
 		AcceptedSources: accepted, RejectedSources: rejected,
 	})
+	return evidence, nil
+}
 
-	return cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: synthesisPrefix + encoded}, nil
+func synthesisMessage(encoded string) cliproxy.Message {
+	return cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: synthesisPrefix + encoded}
+}
+
+func FailureEvidence() Evidence {
+	return Evidence{Message: FailureSynthesisMessage()}
 }
 
 func FailureSynthesisMessage() cliproxy.Message {
