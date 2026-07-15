@@ -1,0 +1,61 @@
+# Mention inbox thread digest
+
+`mentioninbox`는 운영 설정에 명시된 사용자가 같은 Kakao 방에서 놓친 멘션을, 그 사용자의 다음 메시지 thread에 한 번만 알려주는 opt-in 기능입니다.
+
+## 사용자 동작
+
+- 기능은 기본적으로 꺼져 있습니다.
+- 대상 사용자가 아닌 사용자에 대한 inbox row는 만들지 않습니다.
+- 대상 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
+- 복귀 admission 시각보다 **정확히 10분 이상** 오래된 pending 멘션만 digest에 포함합니다.
+- 10분 미만 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
+- 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 활동에서 이어서 처리합니다.
+- root 복귀 메시지는 그 `chat_log_id` 아래에 새 thread를 열고, 기존 thread 메시지는 관측된 `thread_id`에 답합니다. scope는 항상 `2`입니다.
+
+## 설정
+
+```dotenv
+# 기본값 false. true일 때 target allowlist가 한 명 이상 필요합니다.
+MENTION_INBOX_ENABLED=false
+MENTION_INBOX_TARGET_USER_IDS=
+
+# pending 및 terminal 데이터의 기본 보존 기간
+MENTION_INBOX_RETENTION=720h
+MENTION_INBOX_PRUNE_INTERVAL=24h
+MENTION_INBOX_PRUNE_BATCH_SIZE=500
+```
+
+`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하면 시작 검증이 실패합니다. 보존 기간은 10분 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+
+기존 `BANNED_USER_IDS`와 `BANNED_ROOM_IDS`는 capture와 return trigger 양쪽에 동일하게 적용됩니다.
+
+## 저장 및 재시도 계약
+
+멘션 capture, 최근 항목 ignore, due item claim은 `webhook_inbox` INSERT와 같은 PostgreSQL transaction에서 실행됩니다. 중복 webhook admission은 recorder를 다시 실행하지 않습니다.
+
+Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 SHA-256한 값입니다. Markdown 본문은 최초 prepare에서 한 번만 저장하며, 전송 재시도는 저장된 body, reply thread, `clientRequestId`를 그대로 재사용합니다. Iris가 성공을 확인한 뒤 claim과 item은 한 transaction에서 delivered로 전이됩니다.
+
+재시도 가능한 Iris/DB 오류는 durable webhook row를 retry 상태로 돌립니다. validation 또는 영구 전송 오류는 같은 webhook row를 즉시 dead-letter 처리하여 무한 재시도를 막고, active claim은 운영 진단을 위해 보존합니다.
+
+## 링크와 개인정보 경계
+
+각 항목 링크는 양의 숫자로 검증한 room/message ID만 사용해 다음 고정 deep link를 구성합니다.
+
+```text
+kakaotalk://chats?chat_id=<room>&message_id=<message>
+```
+
+전체 deep link를 query-escape해 `https://redirect.zugu.io?url=...`로 보냅니다. 임의 scheme 또는 사용자 제공 URL은 허용하지 않습니다.
+
+원문 메시지 text는 저장하거나 digest에 다시 노출하지 않습니다. sender nickname snapshot은 저장 전에 제어문자를 제거하고 80 code point로 제한하며, 렌더 시 Markdown escape합니다. 로그와 metric label에는 raw user/room/message ID, nickname, 완성 URL, Markdown body를 기록하지 않습니다.
+
+## 스키마와 운영
+
+마이그레이션 `0023_mention_inbox.sql`은 다음 테이블을 추가합니다.
+
+- `mention_inbox_items`: pending/claimed/delivered/ignored 상태와 원본 메시지 locator
+- `mention_digest_claims`: 불변 reply target/body/client-request seed와 전송 시도 상태
+
+서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index를 검사합니다.
+
+기능 rollout은 target 사용자 한 명과 테스트 방으로 제한해 시작하고, 실제 Kakao UI thread와 redirect 이동은 승인된 실기기 smoke에서 확인합니다. 기능을 끄면 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
