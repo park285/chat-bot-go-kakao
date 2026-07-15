@@ -20,6 +20,13 @@ type Config struct {
 	Generator Generator
 	Guard     Guard
 	Metrics   Metrics
+	Model     string
+
+	DecisionInvariant string
+	DecisionDeveloper string
+	DecisionSchema    map[string]any
+	DecisionTimeout   time.Duration
+
 	Invariant string
 	Developer string
 	Schema    map[string]any
@@ -28,9 +35,16 @@ type Config struct {
 }
 
 type Pipeline struct {
-	generator   Generator
-	guard       Guard
-	metrics     Metrics
+	generator Generator
+	guard     Guard
+	metrics   Metrics
+	model     string
+
+	decisionInvariant string
+	decisionDeveloper string
+	decisionSchema    map[string]any
+	decisionTimeout   time.Duration
+
 	outputGuard *outputguard.BoundGuard
 	invariant   string
 	developer   string
@@ -46,18 +60,26 @@ type researchInput struct {
 }
 
 func NewPipeline(cfg Config) (*Pipeline, error) {
+	model := strings.TrimSpace(cfg.Model)
+	decisionInvariant := strings.TrimSpace(cfg.DecisionInvariant)
+	decisionDeveloper := strings.TrimSpace(cfg.DecisionDeveloper)
 	invariant := strings.TrimSpace(cfg.Invariant)
 	developer := strings.TrimSpace(cfg.Developer)
 
-	if cfg.Generator == nil || cfg.Guard == nil || invariant == "" || developer == "" || len(cfg.Schema) == 0 {
+	if cfg.Generator == nil || cfg.Guard == nil || model == "" ||
+		decisionInvariant == "" || decisionDeveloper == "" || len(cfg.DecisionSchema) == 0 ||
+		invariant == "" || developer == "" || len(cfg.Schema) == 0 {
 		return nil, ErrInvalidRequest
 	}
 
+	decisionTimeout := cfg.DecisionTimeout
+	if decisionTimeout <= 0 {
+		decisionTimeout = DefaultDecisionTimeout
+	}
 	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = DefaultResearchTimeout
 	}
-
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -69,9 +91,20 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 	}
 
 	return &Pipeline{
-		generator: cfg.Generator, guard: cfg.Guard, metrics: cfg.Metrics,
-		outputGuard: boundOutputGuard, invariant: invariant, developer: developer,
-		schema: cfg.Schema, timeout: timeout, now: now,
+		generator: cfg.Generator,
+		guard: cfg.Guard,
+		metrics: cfg.Metrics,
+		model: model,
+		decisionInvariant: decisionInvariant,
+		decisionDeveloper: decisionDeveloper,
+		decisionSchema: cfg.DecisionSchema,
+		decisionTimeout: decisionTimeout,
+		outputGuard: boundOutputGuard,
+		invariant: invariant,
+		developer: developer,
+		schema: cfg.Schema,
+		timeout: timeout,
+		now: now,
 	}, nil
 }
 
@@ -94,7 +127,8 @@ func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, erro
 			{Role: cliproxy.MessageRoleDeveloper, Content: p.developer},
 			{Role: cliproxy.MessageRoleUser, Content: "research_request_json:\n" + string(input)},
 		},
-		AllowWebSearch:        false,
+		Model:                 p.model,
+		AllowWebSearch:        true,
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
 		ResponseFormat: &cliproxy.ResponseFormat{
@@ -105,21 +139,16 @@ func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, erro
 
 func (p *Pipeline) researchContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	timeout := p.timeout
-
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := deadline.Sub(p.now())
 		if remaining <= 0 {
 			return nil, nil, false
 		}
-
 		timeout = min(timeout, remaining/2)
 	}
-
 	if timeout < MinResearchCallBudget {
 		return nil, nil, false
 	}
-
 	researchCtx, cancel := context.WithTimeout(ctx, timeout)
-
 	return researchCtx, cancel, true
 }
