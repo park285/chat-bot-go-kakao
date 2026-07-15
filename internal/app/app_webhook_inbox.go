@@ -74,17 +74,21 @@ func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhooki
 	processingLease += time.Minute
 
 	return webhookinbox.RuntimeConfig{
-		Workers:         workers,
-		QueueSize:       queueSize,
-		JobTimeout:      jobTimeout,
-		MaxQueueAge:     maxQueueAge,
-		CleanupTimeout:  cleanupTimeout,
-		PollInterval:    500 * time.Millisecond,
-		ClaimBatchSize:  workers,
-		ProcessingLease: processingLease,
-		RetryBaseDelay:  time.Second,
-		MaxAttempts:     6,
-		Logger:          logger,
+		Workers:           workers,
+		QueueSize:         queueSize,
+		JobTimeout:        jobTimeout,
+		MaxQueueAge:       maxQueueAge,
+		CleanupTimeout:    cleanupTimeout,
+		PollInterval:      500 * time.Millisecond,
+		ClaimBatchSize:    workers,
+		ProcessingLease:   processingLease,
+		RetryBaseDelay:    time.Second,
+		MaxAttempts:       6,
+		TerminalRetention: 7 * 24 * time.Hour,
+		PruneInterval:     5 * time.Minute,
+		PruneBatchSize:    1000,
+		PruneMaxBatches:   10,
+		Logger:            logger,
 	}
 }
 

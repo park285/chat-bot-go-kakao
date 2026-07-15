@@ -72,7 +72,7 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 	locker.Lock(sessionID)
 	defer locker.Unlock(sessionID)
 
-	deleteKeys := append(sessionStorageKeys(sessionID), memoryv2.PinnedKey(sessionID))
+	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID))
 
 	results := client.DoMulti(ctx,
 		client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build(),
@@ -214,7 +214,7 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	commands := []valkey.Completed{
 		builder.Set().Key(memoryv2.PinnedKey(sessionID)).Value("1").Build(),
 	}
-	for _, key := range sessionStorageKeys(sessionID) {
+	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Persist().Key(key).Build())
 	}
 
@@ -250,7 +250,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	commands := []valkey.Completed{
 		builder.Del().Key(memoryv2.PinnedKey(sessionID)).Build(),
 	}
-	for _, key := range sessionStorageKeys(sessionID) {
+	for _, key := range sessionLifecycleKeys(sessionID) {
 		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
 	}
 
@@ -267,6 +267,13 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 
 func sessionStorageKeys(sessionID string) []string {
 	return memoryv2.SessionBundleKeys(sessionID)
+}
+
+func sessionLifecycleKeys(sessionID string) []string {
+	keys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
+	keys = append(keys, memoryv2.LegacyRecentKey(sessionID))
+	keys = append(keys, sessionStorageKeys(sessionID)...)
+	return keys
 }
 
 // GhostPrune는 실제로 유효하지 않은 세션 인덱스 엔트리를 제거한다.

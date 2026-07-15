@@ -30,6 +30,7 @@ type Runtime struct {
 
 	lastMaintenance time.Time
 	lastSnapshot    time.Time
+	lastPrune       time.Time
 
 	snapshotMu sync.RWMutex
 	backlog    BacklogSnapshot
@@ -46,6 +47,7 @@ func NewRuntime(parent context.Context, store Store, downstream webhook.MessageH
 		return nil, errors.New("webhook inbox downstream handler is required")
 	}
 
+	config = withDefaultRuntimeConfig(config)
 	if err := validateRuntimeConfig(config); err != nil {
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
@@ -200,6 +202,7 @@ func (r *Runtime) poll(ctx context.Context) {
 		if _, err := r.store.MarkStaleBefore(ctx, now.Add(-r.config.MaxQueueAge)); err != nil && !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_stale_sweep_failed", slog.Any("error", err))
 		}
+		r.pruneTerminalRowsIfDue(ctx, now)
 	}
 
 	claimLimit := r.availableClaimSlots()
@@ -322,6 +325,32 @@ func (r *Runtime) retryDelay(attempt int) time.Duration {
 	shift := min(attempt-1, 8)
 
 	return r.config.RetryBaseDelay * time.Duration(1<<shift)
+}
+
+func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
+	if !r.lastPrune.IsZero() && now.Sub(r.lastPrune) < r.config.PruneInterval {
+		return
+	}
+	r.lastPrune = now
+
+	before := now.UTC().Add(-r.config.TerminalRetention)
+	var total int64
+	for batch := 0; batch < r.config.PruneMaxBatches; batch++ {
+		deleted, err := r.store.PruneTerminalBefore(ctx, before, r.config.PruneBatchSize)
+		if err != nil {
+			if !isContextDone(err) {
+				r.logger.Warn("webhook_inbox_terminal_prune_failed", slog.Int64("deleted", total), slog.Any("error", err))
+			}
+			return
+		}
+		total += deleted
+		if deleted < int64(r.config.PruneBatchSize) {
+			break
+		}
+	}
+	if total > 0 {
+		r.logger.Info("webhook_inbox_terminal_rows_pruned", slog.Int64("rows", total))
+	}
 }
 
 func (r *Runtime) refreshBacklog(ctx context.Context) {

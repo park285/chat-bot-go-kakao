@@ -3,11 +3,19 @@
 package mentions
 
 import (
+	"strconv"
 	"strings"
 
 	json "github.com/park285/shared-go/pkg/json"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+)
+
+const (
+	// 한 명령이 유발할 수 있는 member/history lookup 수를 고정 상한으로 제한한다.
+	maxMentionTargets = 8
+	// Kakao user ID는 uint64 범위의 decimal identity로만 수용한다.
+	maxUserIDDigits = 20
 )
 
 // TargetsFromAttachment는 attachment JSON에서 멘션 타깃 목록을 추출한다.
@@ -32,13 +40,12 @@ func TargetsFromAttachment(attachment string) []bottypes.IncomingMentionTarget {
 		return nil
 	}
 
-	targets := make([]bottypes.IncomingMentionTarget, 0, len(payload.Mentions))
+	targets := make([]bottypes.IncomingMentionTarget, 0, min(len(payload.Mentions), maxMentionTargets))
 	for _, mention := range payload.Mentions {
 		userID := userIDText(mention.UserID)
 		if userID == "" {
 			userID = userIDText(mention.UserIDAlt)
 		}
-
 		if userID == "" {
 			continue
 		}
@@ -56,7 +63,7 @@ func TargetsFromAttachment(attachment string) []bottypes.IncomingMentionTarget {
 		})
 	}
 
-	return targets
+	return NormalizedTargets(targets)
 }
 
 func userIDText(raw json.RawMessage) string {
@@ -66,32 +73,47 @@ func userIDText(raw json.RawMessage) string {
 	}
 
 	var text string
-
 	if err := json.Unmarshal(raw, &text); err == nil {
-		return strings.TrimSpace(text)
+		return canonicalUserID(text)
 	}
 
-	for _, ch := range trimmed {
+	return canonicalUserID(trimmed)
+}
+
+func canonicalUserID(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > maxUserIDDigits {
+		return ""
+	}
+	for _, ch := range raw {
 		if ch < '0' || ch > '9' {
 			return ""
 		}
 	}
-
-	return trimmed
+	value, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || value == 0 {
+		return ""
+	}
+	return strconv.FormatUint(value, 10)
 }
 
-// NormalizedTargets는 빈 UserID 항목을 제거하고 필드를 trim한 멘션 타깃을 반환한다.
+// NormalizedTargets는 숫자 UserID만 허용하고 중복 제거 및 고정 상한을 적용한다.
 func NormalizedTargets(targets []bottypes.IncomingMentionTarget) []bottypes.IncomingMentionTarget {
 	if len(targets) == 0 {
 		return nil
 	}
 
-	out := make([]bottypes.IncomingMentionTarget, 0, len(targets))
+	out := make([]bottypes.IncomingMentionTarget, 0, min(len(targets), maxMentionTargets))
+	seen := make(map[string]struct{}, min(len(targets), maxMentionTargets))
 	for _, target := range targets {
-		userID := strings.TrimSpace(target.UserID)
+		userID := canonicalUserID(target.UserID)
 		if userID == "" {
 			continue
 		}
+		if _, exists := seen[userID]; exists {
+			continue
+		}
+		seen[userID] = struct{}{}
 
 		out = append(out, bottypes.IncomingMentionTarget{
 			UserID:   userID,
@@ -99,6 +121,9 @@ func NormalizedTargets(targets []bottypes.IncomingMentionTarget) []bottypes.Inco
 			At:       append([]int(nil), target.At...),
 			Len:      target.Len,
 		})
+		if len(out) == maxMentionTargets {
+			break
+		}
 	}
 
 	return out
@@ -142,16 +167,13 @@ func textNameByOrdinal(runes []rune, ordinal, length int) string {
 	}
 
 	seen := 0
-
 	for i, r := range runes {
 		if r != '@' {
 			continue
 		}
-
 		if seen == ordinal {
 			return textNameAt(runes, i, length)
 		}
-
 		seen++
 	}
 
@@ -164,7 +186,6 @@ func textNameAt(runes []rune, at, length int) string {
 	}
 
 	var start int
-
 	switch {
 	case runes[at] == '@':
 		start = at + 1
