@@ -228,6 +228,23 @@ func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time) (int
 	return tag.RowsAffected(), nil
 }
 
+func (r *Repository) PruneTerminalBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
+	if r == nil || r.pool == nil {
+		return 0, errors.New("webhook inbox repository unavailable")
+	}
+
+	if limit < 1 {
+		return 0, nil
+	}
+
+	tag, err := r.pool.Exec(ctx, queryPruneTerminalBefore, before.UTC(), limit)
+	if err != nil {
+		return 0, fmt.Errorf("prune terminal webhook inbox rows: %w", err)
+	}
+
+	return tag.RowsAffected(), nil
+}
+
 func (r *Repository) ReadBacklogSnapshot(ctx context.Context) (BacklogSnapshot, error) {
 	if r == nil || r.pool == nil {
 		return BacklogSnapshot{}, errors.New("webhook inbox repository unavailable")

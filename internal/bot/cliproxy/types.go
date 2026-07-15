@@ -110,6 +110,8 @@ var ErrStreamFailed = errors.New("cliproxy response stream reported failure")
 
 var ErrMalformedProviderEnvelope = errors.New("cliproxy provider response envelope is malformed")
 
+var ErrResponseOutputTooLarge = errors.New("cliproxy response output exceeds configured limit")
+
 var ErrMalformedModelOutput = errors.New("cliproxy model output is malformed")
 
 var ErrInputTokenCountUnsupported = errors.New("cliproxy input token count unavailable")
