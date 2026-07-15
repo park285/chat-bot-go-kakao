@@ -297,11 +297,13 @@ func signIrisWebhookTestRequest(req *http.Request, secret, body string) {
 	nonce := fmt.Sprintf("chatbotgo-test-%d", irisWebhookTestNonce.Add(1))
 	bodyDigest := sha256.Sum256([]byte(body))
 	bodySHA256 := hex.EncodeToString(bodyDigest[:])
-	canonical := strings.Join([]string{req.Method, req.URL.RequestURI(), timestamp, nonce, bodySHA256}, "\n")
+	messageID := strings.TrimSpace(req.Header.Get(webhook.HeaderIrisMessageID))
+	canonical := strings.Join([]string{webhook.SignatureVersionV2, strings.ToUpper(req.Method), req.URL.RequestURI(), timestamp, nonce, messageID, bodySHA256}, "\n")
 	mac := hmac.New(sha256.New, []byte(secret))
 
 	_, _ = mac.Write([]byte(canonical))
 
+	req.Header.Set(webhook.HeaderIrisSignatureVersion, webhook.SignatureVersionV2)
 	req.Header.Set(webhook.HeaderIrisTimestamp, timestamp)
 	req.Header.Set(webhook.HeaderIrisNonce, nonce)
 	req.Header.Set(webhook.HeaderIrisBodySHA256, bodySHA256)
