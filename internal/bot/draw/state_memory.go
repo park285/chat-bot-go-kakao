@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -120,8 +121,14 @@ func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*Ima
 	defer s.mu.Unlock()
 
 	limits := normalizeDrawStateLimits(s.limits)
+	now := s.now()
 
-	var found *drawStateRecord
+	var (
+		found   *drawStateRecord
+		foundAt time.Time
+	)
+
+	invalid := make([]error, 0, len(keys))
 
 	for _, key := range keys {
 		item, ok := s.items[key]
@@ -129,26 +136,48 @@ func (s *inMemoryDrawStateStore) Get(_ context.Context, meta *MessageMeta) (*Ima
 			continue
 		}
 
-		if s.now().Sub(item.StoredAt) > limits.maxTTL {
+		if item == nil {
+			invalid = append(invalid, errors.New("stored draw state is nil"))
+
+			continue
+		}
+
+		if item.StoredAt.IsZero() || item.StoredAt.After(now.Add(drawStateMaxFutureSkew)) {
+			invalid = append(invalid, errors.New("stored draw state timestamp is invalid"))
+
+			continue
+		}
+
+		if now.Sub(item.StoredAt) > limits.maxTTL {
 			delete(s.items, key)
 
 			continue
 		}
 
 		if err := validateDrawStateRecord(item, limits); err != nil {
-			return nil, false, fmt.Errorf("validate stored draw state: %w", err)
+			invalid = append(invalid, fmt.Errorf("validate stored draw state: %w", err))
+
+			continue
 		}
 
 		if _, err := encodedDrawStateRecordSize(item, limits); err != nil {
-			return nil, false, fmt.Errorf("validate stored draw state size: %w", err)
+			invalid = append(invalid, fmt.Errorf("validate stored draw state size: %w", err))
+
+			continue
 		}
 
-		if found == nil || item.StoredAt.After(found.StoredAt) {
+		effectiveAt := drawStateEffectiveStoredAt(item.StoredAt, now)
+		if found == nil || effectiveAt.After(foundAt) {
 			found = item
+			foundAt = effectiveAt
 		}
 	}
 
 	if found == nil {
+		if len(invalid) > 0 {
+			return nil, false, fmt.Errorf("%w: %w", ErrNoValidDrawStateCandidate, errors.Join(invalid...))
+		}
+
 		return nil, false, nil
 	}
 

@@ -22,11 +22,14 @@ const (
 	drawStateMaxTotalEncodedBytes      = 256 << 20
 	drawStateMaxCoordinationFieldBytes = 1024
 	drawStateMaxMIMETypeBytes          = 128
+	drawStateMaxFutureSkew             = 2 * time.Minute
 )
 
 var (
-	ErrDrawStateCoordinationKey = errors.New("draw state coordination key unavailable")
-	ErrDrawStateLimitExceeded   = errors.New("draw state limit exceeded")
+	ErrDrawStateCoordinationKey  = errors.New("draw state coordination key unavailable")
+	ErrDrawStateLimitExceeded    = errors.New("draw state limit exceeded")
+	ErrNoValidDrawStateCandidate = errors.New("no valid draw state candidate")
+	errInvalidDrawState          = errors.New("invalid draw state")
 )
 
 type drawStateLimits struct {
@@ -205,14 +208,16 @@ func validateGeneratedDrawImage(result *DrawImageResult, limits drawStateLimits)
 }
 
 func validateDrawStateInput(state *ImageState, meta *MessageMeta, limits drawStateLimits) error {
-	if state != nil {
-		if len(state.Image.Data) > limits.maxImageBytes {
-			return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("image bytes", len(state.Image.Data), limits.maxImageBytes))
-		}
+	if state == nil || len(state.Image.Data) == 0 {
+		return fmt.Errorf("%w: image data is empty", errInvalidDrawState)
+	}
 
-		if len(strings.TrimSpace(state.Image.MIMEType)) > drawStateMaxMIMETypeBytes {
-			return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("MIME type bytes", len(strings.TrimSpace(state.Image.MIMEType)), drawStateMaxMIMETypeBytes))
-		}
+	if len(state.Image.Data) > limits.maxImageBytes {
+		return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("image bytes", len(state.Image.Data), limits.maxImageBytes))
+	}
+
+	if len(strings.TrimSpace(state.Image.MIMEType)) > drawStateMaxMIMETypeBytes {
+		return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("MIME type bytes", len(strings.TrimSpace(state.Image.MIMEType)), drawStateMaxMIMETypeBytes))
 	}
 
 	if err := validateDrawStateMeta(meta); err != nil {
@@ -225,6 +230,10 @@ func validateDrawStateInput(state *ImageState, meta *MessageMeta, limits drawSta
 func validateDrawStateRecord(record *drawStateRecord, limits drawStateLimits) error {
 	if record == nil {
 		return fmt.Errorf("%w: stored record is nil", ErrDrawStateLimitExceeded)
+	}
+
+	if len(record.Image.Data) == 0 {
+		return fmt.Errorf("%w: image data is empty", errInvalidDrawState)
 	}
 
 	if len(record.Image.Data) > limits.maxImageBytes {
@@ -275,6 +284,14 @@ func validateDrawStateTTL(ttl time.Duration, limits drawStateLimits) error {
 	}
 
 	return nil
+}
+
+func drawStateEffectiveStoredAt(storedAt, now time.Time) time.Time {
+	if storedAt.After(now) {
+		return now
+	}
+
+	return storedAt
 }
 
 func validateDrawStateCapacity(usage drawStateUsage, prepared preparedDrawStateRecord, limits drawStateLimits) error {

@@ -29,6 +29,12 @@ type drawStateRawCandidate struct {
 	found bool
 }
 
+type decodedValkeyDrawStateCandidate struct {
+	record      *drawStateRecord
+	effectiveAt time.Time
+	expired     bool
+}
+
 func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *slog.Logger) *ValkeyDrawStateStore {
 	if ttl <= 0 {
 		ttl = drawStateTTL
@@ -241,7 +247,13 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 		return nil, false, fmt.Errorf("validate draw state TTL: %w", err)
 	}
 
-	var found *drawStateRecord
+	var (
+		found   *drawStateRecord
+		foundAt time.Time
+	)
+
+	invalid := make([]error, 0, len(keys))
+	now := s.now()
 
 	for _, key := range keys {
 		candidate, getErr := s.getOne(ctx, key)
@@ -253,37 +265,77 @@ func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *MessageMeta) (*Ima
 			continue
 		}
 
-		if len(candidate.raw) > limits.maxEncodedRecordBytes {
-			return nil, false, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("encoded record bytes", len(candidate.raw), limits.maxEncodedRecordBytes))
-		}
+		decoded, decodeErr := decodeValkeyDrawStateCandidate(candidate.raw, now, s.ttl, limits)
+		if decodeErr != nil {
+			invalid = append(invalid, decodeErr)
 
-		var record drawStateRecord
-
-		if err := json.Unmarshal([]byte(candidate.raw), &record); err != nil {
-			return nil, false, fmt.Errorf("decode draw state record: %w", err)
-		}
-
-		if s.ttl > 0 && s.now().Sub(record.StoredAt) > s.ttl {
 			continue
 		}
 
-		if err := validateDrawStateRecord(&record, limits); err != nil {
-			return nil, false, fmt.Errorf("validate draw state record: %w", err)
+		if decoded.expired {
+			continue
 		}
 
-		record.encodedBytes = len(candidate.raw)
-		record.userKey = strings.TrimSpace(record.Meta.UserID)
-
-		if found == nil || record.StoredAt.After(found.StoredAt) {
-			found = &record
+		if found == nil || decoded.effectiveAt.After(foundAt) {
+			found = decoded.record
+			foundAt = decoded.effectiveAt
 		}
 	}
 
 	if found == nil {
+		if len(invalid) > 0 {
+			return nil, false, fmt.Errorf("%w: %w", ErrNoValidDrawStateCandidate, errors.Join(invalid...))
+		}
+
 		return nil, false, nil
 	}
 
+	if len(invalid) > 0 && s.logger != nil {
+		s.logger.Warn("draw_state_invalid_candidates_ignored", slog.Int("count", len(invalid)))
+	}
+
 	return found.toState(), true, nil
+}
+
+func decodeValkeyDrawStateCandidate(
+	raw string,
+	now time.Time,
+	ttl time.Duration,
+	limits drawStateLimits,
+) (decodedValkeyDrawStateCandidate, error) {
+	if len(raw) > limits.maxEncodedRecordBytes {
+		return decodedValkeyDrawStateCandidate{}, fmt.Errorf(
+			"%w: %s",
+			ErrDrawStateLimitExceeded,
+			drawStateLimitDetail("encoded record bytes", len(raw), limits.maxEncodedRecordBytes),
+		)
+	}
+
+	var record drawStateRecord
+
+	if err := json.Unmarshal([]byte(raw), &record); err != nil {
+		return decodedValkeyDrawStateCandidate{}, errors.New("decode draw state record")
+	}
+
+	if record.StoredAt.IsZero() || record.StoredAt.After(now.Add(drawStateMaxFutureSkew)) {
+		return decodedValkeyDrawStateCandidate{}, errors.New("stored draw state timestamp is invalid")
+	}
+
+	if ttl > 0 && now.Sub(record.StoredAt) > ttl {
+		return decodedValkeyDrawStateCandidate{expired: true}, nil
+	}
+
+	if err := validateDrawStateRecord(&record, limits); err != nil {
+		return decodedValkeyDrawStateCandidate{}, fmt.Errorf("validate draw state record: %w", err)
+	}
+
+	record.encodedBytes = len(raw)
+	record.userKey = strings.TrimSpace(record.Meta.UserID)
+
+	return decodedValkeyDrawStateCandidate{
+		record:      &record,
+		effectiveAt: drawStateEffectiveStoredAt(record.StoredAt, now),
+	}, nil
 }
 
 func (s *ValkeyDrawStateStore) getOne(ctx context.Context, key string) (drawStateRawCandidate, error) {
