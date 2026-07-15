@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -75,6 +76,39 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 
 	if got.DrawQueueSize != cfg.DrawQueueSize {
 		t.Errorf("DrawQueueSize = %d, want %d", got.DrawQueueSize, cfg.DrawQueueSize)
+	}
+}
+
+func TestBuildBotOptionsDisabledWebSearchKeepsNilResearcher(t *testing.T) {
+	t.Parallel()
+
+	options := buildBotOptions(
+		t.Context(),
+		&botBuildInput{Cfg: &config.Config{}},
+		&botCoreDeps{},
+		false,
+		structuredOutputRuntime{},
+	)
+
+	if options.WebSearchResearcher != nil {
+		t.Fatalf("WebSearchResearcher = %#v, want nil when web search is disabled", options.WebSearchResearcher)
+	}
+}
+
+func TestBuildBotOptionsEnabledWebSearchKeepsResearcher(t *testing.T) {
+	t.Parallel()
+
+	researcher := &websearch.Pipeline{}
+	options := buildBotOptions(
+		t.Context(),
+		&botBuildInput{Cfg: &config.Config{}},
+		&botCoreDeps{Boundary: boundaryClients{WebSearch: researcher}},
+		false,
+		structuredOutputRuntime{},
+	)
+
+	if options.WebSearchResearcher != researcher {
+		t.Fatalf("WebSearchResearcher = %#v, want injected pipeline", options.WebSearchResearcher)
 	}
 }
 

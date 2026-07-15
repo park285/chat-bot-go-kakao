@@ -17,14 +17,13 @@ func buildBotOptions(
 ) *bot.Options {
 	nicknameProjection := buildNicknameProjectionStore(ctx, in)
 
-	return &bot.Options{
+	options := &bot.Options{
 		GenerationTimeout:            in.Cfg.CLIProxyTimeout,
 		ImageVisionTimeout:           in.Cfg.ImageVisionTimeout,
 		ImageVisionMinBudget:         in.Cfg.ImageVisionMinBudget,
 		AsyncOptions:                 buildAsyncOptions(in.Cfg),
 		LawOptions:                   buildLawOptions(in),
 		LongTermMemoryEnabled:        in.Cfg.LongTermMemoryEnabled,
-		WebSearchResearcher:          deps.Boundary.WebSearch,
 		BannedUserIDs:                append([]string(nil), in.Cfg.BannedUserIDs...),
 		BannedRoomIDs:                append([]string(nil), in.Cfg.BannedRoomIDs...),
 		DesignatedUserNames:          maps.Clone(in.Cfg.DesignatedUserNames),
@@ -50,6 +49,12 @@ func buildBotOptions(
 		StreamOptions:                buildBotStreamOptions(in.Cfg),
 		SessionManagementOptions:     buildSessionManagementOptions(in),
 	}
+
+	if deps.Boundary.WebSearch != nil {
+		options.WebSearchResearcher = deps.Boundary.WebSearch
+	}
+
+	return options
 }
 
 func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {
