@@ -32,5 +32,6 @@ var (
 	queryMarkStaleClaim       = mustQuery("queries/mark_stale_claim.sql")
 	queryRecoverExpiredClaims = mustQuery("queries/recover_expired_claims.sql")
 	queryMarkStaleBefore      = mustQuery("queries/mark_stale_before.sql")
+	queryPruneTerminalBefore  = mustQuery("queries/prune_terminal_before.sql")
 	queryReadBacklogSnapshot  = mustQuery("queries/read_backlog_snapshot.sql")
 )

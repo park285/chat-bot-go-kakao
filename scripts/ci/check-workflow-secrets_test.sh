@@ -79,6 +79,44 @@ write_workflow "${quoted_pr_go_test}" \
   '      - run: "go test ./..."'
 expect_failure_app_profile "quoted pull_request full go test fails" "full repository go test" "${quoted_pr_go_test}"
 
+quoted_permissions="${TMP_DIR}/quoted-permissions.yml"
+write_workflow "${quoted_permissions}" \
+  "name: quoted-permissions" \
+  "on:" \
+  "  pull_request:" \
+  '"permissions":' \
+  "  contents: write" \
+  "jobs:" \
+  "  test:" \
+  "    runs-on: ubuntu-latest" \
+  "    steps:" \
+  "      - run: echo ok"
+expect_failure_app_profile "quoted permissions key fails closed" "quoted policy-sensitive YAML key" "${quoted_permissions}"
+
+quoted_scope="${TMP_DIR}/quoted-scope.yml"
+write_workflow "${quoted_scope}" \
+  "name: quoted-scope" \
+  "on:" \
+  "  pull_request:" \
+  "permissions:" \
+  "  contents: read" \
+  '  "pull-requests": write' \
+  "jobs:" \
+  "  test:" \
+  "    runs-on: ubuntu-latest" \
+  "    steps:" \
+  "      - run: echo ok"
+expect_failure_app_profile "quoted permission scope fails closed" "read-only permissions" "${quoted_scope}"
+
+if WORKFLOW_GATE_PROFILE=lib "${CHECKER}" "${quoted_pr_go_test}" >/dev/null 2>"${TMP_DIR}/profile-override.err"; then
+  record_fail "WORKFLOW_GATE_PROFILE must not downgrade the fixed app profile"
+elif ! grep -Fq "profile=app" "${TMP_DIR}/profile-override.err"; then
+  cat "${TMP_DIR}/profile-override.err" >&2
+  record_fail "profile downgrade failure must report profile=app"
+else
+  pass "environment profile downgrade is ignored"
+fi
+
 trusted_push="${TMP_DIR}/trusted-push.yml"
 write_workflow "${trusted_push}" \
   "name: trusted-push" \

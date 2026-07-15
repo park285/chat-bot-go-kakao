@@ -10,6 +10,13 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
+const (
+	defaultTerminalRetention = 7 * 24 * time.Hour
+	defaultPruneInterval     = 5 * time.Minute
+	defaultPruneBatchSize    = 1000
+	defaultPruneMaxBatches   = 10
+)
+
 type admissionStore interface {
 	Admit(context.Context, *webhook.Message) error
 }
@@ -24,6 +31,7 @@ type processingStore interface {
 type maintenanceStore interface {
 	RecoverExpiredClaims(context.Context, time.Time) (int64, error)
 	MarkStaleBefore(context.Context, time.Time) (int64, error)
+	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)
 }
 
@@ -43,21 +51,45 @@ type BacklogSnapshot struct {
 
 // RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
 type RuntimeConfig struct {
-	Workers         int
-	QueueSize       int
-	JobTimeout      time.Duration
-	MaxQueueAge     time.Duration
-	CleanupTimeout  time.Duration
-	PollInterval    time.Duration
-	ClaimBatchSize  int
-	ProcessingLease time.Duration
-	RetryBaseDelay  time.Duration
-	MaxAttempts     int
-	Logger          *slog.Logger
+	Workers           int
+	QueueSize         int
+	JobTimeout        time.Duration
+	MaxQueueAge       time.Duration
+	CleanupTimeout    time.Duration
+	PollInterval      time.Duration
+	ClaimBatchSize    int
+	ProcessingLease   time.Duration
+	RetryBaseDelay    time.Duration
+	MaxAttempts       int
+	TerminalRetention time.Duration
+	PruneInterval     time.Duration
+	PruneBatchSize    int
+	PruneMaxBatches   int
+	Logger            *slog.Logger
+}
+
+func withDefaultRuntimeConfig(config RuntimeConfig) RuntimeConfig {
+	if config.TerminalRetention == 0 {
+		config.TerminalRetention = defaultTerminalRetention
+	}
+
+	if config.PruneInterval == 0 {
+		config.PruneInterval = defaultPruneInterval
+	}
+
+	if config.PruneBatchSize == 0 {
+		config.PruneBatchSize = defaultPruneBatchSize
+	}
+
+	if config.PruneMaxBatches == 0 {
+		config.PruneMaxBatches = defaultPruneMaxBatches
+	}
+
+	return config
 }
 
 func validateRuntimeConfig(config RuntimeConfig) error {
-	problems := make([]error, 0, 9)
+	problems := make([]error, 0, 13)
 
 	if config.Workers < 1 {
 		problems = append(problems, errors.New("workers must be >= 1"))
@@ -97,6 +129,18 @@ func validateRuntimeConfig(config RuntimeConfig) error {
 
 	if config.MaxAttempts < 1 {
 		problems = append(problems, errors.New("max attempts must be >= 1"))
+	}
+
+	if config.TerminalRetention <= 0 {
+		problems = append(problems, errors.New("terminal retention must be > 0"))
+	}
+
+	if config.PruneInterval <= 0 {
+		problems = append(problems, errors.New("prune interval must be > 0"))
+	}
+
+	if config.PruneBatchSize < 1 || config.PruneMaxBatches < 1 {
+		problems = append(problems, errors.New("prune batch size and max batches must be >= 1"))
 	}
 
 	if len(problems) > 0 {

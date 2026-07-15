@@ -9,7 +9,7 @@
 - 대상 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
 - 복귀 admission 시각보다 **정확히 10분 이상** 오래된 pending 멘션만 digest에 포함합니다.
 - 10분 미만 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
-- 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 활동에서 이어서 처리합니다.
+- 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 사용자 활동에서 이어서 처리합니다.
 - root 복귀 메시지는 그 `chat_log_id` 아래에 새 thread를 열고, 기존 thread 메시지는 관측된 `thread_id`에 답합니다. scope는 항상 `2`입니다.
 
 ## 설정
@@ -51,7 +51,7 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 
 ## 스키마와 운영
 
-마이그레이션 `0023_mention_inbox.sql`은 다음 테이블을 추가합니다.
+마이그레이션 `0024_mention_inbox.sql`은 다음 테이블을 추가합니다.
 
 - `mention_inbox_items`: pending/claimed/delivered/ignored 상태와 원본 메시지 locator
 - `mention_digest_claims`: 불변 reply target/body/client-request seed와 전송 시도 상태

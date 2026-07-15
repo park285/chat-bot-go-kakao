@@ -74,7 +74,7 @@ GOTOOLCHAIN=local go test ./... # /mnt/data/synth_webhookinbox
 ### 운영 배포 전에 필요한 작업
 
 - 운영 PostgreSQL backup/restore 절차 확인
-- `cmd/db-migrate`를 통한 `0023_mention_inbox.sql` 적용
+- `cmd/db-migrate`를 통한 `0024_mention_inbox.sql` 적용
 - OpenBao 또는 배포 환경에 mention inbox 설정 추가
 - 첫 rollout은 대상 사용자 1명과 테스트 방으로 제한
 - 실제 Kakao thread Markdown 표시와 redirect 링크 이동 실기기 확인
