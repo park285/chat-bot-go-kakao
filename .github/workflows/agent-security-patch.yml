@@ -46,12 +46,103 @@ jobs:
       - name: Apply security patch
         run: python3 scripts/ci/agent_security_patch.py
 
+      - name: Correct compatibility contracts
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, old: str, new: str) -> None:
+              target = Path(path)
+              text = target.read_text(encoding="utf-8")
+              count = text.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected one correction target, found {count}")
+              target.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+          replace_once(
+              "internal/session/catalog.go",
+              """func sessionStorageKeys(sessionID string) []string {
+          \tkeys := make([]string, 0, 1+len(memoryv2.SessionBundleKeys(sessionID)))
+          \tkeys = append(keys, sessionKey(sessionID, "", ""))
+          \tkeys = append(keys, memoryv2.SessionBundleKeys(sessionID)...)
+          \treturn keys
+          }
+          """,
+              """func sessionStorageKeys(sessionID string) []string {
+          \treturn memoryv2.SessionBundleKeys(sessionID)
+          }
+          """,
+          )
+          replace_once(
+              "internal/session/memoryv2/keys.go",
+              """func RecentKey(sid string) string {
+          \treturn fmt.Sprintf("chatbot:session:{%s}:recent", sid)
+          }
+          """,
+              """func RecentKey(sid string) string {
+          \treturn fmt.Sprintf("chatbot:session:{%s}:recent", sid)
+          }
+
+          // LegacyRecentKey is the pre-memory-v2 transcript list. It remains in
+          // lifecycle operations so delete, pin, and unpin cannot orphan private
+          // conversation data created before the key migration.
+          func LegacyRecentKey(sid string) string {
+          \treturn fmt.Sprintf("chatbot:session:{%s}", sid)
+          }
+          """,
+          )
+          replace_once(
+              "internal/session/memoryv2/keys.go",
+              """func SessionBundleKeys(sid string) []string {
+          \treturn []string{
+          \t\tRecentKey(sid),
+          """,
+              """func SessionBundleKeys(sid string) []string {
+          \treturn []string{
+          \t\tLegacyRecentKey(sid),
+          \t\tRecentKey(sid),
+          """,
+          )
+          replace_once(
+              "internal/session/catalog_security_test.go",
+              """import (
+          \t"testing"
+          \t"time"
+          )
+          """,
+              """import (
+          \t"testing"
+          \t"time"
+
+          \t"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+          )
+          """,
+          )
+          replace_once(
+              "internal/session/catalog_security_test.go",
+              'legacyKey := sessionKey(sessionID, "", "")',
+              'legacyKey := memoryv2.LegacyRecentKey(sessionID)',
+          )
+          replace_once(
+              "internal/bot/cliproxy/response_stream_terminal_test.go",
+              """\tif !errors.Is(err, ErrMalformedProviderEnvelope) {
+          \t\tt.Fatalf("error = %v, want %v when streamed text exceeds %d bytes", err, ErrMalformedProviderEnvelope, maxTextStreamBytes)
+          \t}
+          """,
+              """\tif !errors.Is(err, ErrResponseOutputTooLarge) {
+          \t\tt.Fatalf("error = %v, want %v when streamed text exceeds %d bytes", err, ErrResponseOutputTooLarge, maxTextStreamBytes)
+          \t}
+          """,
+          )
+          PY
+
       - name: Format changed Go files
         run: |
           gofmt -w \
             internal/bot/cliproxy/types.go \
             internal/bot/cliproxy/response_stream.go \
             internal/bot/cliproxy/breaker.go \
+            internal/bot/cliproxy/response_stream_terminal_test.go \
             internal/bot/cliproxy/response_size_breaker_security_test.go \
             internal/bot/mentions/mentions.go \
             internal/bot/mentions/security_test.go \
@@ -63,7 +154,8 @@ jobs:
             internal/webhookinbox/retention_security_test.go \
             internal/app/app_webhook_inbox.go \
             internal/session/catalog.go \
-            internal/session/catalog_security_test.go
+            internal/session/catalog_security_test.go \
+            internal/session/memoryv2/keys.go
 
       - name: Verify workflow policy
         run: |
