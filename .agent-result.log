@@ -1,10 +1,5 @@
-patched internal/bot/answer/pipeline.go
-patched internal/bot/answer/pipeline.go
-patched internal/bot/answer/pipeline.go
-patched internal/bot/answer/pipeline.go
-patched internal/bot/answer/pipeline.go
 Traceback (most recent call last):
-  File "/home/runner/work/chat-bot-go-kakao/chat-bot-go-kakao/.agent/apply.py", line 99, in <module>
+  File "/home/runner/work/chat-bot-go-kakao/chat-bot-go-kakao/.agent/apply.py", line 108, in <module>
     patch(
   File "/home/runner/work/chat-bot-go-kakao/chat-bot-go-kakao/.agent/apply.py", line 21, in patch
     raise RuntimeError(f"{path}: patch anchor not found: {old[:100]!r}")
