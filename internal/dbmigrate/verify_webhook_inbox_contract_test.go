@@ -49,6 +49,14 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 			},
 			want: "idx_webhook_inbox_claim",
 		},
+		{
+			name: "terminal retention index shape",
+			ddl: []string{
+				"DROP INDEX idx_webhook_inbox_terminal_retention",
+				"CREATE INDEX idx_webhook_inbox_terminal_retention ON webhook_inbox (id)",
+			},
+			want: "idx_webhook_inbox_terminal_retention",
+		},
 	}
 
 	for _, test := range cases {
