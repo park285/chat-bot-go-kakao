@@ -19,7 +19,7 @@ Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local poo
 
 Terminal transitions (`succeeded`, `dead`, `stale`) immediately replace `payload` with an empty JSON object. The row keeps only the idempotency identity and operational state needed to reject duplicate delivery and diagnose lifecycle state; retryable rows retain the payload until they reach a terminal state.
 
-Terminal identity rows are not pruned automatically. Do not add a retention job until the maximum Iris redelivery window and the required idempotency retention SLA are fixed; premature deletion can re-admit an old producer message.
+Terminal identity rows are retained for 7 days, then pruned automatically in bounded batches. Each maintenance pass deletes at most 10 batches of 1,000 `succeeded`, `dead`, or `stale` rows whose `completed_at` is older than the retention cutoff. Non-terminal rows are never selected. This bounds long-term table/index growth while preserving a seven-day duplicate-delivery window; changing the retention requires an explicit review against the Iris redelivery SLA.
 
 ## Startup prerequisite
 

@@ -125,6 +125,10 @@ func (s *fakeStore) MarkStaleBefore(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }
 
+func (s *fakeStore) PruneTerminalBefore(context.Context, time.Time, int) (int64, error) {
+	return 0, nil
+}
+
 func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
