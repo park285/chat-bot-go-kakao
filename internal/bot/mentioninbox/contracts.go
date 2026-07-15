@@ -15,10 +15,12 @@ const (
 	ClaimStatePreparing = "preparing"
 	ClaimStateReady     = "ready"
 	ClaimStateDelivered = "delivered"
+	ClaimStateFailed    = "failed"
 
-	ResolutionRecentReturn = "recent_return"
-	ResolutionExpired      = "expired"
-	ResolutionDelivered    = "delivered"
+	ResolutionRecentReturn     = "recent_return"
+	ResolutionExpired          = "expired"
+	ResolutionDelivered        = "delivered"
+	ResolutionPermanentFailure = "permanent_failure"
 
 	RecordResultStored    = "stored"
 	RecordResultDuplicate = "duplicate"
@@ -95,6 +97,7 @@ type Repository interface {
 	PrepareClaim(ctx context.Context, claimID, markdownBody, bodySHA256 string) (Claim, error)
 	RecordAttempt(ctx context.Context, claimID string, attemptedAt time.Time) error
 	CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error
+	FailClaim(ctx context.Context, claimID string, failedAt time.Time) error
 	Prune(ctx context.Context, before time.Time, batchSize int) (PruneResult, error)
 	CountPending(ctx context.Context) (int, error)
 }

@@ -1,7 +1,7 @@
 WITH selected AS (
     SELECT claim.id
     FROM mention_digest_claims AS claim
-    WHERE claim.state = 'delivered'
+    WHERE claim.state IN ('delivered', 'failed')
       AND claim.completed_at < $1
       AND NOT EXISTS (
           SELECT 1

@@ -9,7 +9,7 @@
 - 대상 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
 - 복귀 admission 시각보다 **정확히 10분 이상** 오래된 pending 멘션만 digest에 포함합니다.
 - 10분 미만 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
-- 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 사용자 활동에서 이어서 처리합니다.
+- 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 활동에서 이어서 처리합니다.
 - root 복귀 메시지는 그 `chat_log_id` 아래에 새 thread를 열고, 기존 thread 메시지는 관측된 `thread_id`에 답합니다. scope는 항상 `2`입니다.
 
 ## 설정
@@ -35,7 +35,16 @@ MENTION_INBOX_PRUNE_BATCH_SIZE=500
 
 Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 SHA-256한 값입니다. Markdown 본문은 최초 prepare에서 한 번만 저장하며, 전송 재시도는 저장된 body, reply thread, `clientRequestId`를 그대로 재사용합니다. Iris가 성공을 확인한 뒤 claim과 item은 한 transaction에서 delivered로 전이됩니다.
 
-재시도 가능한 Iris/DB 오류는 durable webhook row를 retry 상태로 돌립니다. validation 또는 영구 전송 오류는 같은 webhook row를 즉시 dead-letter 처리하여 무한 재시도를 막고, active claim은 운영 진단을 위해 보존합니다.
+재시도 가능한 Iris 또는 DB 오류는 durable webhook row를 retry 상태로 돌립니다. validation 오류나 Iris permanent 오류는 다음 transaction으로 terminal 처리합니다.
+
+- active claim: `preparing|ready -> failed`
+- claimed item: `claimed -> ignored/permanent_failure`
+- item의 `claim_id`는 `NULL`로 해제
+- claim과 item의 terminal 시각은 동일한 transaction 시각으로 기록
+
+이 transaction이 commit된 뒤에는 원래 사용자 메시지의 command·image·일반 메시지 처리를 계속합니다. 따라서 잘못된 digest claim 하나가 이후 활동을 반복해서 막지 않습니다. 반대로 failure transaction 자체가 실패하면 원래 pipeline을 진행하지 않고 현재 durable webhook row를 retry하여, active claim을 해제하지 못한 상태가 성공으로 확정되는 것을 막습니다.
+
+`failed` claim과 `ignored/permanent_failure` item도 설정된 retention 이후 bounded prune 대상입니다.
 
 ## 링크와 개인정보 경계
 
@@ -53,9 +62,9 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 
 마이그레이션 `0024_mention_inbox.sql`은 다음 테이블을 추가합니다.
 
-- `mention_inbox_items`: pending/claimed/delivered/ignored 상태와 원본 메시지 locator
-- `mention_digest_claims`: 불변 reply target/body/client-request seed와 전송 시도 상태
+- `mention_inbox_items`: `pending/claimed/delivered/ignored` 상태와 원본 메시지 locator
+- `mention_digest_claims`: `preparing/ready/delivered/failed` 상태, 불변 reply target/body/client-request seed와 전송 시도 정보
 
-서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index를 검사합니다.
+서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index와 `failed/permanent_failure` terminal 계약을 검사합니다.
 
 기능 rollout은 target 사용자 한 명과 테스트 방으로 제한해 시작하고, 실제 Kakao UI thread와 redirect 이동은 승인된 실기기 smoke에서 확인합니다. 기능을 끄면 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.

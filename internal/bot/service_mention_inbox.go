@@ -56,7 +56,7 @@ func (s *Service) handleMentionInboxReturn(ctx context.Context, msg *IncomingMes
 			return s.failMentionDigest(ctx, claim, 0, err, "mention_digest_prepare_failed")
 		}
 	}
-	if claim.State == mentioninbox.ClaimStateDelivered {
+	if claim.State == mentioninbox.ClaimStateDelivered || claim.State == mentioninbox.ClaimStateFailed {
 		return true
 	}
 	if claim.State != mentioninbox.ClaimStateReady {
@@ -152,7 +152,10 @@ func validateMentionDigestClaimEnvelope(claim mentioninbox.Claim, roomID, target
 	if claim.ID != mentioninbox.ClaimID(canonicalRoomID, claimTargetUserID, canonicalReturnID) {
 		return errors.New("mention digest claim identity mismatch")
 	}
-	if claim.State != mentioninbox.ClaimStatePreparing && claim.State != mentioninbox.ClaimStateReady && claim.State != mentioninbox.ClaimStateDelivered {
+	if claim.State != mentioninbox.ClaimStatePreparing &&
+		claim.State != mentioninbox.ClaimStateReady &&
+		claim.State != mentioninbox.ClaimStateDelivered &&
+		claim.State != mentioninbox.ClaimStateFailed {
 		return fmt.Errorf("mention digest claim state %q is invalid", claim.State)
 	}
 
@@ -289,12 +292,51 @@ func (s *Service) failMentionDigest(
 	err error,
 	event string,
 ) bool {
-	result := mentioninbox.SendResultRetryable
-	if errors.Is(err, iris.ErrPermanent) ||
+	permanent := errors.Is(err, iris.ErrPermanent) ||
 		errors.Is(err, mentioninbox.ErrClaimNotReady) ||
-		errors.Is(err, mentioninbox.ErrPermanentValidation) {
-		result = mentioninbox.SendResultPermanent
+		errors.Is(err, mentioninbox.ErrPermanentValidation)
+
+	if permanent {
+		claimID := strings.TrimSpace(claim.ID)
+		if claimID == "" {
+			s.observeMentionDigestFailure(event, claim, itemCount, mentioninbox.SendResultRetryable)
+			webhookinbox.ReportProcessingFailure(ctx)
+
+			return false
+		}
+
+		failErr := s.mentionInbox.FailClaim(ctx, claimID, time.Now().UTC())
+		if failErr != nil && !errors.Is(failErr, mentioninbox.ErrClaimNotFound) {
+			s.observeMentionDigestFailure(
+				"mention_digest_failure_resolution_failed",
+				claim,
+				itemCount,
+				mentioninbox.SendResultRetryable,
+			)
+			webhookinbox.ReportProcessingFailure(ctx)
+
+			return false
+		}
+
+		s.observeMentionDigestFailure(event, claim, itemCount, mentioninbox.SendResultPermanent)
+
+		// The optional digest is now terminally resolved. Continue the original
+		// user message pipeline so a malformed claim cannot block later commands.
+		return true
 	}
+
+	s.observeMentionDigestFailure(event, claim, itemCount, mentioninbox.SendResultRetryable)
+	webhookinbox.ReportProcessingFailure(ctx)
+
+	return false
+}
+
+func (s *Service) observeMentionDigestFailure(
+	event string,
+	claim mentioninbox.Claim,
+	itemCount int,
+	result string,
+) {
 	if s.mentionInboxMetrics != nil {
 		s.mentionInboxMetrics.ObserveMentionDigestSend(result)
 	}
@@ -306,12 +348,4 @@ func (s *Service) failMentionDigest(
 			slog.String("result", result),
 		)
 	}
-
-	if result == mentioninbox.SendResultPermanent {
-		webhookinbox.ReportProcessingPermanentFailure(ctx)
-	} else {
-		webhookinbox.ReportProcessingFailure(ctx)
-	}
-
-	return false
 }

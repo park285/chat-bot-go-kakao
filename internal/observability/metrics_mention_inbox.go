@@ -136,7 +136,7 @@ func validMentionInboxRecordResult(result string) bool {
 
 func validMentionInboxResolveReason(reason string) bool {
 	switch reason {
-	case "recent_return", "expired", "delivered":
+	case "recent_return", "expired", "delivered", "permanent_failure":
 		return true
 	default:
 		return false

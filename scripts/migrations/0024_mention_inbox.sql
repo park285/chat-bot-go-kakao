@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS mention_digest_claims (
     CONSTRAINT mention_digest_claims_return_message_id_numeric CHECK (return_message_id ~ '^[1-9][0-9]*$'),
     CONSTRAINT mention_digest_claims_reply_thread_id_numeric CHECK (reply_thread_id ~ '^[1-9][0-9]*$'),
     CONSTRAINT mention_digest_claims_reply_thread_scope_valid CHECK (reply_thread_scope = 2),
-    CONSTRAINT mention_digest_claims_state_valid CHECK (state IN ('preparing', 'ready', 'delivered')),
+    CONSTRAINT mention_digest_claims_state_valid CHECK (state IN ('preparing', 'ready', 'delivered', 'failed')),
     CONSTRAINT mention_digest_claims_remaining_count_nonnegative CHECK (remaining_count >= 0),
     CONSTRAINT mention_digest_claims_attempts_nonnegative CHECK (attempts >= 0),
     CONSTRAINT mention_digest_claims_body_size CHECK (markdown_body IS NULL OR char_length(markdown_body) <= 15000),
@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS mention_digest_claims (
         (state = 'preparing' AND markdown_body IS NULL AND body_sha256 IS NULL AND completed_at IS NULL)
         OR (state = 'ready' AND markdown_body IS NOT NULL AND body_sha256 IS NOT NULL AND completed_at IS NULL)
         OR (state = 'delivered' AND markdown_body IS NOT NULL AND body_sha256 IS NOT NULL AND completed_at IS NOT NULL)
+        OR (state = 'failed' AND completed_at IS NOT NULL AND (
+            (markdown_body IS NULL AND body_sha256 IS NULL)
+            OR (markdown_body IS NOT NULL AND body_sha256 IS NOT NULL)
+        ))
     ),
     CONSTRAINT mention_digest_claims_return_unique UNIQUE (room_id, target_user_id, return_message_id)
 );
@@ -65,12 +69,12 @@ CREATE TABLE IF NOT EXISTS mention_inbox_items (
     CONSTRAINT mention_inbox_items_sender_user_id_not_blank CHECK (btrim(sender_user_id) <> ''),
     CONSTRAINT mention_inbox_items_sender_name_snapshot_size CHECK (char_length(sender_name_snapshot) <= 80),
     CONSTRAINT mention_inbox_items_state_valid CHECK (state IN ('pending', 'claimed', 'delivered', 'ignored')),
-    CONSTRAINT mention_inbox_items_resolution_reason_valid CHECK (resolution_reason IN ('', 'recent_return', 'expired', 'delivered')),
+    CONSTRAINT mention_inbox_items_resolution_reason_valid CHECK (resolution_reason IN ('', 'recent_return', 'expired', 'delivered', 'permanent_failure')),
     CONSTRAINT mention_inbox_items_state_consistent CHECK (
         (state = 'pending' AND claim_id IS NULL AND consumed_at IS NULL AND resolution_reason = '')
         OR (state = 'claimed' AND claim_id IS NOT NULL AND consumed_at IS NULL AND resolution_reason = '')
         OR (state = 'delivered' AND claim_id IS NOT NULL AND consumed_at IS NOT NULL AND resolution_reason = 'delivered')
-        OR (state = 'ignored' AND claim_id IS NULL AND consumed_at IS NOT NULL AND resolution_reason IN ('recent_return', 'expired'))
+        OR (state = 'ignored' AND claim_id IS NULL AND consumed_at IS NOT NULL AND resolution_reason IN ('recent_return', 'expired', 'permanent_failure'))
     ),
     CONSTRAINT mention_inbox_items_source_unique UNIQUE (room_id, target_user_id, source_message_id)
 );

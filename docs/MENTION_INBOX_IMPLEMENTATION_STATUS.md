@@ -21,7 +21,9 @@
 - room/target advisory transaction lock을 정렬된 순서로 획득해 concurrent return과 cross-mention 교착을 방지합니다.
 - claim ID와 `clientRequestId`를 결정적으로 만들고, Markdown body와 hash는 최초 CAS 성공 값만 재사용합니다.
 - claim과 claimed item의 delivered 전이를 하나의 transaction으로 처리하고 경쟁 완료는 idempotent하게 수용합니다.
-- terminal item/claim 및 오래된 pending item을 bounded batch로 정리하는 prune loop를 추가했습니다.
+- 영구 validation/Iris 오류는 claim을 `failed`, claimed item을 `ignored/permanent_failure`로 같은 transaction에서 전이하고 item의 `claim_id`를 해제합니다.
+- failure transaction이 성공한 뒤에만 원래 사용자 message pipeline을 계속하며, transaction 실패는 durable webhook retry로 되돌립니다.
+- `delivered/failed` claim, terminal item 및 오래된 pending item을 bounded batch로 정리하는 prune loop를 추가했습니다.
 
 ### 전송과 런타임 통합
 
@@ -29,7 +31,7 @@
 - digest 처리를 기존 member event, image, command 조기 반환보다 먼저 실행합니다.
 - canonical nickname batch lookup 후 snapshot fallback을 사용하며 nickname을 trim, 제어문자 제거, 80 code point 제한, Markdown escape합니다.
 - 기존 confirmed Markdown sender를 재사용해 body/thread/client request ID를 고정합니다.
-- transient 오류는 durable webhook retry로 전달하고 permanent validation 또는 Iris permanent 오류는 dead-letter 처리합니다.
+- transient 오류는 durable webhook retry로 전달합니다. permanent validation 또는 Iris permanent 오류는 `FailClaim` transaction으로 terminalize한 뒤 원래 command/image/message pipeline을 계속합니다.
 - raw message text, raw identifier, 완성 URL, Markdown body를 로그나 metric label에 넣지 않습니다.
 
 ### 설정, 문서, 관측성
@@ -47,6 +49,7 @@
 - bot service mention delivery 합성 모듈: 컴파일 통과
 - Iris webhook adapter 합성 모듈: 컴파일 통과
 - webhook inbox admission/tracker 합성 모듈: 컴파일 통과
+- `failed/permanent_failure` domain, repository method, service 분기 합성 컴파일 및 service unit test: 통과
 
 실행 명령:
 
@@ -57,7 +60,22 @@ GOTOOLCHAIN=local go test ./... # /mnt/data/synth_iris_adapter
 GOTOOLCHAIN=local go test ./... # /mnt/data/synth_webhookinbox
 ```
 
-이 검증은 변경된 경계의 문법과 주요 인터페이스 조합을 확인하지만, 실제 저장소 전체 빌드와 PostgreSQL 동작을 대체하지 않습니다.
+이 검증은 변경된 경계의 문법과 주요 인터페이스 조합을 확인하지만, 실제 저장소 전체 빌드와 PostgreSQL 동작을 대체하지 않습니다. `FailClaim`의 PostgreSQL transaction, schema constraint 및 prune 동작은 integration test로 추가했으나 실제 DB 실행 결과는 아직 확보하지 않았습니다.
+
+### 영구 실패 blocker 조치 상태
+
+최종 자체 리뷰에서 발견한 “permanent 오류 뒤 active claim이 남아 이후 메시지를 계속 가로막는 문제”는 코드 수준에서 다음과 같이 해소했습니다.
+
+- claim terminal state `failed` 추가
+- item terminal reason `permanent_failure` 추가
+- `FailClaim` repository transaction 추가
+- claim row와 관련 item row를 lock한 뒤 item의 claim reference 해제와 claim failure 전이를 원자적으로 commit
+- 성공 시 원래 message pipeline 계속
+- failure transaction 오류 시 webhook retry 유지
+- `failed` claim retention prune 포함
+- migration, schema verifier, repository/service/prune/metric tests 및 운영 문서 갱신
+
+따라서 이 항목 자체는 더 이상 코드 blocker가 아닙니다. PR은 아래 실제 Go 1.26.5 및 PostgreSQL gate가 남아 있어 Draft를 유지합니다.
 
 ## 3. 아직 완료하지 않은 검증 및 운영 작업
 
@@ -118,7 +136,9 @@ PostgreSQL test가 `TEST_DATABASE_URL` 미설정으로 skip되지 않았는지 t
 2. `cmd/db-migrate`를 재실행해 idempotency를 확인합니다.
 3. `VerifyRequiredSchema`와 `VerifyRequiredSchemaPGX`가 통과하는지 확인합니다.
 4. partial unique index와 state consistency constraint를 integration test로 확인합니다.
-5. migration rollback은 테이블 drop보다 feature flag off와 forward-fix를 기본 전략으로 사용합니다.
+5. ready/preparing claim의 `FailClaim`이 active index를 해제하고 새 return claim 생성을 허용하는지 확인합니다.
+6. `ignored/permanent_failure` item과 `failed` claim이 retention prune되는지 확인합니다.
+7. migration rollback은 테이블 drop보다 feature flag off와 forward-fix를 기본 전략으로 사용합니다.
 
 ### E. 제한적 rollout
 
@@ -135,7 +155,8 @@ PostgreSQL test가 `TEST_DATABASE_URL` 미설정으로 skip되지 않았는지 t
 3. root 복귀와 기존 thread 복귀가 각각 올바른 thread에 표시되어야 합니다.
 4. 링크가 원본 방의 정확한 메시지로 이동해야 합니다.
 5. 동일 webhook 재처리와 transient send retry에서 Kakao 메시지가 중복되지 않아야 합니다.
-6. flag를 끄면 신규 capture와 send가 즉시 중지되어야 합니다.
+6. 의도적으로 permanent 오류를 주입했을 때 claim이 `failed`, item이 `ignored/permanent_failure`로 종료되고 다음 command가 정상 처리되어야 합니다.
+7. flag를 끄면 신규 capture와 send가 즉시 중지되어야 합니다.
 
 ## 5. 병합 및 운영 준비 완료 기준
 

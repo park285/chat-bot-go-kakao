@@ -11,6 +11,7 @@ func TestMentionInboxMetricsUseOnlyBoundedLabels(t *testing.T) {
 	metrics.ObserveMentionInboxRecord("stored", 2)
 	metrics.ObserveMentionInboxRecord("room-raw-id", 1)
 	metrics.ObserveMentionInboxResolve("delivered", 2)
+	metrics.ObserveMentionInboxResolve("permanent_failure", 1)
 	metrics.ObserveMentionDigestClaim("created")
 	metrics.ObserveMentionDigestSend("success")
 	metrics.ObserveMentionDigestItems(2)
@@ -23,6 +24,7 @@ func TestMentionInboxMetricsUseOnlyBoundedLabels(t *testing.T) {
 	for _, want := range []string{
 		`chat_bot_mention_inbox_record_total{result="stored"} 2`,
 		`chat_bot_mention_inbox_resolve_total{reason="delivered"} 2`,
+		`chat_bot_mention_inbox_resolve_total{reason="permanent_failure"} 1`,
 		`chat_bot_mention_digest_claim_total{result="created"} 1`,
 		`chat_bot_mention_digest_send_total{result="success"} 1`,
 		`chat_bot_mention_digest_pending 7`,

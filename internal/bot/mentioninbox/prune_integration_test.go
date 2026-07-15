@@ -46,12 +46,28 @@ func TestPostgresRepositoryPruneExpiresAndDeletesBoundedTerminalData(t *testing.
 		t.Fatalf("insert old delivered item: %v", err)
 	}
 
+	failedClaimID := mentioninbox.ClaimID("1", "target", "201")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO mention_digest_claims (
+			id, room_id, target_user_id, return_message_id, reply_thread_id,
+			returned_at, state, completed_at
+		) VALUES ($1, '1', 'target', '201', '201', $2, 'failed', $2)`, failedClaimID, old); err != nil {
+		t.Fatalf("insert old failed claim: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO mention_inbox_items (
+			room_id, target_user_id, source_message_id, sender_user_id,
+			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
+		) VALUES ('1', 'target', '103', 'sender', '민수', $1, 'ignored', 'permanent_failure', $1)`, old); err != nil {
+		t.Fatalf("insert old permanent-failure item: %v", err)
+	}
+
 	result, err := repository.Prune(t.Context(), before, 10)
 	if err != nil {
 		t.Fatalf("Prune() error = %v", err)
 	}
-	if result.ExpiredPending != 1 || result.DeletedItems != 2 || result.DeletedClaims != 1 || result.Pending != 0 {
-		t.Fatalf("Prune() = %#v, want expired/deleted items/deleted claims/pending 1/2/1/0", result)
+	if result.ExpiredPending != 1 || result.DeletedItems != 3 || result.DeletedClaims != 2 || result.Pending != 0 {
+		t.Fatalf("Prune() = %#v, want expired/deleted items/deleted claims/pending 1/3/2/0", result)
 	}
 
 	var (
