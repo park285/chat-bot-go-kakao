@@ -5,14 +5,14 @@ go: downloading github.com/park285/shared-go v1.30.1-0.20260715080207-9c5cfcfa00
 go: downloading golang.org/x/time v0.15.0
 go: downloading github.com/stretchr/testify v1.11.1
 go: downloading github.com/jackc/pgx/v5 v5.10.0
-go: downloading github.com/valkey-io/valkey-go v1.0.76
 go: downloading github.com/quic-go/quic-go v0.60.0
+go: downloading github.com/valkey-io/valkey-go v1.0.76
 go: downloading go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0
 go: downloading gopkg.in/yaml.v3 v3.0.1
 go: downloading github.com/alicebob/miniredis/v2 v2.38.0
 go: downloading github.com/oklog/ulid/v2 v2.1.1
-go: downloading github.com/google/uuid v1.6.0
 go: downloading github.com/openai/openai-go/v3 v3.41.0
+go: downloading github.com/google/uuid v1.6.0
 go: downloading github.com/bytedance/sonic v1.15.2
 go: downloading golang.org/x/sync v0.21.0
 go: downloading github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
@@ -71,7 +71,7 @@ go: downloading github.com/googleapis/enterprise-certificate-proxy v0.3.16
 go: downloading google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa
 go: downloading github.com/klauspost/cpuid/v2 v2.3.0
 ok  	github.com/kapu/chat-bot-go-kakao/internal/config	0.020s [no tests to run]
-ok  	github.com/kapu/chat-bot-go-kakao/internal/bot/parse	0.005s [no tests to run]
+ok  	github.com/kapu/chat-bot-go-kakao/internal/bot/parse	0.006s [no tests to run]
 # github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd [github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd.test]
 internal/bot/sessioncmd/session_model_commands_part2_test.go:68:30: undefined: shortModelGrok45
 internal/bot/sessioncmd/session_model_commands_test.go:29:54: undefined: shortModelGeminiPro
@@ -95,7 +95,7 @@ internal/bot/law/controller_route_generation_migrated_test.go:348:18: undefined:
 internal/bot/law/generation_test.go:336:41: undefined: defaultLawCompletionModel
 internal/bot/law/generation_test.go:339:62: undefined: defaultLawCompletionModel
 internal/bot/law/generation_test.go:339:62: too many errors
-ok  	github.com/kapu/chat-bot-go-kakao/internal/bot	0.020s [no tests to run]
+ok  	github.com/kapu/chat-bot-go-kakao/internal/bot	0.038s [no tests to run]
 FAIL	github.com/kapu/chat-bot-go-kakao/internal/bot/law [build failed]
 ok  	github.com/kapu/chat-bot-go-kakao/internal/app	0.013s [no tests to run]
 FAIL
