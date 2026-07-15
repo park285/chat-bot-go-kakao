@@ -31,7 +31,7 @@ type Pipeline struct {
 	generator   Generator
 	guard       Guard
 	metrics     Metrics
-	outputGuard *outputguard.Guard
+	outputGuard *outputguard.BoundGuard
 	invariant   string
 	developer   string
 	schema      map[string]any
@@ -63,24 +63,29 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 		now = time.Now
 	}
 
+	boundOutputGuard, err := outputguard.NewGuard().Bind([]string{invariant, developer})
+	if err != nil {
+		return nil, ErrInvalidRequest
+	}
+
 	return &Pipeline{
 		generator: cfg.Generator, guard: cfg.Guard, metrics: cfg.Metrics,
-		outputGuard: outputguard.NewGuard(), invariant: invariant, developer: developer,
+		outputGuard: boundOutputGuard, invariant: invariant, developer: developer,
 		schema: cfg.Schema, timeout: timeout, now: now,
 	}, nil
 }
 
-func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, []string, error) {
+func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || utf8.RuneCountInString(query) > MaxResearchInputRunes {
-		return nil, nil, ErrInvalidRequest
+		return nil, ErrInvalidRequest
 	}
 
 	input, err := sharedjson.Marshal(researchInput{
 		Query: query, Locale: "ko-KR", CurrentDate: p.now().In(researchTimeZone).Format(time.DateOnly),
 	})
 	if err != nil {
-		return nil, nil, ErrInvalidRequest
+		return nil, ErrInvalidRequest
 	}
 
 	return &cliproxy.CompletionRequest{
@@ -95,7 +100,7 @@ func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, []st
 		ResponseFormat: &cliproxy.ResponseFormat{
 			Name: researchResponseFormatName, Schema: p.schema, Strict: true,
 		},
-	}, []string{p.invariant, p.developer}, nil
+	}, nil
 }
 
 func (p *Pipeline) researchContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {

@@ -14,7 +14,7 @@ const (
 )
 
 func (p *Pipeline) Research(ctx context.Context, query string) (cliproxy.Message, error) {
-	request, protected, err := p.buildRequest(query)
+	request, err := p.buildRequest(query)
 	if err != nil {
 		p.observe(Observation{Status: StatusInvalidOutput})
 
@@ -40,7 +40,7 @@ func (p *Pipeline) Research(ctx context.Context, query string) (cliproxy.Message
 		return FailureSynthesisMessage(), ErrResearchCall
 	}
 
-	encoded, accepted, rejected, sanitizeErr := p.sanitize(result.Text, protected)
+	encoded, accepted, rejected, sanitizeErr := p.sanitize(result.Text)
 	if sanitizeErr != nil {
 		status := terminalStatusForError(sanitizeErr)
 		p.observe(Observation{Status: status, Called: true, Duration: duration, RejectedSources: rejected})

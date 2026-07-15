@@ -13,10 +13,7 @@ import (
 
 	sharedjson "github.com/park285/shared-go/pkg/json"
 	"github.com/park285/shared-go/pkg/netguard"
-	"github.com/park285/shared-go/pkg/outputguard"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 )
 
 var blockedResearchIPPrefixes = []netip.Prefix{
@@ -42,12 +39,12 @@ var researchMarkdownURL = regexp.MustCompile(`(?i)\[[^\]]*\]\(\s*https?://[^)]*\
 
 var researchURL = regexp.MustCompile(`(?i)https?://[^\s<>()\[\]]+`)
 
-func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, error) {
+func (p *Pipeline) sanitize(raw string) (string, int, int, error) {
 	if len(raw) > MaxEncodedResultBytes {
 		return "", 0, 0, ErrInvalidOutput
 	}
 
-	if err := p.validateProtectedOutput(raw, protected); err != nil {
+	if err := p.validateProtectedOutput(raw); err != nil {
 		return "", 0, 0, ErrOutputBlocked
 	}
 
@@ -107,21 +104,8 @@ func (p *Pipeline) sanitize(raw string, protected []string) (string, int, int, e
 	return string(encoded), len(safeSources), rejected, nil
 }
 
-func (p *Pipeline) validateProtectedOutput(raw string, protected []string) error {
-	if err := p.outputGuard.Validate(outputguard.CheckRequest{Text: raw, ProtectedTexts: protected}); err != nil {
-		return ErrOutputBlocked
-	}
-
-	if len(protected) == 0 {
-		return nil
-	}
-
-	protection, err := generationprotect.NewFromInstructionTexts(protected...)
-	if err != nil {
-		return ErrOutputBlocked
-	}
-
-	if err := protection.Validate(raw); err != nil {
+func (p *Pipeline) validateProtectedOutput(raw string) error {
+	if err := p.outputGuard.Validate(raw); err != nil {
 		return ErrOutputBlocked
 	}
 

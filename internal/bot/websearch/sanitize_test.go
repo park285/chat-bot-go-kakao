@@ -107,7 +107,7 @@ func TestSanitizeOmitsUnverifiedURLFromSynthesis(t *testing.T) {
 	raw := `{"schema_version":1,"queries":["topic"],"sources":[{"title":"IANA","url":"` + rawURL + `","excerpt":"Reserved domain information."}]}`
 	pipeline := newResearchTestPipeline(t, &researchTestGenerator{result: cliproxy.CompletionResult{Text: raw}}, &researchTestGuard{}, nil, "")
 
-	encoded, _, _, err := pipeline.sanitize(raw, nil)
+	encoded, _, _, err := pipeline.sanitize(raw)
 	if err != nil {
 		t.Fatalf("sanitize() error = %v", err)
 	}
@@ -149,7 +149,7 @@ func TestSanitizeRedactsURLLikeSynthesisText(t *testing.T) {
 	raw := `{"schema_version":1,"queries":["research ` + rawSourceURL + ` [tracker](` + markdownURL + `)"],"sources":[{"title":"Source ` + rawSourceURL + ` [tracker](` + markdownURL + `)","url":"` + rawSourceURL + `","excerpt":"Evidence ` + rawSourceURL + ` [tracker](` + markdownURL + `)"}]}`
 	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
 
-	encoded, _, _, err := pipeline.sanitize(raw, nil)
+	encoded, _, _, err := pipeline.sanitize(raw)
 	if err != nil {
 		t.Fatalf("sanitize() error = %v", err)
 	}

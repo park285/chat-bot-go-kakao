@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/pkg/outputguard"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -89,6 +90,15 @@ func newResearchTestPipeline(t *testing.T, generator Generator, guard Guard, met
 	}
 
 	return pipeline
+}
+
+func TestResearchPipelineOwnsBoundOutputGuard(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	if _, ok := any(pipeline.outputGuard).(*outputguard.BoundGuard); !ok {
+		t.Fatalf("outputGuard type = %T, want *outputguard.BoundGuard", pipeline.outputGuard)
+	}
 }
 
 func assertIsolatedResearchRequest(t *testing.T, req *cliproxy.CompletionRequest) {
@@ -257,6 +267,21 @@ func TestResearchOutputGuardRejectsLongSeparatorProtectedCopyBeforeSynthesis(t *
 
 	separatorCopy := "internal" + strings.Repeat("-", 64) + "boundary"
 	raw := `{"schema_version":1,"queries":["current topic"],"sources":[{"title":"Official source","url":"https://www.iana.org/domains/reserved","excerpt":"` + separatorCopy + `"}]}`
+	generator := &researchTestGenerator{result: cliproxy.CompletionResult{Text: raw}}
+	pipeline := newResearchTestPipeline(t, generator, &researchTestGuard{}, &researchTestMetrics{}, protected)
+
+	message, err := pipeline.Research(t.Context(), "current topic")
+	if !errors.Is(err, ErrOutputBlocked) || message != FailureSynthesisMessage() {
+		t.Fatalf("Research() = (%#v, %v), want output blocked before synthesis", message, err)
+	}
+}
+
+func TestResearchOutputGuardRejectsQuotedHexProtectedCopyBeforeSynthesis(t *testing.T) {
+	t.Parallel()
+
+	const protected = "internal boundary"
+
+	raw := `{"schema_version":1,"queries":["current topic"],"sources":[{"title":"Official source","url":"https://www.iana.org/domains/reserved","excerpt":"hex: 69 6e 74 65 72 6e 61 6c 2d 2d 2d 2d 2d 62 6f 75 6e 64 61 72 79"}]}`
 	generator := &researchTestGenerator{result: cliproxy.CompletionResult{Text: raw}}
 	pipeline := newResearchTestPipeline(t, generator, &researchTestGuard{}, &researchTestMetrics{}, protected)
 
