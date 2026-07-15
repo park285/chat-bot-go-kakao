@@ -2,6 +2,7 @@ package answer
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -10,45 +11,108 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 )
 
+const trustedSearchStatusPrefix = "TRUSTED_WEB_SEARCH_STATUS\n"
+
+type webSearchResolution struct {
+	Context     cliproxy.Message
+	HasContext  bool
+	ReplySuffix string
+}
+
+func resolveSelectiveWebSearch(
+	ctx context.Context,
+	pipeline WebSearchResearcher,
+	logger *slog.Logger,
+	messages []cliproxy.Message,
+) webSearchResolution {
+	if pipeline == nil {
+		return webSearchResolution{Context: searchStatusMessage("disabled", ""), HasContext: true}
+	}
+
+	decision, err := pipeline.Decide(ctx, messages)
+	if err != nil {
+		if logger != nil {
+			logger.Warn("web_search_decision_failed")
+		}
+		return webSearchResolution{Context: searchStatusMessage("decision_error", ""), HasContext: true}
+	}
+	if !decision.NeedsSearch {
+		return webSearchResolution{Context: searchStatusMessage("not_used", string(decision.Reason)), HasContext: true}
+	}
+
+	evidence, researchErr := pipeline.Research(ctx, decision.Query)
+	if researchErr != nil || strings.TrimSpace(evidence.Message.Content) == "" {
+		if logger != nil {
+			logger.Warn("web_search_research_failed")
+		}
+		return webSearchResolution{
+			Context:     searchStatusMessage("error", string(decision.Reason)),
+			HasContext:  true,
+			ReplySuffix: "\n\n[웹 검색 실패: 최신 정보 확인 불가]",
+		}
+	}
+
+	return webSearchResolution{
+		Context:     combineSearchContext(searchStatusMessage("used", string(decision.Reason)), evidence.Message),
+		HasContext:  true,
+		ReplySuffix: formatCitationSuffix(evidence.Citations),
+	}
+}
+
+func searchStatusMessage(status, reason string) cliproxy.Message {
+	content := fmt.Sprintf(`{"search_status":%q,"reason":%q,"instruction":"현재 요청 안에서 완결된 답변을 작성하고, 검색하지 않았다면 검색했다고 주장하거나 나중에 검색하겠다고 약속하지 마세요."}`, status, reason)
+	return cliproxy.Message{Role: cliproxy.MessageRoleDeveloper, Content: trustedSearchStatusPrefix + content}
+}
+
+func combineSearchContext(status, evidence cliproxy.Message) cliproxy.Message {
+	return cliproxy.Message{
+		Role:    cliproxy.MessageRoleUser,
+		Content: status.Content + "\n" + evidence.Content,
+	}
+}
+
+func formatCitationSuffix(citations []websearch.Citation) string {
+	if len(citations) == 0 {
+		return ""
+	}
+
+	var builder strings.Builder
+	builder.WriteString("\n\n[웹 검색 적용]\n출처:")
+	for _, citation := range citations {
+		title := strings.TrimSpace(citation.Title)
+		url := strings.TrimSpace(citation.URL)
+		if title == "" || url == "" {
+			continue
+		}
+		builder.WriteString("\n- ")
+		builder.WriteString(title)
+		builder.WriteString(" — ")
+		builder.WriteString(url)
+	}
+	if builder.String() == "\n\n[웹 검색 적용]\n출처:" {
+		return ""
+	}
+	return builder.String()
+}
+
+// withWebResearchContext is retained for focused tests and inserts the same
+// selective context used by the answer pipeline.
 func withWebResearchContext(
 	ctx context.Context,
-	researcher WebSearchResearcher,
+	pipeline WebSearchResearcher,
 	logger *slog.Logger,
 	query string,
 	messages []cliproxy.Message,
 ) []cliproxy.Message {
-	research, ok := resolveWebResearchContext(ctx, researcher, logger, query)
-	if !ok {
+	decisionMessages := messages
+	if len(decisionMessages) == 0 {
+		decisionMessages = []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: query}}
+	}
+	resolution := resolveSelectiveWebSearch(ctx, pipeline, logger, decisionMessages)
+	if !resolution.HasContext {
 		return messages
 	}
-
-	return insertBeforeFinalUser(messages, research)
-}
-
-func resolveWebResearchContext(
-	ctx context.Context,
-	researcher WebSearchResearcher,
-	logger *slog.Logger,
-	query string,
-) (cliproxy.Message, bool) {
-	if researcher == nil {
-		return cliproxy.Message{}, false
-	}
-
-	research, err := researcher.Research(ctx, query)
-	if err != nil {
-		if logger != nil {
-			logger.Warn("web_search_error")
-		}
-
-		research = websearch.FailureSynthesisMessage()
-	}
-
-	if strings.TrimSpace(research.Content) == "" {
-		research = websearch.FailureSynthesisMessage()
-	}
-
-	return research, true
+	return insertBeforeFinalUser(messages, resolution.Context)
 }
 
 func insertBeforeFinalUser(messages []cliproxy.Message, contextMessage cliproxy.Message) []cliproxy.Message {
@@ -61,10 +125,8 @@ func insertBeforeFinalUser(messages []cliproxy.Message, contextMessage cliproxy.
 	}
 
 	out := make([]cliproxy.Message, 0, len(messages)+1)
-
 	out = append(out, messages[:insertAt]...)
 	out = append(out, contextMessage)
 	out = append(out, messages[insertAt:]...)
-
 	return out
 }
