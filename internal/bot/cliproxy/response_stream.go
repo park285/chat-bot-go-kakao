@@ -31,7 +31,7 @@ type boundedTextAccumulator struct {
 
 func (a *boundedTextAccumulator) writeDelta(delta string) error {
 	if len(delta) > maxTextStreamBytes-a.buf.Len() {
-		return fmt.Errorf("stream text exceeds %d bytes: %w", maxTextStreamBytes, ErrMalformedProviderEnvelope)
+		return fmt.Errorf("stream text exceeds %d bytes: %w", maxTextStreamBytes, ErrResponseOutputTooLarge)
 	}
 
 	a.buf.WriteString(delta)

@@ -261,8 +261,8 @@ func TestConsumeSSEStreamRejectsTextPastByteLimit(t *testing.T) {
 	}, "\n")
 
 	_, err := runGoldenSSE(t, client, raw, nil)
-	if !errors.Is(err, ErrMalformedProviderEnvelope) {
-		t.Fatalf("error = %v, want %v when streamed text exceeds %d bytes", err, ErrMalformedProviderEnvelope, maxTextStreamBytes)
+	if !errors.Is(err, ErrResponseOutputTooLarge) {
+		t.Fatalf("error = %v, want %v when streamed text exceeds %d bytes", err, ErrResponseOutputTooLarge, maxTextStreamBytes)
 	}
 }
 
