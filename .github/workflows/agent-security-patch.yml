@@ -228,9 +228,18 @@ jobs:
             git push origin HEAD:agent/security-hardening-20260715
           fi
 
-      - name: Commit verified patch
+      - name: Commit verified non-workflow patch
         if: success()
         run: |
+          # The workflow token intentionally does not rewrite workflow definitions.
+          # Restore those files, publish the verified code/tests/docs, then the
+          # trusted GitHub connector will apply the verified workflow definitions.
+          git checkout HEAD -- \
+            .github/workflows/ci.yml \
+            .github/workflows/security.yml \
+            .github/workflows/agent-security-patch.yml
+          rm -f .agent-diagnostics/go-test.log
+          rmdir .agent-diagnostics 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
