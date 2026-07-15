@@ -12,13 +12,19 @@ jobs:
   apply-and-check:
     if: ${{ !contains(github.event.head_commit.message, '[agent-workflow]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: true
           fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
 
       - name: Apply implementation stage and record checks
         run: |
@@ -29,7 +35,7 @@ jobs:
           fi
 
           set +e
-          python3 .agent/apply.py > /tmp/agent-result.log 2>&1
+          timeout 240s python3 .agent/apply.py > /tmp/agent-result.log 2>&1
           status=$?
           set -e
 
