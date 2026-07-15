@@ -69,7 +69,15 @@ type serviceChatSummaryQueue struct {
 }
 
 func (q serviceChatSummaryQueue) TrySubmit(task workerpool.JobSpec) bool {
-	return q.s != nil && q.s.chatSummaryPool != nil && q.s.chatSummaryPool.TrySubmit(task)
+	return q.TrySubmitResult(task).Accepted
+}
+
+func (q serviceChatSummaryQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	if q.s == nil || q.s.chatSummaryPool == nil {
+		return workerpool.ManagedSubmitResult{}
+	}
+
+	return trySubmitManagedTask(q.s.chatSummaryPool, task)
 }
 
 type chatstatsMetricsAdapter struct {

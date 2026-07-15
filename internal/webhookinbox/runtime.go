@@ -232,9 +232,11 @@ func (r *Runtime) availableClaimSlots() int {
 		return 0
 	}
 
-	// ManagedPool admission은 queue capacity만 소유한다. Idle worker가 dequeue하기
-	// 전까지는 별도 handoff slot이 없으므로 빈 queue slot만 claim한다.
-	return max(r.config.QueueSize-r.pool.Snapshot().QueueDepth, 0)
+	snapshot := r.pool.Snapshot()
+	queueAvailable := r.config.QueueSize - snapshot.QueueDepth
+	finalizerAvailable := snapshot.Finalizer.QueueSize - snapshot.Finalizer.Reservations
+
+	return max(min(queueAvailable, finalizerAvailable), 0)
 }
 
 func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
@@ -251,7 +253,7 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 	var tracker *processingTracker
 
-	r.pool.TrySubmit(workerpool.JobSpec{
+	result := r.pool.TrySubmitResult(workerpool.JobSpec{
 		Context:     runCtx,
 		Kind:        "webhook_inbox",
 		Timeout:     r.config.JobTimeout,
@@ -276,6 +278,9 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 			r.finalize(cleanupCtx, item, outcome)
 		},
 	})
+	if !result.Accepted && !result.FinalizerClaimed {
+		r.finalizeTracked(runCtx, item, workerpool.JobOutcomeRejected)
+	}
 }
 
 func (r *Runtime) finalizeTracked(parent context.Context, item Item, outcome workerpool.JobOutcome) {

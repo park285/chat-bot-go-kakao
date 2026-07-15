@@ -147,13 +147,19 @@ func (a *App) Close(ctx context.Context) error {
 	a.stopWorkerProfileDriftLoop(maintenanceCtx)
 	maintenanceCancel()
 
+	workersDrained := true
+
 	if err := runCloseStage(ctx, workerTimeout, a.workerCloseSteps(), a.logger); err != nil {
+		workersDrained = false
+
 		closeErrs = append(closeErrs, fmt.Errorf("stop workers: %w", err))
 	}
 
-	resourceSteps := append(a.resourceCloseSteps(), a.runtimeTailCloseStep())
-	if err := runCloseStage(ctx, httpTimeout, resourceSteps, a.logger); err != nil {
-		closeErrs = append(closeErrs, fmt.Errorf("close runtime resources: %w", err))
+	if workersDrained {
+		resourceSteps := append(a.resourceCloseSteps(), a.runtimeTailCloseStep())
+		if err := runCloseStage(ctx, httpTimeout, resourceSteps, a.logger); err != nil {
+			closeErrs = append(closeErrs, fmt.Errorf("close runtime resources: %w", err))
+		}
 	}
 
 	if len(closeErrs) > 0 {

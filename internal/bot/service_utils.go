@@ -63,6 +63,18 @@ type managedTaskQueue interface {
 	CloseContext(context.Context) error
 }
 
+type managedResultTaskQueue interface {
+	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
+}
+
+func trySubmitManagedTask(queue interface{ TrySubmit(workerpool.JobSpec) bool }, job workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	if resultQueue, ok := queue.(managedResultTaskQueue); ok {
+		return resultQueue.TrySubmitResult(job)
+	}
+
+	return workerpool.ManagedSubmitResult{Accepted: queue.TrySubmit(job)}
+}
+
 type IncomingMessage = bottypes.IncomingMessage
 
 type IncomingMentionTarget = bottypes.IncomingMentionTarget

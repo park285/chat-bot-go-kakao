@@ -174,13 +174,12 @@ func (s Controller) enqueueDrawJob(
 		},
 	}
 
-	if ok := s.Deps.DrawPool.TrySubmit(job); !ok {
+	result := trySubmitTask(s.Deps.DrawPool, job)
+	if !result.Accepted && !result.FinalizerClaimed {
 		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
-
-		return false
 	}
 
-	return true
+	return result.Accepted
 }
 
 func (s Controller) finalizeDrawJob(

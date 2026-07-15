@@ -52,6 +52,18 @@ type TaskQueue interface {
 	TrySubmit(workerpool.JobSpec) bool
 }
 
+type resultTaskQueue interface {
+	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
+}
+
+func trySubmitTask(queue TaskQueue, job workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	if resultQueue, ok := queue.(resultTaskQueue); ok {
+		return resultQueue.TrySubmitResult(job)
+	}
+
+	return workerpool.ManagedSubmitResult{Accepted: queue.TrySubmit(job)}
+}
+
 type Generator interface {
 	Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error)
 }

@@ -98,13 +98,12 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *MessageMeta, r
 		Finalize: finalize,
 	}
 
-	if ok := c.Deps.SummaryPool.TrySubmit(job); !ok {
+	result := trySubmitTask(c.Deps.SummaryPool, job)
+	if !result.Accepted && !result.FinalizerClaimed {
 		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
-
-		return false
 	}
 
-	return true
+	return result.Accepted
 }
 
 func (c Controller) runQueuedChatSummary(ctx context.Context, meta *MessageMeta, state *summaryJobState) {

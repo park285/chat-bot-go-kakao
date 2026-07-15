@@ -27,8 +27,9 @@ func bindWorkerDiagnostics(metrics *observability.Metrics, botRuntime, sessions,
 		result := make(map[string]observability.WorkerPoolDiagnostics, 5)
 
 		if source, ok := botRuntime.(workerPoolSnapshotSource); ok {
-			for lane, snapshot := range source.WorkerPoolSnapshots() {
-				result[lane] = convertWorkerPoolSnapshot(snapshot)
+			snapshots := source.WorkerPoolSnapshots()
+			for lane := range snapshots {
+				result[lane] = convertWorkerPoolSnapshot(snapshots[lane])
 			}
 		}
 
@@ -53,9 +54,17 @@ func convertWorkerPoolSnapshot(snapshot workerpool.ManagedSnapshot) observabilit
 	}
 
 	return observability.WorkerPoolDiagnostics{
-		QueueDepth:     snapshot.QueueDepth,
-		InFlight:       snapshot.InFlight,
-		OldestQueueAge: snapshot.OldestQueueAge,
-		Outcomes:       outcomes,
+		QueueDepth:                   snapshot.QueueDepth,
+		InFlight:                     snapshot.InFlight,
+		OldestQueueAge:               snapshot.OldestQueueAge,
+		Outcomes:                     outcomes,
+		FinalizerQueueDepth:          snapshot.Finalizer.QueueDepth,
+		FinalizerInFlight:            snapshot.Finalizer.InFlight,
+		FinalizerReservations:        snapshot.Finalizer.Reservations,
+		FinalizerCapacity:            snapshot.Finalizer.QueueSize,
+		FinalizerTimedOut:            snapshot.Finalizer.TimedOut,
+		FinalizerCompletedLate:       snapshot.Finalizer.CompletedLate,
+		FinalizerReservationRejected: snapshot.Finalizer.ReservationRejected,
+		FinalizerPanicked:            snapshot.Finalizer.Panicked,
 	}
 }

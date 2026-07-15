@@ -10,10 +10,18 @@ import (
 )
 
 type WorkerPoolDiagnostics struct {
-	QueueDepth     int
-	InFlight       int
-	OldestQueueAge time.Duration
-	Outcomes       map[string]uint64
+	QueueDepth                   int
+	InFlight                     int
+	OldestQueueAge               time.Duration
+	Outcomes                     map[string]uint64
+	FinalizerQueueDepth          int
+	FinalizerInFlight            int
+	FinalizerReservations        int
+	FinalizerCapacity            int
+	FinalizerTimedOut            uint64
+	FinalizerCompletedLate       uint64
+	FinalizerReservationRejected uint64
+	FinalizerPanicked            uint64
 }
 
 func (m *Metrics) ObserveBotMemoryCaptureStaleDrop() {
@@ -77,7 +85,15 @@ func (m *Metrics) writeWorkerDiagnostics(w http.ResponseWriter) bool {
 
 		if !obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_queue_depth", "Current managed worker queue depth.", labels, strconv.Itoa(diagnostic.QueueDepth)) ||
 			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_in_flight", "Current managed worker in-flight jobs.", labels, strconv.Itoa(diagnostic.InFlight)) ||
-			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_oldest_queue_age_seconds", "Age in seconds of the oldest queued managed job.", labels, strconv.FormatFloat(diagnostic.OldestQueueAge.Seconds(), 'g', -1, 64)) {
+			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_oldest_queue_age_seconds", "Age in seconds of the oldest queued managed job.", labels, strconv.FormatFloat(diagnostic.OldestQueueAge.Seconds(), 'g', -1, 64)) ||
+			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_finalizer_queue_depth", "Current managed worker finalizer queue depth.", labels, strconv.Itoa(diagnostic.FinalizerQueueDepth)) ||
+			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_finalizer_in_flight", "Current managed worker finalizer in-flight callbacks.", labels, strconv.Itoa(diagnostic.FinalizerInFlight)) ||
+			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_finalizer_reservations", "Current managed worker finalizer reservations.", labels, strconv.Itoa(diagnostic.FinalizerReservations)) ||
+			!obsmetrics.WriteGaugeWithLabels(w, "chat_bot_worker_finalizer_capacity", "Managed worker finalizer reservation capacity.", labels, strconv.Itoa(diagnostic.FinalizerCapacity)) ||
+			!obsmetrics.WriteCounterWithLabels(w, "chat_bot_worker_finalizer_timed_out_total", "Managed worker finalizer callbacks that timed out.", labels, diagnostic.FinalizerTimedOut) ||
+			!obsmetrics.WriteCounterWithLabels(w, "chat_bot_worker_finalizer_completed_late_total", "Managed worker finalizer callbacks that completed after timeout.", labels, diagnostic.FinalizerCompletedLate) ||
+			!obsmetrics.WriteCounterWithLabels(w, "chat_bot_worker_finalizer_reservation_rejected_total", "Managed worker finalizer reservation rejections.", labels, diagnostic.FinalizerReservationRejected) ||
+			!obsmetrics.WriteCounterWithLabels(w, "chat_bot_worker_finalizer_panicked_total", "Managed worker finalizer callback panics.", labels, diagnostic.FinalizerPanicked) {
 			return false
 		}
 

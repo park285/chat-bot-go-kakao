@@ -262,7 +262,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 			finishInbox(outcome)
 		})
 	}
-	accepted := s.commandPool.TrySubmit(workerpool.JobSpec{
+	result := trySubmitManagedTask(s.commandPool, workerpool.JobSpec{
 		Context:     ctx,
 		Kind:        commandKind,
 		Timeout:     ceiling,
@@ -273,11 +273,11 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) { finalize(outcome) },
 	})
 
-	if !accepted {
+	if !result.Accepted && !result.FinalizerClaimed {
 		finalize(workerpool.JobOutcomeRejected)
 	}
 
-	return accepted
+	return result.Accepted
 }
 
 func (s *Service) observeCommandQueueFull(commandKind string, meta *messageContext) {

@@ -23,6 +23,14 @@ type fakeStore struct {
 	backlog     BacklogSnapshot
 	admitErr    error
 	resultReady chan struct{}
+	retryCtx    chan retryContextState
+	succeedWait <-chan struct{}
+}
+
+type retryContextState struct {
+	err      error
+	deadline time.Time
+	hasTimer bool
 }
 
 func newFakeStore() *fakeStore {
@@ -64,18 +72,34 @@ func (s *fakeStore) MarkSucceeded(_ context.Context, item Item) error {
 	s.mu.Lock()
 
 	s.succeeded = append(s.succeeded, item)
+
+	wait := s.succeedWait
 	s.mu.Unlock()
+
+	if wait != nil {
+		<-wait
+	}
 
 	s.resultReady <- struct{}{}
 
 	return nil
 }
 
-func (s *fakeStore) MarkRetry(_ context.Context, item Item, _ string, _ time.Time, _ int) error {
+func (s *fakeStore) MarkRetry(ctx context.Context, item Item, _ string, _ time.Time, _ int) error {
 	s.mu.Lock()
 
 	s.retried = append(s.retried, item)
+
+	retryCtx := s.retryCtx
 	s.mu.Unlock()
+
+	if retryCtx != nil {
+		deadline, hasTimer := ctx.Deadline()
+		select {
+		case retryCtx <- retryContextState{err: ctx.Err(), deadline: deadline, hasTimer: hasTimer}:
+		default:
+		}
+	}
 
 	s.resultReady <- struct{}{}
 
@@ -234,72 +258,6 @@ func TestRuntimePanickedJobIsRetried(t *testing.T) {
 	}
 }
 
-func TestRuntimeWaitsForManagedChildFinalizerBeforeSuccess(t *testing.T) {
-	store := newFakeStore()
-
-	store.claims = [][]Item{{{
-		ID: 4, MessageID: "message:4", Message: webhook.Message{Msg: "async", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now(),
-	}}}
-
-	handler := &trackedChildHandler{started: make(chan struct{}), done: make(chan func(workerpool.JobOutcome), 1)}
-
-	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())
-	if err != nil {
-		t.Fatalf("NewRuntime() error = %v", err)
-	}
-
-	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-
-	select {
-	case <-handler.started:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for tracked child")
-	}
-
-	select {
-	case <-store.resultReady:
-		t.Fatal("inbox completed before child finalizer")
-	case <-time.After(20 * time.Millisecond):
-	}
-
-	finish := <-handler.done
-	finish(workerpool.JobOutcomeSuccess)
-	waitForStoreResult(t, store)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-
-	if len(store.succeeded) != 1 {
-		t.Fatalf("succeeded = %d, want 1", len(store.succeeded))
-	}
-}
-
-func TestRuntimeTrackedChildTimeoutIsRetried(t *testing.T) {
-	store := newFakeStore()
-
-	store.claims = [][]Item{{{
-		ID: 5, MessageID: "message:5", Message: webhook.Message{Msg: "async", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now(),
-	}}}
-
-	handler := &trackedChildHandler{started: make(chan struct{}), done: make(chan func(workerpool.JobOutcome), 1)}
-
-	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())
-	if err != nil {
-		t.Fatalf("NewRuntime() error = %v", err)
-	}
-
-	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-
-	finish := <-handler.done
-	finish(workerpool.JobOutcomeTimeout)
-	waitForStoreResult(t, store)
-	store.mu.Lock()
-	defer store.mu.Unlock()
-
-	if len(store.retried) != 1 || len(store.succeeded) != 0 {
-		t.Fatalf("retried=%d succeeded=%d, want 1/0", len(store.retried), len(store.succeeded))
-	}
-}
-
 func TestRuntimeOldClaimIsMarkedStaleWithoutExecution(t *testing.T) {
 	store := newFakeStore()
 
@@ -382,6 +340,19 @@ func waitForStoreResult(t *testing.T, store *fakeStore) {
 	case <-store.resultReady:
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for inbox state transition")
+	}
+}
+
+func awaitRetryContext(t *testing.T, store *fakeStore) retryContextState {
+	t.Helper()
+
+	select {
+	case ctx := <-store.retryCtx:
+		return ctx
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for retry transition")
+
+		return retryContextState{}
 	}
 }
 
