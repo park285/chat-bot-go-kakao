@@ -61,7 +61,7 @@ func (s Controller) correctPromiseOnlyAnswer(
 	}
 
 	corrective := cliproxy.Message{
-		Role: cliproxy.MessageRoleDeveloper,
+		Role:    cliproxy.MessageRoleDeveloper,
 		Content: "이전 출력은 미래 행동 약속뿐이어서 사용할 수 없습니다. 제공된 컨텍스트만 사용해 지금 이 응답 안에서 완결된 답변을 작성하세요. 검색 도구를 호출하거나 나중에 확인하겠다고 약속하지 마세요.",
 	}
 	correctedReq := *req

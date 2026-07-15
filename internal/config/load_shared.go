@@ -66,6 +66,7 @@ func applySharedAdminEnvConfig(cfg *Config) {
 
 func applySharedWebSearchEnvConfig(cfg *Config) {
 	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeDisabled)))
+	cfg.WebSearchDecisionTimeout = envutil.Duration("WEB_SEARCH_DECISION_TIMEOUT", 3*time.Second)
 	cfg.WebSearchResearchTimeout = envutil.Duration("WEB_SEARCH_RESEARCH_TIMEOUT", 15*time.Second)
 }
 

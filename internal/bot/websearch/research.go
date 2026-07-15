@@ -106,20 +106,20 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 	}
 
 	return &Pipeline{
-		generator: cfg.Generator,
-		guard: cfg.Guard,
-		metrics: cfg.Metrics,
-		model: model,
+		generator:         cfg.Generator,
+		guard:             cfg.Guard,
+		metrics:           cfg.Metrics,
+		model:             model,
 		decisionInvariant: decisionInvariant,
 		decisionDeveloper: decisionDeveloper,
-		decisionSchema: decisionSchema,
-		decisionTimeout: decisionTimeout,
-		outputGuard: boundOutputGuard,
-		invariant: invariant,
-		developer: developer,
-		schema: cfg.Schema,
-		timeout: timeout,
-		now: now,
+		decisionSchema:    decisionSchema,
+		decisionTimeout:   decisionTimeout,
+		outputGuard:       boundOutputGuard,
+		invariant:         invariant,
+		developer:         developer,
+		schema:            cfg.Schema,
+		timeout:           timeout,
+		now:               now,
 	}, nil
 }
 

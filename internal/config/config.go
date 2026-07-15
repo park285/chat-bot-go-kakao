@@ -6,15 +6,15 @@ import (
 )
 
 const (
-	FixedChatModel           = "gpt-5.6-luna"
-	ImageBackendIMA2         = "ima2"
-	ImageBackendCLIProxy     = "cliproxy"
-	ImageBackendGeminiAPI    = "gemini_api"
-	ImageBackendGeminiVertex = "gemini_vertex"
-	DefaultImageBackends     = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
-	DefaultIMA2ImageSize     = "1024x1536"
-	WebSearchModeDisabled    = "disabled"
-	WebSearchModeIsolated    = "isolated"
+	FixedChatModel                 = "gpt-5.6-luna"
+	ImageBackendIMA2               = "ima2"
+	ImageBackendCLIProxy           = "cliproxy"
+	ImageBackendGeminiAPI          = "gemini_api"
+	ImageBackendGeminiVertex       = "gemini_vertex"
+	DefaultImageBackends           = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
+	DefaultIMA2ImageSize           = "1024x1536"
+	WebSearchModeDisabled          = "disabled"
+	WebSearchModeSelectiveIsolated = "selective_isolated"
 )
 
 type IrisConfig struct {
@@ -230,6 +230,7 @@ type GuardConfig struct {
 
 type WebSearchConfig struct {
 	WebSearchMode            string
+	WebSearchDecisionTimeout time.Duration
 	WebSearchResearchTimeout time.Duration
 }
 

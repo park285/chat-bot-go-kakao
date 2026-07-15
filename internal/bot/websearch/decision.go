@@ -109,7 +109,7 @@ func (p *Pipeline) buildDecisionRequest(messages []cliproxy.Message) (*cliproxy.
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
 		ResponseFormat: &cliproxy.ResponseFormat{
-			Name: decisionResponseFormatName,
+			Name:   decisionResponseFormatName,
 			Schema: p.decisionSchema,
 			Strict: true,
 		},

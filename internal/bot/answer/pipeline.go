@@ -165,6 +165,11 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 				return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)
 			}
 
+			answer, err = s.correctPromiseOnlyAnswer(ctx, &req, answer)
+			if err != nil {
+				return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete streamed answer: %w", err)
+			}
+
 			return answer, nil
 		})
 }

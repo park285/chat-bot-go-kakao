@@ -43,7 +43,7 @@ func TestWebSearchSelectiveIsolatedIsAccepted(t *testing.T) {
 	t.Parallel()
 
 	cfg := &Config{WebSearchConfig: WebSearchConfig{
-		WebSearchMode: WebSearchModeSelectiveIsolated,
+		WebSearchMode:            WebSearchModeSelectiveIsolated,
 		WebSearchDecisionTimeout: 3 * time.Second,
 		WebSearchResearchTimeout: 15 * time.Second,
 	}}

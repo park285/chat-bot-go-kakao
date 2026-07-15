@@ -78,18 +78,18 @@ func buildWebSearchResearcher(in *botBuildInput, client *cliproxy.Client, guard 
 	}
 
 	pipeline, err := websearch.NewPipeline(websearch.Config{
-		Generator: client,
-		Guard: guard,
-		Metrics: in.Metrics,
-		Model: in.Cfg.CLIProxyModel,
+		Generator:         client,
+		Guard:             guard,
+		Metrics:           in.Metrics,
+		Model:             in.Cfg.CLIProxyModel,
 		DecisionInvariant: decisionInvariant,
 		DecisionDeveloper: decisionDeveloper,
-		DecisionSchema: decisionSchema,
-		DecisionTimeout: in.Cfg.WebSearchDecisionTimeout,
-		Invariant: researchInvariant,
-		Developer: researchDeveloper,
-		Schema: researchSchema,
-		Timeout: in.Cfg.WebSearchResearchTimeout,
+		DecisionSchema:    decisionSchema,
+		DecisionTimeout:   in.Cfg.WebSearchDecisionTimeout,
+		Invariant:         researchInvariant,
+		Developer:         researchDeveloper,
+		Schema:            researchSchema,
+		Timeout:           in.Cfg.WebSearchResearchTimeout,
 	})
 	if err != nil {
 		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)

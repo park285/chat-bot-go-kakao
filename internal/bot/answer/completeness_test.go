@@ -65,9 +65,9 @@ func TestCorrectPromiseOnlyAnswerRunsOneToolFreeCompletion(t *testing.T) {
 	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: "완결된 답변입니다.", Model: testModel}}}
 	ctrl := Controller{Deps: Deps{Generator: generator}}
 	req := &cliproxy.CompletionRequest{
-		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 정보를 알려줘"}},
+		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 정보를 알려줘"}},
 		AllowWebSearch: true,
-		Model: testModel,
+		Model:          testModel,
 	}
 
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})

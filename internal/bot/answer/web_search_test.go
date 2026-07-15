@@ -129,7 +129,7 @@ func TestHandleAskKeepsFinalSynthesisToolFreeWithResearcher(t *testing.T) {
 	researcher := &answerTestResearcher{
 		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
 		evidence: websearch.Evidence{
-			Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: "SANITIZED_RESEARCH_JSON"},
+			Message:   cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: "SANITIZED_RESEARCH_JSON"},
 			Citations: []websearch.Citation{{Title: "Official", URL: "https://www.iana.org/domains/reserved"}},
 		},
 	}
@@ -224,10 +224,10 @@ func TestHandleAskNeverPersistsOrLogsRawResearchContent(t *testing.T) {
 	}}
 	researcher, err := websearch.NewPipeline(websearch.Config{
 		Generator: researchGenerator,
-		Guard: answerResearchGuard{blocked: rawSentinel},
+		Guard:     answerResearchGuard{blocked: rawSentinel},
 		Invariant: "research invariant",
 		Developer: "research developer",
-		Schema: map[string]any{"type": "object"},
+		Schema:    map[string]any{"type": "object"},
 	})
 	if err != nil {
 		t.Fatalf("NewPipeline() error = %v", err)
