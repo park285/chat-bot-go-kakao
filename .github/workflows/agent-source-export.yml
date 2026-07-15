@@ -9,22 +9,36 @@ permissions:
   contents: write
 
 jobs:
-  verify:
+  export:
     if: ${{ !contains(github.event.head_commit.message, '[agent-workflow]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: true
+          fetch-depth: 0
 
-      - name: Commit workflow marker
+      - name: Export source snapshot
         run: |
           set -euo pipefail
-          printf '%s\n' "${GITHUB_SHA}" > .agent-workflow-ran
+          rm -rf .agent-export
+          mkdir -p .agent-export
+          tar \
+            --exclude='./.git' \
+            --exclude='./.agent-export' \
+            -czf /tmp/chat-bot-go-kakao-source.tar.gz .
+          split -b 200000 -d -a 3 /tmp/chat-bot-go-kakao-source.tar.gz .agent-export/source.tar.gz.part-
+          {
+            printf 'source_sha=%s\n' "${GITHUB_SHA}"
+            printf 'archive_bytes=%s\n' "$(stat -c '%s' /tmp/chat-bot-go-kakao-source.tar.gz)"
+            printf 'part_bytes=200000\n'
+            printf 'part_count=%s\n' "$(find .agent-export -type f -name 'source.tar.gz.part-*' | wc -l)"
+            sha256sum /tmp/chat-bot-go-kakao-source.tar.gz
+          } > .agent-export/manifest.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add .agent-workflow-ran
-          git commit -m 'chore: verify agent workflow [agent-workflow]'
+          git add -A .agent-export
+          git commit -m 'chore: export source snapshot [agent-workflow]'
           git push origin HEAD:agent/selective-isolated-search-luna
