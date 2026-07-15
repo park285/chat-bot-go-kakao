@@ -1,0 +1,45 @@
+name: agent-fast-check
+
+on:
+  push:
+    branches:
+      - agent/selective-isolated-search-luna
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    if: ${{ !contains(github.event.head_commit.message, '[fast-check]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Compile changed packages and publish log
+        run: |
+          set -uo pipefail
+          {
+            go version
+            timeout 180s go test -run '^$' \
+              ./internal/config \
+              ./internal/bot/parse \
+              ./internal/bot/sessioncmd \
+              ./internal/bot \
+              ./internal/bot/law \
+              ./internal/app \
+              -count=1
+          } > /tmp/agent-fast-check.log 2>&1
+          status=$?
+          cp /tmp/agent-fast-check.log .agent-fast-check.log
+          printf '%s\n' "${status}" > .agent-fast-check-status
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .agent-fast-check.log .agent-fast-check-status
+          git commit -m 'chore: publish branch compile result [fast-check]'
+          git push origin HEAD:agent/selective-isolated-search-luna
+          exit 0
