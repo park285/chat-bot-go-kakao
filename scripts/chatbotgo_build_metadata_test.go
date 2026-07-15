@@ -199,6 +199,7 @@ func initBuildMetadataGitRepo(t *testing.T, name string) string {
 	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte(name+"\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile %s: %v", name, err)
 	}
+
 	if err := os.WriteFile(filepath.Join(repo, "VERSION"), []byte("0.1.0\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile VERSION: %v", err)
 	}
