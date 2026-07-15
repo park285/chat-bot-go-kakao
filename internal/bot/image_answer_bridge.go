@@ -19,7 +19,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *pendingImageQuest
 			InputImages:    []cliproxy.ImageGenerationInputImage{{Data: result.Data, MIMEType: result.MIMEType, Detail: "auto"}},
 			CacheKey:       promptCacheKey(meta),
 			AllowWebSearch: false,
-			Model:          meta.SessionModel,
+			Model:          s.defaultChatModel,
 		}
 
 		return ac.RunWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {

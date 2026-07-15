@@ -14,7 +14,7 @@ import (
 
 const (
 	defaultModelKimi            = "kimi-k2.6"
-	defaultModelMini            = "gpt-5.4-mini"
+	defaultModelMini            = FixedChatModel
 	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
 	irisWorkerProfileModeAuto   = "auto"
 	irisWorkerProfileModeStrict = "strict"
@@ -144,10 +144,6 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 	cfg.CLIProxyBreakerFailureCount = safeUint32FromEnv("CLIPROXY_BREAKER_FAILURE_COUNT", 5)
 	cfg.CLIProxyBreakerHalfOpenMax = safeUint32FromEnv("CLIPROXY_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
 
-	if err := applyKimiCLIProxyFallback(cfg); err != nil {
-		return fmt.Errorf("apply kimi cliproxy fallback: %w", err)
-	}
-
 	return nil
 }
 
@@ -158,7 +154,8 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxPinned = envutil.Int("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = envutil.ListWithFallback("SESSION_ALLOWED_MODELS", defaultSessionAllowedModels(cfg.CLIProxyModel))
+	cfg.Session.AllowedModels = nil
+	cfg.Session.RetiredAllowedModelsConfigured = strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS")) != "" || strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS_FILE")) != ""
 	cfg.Session.TemperatureMin = 1.0
 	cfg.Session.TemperatureMax = 1.0
 

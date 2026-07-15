@@ -98,6 +98,7 @@ type Deps struct {
 	Logger                     *slog.Logger
 	Metrics                    Metrics
 	Sessions                   SessionStore
+	ChatModel                  string
 }
 
 type Controller struct {

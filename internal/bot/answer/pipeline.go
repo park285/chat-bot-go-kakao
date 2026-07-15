@@ -103,7 +103,7 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 				Messages:       messages,
 				CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
 				AllowWebSearch: false,
-				Model:          meta.SessionModel,
+				Model:          s.Deps.ChatModel,
 			}
 
 			preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, &req)

@@ -121,6 +121,7 @@ func lawDepsVal(s *Service) law.Deps {
 		Logger:                     s.logger,
 		Metrics:                    lawMetricsAdapter{s.metrics},
 		Sessions:                   s.sessions,
+		ChatModel:                  s.defaultChatModel,
 	}
 }
 

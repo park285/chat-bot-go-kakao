@@ -45,6 +45,7 @@ type Deps struct {
 	SessionAppendTimeout    time.Duration
 	ImageVisionMinBudget    time.Duration
 	LongTermMemoryEnabled   bool
+	ChatModel               string
 	WebSearchResearcher     WebSearchResearcher
 }
 

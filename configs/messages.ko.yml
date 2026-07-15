@@ -195,6 +195,7 @@ bot:
     delete_done: "세션 [{Seq}]을 삭제했습니다."
     pin_done: "세션 [{Seq}]을 고정했습니다. (자동 만료 없음)"
     unpin_done: "세션 [{Seq}] 고정을 해제했습니다."
+    model_fixed: "현재 모델: gpt-5.6-luna (고정)"
     model_current: "현재 모델: {Model} (기본: {Default})"
     model_set: "모델을 {Model}로 변경했습니다."
     model_reset: "모델을 기본값으로 되돌렸습니다."

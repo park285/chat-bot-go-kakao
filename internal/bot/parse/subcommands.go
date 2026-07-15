@@ -108,13 +108,6 @@ func parseSessionSubcommand(rest string) ParsedCommand {
 	return ParsedCommand{Accepted: true, Kind: CommandSessionLoad, Prompt: strings.TrimSpace(trimmed)}
 }
 
-func parseModelCommand(rest string) ParsedCommand {
-	switch strings.TrimSpace(rest) {
-	case "":
-		return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
-	case "리셋":
-		return ParsedCommand{Accepted: true, Kind: CommandSessionModelReset}
-	default:
-		return ParsedCommand{Accepted: true, Kind: CommandSessionModelSet, Prompt: strings.TrimSpace(rest)}
-	}
+func parseModelCommand(_ string) ParsedCommand {
+	return ParsedCommand{Accepted: true, Kind: CommandSessionModel}
 }
