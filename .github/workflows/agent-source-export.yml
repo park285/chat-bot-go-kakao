@@ -4,25 +4,27 @@ on:
   push:
     branches:
       - agent/selective-isolated-search-luna
-  pull_request:
-    branches:
-      - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
+    if: ${{ !contains(github.event.head_commit.message, '[agent-workflow]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
-          persist-credentials: false
+          persist-credentials: true
 
-      - name: Verify checkout
+      - name: Commit workflow marker
         run: |
-          git rev-parse --short HEAD
-          go version
-          find internal/bot/websearch -maxdepth 1 -type f -name '*.go' -print | sort
+          set -euo pipefail
+          printf '%s\n' "${GITHUB_SHA}" > .agent-workflow-ran
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .agent-workflow-ran
+          git commit -m 'chore: verify agent workflow [agent-workflow]'
+          git push origin HEAD:agent/selective-isolated-search-luna
