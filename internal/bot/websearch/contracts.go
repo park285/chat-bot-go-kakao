@@ -11,17 +11,21 @@ import (
 )
 
 const (
-	SchemaVersion          = 1
-	MaxQueries             = 3
-	MaxSources             = 8
-	MaxQueryRunes          = 160
-	MaxTitleRunes          = 200
-	MaxURLRunes            = 2048
-	MaxExcerptRunes        = 2000
-	MaxEncodedResultBytes  = 64 << 10
-	DefaultResearchTimeout = 15 * time.Second
-	MinResearchCallBudget  = time.Second
-	MaxResearchInputRunes  = 4000
+	SchemaVersion           = 1
+	MaxQueries              = 3
+	MaxSources              = 8
+	MaxQueryRunes           = 160
+	MaxTitleRunes           = 200
+	MaxURLRunes             = 2048
+	MaxExcerptRunes         = 2000
+	MaxEncodedResultBytes   = 64 << 10
+	MaxEncodedDecisionBytes = 64 << 10
+	MaxDecisionInputRunes   = 24000
+	MaxDecisionQueryRunes   = 400
+	DefaultDecisionTimeout  = 3 * time.Second
+	DefaultResearchTimeout  = 15 * time.Second
+	MinResearchCallBudget   = time.Second
+	MaxResearchInputRunes   = 4000
 )
 
 const (
@@ -35,6 +39,29 @@ const (
 	StatusNoSafeSources    TerminalStatus = "no_safe_sources"
 )
 
+const (
+	DecisionStatusSuccess   DecisionStatus = "success"
+	DecisionStatusCallError DecisionStatus = "call_error"
+	DecisionStatusTimeout   DecisionStatus = "timeout"
+	DecisionStatusInvalid   DecisionStatus = "invalid_output"
+)
+
+const (
+	DecisionReasonStable           DecisionReason = "stable"
+	DecisionReasonCurrent          DecisionReason = "current"
+	DecisionReasonVerification     DecisionReason = "verification"
+	DecisionReasonUnfamiliar       DecisionReason = "unfamiliar"
+	DecisionReasonHighRisk         DecisionReason = "high_risk"
+	DecisionReasonExplicitSearch   DecisionReason = "explicit_search"
+	DecisionReasonExplicitNoSearch DecisionReason = "explicit_no_search"
+)
+
+var allowedDecisionReasons = map[DecisionReason]struct{}{
+	DecisionReasonStable: {}, DecisionReasonCurrent: {}, DecisionReasonVerification: {},
+	DecisionReasonUnfamiliar: {}, DecisionReasonHighRisk: {},
+	DecisionReasonExplicitSearch: {}, DecisionReasonExplicitNoSearch: {},
+}
+
 var (
 	ErrInsufficientBudget = errors.New("web search research budget is insufficient")
 	ErrInvalidRequest     = errors.New("web search research request is invalid")
@@ -44,7 +71,18 @@ var (
 	ErrGuardUnavailable   = errors.New("web search guard unavailable")
 	ErrUnsafeResult       = errors.New("web search research result rejected")
 	ErrNoSafeSources      = errors.New("web search research has no safe sources")
+	ErrDecisionCall       = errors.New("web search decision call failed")
+	ErrDecisionTimeout    = errors.New("web search decision timed out")
+	ErrInvalidDecision    = errors.New("web search decision output is invalid")
 )
+
+type DecisionReason string
+
+type Decision struct {
+	NeedsSearch bool           `json:"needs_search"`
+	Reason      DecisionReason `json:"reason"`
+	Query       string         `json:"query"`
+}
 
 type ResearchResult struct {
 	SchemaVersion int              `json:"schema_version"`
@@ -69,6 +107,16 @@ type SynthesisSource struct {
 	Excerpt string `json:"excerpt"`
 }
 
+type Citation struct {
+	Title string
+	URL   string
+}
+
+type Evidence struct {
+	Message   cliproxy.Message
+	Citations []Citation
+}
+
 type TerminalStatus string
 
 type Observation struct {
@@ -77,6 +125,16 @@ type Observation struct {
 	Duration        time.Duration
 	AcceptedSources int
 	RejectedSources int
+}
+
+type DecisionStatus string
+
+type DecisionObservation struct {
+	Status   DecisionStatus
+	Called   bool
+	Duration time.Duration
+	Selected bool
+	Reason   DecisionReason
 }
 
 type Generator interface {
@@ -89,4 +147,8 @@ type Guard interface {
 
 type Metrics interface {
 	ObserveWebSearchResearch(observation Observation)
+}
+
+type DecisionMetrics interface {
+	ObserveWebSearchDecision(observation DecisionObservation)
 }
