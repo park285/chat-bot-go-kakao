@@ -1,0 +1,5 @@
+source_sha=7eb5c700a5281dbf7066d9329ac4b67e2fdb657c
+archive_bytes=1400531
+part_bytes=200000
+part_count=8
+0763002958511286676715a29da47e953d311288e1c9cd49425d77bd212899c3  /tmp/chat-bot-go-kakao-source.tar.gz
