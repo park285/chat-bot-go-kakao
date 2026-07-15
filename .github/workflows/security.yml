@@ -1,7 +1,12 @@
 name: security
 
-# Non-PR security scan. Heavy full verification stays in scripts/ci/pre-push-gate.sh.
+# Trusted dependency scan: automatic on main and weekly, with manual replay.
 on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '23 18 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +23,7 @@ env:
 jobs:
   dependency-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -44,9 +49,14 @@ jobs:
           fi
           git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 
+      - name: Full Go test
+        run: go test -count=1 ./...
+
+      - name: Go vet
+        run: go vet ./...
+
       - name: Install govulncheck
         run: go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
 
       - name: govulncheck
-        run: |
-          "$(go env GOPATH)/bin/govulncheck" ./...
+        run: "$(go env GOPATH)/bin/govulncheck" ./...
