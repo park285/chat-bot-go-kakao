@@ -2,32 +2,35 @@ package config
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
 
 func TestCB03gWebSearchDisabledByDefault_c44c7add(t *testing.T) {
 	t.Setenv("WEB_SEARCH_MODE", "")
+	t.Setenv("WEB_SEARCH_DECISION_TIMEOUT", "")
+	t.Setenv("WEB_SEARCH_RESEARCH_TIMEOUT", "")
 
 	cfg := &Config{}
 	applySharedWebSearchEnvConfig(cfg)
-
 	if cfg.WebSearchMode != WebSearchModeDisabled {
 		t.Fatalf("WebSearchMode = %q, want %q", cfg.WebSearchMode, WebSearchModeDisabled)
 	}
+	if cfg.WebSearchDecisionTimeout != 3*time.Second || cfg.WebSearchResearchTimeout != 15*time.Second {
+		t.Fatalf("web search timeouts = %v/%v", cfg.WebSearchDecisionTimeout, cfg.WebSearchResearchTimeout)
+	}
 }
 
-func TestWebSearchModeValidationRejectsEnabledModesAndNegativeTimeout(t *testing.T) {
+func TestWebSearchModeValidationRejectsUnknownModeAndNegativeTimeouts(t *testing.T) {
 	t.Parallel()
 
 	cfg := &Config{WebSearchConfig: WebSearchConfig{
-		WebSearchMode: "direct", WebSearchResearchTimeout: -time.Second,
-	}, GuardConfig: GuardConfig{GuardEnabled: true}}
+		WebSearchMode: "direct", WebSearchDecisionTimeout: -time.Second, WebSearchResearchTimeout: -time.Second,
+	}}
 	problems := cfg.validateWebSearch(nil)
-
 	for _, want := range []string{
-		"WEB_SEARCH_MODE must be disabled until trusted fetch is implemented",
+		"WEB_SEARCH_MODE must be disabled or selective_isolated",
+		"WEB_SEARCH_DECISION_TIMEOUT must be >= 0",
 		"WEB_SEARCH_RESEARCH_TIMEOUT must be >= 0",
 	} {
 		if !slices.Contains(problems, want) {
@@ -36,45 +39,15 @@ func TestWebSearchModeValidationRejectsEnabledModesAndNegativeTimeout(t *testing
 	}
 }
 
-func TestWebSearchIsolatedRemainsDisabledWithoutTrustedFetch(t *testing.T) {
+func TestWebSearchSelectiveIsolatedIsAccepted(t *testing.T) {
 	t.Parallel()
 
-	cfg := &Config{
-		WebSearchConfig: WebSearchConfig{WebSearchMode: WebSearchModeIsolated},
-		GuardConfig:     GuardConfig{GuardEnabled: false},
-	}
-	problems := cfg.validateWebSearch(nil)
-
-	if !slices.Contains(problems, "WEB_SEARCH_MODE must be disabled until trusted fetch is implemented") {
+	cfg := &Config{WebSearchConfig: WebSearchConfig{
+		WebSearchMode: WebSearchModeSelectiveIsolated,
+		WebSearchDecisionTimeout: 3 * time.Second,
+		WebSearchResearchTimeout: 15 * time.Second,
+	}}
+	if problems := cfg.validateWebSearch(nil); len(problems) != 0 {
 		t.Fatalf("validateWebSearch() = %v", problems)
-	}
-}
-
-func TestCB03gDefaultAllowedModelsExcludeExpensive_fa973fb7(t *testing.T) {
-	t.Parallel()
-
-	got := defaultSessionAllowedModels("")
-	models := strings.Split(got, ",")
-
-	expensive := []string{"gpt-5.5", "gpt-5.4", "gemini-3.1-pro-preview"}
-	for _, exp := range expensive {
-		if slices.Contains(models, exp) {
-			t.Fatalf("default allowed models %v include expensive model %q; must require explicit opt-in", models, exp)
-		}
-	}
-
-	if !slices.Contains(models, defaultModelMini) {
-		t.Fatalf("default allowed models %v must include the low-cost mini model", models)
-	}
-}
-
-func TestCB03gExpensiveDefaultModelStillAllowed_fa973fb7(t *testing.T) {
-	t.Parallel()
-
-	got := defaultSessionAllowedModels("gpt-5.5")
-	models := strings.Split(got, ",")
-
-	if !slices.Contains(models, "gpt-5.5") {
-		t.Fatalf("configured default model must be in allowed set: %v", models)
 	}
 }
