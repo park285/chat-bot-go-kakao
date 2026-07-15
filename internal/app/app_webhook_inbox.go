@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
@@ -20,6 +21,7 @@ func buildWebhookInboxRuntime(
 	downstream webhook.MessageHandler,
 	cfg *config.Config,
 	logger *slog.Logger,
+	metricSources ...mentioninbox.Metrics,
 ) (*webhookinbox.Runtime, webhook.MessageHandler, error) {
 	// 정상 기동 경로에서는 DATABASE_URL 검증 때문에 pool이 항상 존재한다. nil은
 	// 저장소 없는 단위 테스트용 수동 Config 경로와의 호환을 위해서만 유지한다.
@@ -28,8 +30,21 @@ func buildWebhookInboxRuntime(
 	}
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
+	repositoryOptions := make([]webhookinbox.RepositoryOption, 0, 1)
 
-	runtime, err := webhookinbox.NewRuntime(ctx, webhookinbox.NewRepository(pool), downstream, runtimeConfig)
+	if cfg != nil && cfg.MentionInboxEnabled {
+		var metrics mentioninbox.Metrics
+		if len(metricSources) > 0 {
+			metrics = metricSources[0]
+		}
+
+		repositoryOptions = append(
+			repositoryOptions,
+			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), metrics)),
+		)
+	}
+
+	runtime, err := webhookinbox.NewRuntime(ctx, webhookinbox.NewRepository(pool, repositoryOptions...), downstream, runtimeConfig)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create durable webhook inbox runtime: %w", err)
 	}

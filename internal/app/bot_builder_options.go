@@ -16,6 +16,7 @@ func buildBotOptions(
 	soRuntime structuredOutputRuntime,
 ) *bot.Options {
 	nicknameProjection := buildNicknameProjectionStore(ctx, in)
+	mentionInboxRepository := buildMentionInboxRepository(in)
 
 	options := &bot.Options{
 		GenerationTimeout:            in.Cfg.CLIProxyTimeout,
@@ -44,6 +45,10 @@ func buildBotOptions(
 		UserTemplateStore:            in.UserTemplateStore,
 		StructuredOutputOptions:      buildBotStructuredOutputOptions(structuredOutputsEnabled, soRuntime),
 		MarkdownReplier:              deps.Reply.MarkdownReplier,
+		MentionInboxEnabled:          in.Cfg.MentionInboxEnabled,
+		MentionInboxRepository:       mentionInboxRepository,
+		MentionInboxMetrics:          in.Metrics,
+		MentionInboxTargetUserIDs:    append([]string(nil), in.Cfg.MentionInboxTargetUserIDs...),
 		Hangang:                      deps.Boundary.HangangReporter,
 		Admin:                        deps.Admin,
 		StreamOptions:                buildBotStreamOptions(in.Cfg),
