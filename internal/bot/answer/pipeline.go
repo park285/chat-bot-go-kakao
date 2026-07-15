@@ -69,13 +69,17 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	parseModel := resolveStoredModel(answerResult.Model, meta.SessionModel)
+	parseModel := resolveStoredModel(answerResult.Model, s.Deps.ChatModel)
 	output := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
 
 	if err := validateAnswerOutputs(protection, output); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
+	}
+
+	if meta != nil {
+		output.ReplyText = decorateWebSearchReply(output.ReplyText, meta.WebSearchReplySuffix)
 	}
 
 	if !s.sendAnswerAndLog(ctx, meta, commandKind, output.ReplyText) {
@@ -88,7 +92,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(meta.SessionModel, answerResult.Model))
+	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(s.Deps.ChatModel, answerResult.Model))
 }
 
 func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptText string) {
@@ -111,8 +115,15 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 				return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages for generation: %w", err)
 			}
 
-			researchContext, hasResearchContext := resolveWebResearchContext(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, promptText)
-			if hasResearchContext {
+			if meta != nil {
+				meta.WebSearchReplySuffix = ""
+			}
+			searchResolution := resolveSelectiveWebSearch(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, preparedMessages)
+			if meta != nil {
+				meta.WebSearchReplySuffix = searchResolution.ReplySuffix
+			}
+			if searchResolution.HasContext {
+				researchContext := searchResolution.Context
 				preparedMessages = insertBeforeFinalUser(preparedMessages, researchContext)
 				req.Messages = preparedMessages
 
@@ -128,6 +139,11 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 				answer, completeErr := s.Deps.Generator.Complete(ctx, &req)
 				if completeErr != nil {
 					return cliproxy.CompletionResult{}, fmt.Errorf("complete answer: %w", completeErr)
+				}
+
+				answer, completeErr = s.correctPromiseOnlyAnswer(ctx, &req, answer)
+				if completeErr != nil {
+					return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete answer: %w", completeErr)
 				}
 
 				s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, &req, &answer)
