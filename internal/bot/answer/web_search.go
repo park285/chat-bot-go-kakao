@@ -6,12 +6,18 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 )
 
 const trustedSearchStatusPrefix = "TRUSTED_WEB_SEARCH_STATUS\n"
+
+const (
+	citationSuffixHeader   = "\n\n[웹 검색 적용]\n출처:"
+	maxCitationSuffixRunes = 1000
+)
 
 type webSearchResolution struct {
 	Contexts    []cliproxy.Message
@@ -74,7 +80,10 @@ func formatCitationSuffix(citations []websearch.Citation) string {
 
 	var builder strings.Builder
 
-	builder.WriteString("\n\n[웹 검색 적용]\n출처:")
+	builder.WriteString(citationSuffixHeader)
+
+	remaining := maxCitationSuffixRunes - utf8.RuneCountInString(citationSuffixHeader)
+	rendered := 0
 
 	for _, citation := range citations {
 		title := strings.TrimSpace(citation.Title)
@@ -84,13 +93,20 @@ func formatCitationSuffix(citations []websearch.Citation) string {
 			continue
 		}
 
-		builder.WriteString("\n- ")
-		builder.WriteString(title)
-		builder.WriteString(" — ")
-		builder.WriteString(url)
+		entry := "\n- " + title + " — " + url
+
+		entryRunes := utf8.RuneCountInString(entry)
+		if entryRunes > remaining {
+			continue
+		}
+
+		builder.WriteString(entry)
+
+		remaining -= entryRunes
+		rendered++
 	}
 
-	if builder.String() == "\n\n[웹 검색 적용]\n출처:" {
+	if rendered == 0 {
 		return ""
 	}
 

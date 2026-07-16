@@ -65,7 +65,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithSearchUsed(t *testing.T) {
 	const researchContent = "SANITIZED_RESEARCH_JSON"
 
 	researcher := &answerTestResearcher{
-		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
+		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: testCurrentQuestion},
 		evidence: websearch.Evidence{Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: researchContent}},
 	}
 	runtime := &stubRuntime{}
@@ -92,7 +92,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithSearchUsed(t *testing.T) {
 		WebSearchResearcher: researcher,
 	}}
 
-	ctrl.HandleAsk(t.Context(), testMeta(), "current question")
+	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
 	require.Equal(t, 1, researcher.decisionCalls)
 	require.Equal(t, 1, researcher.researchCalls)
