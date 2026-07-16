@@ -3,6 +3,7 @@ package websearch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -18,28 +19,37 @@ const (
 // outside the model-visible synthesis message.
 func (p *Pipeline) Research(ctx context.Context, query string) (cliproxy.Message, error) {
 	evidence, err := p.ResearchEvidence(ctx, query)
-	return evidence.Message, err
+	if err != nil {
+		return evidence.Message, fmt.Errorf("web search research: %w", err)
+	}
+
+	return evidence.Message, nil
 }
 
 func (p *Pipeline) ResearchEvidence(ctx context.Context, query string) (Evidence, error) {
 	request, err := p.buildRequest(query)
 	if err != nil {
 		p.observe(Observation{Status: StatusInvalidOutput})
+
 		return FailureEvidence(), ErrInvalidRequest
 	}
 
 	researchCtx, cancel, ok := p.researchContext(ctx)
 	if !ok {
 		p.observe(Observation{Status: StatusSkippedBudget})
+
 		return FailureEvidence(), ErrInsufficientBudget
 	}
+
 	defer cancel()
 
 	startedAt := p.now()
 	result, callErr := p.generator.Complete(researchCtx, request)
 	duration := max(time.Duration(0), p.now().Sub(startedAt))
+
 	if callErr != nil {
 		p.observe(Observation{Status: StatusCallError, Called: true, Duration: duration})
+
 		return FailureEvidence(), ErrResearchCall
 	}
 
@@ -47,6 +57,7 @@ func (p *Pipeline) ResearchEvidence(ctx context.Context, query string) (Evidence
 	if sanitizeErr != nil {
 		status := terminalStatusForError(sanitizeErr)
 		p.observe(Observation{Status: status, Called: true, Duration: duration, RejectedSources: rejected})
+
 		return FailureEvidence(), sanitizeErr
 	}
 
@@ -54,6 +65,7 @@ func (p *Pipeline) ResearchEvidence(ctx context.Context, query string) (Evidence
 		Status: StatusSuccess, Called: true, Duration: duration,
 		AcceptedSources: accepted, RejectedSources: rejected,
 	})
+
 	return evidence, nil
 }
 

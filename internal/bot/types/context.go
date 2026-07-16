@@ -56,6 +56,7 @@ func (m *MessageContext) CaptureThreadID() string {
 	if m.ActiveThreadID != "" {
 		return m.ActiveThreadID
 	}
+
 	return m.SessionThreadKey()
 }
 
@@ -63,8 +64,10 @@ func (m *MessageContext) SessionThreadKey() string {
 	if m == nil {
 		return ""
 	}
+
 	if m.ThreadFromChatLogGraft {
 		return ""
 	}
+
 	return strings.TrimSpace(m.ThreadID)
 }

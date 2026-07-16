@@ -17,6 +17,7 @@ func TestParseModelCommandsAreReadOnly(t *testing.T) {
 
 func TestParseTemperatureCommandsAreIgnored(t *testing.T) {
 	t.Parallel()
+
 	for _, input := range []string{"!온도 0.7", "!온도 리셋", "!온도설정"} {
 		assertParsedCommand(t, ParseCommand(input), false, "", "", nil)
 	}

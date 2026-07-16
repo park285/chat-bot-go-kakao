@@ -13,9 +13,11 @@ func TestCB03gWebSearchDisabledByDefault_c44c7add(t *testing.T) {
 
 	cfg := &Config{}
 	applySharedWebSearchEnvConfig(cfg)
+
 	if cfg.WebSearchMode != WebSearchModeDisabled {
 		t.Fatalf("WebSearchMode = %q, want %q", cfg.WebSearchMode, WebSearchModeDisabled)
 	}
+
 	if cfg.WebSearchDecisionTimeout != 3*time.Second || cfg.WebSearchResearchTimeout != 15*time.Second {
 		t.Fatalf("web search timeouts = %v/%v", cfg.WebSearchDecisionTimeout, cfg.WebSearchResearchTimeout)
 	}
@@ -28,6 +30,7 @@ func TestWebSearchModeValidationRejectsUnknownModeAndNegativeTimeouts(t *testing
 		WebSearchMode: "direct", WebSearchDecisionTimeout: -time.Second, WebSearchResearchTimeout: -time.Second,
 	}}
 	problems := cfg.validateWebSearch(nil)
+
 	for _, want := range []string{
 		"WEB_SEARCH_MODE must be disabled or selective_isolated",
 		"WEB_SEARCH_DECISION_TIMEOUT must be >= 0",

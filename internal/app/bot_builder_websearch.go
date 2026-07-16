@@ -22,19 +22,66 @@ func buildWebSearchResearcher(in *botBuildInput, client *cliproxy.Client, guard 
 	if mode == "" || mode == config.WebSearchModeDisabled {
 		return webSearchBuildResult{}, nil
 	}
+
 	if mode != config.WebSearchModeSelectiveIsolated {
 		return webSearchBuildResult{}, errors.New("build web search researcher: unsupported mode")
 	}
+
 	if client == nil || !client.SupportsIsolatedWebSearch() {
 		return webSearchBuildResult{}, errors.New("build web search researcher: provider lacks isolated web search with strict schema")
 	}
 
+	promptStore, err := resolveWebSearchPromptStore(in)
+	if err != nil {
+		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
+	}
+
+	prompts, err := loadWebSearchPrompts(promptStore)
+	if err != nil {
+		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
+	}
+
+	decisionSchema, researchSchema, err := loadWebSearchSchemas(in.Cfg.ResponseSchemaDir)
+	if err != nil {
+		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
+	}
+
+	pipeline, err := websearch.NewPipeline(websearch.Config{
+		Generator:         client,
+		Guard:             guard,
+		Metrics:           in.Metrics,
+		Model:             in.Cfg.CLIProxyModel,
+		DecisionInvariant: prompts.decisionInvariant,
+		DecisionDeveloper: prompts.decisionDeveloper,
+		DecisionSchema:    decisionSchema,
+		DecisionTimeout:   in.Cfg.WebSearchDecisionTimeout,
+		Invariant:         prompts.researchInvariant,
+		Developer:         prompts.researchDeveloper,
+		Schema:            researchSchema,
+		Timeout:           in.Cfg.WebSearchResearchTimeout,
+	})
+	if err != nil {
+		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
+	}
+
+	return webSearchBuildResult{researcher: pipeline}, nil
+}
+
+type webSearchPrompts struct {
+	decisionInvariant string
+	decisionDeveloper string
+	researchInvariant string
+	researchDeveloper string
+}
+
+func resolveWebSearchPromptStore(in *botBuildInput) (*prompt.Store, error) {
 	promptStore := in.PromptStore
 	if promptStore == nil {
 		var err error
+
 		promptStore, err = prompt.NewStoreFromPath(in.Cfg.PromptsPath)
 		if err != nil {
-			return webSearchBuildResult{}, fmt.Errorf("build web search researcher: load prompts: %w", err)
+			return nil, fmt.Errorf("load prompts: %w", err)
 		}
 	}
 
@@ -44,56 +91,52 @@ func buildWebSearchResearcher(in *botBuildInput, client *cliproxy.Client, guard 
 		"web_search.research.system",
 		"web_search.research.developer",
 	); err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
+		return nil, fmt.Errorf("require prompts: %w", err)
 	}
 
-	decisionInvariant, err := promptStore.Static("web_search.decision.system")
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search decision invariant: %w", err)
-	}
-	decisionDeveloper, err := promptStore.Static("web_search.decision.developer")
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search decision developer prompt: %w", err)
-	}
-	researchInvariant, err := promptStore.Static("web_search.research.system")
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search researcher invariant: %w", err)
-	}
-	researchDeveloper, err := promptStore.Static("web_search.research.developer")
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search researcher developer prompt: %w", err)
+	return promptStore, nil
+}
+
+func loadWebSearchPrompts(store *prompt.Store) (webSearchPrompts, error) {
+	loaded := webSearchPrompts{}
+	targets := []struct {
+		key   string
+		label string
+		dst   *string
+	}{
+		{key: "web_search.decision.system", label: "decision invariant", dst: &loaded.decisionInvariant},
+		{key: "web_search.decision.developer", label: "decision developer prompt", dst: &loaded.decisionDeveloper},
+		{key: "web_search.research.system", label: "researcher invariant", dst: &loaded.researchInvariant},
+		{key: "web_search.research.developer", label: "researcher developer prompt", dst: &loaded.researchDeveloper},
 	}
 
-	schemas, err := prompt.NewSchemaStoreFromDir(in.Cfg.ResponseSchemaDir)
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search schema store: %w", err)
+	for _, target := range targets {
+		value, err := store.Static(target.key)
+		if err != nil {
+			return webSearchPrompts{}, fmt.Errorf("%s: %w", target.label, err)
+		}
+
+		*target.dst = value
 	}
+
+	return loaded, nil
+}
+
+func loadWebSearchSchemas(dir string) (map[string]any, map[string]any, error) {
+	schemas, err := prompt.NewSchemaStoreFromDir(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("schema store: %w", err)
+	}
+
 	decisionSchema, err := schemas.Load("web_search_decision")
 	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search decision schema: %w", err)
+		return nil, nil, fmt.Errorf("decision schema: %w", err)
 	}
+
 	researchSchema, err := schemas.Load("web_search_research")
 	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search research schema: %w", err)
+		return nil, nil, fmt.Errorf("research schema: %w", err)
 	}
 
-	pipeline, err := websearch.NewPipeline(websearch.Config{
-		Generator:         client,
-		Guard:             guard,
-		Metrics:           in.Metrics,
-		Model:             in.Cfg.CLIProxyModel,
-		DecisionInvariant: decisionInvariant,
-		DecisionDeveloper: decisionDeveloper,
-		DecisionSchema:    decisionSchema,
-		DecisionTimeout:   in.Cfg.WebSearchDecisionTimeout,
-		Invariant:         researchInvariant,
-		Developer:         researchDeveloper,
-		Schema:            researchSchema,
-		Timeout:           in.Cfg.WebSearchResearchTimeout,
-	})
-	if err != nil {
-		return webSearchBuildResult{}, fmt.Errorf("build web search researcher: %w", err)
-	}
-
-	return webSearchBuildResult{researcher: pipeline}, nil
+	return decisionSchema, researchSchema, nil
 }

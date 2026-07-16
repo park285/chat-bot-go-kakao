@@ -69,9 +69,11 @@ func (c *Config) validateWebSearch(problems []string) []string {
 	if mode != WebSearchModeDisabled && mode != WebSearchModeSelectiveIsolated {
 		problems = append(problems, "WEB_SEARCH_MODE must be disabled or selective_isolated")
 	}
+
 	if c.WebSearchDecisionTimeout < 0 {
 		problems = append(problems, "WEB_SEARCH_DECISION_TIMEOUT must be >= 0")
 	}
+
 	if c.WebSearchResearchTimeout < 0 {
 		problems = append(problems, "WEB_SEARCH_RESEARCH_TIMEOUT must be >= 0")
 	}
