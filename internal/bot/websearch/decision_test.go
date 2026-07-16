@@ -313,6 +313,113 @@ func TestDecisionSingleOversizedMessageTruncatedRuneSafe(t *testing.T) {
 	}
 }
 
+func selectedContents(input decisionInput) []string {
+	contents := make([]string, 0, len(input.Messages))
+
+	for _, message := range input.Messages {
+		contents = append(contents, message.Content)
+	}
+
+	return contents
+}
+
+func TestDecisionExactRuneBudgetKeepsAllMessages(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	messages := []cliproxy.Message{
+		{Role: cliproxy.MessageRoleSystem, Content: "A"},
+		{Role: cliproxy.MessageRoleUser, Content: strings.Repeat("b", 11999)},
+		{Role: cliproxy.MessageRoleUser, Content: strings.Repeat("c", 12000)},
+	}
+
+	request, err := pipeline.buildDecisionRequest(messages)
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+	if !slices.Equal(selectedContents(input), trimmedContents(messages)) {
+		t.Fatalf("exact-budget input must keep every message untouched: selected %d of %d", len(input.Messages), len(messages))
+	}
+
+	if total := totalInputRunes(input); total != MaxDecisionInputRunes {
+		t.Fatalf("decision input runes = %d, want %d", total, MaxDecisionInputRunes)
+	}
+}
+
+func TestDecisionOneRuneOverBudgetDropsOnlyOldestMessage(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	messages := []cliproxy.Message{
+		{Role: cliproxy.MessageRoleSystem, Content: "A"},
+		{Role: cliproxy.MessageRoleUser, Content: strings.Repeat("b", 12000)},
+		{Role: cliproxy.MessageRoleUser, Content: strings.Repeat("c", 12000)},
+	}
+
+	request, err := pipeline.buildDecisionRequest(messages)
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+
+	want := []string{strings.Repeat("b", 12000), strings.Repeat("c", 12000)}
+	if !slices.Equal(selectedContents(input), want) {
+		t.Fatalf("one-rune overflow must drop only the oldest message: selected %d messages, %d runes", len(input.Messages), totalInputRunes(input))
+	}
+}
+
+func TestDecisionSingleMessageOneRuneOverBudgetTrimsExactlyOneRune(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	tail := strings.Repeat("y", MaxDecisionInputRunes)
+
+	request, err := pipeline.buildDecisionRequest([]cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "Z" + tail}})
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+	if len(input.Messages) != 1 || input.Messages[0].Content != tail {
+		t.Fatalf("one-rune overflow must trim exactly the leading rune: %d messages, %d runes", len(input.Messages), totalInputRunes(input))
+	}
+}
+
+func TestDecisionOversizedLatestMessageExcludesOlderHistory(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	question := "CURRENT_QUESTION_SENTINEL 지금 서울 날씨 알려줘"
+	messages := []cliproxy.Message{
+		{Role: cliproxy.MessageRoleSystem, Content: "OLD_MESSAGE_SENTINEL system"},
+		{Role: cliproxy.MessageRoleUser, Content: "OLD_MESSAGE_SENTINEL turn"},
+		{Role: "assistant", Content: "OLD_MESSAGE_SENTINEL reply"},
+		{Role: cliproxy.MessageRoleUser, Content: strings.Repeat("g", MaxDecisionInputRunes+200) + question},
+	}
+
+	request, err := pipeline.buildDecisionRequest(messages)
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+	if len(input.Messages) != 1 || input.Messages[0].Role != cliproxy.MessageRoleUser {
+		t.Fatalf("truncated latest must be the only selected message: %d messages", len(input.Messages))
+	}
+
+	content := input.Messages[0].Content
+	if !strings.HasSuffix(content, question) || utf8.RuneCountInString(content) > MaxDecisionInputRunes {
+		t.Fatalf("latest message must keep its truncated tail: %d runes", utf8.RuneCountInString(content))
+	}
+
+	if strings.Contains(request.Messages[2].Content, "OLD_MESSAGE_SENTINEL") {
+		t.Fatal("older messages must not be selected when the latest alone exceeds the budget")
+	}
+}
+
 func TestDecisionBlankInputStaysInvalid(t *testing.T) {
 	t.Parallel()
 
