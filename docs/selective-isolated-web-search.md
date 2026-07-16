@@ -18,7 +18,7 @@
 3. `needs_search=true`일 때만 research 요청을 `AllowWebSearch:true`로 실행합니다. 이 요청에는 정규화된 검색 query만 전달하고 session, memory, room/user 식별자는 전달하지 않습니다.
 4. provider 결과는 prompt guard와 shape·크기·URL 검증을 거칩니다. 최종 synthesis에는 URL을 제거한 title·excerpt만 `user` role의 untrusted evidence로 전달합니다.
 5. 검색 상태와 synthesis 지시는 별도의 `developer` message로 전달합니다. status와 evidence는 token compaction 후에도 각각의 role과 순서를 유지합니다.
-6. 최종 synthesis 요청은 항상 `AllowWebSearch:false`입니다. 검증된 citation URL은 Kakao reply에만 붙이며 session storage와 memory capture에는 저장하지 않습니다.
+6. 최종 synthesis 요청은 항상 `AllowWebSearch:false`입니다. 검증된 citation URL은 Kakao reply에만 붙이며 session storage와 memory capture에는 저장하지 않습니다. citation suffix는 전체 1000 rune 예산 안에서만 구성하며, 예산을 넘기게 만드는 citation은 절단 없이 항목 단위로 생략하고 한 항목도 넣지 못하면 suffix를 붙이지 않습니다.
 7. 답변이 `찾아볼게요` 같은 미래 행동 약속만 포함하면, 동일한 tool-free 요청 경계에서 한 번만 교정 generation을 실행합니다.
 
 Decision이나 research가 실패하면 raw provider payload를 로그·synthesis·storage로 전달하지 않습니다. Research 실패 시에는 최신 정보 확인이 불가능하다는 reply-only 표시를 붙이고, 최종 모델에는 trusted failure status만 전달합니다.

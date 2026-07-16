@@ -146,31 +146,19 @@ func (s Controller) prepareAskRequest(
 	promptText string,
 	req *cliproxy.CompletionRequest,
 ) error {
-	preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, req)
-	if err != nil {
-		return fmt.Errorf("prepare ask messages for generation: %w", err)
-	}
-
 	if meta != nil {
 		meta.WebSearchReplySuffix = ""
 	}
 
-	resolution := resolveSelectiveWebSearch(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, preparedMessages)
+	resolution := resolveSelectiveWebSearch(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, req.Messages)
 
 	if meta != nil {
 		meta.WebSearchReplySuffix = resolution.ReplySuffix
 	}
 
-	if len(resolution.Contexts) == 0 {
-		req.Messages = preparedMessages
+	req.Messages = insertBeforeFinalUser(req.Messages, resolution.Contexts...)
 
-		return nil
-	}
-
-	preparedMessages = insertBeforeFinalUser(preparedMessages, resolution.Contexts...)
-	req.Messages = preparedMessages
-
-	preparedMessages, err = s.prepareAskMessagesForGenerationWithPinnedContext(
+	preparedMessages, err := s.prepareAskMessagesForGenerationWithPinnedContext(
 		ctx,
 		meta,
 		promptText,
@@ -178,7 +166,7 @@ func (s Controller) prepareAskRequest(
 		resolution.Contexts,
 	)
 	if err != nil {
-		return fmt.Errorf("prepare ask messages with web research: %w", err)
+		return fmt.Errorf("prepare ask messages for generation: %w", err)
 	}
 
 	req.Messages = preparedMessages

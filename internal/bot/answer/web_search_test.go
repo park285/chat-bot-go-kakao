@@ -152,20 +152,20 @@ func TestHandleAskKeepsFinalSynthesisToolFreeWithResearcher(t *testing.T) {
 	t.Parallel()
 
 	researcher := &answerTestResearcher{
-		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
+		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: testCurrentQuestion},
 		evidence: websearch.Evidence{
 			Message:   cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: "SANITIZED_RESEARCH_JSON"},
 			Citations: []websearch.Citation{{Title: "Official", URL: "https://www.iana.org/domains/reserved"}},
 		},
 	}
-	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel}}
+	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: testSafeAnswer, Model: testModel}}
 	ctrl := Controller{Deps: Deps{
 		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(),
 		ChatModel: testModel, WebSearchResearcher: researcher,
 	}}
 
-	ctrl.HandleAsk(t.Context(), testMeta(), "current question")
+	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
 	if generator.input == nil || generator.input.AllowWebSearch {
 		t.Fatalf("final request = %#v", generator.input)
@@ -180,19 +180,19 @@ func TestHandleAskKeepsFinalSynthesisToolFreeWithResearcher(t *testing.T) {
 	}
 }
 
-func TestHandleAskRechecksBudgetAfterResearchAndPinsContextAcrossCompaction(t *testing.T) {
+func TestHandleAskBudgetPreflightIncludesResearchAndPinsContextAcrossCompaction(t *testing.T) {
 	t.Parallel()
 
 	const researchContent = "SANITIZED_PINNED_RESEARCH_JSON"
 
 	researcher := &answerTestResearcher{
-		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
+		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: testCurrentQuestion},
 		evidence: websearch.Evidence{Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: researchContent}},
 	}
-	sessions := &stubCompactingSessionStore{results: []bool{false, true, false}}
+	sessions := &stubCompactingSessionStore{results: []bool{true, false}}
 	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel, Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5}},
-		counts: []int{5000, 13000, 5000},
+		result: cliproxy.CompletionResult{Text: testSafeAnswer, Model: testModel, Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5}},
+		counts: []int{13000, 5000},
 	}
 	ctrl := Controller{Deps: Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions, Memory: &stubMemoryClient{}, Generator: generator,
@@ -200,19 +200,19 @@ func TestHandleAskRechecksBudgetAfterResearchAndPinsContextAcrossCompaction(t *t
 		ChatModel: testModel, WebSearchResearcher: researcher,
 	}}
 
-	ctrl.HandleAsk(t.Context(), testMeta(), "current question")
+	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
 	if researcher.decisionCalls != 1 || researcher.researchCalls != 1 {
 		t.Fatalf("decision/research calls = %d/%d", researcher.decisionCalls, researcher.researchCalls)
 	}
 
-	if generator.countCalls != 3 || sessions.compactCalls != 3 {
-		t.Fatalf("preflight counts/compactions = %d/%d, want 3/3", generator.countCalls, sessions.compactCalls)
+	if generator.countCalls != 2 || sessions.compactCalls != 2 {
+		t.Fatalf("preflight counts/compactions = %d/%d, want 2/2", generator.countCalls, sessions.compactCalls)
 	}
 
-	if len(generator.countRequests) != 3 || messagesContain(generator.countRequests[0], researchContent) ||
-		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[1], researchContent) ||
-		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[2], researchContent) {
+	if len(generator.countRequests) != 2 ||
+		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[0], researchContent) ||
+		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[1], researchContent) {
 		t.Fatalf("research context was not preserved: %#v", generator.countRequests)
 	}
 
@@ -247,13 +247,13 @@ func hasSeparatedSearchStatusAndEvidence(messages []cliproxy.Message, evidence s
 func TestHandleAskDisabledResearchMakesZeroProviderResearchCalls(t *testing.T) {
 	t.Parallel()
 
-	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel}}
+	generator := &stubGenerator{result: cliproxy.CompletionResult{Text: testSafeAnswer, Model: testModel}}
 	ctrl := Controller{Deps: Deps{
 		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
 	}}
 
-	ctrl.HandleAsk(t.Context(), testMeta(), "current question")
+	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
 
 	if generator.input == nil || generator.input.AllowWebSearch {
 		t.Fatalf("disabled final request = %#v", generator.input)
@@ -299,7 +299,7 @@ func TestHandleAskNeverPersistsOrLogsRawResearchContent(t *testing.T) {
 
 	meta.MemoryEnabled = true
 
-	ctrl.HandleAsk(t.Context(), meta, "current question")
+	ctrl.HandleAsk(t.Context(), meta, testCurrentQuestion)
 
 	if generator.input == nil {
 		t.Fatal("synthesis request missing")
