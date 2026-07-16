@@ -15,6 +15,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), "DROP INDEX idx_mention_digest_claims_one_active"); err != nil {
 		t.Fatalf("drop mention inbox index: %v", err)
 	}
@@ -23,6 +24,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing index failure")
 	}
+
 	if !strings.Contains(err.Error(), "idx_mention_digest_claims_one_active") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want mention inbox index", err)
 	}
@@ -35,6 +37,7 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		DROP INDEX idx_mention_digest_claims_one_active;
 		CREATE UNIQUE INDEX idx_mention_digest_claims_one_active
@@ -47,6 +50,7 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want altered index contract failure")
 	}
+
 	if !strings.Contains(err.Error(), "idx_mention_digest_claims_one_active") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want altered mention inbox index", err)
 	}

@@ -21,18 +21,23 @@ func RenderDigest(claim Claim, items []Item, canonicalNames map[string]string) (
 	if len(items) == 0 {
 		return "", errors.New("mention digest requires at least one item")
 	}
+
 	if len(items) > MaxClaimItems {
 		return "", fmt.Errorf("mention digest item count %d exceeds limit %d", len(items), MaxClaimItems)
 	}
 
 	var builder strings.Builder
+
 	fmt.Fprintf(&builder, "**놓친 멘션 %d건**\n\n", len(items))
 
-	for _, item := range items {
+	for index := range items {
+		item := &items[index]
 		name := strings.TrimSpace(canonicalNames[item.SenderUserID])
+
 		if name == "" {
 			name = item.SenderNameSnapshot
 		}
+
 		name = sanitizeDisplayName(name)
 		if name == "" {
 			name = "알 수 없는 사용자"
@@ -71,22 +76,28 @@ func sanitizeDisplayName(name string) string {
 	}
 
 	var builder strings.Builder
+
 	lastSpace := false
+
 	for _, value := range name {
 		if unicode.IsControl(value) || unicode.IsSpace(value) {
 			if builder.Len() > 0 && !lastSpace {
 				builder.WriteByte(' ')
+
 				lastSpace = true
 			}
+
 			continue
 		}
 
 		builder.WriteRune(value)
+
 		lastSpace = false
 	}
 
 	cleaned := strings.TrimSpace(builder.String())
 	runes := []rune(cleaned)
+
 	if len(runes) > maxDisplayNameRunes {
 		cleaned = string(runes[:maxDisplayNameRunes])
 	}
@@ -96,10 +107,12 @@ func sanitizeDisplayName(name string) string {
 
 func escapeMarkdown(value string) string {
 	var builder strings.Builder
+
 	for _, character := range value {
 		if _, special := markdownSpecial[character]; special {
 			builder.WriteByte('\\')
 		}
+
 		builder.WriteRune(character)
 	}
 
@@ -107,16 +120,14 @@ func escapeMarkdown(value string) string {
 }
 
 func relativeTime(returnedAt, mentionedAt time.Time) string {
-	delta := returnedAt.Sub(mentionedAt)
-	if delta < 0 {
-		delta = 0
-	}
+	delta := max(returnedAt.Sub(mentionedAt), 0)
 
 	minutes := int(delta / time.Minute)
 	if minutes < 60 {
 		if minutes < 1 {
 			minutes = 1
 		}
+
 		return fmt.Sprintf("%d분 전", minutes)
 	}
 

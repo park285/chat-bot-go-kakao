@@ -81,9 +81,11 @@ func reportProcessingOutcome(ctx context.Context, outcome workerpool.JobOutcome)
 
 func (t *processingTracker) recordOutcome(outcome workerpool.JobOutcome) {
 	t.mu.Lock()
+
 	if !t.completed {
 		t.outcome = combineProcessingOutcome(t.outcome, outcome)
 	}
+
 	complete, finalOutcome := t.completionLocked()
 	t.mu.Unlock()
 

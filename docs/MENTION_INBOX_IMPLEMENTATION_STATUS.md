@@ -42,25 +42,29 @@
 
 ## 2. 현재까지 수행한 검증
 
-현재 작업 환경의 Go 버전은 `go1.23.2`이고 저장소는 `go1.26.5`를 요구하므로 전체 저장소 gate 대신 아래 정적·합성 검증을 수행했습니다.
+2026-07-16에 저장소가 요구하는 `go1.26.5`와 pinned PostgreSQL 18.4 image를 사용해 실제 저장소 gate를 실행했습니다.
 
-- 변경된 모든 Go 파일 `gofmt -l`: 출력 없음
-- mention inbox 순수 로직 및 테스트 합성 모듈: 통과
-- bot service mention delivery 합성 모듈: 컴파일 통과
-- Iris webhook adapter 합성 모듈: 컴파일 통과
-- webhook inbox admission/tracker 합성 모듈: 컴파일 통과
-- `failed/permanent_failure` domain, repository method, service 분기 합성 컴파일 및 service unit test: 통과
+- `GOWORK=off bash scripts/pre-commit-go-checks.sh`: 통과
+- `DB_TESTS_ONLY=true bash scripts/ci/pre-push-gate.sh`: ephemeral PostgreSQL에서 `go test -count=1 ./...` 통과
+- `FULL_PRE_PUSH=true bash scripts/ci/pre-push-gate.sh`: 통과
+- `golangci-lint`: 0 issues
+- bot/session/simstate race tests: 통과
+- responsibility, cross-cutting boundary, modern Go, `go fix` drift, `go vet`, formatting gate: 통과
+- SQL ownership, migration lint, DB access policy 및 workflow boundary gate: 통과
+- bot, db-migrate, healthcheck canonical binary build: 통과
+- strict performance budget: 4 packages, 8 benchmarks, `count=6`, `benchtime=100ms`로 통과
+- ephemeral PostgreSQL 전체 package test와 migration/schema verifier: 통과
+- `govulncheck v1.4.0 ./...`: 호출 가능한 취약점 0건
 
-실행 명령:
+핵심 실행 명령은 다음과 같습니다.
 
 ```bash
-GOTOOLCHAIN=local go test ./... # /mnt/data/synth_mentioninbox
-GOTOOLCHAIN=local go test ./... # /mnt/data/synth_service_mention
-GOTOOLCHAIN=local go test ./... # /mnt/data/synth_iris_adapter
-GOTOOLCHAIN=local go test ./... # /mnt/data/synth_webhookinbox
+GOWORK=off bash scripts/pre-commit-go-checks.sh
+DB_TESTS_ONLY=true bash scripts/ci/pre-push-gate.sh
+FULL_PRE_PUSH=true bash scripts/ci/pre-push-gate.sh
 ```
 
-이 검증은 변경된 경계의 문법과 주요 인터페이스 조합을 확인하지만, 실제 저장소 전체 빌드와 PostgreSQL 동작을 대체하지 않습니다. `FailClaim`의 PostgreSQL transaction, schema constraint 및 prune 동작은 integration test로 추가했으나 실제 DB 실행 결과는 아직 확보하지 않았습니다.
+DB test는 `TEST_DATABASE_URL` 미설정으로 skip된 것이 아니라 gate가 생성한 disposable PostgreSQL에서 실행됐습니다. migration, admission/claim/failure/completion/prune transaction과 schema verifier를 포함한 전체 package suite가 같은 실행에서 통과했습니다.
 
 ### 영구 실패 blocker 조치 상태
 
@@ -75,19 +79,16 @@ GOTOOLCHAIN=local go test ./... # /mnt/data/synth_webhookinbox
 - `failed` claim retention prune 포함
 - migration, schema verifier, repository/service/prune/metric tests 및 운영 문서 갱신
 
-따라서 이 항목 자체는 더 이상 코드 blocker가 아닙니다. PR은 아래 실제 Go 1.26.5 및 PostgreSQL gate가 남아 있어 Draft를 유지합니다.
+따라서 이 항목 자체와 로컬 code-quality gate는 더 이상 blocker가 아닙니다. 다만 이 기록은 로컬 최종 상태에 대한 증거이며, remote PR HEAD 반영과 사람 리뷰를 대체하지 않습니다.
 
 ## 3. 아직 완료하지 않은 검증 및 운영 작업
 
 ### 병합 전에 필요한 검증
 
-- Go `1.26.5`에서 저장소 전체 compile/test
-- private module을 포함한 실제 dependency resolution
-- `TEST_DATABASE_URL`을 사용하는 PostgreSQL integration test
-- migration 적용 후 schema verifier 통과 확인
-- repository canonical build 및 pre-commit gate
-- 필요 시 race test와 보안·취약점 gate
-- draft PR diff에 대한 사람의 코드 리뷰
+- 검증된 로컬 변경을 remote PR HEAD에 반영
+- 최종 remote HEAD와 검증한 tree가 동일한지 확인
+- draft PR diff에 대한 사람의 코드 리뷰와 blocker 해소
+- required review/check 정책 확인 후 Draft 해제
 
 ### 운영 배포 전에 필요한 작업
 
@@ -101,14 +102,14 @@ GOTOOLCHAIN=local go test ./... # /mnt/data/synth_webhookinbox
 
 현재 PR에는 migration 실행, live secret/config 변경, redeploy, 실제 Kakao 발송을 포함하지 않습니다.
 
-## 4. 잔여 작업 실행 순서
+## 4. 재검증 및 rollout 실행 순서
 
-### A. 개발 검증 환경 준비
+### A. 개발 검증 환경
 
-1. 저장소가 요구하는 Go `1.26.5`를 설치합니다.
+1. 저장소가 요구하는 Go `1.26.5`를 사용합니다.
 2. `github.com/park285/*` private module을 읽을 수 있는 인증을 설정합니다.
-3. 저장소의 ephemeral PostgreSQL helper가 요구하는 ownership sentinel을 포함해 테스트 DB를 준비합니다.
-4. `TEST_DATABASE_URL`과 필요한 test ownership 환경변수를 설정합니다.
+3. 외부 DB를 직접 지정하지 않고 repository pre-push gate가 disposable PostgreSQL을 생성하도록 합니다.
+4. `FULL_PRE_PUSH=true bash scripts/ci/pre-push-gate.sh`를 최종 remote 반영 대상 tree에서 재실행합니다.
 
 ### B. targeted test
 
@@ -119,16 +120,17 @@ go test ./internal/config ./internal/app ./internal/observability -count=1
 go test ./internal/dbmigrate -count=1
 ```
 
-PostgreSQL test가 `TEST_DATABASE_URL` 미설정으로 skip되지 않았는지 test log를 확인해야 합니다.
+PostgreSQL test는 repository pre-push gate가 생성한 disposable DB에서 실행하고, 로그의 `TEST_DATABASE_URL exported` 및 전체 package 결과를 확인합니다.
 
 ### C. canonical gate
 
 ```bash
 ./scripts/build-go-binaries.sh
-./scripts/pre-commit-go-checks.sh
+GOWORK=off ./scripts/pre-commit-go-checks.sh
+FULL_PRE_PUSH=true ./scripts/ci/pre-push-gate.sh
 ```
 
-저장소 정책상 별도의 race, lint, vulnerability, security workflow가 있으면 동일 commit SHA에서 추가로 실행합니다. 모든 gate 결과를 PR에 남긴 뒤 draft를 해제합니다.
+full pre-push gate가 race, lint, canonical build, disposable PostgreSQL test, performance budget, vulnerability scan을 실행합니다. 모든 gate 결과를 최종 PR HEAD와 연결한 뒤 Draft를 해제합니다.
 
 ### D. migration 사전 점검
 
@@ -162,9 +164,9 @@ PostgreSQL test가 `TEST_DATABASE_URL` 미설정으로 skip되지 않았는지 t
 
 PR을 ready-for-review로 바꾸기 전에는 다음이 모두 충족되어야 합니다.
 
-- targeted test에서 DB integration test가 실제 실행되고 통과
-- canonical build와 pre-commit gate 통과
-- migration fresh apply, re-apply, schema verify 통과
+- 최종 remote PR HEAD에서 disposable PostgreSQL integration test 통과
+- canonical build, pre-commit 및 full pre-push gate 통과
+- migration fresh apply와 schema verify 통과
 - 사람 리뷰에서 blocker 없음
 
 운영 활성화 전에는 추가로 다음이 필요합니다.

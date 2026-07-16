@@ -46,6 +46,7 @@ func WithAdmissionRecorder(recorder AdmissionRecorder) RepositoryOption {
 
 func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository {
 	repository := &Repository{pool: pool}
+
 	for _, option := range options {
 		if option != nil {
 			option(repository)
@@ -75,25 +76,29 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	}
 
 	orderingKey := StableOrderingKey(message)
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin webhook inbox admission: %w", err)
+
+	tx, beginErr := r.pool.Begin(ctx)
+	if beginErr != nil {
+		return fmt.Errorf("begin webhook inbox admission: %w", beginErr)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
 	var (
 		rowID      int64
 		admittedAt time.Time
 	)
-	if err := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, string(payload)).Scan(&rowID, &admittedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+
+	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
+		if errors.Is(admitErr, pgx.ErrNoRows) {
 			return nil
 		}
 
-		return fmt.Errorf("insert webhook inbox admission: %w", err)
+		return fmt.Errorf("insert webhook inbox admission: %w", admitErr)
 	}
 
 	var afterCommit func()
+
 	if r.admissionRecorder != nil {
 		afterCommit, err = r.admissionRecorder.RecordAdmission(ctx, tx, message, admittedAt.UTC())
 		if err != nil {
@@ -104,6 +109,7 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit webhook inbox admission: %w", err)
 	}
+
 	if afterCommit != nil {
 		afterCommit()
 	}

@@ -21,7 +21,7 @@ func buildWebhookInboxRuntime(
 	downstream webhook.MessageHandler,
 	cfg *config.Config,
 	logger *slog.Logger,
-	metricSources ...mentioninbox.Metrics,
+	metricSources ...mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, webhook.MessageHandler, error) {
 	// 정상 기동 경로에서는 DATABASE_URL 검증 때문에 pool이 항상 존재한다. nil은
 	// 저장소 없는 단위 테스트용 수동 Config 경로와의 호환을 위해서만 유지한다.
@@ -33,7 +33,8 @@ func buildWebhookInboxRuntime(
 	repositoryOptions := make([]webhookinbox.RepositoryOption, 0, 1)
 
 	if cfg != nil && cfg.MentionInboxEnabled {
-		var metrics mentioninbox.Metrics
+		var metrics mentioninbox.AdmissionMetrics
+
 		if len(metricSources) > 0 {
 			metrics = metricSources[0]
 		}

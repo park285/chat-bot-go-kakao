@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -123,8 +122,6 @@ type serviceFeatureDeps struct {
 	structuredOutputSimSchema  map[string]any
 	structuredOutputRenderer   structuredOutputRenderer
 	markdownReplier            markdownReplier
-	mentionInbox               mentioninbox.Repository
-	mentionInboxMetrics        mentioninbox.Metrics
 }
 
 func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
@@ -165,8 +162,6 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		structuredOutputSimSchema:  opts.StructuredOutputSimSchema,
 		structuredOutputRenderer:   opts.StructuredOutputRenderer,
 		markdownReplier:            opts.MarkdownReplier,
-		mentionInbox:               opts.MentionInboxRepository,
-		mentionInboxMetrics:        opts.MentionInboxMetrics,
 	}
 }
 
@@ -209,7 +204,6 @@ type serviceRuntimeConfig struct {
 	lawKeywordExtractionTimeout  time.Duration
 	bannedUserIDs                map[string]struct{}
 	bannedRoomIDs                map[string]struct{}
-	mentionInboxTargetUserIDs    map[string]struct{}
 	designatedUserNames          map[string]map[string]string
 	designatedNameIndex          profile.DesignatedNameIndex
 	nicknameHistoryDisplayLimits map[string]map[string]int
@@ -265,7 +259,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		lawKeywordExtractionTimeout:  opts.LawKeywordExtractionTimeout,
 		bannedUserIDs:                normalizeUserIDSet(opts.BannedUserIDs),
 		bannedRoomIDs:                normalizeRoomIDSet(opts.BannedRoomIDs),
-		mentionInboxTargetUserIDs:    normalizeUserIDSet(opts.MentionInboxTargetUserIDs),
 		designatedUserNames:          designatedUserNames,
 		designatedNameIndex:          designatedNameIndex,
 		nicknameHistoryDisplayLimits: normalizeRoomScopedUserIntMap(opts.NicknameHistoryDisplayLimits),

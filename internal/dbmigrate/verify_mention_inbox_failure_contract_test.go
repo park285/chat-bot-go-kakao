@@ -15,6 +15,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		ALTER TABLE mention_digest_claims
 			DROP CONSTRAINT mention_digest_claims_state_valid;
@@ -28,6 +29,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed state failure")
 	}
+
 	if !strings.Contains(err.Error(), "mention_digest_claims_state_valid") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want claim state constraint", err)
 	}
@@ -40,6 +42,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		ALTER TABLE mention_inbox_items
 			DROP CONSTRAINT mention_inbox_items_resolution_reason_valid;
@@ -53,6 +56,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure resolution")
 	}
+
 	if !strings.Contains(err.Error(), "mention_inbox_items_resolution_reason_valid") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want item resolution constraint", err)
 	}
@@ -65,6 +69,7 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		ALTER TABLE mention_digest_claims
 			DROP CONSTRAINT mention_digest_claims_state_consistent;
@@ -81,6 +86,7 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed consistency")
 	}
+
 	if !strings.Contains(err.Error(), "mention_digest_claims_state_consistent") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want claim consistency constraint", err)
 	}
@@ -93,6 +99,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *te
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
+
 	if _, err := db.ExecContext(t.Context(), `
 		ALTER TABLE mention_inbox_items
 			DROP CONSTRAINT mention_inbox_items_state_consistent;
@@ -110,6 +117,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *te
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure consistency")
 	}
+
 	if !strings.Contains(err.Error(), "mention_inbox_items_state_consistent") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want item consistency constraint", err)
 	}

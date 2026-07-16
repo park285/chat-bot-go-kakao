@@ -91,29 +91,45 @@ type PruneResult struct {
 	Pending        int
 }
 
-type Repository interface {
+type DeliveryRepository interface {
 	LoadActiveClaim(ctx context.Context, roomID, targetUserID string) (Claim, bool, error)
 	ListClaimItems(ctx context.Context, claimID string) ([]Item, error)
 	PrepareClaim(ctx context.Context, claimID, markdownBody, bodySHA256 string) (Claim, error)
 	RecordAttempt(ctx context.Context, claimID string, attemptedAt time.Time) error
 	CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error
-	FailClaim(ctx context.Context, claimID string, failedAt time.Time) error
-	Prune(ctx context.Context, before time.Time, batchSize int) (PruneResult, error)
-	CountPending(ctx context.Context) (int, error)
 }
 
-type Metrics interface {
+type FailureRepository interface {
+	FailClaim(ctx context.Context, claimID string, failedAt time.Time) error
+}
+
+type AdmissionMetrics interface {
 	ObserveMentionInboxRecord(result string, count int)
 	ObserveMentionInboxResolve(reason string, count int)
 	ObserveMentionDigestClaim(result string)
+}
+
+type RepositoryMetrics interface {
+	ObserveMentionInboxResolve(reason string, count int)
+	SetMentionDigestPending(count int)
+}
+
+type DeliveryMetrics interface {
 	ObserveMentionDigestSend(result string)
 	ObserveMentionDigestItems(count int)
-	SetMentionDigestPending(count int)
 }
 
 type noopMetrics struct{}
 
-func normalizeMetrics(metrics Metrics) Metrics {
+func normalizeAdmissionMetrics(metrics AdmissionMetrics) AdmissionMetrics {
+	if metrics == nil {
+		return noopMetrics{}
+	}
+
+	return metrics
+}
+
+func normalizeRepositoryMetrics(metrics RepositoryMetrics) RepositoryMetrics {
 	if metrics == nil {
 		return noopMetrics{}
 	}

@@ -1,4 +1,4 @@
-SELECT count(*)
+SELECT count(id)
 FROM mention_inbox_items
 WHERE room_id = $1
   AND target_user_id = $2

@@ -24,11 +24,13 @@ func VerifyRequiredSchema(ctx context.Context, db SQLQueryer) error {
 	}
 
 	var missing []string
+
 	for _, query := range []string{queryVerifyRequiredSchema, queryVerifyMentionInboxSchema} {
 		queryMissing, err := collectMissingSQL(ctx, db, query)
 		if err != nil {
-			return err
+			return fmt.Errorf("collect missing SQL schema objects: %w", err)
 		}
+
 		missing = append(missing, queryMissing...)
 	}
 
@@ -44,16 +46,21 @@ func collectMissingSQL(ctx context.Context, db SQLQueryer, query string) ([]stri
 	if err != nil {
 		return nil, fmt.Errorf("verify required schema: %w", err)
 	}
+
 	defer func() { _ = rows.Close() }()
 
 	var missing []string
+
 	for rows.Next() {
 		var name string
+
 		if scanErr := rows.Scan(&name); scanErr != nil {
 			return nil, fmt.Errorf("scan required schema verification: %w", scanErr)
 		}
+
 		missing = append(missing, name)
 	}
+
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate required schema verification: %w", err)
 	}
@@ -67,11 +74,13 @@ func VerifyRequiredSchemaPGX(ctx context.Context, db PGXQueryer) error {
 	}
 
 	var missing []string
+
 	for _, query := range []string{queryVerifyRequiredSchema, queryVerifyMentionInboxSchema} {
 		queryMissing, err := collectMissingPGX(ctx, db, query)
 		if err != nil {
-			return err
+			return fmt.Errorf("collect missing PGX schema objects: %w", err)
 		}
+
 		missing = append(missing, queryMissing...)
 	}
 
@@ -90,13 +99,17 @@ func collectMissingPGX(ctx context.Context, db PGXQueryer, query string) ([]stri
 	defer rows.Close()
 
 	var missing []string
+
 	for rows.Next() {
 		var name string
+
 		if scanErr := rows.Scan(&name); scanErr != nil {
 			return nil, fmt.Errorf("scan required schema verification: %w", scanErr)
 		}
+
 		missing = append(missing, name)
 	}
+
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate required schema verification: %w", err)
 	}

@@ -17,6 +17,7 @@ type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 // webhook 계층을 위임하고, 도메인 메트릭(bot_*, guard_*, command_*, chatstats_*, agentmemory_*)은 로컬에 둔다.
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
+	*mentionInboxMetrics
 
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
@@ -48,7 +49,6 @@ type Metrics struct {
 
 	chatStatsCursorEvictions atomic.Uint64
 	chatStatsCursorEntries   atomic.Int64
-	mentionDigestPending     atomic.Int64
 
 	agentMemoryUpsertBatchSize *obsmetrics.Histogram
 	llmGenerationDuration      *obsmetrics.Histogram
@@ -58,11 +58,6 @@ type Metrics struct {
 	webSearchResearchCalls     atomic.Uint64
 	webSearchAcceptedSources   atomic.Uint64
 	webSearchRejectedSources   atomic.Uint64
-	mentionInboxRecord         *obsmetrics.CounterVec
-	mentionInboxResolve        *obsmetrics.CounterVec
-	mentionDigestClaim         *obsmetrics.CounterVec
-	mentionDigestSend          *obsmetrics.CounterVec
-	mentionDigestItems         *obsmetrics.Histogram
 	workerDiagnosticsMu        sync.RWMutex
 	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
 }
@@ -79,11 +74,7 @@ func NewMetrics() *Metrics {
 		guardEvaluations:           newGuardEvaluationMetric(),
 		webSearchResearchDuration:  newWebSearchDurationMetric(),
 		webSearchResearchTerminal:  newWebSearchTerminalMetric(),
-		mentionInboxRecord:         newMentionInboxRecordMetric(),
-		mentionInboxResolve:        newMentionInboxResolveMetric(),
-		mentionDigestClaim:         newMentionDigestClaimMetric(),
-		mentionDigestSend:          newMentionDigestSendMetric(),
-		mentionDigestItems:         newMentionDigestItemsMetric(),
+		mentionInboxMetrics:        newMentionInboxMetrics(),
 	}
 }
 

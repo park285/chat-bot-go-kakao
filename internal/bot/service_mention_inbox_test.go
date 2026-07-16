@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
+
+const mentionInboxTestTargetUserID = "target"
 
 type mentionInboxRepositoryStub struct {
 	claim          mentioninbox.Claim
@@ -41,8 +42,9 @@ func (stub *mentionInboxRepositoryStub) ListClaimItems(context.Context, string) 
 	return append([]mentioninbox.Item(nil), stub.items...), nil
 }
 
-func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _ string, body, hash string) (mentioninbox.Claim, error) {
+func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body, hash string) (mentioninbox.Claim, error) {
 	stub.prepareCalls++
+
 	stub.preparedBodies = append(stub.preparedBodies, body)
 	stub.claim.State = mentioninbox.ClaimStateReady
 	stub.claim.MarkdownBody = body
@@ -62,6 +64,7 @@ func (stub *mentionInboxRepositoryStub) CompleteClaim(context.Context, string, t
 	if stub.completeErr != nil {
 		return stub.completeErr
 	}
+
 	stub.claim.State = mentioninbox.ClaimStateDelivered
 
 	return nil
@@ -72,6 +75,7 @@ func (stub *mentionInboxRepositoryStub) FailClaim(context.Context, string, time.
 	if stub.failErr != nil {
 		return stub.failErr
 	}
+
 	stub.claim.State = mentioninbox.ClaimStateFailed
 
 	return nil
@@ -95,18 +99,19 @@ func (stub *markdownReplierStub) SendMarkdownReply(_ context.Context, command Ma
 	}
 
 	err := stub.errors[0]
+
 	stub.errors = stub.errors[1:]
 
 	return err
 }
 
 func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	repository := &mentionInboxRepositoryStub{
 		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", "target", "200"),
+			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 			RoomID:           "1",
-			TargetUserID:     "target",
+			TargetUserID:     mentionInboxTestTargetUserID,
 			ReturnMessageID:  "200",
 			ReplyThreadID:    "200",
 			ReplyThreadScope: 2,
@@ -116,30 +121,43 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 		items: []mentioninbox.Item{{
 			ID:                 1,
 			RoomID:             "1",
-			TargetUserID:       "target",
+			TargetUserID:       mentionInboxTestTargetUserID,
 			SourceMessageID:    "100",
 			SenderUserID:       "sender",
 			SenderNameSnapshot: "민수",
 			MentionedAt:        returnedAt.Add(-time.Hour),
 			State:              mentioninbox.ItemStateClaimed,
-			ClaimID:            mentioninbox.ClaimID("1", "target", "200"),
+			ClaimID:            mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 		}},
 	}
 	replier := &markdownReplierStub{errors: []error{errors.New("temporary transport failure"), nil}}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "201"}
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 	meta := messageContextFromIncoming(message)
 
-	if service.handleMentionInboxReturn(t.Context(), message, meta) {
+	if service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
 		t.Fatal("first handleMentionInboxReturn() = true, want retryable failure")
 	}
-	if !service.handleMentionInboxReturn(t.Context(), message, meta) {
+
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
 		t.Fatal("second handleMentionInboxReturn() = false, want success")
 	}
+
+	assertMentionInboxRetryCounts(t, repository, replier)
+	assertStableMentionInboxRetryCommand(t, repository, replier)
+}
+
+func assertMentionInboxRetryCounts(
+	t *testing.T,
+	repository *mentionInboxRepositoryStub,
+	replier *markdownReplierStub,
+) {
+	t.Helper()
 
 	if repository.prepareCalls != 1 {
 		t.Fatalf("PrepareClaim() calls = %d, want 1", repository.prepareCalls)
 	}
+
 	if repository.attemptCalls != 2 || repository.completeCalls != 1 || repository.failCalls != 0 {
 		t.Fatalf(
 			"attempt/complete/fail calls = %d/%d/%d, want 2/1/0",
@@ -148,33 +166,45 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 			repository.failCalls,
 		)
 	}
+
 	if len(replier.commands) != 2 {
 		t.Fatalf("markdown command count = %d, want 2", len(replier.commands))
 	}
+}
+
+func assertStableMentionInboxRetryCommand(
+	t *testing.T,
+	repository *mentionInboxRepositoryStub,
+	replier *markdownReplierStub,
+) {
+	t.Helper()
 
 	first, second := replier.commands[0], replier.commands[1]
 	if first != second {
 		t.Fatalf("retry command changed:\nfirst=%#v\nsecond=%#v", first, second)
 	}
+
 	if first.ThreadID != "200" || first.ThreadScope != 2 || first.RoomID != "1" {
 		t.Fatalf("thread command = %#v, want room 1 thread 200 scope 2", first)
 	}
+
 	if first.ClientRequestID != mentioninbox.ClientRequestID(repository.claim.ID) {
 		t.Fatalf("ClientRequestID = %q, want stable claim-derived value", first.ClientRequestID)
 	}
+
 	if !strings.Contains(first.Markdown, "민수") || !strings.Contains(first.Markdown, "메시지로 이동") {
 		t.Fatalf("markdown body = %q, want sender and source link", first.Markdown)
 	}
 }
 
 func TestHandleMentionInboxReturnTreatsConcurrentDeliveryAsSuccess(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	body := "stable body"
 	repository := &mentionInboxRepositoryStub{
 		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", "target", "200"),
+			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 			RoomID:           "1",
-			TargetUserID:     "target",
+			TargetUserID:     mentionInboxTestTargetUserID,
 			ReturnMessageID:  "200",
 			ReplyThreadID:    "200",
 			ReplyThreadScope: 2,
@@ -187,11 +217,12 @@ func TestHandleMentionInboxReturnTreatsConcurrentDeliveryAsSuccess(t *testing.T)
 	}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "201"}
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want idempotent success")
 	}
+
 	if repository.attemptCalls != 1 || repository.completeCalls != 0 || repository.failCalls != 0 || len(replier.commands) != 0 {
 		t.Fatalf(
 			"concurrent delivery calls = attempt %d complete %d fail %d send %d, want 1/0/0/0",
@@ -204,12 +235,12 @@ func TestHandleMentionInboxReturnTreatsConcurrentDeliveryAsSuccess(t *testing.T)
 }
 
 func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	repository := &mentionInboxRepositoryStub{
 		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", "target", "200"),
+			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 			RoomID:           "1",
-			TargetUserID:     "target",
+			TargetUserID:     mentionInboxTestTargetUserID,
 			ReturnMessageID:  "200",
 			ReplyThreadID:    "200",
 			ReplyThreadScope: 2,
@@ -221,11 +252,12 @@ func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testin
 	}
 	replier := &markdownReplierStub{}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "201"}
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want original message pipeline to continue")
 	}
+
 	if repository.failCalls != 1 || repository.claim.State != mentioninbox.ClaimStateFailed {
 		t.Fatalf(
 			"permanent claim resolution = fail calls %d state %q, want 1/failed",
@@ -233,6 +265,7 @@ func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testin
 			repository.claim.State,
 		)
 	}
+
 	if repository.attemptCalls != 0 || repository.completeCalls != 0 || len(replier.commands) != 0 {
 		t.Fatalf(
 			"tampered claim calls = attempt %d complete %d send %d, want 0/0/0",
@@ -244,13 +277,13 @@ func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testin
 }
 
 func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	body := "stable body"
 	repository := &mentionInboxRepositoryStub{
 		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", "target", "200"),
+			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 			RoomID:           "1",
-			TargetUserID:     "target",
+			TargetUserID:     mentionInboxTestTargetUserID,
 			ReturnMessageID:  "200",
 			ReplyThreadID:    "200",
 			ReplyThreadScope: 2,
@@ -262,11 +295,12 @@ func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) 
 	}
 	replier := &markdownReplierStub{errors: []error{iris.ErrPermanent}}
 	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "201"}
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if !service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = false, want permanent failure to be terminalized")
 	}
+
 	if repository.attemptCalls != 1 || repository.failCalls != 1 || repository.completeCalls != 0 {
 		t.Fatalf(
 			"permanent send calls = attempt %d fail %d complete %d, want 1/1/0",
@@ -275,18 +309,19 @@ func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) 
 			repository.completeCalls,
 		)
 	}
+
 	if len(replier.commands) != 1 {
 		t.Fatalf("permanent send command count = %d, want 1", len(replier.commands))
 	}
 }
 
 func TestHandleMentionInboxReturnRetriesWhenPermanentResolutionCannotCommit(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	repository := &mentionInboxRepositoryStub{
 		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", "target", "200"),
+			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
 			RoomID:           "1",
-			TargetUserID:     "target",
+			TargetUserID:     mentionInboxTestTargetUserID,
 			ReturnMessageID:  "200",
 			ReplyThreadID:    "200",
 			ReplyThreadScope: 2,
@@ -298,11 +333,12 @@ func TestHandleMentionInboxReturnRetriesWhenPermanentResolutionCannotCommit(t *t
 		failErr: errors.New("temporary database failure"),
 	}
 	service := mentionInboxTestService(repository, &markdownReplierStub{})
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "201"}
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
-	if service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("handleMentionInboxReturn() = true, want durable retry until failure resolution commits")
 	}
+
 	if repository.failCalls != 1 {
 		t.Fatalf("FailClaim() calls = %d, want 1", repository.failCalls)
 	}
@@ -314,19 +350,21 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 	service := mentionInboxTestService(repository, replier)
 
 	for _, message := range []*IncomingMessage{
-		{RoomID: "1", UserID: "target", ChatLogID: "200", IsMine: true},
-		{RoomID: "not-numeric", UserID: "target", ChatLogID: "200"},
+		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200", IsMine: true},
+		{RoomID: "not-numeric", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"},
 		{RoomID: "1", UserID: "other", ChatLogID: "200"},
-		{RoomID: "1", UserID: "target", ChatLogID: "not-numeric"},
+		{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "not-numeric"},
 	} {
-		if !service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+		if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 			t.Fatalf("handleMentionInboxReturn(%#v) = false, want skipped success", message)
 		}
 	}
 
-	service.bannedRoomIDs["1"] = struct{}{}
-	message := &IncomingMessage{RoomID: "1", UserID: "target", ChatLogID: "200"}
-	if !service.handleMentionInboxReturn(t.Context(), message, messageContextFromIncoming(message)) {
+	service.mentionInboxDelivery.bannedRoomIDs["1"] = struct{}{}
+
+	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "200"}
+
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
 		t.Fatal("banned room result = false, want skipped success")
 	}
 
@@ -335,20 +373,16 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 	}
 }
 
-func mentionInboxTestService(repository mentioninbox.Repository, replier markdownReplier) *Service {
+func mentionInboxTestService(repository *mentionInboxRepositoryStub, replier markdownReplier) *Service {
 	return &Service{
-		serviceCoreDeps: &serviceCoreDeps{
-			logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		},
-		serviceFeatureDeps: &serviceFeatureDeps{
-			mentionInbox:        repository,
-			mentionInboxMetrics: nil,
-			markdownReplier:     replier,
-		},
-		serviceRuntimeConfig: &serviceRuntimeConfig{
-			mentionInboxTargetUserIDs: map[string]struct{}{"target": {}},
-			bannedRoomIDs:             make(map[string]struct{}),
-			bannedUserIDs:             make(map[string]struct{}),
+		mentionInboxDelivery: &mentionInboxDelivery{
+			repository:    repository,
+			failures:      repository,
+			replier:       replier,
+			targetUserIDs: map[string]struct{}{mentionInboxTestTargetUserID: {}},
+			bannedRoomIDs: make(map[string]struct{}),
+			bannedUserIDs: make(map[string]struct{}),
+			logger:        slog.New(slog.DiscardHandler),
 		},
 	}
 }

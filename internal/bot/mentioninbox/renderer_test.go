@@ -8,7 +8,7 @@ import (
 )
 
 func TestRenderDigestUsesCanonicalNameAndTenMinuteInclusiveBoundary(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	claim := Claim{ReturnedAt: returnedAt, RemainingCount: 12}
 	items := []Item{{
 		RoomID:             "18398338829933617",
@@ -33,13 +33,14 @@ func TestRenderDigestUsesCanonicalNameAndTenMinuteInclusiveBoundary(t *testing.T
 			t.Fatalf("RenderDigest() body = %q, want substring %q", body, want)
 		}
 	}
+
 	if strings.Contains(body, "old name") {
 		t.Fatalf("RenderDigest() body = %q, canonical name should win over snapshot", body)
 	}
 }
 
 func TestRenderDigestFallsBackToSnapshotAndUnknownUser(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	items := []Item{
 		{RoomID: "1", SourceMessageID: "2", SenderUserID: "a", SenderNameSnapshot: "영희", MentionedAt: returnedAt.Add(-time.Hour)},
 		{RoomID: "1", SourceMessageID: "3", SenderUserID: "b", MentionedAt: returnedAt.Add(-25 * time.Hour)},
@@ -49,6 +50,7 @@ func TestRenderDigestFallsBackToSnapshotAndUnknownUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderDigest() error = %v", err)
 	}
+
 	for _, want := range []string{"영희", "1시간 전", "알 수 없는 사용자", "1일 전"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("RenderDigest() body = %q, want substring %q", body, want)
@@ -57,9 +59,10 @@ func TestRenderDigestFallsBackToSnapshotAndUnknownUser(t *testing.T) {
 }
 
 func TestRenderDigestStaysBelowInternalMarkdownLimitAtMaximumItemCount(t *testing.T) {
-	returnedAt := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	items := make([]Item, 0, MaxClaimItems)
-	for index := 0; index < MaxClaimItems; index++ {
+
+	for range MaxClaimItems {
 		items = append(items, Item{
 			RoomID:             "18398338829933617",
 			SourceMessageID:    "3885416235981082626",
@@ -73,6 +76,7 @@ func TestRenderDigestStaysBelowInternalMarkdownLimitAtMaximumItemCount(t *testin
 	if err != nil {
 		t.Fatalf("RenderDigest() error = %v", err)
 	}
+
 	if got := utf8.RuneCountInString(body); got > MaxMarkdownRunes {
 		t.Fatalf("RenderDigest() rune count = %d, want <= %d", got, MaxMarkdownRunes)
 	}

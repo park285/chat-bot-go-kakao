@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,80 +13,66 @@ import (
 // delivery failure. Claimed items become terminal ignored rows and lose their
 // claim reference, so a later user activity can create a new active claim.
 func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID string, failedAt time.Time) error {
-	if repository == nil || repository.pool == nil {
-		return errors.New("mention inbox repository is unavailable")
-	}
-
-	claimID = strings.TrimSpace(claimID)
-	if claimID == "" {
-		return ErrClaimNotFound
-	}
-	failedAt = failedAt.UTC()
-
-	tx, err := repository.pool.Begin(ctx)
+	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "failure")
 	if err != nil {
-		return fmt.Errorf("begin mention digest failure transaction: %w", err)
+		return fmt.Errorf("initialize mention digest failure: %w", err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
 
-	var state string
-	if err := tx.QueryRow(ctx, queryLockClaimForCompletion, claimID).Scan(&state); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrClaimNotFound
-		}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
-		return fmt.Errorf("lock mention digest claim for failure: %w", err)
+	itemCount, changed, err := failClaimTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
+	if err != nil {
+		return fmt.Errorf("apply mention digest failure: %w", err)
+	}
+
+	if commitErr := tx.Commit(ctx); commitErr != nil {
+		return fmt.Errorf("commit mention digest failure resolution: %w", commitErr)
+	}
+
+	if changed && itemCount > 0 {
+		repository.metrics.ObserveMentionInboxResolve(ResolutionPermanentFailure, itemCount)
+	}
+
+	return nil
+}
+
+func failClaimTransaction(
+	ctx context.Context,
+	tx pgx.Tx,
+	claimID string,
+	failedAt time.Time,
+) (int, bool, error) {
+	state, err := lockClaimState(ctx, tx, claimID)
+	if err != nil {
+		return 0, false, fmt.Errorf("lock claim for failure: %w", err)
 	}
 
 	switch state {
 	case ClaimStateDelivered, ClaimStateFailed:
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("commit idempotent mention digest failure: %w", err)
-		}
-
-		return nil
+		return 0, false, nil
 	case ClaimStatePreparing, ClaimStateReady:
 	default:
-		return ErrClaimNotReady
+		return 0, false, ErrClaimNotReady
 	}
 
-	rows, err := tx.Query(ctx, queryLockClaimItemsForCompletion, claimID)
+	itemCount, err := lockClaimedItemCount(ctx, tx, claimID)
 	if err != nil {
-		return fmt.Errorf("lock mention digest claim items for failure: %w", err)
+		return 0, false, fmt.Errorf("lock items for failure: %w", err)
 	}
 
-	itemCount := 0
-	for rows.Next() {
-		var (
-			itemID    int64
-			itemState string
-		)
-		if err := rows.Scan(&itemID, &itemState); err != nil {
-			rows.Close()
-
-			return fmt.Errorf("scan mention digest claim item for failure: %w", err)
-		}
-		if itemID <= 0 || itemState != ItemStateClaimed {
-			rows.Close()
-
-			return errors.Join(
-				ErrPermanentValidation,
-				errors.New("mention digest claim item state changed before failure resolution"),
-			)
-		}
-		itemCount++
+	if err := failClaimRows(ctx, tx, claimID, failedAt, itemCount); err != nil {
+		return 0, false, fmt.Errorf("update mention digest failure rows: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
 
-		return fmt.Errorf("iterate mention digest claim items for failure: %w", err)
-	}
-	rows.Close()
+	return itemCount, true, nil
+}
 
+func failClaimRows(ctx context.Context, tx pgx.Tx, claimID string, failedAt time.Time, itemCount int) error {
 	itemTag, err := tx.Exec(ctx, queryFailItems, claimID, failedAt)
 	if err != nil {
 		return fmt.Errorf("resolve mention digest claim items after permanent failure: %w", err)
 	}
+
 	if itemTag.RowsAffected() != int64(itemCount) {
 		return fmt.Errorf(
 			"resolve mention digest claim items after permanent failure: updated %d of %d rows",
@@ -100,16 +85,9 @@ func (repository *PostgresRepository) FailClaim(ctx context.Context, claimID str
 	if err != nil {
 		return fmt.Errorf("mark mention digest claim failed: %w", err)
 	}
+
 	if claimTag.RowsAffected() != 1 {
 		return errors.New("mark mention digest claim failed: state changed during failure resolution")
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit mention digest failure resolution: %w", err)
-	}
-
-	if itemCount > 0 {
-		repository.metrics.ObserveMentionInboxResolve(ResolutionPermanentFailure, itemCount)
 	}
 
 	return nil

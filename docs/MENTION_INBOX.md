@@ -25,7 +25,7 @@ MENTION_INBOX_PRUNE_INTERVAL=24h
 MENTION_INBOX_PRUNE_BATCH_SIZE=500
 ```
 
-`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하면 시작 검증이 실패합니다. 보존 기간은 10분 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하거나 canonical positive decimal user ID가 아닌 값이 있으면 시작 검증이 실패합니다. 보존 기간은 10분 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
 
 기존 `BANNED_USER_IDS`와 `BANNED_ROOM_IDS`는 capture와 return trigger 양쪽에 동일하게 적용됩니다.
 

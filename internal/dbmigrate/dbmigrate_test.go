@@ -39,6 +39,7 @@ func TestManifestOrder(t *testing.T) {
 		"0021_memories_integrity_constraints_validate.sql",
 		"0022_webhook_inbox.sql",
 		"0023_webhook_inbox_terminal_retention_index.sql",
+		"0024_mention_inbox.sql",
 	}
 
 	if len(got) != len(want) {

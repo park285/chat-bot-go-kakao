@@ -21,6 +21,7 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 
 	memoryEnabled := cfg.MemoryRetention > 0 && cfg.MemoryPruneInterval > 0
 	mentionPruneEnabled := cfg.MentionInboxRetention > 0 && cfg.MentionInboxPruneInterval > 0
+
 	if !memoryEnabled && !mentionPruneEnabled {
 		return
 	}
@@ -34,11 +35,9 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 		defer close(app.memoryPruneDone)
 
 		var loops sync.WaitGroup
-		if memoryEnabled {
-			loops.Add(1)
-			go func() {
-				defer loops.Done()
 
+		if memoryEnabled {
+			loops.Go(func() {
 				loop := agentmemory.PruneLoop{
 					Store:     agentmemory.NewStore(metadataPool),
 					Retention: cfg.MemoryRetention,
@@ -50,14 +49,11 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 				runtimekit.RecoverLogged(logger, "memory_prune_loop", func() {
 					loop.Run(pruneCtx)
 				})
-			}()
+			})
 		}
 
 		if mentionPruneEnabled {
-			loops.Add(1)
-			go func() {
-				defer loops.Done()
-
+			loops.Go(func() {
 				loop := mentioninbox.PruneLoop{
 					Repository: mentioninbox.NewPostgresRepository(metadataPool, metrics),
 					Retention:  cfg.MentionInboxRetention,
@@ -68,7 +64,7 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 				runtimekit.RecoverLogged(logger, "mention_inbox_prune_loop", func() {
 					loop.Run(pruneCtx)
 				})
-			}()
+			})
 		}
 
 		loops.Wait()

@@ -3,11 +3,31 @@ package observability
 import (
 	"io"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/park285/shared-go/pkg/obsmetrics"
 )
 
 var mentionDigestItemBuckets = []float64{1, 2, 5, 10, 20, 50}
+
+type mentionInboxMetrics struct {
+	record  *obsmetrics.CounterVec
+	resolve *obsmetrics.CounterVec
+	claim   *obsmetrics.CounterVec
+	send    *obsmetrics.CounterVec
+	items   *obsmetrics.Histogram
+	pending atomic.Int64
+}
+
+func newMentionInboxMetrics() *mentionInboxMetrics {
+	return &mentionInboxMetrics{
+		record:  newMentionInboxRecordMetric(),
+		resolve: newMentionInboxResolveMetric(),
+		claim:   newMentionDigestClaimMetric(),
+		send:    newMentionDigestSendMetric(),
+		items:   newMentionDigestItemsMetric(),
+	}
+}
 
 func newMentionInboxRecordMetric() *obsmetrics.CounterVec {
 	return obsmetrics.NewCounterVec(
@@ -41,78 +61,79 @@ func newMentionDigestItemsMetric() *obsmetrics.Histogram {
 	return obsmetrics.NewHistogram(mentionDigestItemBuckets)
 }
 
-func (m *Metrics) ObserveMentionInboxRecord(result string, count int) {
-	if m == nil || m.mentionInboxRecord == nil || count <= 0 || !validMentionInboxRecordResult(result) {
+func (m *mentionInboxMetrics) ObserveMentionInboxRecord(result string, count int) {
+	if m == nil || m.record == nil || count <= 0 || !validMentionInboxRecordResult(result) {
 		return
 	}
 
-	m.mentionInboxRecord.Add(obsmetrics.Labels{"result": result}, uint64(count))
+	m.record.Add(obsmetrics.Labels{"result": result}, uint64(count))
 }
 
-func (m *Metrics) ObserveMentionInboxResolve(reason string, count int) {
-	if m == nil || m.mentionInboxResolve == nil || count <= 0 || !validMentionInboxResolveReason(reason) {
+func (m *mentionInboxMetrics) ObserveMentionInboxResolve(reason string, count int) {
+	if m == nil || m.resolve == nil || count <= 0 || !validMentionInboxResolveReason(reason) {
 		return
 	}
 
-	m.mentionInboxResolve.Add(obsmetrics.Labels{"reason": reason}, uint64(count))
+	m.resolve.Add(obsmetrics.Labels{"reason": reason}, uint64(count))
 }
 
-func (m *Metrics) ObserveMentionDigestClaim(result string) {
-	if m == nil || m.mentionDigestClaim == nil || !validMentionDigestClaimResult(result) {
+func (m *mentionInboxMetrics) ObserveMentionDigestClaim(result string) {
+	if m == nil || m.claim == nil || !validMentionDigestClaimResult(result) {
 		return
 	}
 
-	m.mentionDigestClaim.Inc(obsmetrics.Labels{"result": result})
+	m.claim.Inc(obsmetrics.Labels{"result": result})
 }
 
-func (m *Metrics) ObserveMentionDigestSend(result string) {
-	if m == nil || m.mentionDigestSend == nil || !validMentionDigestSendResult(result) {
+func (m *mentionInboxMetrics) ObserveMentionDigestSend(result string) {
+	if m == nil || m.send == nil || !validMentionDigestSendResult(result) {
 		return
 	}
 
-	m.mentionDigestSend.Inc(obsmetrics.Labels{"result": result})
+	m.send.Inc(obsmetrics.Labels{"result": result})
 }
 
-func (m *Metrics) ObserveMentionDigestItems(count int) {
-	if m == nil || m.mentionDigestItems == nil || count < 1 || count > 50 {
+func (m *mentionInboxMetrics) ObserveMentionDigestItems(count int) {
+	if m == nil || m.items == nil || count < 1 || count > 50 {
 		return
 	}
 
-	m.mentionDigestItems.Observe(float64(count))
+	m.items.Observe(float64(count))
 }
 
-func (m *Metrics) SetMentionDigestPending(count int) {
+func (m *mentionInboxMetrics) SetMentionDigestPending(count int) {
 	if m == nil {
 		return
 	}
+
 	if count < 0 {
 		count = 0
 	}
 
-	m.mentionDigestPending.Store(int64(count))
+	m.pending.Store(int64(count))
 }
 
-func (m *Metrics) writeMentionInboxMetrics(w io.Writer) bool {
+func (m *mentionInboxMetrics) writeMentionInboxMetrics(w io.Writer) bool {
 	if m == nil {
 		return true
 	}
 
 	for _, counter := range []*obsmetrics.CounterVec{
-		m.mentionInboxRecord,
-		m.mentionInboxResolve,
-		m.mentionDigestClaim,
-		m.mentionDigestSend,
+		m.record,
+		m.resolve,
+		m.claim,
+		m.send,
 	} {
 		if counter != nil && !counter.WriteExposition(w) {
 			return false
 		}
 	}
 
-	if m.mentionDigestItems != nil && !obsmetrics.WriteHistogram(
+	if m.items != nil && !obsmetrics.WriteHistogram(
 		w,
 		"chat_bot_mention_digest_items",
 		"Number of mention inbox items rendered into a digest.",
-		m.mentionDigestItems.Snapshot(),
+		m.items.Snapshot(),
 	) {
 		return false
 	}
@@ -121,7 +142,7 @@ func (m *Metrics) writeMentionInboxMetrics(w io.Writer) bool {
 		w,
 		"chat_bot_mention_digest_pending",
 		"Current bounded snapshot of pending mention inbox items.",
-		strconv.FormatInt(m.mentionDigestPending.Load(), 10),
+		strconv.FormatInt(m.pending.Load(), 10),
 	)
 }
 

@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -18,7 +19,8 @@ func TestMentionInboxMetricsUseOnlyBoundedLabels(t *testing.T) {
 	metrics.SetMentionDigestPending(7)
 
 	recorder := httptest.NewRecorder()
-	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+
 	body := recorder.Body.String()
 
 	for _, want := range []string{
@@ -33,6 +35,7 @@ func TestMentionInboxMetricsUseOnlyBoundedLabels(t *testing.T) {
 			t.Fatalf("metrics body missing %q:\n%s", want, body)
 		}
 	}
+
 	if strings.Contains(body, "room-raw-id") {
 		t.Fatalf("metrics body contains unbounded label value:\n%s", body)
 	}

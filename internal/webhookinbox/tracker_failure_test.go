@@ -8,6 +8,7 @@ import (
 
 func TestProcessingTrackerReportsSynchronousFailure(t *testing.T) {
 	var got workerpool.JobOutcome
+
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
 		got = outcome
 	})
@@ -23,6 +24,7 @@ func TestProcessingTrackerReportsSynchronousFailure(t *testing.T) {
 
 func TestProcessingTrackerPermanentFailureWinsOverRetryableFailure(t *testing.T) {
 	var got workerpool.JobOutcome
+
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
 		got = outcome
 	})

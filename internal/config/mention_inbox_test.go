@@ -23,6 +23,7 @@ func TestApplyBotMentionInboxEnvConfigDefaultsDisabled(t *testing.T) {
 	if cfg.MentionInboxEnabled {
 		t.Fatal("MentionInboxEnabled = true, want false")
 	}
+
 	if cfg.MentionInboxRetention != 30*24*time.Hour || cfg.MentionInboxPruneInterval != 24*time.Hour || cfg.MentionInboxPruneBatchSize != 500 {
 		t.Fatalf("mention inbox defaults = retention %v interval %v batch %d", cfg.MentionInboxRetention, cfg.MentionInboxPruneInterval, cfg.MentionInboxPruneBatchSize)
 	}
@@ -39,6 +40,7 @@ func TestValidateBotMentionInboxRequiresTargetsAndBoundedRetention(t *testing.T)
 	}
 
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
+
 	for _, want := range []string{"TARGET_USER_IDS", "at least 10m"} {
 		if !strings.Contains(problems, want) {
 			t.Fatalf("validateBotMentionInbox() = %q, want %q", problems, want)
@@ -76,6 +78,27 @@ func TestValidateBotMentionInboxRejectsDuplicateAndBlankTargets(t *testing.T) {
 	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
 	if !strings.Contains(problems, "blank or duplicate") {
 		t.Fatalf("validateBotMentionInbox() = %q, want duplicate/blank target failure", problems)
+	}
+}
+
+func TestValidateBotMentionInboxRejectsNonCanonicalTargetIDs(t *testing.T) {
+	for _, target := range []string{"target", "00123", "0", "18446744073709551616"} {
+		t.Run(target, func(t *testing.T) {
+			cfg := &Config{
+				MentionInboxConfig: MentionInboxConfig{
+					MentionInboxEnabled:        true,
+					MentionInboxTargetUserIDs:  []string{target},
+					MentionInboxRetention:      30 * 24 * time.Hour,
+					MentionInboxPruneInterval:  time.Hour,
+					MentionInboxPruneBatchSize: 500,
+				},
+			}
+
+			problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
+			if !strings.Contains(problems, "canonical positive decimal user IDs") {
+				t.Fatalf("validateBotMentionInbox() = %q, want canonical target ID failure", problems)
+			}
+		})
 	}
 }
 

@@ -3,6 +3,7 @@ package webhookinbox_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -18,7 +19,12 @@ import (
 type admissionRecorderFunc func(context.Context, pgx.Tx, *webhook.Message, time.Time) (func(), error)
 
 func (fn admissionRecorderFunc) RecordAdmission(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
-	return fn(ctx, tx, message, admittedAt)
+	hook, err := fn(ctx, tx, message, admittedAt)
+	if err != nil {
+		return nil, fmt.Errorf("record admission: %w", err)
+	}
+
+	return hook, nil
 }
 
 func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
@@ -29,7 +35,7 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 
 	recorder := admissionRecorderFunc(func(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
 		if _, err := tx.Exec(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES ($1, $2)", message.JSON.MessageID, admittedAt); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("insert rollback side effect: %w", err)
 		}
 
 		return nil, errors.New("forced recorder failure")
@@ -43,9 +49,11 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 
 	for _, table := range []string{"webhook_inbox", "mention_side_effects"} {
 		var count int
+
 		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatalf("count %s: %v", table, err)
 		}
+
 		if count != 0 {
 			t.Fatalf("%s row count = %d, want rollback to zero", table, count)
 		}
@@ -59,9 +67,10 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 	}
 
 	var afterCommitCalls int
+
 	recorder := admissionRecorderFunc(func(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
 		if _, err := tx.Exec(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES ($1, $2)", message.JSON.MessageID, admittedAt); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("insert durable side effect: %w", err)
 		}
 
 		return func() { afterCommitCalls++ }, nil
@@ -72,28 +81,34 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 	if err := repository.Admit(t.Context(), message); err != nil {
 		t.Fatalf("first Admit() error = %v", err)
 	}
+
 	if err := repository.Admit(t.Context(), message); err != nil {
 		t.Fatalf("duplicate Admit() error = %v", err)
 	}
 
 	var inboxCount, sideEffectCount int
+
 	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM webhook_inbox").Scan(&inboxCount); err != nil {
 		t.Fatalf("count webhook inbox: %v", err)
 	}
+
 	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_side_effects").Scan(&sideEffectCount); err != nil {
 		t.Fatalf("count side effects: %v", err)
 	}
+
 	if inboxCount != 1 || sideEffectCount != 1 || afterCommitCalls != 1 {
 		t.Fatalf("admission counts = inbox %d side effects %d hooks %d, want 1/1/1", inboxCount, sideEffectCount, afterCommitCalls)
 	}
 
 	var sameTimestamp bool
+
 	if err := pool.QueryRow(t.Context(), `
 		SELECT inbox.created_at = side.admitted_at
 		FROM webhook_inbox AS inbox
 		JOIN mention_side_effects AS side ON side.message_id = 'dedup-test'`).Scan(&sameTimestamp); err != nil {
 		t.Fatalf("compare admission timestamps: %v", err)
 	}
+
 	if !sameTimestamp {
 		t.Fatal("recorder admittedAt did not match webhook_inbox.created_at")
 	}
@@ -104,6 +119,7 @@ func newWebhookInboxTestPool(t *testing.T) *pgxpool.Pool {
 
 	dsn := dbtest.RequireDSN(t)
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+
 	if err := dbmigrate.Apply(t.Context(), db); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
@@ -112,6 +128,7 @@ func newWebhookInboxTestPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("pgxpool.New() error = %v", err)
 	}
+
 	t.Cleanup(pool.Close)
 
 	return pool
@@ -132,6 +149,7 @@ func durableWebhook(messageID string) *webhook.Message {
 func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 	pool := newWebhookInboxTestPool(t)
 	repository := webhookinbox.NewRepository(pool)
+
 	if err := repository.Admit(t.Context(), durableWebhook("permanent-test")); err != nil {
 		t.Fatalf("Admit() error = %v", err)
 	}
@@ -140,17 +158,21 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Claim() error = %v", err)
 	}
+
 	if len(items) != 1 {
 		t.Fatalf("Claim() item count = %d, want 1", len(items))
 	}
+
 	if err := repository.MarkRetry(t.Context(), items[0], string(webhookinbox.JobOutcomePermanentFailure), time.Now().UTC(), 6); err != nil {
 		t.Fatalf("MarkRetry(permanent) error = %v", err)
 	}
 
 	var status string
+
 	if err := pool.QueryRow(t.Context(), "SELECT status FROM webhook_inbox WHERE message_id = 'message:permanent-test'").Scan(&status); err != nil {
 		t.Fatalf("load permanent webhook status: %v", err)
 	}
+
 	if status != "dead" {
 		t.Fatalf("permanent webhook status = %q, want dead", status)
 	}
