@@ -5,10 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
-
-	iris "github.com/park285/iris-client-go/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
@@ -16,33 +15,55 @@ import (
 const mentionInboxTestTargetUserID = "target"
 
 type mentionInboxRepositoryStub struct {
-	claim          mentioninbox.Claim
-	items          []mentioninbox.Item
-	loadCalls      int
-	prepareCalls   int
-	attemptCalls   int
-	completeCalls  int
-	failCalls      int
-	preparedBodies []string
-	attemptErr     error
-	completeErr    error
-	failErr        error
+	mu                 sync.Mutex
+	claim              mentioninbox.Claim
+	items              []mentioninbox.Item
+	loadCalls          int
+	prepareCalls       int
+	deliveryStartCalls int
+	sendFailureCalls   int
+	completeCalls      int
+	failCalls          int
+	preparedBodies     []string
+	deliveryStartErr   error
+	sendFailureRaced   bool
+	sendFailureErr     error
+	completeErr        error
+	failErr            error
 }
 
 func (stub *mentionInboxRepositoryStub) LoadActiveClaim(context.Context, string, string) (mentioninbox.Claim, bool, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	stub.loadCalls++
-	if stub.claim.ID == "" {
+	if stub.claim.ID == "" ||
+		stub.claim.State == mentioninbox.ClaimStateDelivered ||
+		stub.claim.State == mentioninbox.ClaimStateFailed {
 		return mentioninbox.Claim{}, false, nil
 	}
 
 	return stub.claim, true, nil
 }
 
+func (stub *mentionInboxRepositoryStub) loadCount() int {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
+	return stub.loadCalls
+}
+
 func (stub *mentionInboxRepositoryStub) ListClaimItems(context.Context, string) ([]mentioninbox.Item, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	return append([]mentioninbox.Item(nil), stub.items...), nil
 }
 
 func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body, hash string) (mentioninbox.Claim, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	stub.prepareCalls++
 
 	stub.preparedBodies = append(stub.preparedBodies, body)
@@ -53,13 +74,73 @@ func (stub *mentionInboxRepositoryStub) PrepareClaim(_ context.Context, _, body,
 	return stub.claim, nil
 }
 
-func (stub *mentionInboxRepositoryStub) RecordAttempt(context.Context, string, time.Time) error {
-	stub.attemptCalls++
+func (stub *mentionInboxRepositoryStub) RecordSendFailure(
+	_ context.Context,
+	_ string,
+	failedAt time.Time,
+) (mentioninbox.SendFailureResult, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
 
-	return stub.attemptErr
+	stub.sendFailureCalls++
+	if stub.sendFailureErr != nil {
+		return mentioninbox.SendFailureResult{}, stub.sendFailureErr
+	}
+
+	if stub.sendFailureRaced || stub.claim.State != mentioninbox.ClaimStateReady {
+		return mentioninbox.SendFailureResult{}, nil
+	}
+
+	stub.claim.Attempts++
+
+	failedAt = failedAt.UTC()
+
+	if stub.claim.FirstAttemptAt == nil {
+		stub.claim.FirstAttemptAt = &failedAt
+	}
+
+	stub.claim.LastAttemptAt = &failedAt
+
+	if stub.claim.Attempts >= mentioninbox.MaxDeliveryAttempts {
+		stub.claim.State = mentioninbox.ClaimStateFailed
+	}
+
+	return mentioninbox.SendFailureResult{
+		Attempts: stub.claim.Attempts,
+		State:    stub.claim.State,
+		Applied:  true,
+	}, nil
+}
+
+func (stub *mentionInboxRepositoryStub) RecordDeliveryStart(
+	_ context.Context,
+	_ string,
+	startedAt time.Time,
+) (bool, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
+	stub.deliveryStartCalls++
+	if stub.deliveryStartErr != nil {
+		return false, stub.deliveryStartErr
+	}
+
+	if stub.claim.State != mentioninbox.ClaimStateReady {
+		return false, nil
+	}
+
+	if stub.claim.FirstAttemptAt == nil {
+		startedAt = startedAt.UTC()
+		stub.claim.FirstAttemptAt = &startedAt
+	}
+
+	return true, nil
 }
 
 func (stub *mentionInboxRepositoryStub) CompleteClaim(context.Context, string, time.Time) error {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	stub.completeCalls++
 	if stub.completeErr != nil {
 		return stub.completeErr
@@ -71,6 +152,9 @@ func (stub *mentionInboxRepositoryStub) CompleteClaim(context.Context, string, t
 }
 
 func (stub *mentionInboxRepositoryStub) FailClaim(context.Context, string, time.Time) error {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	stub.failCalls++
 	if stub.failErr != nil {
 		return stub.failErr
@@ -88,11 +172,15 @@ func (*mentionInboxRepositoryStub) Prune(context.Context, time.Time, int) (menti
 func (*mentionInboxRepositoryStub) CountPending(context.Context) (int, error) { return 0, nil }
 
 type markdownReplierStub struct {
+	mu       sync.Mutex
 	commands []MarkdownReplyCommand
 	errors   []error
 }
 
 func (stub *markdownReplierStub) SendMarkdownReply(_ context.Context, command MarkdownReplyCommand) error {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
 	stub.commands = append(stub.commands, command)
 	if len(stub.errors) == 0 {
 		return nil
@@ -135,8 +223,12 @@ func TestHandleMentionInboxReturnPreparesOnceAndRetriesStableCommand(t *testing.
 	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 	meta := messageContextFromIncoming(message)
 
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
-		t.Fatal("first handleMentionInboxReturn() = true, want retryable failure")
+	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
+		t.Fatal("first handleMentionInboxReturn() = false, want carrier processing to continue")
+	}
+
+	if repository.claim.Attempts != 1 {
+		t.Fatalf("claim attempts after retryable failure = %d, want 1", repository.claim.Attempts)
 	}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, meta) {
@@ -158,10 +250,10 @@ func assertMentionInboxRetryCounts(
 		t.Fatalf("PrepareClaim() calls = %d, want 1", repository.prepareCalls)
 	}
 
-	if repository.attemptCalls != 2 || repository.completeCalls != 1 || repository.failCalls != 0 {
+	if repository.sendFailureCalls != 1 || repository.completeCalls != 1 || repository.failCalls != 0 {
 		t.Fatalf(
-			"attempt/complete/fail calls = %d/%d/%d, want 2/1/0",
-			repository.attemptCalls,
+			"send failure/complete/fail calls = %d/%d/%d, want 1/1/0",
+			repository.sendFailureCalls,
 			repository.completeCalls,
 			repository.failCalls,
 		)
@@ -197,150 +289,34 @@ func assertStableMentionInboxRetryCommand(
 	}
 }
 
-func TestHandleMentionInboxReturnTreatsConcurrentDeliveryAsSuccess(t *testing.T) {
-	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
-	body := "stable body"
+func TestHandleMentionInboxReturnPassesQuietlyWhenConcurrentCarrierResolvedClaim(t *testing.T) {
 	repository := &mentionInboxRepositoryStub{
-		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
-			RoomID:           "1",
-			TargetUserID:     mentionInboxTestTargetUserID,
-			ReturnMessageID:  "200",
-			ReplyThreadID:    "200",
-			ReplyThreadScope: 2,
-			ReturnedAt:       returnedAt,
-			State:            mentioninbox.ClaimStateReady,
-			MarkdownBody:     body,
-			BodySHA256:       mentioninbox.MarkdownSHA256(body),
-		},
-		attemptErr: mentioninbox.ErrClaimAlreadyDelivered,
+		claim:            readyMentionInboxClaim(0),
+		sendFailureRaced: true,
 	}
-	replier := &markdownReplierStub{}
+	replier := &markdownReplierStub{errors: []error{errors.New("temporary transport failure")}}
+	metrics := &mentionInboxMetricsStub{}
 	service := mentionInboxTestService(repository, replier)
+
+	service.mentionInboxDelivery.metrics = metrics
+
 	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
 
 	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
-		t.Fatal("handleMentionInboxReturn() = false, want idempotent success")
+		t.Fatal("handleMentionInboxReturn() = false, want quiet pass after concurrent resolution")
 	}
 
-	if repository.attemptCalls != 1 || repository.completeCalls != 0 || repository.failCalls != 0 || len(replier.commands) != 0 {
+	if repository.sendFailureCalls != 1 || repository.failCalls != 0 || repository.claim.Attempts != 0 {
 		t.Fatalf(
-			"concurrent delivery calls = attempt %d complete %d fail %d send %d, want 1/0/0/0",
-			repository.attemptCalls,
-			repository.completeCalls,
+			"raced send failure calls = record %d fail %d attempts %d, want 1/0/0",
+			repository.sendFailureCalls,
 			repository.failCalls,
-			len(replier.commands),
-		)
-	}
-}
-
-func TestHandleMentionInboxReturnTerminalizesTamperedClaimAndContinues(t *testing.T) {
-	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
-	repository := &mentionInboxRepositoryStub{
-		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
-			RoomID:           "1",
-			TargetUserID:     mentionInboxTestTargetUserID,
-			ReturnMessageID:  "200",
-			ReplyThreadID:    "200",
-			ReplyThreadScope: 2,
-			ReturnedAt:       returnedAt,
-			State:            mentioninbox.ClaimStateReady,
-			MarkdownBody:     "stable body",
-			BodySHA256:       mentioninbox.MarkdownSHA256("different body"),
-		},
-	}
-	replier := &markdownReplierStub{}
-	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
-
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
-		t.Fatal("handleMentionInboxReturn() = false, want original message pipeline to continue")
-	}
-
-	if repository.failCalls != 1 || repository.claim.State != mentioninbox.ClaimStateFailed {
-		t.Fatalf(
-			"permanent claim resolution = fail calls %d state %q, want 1/failed",
-			repository.failCalls,
-			repository.claim.State,
+			repository.claim.Attempts,
 		)
 	}
 
-	if repository.attemptCalls != 0 || repository.completeCalls != 0 || len(replier.commands) != 0 {
-		t.Fatalf(
-			"tampered claim calls = attempt %d complete %d send %d, want 0/0/0",
-			repository.attemptCalls,
-			repository.completeCalls,
-			len(replier.commands),
-		)
-	}
-}
-
-func TestHandleMentionInboxReturnTerminalizesIrisPermanentFailure(t *testing.T) {
-	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
-	body := "stable body"
-	repository := &mentionInboxRepositoryStub{
-		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
-			RoomID:           "1",
-			TargetUserID:     mentionInboxTestTargetUserID,
-			ReturnMessageID:  "200",
-			ReplyThreadID:    "200",
-			ReplyThreadScope: 2,
-			ReturnedAt:       returnedAt,
-			State:            mentioninbox.ClaimStateReady,
-			MarkdownBody:     body,
-			BodySHA256:       mentioninbox.MarkdownSHA256(body),
-		},
-	}
-	replier := &markdownReplierStub{errors: []error{iris.ErrPermanent}}
-	service := mentionInboxTestService(repository, replier)
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
-
-	if !service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
-		t.Fatal("handleMentionInboxReturn() = false, want permanent failure to be terminalized")
-	}
-
-	if repository.attemptCalls != 1 || repository.failCalls != 1 || repository.completeCalls != 0 {
-		t.Fatalf(
-			"permanent send calls = attempt %d fail %d complete %d, want 1/1/0",
-			repository.attemptCalls,
-			repository.failCalls,
-			repository.completeCalls,
-		)
-	}
-
-	if len(replier.commands) != 1 {
-		t.Fatalf("permanent send command count = %d, want 1", len(replier.commands))
-	}
-}
-
-func TestHandleMentionInboxReturnRetriesWhenPermanentResolutionCannotCommit(t *testing.T) {
-	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
-	repository := &mentionInboxRepositoryStub{
-		claim: mentioninbox.Claim{
-			ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
-			RoomID:           "1",
-			TargetUserID:     mentionInboxTestTargetUserID,
-			ReturnMessageID:  "200",
-			ReplyThreadID:    "200",
-			ReplyThreadScope: 2,
-			ReturnedAt:       returnedAt,
-			State:            mentioninbox.ClaimStateReady,
-			MarkdownBody:     "stable body",
-			BodySHA256:       mentioninbox.MarkdownSHA256("different body"),
-		},
-		failErr: errors.New("temporary database failure"),
-	}
-	service := mentionInboxTestService(repository, &markdownReplierStub{})
-	message := &IncomingMessage{RoomID: "1", UserID: mentionInboxTestTargetUserID, ChatLogID: "201"}
-
-	if service.mentionInboxDelivery.handleReturn(t.Context(), message, messageContextFromIncoming(message)) {
-		t.Fatal("handleMentionInboxReturn() = true, want durable retry until failure resolution commits")
-	}
-
-	if repository.failCalls != 1 {
-		t.Fatalf("FailClaim() calls = %d, want 1", repository.failCalls)
+	if len(metrics.sendResults) != 0 {
+		t.Fatalf("digest send results = %#v, want no duplicate accounting", metrics.sendResults)
 	}
 }
 
@@ -373,7 +349,12 @@ func TestHandleMentionInboxReturnSkipsMineInvalidAndBannedInputs(t *testing.T) {
 	}
 }
 
-func mentionInboxTestService(repository *mentionInboxRepositoryStub, replier markdownReplier) *Service {
+type mentionInboxTestRepository interface {
+	mentioninbox.DeliveryRepository
+	mentioninbox.FailureRepository
+}
+
+func mentionInboxTestService(repository mentionInboxTestRepository, replier markdownReplier) *Service {
 	return &Service{
 		mentionInboxDelivery: &mentionInboxDelivery{
 			repository:    repository,

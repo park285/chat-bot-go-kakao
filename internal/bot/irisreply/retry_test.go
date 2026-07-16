@@ -67,6 +67,25 @@ func TestWithTransientReplyRetry_DoesNotRetryOnIrisErrPermanent(t *testing.T) {
 	require.Equal(t, int32(1), attempts.Load(), "400 must not retry")
 }
 
+func TestWithTransientReplyRetry_RetriesOnIrisConflict(t *testing.T) {
+	t.Parallel()
+
+	var attempts atomic.Int32
+
+	sender := newFastRetryIrisReplySender(&fakeIrisClient{})
+
+	err := sender.withTransientReplyRetry(t.Context(), func(context.Context) error {
+		if attempts.Add(1) == 1 {
+			return fmt.Errorf("wrap: %w", &iris.HTTPError{StatusCode: http.StatusConflict, URL: "x"})
+		}
+
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(2), attempts.Load(), "409 must retry the same clientRequestId")
+}
+
 func TestWithTransientReplyRetry_UsesHTTPRetryAfterDelayWhenLonger(t *testing.T) {
 	t.Parallel()
 

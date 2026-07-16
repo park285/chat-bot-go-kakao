@@ -25,6 +25,7 @@ WITH expected_columns(table_name, column_name, udt_name, is_nullable, default_ex
         ('mention_digest_claims', 'body_sha256', 'text', 'YES', 'none'),
         ('mention_digest_claims', 'remaining_count', 'int4', 'NO', '0'),
         ('mention_digest_claims', 'attempts', 'int4', 'NO', '0'),
+        ('mention_digest_claims', 'first_attempt_at', 'timestamptz', 'YES', 'none'),
         ('mention_digest_claims', 'last_attempt_at', 'timestamptz', 'YES', 'none'),
         ('mention_digest_claims', 'completed_at', 'timestamptz', 'YES', 'none'),
         ('mention_digest_claims', 'created_at', 'timestamptz', 'NO', 'now()'),
@@ -98,6 +99,21 @@ actual_indexes AS (
     WHERE table_relation.relnamespace = 'public'::regnamespace
       AND table_relation.relname IN ('mention_inbox_items', 'mention_digest_claims')
 ),
+expected_triggers(table_name, trigger_name, function_name) AS (
+    VALUES
+        ('mention_digest_claims', 'trg_mention_digest_first_attempt_at', 'set_mention_digest_first_attempt_at')
+),
+actual_triggers AS (
+    SELECT relation.relname AS table_name,
+           trigger_row.tgname AS trigger_name,
+           function_row.proname AS function_name,
+           trigger_row.tgenabled
+    FROM pg_trigger AS trigger_row
+    JOIN pg_class AS relation ON relation.oid = trigger_row.tgrelid
+    JOIN pg_proc AS function_row ON function_row.oid = trigger_row.tgfoid
+    WHERE relation.relnamespace = 'public'::regnamespace
+      AND NOT trigger_row.tgisinternal
+),
 required(name, present) AS (
     SELECT 'table public.' || expected.table_name,
            to_regclass('public.' || expected.table_name) IS NOT NULL
@@ -156,6 +172,17 @@ required(name, present) AS (
     LEFT JOIN actual_indexes AS actual
       ON actual.table_name = expected.table_name
      AND actual.index_name = expected.index_name
+
+    UNION ALL
+
+    SELECT 'trigger public.' || expected.table_name || '.' || expected.trigger_name || ' enabled contract',
+           actual.trigger_name IS NOT NULL
+             AND actual.function_name = expected.function_name
+             AND actual.tgenabled = 'O'
+    FROM expected_triggers AS expected
+    LEFT JOIN actual_triggers AS actual
+      ON actual.table_name = expected.table_name
+     AND actual.trigger_name = expected.trigger_name
 )
 SELECT name
 FROM required

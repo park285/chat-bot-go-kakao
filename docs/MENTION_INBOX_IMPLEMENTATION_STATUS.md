@@ -15,7 +15,7 @@
 
 ### 저장소와 일관성
 
-- `mention_inbox_items`, `mention_digest_claims` migration과 schema verifier를 추가했습니다.
+- `mention_inbox_items`, `mention_digest_claims` migration과 첫 delivery attempt 시각 보존 migration, schema verifier를 추가했습니다.
 - webhook inbox INSERT와 mention capture/return 판정을 하나의 PostgreSQL transaction에서 실행합니다.
 - duplicate webhook admission에서는 mention side effect를 다시 실행하지 않습니다.
 - room/target advisory transaction lock을 정렬된 순서로 획득해 concurrent return과 cross-mention 교착을 방지합니다.
@@ -31,7 +31,8 @@
 - digest 처리를 기존 member event, image, command 조기 반환보다 먼저 실행합니다.
 - canonical nickname batch lookup 후 snapshot fallback을 사용하며 nickname을 trim, 제어문자 제거, 80 code point 제한, Markdown escape합니다.
 - 기존 confirmed Markdown sender를 재사용해 body/thread/client request ID를 고정합니다.
-- transient 오류는 durable webhook retry로 전달합니다. permanent validation 또는 Iris permanent 오류는 `FailClaim` transaction으로 terminalize한 뒤 원래 command/image/message pipeline을 계속합니다.
+- 재시도 가능한 발송 실패는 carrier webhook row의 durable 재시도 예산을 소모하지 않습니다. 발송 직전 `RecordDeliveryStart`가 첫 delivery attempt 시각을 고정하고, `RecordSendFailure` transaction이 실패 횟수 증가·3회 상한 판정·terminal 전이를 원자적으로 기록합니다. 상한 미만이면 claim을 `ready`로 남겨 다음 활동 트리거에서 재시도합니다. claim별 in-process lock이 중복 발송을 막고 repository row lock이 failure 상한과 단일 terminal 전이를 보장합니다. Iris `409 Conflict`는 동일 요청으로 bounded retry한 뒤 지속되면 terminal 처리하고, 첫 delivery attempt 후 144시간이 지난 retry도 Iris admission retention을 넘기기 전에 terminal 처리합니다. `Applied=false` 경쟁 결과는 metric 변경 없이 통과하며 기록 transaction 오류 시 ERROR 로그 후 원래 pipeline을 계속합니다.
+- 발송 외 transient 오류(claim 적재·준비·완료)는 durable webhook retry로 전달합니다. permanent validation 또는 Iris permanent 오류는 `FailClaim` transaction으로 terminalize한 뒤 원래 command/image/message pipeline을 계속합니다.
 - raw message text, raw identifier, 완성 URL, Markdown body를 로그나 metric label에 넣지 않습니다.
 
 ### 설정, 문서, 관측성
@@ -93,7 +94,7 @@ DB test는 `TEST_DATABASE_URL` 미설정으로 skip된 것이 아니라 gate가 
 ### 운영 배포 전에 필요한 작업
 
 - 운영 PostgreSQL backup/restore 절차 확인
-- `cmd/db-migrate`를 통한 `0024_mention_inbox.sql` 적용
+- `cmd/db-migrate`를 통한 `0024_mention_inbox.sql`, `0025_mention_digest_first_attempt.sql` 적용
 - OpenBao 또는 배포 환경에 mention inbox 설정 추가
 - 첫 rollout은 대상 사용자 1명과 테스트 방으로 제한
 - 실제 Kakao thread Markdown 표시와 redirect 링크 이동 실기기 확인
@@ -140,7 +141,8 @@ full pre-push gate가 race, lint, canonical build, disposable PostgreSQL test, p
 4. partial unique index와 state consistency constraint를 integration test로 확인합니다.
 5. ready/preparing claim의 `FailClaim`이 active index를 해제하고 새 return claim 생성을 허용하는지 확인합니다.
 6. `ignored/permanent_failure` item과 `failed` claim이 retention prune되는지 확인합니다.
-7. migration rollback은 테이블 drop보다 feature flag off와 forward-fix를 기본 전략으로 사용합니다.
+7. 기존 retry claim의 `first_attempt_at`이 보수적으로 `created_at`으로 backfill되고 이후 delivery attempt에서 갱신되지 않는지 확인합니다.
+8. migration rollback은 테이블 drop보다 feature flag off와 forward-fix를 기본 전략으로 사용합니다.
 
 ### E. 제한적 rollout
 

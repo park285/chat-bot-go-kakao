@@ -68,17 +68,8 @@ func failClaimTransaction(
 }
 
 func failClaimRows(ctx context.Context, tx pgx.Tx, claimID string, failedAt time.Time, itemCount int) error {
-	itemTag, err := tx.Exec(ctx, queryFailItems, claimID, failedAt)
-	if err != nil {
+	if err := failClaimItems(ctx, tx, claimID, failedAt, itemCount); err != nil {
 		return fmt.Errorf("resolve mention digest claim items after permanent failure: %w", err)
-	}
-
-	if itemTag.RowsAffected() != int64(itemCount) {
-		return fmt.Errorf(
-			"resolve mention digest claim items after permanent failure: updated %d of %d rows",
-			itemTag.RowsAffected(),
-			itemCount,
-		)
 	}
 
 	claimTag, err := tx.Exec(ctx, queryFailClaim, claimID, failedAt)
@@ -91,4 +82,81 @@ func failClaimRows(ctx context.Context, tx pgx.Tx, claimID string, failedAt time
 	}
 
 	return nil
+}
+
+func failClaimItems(ctx context.Context, tx pgx.Tx, claimID string, failedAt time.Time, itemCount int) error {
+	itemTag, err := tx.Exec(ctx, queryFailItems, claimID, failedAt)
+	if err != nil {
+		return fmt.Errorf("exec fail items: %w", err)
+	}
+
+	if itemTag.RowsAffected() != int64(itemCount) {
+		return fmt.Errorf("updated %d of %d rows", itemTag.RowsAffected(), itemCount)
+	}
+
+	return nil
+}
+
+func (repository *PostgresRepository) RecordSendFailure(
+	ctx context.Context,
+	claimID string,
+	failedAt time.Time,
+) (SendFailureResult, error) {
+	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "send failure")
+	if err != nil {
+		return SendFailureResult{}, fmt.Errorf("initialize mention digest send failure: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+
+	result, itemCount, err := recordSendFailureTransaction(ctx, tx, canonicalClaimID, failedAt.UTC())
+	if err != nil {
+		return SendFailureResult{}, fmt.Errorf("apply mention digest send failure: %w", err)
+	}
+
+	if commitErr := tx.Commit(ctx); commitErr != nil {
+		return SendFailureResult{}, fmt.Errorf("commit mention digest send failure: %w", commitErr)
+	}
+
+	if result.Applied && result.State == ClaimStateFailed && itemCount > 0 {
+		repository.metrics.ObserveMentionInboxResolve(ResolutionPermanentFailure, itemCount)
+	}
+
+	return result, nil
+}
+
+func recordSendFailureTransaction(
+	ctx context.Context,
+	tx pgx.Tx,
+	claimID string,
+	failedAt time.Time,
+) (SendFailureResult, int, error) {
+	var result SendFailureResult
+
+	err := tx.QueryRow(ctx, queryRecordSendFailure, claimID, failedAt, MaxDeliveryAttempts).
+		Scan(&result.Attempts, &result.State)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SendFailureResult{}, 0, nil
+	}
+
+	if err != nil {
+		return SendFailureResult{}, 0, fmt.Errorf("record mention digest send failure: %w", err)
+	}
+
+	result.Applied = true
+
+	if result.State != ClaimStateFailed {
+		return result, 0, nil
+	}
+
+	itemCount, err := lockClaimedItemCount(ctx, tx, claimID)
+	if err != nil {
+		return SendFailureResult{}, 0, fmt.Errorf("lock items for send failure: %w", err)
+	}
+
+	if err := failClaimItems(ctx, tx, claimID, failedAt, itemCount); err != nil {
+		return SendFailureResult{}, 0, fmt.Errorf("resolve mention digest claim items after send failure: %w", err)
+	}
+
+	return result, itemCount, nil
 }

@@ -55,3 +55,28 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 		t.Fatalf("VerifyRequiredSchema() error = %v, want altered mention inbox index", err)
 	}
 }
+
+func TestVerifyRequiredSchemaDetectsMissingMentionDigestFirstAttemptTrigger(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	if _, err := db.ExecContext(
+		t.Context(),
+		"DROP TRIGGER trg_mention_digest_first_attempt_at ON mention_digest_claims",
+	); err != nil {
+		t.Fatalf("drop mention digest first attempt trigger: %v", err)
+	}
+
+	err := dbmigrate.VerifyRequiredSchema(t.Context(), db)
+	if err == nil {
+		t.Fatal("VerifyRequiredSchema() error = nil, want missing trigger failure")
+	}
+
+	if !strings.Contains(err.Error(), "trg_mention_digest_first_attempt_at") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want first attempt trigger", err)
+	}
+}

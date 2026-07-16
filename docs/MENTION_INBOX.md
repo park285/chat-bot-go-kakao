@@ -35,14 +35,16 @@ MENTION_INBOX_PRUNE_BATCH_SIZE=500
 
 Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 SHA-256한 값입니다. Markdown 본문은 최초 prepare에서 한 번만 저장하며, 전송 재시도는 저장된 body, reply thread, `clientRequestId`를 그대로 재사용합니다. Iris가 성공을 확인한 뒤 claim과 item은 한 transaction에서 delivered로 전이됩니다.
 
-재시도 가능한 Iris 또는 DB 오류는 durable webhook row를 retry 상태로 돌립니다. validation 오류나 Iris permanent 오류는 다음 transaction으로 terminal 처리합니다.
+재시도 가능한 digest 발송 실패는 carrier webhook row의 durable 재시도 예산을 소모하지 않습니다. 발송 직전 첫 delivery attempt 시각을 내구적으로 고정하고, 실패한 발송 1회는 별도 repository transaction에서 claim `attempts` 증가, 3회 상한 판정, terminal 전이까지 원자적으로 기록됩니다. `attempts`가 3회 미만이면 claim은 `ready`로 남아 대상 사용자의 다음 활동 트리거에서 재시도하고, 3회째 실패는 같은 transaction에서 claim과 item을 terminal 처리합니다. 프로세스 안에서는 claim별 lock이 발송부터 결과 기록까지 직렬화하고, repository row lock은 여러 실패 기록이 경쟁해도 `attempts` 상한과 단일 terminal 전이를 보장합니다. Iris `409 Conflict`는 confirmed sender가 동일 `clientRequestId`로 bounded retry하고, 계속 충돌하면 claim을 terminal 처리합니다. 첫 delivery attempt 후 144시간이 지난 claim도 Iris의 168시간 admission retention을 넘겨 중복 재수락되지 않도록 발송 없이 terminal 처리합니다. success, 적용된 실패 전이, 실패 기록 오류는 각각 결과 metric으로 관측하며 `Applied=false` 경쟁 결과는 중복 계상하지 않습니다. 기록 transaction이 오류로 끝나면 ERROR 로그 후 원래 pipeline을 계속하고, 다음 트리거가 저장된 claim 상태를 다시 읽어 재시도 여부를 결정합니다.
+
+발송 외 단계(claim 적재·준비·완료)의 재시도 가능한 Iris 또는 DB 오류는 기존대로 durable webhook row를 retry 상태로 돌립니다. validation 오류나 Iris permanent 오류, 발송 3회째 실패는 다음 transaction으로 terminal 처리합니다.
 
 - active claim: `preparing|ready -> failed`
 - claimed item: `claimed -> ignored/permanent_failure`
 - item의 `claim_id`는 `NULL`로 해제
 - claim과 item의 terminal 시각은 동일한 transaction 시각으로 기록
 
-이 transaction이 commit된 뒤에는 원래 사용자 메시지의 command·image·일반 메시지 처리를 계속합니다. 따라서 잘못된 digest claim 하나가 이후 활동을 반복해서 막지 않습니다. 반대로 failure transaction 자체가 실패하면 원래 pipeline을 진행하지 않고 현재 durable webhook row를 retry하여, active claim을 해제하지 못한 상태가 성공으로 확정되는 것을 막습니다.
+이 transaction이 commit된 뒤에는 원래 사용자 메시지의 command·image·일반 메시지 처리를 계속합니다. 따라서 잘못된 digest claim 하나가 이후 활동을 반복해서 막지 않습니다. 반대로 permanent 오류의 failure transaction 자체가 실패하면 원래 pipeline을 진행하지 않고 현재 durable webhook row를 retry하여, active claim을 해제하지 못한 상태가 성공으로 확정되는 것을 막습니다.
 
 `failed` claim과 `ignored/permanent_failure` item도 설정된 retention 이후 bounded prune 대상입니다.
 
