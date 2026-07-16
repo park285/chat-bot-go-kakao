@@ -171,7 +171,6 @@ type serviceSessionDeps struct {
 	sessionMaxCount       int
 	sessionMaxListSize    int
 	sessionMaxPinned      int
-	sessionAllowedModels  []string
 	defaultChatModel      string
 	sessionTemperatureMin float64
 	sessionTemperatureMax float64
@@ -184,7 +183,6 @@ func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 		sessionMaxCount:       defaultSessionMaxCount(opts.SessionMaxCount),
 		sessionMaxListSize:    defaultSessionMaxListSize(opts.SessionMaxListSize),
 		sessionMaxPinned:      defaultSessionMaxPinned(opts.SessionMaxPinned),
-		sessionAllowedModels:  opts.SessionAllowedModels,
 		defaultChatModel:      strings.TrimSpace(opts.DefaultChatModel),
 		sessionTemperatureMin: opts.SessionTemperatureMin,
 		sessionTemperatureMax: opts.SessionTemperatureMax,

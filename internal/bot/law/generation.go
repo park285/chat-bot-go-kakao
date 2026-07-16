@@ -301,7 +301,7 @@ func (c Controller) ensureLawPromptConfigured(ctx context.Context, meta *Message
 }
 
 func (c Controller) lawCompletionModel() string {
-	return defaultLawCompletionModel
+	return strings.TrimSpace(c.Deps.ChatModel)
 }
 
 const (
@@ -309,8 +309,6 @@ const (
 	messageRoleDeveloper = "developer"
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
-
-	defaultLawCompletionModel = "gpt-5.5"
 )
 
 func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {

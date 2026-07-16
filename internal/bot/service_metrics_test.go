@@ -1,6 +1,10 @@
 package bot
 
-import "time"
+import (
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+)
 
 type stubMetrics struct {
 	askAccepted          int
@@ -61,5 +65,7 @@ func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedI
 	s.llmInputTokens += inputTokens
 	s.llmCachedInputTokens += cachedInputTokens
 }
+
+func (s *stubMetrics) ObservePromiseCorrection(answer.PromiseCorrectionObservation) {}
 
 var _ botMetrics = (*stubMetrics)(nil)

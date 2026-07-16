@@ -255,8 +255,8 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyModel != testModelGPT54Mini {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, testModelGPT54Mini)
+	if cfg.CLIProxyModel != FixedChatModel {
+		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, FixedChatModel)
 	}
 }
 
@@ -287,6 +287,10 @@ func TestApplyBotCLIProxyEnvConfigFallsBackToKimiSettings(t *testing.T) {
 
 	if err := applyBotCLIProxyEnvConfig(cfg); err != nil {
 		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
+	}
+
+	if err := applyKimiCLIProxyFallback(cfg); err != nil {
+		t.Fatalf("applyKimiCLIProxyFallback() error = %v", err)
 	}
 
 	if cfg.CLIProxyBaseURL != "https://api.moonshot.ai" {

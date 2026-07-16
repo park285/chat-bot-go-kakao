@@ -16,6 +16,8 @@ const (
 	testSummaryQuery  = "요약해줘"
 	testLawArticle750 = "제750조"
 
+	defaultLawCompletionModel = "gpt-5.5"
+
 	testLawAnswer      = "법령 답변"
 	testLawArticle     = "민법 제750조"
 	testLawArticleFull = "제750조 불법행위"

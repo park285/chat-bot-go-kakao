@@ -32,7 +32,7 @@ func (s Controller) prepareAskMessagesForGenerationWithPinnedContext(
 	meta *messageContext,
 	promptText string,
 	req *cliproxy.CompletionRequest,
-	pinnedContext *cliproxy.Message,
+	pinnedContext []cliproxy.Message,
 ) ([]cliproxy.Message, error) {
 	if req == nil {
 		return nil, errors.New("completion request is nil")
@@ -64,8 +64,8 @@ func (s Controller) prepareAskMessagesForGenerationWithPinnedContext(
 
 		messages = recomposed
 
-		if pinnedContext != nil {
-			messages = insertBeforeFinalUser(messages, *pinnedContext)
+		if len(pinnedContext) > 0 {
+			messages = insertBeforeFinalUser(messages, pinnedContext...)
 		}
 	}
 

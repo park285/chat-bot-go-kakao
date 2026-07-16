@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	testModelGPT55           = "gpt-5.5"
-	testModelGPT54Mini       = "gpt-5.4-mini"
 	testModelKimiK26         = "kimi-k2.6"
 	testPostgresURL          = "postgres://localhost/chatbot"
 	testLocationGlobal       = "global"
@@ -101,7 +99,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"DRAW_QUEUE_SIZE":                         "24",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
 		"CLIPROXY_API_KEY":                        "proxy-key",
-		"CHAT_MODEL":                              "gpt-test",
+		"CHAT_MODEL":                              FixedChatModel,
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",
 		"CLIPROXY_MAX_IDLE_CONNS_PER_HOST":        "18",
@@ -132,7 +130,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_PINNED":                      "8",
 		"SESSION_MAX_LIST_SIZE":                   "15",
 		"SESSION_INDEX_PRUNE_INTERVAL":            "30m",
-		"SESSION_ALLOWED_MODELS":                  "gpt-5.5,gpt-5.4,gpt-5.4-mini,gemini-3.1-pro-preview",
 		"SESSION_TEMPERATURE_MIN":                 "0.1",
 		"SESSION_TEMPERATURE_MAX":                 "1.2",
 		"DATABASE_URL":                            testPostgresURL,

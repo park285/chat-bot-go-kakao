@@ -99,33 +99,19 @@ func assertPromptContextMemoryBlock(t *testing.T, got []cliproxy.Message) {
 	t.Fatalf("prompt memory block missing from %#v", got)
 }
 
-func assertPenultimateUserMessage(t *testing.T, got []cliproxy.Message, want string) {
-	t.Helper()
-
-	if len(got) < 2 {
-		t.Fatalf("len(messages) = %d, want at least 2", len(got))
-	}
-
-	message := got[len(got)-2]
-	if message.Role != promptcomposer.MessageRoleUser || message.Content != want {
-		t.Fatalf("penultimate message = %#v, want user message %q", message, want)
-	}
-}
-
 type partialServiceForTest struct {
-	catalog              sessionCatalog
-	defaultChatModel     string
-	irisClient           replier
-	memory               memoryContextClient
-	messages             *messageprovider.Provider
-	metadataRepo         sessionMetadataRepo
-	metrics              botMetrics
-	sessions             sessionStore
-	sessionAllowedModels []string
-	sessionMaxCount      int
-	sessionMaxListSize   int
-	sessionMaxPinned     int
-	userLocker           userLocker
+	catalog            sessionCatalog
+	defaultChatModel   string
+	irisClient         replier
+	memory             memoryContextClient
+	messages           *messageprovider.Provider
+	metadataRepo       sessionMetadataRepo
+	metrics            botMetrics
+	sessions           sessionStore
+	sessionMaxCount    int
+	sessionMaxListSize int
+	sessionMaxPinned   int
+	userLocker         userLocker
 }
 
 func newPartialServiceForTest(in partialServiceForTest) *Service {
@@ -141,13 +127,12 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 			userLocker: in.userLocker,
 		},
 		serviceSessionDeps: &serviceSessionDeps{
-			catalog:              in.catalog,
-			metadataRepo:         in.metadataRepo,
-			sessionMaxCount:      in.sessionMaxCount,
-			sessionMaxListSize:   in.sessionMaxListSize,
-			sessionMaxPinned:     in.sessionMaxPinned,
-			sessionAllowedModels: in.sessionAllowedModels,
-			defaultChatModel:     in.defaultChatModel,
+			catalog:            in.catalog,
+			metadataRepo:       in.metadataRepo,
+			sessionMaxCount:    in.sessionMaxCount,
+			sessionMaxListSize: in.sessionMaxListSize,
+			sessionMaxPinned:   in.sessionMaxPinned,
+			defaultChatModel:   in.defaultChatModel,
 		},
 		serviceAsyncDeps:     &serviceAsyncDeps{},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},

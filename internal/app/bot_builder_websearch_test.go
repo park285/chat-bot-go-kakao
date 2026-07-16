@@ -37,7 +37,7 @@ func TestBuildWebSearchResearcherIsolatedRequiresResponsesProviderAndAssets(t *t
 	}
 
 	in := &botBuildInput{Cfg: &config.Config{
-		WebSearchConfig: config.WebSearchConfig{WebSearchMode: config.WebSearchModeIsolated},
+		WebSearchConfig: config.WebSearchConfig{WebSearchMode: config.WebSearchModeSelectiveIsolated},
 		AssetPathsConfig: config.AssetPathsConfig{
 			PromptsPath: promptsPath, ResponseSchemaDir: schemaDir,
 		},

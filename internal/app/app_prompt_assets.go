@@ -71,13 +71,7 @@ var requiredBotMessageKeys = []string{
 	"bot.session.delete_done",
 	"bot.session.pin_done",
 	"bot.session.unpin_done",
-	"bot.session.model_current",
-	"bot.session.model_set",
-	"bot.session.model_reset",
-	"bot.session.model_available",
-	"bot.session.model_disabled",
-	"bot.session.model_default_label",
-	"bot.session.model_system_default",
+	"bot.session.model_fixed",
 	"bot.session.compressing",
 	"bot.session.errors.unavailable",
 	"bot.session.errors.not_found",
@@ -85,7 +79,6 @@ var requiredBotMessageKeys = []string{
 	"bot.session.errors.already_current",
 	"bot.session.errors.list_failed",
 	"bot.session.errors.load_failed",
-	"bot.session.errors.model_not_allowed",
 	"bot.session.errors.pinned_limit",
 }
 

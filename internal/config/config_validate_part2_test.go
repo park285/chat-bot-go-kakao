@@ -356,33 +356,3 @@ func TestValidateMemoryIgnoresStructuredOutputAssetsWhenFeatureEnabled(t *testin
 		t.Fatalf("ValidateMemory() error = %v", err)
 	}
 }
-
-func TestValidateRejectsAmbiguousGPT56ConvenienceAliases(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.AllowedModels = []string{
-		"gpt-5.6-sol",
-		"56sol",
-	}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-6-sol"`,
-	)
-}
-
-func TestValidateRejectsAmbiguousGrokConvenienceAliases(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.AllowedModels = []string{
-		"grok-4.5",
-		"grok45",
-	}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "grok-4-5"`,
-	)
-}

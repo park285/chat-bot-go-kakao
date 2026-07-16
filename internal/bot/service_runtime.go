@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
-	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -273,33 +272,12 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContex
 
 	s.metrics.ObserveBotAskAccepted()
 
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage",
-		messageprovider.P("Models", usageModelsText(s.sessionAllowedModels)),
-		messageprovider.P("ModelExample", usageModelExample(s.sessionAllowedModels)),
-	), replyPolicy{
+	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage"), replyPolicy{
 		failureLog: "send_usage_message_failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotUsageReply()
 		},
 	})
-}
-
-func usageModelsText(models []string) string {
-	display := sessioncmd.UserFacingModelNames(models)
-	if len(display) == 0 {
-		return "모델 선택 비활성화"
-	}
-
-	return strings.Join(display, ", ")
-}
-
-func usageModelExample(models []string) string {
-	display := sessioncmd.UserFacingModelNames(models)
-	if len(display) == 0 {
-		return "gpt-5.5"
-	}
-
-	return display[0]
 }
 
 func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {

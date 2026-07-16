@@ -2,7 +2,6 @@ package config
 
 import (
 	"log/slog"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,23 +130,7 @@ func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
 		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
 	}
 
-	assertLoadedSessionModelConfig(t, cfg)
 	assertLoadedSessionTemperatureConfig(t, cfg)
-}
-
-func assertLoadedSessionModelConfig(t *testing.T, cfg *Config) {
-	t.Helper()
-
-	want := []string{
-		testModelGPT55,
-		"gpt-5.4",
-		testModelGPT54Mini,
-		"gemini-3.1-pro-preview",
-	}
-
-	if !slices.Equal(cfg.Session.AllowedModels, want) {
-		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
-	}
 }
 
 func assertLoadedSessionTemperatureConfig(t *testing.T, cfg *Config) {

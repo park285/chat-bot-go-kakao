@@ -6,14 +6,15 @@ import (
 )
 
 const (
-	ImageBackendIMA2         = "ima2"
-	ImageBackendCLIProxy     = "cliproxy"
-	ImageBackendGeminiAPI    = "gemini_api"
-	ImageBackendGeminiVertex = "gemini_vertex"
-	DefaultImageBackends     = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
-	DefaultIMA2ImageSize     = "1024x1536"
-	WebSearchModeDisabled    = "disabled"
-	WebSearchModeIsolated    = "isolated"
+	FixedChatModel                 = "gpt-5.6-luna"
+	ImageBackendIMA2               = "ima2"
+	ImageBackendCLIProxy           = "cliproxy"
+	ImageBackendGeminiAPI          = "gemini_api"
+	ImageBackendGeminiVertex       = "gemini_vertex"
+	DefaultImageBackends           = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
+	DefaultIMA2ImageSize           = "1024x1536"
+	WebSearchModeDisabled          = "disabled"
+	WebSearchModeSelectiveIsolated = "selective_isolated"
 )
 
 type IrisConfig struct {
@@ -237,6 +238,7 @@ type GuardConfig struct {
 
 type WebSearchConfig struct {
 	WebSearchMode            string
+	WebSearchDecisionTimeout time.Duration
 	WebSearchResearchTimeout time.Duration
 }
 
@@ -312,13 +314,13 @@ type Config struct {
 
 // SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
 type SessionConfig struct {
-	TTL                time.Duration // SESSION_TTL (기본 24h)
-	MaxTurns           int           // SESSION_MAX_TURNS (기본 30)
-	MaxCount           int           // SESSION_MAX_COUNT (기본 50)
-	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
-	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
-	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AllowedModels      []string      // SESSION_ALLOWED_MODELS (기본: gpt-5.5, gpt-5.4, gpt-5.4-mini, gemini-3.1-pro-preview)
-	TemperatureMin     float64       // 고정 completion temperature 하한 (항상 1.0)
-	TemperatureMax     float64       // 고정 completion temperature 상한 (항상 1.0)
+	TTL                            time.Duration // SESSION_TTL (기본 24h)
+	MaxTurns                       int           // SESSION_MAX_TURNS (기본 30)
+	MaxCount                       int           // SESSION_MAX_COUNT (기본 50)
+	MaxPinned                      int           // SESSION_MAX_PINNED (기본 10)
+	MaxListSize                    int           // SESSION_MAX_LIST_SIZE (기본 20)
+	IndexPruneInterval             time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
+	RetiredAllowedModelsConfigured bool          // 은퇴한 SESSION_ALLOWED_MODELS(_FILE) 설정 여부
+	TemperatureMin                 float64       // 고정 completion temperature 하한 (항상 1.0)
+	TemperatureMax                 float64       // 고정 completion temperature 상한 (항상 1.0)
 }

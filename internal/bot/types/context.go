@@ -8,8 +8,8 @@ type MessageContext struct {
 	ThreadID           string   // Iris reply용 실제 webhook thread
 	ActiveSessionID    string   // 세션 연산용 session_id (resolveActiveSession 결과)
 	ActiveThreadID     string   // 세션의 origin thread (메모리 연속성)
-	SessionModel       string   // 세션별 모델 오버라이드 (빈 = 기본값)
-	SessionTemperature *float64 // 세션별 temperature 오버라이드 (nil = 기본값)
+	SessionModel       string   // compatibility field; runtime always pins the configured primary model
+	SessionTemperature *float64 // compatibility field; runtime ignores persisted overrides
 	ThreadScope        int
 	ObservedThreadID   string
 	ChatLogID          string
@@ -19,6 +19,10 @@ type MessageContext struct {
 	SenderName         string
 	Mentions           []IncomingMentionTarget
 	MemoryEnabled      bool
+
+	// WebSearchReplySuffix is request-scoped, application-generated display data.
+	// It is appended only after output validation and never persisted or captured.
+	WebSearchReplySuffix string
 
 	ThreadFromChatLogGraft bool
 }

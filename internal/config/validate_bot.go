@@ -246,6 +246,15 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyAPIKey, "CLIPROXY_API_KEY is required")
 	problems = appendRequiredString(problems, c.CLIProxyBaseURL, "CLIPROXY_BASE_URL is required")
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
+
+	if model := strings.TrimSpace(c.CLIProxyModel); model != "" && model != FixedChatModel {
+		problems = append(problems, "CHAT_MODEL must be gpt-5.6-luna")
+	}
+
+	if strings.Contains(strings.ToLower(strings.TrimSpace(c.FallbackChatModel)), "grok") {
+		problems = append(problems, "FALLBACK_CHAT_MODEL must not use Grok")
+	}
+
 	problems = appendCLIProxyProvider(problems, c.CLIProxyProvider)
 	problems = appendChatProvider(problems, c.FallbackChatProvider, "FALLBACK_CHAT_PROVIDER")
 	problems = appendMinInt(problems, c.CLIProxyMaxIdleConns, 1, "CLIPROXY_MAX_IDLE_CONNS must be >= 1")
@@ -294,7 +303,9 @@ func (c *Config) validateBotMessagesAndSession() []string {
 	problems = appendMinInt(problems, c.Session.MaxPinned, 1, "SESSION_MAX_PINNED must be >= 1")
 	problems = appendMinInt(problems, c.Session.MaxListSize, 1, "SESSION_MAX_LIST_SIZE must be >= 1")
 
-	problems = appendSessionModelAliasProblems(problems, c.Session.AllowedModels)
+	if c.Session.RetiredAllowedModelsConfigured {
+		problems = append(problems, "SESSION_ALLOWED_MODELS is retired and must be removed from the rendered environment")
+	}
 
 	return problems
 }

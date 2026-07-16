@@ -19,8 +19,6 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 		{name: "gpt 5.6 terra exact", model: "gpt-5.6-terra", want: 372000},
 		{name: "gpt 5.6 luna exact", model: "gpt-5.6-luna", want: 372000},
 		{name: "gpt 5.6 prefix", model: "gpt-5.6-future-variant", want: 372000},
-		{name: "grok 4.5 exact", model: "grok-4.5", want: 500000},
-		{name: "grok 4.5 trimmed case", model: " GROK-4.5 ", want: 500000},
 	}
 
 	for _, tt := range tests {

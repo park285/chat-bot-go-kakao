@@ -310,7 +310,6 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 	cfg.Session.MaxListSize = 21
 	cfg.Session.MaxCount = 31
 	cfg.Session.MaxPinned = 11
-	cfg.Session.AllowedModels = []string{"m1", "m2"}
 	cfg.Session.TemperatureMin = 0.3
 	cfg.Session.TemperatureMax = 1.7
 
@@ -340,16 +339,5 @@ func TestBuildSessionManagementOptions_MapsInput(t *testing.T) {
 
 	if got.SessionTemperatureMax != 1.7 {
 		t.Errorf("SessionTemperatureMax = %v, want 1.7", got.SessionTemperatureMax)
-	}
-
-	if len(got.SessionAllowedModels) != 2 ||
-		got.SessionAllowedModels[0] != "m1" || got.SessionAllowedModels[1] != "m2" {
-		t.Errorf("SessionAllowedModels = %v, want [m1 m2]", got.SessionAllowedModels)
-	}
-
-	cfg.Session.AllowedModels[0] = "mutated"
-
-	if got.SessionAllowedModels[0] != "m1" {
-		t.Error("SessionAllowedModels aliases source slice; want defensive copy")
 	}
 }

@@ -63,10 +63,6 @@ func NewService(
 		return nil, fmt.Errorf("validate service options: %w", err)
 	}
 
-	normalizedAllowedModels := normalizeAllowedModels(opts.SessionAllowedModels)
-
-	opts.SessionAllowedModels = normalizedAllowedModels
-
 	metricSet := newBotMetrics(metrics)
 	limiter := newCaptureLimiter(opts)
 	pool := newCapturePool(opts)

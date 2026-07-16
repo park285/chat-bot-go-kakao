@@ -130,27 +130,14 @@ func (s Controller) loadSessionThreadFromMetadata(ctx context.Context, meta *mes
 	}
 }
 
-func (s Controller) loadUserChatSettings(ctx context.Context, meta *messageContext) {
-	if s.Deps.Memory == nil || meta == nil {
+func (s Controller) loadUserChatSettings(_ context.Context, meta *messageContext) {
+	if meta == nil {
 		return
 	}
 
-	settings, err := s.Deps.Memory.GetChatSettings(ctx, meta.UserID)
-	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("chat_settings_load_failed", slog.Any("error", err), slog.String("user_id", meta.UserID))
-		}
-
-		return
-	}
-
-	if canonical, ok := allowedSessionModel(settings.Model, s.Deps.SessionAllowedModels); ok {
-		meta.SessionModel = canonical
-	} else if strings.TrimSpace(settings.Model) != "" && len(s.Deps.SessionAllowedModels) > 0 && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("chat_settings_model_ignored",
-			slog.String("user_id", meta.UserID),
-			slog.String("model", settings.Model))
-	}
+	// Persisted model/temperature fields remain schema-compatible but are inert.
+	meta.SessionModel = strings.TrimSpace(s.Deps.DefaultChatModel)
+	meta.SessionTemperature = nil
 }
 
 func (s Controller) handleReset(ctx context.Context, meta *messageContext) {

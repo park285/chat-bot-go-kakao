@@ -131,6 +131,7 @@ func newLawControllerHarness(t *testing.T, opts ...func(*lawControllerHarness)) 
 		Logger:                     h.logger,
 		Metrics:                    h.metrics,
 		Sessions:                   h.sessions,
+		ChatModel:                  defaultLawCompletionModel,
 	}}
 
 	return h

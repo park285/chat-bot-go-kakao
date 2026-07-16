@@ -69,13 +69,17 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	parseModel := resolveStoredModel(answerResult.Model, meta.SessionModel)
+	parseModel := resolveStoredModel(answerResult.Model, s.Deps.ChatModel)
 	output := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
 
 	if err := validateAnswerOutputs(protection, output); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
+	}
+
+	if meta != nil {
+		output.ReplyText = decorateWebSearchReply(output.ReplyText, meta.WebSearchReplySuffix)
 	}
 
 	if !s.sendAnswerAndLog(ctx, meta, commandKind, output.ReplyText) {
@@ -88,7 +92,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(meta.SessionModel, answerResult.Model))
+	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(s.Deps.ChatModel, answerResult.Model))
 }
 
 func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptText string) {
@@ -99,58 +103,134 @@ func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptT
 
 	s.RunAnswerPipeline(ctx, meta, promptText, parse.CommandAsk, timeout,
 		func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			req := cliproxy.CompletionRequest{
-				Messages:       messages,
-				CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
-				AllowWebSearch: false,
-				Model:          meta.SessionModel,
-			}
-
-			preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, &req)
-			if err != nil {
-				return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages for generation: %w", err)
-			}
-
-			researchContext, hasResearchContext := resolveWebResearchContext(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, promptText)
-			if hasResearchContext {
-				preparedMessages = insertBeforeFinalUser(preparedMessages, researchContext)
-				req.Messages = preparedMessages
-
-				preparedMessages, err = s.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, &req, &researchContext)
-				if err != nil {
-					return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask messages with web research: %w", err)
-				}
-			}
-
-			req.Messages = preparedMessages
-
-			if s.Deps.StreamGen == nil {
-				answer, completeErr := s.Deps.Generator.Complete(ctx, &req)
-				if completeErr != nil {
-					return cliproxy.CompletionResult{}, fmt.Errorf("complete answer: %w", completeErr)
-				}
-
-				s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, &req, &answer)
-
-				return answer, nil
-			}
-
-			answer, err := s.runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
-				answer, streamErr := s.Deps.StreamGen.CompleteStream(ctx, &req, nil)
-				if streamErr != nil {
-					return cliproxy.CompletionResult{}, fmt.Errorf("complete stream answer: %w", streamErr)
-				}
-
-				s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, &req, &answer)
-
-				return answer, nil
-			})
-			if err != nil {
-				return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)
-			}
-
-			return answer, nil
+			return s.generateAskAnswer(ctx, meta, promptText, messages)
 		})
+}
+
+func (s Controller) generateAskAnswer(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	messages []cliproxy.Message,
+) (cliproxy.CompletionResult, error) {
+	req := cliproxy.CompletionRequest{
+		Messages:       messages,
+		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
+		AllowWebSearch: false,
+		Model:          s.Deps.ChatModel,
+	}
+	if err := s.prepareAskRequest(ctx, meta, promptText, &req); err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
+	}
+
+	if s.Deps.StreamGen == nil {
+		answer, err := s.completeAskRequest(ctx, meta, &req)
+		if err != nil {
+			return cliproxy.CompletionResult{}, fmt.Errorf("complete ask request: %w", err)
+		}
+
+		return answer, nil
+	}
+
+	answer, err := s.completeStreamingAskRequest(ctx, meta, &req)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("complete streaming ask request: %w", err)
+	}
+
+	return answer, nil
+}
+
+func (s Controller) prepareAskRequest(
+	ctx context.Context,
+	meta *messageContext,
+	promptText string,
+	req *cliproxy.CompletionRequest,
+) error {
+	preparedMessages, err := s.prepareAskMessagesForGeneration(ctx, meta, promptText, req)
+	if err != nil {
+		return fmt.Errorf("prepare ask messages for generation: %w", err)
+	}
+
+	if meta != nil {
+		meta.WebSearchReplySuffix = ""
+	}
+
+	resolution := resolveSelectiveWebSearch(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, preparedMessages)
+
+	if meta != nil {
+		meta.WebSearchReplySuffix = resolution.ReplySuffix
+	}
+
+	if len(resolution.Contexts) == 0 {
+		req.Messages = preparedMessages
+
+		return nil
+	}
+
+	preparedMessages = insertBeforeFinalUser(preparedMessages, resolution.Contexts...)
+	req.Messages = preparedMessages
+
+	preparedMessages, err = s.prepareAskMessagesForGenerationWithPinnedContext(
+		ctx,
+		meta,
+		promptText,
+		req,
+		resolution.Contexts,
+	)
+	if err != nil {
+		return fmt.Errorf("prepare ask messages with web research: %w", err)
+	}
+
+	req.Messages = preparedMessages
+
+	return nil
+}
+
+func (s Controller) completeAskRequest(
+	ctx context.Context,
+	meta *messageContext,
+	req *cliproxy.CompletionRequest,
+) (cliproxy.CompletionResult, error) {
+	answer, err := s.Deps.Generator.Complete(ctx, req)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("complete answer: %w", err)
+	}
+
+	answer, err = s.correctPromiseOnlyAnswer(ctx, req, answer)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete answer: %w", err)
+	}
+
+	s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
+
+	return answer, nil
+}
+
+func (s Controller) completeStreamingAskRequest(
+	ctx context.Context,
+	meta *messageContext,
+	req *cliproxy.CompletionRequest,
+) (cliproxy.CompletionResult, error) {
+	answer, err := s.runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
+		streamed, streamErr := s.Deps.StreamGen.CompleteStream(ctx, req, nil)
+		if streamErr != nil {
+			return cliproxy.CompletionResult{}, fmt.Errorf("complete stream answer: %w", streamErr)
+		}
+
+		return streamed, nil
+	})
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)
+	}
+
+	answer, err = s.correctPromiseOnlyAnswer(ctx, req, answer)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete streamed answer: %w", err)
+	}
+
+	s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
+
+	return answer, nil
 }
 
 func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, memcapture.Context) {

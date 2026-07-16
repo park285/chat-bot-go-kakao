@@ -85,7 +85,17 @@ func TestProviderWebSearchRemainsDisabledWithoutTrustedFetch(t *testing.T) {
 		t.Fatalf("walk bot source: %v", err)
 	}
 
-	if len(enabledAt) != 0 {
-		t.Fatalf("AllowWebSearch=true locations = %v, want none without trusted fetch", enabledAt)
+	var leaked []string
+
+	for _, location := range enabledAt {
+		if strings.HasSuffix(location, "/websearch/research.go") {
+			continue
+		}
+
+		leaked = append(leaked, location)
+	}
+
+	if len(leaked) != 0 {
+		t.Fatalf("AllowWebSearch=true outside the isolated research fetch = %v, want none", leaked)
 	}
 }

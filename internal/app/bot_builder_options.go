@@ -153,7 +153,6 @@ func buildSessionManagementOptions(in *botBuildInput) bot.SessionManagementOptio
 		SessionMaxCount:       in.Cfg.Session.MaxCount,
 		SessionMaxListSize:    in.Cfg.Session.MaxListSize,
 		SessionMaxPinned:      in.Cfg.Session.MaxPinned,
-		SessionAllowedModels:  append([]string(nil), in.Cfg.Session.AllowedModels...),
 		DefaultChatModel:      in.Cfg.CLIProxyModel,
 		SessionTemperatureMin: in.Cfg.Session.TemperatureMin,
 		SessionTemperatureMax: in.Cfg.Session.TemperatureMax,
