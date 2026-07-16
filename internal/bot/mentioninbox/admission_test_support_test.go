@@ -301,10 +301,6 @@ func assertPreparedClaimImmutable(t *testing.T, repository *mentioninbox.Postgre
 func completePreparedClaim(t *testing.T, repository *mentioninbox.PostgresRepository, claimID string, returnedAt time.Time) {
 	t.Helper()
 
-	if err := repository.RecordAttempt(t.Context(), claimID, returnedAt.Add(time.Minute)); err != nil {
-		t.Fatalf("RecordAttempt() error = %v", err)
-	}
-
 	if err := repository.CompleteClaim(t.Context(), claimID, returnedAt.Add(2*time.Minute)); err != nil {
 		t.Fatalf("CompleteClaim() error = %v", err)
 	}

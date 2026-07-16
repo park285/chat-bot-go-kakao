@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -227,7 +228,13 @@ func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.
 }
 
 func isRetryableReplyError(err error) bool {
-	return errors.Is(err, iris.ErrRetryable)
+	if errors.Is(err, iris.ErrRetryable) {
+		return true
+	}
+
+	var httpErr *iris.HTTPError
+
+	return errors.As(err, &httpErr) && httpErr != nil && httpErr.StatusCode == http.StatusConflict
 }
 
 func replyRetryAfterDelay(err error, computed time.Duration) (time.Duration, bool) {

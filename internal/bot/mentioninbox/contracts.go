@@ -39,14 +39,14 @@ const (
 	DefaultPruneInterval = 24 * time.Hour
 	DefaultPruneBatch    = 500
 	MaxClaimItems        = 50
+	MaxDeliveryAttempts  = 3
 	MaxMarkdownRunes     = 15000
 )
 
 var (
-	ErrClaimNotFound         = errors.New("mention digest claim not found")
-	ErrClaimNotReady         = errors.New("mention digest claim is not ready")
-	ErrClaimAlreadyDelivered = errors.New("mention digest claim is already delivered")
-	ErrPermanentValidation   = errors.New("mention digest permanent validation failure")
+	ErrClaimNotFound       = errors.New("mention digest claim not found")
+	ErrClaimNotReady       = errors.New("mention digest claim is not ready")
+	ErrPermanentValidation = errors.New("mention digest permanent validation failure")
 )
 
 type Item struct {
@@ -78,6 +78,7 @@ type Claim struct {
 	BodySHA256       string
 	RemainingCount   int
 	Attempts         int
+	FirstAttemptAt   *time.Time
 	LastAttemptAt    *time.Time
 	CompletedAt      *time.Time
 	CreatedAt        time.Time
@@ -95,12 +96,21 @@ type DeliveryRepository interface {
 	LoadActiveClaim(ctx context.Context, roomID, targetUserID string) (Claim, bool, error)
 	ListClaimItems(ctx context.Context, claimID string) ([]Item, error)
 	PrepareClaim(ctx context.Context, claimID, markdownBody, bodySHA256 string) (Claim, error)
-	RecordAttempt(ctx context.Context, claimID string, attemptedAt time.Time) error
+	RecordDeliveryStart(ctx context.Context, claimID string, startedAt time.Time) (bool, error)
 	CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error
+}
+
+// Applied=false는 다른 carrier가 먼저 claim을 terminal로 만든 경우로, 호출자는
+// 중복 계상 없이 조용히 통과해야 한다.
+type SendFailureResult struct {
+	Attempts int
+	State    string
+	Applied  bool
 }
 
 type FailureRepository interface {
 	FailClaim(ctx context.Context, claimID string, failedAt time.Time) error
+	RecordSendFailure(ctx context.Context, claimID string, failedAt time.Time) (SendFailureResult, error)
 }
 
 type AdmissionMetrics interface {

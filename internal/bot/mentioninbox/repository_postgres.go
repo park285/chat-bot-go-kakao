@@ -160,37 +160,6 @@ func (repository *PostgresRepository) PrepareClaim(
 	return claim, nil
 }
 
-func (repository *PostgresRepository) RecordAttempt(ctx context.Context, claimID string, attemptedAt time.Time) error {
-	if repository == nil || repository.pool == nil {
-		return errors.New("mention inbox repository is unavailable")
-	}
-
-	commandTag, err := repository.pool.Exec(ctx, queryRecordAttempt, strings.TrimSpace(claimID), attemptedAt.UTC())
-	if err != nil {
-		return fmt.Errorf("record mention digest send attempt: %w", err)
-	}
-
-	if commandTag.RowsAffected() == 1 {
-		return nil
-	}
-
-	var state string
-
-	if err := repository.pool.QueryRow(ctx, queryLoadClaimState, strings.TrimSpace(claimID)).Scan(&state); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrClaimNotFound
-		}
-
-		return fmt.Errorf("load mention digest claim state after attempt race: %w", err)
-	}
-
-	if state == ClaimStateDelivered {
-		return ErrClaimAlreadyDelivered
-	}
-
-	return ErrClaimNotReady
-}
-
 func (repository *PostgresRepository) loadClaim(ctx context.Context, claimID string) (Claim, error) {
 	claim, err := scanClaim(repository.pool.QueryRow(ctx, queryLoadClaim, claimID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -206,9 +175,10 @@ func (repository *PostgresRepository) loadClaim(ctx context.Context, claimID str
 
 func scanClaim(row rowScanner) (Claim, error) {
 	var (
-		claim         Claim
-		lastAttemptAt pgtype.Timestamptz
-		completedAt   pgtype.Timestamptz
+		claim          Claim
+		firstAttemptAt pgtype.Timestamptz
+		lastAttemptAt  pgtype.Timestamptz
+		completedAt    pgtype.Timestamptz
 	)
 
 	err := row.Scan(
@@ -224,6 +194,7 @@ func scanClaim(row rowScanner) (Claim, error) {
 		&claim.BodySHA256,
 		&claim.RemainingCount,
 		&claim.Attempts,
+		&firstAttemptAt,
 		&lastAttemptAt,
 		&completedAt,
 		&claim.CreatedAt,
@@ -237,6 +208,12 @@ func scanClaim(row rowScanner) (Claim, error) {
 		value := lastAttemptAt.Time.UTC()
 
 		claim.LastAttemptAt = &value
+	}
+
+	if firstAttemptAt.Valid {
+		value := firstAttemptAt.Time.UTC()
+
+		claim.FirstAttemptAt = &value
 	}
 
 	if completedAt.Valid {

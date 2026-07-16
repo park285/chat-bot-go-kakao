@@ -1,0 +1,243 @@
+package bot
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/park285/iris-client-go/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+)
+
+func newMentionInboxCarrierTestService(
+	t *testing.T,
+	repository *mentionInboxRepositoryStub,
+	digestReplier *markdownReplierStub,
+	digestMetrics *mentionInboxMetricsStub,
+	botMetrics *stubMetrics,
+) *Service {
+	t.Helper()
+
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		&stubReplier{},
+		allowGuard{},
+		botMetrics,
+		Options{
+			AsyncOptions:                  AsyncOptions{CaptureTimeout: time.Second},
+			MentionInboxEnabled:           true,
+			MentionInboxRepository:        repository,
+			MentionInboxFailureRepository: repository,
+			MentionInboxMetrics:           digestMetrics,
+			MarkdownReplier:               digestReplier,
+			MentionInboxTargetUserIDs:     []string{mentionInboxTestTargetUserID},
+		},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	return service
+}
+
+func mentionInboxCarrierWebhookMessage() *webhook.Message {
+	return &webhook.Message{
+		Msg:  "그냥 텍스트",
+		Room: "1",
+		JSON: &webhook.MessageJSON{
+			ChatID:    "1",
+			ChatLogID: "201",
+			UserID:    mentionInboxTestTargetUserID,
+		},
+	}
+}
+
+type webhookInboxStoreStub struct {
+	mu       sync.Mutex
+	claims   []webhookinbox.Item
+	outcomes chan string
+}
+
+func newWebhookInboxStoreStub(items ...webhookinbox.Item) *webhookInboxStoreStub {
+	return &webhookInboxStoreStub{claims: items, outcomes: make(chan string, 8)}
+}
+
+func (stub *webhookInboxStoreStub) Admit(context.Context, *webhook.Message) error { return nil }
+
+func (stub *webhookInboxStoreStub) Claim(_ context.Context, limit int) ([]webhookinbox.Item, error) {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+
+	if len(stub.claims) == 0 {
+		return nil, nil
+	}
+
+	items := stub.claims
+	if len(items) > limit {
+		items = items[:limit]
+	}
+
+	stub.claims = stub.claims[len(items):]
+
+	return items, nil
+}
+
+func (stub *webhookInboxStoreStub) MarkSucceeded(context.Context, webhookinbox.Item) error {
+	stub.outcomes <- "succeeded"
+
+	return nil
+}
+
+func (stub *webhookInboxStoreStub) MarkRetry(_ context.Context, _ webhookinbox.Item, reason string, _ time.Time, _ int) error {
+	stub.outcomes <- "retry:" + reason
+
+	return nil
+}
+
+func (stub *webhookInboxStoreStub) MarkStaleClaim(context.Context, webhookinbox.Item) error {
+	stub.outcomes <- "stale"
+
+	return nil
+}
+
+func (stub *webhookInboxStoreStub) RecoverExpiredClaims(context.Context, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (stub *webhookInboxStoreStub) MarkStaleBefore(context.Context, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (stub *webhookInboxStoreStub) PruneTerminalBefore(context.Context, time.Time, int) (int64, error) {
+	return 0, nil
+}
+
+func (stub *webhookInboxStoreStub) ReadBacklogSnapshot(context.Context) (webhookinbox.BacklogSnapshot, error) {
+	return webhookinbox.BacklogSnapshot{}, nil
+}
+
+func (stub *webhookInboxStoreStub) awaitOutcome(t *testing.T) string {
+	t.Helper()
+
+	select {
+	case outcome := <-stub.outcomes:
+		return outcome
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for carrier inbox state transition")
+
+		return ""
+	}
+}
+
+//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
+func closeWebhookInboxRuntimeForTest(t *testing.T, runtime *webhookinbox.Runtime) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	if err := runtime.CloseContext(ctx); err != nil {
+		t.Errorf("CloseContext() error = %v", err)
+	}
+}
+
+func readyMentionInboxClaim(attempts int) mentioninbox.Claim {
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+	body := "stable body"
+
+	claim := mentioninbox.Claim{
+		ID:               mentioninbox.ClaimID("1", mentionInboxTestTargetUserID, "200"),
+		RoomID:           "1",
+		TargetUserID:     mentionInboxTestTargetUserID,
+		ReturnMessageID:  "200",
+		ReplyThreadID:    "200",
+		ReplyThreadScope: 2,
+		ReturnedAt:       returnedAt,
+		State:            mentioninbox.ClaimStateReady,
+		MarkdownBody:     body,
+		BodySHA256:       mentioninbox.MarkdownSHA256(body),
+		Attempts:         attempts,
+		CreatedAt:        returnedAt,
+	}
+
+	if attempts > 0 {
+		firstAttemptAt := returnedAt.Add(time.Minute)
+
+		claim.FirstAttemptAt = &firstAttemptAt
+		claim.LastAttemptAt = &firstAttemptAt
+	}
+
+	return claim
+}
+
+type mentionInboxLoadObserver struct {
+	*mentionInboxRepositoryStub
+
+	loads chan int
+}
+
+func (observer *mentionInboxLoadObserver) LoadActiveClaim(
+	ctx context.Context,
+	roomID string,
+	targetUserID string,
+) (mentioninbox.Claim, bool, error) {
+	claim, found, err := observer.mentionInboxRepositoryStub.LoadActiveClaim(ctx, roomID, targetUserID)
+	if err != nil {
+		return mentioninbox.Claim{}, false, fmt.Errorf("observe active mention inbox claim: %w", err)
+	}
+
+	observer.loads <- observer.loadCount()
+
+	return claim, found, nil
+}
+
+type blockingMentionInboxReplier struct {
+	mu       sync.Mutex
+	once     sync.Once
+	started  chan struct{}
+	release  <-chan struct{}
+	commands []MarkdownReplyCommand
+}
+
+func (replier *blockingMentionInboxReplier) SendMarkdownReply(
+	_ context.Context,
+	command MarkdownReplyCommand,
+) error {
+	replier.mu.Lock()
+
+	replier.commands = append(replier.commands, command)
+	replier.mu.Unlock()
+
+	replier.once.Do(func() { close(replier.started) })
+	<-replier.release
+
+	return nil
+}
+
+func (replier *blockingMentionInboxReplier) commandCount() int {
+	replier.mu.Lock()
+	defer replier.mu.Unlock()
+
+	return len(replier.commands)
+}
+
+func awaitMentionInboxLoadCount(t *testing.T, loads <-chan int, want int) {
+	t.Helper()
+
+	for {
+		select {
+		case count := <-loads:
+			if count >= want {
+				return
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("LoadActiveClaim() calls did not reach %d", want)
+		}
+	}
+}

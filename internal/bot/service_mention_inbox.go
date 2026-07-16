@@ -24,6 +24,7 @@ type mentionInboxDelivery struct {
 	targetUserIDs map[string]struct{}
 	bannedUserIDs map[string]struct{}
 	bannedRoomIDs map[string]struct{}
+	claimLocks    mentionInboxClaimLocks
 	logger        *slog.Logger
 }
 
@@ -51,15 +52,31 @@ func (delivery *mentionInboxDelivery) handleReturn(ctx context.Context, msg *Inc
 		return true
 	}
 
-	claim, found, loadErr := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
-	if loadErr != nil {
-		return delivery.failDigest(ctx, mentioninbox.Claim{}, 0, loadErr, "mention_digest_load_failed")
-	}
+	for {
+		claim, found, loadErr := delivery.repository.LoadActiveClaim(ctx, roomID, userID)
+		if loadErr != nil {
+			return delivery.failDigest(ctx, mentioninbox.Claim{}, 0, loadErr, "mention_digest_load_failed")
+		}
 
-	if !found {
-		return true
-	}
+		if !found {
+			return true
+		}
 
+		reload, result := delivery.handleLockedClaim(ctx, claim.ID, roomID, userID)
+		if reload {
+			continue
+		}
+
+		return result
+	}
+}
+
+func (delivery *mentionInboxDelivery) handleClaim(
+	ctx context.Context,
+	claim mentioninbox.Claim,
+	roomID string,
+	userID string,
+) bool {
 	envelopeErr := validateMentionDigestClaimEnvelope(claim, roomID, userID)
 	if envelopeErr != nil {
 		return delivery.failDigest(
@@ -103,13 +120,23 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		)
 	}
 
-	attemptErr := delivery.repository.RecordAttempt(ctx, claim.ID, time.Now().UTC())
-	if attemptErr != nil {
-		if errors.Is(attemptErr, mentioninbox.ErrClaimAlreadyDelivered) {
-			return true
-		}
+	if mentionDigestRetryExpired(claim, time.Now().UTC()) {
+		return delivery.failDigest(
+			ctx,
+			claim,
+			0,
+			errMentionDigestRetryExpired,
+			"mention_digest_retry_window_expired",
+		)
+	}
 
-		return delivery.failDigest(ctx, claim, 0, attemptErr, "mention_digest_attempt_record_failed")
+	deliveryStarted, startErr := delivery.repository.RecordDeliveryStart(ctx, claim.ID, time.Now().UTC())
+	if startErr != nil {
+		return delivery.failDigest(ctx, claim, 0, startErr, "mention_digest_delivery_start_failed")
+	}
+
+	if !deliveryStarted {
+		return true
 	}
 
 	sendErr := delivery.replier.SendMarkdownReply(ctx, MarkdownReplyCommand{
@@ -120,7 +147,7 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 		ThreadScope:     claim.ReplyThreadScope,
 	})
 	if sendErr != nil {
-		return delivery.failDigest(ctx, claim, 0, sendErr, "mention_digest_send_failed")
+		return delivery.handleSendFailure(ctx, claim, sendErr)
 	}
 
 	completeErr := delivery.repository.CompleteClaim(ctx, claim.ID, time.Now().UTC())
@@ -139,6 +166,45 @@ func (delivery *mentionInboxDelivery) deliverClaim(ctx context.Context, claim me
 			slog.Int("attempt", claim.Attempts+1),
 		)
 	}
+
+	return true
+}
+
+func (delivery *mentionInboxDelivery) handleSendFailure(
+	ctx context.Context,
+	claim mentioninbox.Claim,
+	err error,
+) bool {
+	if errors.Is(err, iris.ErrPermanent) {
+		return delivery.failDigest(ctx, claim, 0, err, "mention_digest_send_failed")
+	}
+
+	result, recordErr := delivery.failures.RecordSendFailure(ctx, claim.ID, time.Now().UTC())
+	if recordErr != nil {
+		delivery.observeFailure("mention_digest_send_failed", claim, 0, mentioninbox.SendResultRetryable)
+
+		if delivery.logger != nil {
+			delivery.logger.Error(
+				"mention_digest_send_failure_record_failed",
+				slog.String("claim", mentioninbox.ShortClaimID(claim.ID)),
+				slog.Any("error", recordErr),
+			)
+		}
+
+		return true
+	}
+
+	if !result.Applied {
+		return true
+	}
+
+	if result.State == mentioninbox.ClaimStateFailed {
+		delivery.observeFailure("mention_digest_attempt_limit_reached", claim, 0, mentioninbox.SendResultPermanent)
+
+		return true
+	}
+
+	delivery.observeFailure("mention_digest_send_failed", claim, 0, mentioninbox.SendResultRetryable)
 
 	return true
 }
@@ -251,7 +317,8 @@ func (delivery *mentionInboxDelivery) failDigest(
 ) bool {
 	permanent := errors.Is(err, iris.ErrPermanent) ||
 		errors.Is(err, mentioninbox.ErrClaimNotReady) ||
-		errors.Is(err, mentioninbox.ErrPermanentValidation)
+		errors.Is(err, mentioninbox.ErrPermanentValidation) ||
+		errors.Is(err, errMentionDigestRetryExpired)
 
 	if permanent {
 		claimID := strings.TrimSpace(claim.ID)
