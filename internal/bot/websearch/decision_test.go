@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
+
+	sharedjson "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
@@ -136,6 +140,202 @@ func TestDecisionExpiredContextFailsClosedWithoutProviderCall(t *testing.T) {
 	decision, err := pipeline.Decide(ctx, []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "question"}})
 	if !errors.Is(err, ErrDecisionTimeout) || decision != (Decision{}) || generator.calls != 0 {
 		t.Fatalf("Decide() = (%#v, %v), calls=%d", decision, err, generator.calls)
+	}
+}
+
+func decodeDecisionInputJSON(t *testing.T, request *cliproxy.CompletionRequest) decisionInput {
+	t.Helper()
+
+	if request == nil || len(request.Messages) != 3 {
+		t.Fatalf("decision request = %#v", request)
+	}
+
+	payload, ok := strings.CutPrefix(request.Messages[2].Content, "search_decision_input_json:\n")
+	if !ok {
+		t.Fatal("decision input prefix missing")
+	}
+
+	if len(payload) > MaxEncodedDecisionBytes {
+		t.Fatalf("decision input bytes = %d, budget %d", len(payload), MaxEncodedDecisionBytes)
+	}
+
+	var input decisionInput
+
+	if err := sharedjson.Unmarshal([]byte(payload), &input); err != nil {
+		t.Fatalf("decode decision input: %v", err)
+	}
+
+	return input
+}
+
+func trimmedContents(messages []cliproxy.Message) []string {
+	contents := make([]string, 0, len(messages))
+
+	for _, message := range messages {
+		content := strings.TrimSpace(message.Content)
+		if content == "" {
+			continue
+		}
+
+		contents = append(contents, content)
+	}
+
+	return contents
+}
+
+func assertChronologicalTail(t *testing.T, input decisionInput, source []cliproxy.Message) {
+	t.Helper()
+
+	selected := make([]string, 0, len(input.Messages))
+
+	for _, message := range input.Messages {
+		selected = append(selected, message.Content)
+	}
+
+	contents := trimmedContents(source)
+	if len(selected) == 0 || len(selected) >= len(contents) {
+		t.Fatalf("selected %d of %d messages, want a strict tail", len(selected), len(contents))
+	}
+
+	if !slices.Equal(selected, contents[len(contents)-len(selected):]) {
+		t.Fatalf("selected messages are not the chronological tail: %#v", selected)
+	}
+}
+
+func totalInputRunes(input decisionInput) int {
+	total := 0
+
+	for _, message := range input.Messages {
+		total += utf8.RuneCountInString(message.Content)
+	}
+
+	return total
+}
+
+func TestDecisionLongHistoryKeepsRecentTailWithinRuneBudget(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	filler := strings.Repeat("k", 1200)
+	question := "CURRENT_QUESTION_SENTINEL 오늘 원달러 환율 알려줘"
+	messages := make([]cliproxy.Message, 0, 62)
+
+	messages = append(messages, cliproxy.Message{Role: cliproxy.MessageRoleSystem, Content: "SYSTEM_HEAD_SENTINEL " + filler})
+
+	for turn := range 30 {
+		messages = append(messages,
+			cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: fmt.Sprintf("turn-%02d %s", turn, filler)},
+			cliproxy.Message{Role: "assistant", Content: fmt.Sprintf("reply-%02d %s", turn, filler)},
+		)
+	}
+
+	messages = append(messages, cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: question})
+
+	request, err := pipeline.buildDecisionRequest(messages)
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+
+	last := input.Messages[len(input.Messages)-1]
+	if last.Role != cliproxy.MessageRoleUser || last.Content != question {
+		t.Fatalf("last decision message = %#v", last)
+	}
+
+	if total := totalInputRunes(input); total > MaxDecisionInputRunes {
+		t.Fatalf("decision input runes = %d, budget %d", total, MaxDecisionInputRunes)
+	}
+
+	if strings.Contains(request.Messages[2].Content, "SYSTEM_HEAD_SENTINEL") {
+		t.Fatal("oldest message must be dropped first")
+	}
+
+	assertChronologicalTail(t, input, messages)
+}
+
+func TestDecisionKoreanHistoryFitsEncodedByteBudget(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	filler := strings.Repeat("나", 1000)
+	question := "CURRENT_QUESTION_SENTINEL 다음 콘서트 일정 알려줘"
+	messages := make([]cliproxy.Message, 0, 31)
+
+	for turn := range 30 {
+		messages = append(messages, cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: fmt.Sprintf("메시지-%02d %s", turn, filler)})
+	}
+
+	messages = append(messages, cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: question})
+
+	request, err := pipeline.buildDecisionRequest(messages)
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+
+	if last := input.Messages[len(input.Messages)-1]; last.Content != question {
+		t.Fatalf("last decision message = %#v", last)
+	}
+
+	assertChronologicalTail(t, input, messages)
+}
+
+func TestDecisionSingleOversizedMessageTruncatedRuneSafe(t *testing.T) {
+	t.Parallel()
+
+	pipeline := newResearchTestPipeline(t, &researchTestGenerator{}, &researchTestGuard{}, nil, "")
+	question := "CURRENT_QUESTION_SENTINEL 오늘 환율은?"
+	oversized := strings.Repeat("가", MaxDecisionInputRunes+500) + question
+
+	request, err := pipeline.buildDecisionRequest([]cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: oversized}})
+	if err != nil {
+		t.Fatalf("buildDecisionRequest() error = %v", err)
+	}
+
+	input := decodeDecisionInputJSON(t, request)
+	if len(input.Messages) != 1 {
+		t.Fatalf("decision messages = %#v", input.Messages)
+	}
+
+	content := input.Messages[0].Content
+	if !utf8.ValidString(content) {
+		t.Fatal("truncated content is not valid utf8")
+	}
+
+	if runes := utf8.RuneCountInString(content); runes > MaxDecisionInputRunes || runes == 0 {
+		t.Fatalf("truncated content runes = %d, budget %d", runes, MaxDecisionInputRunes)
+	}
+
+	if !strings.HasSuffix(content, question) {
+		t.Fatalf("truncation must keep the message tail: %q", content[max(0, len(content)-120):])
+	}
+}
+
+func TestDecisionBlankInputStaysInvalid(t *testing.T) {
+	t.Parallel()
+
+	for name, messages := range map[string][]cliproxy.Message{
+		"empty":      {},
+		"whitespace": {{Role: cliproxy.MessageRoleUser, Content: " \n\t "}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &researchTestGenerator{result: cliproxy.CompletionResult{Text: `{"needs_search":false,"reason":"stable","query":""}`}}
+			metrics := &decisionTestMetrics{}
+			pipeline := newResearchTestPipeline(t, generator, &researchTestGuard{}, metrics, "")
+
+			decision, err := pipeline.Decide(t.Context(), messages)
+			if !errors.Is(err, ErrInvalidDecision) || decision != (Decision{}) || generator.calls != 0 {
+				t.Fatalf("Decide() = (%#v, %v), calls=%d", decision, err, generator.calls)
+			}
+
+			if len(metrics.decisions) != 1 || metrics.decisions[0].Status != DecisionStatusInvalid || metrics.decisions[0].Called {
+				t.Fatalf("decision observations = %#v", metrics.decisions)
+			}
+		})
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,40 +80,43 @@ func (p *Pipeline) Decide(ctx context.Context, messages []cliproxy.Message) (Dec
 }
 
 func (p *Pipeline) buildDecisionRequest(messages []cliproxy.Message) (*cliproxy.CompletionRequest, error) {
-	if len(messages) == 0 {
-		return nil, ErrInvalidDecision
-	}
+	inputMessages := selectDecisionMessages(messages)
+	currentDate := p.now().In(researchTimeZone).Format(time.DateOnly)
 
-	inputMessages := make([]decisionMessage, 0, len(messages))
-	totalRunes := 0
-
-	for _, message := range messages {
-		content := strings.TrimSpace(message.Content)
-		if content == "" {
-			continue
-		}
-
-		totalRunes += utf8.RuneCountInString(content)
-		if totalRunes > MaxDecisionInputRunes {
+	// rune 예산 24000은 CJK(3byte/rune)에서 64KB 인코딩 한도를 넘을 수 있어,
+	// marshal 결과가 한도에 들어올 때까지 오래된 메시지부터 덜어낸다.
+	for len(inputMessages) > 0 {
+		input, err := sharedjson.Marshal(decisionInput{
+			Locale:      "ko-KR",
+			CurrentDate: currentDate,
+			Messages:    inputMessages,
+		})
+		if err != nil {
 			return nil, ErrInvalidDecision
 		}
 
-		inputMessages = append(inputMessages, decisionMessage{Role: message.Role, Content: content})
+		if len(input) <= MaxEncodedDecisionBytes {
+			return p.decisionCompletionRequest(input), nil
+		}
+
+		if len(inputMessages) > 1 {
+			inputMessages = inputMessages[1:]
+
+			continue
+		}
+
+		shrunk, ok := shrinkDecisionMessage(inputMessages[0], len(input))
+		if !ok {
+			return nil, ErrInvalidDecision
+		}
+
+		inputMessages[0] = shrunk
 	}
 
-	if len(inputMessages) == 0 {
-		return nil, ErrInvalidDecision
-	}
+	return nil, ErrInvalidDecision
+}
 
-	input, err := sharedjson.Marshal(decisionInput{
-		Locale:      "ko-KR",
-		CurrentDate: p.now().In(researchTimeZone).Format(time.DateOnly),
-		Messages:    inputMessages,
-	})
-	if err != nil || len(input) > MaxEncodedDecisionBytes {
-		return nil, ErrInvalidDecision
-	}
-
+func (p *Pipeline) decisionCompletionRequest(input []byte) *cliproxy.CompletionRequest {
 	return &cliproxy.CompletionRequest{
 		Messages: []cliproxy.Message{
 			{Role: cliproxy.MessageRoleSystem, Content: p.decisionInvariant},
@@ -129,7 +133,75 @@ func (p *Pipeline) buildDecisionRequest(messages []cliproxy.Message) (*cliproxy.
 			Schema: p.decisionSchema,
 			Strict: true,
 		},
-	}, nil
+	}
+}
+
+func selectDecisionMessages(messages []cliproxy.Message) []decisionMessage {
+	selected := make([]decisionMessage, 0, len(messages))
+	remaining := MaxDecisionInputRunes
+
+	for _, message := range slices.Backward(messages) {
+		content := strings.TrimSpace(message.Content)
+		if content == "" {
+			continue
+		}
+
+		runes := utf8.RuneCountInString(content)
+		if runes > remaining {
+			if len(selected) == 0 {
+				if tail := tailRunes(content, remaining); tail != "" {
+					selected = append(selected, decisionMessage{Role: message.Role, Content: tail})
+				}
+			}
+
+			break
+		}
+
+		remaining -= runes
+
+		selected = append(selected, decisionMessage{Role: message.Role, Content: content})
+	}
+
+	slices.Reverse(selected)
+
+	return selected
+}
+
+func tailRunes(content string, budget int) string {
+	skip := utf8.RuneCountInString(content) - budget
+	if skip <= 0 {
+		return content
+	}
+
+	offset := 0
+
+	for range skip {
+		_, size := utf8.DecodeRuneInString(content[offset:])
+
+		offset += size
+	}
+
+	return strings.TrimSpace(content[offset:])
+}
+
+func shrinkDecisionMessage(message decisionMessage, encodedBytes int) (decisionMessage, bool) {
+	runes := utf8.RuneCountInString(message.Content)
+
+	budget := runes * MaxEncodedDecisionBytes / encodedBytes
+	if budget >= runes {
+		budget = runes - 1
+	}
+
+	if budget <= 0 {
+		return decisionMessage{}, false
+	}
+
+	message.Content = tailRunes(message.Content, budget)
+	if message.Content == "" {
+		return decisionMessage{}, false
+	}
+
+	return message, true
 }
 
 func (p *Pipeline) decisionContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
