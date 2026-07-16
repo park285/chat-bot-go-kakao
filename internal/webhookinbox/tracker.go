@@ -7,6 +7,11 @@ import (
 	"github.com/park285/shared-go/pkg/workerpool"
 )
 
+const (
+	JobOutcomeFailed           workerpool.JobOutcome = "failed"
+	JobOutcomePermanentFailure workerpool.JobOutcome = "permanent"
+)
+
 type processingTrackerContextKey struct{}
 
 type processingTracker struct {
@@ -50,6 +55,42 @@ func BeginManagedChild(ctx context.Context) func(workerpool.JobOutcome) {
 
 	return func(outcome workerpool.JobOutcome) {
 		once.Do(func() { tracker.finishChild(outcome) })
+	}
+}
+
+// ReportProcessingFailure marks a synchronous downstream failure without prematurely
+// completing the parent participant. The durable inbox finalizer will retry the row.
+func ReportProcessingFailure(ctx context.Context) {
+	reportProcessingOutcome(ctx, JobOutcomeFailed)
+}
+
+// ReportProcessingPermanentFailure marks a synchronous validation failure that must
+// not be retried for the same durable inbox row.
+func ReportProcessingPermanentFailure(ctx context.Context) {
+	reportProcessingOutcome(ctx, JobOutcomePermanentFailure)
+}
+
+func reportProcessingOutcome(ctx context.Context, outcome workerpool.JobOutcome) {
+	tracker, _ := ctx.Value(processingTrackerContextKey{}).(*processingTracker)
+	if tracker == nil {
+		return
+	}
+
+	tracker.recordOutcome(outcome)
+}
+
+func (t *processingTracker) recordOutcome(outcome workerpool.JobOutcome) {
+	t.mu.Lock()
+
+	if !t.completed {
+		t.outcome = combineProcessingOutcome(t.outcome, outcome)
+	}
+
+	complete, finalOutcome := t.completionLocked()
+	t.mu.Unlock()
+
+	if complete != nil {
+		complete(finalOutcome)
 	}
 }
 
@@ -129,6 +170,14 @@ func combineProcessingOutcome(current, next workerpool.JobOutcome) workerpool.Jo
 	}
 
 	if next == workerpool.JobOutcomeStale {
+		return next
+	}
+
+	if current == JobOutcomePermanentFailure {
+		return current
+	}
+
+	if next == JobOutcomePermanentFailure {
 		return next
 	}
 

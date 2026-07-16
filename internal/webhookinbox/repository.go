@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
@@ -22,16 +23,37 @@ type Item struct {
 	CreatedAt time.Time
 }
 
+type AdmissionRecorder interface {
+	RecordAdmission(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (afterCommit func(), err error)
+}
+
+type RepositoryOption func(*Repository)
+
 type Repository struct {
-	pool *pgxpool.Pool
+	pool              *pgxpool.Pool
+	admissionRecorder AdmissionRecorder
 }
 
 var ErrClaimLost = errors.New("webhook inbox claim no longer owned")
 
 var ErrMissingMessageIdentity = errors.New("webhook inbox message has no durable producer identity")
 
-func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+func WithAdmissionRecorder(recorder AdmissionRecorder) RepositoryOption {
+	return func(repository *Repository) {
+		repository.admissionRecorder = recorder
+	}
+}
+
+func NewRepository(pool *pgxpool.Pool, options ...RepositoryOption) *Repository {
+	repository := &Repository{pool: pool}
+
+	for _, option := range options {
+		if option != nil {
+			option(repository)
+		}
+	}
+
+	return repository
 }
 
 func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error {
@@ -55,8 +77,41 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 
 	orderingKey := StableOrderingKey(message)
 
-	if _, err := r.pool.Exec(ctx, queryAdmit, messageID, orderingKey, string(payload)); err != nil {
+	tx, beginErr := r.pool.Begin(ctx)
+	if beginErr != nil {
+		return fmt.Errorf("begin webhook inbox admission: %w", beginErr)
+	}
+
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+
+	var (
+		rowID      int64
+		admittedAt time.Time
+	)
+
+	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
+		if errors.Is(admitErr, pgx.ErrNoRows) {
+			return nil
+		}
+
+		return fmt.Errorf("insert webhook inbox admission: %w", admitErr)
+	}
+
+	var afterCommit func()
+
+	if r.admissionRecorder != nil {
+		afterCommit, err = r.admissionRecorder.RecordAdmission(ctx, tx, message, admittedAt.UTC())
+		if err != nil {
+			return fmt.Errorf("record webhook inbox admission side effects: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit webhook inbox admission: %w", err)
+	}
+
+	if afterCommit != nil {
+		afterCommit()
 	}
 
 	return nil
@@ -179,6 +234,14 @@ func (r *Repository) MarkSucceeded(ctx context.Context, item Item) error {
 }
 
 func (r *Repository) MarkRetry(ctx context.Context, item Item, detail string, availableAt time.Time, maxAttempts int) error {
+	if strings.TrimSpace(detail) == string(JobOutcomePermanentFailure) {
+		if err := r.updateClaim(ctx, item, queryMarkDead, truncateInboxError(detail)); err != nil {
+			return fmt.Errorf("mark webhook inbox item dead after permanent failure: %w", err)
+		}
+
+		return nil
+	}
+
 	if maxAttempts > 0 && item.Attempts >= maxAttempts {
 		if err := r.updateClaim(ctx, item, queryMarkDead, truncateInboxError(detail)); err != nil {
 			return fmt.Errorf("mark webhook inbox item dead: %w", err)

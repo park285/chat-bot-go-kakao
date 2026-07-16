@@ -155,6 +155,14 @@ type WorkerJobConfig struct {
 	WorkerShutdownTimeout     time.Duration
 }
 
+type MentionInboxConfig struct {
+	MentionInboxEnabled        bool
+	MentionInboxTargetUserIDs  []string
+	MentionInboxRetention      time.Duration
+	MentionInboxPruneInterval  time.Duration
+	MentionInboxPruneBatchSize int
+}
+
 type HTTPServerConfig struct {
 	HTTPTransports        []string
 	HTTPReadHeaderTimeout time.Duration
@@ -267,6 +275,7 @@ type Config struct {
 
 	MemoryStoreConfig
 	WorkerJobConfig
+	MentionInboxConfig
 
 	WebhookConfig
 	HTTPServerConfig

@@ -20,14 +20,15 @@ type Service struct {
 	*serviceSessionDeps
 	*serviceRuntimeConfig
 
-	escalationCtl     escalationController
-	commands          commandDispatcher
-	downloadImageFn   func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
-	inlineCommandJobs bool
-	nicknameEvents    *memberidentity.NicknameEventDeduper
-	paidWork          *paidWorkLimiter
-	observedRoomsMu   sync.Mutex
-	observedRooms     map[string]struct{}
+	mentionInboxDelivery *mentionInboxDelivery
+	escalationCtl        escalationController
+	commands             commandDispatcher
+	downloadImageFn      func(ctx context.Context, imageURL string) (*image.ImageDownloadResult, error)
+	inlineCommandJobs    bool
+	nicknameEvents       *memberidentity.NicknameEventDeduper
+	paidWork             *paidWorkLimiter
+	observedRoomsMu      sync.Mutex
+	observedRooms        map[string]struct{}
 }
 
 type replyPolicy struct {
@@ -77,6 +78,7 @@ func NewService(
 	featureDeps := newServiceFeatureDeps(opts)
 	sessionDeps := newServiceSessionDeps(opts)
 	runtimeConfig := newServiceRuntimeConfig(opts, generator)
+	mentionDelivery := newMentionInboxDelivery(opts, logger)
 	warnIfDesignatedNamesDropped(logger, opts.DesignatedUserNames, runtimeConfig.designatedUserNames)
 	logDesignatedNameIndexBuilt(logger, runtimeConfig.designatedUserNames, runtimeConfig.designatedNameIndex)
 
@@ -86,6 +88,7 @@ func NewService(
 		featureDeps,
 		sessionDeps,
 		runtimeConfig,
+		mentionDelivery,
 	), nil
 }
 
@@ -119,6 +122,7 @@ func buildService(
 	features *serviceFeatureDeps,
 	sessionDeps *serviceSessionDeps,
 	runtime *serviceRuntimeConfig,
+	mentionDelivery *mentionInboxDelivery,
 ) *Service {
 	service := &Service{
 		serviceCoreDeps:      core,
@@ -126,6 +130,7 @@ func buildService(
 		serviceFeatureDeps:   features,
 		serviceSessionDeps:   sessionDeps,
 		serviceRuntimeConfig: runtime,
+		mentionInboxDelivery: mentionDelivery,
 		escalationCtl:        newEscalationController(features.escalation, core.metrics, core.logger),
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),

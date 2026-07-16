@@ -43,7 +43,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("build bot service: %w", err)
 	}
 
-	inboxRuntime, webhookMessageHandler, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger)
+	inboxRuntime, webhookMessageHandler, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, metrics)
 	if err != nil {
 		_ = botRuntime.Service.CloseContext(ctx)
 		_ = botRuntime.IrisClient.Close()
