@@ -23,4 +23,7 @@ func mustQuery(name string) string {
 	return q
 }
 
-var queryVerifyRequiredSchema = mustQuery("queries/verify_required_schema.sql")
+var (
+	queryVerifyRequiredSchema     = mustQuery("queries/verify_required_schema.sql")
+	queryVerifyMentionInboxSchema = mustQuery("queries/verify_mention_inbox_schema.sql")
+)

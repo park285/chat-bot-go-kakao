@@ -59,6 +59,7 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	}
 
 	applyBotSessionAndMessageEnvConfig(cfg)
+	applyBotMentionInboxEnvConfig(cfg)
 	applyBotClientTimeoutEnvConfig(cfg)
 
 	if !options.SkipWebhookWorkerProfile {
@@ -163,6 +164,14 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
 	cfg.HangangFallbackURL = envutil.String("HANGANG_FALLBACK_URL", "https://api.ivl.is/hangangtemp")
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
+}
+
+func applyBotMentionInboxEnvConfig(cfg *Config) {
+	cfg.MentionInboxEnabled = envutil.Bool("MENTION_INBOX_ENABLED", false)
+	cfg.MentionInboxTargetUserIDs = envutil.List("MENTION_INBOX_TARGET_USER_IDS")
+	cfg.MentionInboxRetention = envutil.Duration("MENTION_INBOX_RETENTION", 30*24*time.Hour)
+	cfg.MentionInboxPruneInterval = envutil.Duration("MENTION_INBOX_PRUNE_INTERVAL", 24*time.Hour)
+	cfg.MentionInboxPruneBatchSize = envutil.Int("MENTION_INBOX_PRUNE_BATCH_SIZE", 500)
 }
 
 func applyKimiCLIProxyFallback(cfg *Config) error {

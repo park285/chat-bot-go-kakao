@@ -8,6 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -24,31 +25,36 @@ type Options struct {
 	StructuredOutputOptions
 	StreamOptions
 
-	GenerationTimeout            time.Duration
-	ImageVisionTimeout           time.Duration
-	ImageVisionMinBudget         time.Duration
-	SessionAppendTimeout         time.Duration
-	LongTermMemoryEnabled        bool
-	WebSearchResearcher          answer.WebSearchResearcher
-	BannedUserIDs                []string
-	BannedRoomIDs                []string
-	DesignatedUserNames          map[string]string
-	NicknameHistoryDisplayLimits map[string]int
-	ImageQuotaExemptRoomIDs      []string
-	ImageQuotaExemptUserIDs      []string
-	Hangang                      hangangReporter
-	ChatAnalytics                chatAnalyticsClient
-	ChatSummaryCursorStore       chatSummaryCursorStore
-	UserLocker                   userLocker
-	EscalationTracker            abuse.Tracker
-	ProfileLookup                profile.LookupClient
-	ObservedRoomStore            profile.ObservedRoomStore
-	NicknameProjection           profile.NicknameProjectionStore
-	QuotaEnforcer                *quota.Enforcer
-	Admin                        *AdminOptions
-	AnswerRenderer               func(string) string
-	UserTemplateStore            *prompt.UserTemplateStore
-	MarkdownReplier              markdownReplier
+	GenerationTimeout             time.Duration
+	ImageVisionTimeout            time.Duration
+	ImageVisionMinBudget          time.Duration
+	SessionAppendTimeout          time.Duration
+	LongTermMemoryEnabled         bool
+	WebSearchResearcher           answer.WebSearchResearcher
+	BannedUserIDs                 []string
+	BannedRoomIDs                 []string
+	DesignatedUserNames           map[string]string
+	NicknameHistoryDisplayLimits  map[string]int
+	ImageQuotaExemptRoomIDs       []string
+	ImageQuotaExemptUserIDs       []string
+	Hangang                       hangangReporter
+	ChatAnalytics                 chatAnalyticsClient
+	ChatSummaryCursorStore        chatSummaryCursorStore
+	UserLocker                    userLocker
+	EscalationTracker             abuse.Tracker
+	ProfileLookup                 profile.LookupClient
+	ObservedRoomStore             profile.ObservedRoomStore
+	NicknameProjection            profile.NicknameProjectionStore
+	QuotaEnforcer                 *quota.Enforcer
+	Admin                         *AdminOptions
+	AnswerRenderer                func(string) string
+	UserTemplateStore             *prompt.UserTemplateStore
+	MarkdownReplier               markdownReplier
+	MentionInboxEnabled           bool
+	MentionInboxRepository        mentioninbox.DeliveryRepository
+	MentionInboxFailureRepository mentioninbox.FailureRepository
+	MentionInboxMetrics           mentioninbox.DeliveryMetrics
+	MentionInboxTargetUserIDs     []string
 }
 
 type AsyncOptions struct {
@@ -192,6 +198,24 @@ func withDefaultOptions(opts *Options) *Options {
 func validateServiceOptions(opts *Options) error {
 	if opts == nil {
 		return nil
+	}
+
+	if opts.MentionInboxEnabled && isNilDependency(opts.MentionInboxRepository) {
+		return errors.New("mention inbox repository is required when mention inbox is enabled")
+	}
+
+	if !isNilDependency(opts.MentionInboxRepository) {
+		if isNilDependency(opts.MentionInboxFailureRepository) {
+			return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
+		}
+
+		if len(normalizeUserIDSet(opts.MentionInboxTargetUserIDs)) == 0 {
+			return errors.New("mention inbox target user IDs are required when the mention inbox repository is configured")
+		}
+
+		if isNilDependency(opts.MarkdownReplier) {
+			return errors.New("markdown replier is required when the mention inbox repository is configured")
+		}
 	}
 
 	if !opts.StructuredOutputsEnabled {

@@ -41,7 +41,8 @@ expected_inbox_indexes(index_name, definition_tokens, predicate_tokens) AS (
     VALUES
         ('idx_webhook_inbox_claim', ARRAY['(available_at, id)'], ARRAY['status', '''pending''', '''retry''']),
         ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
-        ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry'''])
+        ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
+        ('idx_webhook_inbox_terminal_retention', ARRAY['(completed_at, id)'], ARRAY['status', '''succeeded''', '''dead''', '''stale''', 'completed_at is not null'])
 ),
 actual_inbox_indexes AS (
     SELECT index_class.relname AS index_name,

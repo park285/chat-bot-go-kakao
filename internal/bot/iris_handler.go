@@ -24,6 +24,10 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 	}
 
 	incoming := incomingMessageFromIris(msg)
+	if !a.service.mentionInboxDelivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
+		return
+	}
+
 	a.service.HandleIncoming(ctx, &incoming)
 }
 
@@ -65,6 +69,10 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.Type = strings.TrimSpace(msg.JSON.Type)
 	incoming.Attachment = msg.JSON.Attachment
 	incoming.Mentions = incomingMentionTargetsFromWebhookMentions(msg.JSON.Mentions)
+
+	if msg.JSON.IsMine != nil {
+		incoming.IsMine = *msg.JSON.IsMine
+	}
 
 	if payloadType := eventPayloadType(msg.JSON.EventPayload); incoming.Type == "" && payloadType != "" {
 		incoming.Type = payloadType

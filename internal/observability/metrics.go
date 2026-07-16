@@ -17,6 +17,7 @@ type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 // webhook 계층을 위임하고, 도메인 메트릭(bot_*, guard_*, command_*, chatstats_*, agentmemory_*)은 로컬에 둔다.
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
+	*mentionInboxMetrics
 
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
@@ -70,6 +71,7 @@ func NewMetrics() *Metrics {
 		guardEvaluations:           newGuardEvaluationMetric(),
 		webSearch:                  newWebSearchMetrics(),
 		answer:                     newAnswerMetrics(),
+		mentionInboxMetrics:        newMentionInboxMetrics(),
 	}
 }
 
@@ -267,7 +269,10 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) || !m.writeAnswerMetrics(w) {
+		if !m.writeGuardMetrics(w) ||
+			!m.writeWebSearchMetrics(w) ||
+			!m.writeAnswerMetrics(w) ||
+			!m.writeMentionInboxMetrics(w) {
 			return
 		}
 

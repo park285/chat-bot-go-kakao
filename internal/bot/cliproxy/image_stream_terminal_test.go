@@ -88,8 +88,8 @@ func TestImageGenerationSSEBoundsAccumulatedText(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := consumeImageSSEForTest(test.raw)
-			if !errors.Is(err, ErrMalformedProviderEnvelope) {
-				t.Fatalf("error = %v, want ErrMalformedProviderEnvelope", err)
+			if !errors.Is(err, ErrResponseOutputTooLarge) {
+				t.Fatalf("error = %v, want ErrResponseOutputTooLarge", err)
 			}
 		})
 	}
