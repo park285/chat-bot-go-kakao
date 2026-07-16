@@ -9,9 +9,100 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 )
 
 const testAnswerText = "answer"
+
+func countLogStage(stages []string, stage string) int {
+	total := 0
+
+	for _, candidate := range stages {
+		if candidate == stage {
+			total++
+		}
+	}
+
+	return total
+}
+
+func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
+	t.Parallel()
+
+	runtime := &stubRuntime{}
+	sessions := &stubCompactingSessionStore{}
+	generator := &stubCountingGenerator{
+		result: cliproxy.CompletionResult{
+			Text:  testAnswerText,
+			Model: testModel,
+			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+		},
+		count: 5000,
+	}
+
+	ctrl := Controller{Deps: Deps{
+		Runtime:           runtime,
+		Sessions:          sessions,
+		Memory:            &stubMemoryClient{},
+		Generator:         generator,
+		Guard:             &stubGuard{},
+		Metrics:           &stubMetrics{},
+		Logger:            testLogger(),
+		GenerationTimeout: 5 * time.Second,
+	}}
+
+	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
+
+	require.Equal(t, 1, generator.completeCalls)
+	require.Equal(t, 1, generator.countCalls)
+	require.Equal(t, 1, sessions.compactCalls)
+	assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
+}
+
+func TestHandleAsk_PreflightCountsOncePerRequestWithSearchUsed(t *testing.T) {
+	t.Parallel()
+
+	const researchContent = "SANITIZED_RESEARCH_JSON"
+
+	researcher := &answerTestResearcher{
+		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
+		evidence: websearch.Evidence{Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: researchContent}},
+	}
+	runtime := &stubRuntime{}
+	sessions := &stubCompactingSessionStore{}
+	generator := &stubCountingGenerator{
+		result: cliproxy.CompletionResult{
+			Text:  testAnswerText,
+			Model: testModel,
+			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
+		},
+		count: 5000,
+	}
+
+	ctrl := Controller{Deps: Deps{
+		Runtime:             runtime,
+		Sessions:            sessions,
+		Memory:              &stubMemoryClient{},
+		Generator:           generator,
+		Guard:               &stubGuard{},
+		Metrics:             &stubMetrics{},
+		Logger:              testLogger(),
+		GenerationTimeout:   5 * time.Second,
+		ChatModel:           testModel,
+		WebSearchResearcher: researcher,
+	}}
+
+	ctrl.HandleAsk(t.Context(), testMeta(), "current question")
+
+	require.Equal(t, 1, researcher.decisionCalls)
+	require.Equal(t, 1, researcher.researchCalls)
+	require.Equal(t, 1, generator.completeCalls)
+	require.Equal(t, 1, generator.countCalls)
+	require.Equal(t, 1, sessions.compactCalls)
+	require.Len(t, generator.countRequests, 1)
+	assert.True(t, hasSeparatedSearchStatusAndEvidence(generator.countRequests[0], researchContent))
+	assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
+}
 
 func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.T) {
 	t.Parallel()
@@ -156,10 +247,10 @@ func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
 
-	require.Equal(t, 3, generator.countCalls)
+	require.Equal(t, 2, generator.countCalls)
 	require.Equal(t, 1, generator.completeCalls)
-	require.Equal(t, 3, sessions.compactCalls)
-	assert.Equal(t, []int{13000, 5000, 5000}, sessions.compactInput)
+	require.Equal(t, 2, sessions.compactCalls)
+	assert.Equal(t, []int{13000, 5000}, sessions.compactInput)
 	assert.Contains(t, runtime.logStages, "pre_generation_compacted")
 	assert.Contains(t, runtime.logStages, "input_tokens_preflight_counted")
 	require.Equal(t, 1, sessions.appendCalls)

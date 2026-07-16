@@ -180,7 +180,7 @@ func TestHandleAskKeepsFinalSynthesisToolFreeWithResearcher(t *testing.T) {
 	}
 }
 
-func TestHandleAskRechecksBudgetAfterResearchAndPinsContextAcrossCompaction(t *testing.T) {
+func TestHandleAskBudgetPreflightIncludesResearchAndPinsContextAcrossCompaction(t *testing.T) {
 	t.Parallel()
 
 	const researchContent = "SANITIZED_PINNED_RESEARCH_JSON"
@@ -189,10 +189,10 @@ func TestHandleAskRechecksBudgetAfterResearchAndPinsContextAcrossCompaction(t *t
 		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: "current question"},
 		evidence: websearch.Evidence{Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: researchContent}},
 	}
-	sessions := &stubCompactingSessionStore{results: []bool{false, true, false}}
+	sessions := &stubCompactingSessionStore{results: []bool{true, false}}
 	generator := &stubCountingGenerator{
 		result: cliproxy.CompletionResult{Text: "safe answer", Model: testModel, Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5}},
-		counts: []int{5000, 13000, 5000},
+		counts: []int{13000, 5000},
 	}
 	ctrl := Controller{Deps: Deps{
 		Runtime: &stubRuntime{}, Sessions: sessions, Memory: &stubMemoryClient{}, Generator: generator,
@@ -206,13 +206,13 @@ func TestHandleAskRechecksBudgetAfterResearchAndPinsContextAcrossCompaction(t *t
 		t.Fatalf("decision/research calls = %d/%d", researcher.decisionCalls, researcher.researchCalls)
 	}
 
-	if generator.countCalls != 3 || sessions.compactCalls != 3 {
-		t.Fatalf("preflight counts/compactions = %d/%d, want 3/3", generator.countCalls, sessions.compactCalls)
+	if generator.countCalls != 2 || sessions.compactCalls != 2 {
+		t.Fatalf("preflight counts/compactions = %d/%d, want 2/2", generator.countCalls, sessions.compactCalls)
 	}
 
-	if len(generator.countRequests) != 3 || messagesContain(generator.countRequests[0], researchContent) ||
-		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[1], researchContent) ||
-		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[2], researchContent) {
+	if len(generator.countRequests) != 2 ||
+		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[0], researchContent) ||
+		!hasSeparatedSearchStatusAndEvidence(generator.countRequests[1], researchContent) {
 		t.Fatalf("research context was not preserved: %#v", generator.countRequests)
 	}
 

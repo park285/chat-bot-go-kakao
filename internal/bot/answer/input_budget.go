@@ -13,20 +13,6 @@ import (
 
 const maxAskPreGenerationCompactionPasses = 3
 
-func (s Controller) prepareAskMessagesForGeneration(
-	ctx context.Context,
-	meta *messageContext,
-	promptText string,
-	req *cliproxy.CompletionRequest,
-) ([]cliproxy.Message, error) {
-	messages, err := s.prepareAskMessagesForGenerationWithPinnedContext(ctx, meta, promptText, req, nil)
-	if err != nil {
-		return nil, fmt.Errorf("prepare ask messages for generation: %w", err)
-	}
-
-	return messages, nil
-}
-
 func (s Controller) prepareAskMessagesForGenerationWithPinnedContext(
 	ctx context.Context,
 	meta *messageContext,
