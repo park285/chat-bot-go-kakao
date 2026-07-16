@@ -14,7 +14,8 @@ import (
 
 const (
 	researchResponseFormatName = "web_search_research"
-	fixedResearchModel         = "gpt-5.6-luna"
+	fixedWebSearchModel        = "gpt-5.6-luna"
+	jsonSchemaTypeKey          = "type"
 	defaultDecisionInvariant   = "Decide whether external web search is required. Return strict JSON only."
 	defaultDecisionDeveloper   = "Search only for current, verification, unfamiliar, high-risk, or explicit-search requests."
 )
@@ -67,12 +68,13 @@ type researchInput struct {
 func NewPipeline(cfg Config) (*Pipeline, error) {
 	model := strings.TrimSpace(cfg.Model)
 	if model == "" {
-		model = fixedResearchModel
+		model = fixedWebSearchModel
 	}
 
 	decisionInvariant := strings.TrimSpace(cfg.DecisionInvariant)
 	decisionDeveloper := strings.TrimSpace(cfg.DecisionDeveloper)
 	decisionSchema := cfg.DecisionSchema
+
 	if decisionInvariant == "" && decisionDeveloper == "" && len(decisionSchema) == 0 {
 		decisionInvariant = defaultDecisionInvariant
 		decisionDeveloper = defaultDecisionDeveloper
@@ -81,6 +83,7 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 
 	invariant := strings.TrimSpace(cfg.Invariant)
 	developer := strings.TrimSpace(cfg.Developer)
+
 	if cfg.Generator == nil || cfg.Guard == nil ||
 		decisionInvariant == "" || decisionDeveloper == "" || len(decisionSchema) == 0 ||
 		invariant == "" || developer == "" || len(cfg.Schema) == 0 {
@@ -91,10 +94,12 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 	if decisionTimeout <= 0 {
 		decisionTimeout = DefaultDecisionTimeout
 	}
+
 	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = DefaultResearchTimeout
 	}
+
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -125,16 +130,16 @@ func NewPipeline(cfg Config) (*Pipeline, error) {
 
 func defaultDecisionSchema() map[string]any {
 	return map[string]any{
-		"type":                 "object",
+		jsonSchemaTypeKey:      "object",
 		"additionalProperties": false,
 		"required":             []string{"needs_search", "reason", "query"},
 		"properties": map[string]any{
-			"needs_search": map[string]any{"type": "boolean"},
+			"needs_search": map[string]any{jsonSchemaTypeKey: "boolean"},
 			"reason": map[string]any{
-				"type": "string",
-				"enum": []string{"stable", "current", "verification", "unfamiliar", "high_risk", "explicit_search", "explicit_no_search"},
+				jsonSchemaTypeKey: "string",
+				"enum":            []string{"stable", "current", "verification", "unfamiliar", "high_risk", "explicit_search", "explicit_no_search"},
 			},
-			"query": map[string]any{"type": "string", "maxLength": MaxDecisionQueryRunes},
+			"query": map[string]any{jsonSchemaTypeKey: "string", "maxLength": MaxDecisionQueryRunes},
 		},
 	}
 }
@@ -170,16 +175,21 @@ func (p *Pipeline) buildRequest(query string) (*cliproxy.CompletionRequest, erro
 
 func (p *Pipeline) researchContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	timeout := p.timeout
+
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := deadline.Sub(p.now())
 		if remaining <= 0 {
 			return nil, nil, false
 		}
+
 		timeout = min(timeout, remaining/2)
 	}
+
 	if timeout < MinResearchCallBudget {
 		return nil, nil, false
 	}
+
 	researchCtx, cancel := context.WithTimeout(ctx, timeout)
+
 	return researchCtx, cancel, true
 }

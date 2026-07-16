@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 9 {
+	if generator.calls != 1 || len(generator.input.Messages) != 10 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
@@ -39,7 +40,20 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
-	assertPenultimateUserMessage(t, generator.input.Messages, "time context 18:11")
+
+	msgs := generator.input.Messages
+
+	if timeContext := msgs[len(msgs)-3]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
+		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
+	}
+
+	if searchStatus := msgs[len(msgs)-2]; searchStatus.Role != promptcomposer.MessageRoleDeveloper || !strings.HasPrefix(searchStatus.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
+		t.Fatalf("penultimate message = %#v, want trusted web search status developer message", searchStatus)
+	}
+
+	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
+		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
+	}
 
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {

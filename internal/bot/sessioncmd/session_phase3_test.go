@@ -9,12 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const (
-	testGeminiChatModel = "gemini-3.1-pro-preview"
-	testKimiChatModel   = "kimi-k2.6"
-	testGrokChatModel   = "grok-4.5"
-)
-
 // --- messageContext 헬퍼 테스트 ---
 
 func assertSessionKeyArgs(t *testing.T, meta *messageContext, want sessionStoreKeys) {

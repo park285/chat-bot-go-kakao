@@ -311,8 +311,7 @@ type SessionConfig struct {
 	MaxPinned                      int           // SESSION_MAX_PINNED (기본 10)
 	MaxListSize                    int           // SESSION_MAX_LIST_SIZE (기본 20)
 	IndexPruneInterval             time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AllowedModels                  []string      // Deprecated compatibility field; always empty.
-	RetiredAllowedModelsConfigured bool          // stale SESSION_ALLOWED_MODELS(_FILE) presence
+	RetiredAllowedModelsConfigured bool          // 은퇴한 SESSION_ALLOWED_MODELS(_FILE) 설정 여부
 	TemperatureMin                 float64       // 고정 completion temperature 하한 (항상 1.0)
 	TemperatureMax                 float64       // 고정 completion temperature 상한 (항상 1.0)
 }

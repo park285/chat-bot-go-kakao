@@ -36,7 +36,7 @@ func (c Controller) generateLawFollowUpReply(ctx context.Context, meta *MessageM
 }
 
 func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta, query string, answer cliproxy.CompletionResult, followUp bool) (AnswerResult, bool) {
-	parseModel := resolveStoredModel(answer.Model, meta.SessionModel)
+	parseModel := resolveStoredModel(answer.Model, c.Deps.ChatModel)
 	output := c.Deps.Runtime.PrepareAnswerOutput(meta, query, parseModel, answer.Text)
 
 	output.StorageText = PreserveLawGrounding(parseModel, answer.Text, output.StorageText)
@@ -73,7 +73,7 @@ func (c Controller) buildLawAnswerResult(ctx context.Context, meta *MessageMeta,
 		StorageText: output.StorageText,
 		RawAnswer:   answer.Text,
 		Usage:       answer.Usage,
-		Model:       resolveStoredModel(answer.Model, meta.SessionModel),
+		Model:       resolveStoredModel(c.Deps.ChatModel, answer.Model),
 	}, true
 }
 

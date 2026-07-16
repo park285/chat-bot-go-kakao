@@ -81,7 +81,7 @@ func newResearchTestPipeline(t *testing.T, generator Generator, guard Guard, met
 		Metrics:   metrics,
 		Invariant: invariant,
 		Developer: "bounded research developer prompt",
-		Schema:    map[string]any{"type": "object", "additionalProperties": false},
+		Schema:    map[string]any{jsonSchemaTypeKey: "object", "additionalProperties": false},
 		Timeout:   DefaultResearchTimeout,
 		Now:       func() time.Time { return time.Date(2026, time.July, 12, 8, 0, 0, 0, time.FixedZone("KST", 9*60*60)) },
 	})
@@ -104,7 +104,7 @@ func TestResearchPipelineOwnsBoundOutputGuard(t *testing.T) {
 func assertIsolatedResearchRequest(t *testing.T, req *cliproxy.CompletionRequest) {
 	t.Helper()
 
-	if req == nil || req.AllowWebSearch || !req.DisableRetries || !req.DisableCircuitBreaker || req.CacheKey != "" || req.Model != "" {
+	if req == nil || !req.AllowWebSearch || !req.DisableRetries || !req.DisableCircuitBreaker || req.CacheKey != "" || req.Model != fixedWebSearchModel {
 		t.Fatalf("research request boundary = %#v", req)
 	}
 

@@ -9,18 +9,6 @@ import (
 
 const SessionLockTimeout = sessionLockTimeout
 
-func UserFacingModelNames(models []string) []string {
-	return userFacingModelNames(models)
-}
-
-func ValidateUserFacingModelAliases(models []string) error {
-	if err := validateUserFacingModelAliases(models); err != nil {
-		return fmt.Errorf("validate user facing model aliases: %w", err)
-	}
-
-	return nil
-}
-
 func (s Controller) ResolveActiveSession(ctx context.Context, meta *messageContext) error {
 	if err := s.resolveActiveSession(ctx, meta); err != nil {
 		return fmt.Errorf("resolve active session: %w", err)
@@ -85,12 +73,4 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *message
 
 func (s Controller) HandleSessionModelCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	s.handleSessionModelCommand(ctx, meta, parsed)
-}
-
-func (s Controller) HandleSessionModelSetCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.handleSessionModelSetCommand(ctx, meta, parsed)
-}
-
-func (s Controller) HandleSessionModelResetCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
-	s.handleSessionModelResetCommand(ctx, meta, parsed)
 }

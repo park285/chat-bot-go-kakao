@@ -109,6 +109,10 @@ type BotMetrics interface {
 	ObserveBotSessionAppendFailure()
 }
 
+type PromiseCorrectionMetrics interface {
+	ObservePromiseCorrection(observation PromiseCorrectionObservation)
+}
+
 type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }

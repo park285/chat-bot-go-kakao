@@ -35,7 +35,6 @@ var knownContextWindows = map[string]int{
 	"gpt-5.6-sol":         372000,
 	"gpt-5.6-terra":       372000,
 	"gpt-5.6-luna":        372000,
-	"grok-4.5":            500000,
 }
 
 var knownContextWindowPrefixes = []struct {

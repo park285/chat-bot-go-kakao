@@ -1,6 +1,10 @@
 package bot
 
-import "time"
+import (
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+)
 
 //nolint:interfacebloat // Bot metrics는 no-op 구현과 함께 하나의 명시적 계약으로 의도적으로 유지한다.
 type botMetrics interface {
@@ -21,6 +25,7 @@ type botMetrics interface {
 	ObserveDrawQueueFull()
 	ObserveCommandQueueFull()
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
+	ObservePromiseCorrection(observation answer.PromiseCorrectionObservation)
 }
 
 type noopBotMetrics struct{}
@@ -66,3 +71,5 @@ func (noopBotMetrics) ObserveDrawQueueFull() {}
 func (noopBotMetrics) ObserveCommandQueueFull() {}
 
 func (noopBotMetrics) ObserveLLMGeneration(time.Duration, int, int) {}
+
+func (noopBotMetrics) ObservePromiseCorrection(answer.PromiseCorrectionObservation) {}

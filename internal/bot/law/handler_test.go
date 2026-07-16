@@ -65,7 +65,7 @@ func TestLawFollowUpCasePattern(t *testing.T) {
 func TestLawCompletionModel(t *testing.T) {
 	t.Parallel()
 
-	ctrl := Controller{}
+	ctrl := Controller{Deps: Deps{ChatModel: "  " + defaultLawCompletionModel + "  "}}
 	assert.Equal(t, defaultLawCompletionModel, ctrl.lawCompletionModel())
 }
 

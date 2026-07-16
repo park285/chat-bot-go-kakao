@@ -14,8 +14,7 @@ import (
 const trustedSearchStatusPrefix = "TRUSTED_WEB_SEARCH_STATUS\n"
 
 type webSearchResolution struct {
-	Context     cliproxy.Message
-	HasContext  bool
+	Contexts    []cliproxy.Message
 	ReplySuffix string
 }
 
@@ -26,7 +25,7 @@ func resolveSelectiveWebSearch(
 	messages []cliproxy.Message,
 ) webSearchResolution {
 	if pipeline == nil {
-		return webSearchResolution{Context: searchStatusMessage("disabled", ""), HasContext: true}
+		return webSearchResolution{Contexts: []cliproxy.Message{searchStatusMessage("disabled", "")}}
 	}
 
 	decision, err := pipeline.Decide(ctx, messages)
@@ -34,10 +33,12 @@ func resolveSelectiveWebSearch(
 		if logger != nil {
 			logger.Warn("web_search_decision_failed")
 		}
-		return webSearchResolution{Context: searchStatusMessage("decision_error", ""), HasContext: true}
+
+		return webSearchResolution{Contexts: []cliproxy.Message{searchStatusMessage("decision_error", "")}}
 	}
+
 	if !decision.NeedsSearch {
-		return webSearchResolution{Context: searchStatusMessage("not_used", string(decision.Reason)), HasContext: true}
+		return webSearchResolution{Contexts: []cliproxy.Message{searchStatusMessage("not_used", string(decision.Reason))}}
 	}
 
 	evidence, researchErr := pipeline.ResearchEvidence(ctx, decision.Query)
@@ -45,16 +46,18 @@ func resolveSelectiveWebSearch(
 		if logger != nil {
 			logger.Warn("web_search_research_failed")
 		}
+
 		return webSearchResolution{
-			Context:     searchStatusMessage("error", string(decision.Reason)),
-			HasContext:  true,
+			Contexts:    []cliproxy.Message{searchStatusMessage("error", string(decision.Reason))},
 			ReplySuffix: "\n\n[웹 검색 실패: 최신 정보 확인 불가]",
 		}
 	}
 
 	return webSearchResolution{
-		Context:     combineSearchContext(searchStatusMessage("used", string(decision.Reason)), evidence.Message),
-		HasContext:  true,
+		Contexts: []cliproxy.Message{
+			searchStatusMessage("used", string(decision.Reason)),
+			{Role: cliproxy.MessageRoleUser, Content: evidence.Message.Content},
+		},
 		ReplySuffix: formatCitationSuffix(evidence.Citations),
 	}
 }
@@ -64,34 +67,33 @@ func searchStatusMessage(status, reason string) cliproxy.Message {
 	return cliproxy.Message{Role: cliproxy.MessageRoleDeveloper, Content: trustedSearchStatusPrefix + content}
 }
 
-func combineSearchContext(status, evidence cliproxy.Message) cliproxy.Message {
-	return cliproxy.Message{
-		Role:    cliproxy.MessageRoleUser,
-		Content: status.Content + "\n" + evidence.Content,
-	}
-}
-
 func formatCitationSuffix(citations []websearch.Citation) string {
 	if len(citations) == 0 {
 		return ""
 	}
 
 	var builder strings.Builder
+
 	builder.WriteString("\n\n[웹 검색 적용]\n출처:")
+
 	for _, citation := range citations {
 		title := strings.TrimSpace(citation.Title)
 		url := strings.TrimSpace(citation.URL)
+
 		if title == "" || url == "" {
 			continue
 		}
+
 		builder.WriteString("\n- ")
 		builder.WriteString(title)
 		builder.WriteString(" — ")
 		builder.WriteString(url)
 	}
+
 	if builder.String() == "\n\n[웹 검색 적용]\n출처:" {
 		return ""
 	}
+
 	return builder.String()
 }
 
@@ -99,6 +101,7 @@ func decorateWebSearchReply(reply, suffix string) string {
 	if strings.TrimSpace(suffix) == "" {
 		return reply
 	}
+
 	return strings.TrimRight(reply, " \t\r\n") + suffix
 }
 
@@ -115,14 +118,16 @@ func withWebResearchContext(
 	if len(decisionMessages) == 0 {
 		decisionMessages = []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: query}}
 	}
+
 	resolution := resolveSelectiveWebSearch(ctx, pipeline, logger, decisionMessages)
-	if !resolution.HasContext {
+	if len(resolution.Contexts) == 0 {
 		return messages
 	}
-	return insertBeforeFinalUser(messages, resolution.Context)
+
+	return insertBeforeFinalUser(messages, resolution.Contexts...)
 }
 
-func insertBeforeFinalUser(messages []cliproxy.Message, contextMessage cliproxy.Message) []cliproxy.Message {
+func insertBeforeFinalUser(messages []cliproxy.Message, contextMessages ...cliproxy.Message) []cliproxy.Message {
 	insertAt := len(messages)
 	for i, v := range slices.Backward(messages) {
 		if v.Role == cliproxy.MessageRoleUser {
@@ -131,9 +136,11 @@ func insertBeforeFinalUser(messages []cliproxy.Message, contextMessage cliproxy.
 		}
 	}
 
-	out := make([]cliproxy.Message, 0, len(messages)+1)
+	out := make([]cliproxy.Message, 0, len(messages)+len(contextMessages))
+
 	out = append(out, messages[:insertAt]...)
-	out = append(out, contextMessage)
+	out = append(out, contextMessages...)
 	out = append(out, messages[insertAt:]...)
+
 	return out
 }

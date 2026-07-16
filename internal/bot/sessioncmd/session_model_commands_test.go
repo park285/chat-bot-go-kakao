@@ -7,8 +7,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
+const persistedLegacyModel = "grok-4.5"
+
 func fixedModelTestMessages(t *testing.T) *messageprovider.Provider {
 	t.Helper()
+
 	provider, err := messageprovider.NewFromYAML(`
 bot:
   session:
@@ -22,17 +25,18 @@ bot:
 	if err != nil {
 		t.Fatalf("NewFromYAML() error = %v", err)
 	}
+
 	return provider
 }
 
 func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 	t.Parallel()
 
-	for _, input := range []string{"!모델", "!모델 gpt-5.6-luna", "!모델 grok-4.5", "!모델 리셋"} {
-		input := input
+	for _, input := range []string{"!모델", "!모델 gpt-5.6-luna", "!모델 " + persistedLegacyModel, "!모델 리셋"} {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()
-			memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "grok-4.5"}}
+
+			memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel}}
 			replier := &collectingReplier{}
 			svc := newPartialServiceForTest(partialServiceForTest{
 				memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t),
@@ -41,6 +45,7 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 
 			svc.HandleIncoming(t.Context(), &IncomingMessage{Text: input, RoomID: testRoomID, UserID: testUserID})
 			assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna (고정)")
+
 			if memoryClient.chatSetCalls != 0 {
 				t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
 			}
@@ -48,33 +53,23 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 	}
 }
 
-func TestLegacyModelHandlersDelegateToFixedStatusWithoutWrites(t *testing.T) {
+func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []parse.ParsedCommand{
-		{Kind: parse.CommandSessionModel},
-		{Kind: parse.CommandSessionModelSet, Prompt: "grok-4.5"},
-		{Kind: parse.CommandSessionModelReset},
-	} {
-		memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "grok-4.5"}}
-		replier := &collectingReplier{}
-		svc := newPartialServiceForTest(partialServiceForTest{
-			memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: fixedChatModel,
-		})
-		controller := Controller{Deps: svc.Deps()}
-		meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
-		switch command.Kind {
-		case parse.CommandSessionModelSet:
-			controller.handleSessionModelSetCommand(t.Context(), meta, command)
-		case parse.CommandSessionModelReset:
-			controller.handleSessionModelResetCommand(t.Context(), meta, command)
-		default:
-			controller.handleSessionModelCommand(t.Context(), meta, command)
-		}
-		assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna (고정)")
-		if memoryClient.chatSetCalls != 0 {
-			t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
-		}
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel}}
+	replier := &collectingReplier{}
+	svc := newPartialServiceForTest(partialServiceForTest{
+		memory: memoryClient, irisClient: replier, messages: fixedModelTestMessages(t), defaultChatModel: fixedChatModel,
+	})
+	controller := Controller{Deps: svc.Deps()}
+	meta := &messageContext{RoomID: testRoomID, UserID: testUserID}
+
+	controller.handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
+
+	assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna (고정)")
+
+	if memoryClient.chatSetCalls != 0 {
+		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
 	}
 }
 
@@ -82,14 +77,16 @@ func TestLoadUserChatSettingsIgnoresPersistedModelAndTemperature(t *testing.T) {
 	t.Parallel()
 
 	temperature := 0.3
-	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: "grok-4.5", Temperature: &temperature}}
+	memoryClient := &stubMemoryContextClient{chatSettings: UserChatSettings{Model: persistedLegacyModel, Temperature: &temperature}}
 	svc := newPartialServiceForTest(partialServiceForTest{memory: memoryClient, defaultChatModel: fixedChatModel})
-	meta := &messageContext{SessionModel: "grok-4.5", SessionTemperature: &temperature}
+	meta := &messageContext{SessionModel: persistedLegacyModel, SessionTemperature: &temperature}
 
 	(Controller{Deps: svc.Deps()}).loadUserChatSettings(t.Context(), meta)
+
 	if meta.SessionModel != fixedChatModel || meta.SessionTemperature != nil {
 		t.Fatalf("session overrides = model %q temperature %v", meta.SessionModel, meta.SessionTemperature)
 	}
+
 	if memoryClient.chatSetCalls != 0 {
 		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
 	}
@@ -106,6 +103,7 @@ func TestHandleIncomingTemperatureCommandIgnored(t *testing.T) {
 	})
 
 	svc.HandleIncoming(t.Context(), &IncomingMessage{Text: "!온도 0.7", RoomID: testRoomID, UserID: testUserID})
+
 	if memoryClient.chatSetCalls != 0 || len(replier.messages) != 0 || metrics.ignored != 1 {
 		t.Fatalf("writes/replies/ignored = %d/%v/%d", memoryClient.chatSetCalls, replier.messages, metrics.ignored)
 	}
@@ -118,6 +116,7 @@ func TestPromptCacheKeyUsesFixedRuntimeModelAndIgnoresTemperature(t *testing.T) 
 	meta := &messageContext{ActiveSessionID: "SID-CK", SessionModel: fixedChatModel, SessionTemperature: &temperature}
 	got := promptCacheKey(meta)
 	want := "kakao:" + truncatedHash("SID-CK:"+fixedChatModel)
+
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}

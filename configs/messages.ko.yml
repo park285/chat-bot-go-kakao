@@ -18,9 +18,7 @@ bot:
     !세션 삭제 <번호> : 세션 삭제
 
     설정
-    !모델 : 현재 모델 보기
-    !모델 <모델명> : 사용 가능 모델 = {Models}
-    !모델 리셋 : 모델 기본값 복원
+    !모델 : 현재 고정 모델 보기
 
     기타
     !한강
@@ -42,9 +40,6 @@ bot:
     예시: !그림 해질녘 바다 위 등대
     예시: 이미지에 답장해서 !그림 배경을 밤하늘로 바꿔줘
     예시: !세션 2
-    예시: !모델 {ModelExample}
-    예시: !모델 5.5
-    예시: !모델 kimi26
   convert:
     usage: |-
       !변환 <마크다운 텍스트>
@@ -196,13 +191,6 @@ bot:
     pin_done: "세션 [{Seq}]을 고정했습니다. (자동 만료 없음)"
     unpin_done: "세션 [{Seq}] 고정을 해제했습니다."
     model_fixed: "현재 모델: gpt-5.6-luna (고정)"
-    model_current: "현재 모델: {Model} (기본: {Default})"
-    model_set: "모델을 {Model}로 변경했습니다."
-    model_reset: "모델을 기본값으로 되돌렸습니다."
-    model_available: "사용 가능 모델: {Models}"
-    model_disabled: "모델 선택 기능이 비활성화되어 있습니다."
-    model_default_label: "기본값"
-    model_system_default: "기본값"
     compressing: "대화 맥락을 요약하고 있습니다..."
     errors:
       unavailable: "세션 관리 기능을 사용할 수 없습니다."
@@ -211,7 +199,6 @@ bot:
       already_current: "이미 해당 세션을 사용 중입니다."
       list_failed: "세션 목록을 불러오지 못했습니다."
       load_failed: "세션을 불러오지 못했습니다."
-      model_not_allowed: "허용되지 않는 모델입니다. 사용 가능: {Models}"
       pinned_limit: "고정 세션 수가 한도({Max})에 도달했습니다."
   notify:
     progress: "답변을 생성하고 있습니다. 잠시만 기다려주세요."

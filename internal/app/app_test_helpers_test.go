@@ -170,13 +170,7 @@ bot:
     delete_done: "session_delete_done"
     pin_done: "session_pin_done"
     unpin_done: "session_unpin_done"
-    model_current: "session_model_current"
-    model_set: "session_model_set"
-    model_reset: "session_model_reset"
-    model_available: "session_model_available"
-    model_disabled: "session_model_disabled"
-    model_default_label: "session_model_default_label"
-    model_system_default: "session_model_system_default"
+    model_fixed: "session_model_fixed"
     compressing: "session_compressing"
     errors:
       unavailable: "session_unavailable"
@@ -185,7 +179,6 @@ bot:
       already_current: "session_already_current"
       list_failed: "session_list_failed"
       load_failed: "session_load_failed"
-      model_not_allowed: "session_model_not_allowed"
       pinned_limit: "session_pinned_limit"
   errors:
     generation_failed: "generation_failed"

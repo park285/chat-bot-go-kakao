@@ -6,18 +6,15 @@ import (
 	"testing"
 )
 
-func TestValidateRejectsAmbiguousSessionModelAliases(t *testing.T) {
+func TestValidateRejectsRetiredSessionAllowedModels(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidConfig()
 
-	cfg.Session.AllowedModels = []string{
-		testModelGPT54Mini,
-		"gpt 5.4 mini",
-	}
+	cfg.Session.RetiredAllowedModelsConfigured = true
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-4-mini"`,
+		"SESSION_ALLOWED_MODELS is retired and must be removed from the rendered environment",
 	)
 }
 
@@ -101,51 +98,6 @@ func TestConfigRequiresH3ServerTransport(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "CHATBOTGO_HTTP_TRANSPORTS must include h3") {
 		t.Fatalf("ValidateBot() error = %v, want h3 required", err)
 	}
-}
-
-func TestValidateRejectsAmbiguousGPT55ConvenienceAliases(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.AllowedModels = []string{
-		testModelGPT55,
-		"gpt55",
-	}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "gpt-5-5"`,
-	)
-}
-
-func TestValidateRejectsAmbiguousKimiSessionModelAliases(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.AllowedModels = []string{
-		testModelKimiK26,
-		"kimi-2.6",
-	}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-6"`,
-	)
-}
-
-func TestValidateRejectsAmbiguousKimiConvenienceAliases(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidConfig()
-
-	cfg.Session.AllowedModels = []string{
-		testModelKimiK26,
-		"kimi26",
-	}
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`SESSION_ALLOWED_MODELS has ambiguous user-facing model alias "kimi-2-6"`,
-	)
 }
 
 func TestValidate(t *testing.T) {

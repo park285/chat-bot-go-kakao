@@ -217,34 +217,27 @@ func TestLoadDefaultsIMA2ImageSizeToPortrait(t *testing.T) {
 	}
 }
 
-func TestLoadDefaultsSessionAllowedModels(t *testing.T) {
+func TestLoadRetiresSessionAllowedModelsWhenUnset(t *testing.T) {
 	t.Setenv("SESSION_ALLOWED_MODELS", "")
 	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
 
 	cfg := &Config{}
 	applyBotSessionAndMessageEnvConfig(cfg)
 
-	want := []string{
-		testModelGPT54Mini,
-	}
-	if !slices.Equal(cfg.Session.AllowedModels, want) {
-		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
+	if cfg.Session.RetiredAllowedModelsConfigured {
+		t.Fatal("RetiredAllowedModelsConfigured = true, want false when env unset")
 	}
 }
 
-func TestLoadDefaultsSessionAllowedModelsIncludesKimiDefaultModel(t *testing.T) {
-	t.Setenv("SESSION_ALLOWED_MODELS", "")
+func TestLoadFlagsRetiredSessionAllowedModelsWhenConfigured(t *testing.T) {
+	t.Setenv("SESSION_ALLOWED_MODELS", "gpt-5.4-mini")
 	t.Setenv("SESSION_ALLOWED_MODELS_FILE", "")
 
-	cfg := &Config{CLIProxyConfig: CLIProxyConfig{CLIProxyModel: " kimi-k2.6 "}}
+	cfg := &Config{}
 	applyBotSessionAndMessageEnvConfig(cfg)
 
-	want := []string{
-		testModelGPT54Mini,
-		testModelKimiK26,
-	}
-	if !slices.Equal(cfg.Session.AllowedModels, want) {
-		t.Fatalf("Session.AllowedModels = %v, want %v", cfg.Session.AllowedModels, want)
+	if !cfg.Session.RetiredAllowedModelsConfigured {
+		t.Fatal("RetiredAllowedModelsConfigured = false, want true when env configured")
 	}
 }
 

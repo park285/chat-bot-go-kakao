@@ -30,14 +30,6 @@ func assertSingleReply(t *testing.T, messages []string, want string) {
 	}
 }
 
-func assertNoReplies(t *testing.T, messages []string) {
-	t.Helper()
-
-	if len(messages) != 0 {
-		t.Fatalf("messages = %#v, want no replies", messages)
-	}
-}
-
 type replier interface {
 	SendReply(context.Context, ReplyCommand) error
 }
@@ -51,19 +43,18 @@ type userLocker interface {
 }
 
 type partialServiceForTest struct {
-	catalog              Catalog
-	defaultChatModel     string
-	irisClient           replier
-	memory               MemoryContextClient
-	messages             *messageprovider.Provider
-	metadataRepo         MetadataRepo
-	metrics              *stubMetrics
-	sessions             SessionStore
-	sessionAllowedModels []string
-	sessionMaxCount      int
-	sessionMaxListSize   int
-	sessionMaxPinned     int
-	userLocker           userLocker
+	catalog            Catalog
+	defaultChatModel   string
+	irisClient         replier
+	memory             MemoryContextClient
+	messages           *messageprovider.Provider
+	metadataRepo       MetadataRepo
+	metrics            *stubMetrics
+	sessions           SessionStore
+	sessionMaxCount    int
+	sessionMaxListSize int
+	sessionMaxPinned   int
+	userLocker         userLocker
 }
 
 type testService struct {
@@ -76,16 +67,15 @@ func newPartialServiceForTest(in partialServiceForTest) *testService {
 
 func (s *testService) Deps() Deps {
 	deps := Deps{
-		Catalog:              s.in.catalog,
-		MetadataRepo:         s.in.metadataRepo,
-		Sessions:             s.in.sessions,
-		Memory:               s.in.memory,
-		Messages:             s.in.messages,
-		SessionMaxCount:      s.in.sessionMaxCount,
-		SessionMaxListSize:   s.in.sessionMaxListSize,
-		SessionMaxPinned:     s.in.sessionMaxPinned,
-		SessionAllowedModels: s.in.sessionAllowedModels,
-		DefaultChatModel:     s.in.defaultChatModel,
+		Catalog:            s.in.catalog,
+		MetadataRepo:       s.in.metadataRepo,
+		Sessions:           s.in.sessions,
+		Memory:             s.in.memory,
+		Messages:           s.in.messages,
+		SessionMaxCount:    s.in.sessionMaxCount,
+		SessionMaxListSize: s.in.sessionMaxListSize,
+		SessionMaxPinned:   s.in.sessionMaxPinned,
+		DefaultChatModel:   s.in.defaultChatModel,
 	}
 
 	deps.Runtime = testSessionRuntime{deps: &deps, replier: s.in.irisClient, locker: s.in.userLocker}
@@ -99,8 +89,6 @@ func (s *testService) HandleIncoming(ctx context.Context, msg *IncomingMessage) 
 	controller := Controller{Deps: s.Deps()}
 
 	switch parsed.Kind {
-	case parse.CommandSessionModelSet:
-		controller.HandleSessionModelSetCommand(ctx, meta, parsed)
 	case parse.CommandSessionModel:
 		controller.HandleSessionModelCommand(ctx, meta, parsed)
 	case parse.CommandSessionLoad:

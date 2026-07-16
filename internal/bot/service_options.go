@@ -2,9 +2,7 @@ package bot
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
@@ -12,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -118,7 +115,6 @@ type SessionManagementOptions struct {
 	SessionMaxCount       int                 // 유저별 세션 최대 수 (기본 50)
 	SessionMaxListSize    int                 // 세션 목록 최대 항목 수 (기본 20)
 	SessionMaxPinned      int                 // 핀 세션 최대 수 (기본 10)
-	SessionAllowedModels  []string            // 허용 모델 목록 (빈 = 모델 선택 비활성화)
 	DefaultChatModel      string              // 시스템 기본 모델
 	SessionTemperatureMin float64             // 사용자 temperature 하한
 	SessionTemperatureMax float64             // 사용자 temperature 상한
@@ -198,10 +194,6 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
-	if err := sessioncmd.ValidateUserFacingModelAliases(normalizeAllowedModels(opts.SessionAllowedModels)); err != nil {
-		return fmt.Errorf("validate session allowed models: %w", err)
-	}
-
 	if !opts.StructuredOutputsEnabled {
 		return nil
 	}
@@ -223,29 +215,6 @@ func validateServiceOptions(opts *Options) error {
 	}
 
 	return nil
-}
-
-func normalizeAllowedModels(models []string) []string {
-	seen := make(map[string]struct{}, len(models))
-	out := make([]string, 0, len(models))
-
-	for _, model := range models {
-		trimmed := strings.TrimSpace(model)
-		if trimmed == "" {
-			continue
-		}
-
-		key := strings.ToLower(trimmed)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		out = append(out, trimmed)
-	}
-
-	return out
 }
 
 func isNilDependency(value any) bool {

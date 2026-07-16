@@ -16,12 +16,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
-func TestHandleAskUsageCommand_ExpandsDynamicSessionHelp(t *testing.T) {
+func TestHandleAskUsageCommandUsesFixedModelHelp(t *testing.T) {
 	t.Parallel()
 
 	messages, err := messageprovider.NewFromYAML(`
 bot:
-  usage: "models={Models} example={ModelExample}"
+  usage: "model=gpt-5.6-luna fixed"
 `)
 	if err != nil {
 		t.Fatalf("NewFromYAML() error = %v", err)
@@ -40,7 +40,7 @@ bot:
 		messages,
 		testPrompts(t),
 		metrics,
-		&Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gemini-3.1-pro-preview", "kimi-k2.6"}}},
+		&Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
 		nil,
 	)
 	if err != nil {
@@ -49,46 +49,10 @@ bot:
 
 	svc.handleAskUsageCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
 
-	assertSingleReply(t, replier.messages, "models=gpt-5.5, gpt-5.4, gpt-5.4-mini, 재미니 3.1 프로, Kimi 2.6 example=gpt-5.5")
+	assertSingleReply(t, replier.messages, "model=gpt-5.6-luna fixed")
 
 	if metrics.usageReplies != 1 {
 		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
-	}
-}
-
-func TestUsageModelExampleDefaultsToGPT55WhenSelectionDisabled(t *testing.T) {
-	t.Parallel()
-
-	if got := usageModelExample(nil); got != "gpt-5.5" {
-		t.Fatalf("usageModelExample(nil) = %q, want %q", got, "gpt-5.5")
-	}
-}
-
-func TestNewServiceRejectsAmbiguousUserFacingModelAliases(t *testing.T) {
-	t.Parallel()
-
-	opts := Options{
-		SessionManagementOptions: SessionManagementOptions{SessionAllowedModels: []string{
-			"gpt-5.4-mini",
-			"gpt 5.4 mini",
-		}},
-	}
-
-	_, err := NewService(
-		&stubSessionStore{},
-		&stubMemoryContextClient{},
-		&stubPublisher{},
-		&stubGenerator{reply: "ok"},
-		&stubReplier{},
-		allowGuard{},
-		testMessages(t),
-		testPrompts(t),
-		nil,
-		&opts,
-		nil,
-	)
-	if err == nil || !strings.Contains(err.Error(), "ambiguous user-facing model alias") {
-		t.Fatalf("NewService() error = %v, want ambiguous alias validation error", err)
 	}
 }
 

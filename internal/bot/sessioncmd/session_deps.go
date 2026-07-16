@@ -24,7 +24,6 @@ type Deps struct {
 	SessionMaxCount       int
 	SessionMaxListSize    int
 	SessionMaxPinned      int
-	SessionAllowedModels  []string
 	DefaultChatModel      string
 	SessionTemperatureMin float64
 	SessionTemperatureMax float64

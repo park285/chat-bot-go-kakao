@@ -14,7 +14,7 @@ import (
 
 const (
 	defaultModelKimi            = "kimi-k2.6"
-	defaultModelMini            = FixedChatModel
+	defaultChatModel            = FixedChatModel
 	irisWorkerProfileModeEnv    = "IRIS_WORKER_PROFILE_MODE"
 	irisWorkerProfileModeAuto   = "auto"
 	irisWorkerProfileModeStrict = "strict"
@@ -130,7 +130,7 @@ func applyBotCLIProxyEnvConfig(cfg *Config) error {
 
 	cfg.CLIProxyAPIKey = cliProxyAPIKey
 
-	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultModelMini)
+	cfg.CLIProxyModel = envutil.String("CHAT_MODEL", defaultChatModel)
 	cfg.CLIProxyProvider = envutil.String("CLIPROXY_PROVIDER", "")
 	cfg.FallbackChatModel = strings.TrimSpace(envutil.String("FALLBACK_CHAT_MODEL", ""))
 	cfg.FallbackChatProvider = strings.TrimSpace(envutil.String("FALLBACK_CHAT_PROVIDER", "google_chat_completions"))
@@ -154,7 +154,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.Session.MaxPinned = envutil.Int("SESSION_MAX_PINNED", 10)
 	cfg.Session.MaxListSize = envutil.Int("SESSION_MAX_LIST_SIZE", 20)
 	cfg.Session.IndexPruneInterval = envutil.Duration("SESSION_INDEX_PRUNE_INTERVAL", time.Hour)
-	cfg.Session.AllowedModels = nil
 	cfg.Session.RetiredAllowedModelsConfigured = strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS")) != "" || strings.TrimSpace(os.Getenv("SESSION_ALLOWED_MODELS_FILE")) != ""
 	cfg.Session.TemperatureMin = 1.0
 	cfg.Session.TemperatureMax = 1.0
@@ -197,27 +196,6 @@ func applyKimiCLIProxyFallback(cfg *Config) error {
 	}
 
 	return nil
-}
-
-func defaultSessionAllowedModels(defaultModel string) string {
-	models := make([]string, 0, 2)
-
-	models = append(models, defaultModelMini)
-
-	trimmedDefault := strings.TrimSpace(defaultModel)
-	if trimmedDefault == "" {
-		return strings.Join(models, ",")
-	}
-
-	for _, model := range models {
-		if strings.EqualFold(model, trimmedDefault) {
-			return strings.Join(models, ",")
-		}
-	}
-
-	models = append(models, trimmedDefault)
-
-	return strings.Join(models, ",")
 }
 
 const moonshotAPIHost = "api.moonshot.ai"

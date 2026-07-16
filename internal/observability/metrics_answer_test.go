@@ -1,0 +1,36 @@
+package observability
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/observability/answermetrics"
+)
+
+func TestPromiseCorrectionMetricsExposeOnlyBoundedStatus(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{
+		Status: answermetrics.PromiseCorrectionStatusSuccess, Called: true, Duration: 50 * time.Millisecond,
+	})
+	metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{
+		Status: answermetrics.PromiseCorrectionStatus("STATUS_SENTINEL"), Called: true,
+	})
+
+	body := renderMetrics(t, metrics)
+
+	for _, want := range []string{
+		"chat_bot_answer_promise_correction_calls_total 1",
+		`chat_bot_answer_promise_correction_terminal_total{status="success"} 1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Contains(body, "STATUS_SENTINEL") {
+		t.Fatalf("metric exposed unbounded status:\n%s", body)
+	}
+}

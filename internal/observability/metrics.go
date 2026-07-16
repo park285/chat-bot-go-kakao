@@ -52,11 +52,8 @@ type Metrics struct {
 	agentMemoryUpsertBatchSize *obsmetrics.Histogram
 	llmGenerationDuration      *obsmetrics.Histogram
 	guardEvaluations           *obsmetrics.CounterVec
-	webSearchResearchDuration  *obsmetrics.Histogram
-	webSearchResearchTerminal  *obsmetrics.CounterVec
-	webSearchResearchCalls     atomic.Uint64
-	webSearchAcceptedSources   atomic.Uint64
-	webSearchRejectedSources   atomic.Uint64
+	webSearch                  webSearchMetrics
+	answer                     answerMetrics
 	workerDiagnosticsMu        sync.RWMutex
 	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
 }
@@ -71,8 +68,8 @@ func NewMetrics() *Metrics {
 		agentMemoryUpsertBatchSize: obsmetrics.NewHistogram(agentMemoryUpsertBatchSizeBuckets),
 		llmGenerationDuration:      obsmetrics.NewHistogram(llmGenerationDurationBuckets),
 		guardEvaluations:           newGuardEvaluationMetric(),
-		webSearchResearchDuration:  newWebSearchDurationMetric(),
-		webSearchResearchTerminal:  newWebSearchTerminalMetric(),
+		webSearch:                  newWebSearchMetrics(),
+		answer:                     newAnswerMetrics(),
 	}
 }
 
@@ -270,7 +267,7 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) {
+		if !m.writeGuardMetrics(w) || !m.writeWebSearchMetrics(w) || !m.writeAnswerMetrics(w) {
 			return
 		}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	sharedjson "github.com/park285/shared-go/pkg/json"
@@ -26,11 +27,13 @@ func promiseOnlyAnswer(raw string) bool {
 	if text == "" || utf8.RuneCountInString(text) > 180 || strings.Contains(text, "\n\n") {
 		return false
 	}
+
 	for _, pattern := range promiseOnlyPatterns {
 		if pattern.MatchString(text) {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -39,12 +42,15 @@ func extractAnswerBody(raw string) string {
 	if !strings.HasPrefix(trimmed, "{") {
 		return trimmed
 	}
+
 	var payload struct {
 		AnswerBody string `json:"answer_body"`
 	}
+
 	if err := sharedjson.Unmarshal([]byte(trimmed), &payload); err == nil && strings.TrimSpace(payload.AnswerBody) != "" {
 		return payload.AnswerBody
 	}
+
 	return trimmed
 }
 
@@ -56,7 +62,10 @@ func (s Controller) correctPromiseOnlyAnswer(
 	if !promiseOnlyAnswer(answer.Text) {
 		return answer, nil
 	}
+
 	if req == nil || s.Deps.Generator == nil {
+		s.observePromiseCorrection(PromiseCorrectionObservation{Status: PromiseCorrectionStatusUnavailable})
+
 		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
 	}
 
@@ -65,15 +74,39 @@ func (s Controller) correctPromiseOnlyAnswer(
 		Content: "이전 출력은 미래 행동 약속뿐이어서 사용할 수 없습니다. 제공된 컨텍스트만 사용해 지금 이 응답 안에서 완결된 답변을 작성하세요. 검색 도구를 호출하거나 나중에 확인하겠다고 약속하지 마세요.",
 	}
 	correctedReq := *req
+
 	correctedReq.Messages = insertBeforeFinalUser(req.Messages, corrective)
 	correctedReq.AllowWebSearch = false
 
+	startedAt := time.Now()
 	corrected, err := s.Deps.Generator.Complete(ctx, &correctedReq)
+	duration := time.Since(startedAt)
+
 	if err != nil {
+		s.observePromiseCorrection(PromiseCorrectionObservation{
+			Status: PromiseCorrectionStatusCallError, Called: true, Duration: duration,
+		})
+
 		return cliproxy.CompletionResult{}, fmt.Errorf("correct promise-only answer: %w", err)
 	}
+
 	if promiseOnlyAnswer(corrected.Text) {
+		s.observePromiseCorrection(PromiseCorrectionObservation{
+			Status: PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
+		})
+
 		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
 	}
+
+	s.observePromiseCorrection(PromiseCorrectionObservation{
+		Status: PromiseCorrectionStatusSuccess, Called: true, Duration: duration,
+	})
+
 	return corrected, nil
+}
+
+func (s Controller) observePromiseCorrection(observation PromiseCorrectionObservation) {
+	if metrics, ok := s.Deps.Metrics.(PromiseCorrectionMetrics); ok {
+		metrics.ObservePromiseCorrection(observation)
+	}
 }

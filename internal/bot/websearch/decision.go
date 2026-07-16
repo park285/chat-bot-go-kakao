@@ -31,27 +31,39 @@ func (p *Pipeline) Decide(ctx context.Context, messages []cliproxy.Message) (Dec
 	request, err := p.buildDecisionRequest(messages)
 	if err != nil {
 		p.observeDecision(DecisionObservation{Status: DecisionStatusInvalid})
+
 		return Decision{}, ErrInvalidDecision
 	}
 
 	decisionCtx, cancel, ok := p.decisionContext(ctx)
 	if !ok {
 		p.observeDecision(DecisionObservation{Status: DecisionStatusTimeout})
+
 		return Decision{}, ErrDecisionTimeout
 	}
+
 	defer cancel()
 
 	startedAt := p.now()
 	result, callErr := p.generator.Complete(decisionCtx, request)
 	duration := max(time.Duration(0), p.now().Sub(startedAt))
+
 	if callErr != nil {
+		if errors.Is(decisionCtx.Err(), context.DeadlineExceeded) || errors.Is(callErr, context.DeadlineExceeded) {
+			p.observeDecision(DecisionObservation{Status: DecisionStatusTimeout, Called: true, Duration: duration})
+
+			return Decision{}, ErrDecisionTimeout
+		}
+
 		p.observeDecision(DecisionObservation{Status: DecisionStatusCallError, Called: true, Duration: duration})
+
 		return Decision{}, ErrDecisionCall
 	}
 
 	decision, decodeErr := decodeDecision(result.Text)
 	if decodeErr != nil || !validDecision(decision) {
 		p.observeDecision(DecisionObservation{Status: DecisionStatusInvalid, Called: true, Duration: duration})
+
 		return Decision{}, ErrInvalidDecision
 	}
 
@@ -73,17 +85,21 @@ func (p *Pipeline) buildDecisionRequest(messages []cliproxy.Message) (*cliproxy.
 
 	inputMessages := make([]decisionMessage, 0, len(messages))
 	totalRunes := 0
+
 	for _, message := range messages {
 		content := strings.TrimSpace(message.Content)
 		if content == "" {
 			continue
 		}
+
 		totalRunes += utf8.RuneCountInString(content)
 		if totalRunes > MaxDecisionInputRunes {
 			return nil, ErrInvalidDecision
 		}
-		inputMessages = append(inputMessages, decisionMessage{Role: string(message.Role), Content: content})
+
+		inputMessages = append(inputMessages, decisionMessage{Role: message.Role, Content: content})
 	}
+
 	if len(inputMessages) == 0 {
 		return nil, ErrInvalidDecision
 	}
@@ -121,17 +137,22 @@ func (p *Pipeline) decisionContext(ctx context.Context) (context.Context, contex
 	if timeout <= 0 {
 		timeout = DefaultDecisionTimeout
 	}
+
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := deadline.Sub(p.now())
 		if remaining <= 0 {
 			return nil, nil, false
 		}
+
 		timeout = min(timeout, remaining)
 	}
+
 	if timeout <= 0 {
 		return nil, nil, false
 	}
+
 	decisionCtx, cancel := context.WithTimeout(ctx, timeout)
+
 	return decisionCtx, cancel, true
 }
 
@@ -139,16 +160,20 @@ func decodeDecision(raw string) (Decision, error) {
 	if len(raw) == 0 || len(raw) > MaxEncodedDecisionBytes {
 		return Decision{}, ErrInvalidDecision
 	}
+
 	decoder := sharedjson.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
 
 	var decision Decision
+
 	if err := decoder.Decode(&decision); err != nil {
 		return Decision{}, fmt.Errorf("decode search decision: %w", err)
 	}
+
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return Decision{}, ErrInvalidDecision
 	}
+
 	return decision, nil
 }
 
@@ -157,12 +182,15 @@ func validDecision(decision Decision) bool {
 	if _, ok := allowedDecisionReasons[decision.Reason]; !ok {
 		return false
 	}
+
 	if utf8.RuneCountInString(decision.Query) > MaxDecisionQueryRunes {
 		return false
 	}
+
 	if decision.NeedsSearch {
 		return decision.Query != "" && decision.Reason != DecisionReasonStable && decision.Reason != DecisionReasonExplicitNoSearch
 	}
+
 	return decision.Query == ""
 }
 
@@ -170,6 +198,7 @@ func (p *Pipeline) observeDecision(observation DecisionObservation) {
 	if p == nil || p.metrics == nil {
 		return
 	}
+
 	if metrics, ok := p.metrics.(DecisionMetrics); ok {
 		metrics.ObserveWebSearchDecision(observation)
 	}

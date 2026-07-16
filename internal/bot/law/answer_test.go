@@ -4,7 +4,38 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
+
+func TestBuildLawAnswerResultIgnoresStoredSessionModel(t *testing.T) {
+	t.Parallel()
+
+	const primaryModel = "gpt-5.6-luna"
+
+	harness := newLawControllerHarness(t)
+
+	harness.controller.Deps.ChatModel = primaryModel
+
+	meta := testLawMeta()
+
+	meta.SessionModel = "grok-4.5"
+
+	result, ok := harness.controller.buildLawAnswerResult(
+		t.Context(),
+		meta,
+		"법령 질문",
+		cliproxy.CompletionResult{Text: testLawAnswer},
+		false,
+	)
+	if !ok {
+		t.Fatal("buildLawAnswerResult() rejected a safe answer")
+	}
+
+	if result.Model != primaryModel {
+		t.Fatalf("result.Model = %q, want %q", result.Model, primaryModel)
+	}
+}
 
 func TestPreserveLawGrounding(t *testing.T) {
 	t.Parallel()

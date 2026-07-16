@@ -92,7 +92,6 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		SessionMaxCount:       s.sessionMaxCount,
 		SessionMaxListSize:    s.sessionMaxListSize,
 		SessionMaxPinned:      s.sessionMaxPinned,
-		SessionAllowedModels:  s.sessionAllowedModels,
 		DefaultChatModel:      s.defaultChatModel,
 		SessionTemperatureMin: s.sessionTemperatureMin,
 		SessionTemperatureMax: s.sessionTemperatureMax,

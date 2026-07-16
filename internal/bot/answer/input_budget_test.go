@@ -156,10 +156,10 @@ func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
 
-	require.Equal(t, 2, generator.countCalls)
+	require.Equal(t, 3, generator.countCalls)
 	require.Equal(t, 1, generator.completeCalls)
-	require.Equal(t, 2, sessions.compactCalls)
-	assert.Equal(t, []int{13000, 5000}, sessions.compactInput)
+	require.Equal(t, 3, sessions.compactCalls)
+	assert.Equal(t, []int{13000, 5000, 5000}, sessions.compactInput)
 	assert.Contains(t, runtime.logStages, "pre_generation_compacted")
 	assert.Contains(t, runtime.logStages, "input_tokens_preflight_counted")
 	require.Equal(t, 1, sessions.appendCalls)

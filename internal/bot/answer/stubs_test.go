@@ -270,6 +270,7 @@ type stubMetrics struct {
 	generationFailed     int
 	safetyBlocked        int
 	sessionAppendFailed  int
+	promiseCorrections   []PromiseCorrectionObservation
 	llmGenerations       int
 	llmInputTokens       int
 	llmCachedInputTokens int
@@ -280,6 +281,9 @@ func (s *stubMetrics) ObserveBotTemplateFailure()      { s.templateFailures++ }
 func (s *stubMetrics) ObserveBotGenerationFailure()    { s.generationFailed++ }
 func (s *stubMetrics) ObserveBotSafetyBlocked()        { s.safetyBlocked++ }
 func (s *stubMetrics) ObserveBotSessionAppendFailure() { s.sessionAppendFailed++ }
+func (s *stubMetrics) ObservePromiseCorrection(observation PromiseCorrectionObservation) {
+	s.promiseCorrections = append(s.promiseCorrections, observation)
+}
 
 func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	s.llmGenerations++

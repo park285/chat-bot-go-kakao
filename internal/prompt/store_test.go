@@ -291,9 +291,10 @@ func TestRepositoryBotPurposePromptsSeparateInvariantAndDeveloperContracts(t *te
 	developer := assertStaticPromptContract(t, store, "bot.developer", []string{
 		"You are 카푸봇",
 		"conscientious, accurate, natural help",
-		"Search when facts may have changed",
-		"official, primary, or first-party sources the most weight",
-		"Verify it on request, when freshness matters or stronger evidence conflicts",
+		"Use sanitized web research only when the application supplies it",
+		"never claim that a search occurred or promise to search later",
+		"official or primary sources the most weight",
+		"Verify it on request when the application supplies research",
 		"Start with the answer itself.",
 		"For claim evaluation, answer the claim as stated.",
 		"When the claim is mostly right, affirm it plainly and add the useful nuance.",
@@ -377,7 +378,7 @@ func TestRepositoryBotFinalOutputRulesDropPlainTextAndMarkdownBan(t *testing.T) 
 func TestRepositoryBotPromptSectionsStayWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	assertPromptFileBudget(t, 160, 17750)
+	assertPromptFileBudget(t, 160, 18300)
 
 	store := loadRepoPromptStore(t)
 
