@@ -149,7 +149,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 		t.Fatalf("age processing claim: %v", execErr)
 	}
 
-	recovered, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute))
+	recovered, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3)
 	if err != nil || recovered != 1 {
 		t.Fatalf("RecoverExpiredClaims() = %d, %v, want 1, nil", recovered, err)
 	}

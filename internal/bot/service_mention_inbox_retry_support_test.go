@@ -106,7 +106,7 @@ func (stub *webhookInboxStoreStub) MarkStaleClaim(context.Context, webhookinbox.
 	return nil
 }
 
-func (stub *webhookInboxStoreStub) RecoverExpiredClaims(context.Context, time.Time) (int64, error) {
+func (stub *webhookInboxStoreStub) RecoverExpiredClaims(context.Context, time.Time, int) (int64, error) {
 	return 0, nil
 }
 

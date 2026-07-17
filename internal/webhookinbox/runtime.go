@@ -195,7 +195,7 @@ func (r *Runtime) poll(ctx context.Context) {
 
 	if r.lastMaintenance.IsZero() || now.Sub(r.lastMaintenance) >= maintenanceInterval {
 		r.lastMaintenance = now
-		if _, err := r.store.RecoverExpiredClaims(ctx, now.Add(-r.config.ProcessingLease)); err != nil && !isContextDone(err) {
+		if _, err := r.store.RecoverExpiredClaims(ctx, now.Add(-r.config.ProcessingLease), r.config.MaxAttempts); err != nil && !isContextDone(err) {
 			r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Any("error", err))
 		}
 

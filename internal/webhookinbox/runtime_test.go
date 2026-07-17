@@ -13,18 +13,19 @@ import (
 )
 
 type fakeStore struct {
-	mu          sync.Mutex
-	admitted    []*webhook.Message
-	claims      [][]Item
-	claimLimits []int
-	succeeded   []Item
-	retried     []Item
-	stale       []Item
-	backlog     BacklogSnapshot
-	admitErr    error
-	resultReady chan struct{}
-	retryCtx    chan retryContextState
-	succeedWait <-chan struct{}
+	mu           sync.Mutex
+	admitted     []*webhook.Message
+	claims       [][]Item
+	claimLimits  []int
+	succeeded    []Item
+	retried      []Item
+	retryDetails []string
+	stale        []Item
+	backlog      BacklogSnapshot
+	admitErr     error
+	resultReady  chan struct{}
+	retryCtx     chan retryContextState
+	succeedWait  <-chan struct{}
 }
 
 type retryContextState struct {
@@ -85,10 +86,11 @@ func (s *fakeStore) MarkSucceeded(_ context.Context, item Item) error {
 	return nil
 }
 
-func (s *fakeStore) MarkRetry(ctx context.Context, item Item, _ string, _ time.Time, _ int) error {
+func (s *fakeStore) MarkRetry(ctx context.Context, item Item, detail string, _ time.Time, _ int) error {
 	s.mu.Lock()
 
 	s.retried = append(s.retried, item)
+	s.retryDetails = append(s.retryDetails, detail)
 
 	retryCtx := s.retryCtx
 	s.mu.Unlock()
@@ -117,7 +119,7 @@ func (s *fakeStore) MarkStaleClaim(_ context.Context, item Item) error {
 	return nil
 }
 
-func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time) (int64, error) {
+func (s *fakeStore) RecoverExpiredClaims(context.Context, time.Time, int) (int64, error) {
 	return 0, nil
 }
 
