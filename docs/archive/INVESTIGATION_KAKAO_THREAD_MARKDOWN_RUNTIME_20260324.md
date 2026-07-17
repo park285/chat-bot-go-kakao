@@ -93,8 +93,8 @@
 - 결과:
   - bot row에 `attachment={"callingPkg":"com.kakao.talk","markdown":true}` 저장
 - 관련 문서:
-  - `docs/KAKAO_MARKDOWN_REPLY_GUIDE_20260323.md`
-  - `docs/INVESTIGATION_KAKAO_MARKDOWN_TEXT_SHARE_20260323.md`
+  - `docs/archive/KAKAO_MARKDOWN_REPLY_GUIDE_20260323.md`
+  - `docs/archive/INVESTIGATION_KAKAO_MARKDOWN_TEXT_SHARE_20260323.md`
 
 ### 2. thread markdown용 sending log 생성
 
@@ -413,5 +413,5 @@ LIMIT 10;
 
 ## 관련 문서
 
-- `docs/KAKAO_MARKDOWN_REPLY_GUIDE_20260323.md`
-- `docs/INVESTIGATION_KAKAO_MARKDOWN_TEXT_SHARE_20260323.md`
+- `docs/archive/KAKAO_MARKDOWN_REPLY_GUIDE_20260323.md`
+- `docs/archive/INVESTIGATION_KAKAO_MARKDOWN_TEXT_SHARE_20260323.md`
