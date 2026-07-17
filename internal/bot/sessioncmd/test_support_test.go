@@ -2,8 +2,6 @@ package sessioncmd
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -283,19 +281,5 @@ func promptCacheKey(meta *messageContext) string {
 }
 
 func truncatedHash(input string) string {
-	const maxHexChars = 32
-
-	normalized := strings.Join(strings.Fields(strings.TrimSpace(input)), " ")
-	if normalized == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(normalized))
-	encoded := hex.EncodeToString(sum[:])
-
-	if len(encoded) <= maxHexChars {
-		return encoded
-	}
-
-	return encoded[:maxHexChars]
+	return bottypes.TruncatedLogHash(input)
 }

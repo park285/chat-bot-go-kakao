@@ -2,8 +2,6 @@ package chatstats
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"strings"
 	"time"
@@ -181,14 +179,5 @@ func maxRoomEventID(records []iris.RoomEventRecord) int64 {
 }
 
 func truncatedHash(input string) string {
-	const maxHexChars = 32
-
-	sum := sha256.Sum256([]byte(input))
-	h := hex.EncodeToString(sum[:])
-
-	if len(h) <= maxHexChars {
-		return h
-	}
-
-	return h[:maxHexChars]
+	return bottypes.TruncatedHash(input)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
@@ -76,25 +77,7 @@ func normalizeUserIDSet(userIDs []string) map[string]struct{} {
 }
 
 func normalizeStringSet(values []string) map[string]struct{} {
-	if len(values) == 0 {
-		return nil
-	}
-
-	out := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		normalized := strings.TrimSpace(value)
-		if normalized == "" {
-			continue
-		}
-
-		out[normalized] = struct{}{}
-	}
-
-	if len(out) == 0 {
-		return nil
-	}
-
-	return out
+	return bottypes.NormalizeStringSet(values)
 }
 
 func normalizeRoomIDSet(roomIDs []string) map[string]struct{} {
