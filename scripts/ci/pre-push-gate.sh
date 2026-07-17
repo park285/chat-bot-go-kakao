@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # pre-push-gate: push 전 로컬 전용 풀 품질 게이트.
 # 위임 체인: .githooks/pre-push → ~/.git-hooks/pre-push → (이 스크립트).
-# GitHub CI 는 fast gate(lint + build + test, race 제외)만 담당하고,
-# race 테스트·canonical build(바이너리)·responsibility/go-fix-drift 게이트 등 풀검증은 여기서 실행한다.
+# GitHub Actions의 ci/security workflow는 수동 dispatch 전용 검증이다.
+# 실제 push 차단용 race 테스트·canonical build(바이너리)·responsibility/go-fix-drift 게이트 등 풀검증은 여기서 실행한다.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,7 +112,7 @@ echo "════════════════════════�
 echo "  chatbotgo pre-push full gate"
 echo "════════════════════════════════════════"
 
-# 구 GitHub ci.yml fast-gate 를 로컬로 이전: 워크플로우 경계·게이트 ownership + shell 문법.
+# dispatch-only ci.yml의 secret-free fast-gate 계약을 로컬 push 게이트에서도 검증한다.
 bash scripts/ci/check-workflow-secrets.sh
 bash scripts/ci/check-workflow-secrets_test.sh
 while IFS= read -r script; do
@@ -136,7 +136,7 @@ echo "[pre-push] go test -count=1 ./..."
 go test -count=1 ./...
 cleanup_ephemeral_postgres
 
-# 의존성 취약점 스캔. GitHub CI(fast gate)에는 두지 않고 로컬 풀게이트가 책임진다.
+# 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.
 GOVULNCHECK_VERSION="v1.4.0"
 gobin="$(go env GOBIN)"
 go_tool_dir="${gobin:-$(go env GOPATH)/bin}"
