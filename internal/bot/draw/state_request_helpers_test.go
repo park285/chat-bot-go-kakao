@@ -101,6 +101,10 @@ func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *Message
 	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
+func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", ReplyPolicy{FailureLog: failureLog})
+}
+
 func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
 	if r.sendResponseMention != nil {
 		r.sendResponseMention(ctx, meta, failureLog)

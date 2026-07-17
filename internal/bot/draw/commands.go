@@ -72,9 +72,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 
 	acceptedMessageKey := drawAcceptedMessageKey(request)
 	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, release) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{
-			FailureLog: "send_draw_queue_full_message_failed",
-		})
+		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
 
 		return
 	}

@@ -124,6 +124,10 @@ func (r serviceSimRuntime) SendSimReply(ctx context.Context, meta *messageContex
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: failureLog})
 }
 
+func (r serviceSimRuntime) NotifyQueueFull(ctx context.Context, meta *messageContext, failureLog string) {
+	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
+}
+
 func (r serviceSimRuntime) SendSimAnswer(ctx context.Context, meta *messageContext, text string) bool {
 	return r.sendAnswer(ctx, meta, text)
 }

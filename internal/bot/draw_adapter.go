@@ -163,6 +163,10 @@ func (r serviceDrawRuntime) SendReplyWithPolicy(ctx context.Context, meta *draw.
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 }
 
+func (r serviceDrawRuntime) NotifyQueueFull(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
+	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
+}
+
 func (r serviceDrawRuntime) SendResponseMention(ctx context.Context, meta *draw.MessageMeta, failureLog string) {
 	r.sendResponseMention(ctx, meta, failureLog)
 }

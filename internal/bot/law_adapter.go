@@ -33,6 +33,10 @@ func (r serviceLawRuntime) SendReplyWithPolicy(ctx context.Context, meta *law.Me
 	return r.sendReplyWithPolicy(ctx, meta, message, botPolicy)
 }
 
+func (r serviceLawRuntime) NotifyQueueFull(ctx context.Context, meta *law.MessageMeta, failureLog string) {
+	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
+}
+
 func (r serviceLawRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *law.MessageMeta) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }

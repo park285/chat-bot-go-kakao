@@ -297,9 +297,7 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	if !enqueueCommandJob(ctx, s, string(parse.CommandAsk), meta, release, func(jobCtx context.Context, jobMeta *messageContext) {
 		(answer.Controller{Deps: answerDepsVal(s)}).HandleAsk(jobCtx, jobMeta, parsed.Prompt)
 	}) {
-		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.queue_full"), replyPolicy{
-			failureLog: "send_ask_queue_full_message_failed",
-		})
+		notifyQueueFull(ctx, s, meta, "bot.errors.queue_full", "send_ask_queue_full_message_failed")
 
 		return
 	}

@@ -130,6 +130,10 @@ func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *MessageMeta,
 	return true
 }
 
+func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), ReplyPolicy{FailureLog: failureLog})
+}
+
 func (r imageRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool {
 	r.h.resolveCalls++
 	if r.h.resolveFn != nil {
