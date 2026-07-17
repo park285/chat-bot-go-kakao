@@ -29,7 +29,7 @@ type processingStore interface {
 }
 
 type maintenanceStore interface {
-	RecoverExpiredClaims(context.Context, time.Time) (int64, error)
+	RecoverExpiredClaims(context.Context, time.Time, int) (int64, error)
 	MarkStaleBefore(context.Context, time.Time) (int64, error)
 	PruneTerminalBefore(context.Context, time.Time, int) (int64, error)
 	ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error)

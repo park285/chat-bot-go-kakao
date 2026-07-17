@@ -201,6 +201,8 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
 
 	items := make([]Item, 0, limit)
 
+	var undecodable []Item
+
 	for rows.Next() {
 		var (
 			item    Item
@@ -212,7 +214,9 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
 		}
 
 		if err := json.Unmarshal(payload, &item.Message); err != nil {
-			return nil, fmt.Errorf("decode webhook inbox row %d: %w", item.ID, err)
+			undecodable = append(undecodable, item)
+
+			continue
 		}
 
 		items = append(items, item)
@@ -220,6 +224,12 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Item, error) {
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate webhook inbox rows: %w", err)
+	}
+
+	for _, dead := range undecodable {
+		if err := r.updateClaim(ctx, dead, queryMarkDead, "webhook inbox payload decode failed"); err != nil {
+			return nil, fmt.Errorf("mark undecodable webhook inbox row %d dead: %w", dead.ID, err)
+		}
 	}
 
 	return items, nil
@@ -265,12 +275,12 @@ func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) error {
 	return nil
 }
 
-func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time) (int64, error) {
+func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts int) (int64, error) {
 	if r == nil || r.pool == nil {
 		return 0, errors.New("webhook inbox repository unavailable")
 	}
 
-	tag, err := r.pool.Exec(ctx, queryRecoverExpiredClaims, before.UTC())
+	tag, err := r.pool.Exec(ctx, queryRecoverExpiredClaims, before.UTC(), maxAttempts)
 	if err != nil {
 		return 0, fmt.Errorf("recover expired webhook inbox claims: %w", err)
 	}

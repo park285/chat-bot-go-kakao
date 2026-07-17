@@ -1,3 +1,9 @@
 UPDATE webhook_inbox
-SET status = 'retry', available_at = NOW(), claimed_at = NULL, updated_at = NOW(), last_error = 'processing lease expired'
+SET status = CASE WHEN $2 > 0 AND attempts >= $2 THEN 'dead' ELSE 'retry' END,
+    payload = CASE WHEN $2 > 0 AND attempts >= $2 THEN '{}'::jsonb ELSE payload END,
+    completed_at = CASE WHEN $2 > 0 AND attempts >= $2 THEN NOW() ELSE completed_at END,
+    available_at = CASE WHEN $2 > 0 AND attempts >= $2 THEN available_at ELSE NOW() END,
+    claimed_at = CASE WHEN $2 > 0 AND attempts >= $2 THEN claimed_at ELSE NULL END,
+    updated_at = NOW(),
+    last_error = CASE WHEN $2 > 0 AND attempts >= $2 THEN 'processing lease expired; max attempts exhausted' ELSE 'processing lease expired' END
 WHERE status = 'processing' AND claimed_at < $1

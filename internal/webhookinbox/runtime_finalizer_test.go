@@ -76,6 +76,37 @@ func TestRuntimeTrackedChildTimeoutIsRetried(t *testing.T) {
 	}
 }
 
+func TestRuntimeTrackedChildRejectionIsRetried(t *testing.T) {
+	store := newFakeStore()
+
+	store.claims = [][]Item{{{
+		ID: 6, MessageID: "message:6", Message: webhook.Message{Msg: "async", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now(),
+	}}}
+
+	handler := &trackedChildHandler{started: make(chan struct{}), done: make(chan func(workerpool.JobOutcome), 1)}
+
+	runtime, err := NewRuntime(t.Context(), store, handler, testRuntimeConfig())
+	if err != nil {
+		t.Fatalf("NewRuntime() error = %v", err)
+	}
+
+	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+	finish := <-handler.done
+	finish(workerpool.JobOutcomeRejected)
+	waitForStoreResult(t, store)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	if len(store.retried) != 1 || len(store.succeeded) != 0 {
+		t.Fatalf("retried=%d succeeded=%d, want 1/0", len(store.retried), len(store.succeeded))
+	}
+
+	if store.retryDetails[0] != string(workerpool.JobOutcomeRejected) {
+		t.Fatalf("retry detail = %q, want %q", store.retryDetails[0], workerpool.JobOutcomeRejected)
+	}
+}
+
 func TestRuntimeSubmitFinalizerOwnership(t *testing.T) {
 	t.Parallel()
 

@@ -157,11 +157,11 @@ func (t *processingTracker) completionLocked() (func(workerpool.JobOutcome), wor
 }
 
 func combineProcessingOutcome(current, next workerpool.JobOutcome) workerpool.JobOutcome {
-	if next == "" || next == workerpool.JobOutcomeSuccess || next == workerpool.JobOutcomeRejected {
+	if next == "" || next == workerpool.JobOutcomeSuccess {
 		return current
 	}
 
-	if current == "" || current == workerpool.JobOutcomeSuccess || current == workerpool.JobOutcomeRejected {
+	if current == "" || current == workerpool.JobOutcomeSuccess {
 		return next
 	}
 
@@ -178,6 +178,10 @@ func combineProcessingOutcome(current, next workerpool.JobOutcome) workerpool.Jo
 	}
 
 	if next == JobOutcomePermanentFailure {
+		return next
+	}
+
+	if current == workerpool.JobOutcomeRejected {
 		return next
 	}
 
