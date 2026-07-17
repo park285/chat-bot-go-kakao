@@ -2,12 +2,11 @@ package draw
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strconv"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -69,11 +68,7 @@ func replyDedupSeed(meta *MessageMeta) string {
 }
 
 func truncatedHash(input string) string {
-	const maxHexChars = 32
-
-	sum := sha256.Sum256([]byte(input))
-
-	return hex.EncodeToString(sum[:])[:maxHexChars]
+	return bottypes.TruncatedHash(input)
 }
 
 func sessionTurnMessages(sess session.Session) []cliproxy.Message {
@@ -92,19 +87,5 @@ func sessionTurnMessages(sess session.Session) []cliproxy.Message {
 }
 
 func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	messages := make([]cliproxy.Message, 0, len(turns))
-	for _, turn := range turns {
-		if strings.TrimSpace(turn.Content) == "" {
-			continue
-		}
-
-		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != messageRoleAssistant {
-			role = messageRoleUser
-		}
-
-		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})
-	}
-
-	return messages
+	return session.NormalizeTurnMessages(turns)
 }

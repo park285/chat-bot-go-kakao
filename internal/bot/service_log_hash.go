@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func normalizeForLog(value string) string {
@@ -55,12 +57,5 @@ func promptCacheKey(meta *messageContext) string {
 }
 
 func truncatedHash(input string) string {
-	const maxHexChars = 32
-
-	sum := hashForLog(input)
-	if len(sum) <= maxHexChars {
-		return sum
-	}
-
-	return sum[:maxHexChars]
+	return bottypes.TruncatedLogHash(input)
 }

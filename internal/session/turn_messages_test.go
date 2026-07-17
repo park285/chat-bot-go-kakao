@@ -1,0 +1,37 @@
+package session
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+)
+
+func TestNormalizeTurnMessages(t *testing.T) {
+	t.Parallel()
+
+	got := NormalizeTurnMessages([]Turn{
+		{Role: "uSeR", Content: "  hi  "},
+		{Role: "  ASSISTANT  ", Content: "ok"},
+		{Role: "assistant", Content: "   "},
+		{Role: "system", Content: "sys"},
+		{Role: "", Content: "blank-role"},
+		{Role: "developer", Content: ""},
+	})
+
+	roleUser := "user"
+	want := []cliproxy.Message{
+		{Role: roleUser, Content: "  hi  "},
+		{Role: "assistant", Content: "ok"},
+		{Role: roleUser, Content: "sys"},
+		{Role: roleUser, Content: "blank-role"},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("NormalizeTurnMessages() = %#v, want %#v", got, want)
+	}
+
+	if empty := NormalizeTurnMessages(nil); len(empty) != 0 {
+		t.Fatalf("NormalizeTurnMessages(nil) = %#v, want empty", empty)
+	}
+}

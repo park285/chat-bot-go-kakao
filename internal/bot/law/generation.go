@@ -312,19 +312,5 @@ const (
 )
 
 func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	messages := make([]cliproxy.Message, 0, len(turns))
-	for _, turn := range turns {
-		if strings.TrimSpace(turn.Content) == "" {
-			continue
-		}
-
-		role := strings.ToLower(strings.TrimSpace(turn.Role))
-		if role != messageRoleAssistant {
-			role = messageRoleUser
-		}
-
-		messages = append(messages, cliproxy.Message{Role: role, Content: turn.Content})
-	}
-
-	return messages
+	return session.NormalizeTurnMessages(turns)
 }

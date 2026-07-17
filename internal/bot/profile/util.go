@@ -3,6 +3,8 @@ package profile
 import (
 	"strings"
 	"time"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func NormalizeEventTimestamp(timestamp int64) int64 {
@@ -29,23 +31,5 @@ func nicknameHistoryDisplayValue(value, placeholder string) string {
 }
 
 func normalizeStringSet(values []string) map[string]struct{} {
-	if len(values) == 0 {
-		return nil
-	}
-
-	out := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		normalized := strings.TrimSpace(value)
-		if normalized == "" {
-			continue
-		}
-
-		out[normalized] = struct{}{}
-	}
-
-	if len(out) == 0 {
-		return nil
-	}
-
-	return out
+	return bottypes.NormalizeStringSet(values)
 }
