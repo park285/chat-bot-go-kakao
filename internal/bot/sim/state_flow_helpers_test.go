@@ -74,6 +74,10 @@ func (r *simTestRuntime) SendSimReply(_ context.Context, _ *messageContext, mess
 	return true
 }
 
+func (r *simTestRuntime) NotifyQueueFull(_ context.Context, _ *messageContext, _ string) {
+	r.replies = append(r.replies, "bot.errors.queue_full")
+}
+
 func (r *simTestRuntime) SendSimAnswer(_ context.Context, _ *messageContext, answer string) bool {
 	r.answers = append(r.answers, answer)
 	return r.sendAnswerOK

@@ -85,6 +85,10 @@ func (r serviceImageRuntime) SendReplyWithPolicy(ctx context.Context, meta *imag
 	return r.sendReplyWithPolicy(ctx, meta, message, replyPolicy{failureLog: policy.FailureLog})
 }
 
+func (r serviceImageRuntime) NotifyQueueFull(ctx context.Context, meta *image.MessageMeta, failureLog string) {
+	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
+}
+
 func (r serviceImageRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *image.MessageMeta) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
 }

@@ -21,6 +21,10 @@ func (r lawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *MessageMe
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
+func (r lawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
+	r.h.sendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), ReplyPolicy{FailureLog: failureLog})
+}
+
 func (r lawRuntimeStub) ResolveActiveSessionUnderLock(_ context.Context, meta *MessageMeta) bool {
 	if !r.h.resolveOK {
 		return false

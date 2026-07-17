@@ -27,9 +27,7 @@ func (c Controller) EnqueueImageQuestion(ctx context.Context, meta *MessageMeta,
 	})
 
 	if !submitted {
-		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.errors.queue_full"), ReplyPolicy{
-			FailureLog: "send_image_queue_full_message_failed",
-		})
+		c.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_image_queue_full_message_failed")
 
 		return false
 	}

@@ -89,6 +89,10 @@ func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *MessageM
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
+func (r drawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string) {
+	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), ReplyPolicy{FailureLog: failureLog})
+}
+
 func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string) {
 	r.h.sendResponseMention(ctx, meta, failureLog)
 }

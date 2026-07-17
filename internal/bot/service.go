@@ -27,6 +27,7 @@ type Service struct {
 	inlineCommandJobs    bool
 	nicknameEvents       *memberidentity.NicknameEventDeduper
 	paidWork             *paidWorkLimiter
+	queueFullNotices     *queueFullNoticeGate
 	observedRoomsMu      sync.Mutex
 	observedRooms        map[string]struct{}
 }
@@ -131,6 +132,7 @@ func buildService(
 		downloadImageFn:      image.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
+		queueFullNotices:     newQueueFullNoticeGate(),
 		observedRooms:        make(map[string]struct{}),
 	}
 

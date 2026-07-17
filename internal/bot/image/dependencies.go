@@ -48,6 +48,7 @@ type Runtime interface {
 	RejectIfBanned(meta *MessageMeta) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *MessageMeta, scope LockScope, ttl time.Duration) (func(), bool)

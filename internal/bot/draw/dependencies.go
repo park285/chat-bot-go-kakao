@@ -161,6 +161,7 @@ type Runtime interface {
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *MessageMeta) bool
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *MessageMeta, message string, policy ReplyPolicy) bool
+	NotifyQueueFull(ctx context.Context, meta *MessageMeta, failureLog string)
 	SendResponseMention(ctx context.Context, meta *MessageMeta, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *MessageMeta, err error)
 	FinalizeAnswer(ctx context.Context, meta *MessageMeta, promptText, answer string, usage cliproxy.TokenUsage, model string)
