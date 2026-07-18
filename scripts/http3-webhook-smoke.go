@@ -4,11 +4,8 @@ package main
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -17,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/iris-client-go/webhooksign"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )
@@ -85,7 +83,9 @@ func main() {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Iris-Token", token)
 	req.Header.Set("X-Iris-Message-Id", messageID)
-	signWebhookRequest(req, token, body)
+	if err := webhooksign.SignRequest(req, token, body); err != nil {
+		fatalf("sign request: %v", err)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -101,21 +101,6 @@ func main() {
 		fatalf("POST webhook status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(respBody)))
 	}
 	fmt.Printf("HTTP/3 webhook ok: status=%d message_id=%s body=%s\n", resp.StatusCode, messageID, strings.TrimSpace(string(respBody)))
-}
-
-func signWebhookRequest(req *http.Request, secret string, body []byte) {
-	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
-	nonce := fmt.Sprintf("chatbotgo-smoke-%d", time.Now().UnixNano())
-	bodyDigest := sha256.Sum256(body)
-	bodySHA256 := hex.EncodeToString(bodyDigest[:])
-	canonical := strings.Join([]string{req.Method, req.URL.RequestURI(), timestamp, nonce, bodySHA256}, "\n")
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write([]byte(canonical))
-
-	req.Header.Set("X-Iris-Timestamp", timestamp)
-	req.Header.Set("X-Iris-Nonce", nonce)
-	req.Header.Set("X-Iris-Body-Sha256", bodySHA256)
-	req.Header.Set("X-Iris-Signature", hex.EncodeToString(mac.Sum(nil)))
 }
 
 func fatalf(format string, args ...any) {
