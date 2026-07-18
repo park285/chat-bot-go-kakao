@@ -41,32 +41,9 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
+	assertWebSearchContextPlacement(t, generator.input.Messages)
 
-	msgs := generator.input.Messages
-
-	searchStatusIdx := -1
-
-	for i, msg := range msgs {
-		if msg.Role == promptcomposer.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
-			searchStatusIdx = i
-
-			break
-		}
-	}
-
-	if searchStatusIdx < 0 {
-		t.Fatal("trusted web search status developer message missing")
-	}
-
-	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
-		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
-	}
-
-	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
-		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
-	}
-
-	assertInstructionOrderingValid(t, msgs)
+	assertInstructionOrderingValid(t, generator.input.Messages)
 
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {
@@ -83,6 +60,32 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	requests := publisher.snapshotRequests()
 	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
+	}
+}
+
+func assertWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
+	t.Helper()
+
+	foundSearchStatus := false
+
+	for _, msg := range msgs {
+		if msg.Role == promptcomposer.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
+			foundSearchStatus = true
+
+			break
+		}
+	}
+
+	if !foundSearchStatus {
+		t.Fatal("trusted web search status developer message missing")
+	}
+
+	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
+		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
+	}
+
+	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
+		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
 	}
 }
 

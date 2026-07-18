@@ -143,8 +143,8 @@ func withWebResearchContext(
 	return insertContextMessages(messages, resolution.Contexts...)
 }
 
-// developer/system 메시지가 history 뒤에 오면 shared-go AdaptInstructionMessages가
-// "developer ... follows history"로 요청을 거부하므로, 역할별로 삽입 지점을 나눈다.
+// AdaptInstructionMessages는 지시 메시지가 대화 기록 뒤에 오면 요청을 거부한다.
+// 역할에 따라 삽입 지점을 나누면 잘못된 메시지 순서를 피할 수 있다.
 func insertContextMessages(messages []cliproxy.Message, extra ...cliproxy.Message) []cliproxy.Message {
 	if len(extra) == 0 {
 		return messages
