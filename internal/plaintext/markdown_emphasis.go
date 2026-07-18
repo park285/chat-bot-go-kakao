@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (
@@ -12,13 +11,16 @@ import (
 func renderMarkdownEmphasis(input string, opts MarkdownOptions) string {
 	if opts.UseKakaoMarkdown {
 		text := replaceMarkdownKakaoEmphasis(input, reMarkdownBoldItalic)
+
 		text = replaceMarkdownKakaoEmphasis(text, reMarkdownBold)
+
 		return replaceMarkdownKakaoEmphasis(text, reMarkdownItalic)
 	}
 
 	text := replaceMarkdownDelimited(input, "***", func(content string) string {
 		return convertMarkdownEmphasis(content, markdownBoldItalicOpen, markdownBoldItalicClose, convertMarkdownBoldItalicASCII, true)
 	})
+
 	text = replaceMarkdownDelimited(text, "___", func(content string) string {
 		return convertMarkdownEmphasis(content, markdownBoldItalicOpen, markdownBoldItalicClose, convertMarkdownBoldItalicASCII, true)
 	})
@@ -31,6 +33,7 @@ func renderMarkdownEmphasis(input string, opts MarkdownOptions) string {
 	text = replaceMarkdownDelimited(text, "*", func(content string) string {
 		return convertMarkdownEmphasis(content, markdownItalicOpen, markdownItalicClose, convertMarkdownItalicASCII, false)
 	})
+
 	return replaceMarkdownDelimited(text, "_", func(content string) string {
 		return convertMarkdownEmphasis(content, markdownItalicOpen, markdownItalicClose, convertMarkdownItalicASCII, false)
 	})
@@ -45,24 +48,31 @@ func replaceMarkdownKakaoEmphasis(input string, re *regexp.Regexp) string {
 	}
 
 	var builder strings.Builder
+
 	last := 0
+
 	for _, match := range matches {
 		builder.WriteString(input[last:match[0]])
 
 		delimiter := input[match[2]:match[3]]
 		content := input[match[4]:match[5]]
 		closing := input[match[6]:match[7]]
+
 		if delimiter != closing {
 			builder.WriteString(input[match[0]:match[1]])
+
 			last = match[1]
+
 			continue
 		}
 
 		builder.WriteString(formatKakaoEmphasis(delimiter, content, nextMarkdownRune(input, match[1])))
+
 		last = match[1]
 	}
 
 	builder.WriteString(input[last:])
+
 	return builder.String()
 }
 
@@ -80,6 +90,7 @@ func shouldInsertKakaoZwsp(content string, nextChar rune) bool {
 	}
 
 	last := lastVisibleMarkdownRune(content)
+
 	return unicode.IsPunct(last) || unicode.IsSymbol(last)
 }
 
@@ -111,9 +122,11 @@ func renderMarkdownLinks(input string) string {
 		parts := reMarkdownImage.FindStringSubmatch(match)
 		alt := strings.TrimSpace(parts[1])
 		url := strings.TrimSpace(parts[2])
+
 		if alt == "" || strings.EqualFold(alt, url) {
 			return url
 		}
+
 		return alt + "( " + url + " )"
 	})
 
@@ -121,9 +134,11 @@ func renderMarkdownLinks(input string) string {
 		parts := reMarkdownLink.FindStringSubmatch(match)
 		label := strings.TrimSpace(parts[1])
 		url := strings.TrimSpace(parts[2])
+
 		if label == "" || strings.EqualFold(label, url) {
 			return url
 		}
+
 		return label + "( " + url + " )"
 	})
 }
@@ -142,6 +157,7 @@ func convertMarkdownEmphasis(content, open, closeMark string, convert func(strin
 	if markdownTextIsConvertible(content, includeNumbers) {
 		return converted
 	}
+
 	return open + converted + closeMark
 }
 
@@ -151,6 +167,7 @@ func markdownTextIsConvertible(text string, includeNumbers bool) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -188,6 +205,7 @@ func convertMarkdownBoldItalicASCII(text string) string {
 
 func convertMarkdownASCII(text string, upperBase, lowerBase, digitBase rune) string {
 	var builder strings.Builder
+
 	for _, char := range text {
 		switch {
 		case 'A' <= char && char <= 'Z':
@@ -200,6 +218,7 @@ func convertMarkdownASCII(text string, upperBase, lowerBase, digitBase rune) str
 			builder.WriteRune(char)
 		}
 	}
+
 	return builder.String()
 }
 
@@ -209,23 +228,28 @@ func replaceMarkdownDelimited(input, delimiter string, transform func(string) st
 	}
 
 	var builder strings.Builder
+
 	index := 0
+
 	for index < len(input) {
 		start := findMarkdownDelimiter(input, delimiter, index, true)
 		if start < 0 {
 			builder.WriteString(input[index:])
+
 			break
 		}
 
 		end := findMarkdownDelimiter(input, delimiter, start+len(delimiter), false)
 		if end < 0 {
 			builder.WriteString(input[index:])
+
 			break
 		}
 
 		content := input[start+len(delimiter) : end]
 		builder.WriteString(input[index:start])
 		builder.WriteString(transform(content))
+
 		index = end + len(delimiter)
 	}
 
@@ -297,11 +321,14 @@ func previousMarkdownRune(text string, byteIndex int) rune {
 func renderMarkdownStrike(input string) string {
 	return reMarkdownStrike.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownStrike.FindStringSubmatch(match)
+
 		var builder strings.Builder
+
 		for _, char := range parts[1] {
 			builder.WriteRune(char)
 			builder.WriteRune('\u0336')
 		}
+
 		return builder.String()
 	})
 }

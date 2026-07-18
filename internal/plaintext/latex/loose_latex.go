@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 느슨한 LaTeX 보정 스캔은 단계별 조기 continue가 더 읽기 쉽다.
 package latex
 
 import (
@@ -16,6 +15,7 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 		if strings.TrimSpace(lines[index]) != "[" {
 			output = append(output, lines[index])
 			index++
+
 			continue
 		}
 
@@ -23,6 +23,7 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 		for end < len(lines) && strings.TrimSpace(lines[end]) != "]" {
 			end++
 		}
+
 		if end >= len(lines) {
 			output = append(output, lines[index:]...)
 			break
@@ -32,6 +33,7 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 		if !looksLikeLooseLatex(content) {
 			output = append(output, lines[index:end+1]...)
 			index = end + 1
+
 			continue
 		}
 
@@ -43,13 +45,17 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 }
 
 func RenderLooseInlineLatexParens(input string) string {
-	var builder strings.Builder
-	var matches map[int]int
+	var (
+		builder strings.Builder
+		matches map[int]int
+	)
 
 	for index := 0; index < len(input); {
 		if input[index] != '(' {
 			builder.WriteByte(input[index])
+
 			index++
+
 			continue
 		}
 
@@ -60,20 +66,25 @@ func RenderLooseInlineLatexParens(input string) string {
 		end, ok := matches[index]
 		if !ok {
 			builder.WriteByte(input[index])
+
 			index++
+
 			continue
 		}
 
 		content := input[index+1 : end]
 		if strings.Contains(content, "\n") || !looksLikeLooseLatex(content) {
 			builder.WriteString(input[index : end+1])
+
 			index = end + 1
+
 			continue
 		}
 
 		builder.WriteByte('(')
 		builder.WriteString(RenderLaTeX(content))
 		builder.WriteByte(')')
+
 		index = end + 1
 	}
 
@@ -95,6 +106,7 @@ func matchParens(input string) map[int]int {
 		case ')':
 			if len(stack) > 0 {
 				open := stack[len(stack)-1]
+
 				stack = stack[:len(stack)-1]
 				matches[open] = index
 			}

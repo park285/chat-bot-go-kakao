@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 기존 LaTeX 변환 흐름의 compact formatting을 보존한다.
 package latex
 
 import "strings"
@@ -27,6 +26,7 @@ func mapLatexFont(name, content string) string {
 
 func mapLatexMathBold(content string) string {
 	var builder strings.Builder
+
 	for _, char := range content {
 		switch {
 		case 'A' <= char && char <= 'Z':
@@ -37,11 +37,13 @@ func mapLatexMathBold(content string) string {
 			builder.WriteRune(char)
 		}
 	}
+
 	return builder.String()
 }
 
 func mapLatexRunes(content string, upper, lower map[rune]rune) string {
 	var builder strings.Builder
+
 	for _, char := range content {
 		switch {
 		case 'A' <= char && char <= 'Z':
@@ -60,6 +62,7 @@ func mapLatexRunes(content string, upper, lower map[rune]rune) string {
 			builder.WriteRune(char)
 		}
 	}
+
 	return builder.String()
 }
 
@@ -67,10 +70,12 @@ func makeLatexFontMap(keys, values string) map[rune]rune {
 	keyRunes := []rune(keys)
 	valueRunes := []rune(values)
 	result := make(map[rune]rune, len(keyRunes))
+
 	for index, key := range keyRunes {
 		if index < len(valueRunes) {
 			result[key] = valueRunes[index]
 		}
 	}
+
 	return result
 }

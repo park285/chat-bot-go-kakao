@@ -1,4 +1,3 @@
-//nolint:gocritic,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (
@@ -21,7 +20,7 @@ var (
 	reMarkdownBlockquote   = regexp.MustCompile(`^((?:>\s*)+)(.*)$`)
 	reMarkdownImage        = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)`)
 	reMarkdownLink         = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
-	reMarkdownBoldItalic   = regexp.MustCompile(`(\*\*\*|___)(.*?)(\*\*\*|___)`)
+	reMarkdownBoldItalic   = regexp.MustCompile(`(\*{3}|___)(.*?)(\*{3}|___)`)
 	reMarkdownBold         = regexp.MustCompile(`(\*\*|__)(.*?)(\*\*|__)`)
 	reMarkdownItalic       = regexp.MustCompile(`(\*|_)(.*?)(\*|_)`)
 	reMarkdownStrike       = regexp.MustCompile(`~~(.*?)~~`)
@@ -37,24 +36,29 @@ func RenderMarkdown(input string, opts MarkdownOptions) string {
 	inlineCodes := newMarkdownPlaceholderStore("INLINE")
 
 	text := protectMarkdownWrappedCodeBlocks(input, codeBlocks, opts)
+
 	text = protectMarkdownCodeBlocks(text, codeBlocks, opts)
 	text = protectMarkdownInlineCode(text, inlineCodes, opts)
 	text = latex.NormalizeLooseDisplayMathBlocks(text)
 	text = latex.RenderLooseInlineLatexParens(text)
 	text = renderStandaloneLatexBlocks(text)
 	text = renderMarkdownDisplayMath(text)
+
 	if opts.UseKakaoMarkdown {
 		text = inlineCodes.Restore(text)
 	}
+
 	text = renderMarkdownLines(text, opts)
 	text = renderMarkdownTables(text)
 	text = renderMarkdownLinks(text)
 	text = renderMarkdownInlineMath(text)
 	text = renderMarkdownEmphasis(text, opts)
 	text = renderMarkdownStrike(text)
+
 	if !opts.UseKakaoMarkdown {
 		text = inlineCodes.Restore(text)
 	}
+
 	text = cleanupMarkdownSpacing(text)
 	text = codeBlocks.Restore(text)
 
