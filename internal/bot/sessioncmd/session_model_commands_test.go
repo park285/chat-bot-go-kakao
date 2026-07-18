@@ -15,7 +15,7 @@ func fixedModelTestMessages(t *testing.T) *messageprovider.Provider {
 	provider, err := messageprovider.NewFromYAML(`
 bot:
   session:
-    model_fixed: "현재 모델: gpt-5.6-luna (고정)"
+    model_fixed: "현재 모델: {Model}"
     errors:
       unavailable: "session_unavailable"
   errors:
@@ -44,7 +44,7 @@ func TestHandleIncomingModelFormsAreReadOnly(t *testing.T) {
 			})
 
 			svc.HandleIncoming(t.Context(), &IncomingMessage{Text: input, RoomID: testRoomID, UserID: testUserID})
-			assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna (고정)")
+			assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna")
 
 			if memoryClient.chatSetCalls != 0 {
 				t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)
@@ -66,7 +66,7 @@ func TestModelHandlerReportsFixedStatusWithoutWrites(t *testing.T) {
 
 	controller.handleSessionModelCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionModel})
 
-	assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna (고정)")
+	assertSingleReply(t, replier.messages, "현재 모델: gpt-5.6-luna")
 
 	if memoryClient.chatSetCalls != 0 {
 		t.Fatalf("SetChatSettings calls = %d, want 0", memoryClient.chatSetCalls)

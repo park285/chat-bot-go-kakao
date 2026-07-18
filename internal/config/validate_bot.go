@@ -248,7 +248,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
 
 	if model := strings.TrimSpace(c.CLIProxyModel); model != "" && model != FixedChatModel {
-		problems = append(problems, "CHAT_MODEL must be gpt-5.6-luna")
+		problems = append(problems, fmt.Sprintf("CHAT_MODEL must be %s", FixedChatModel))
 	}
 
 	if strings.Contains(strings.ToLower(strings.TrimSpace(c.FallbackChatModel)), "grok") {

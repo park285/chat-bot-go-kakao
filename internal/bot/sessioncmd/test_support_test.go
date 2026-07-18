@@ -10,6 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -19,6 +20,8 @@ type ReplyCommand = bottypes.ReplyCommand
 type IncomingMessage = bottypes.IncomingMessage
 
 const userLockScopeImage = UserLockScopeImage
+
+const fixedChatModel = config.FixedChatModel
 
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()
