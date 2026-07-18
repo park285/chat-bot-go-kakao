@@ -8,8 +8,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
 func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
@@ -102,10 +100,13 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
+func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageGenerationServer(t)
+	server := newCLIProxyImageGenerationServerWithCheck(t, func(t *testing.T, body map[string]any) {
+		t.Helper()
+		assertCLIProxyImageRequestSettings(t, body, "generate")
+	})
 	defer server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
@@ -142,185 +143,62 @@ func TestBuildImageRuntime_UsesCLIProxyImageCreator(t *testing.T) {
 	}
 }
 
-func TestBuildImageRuntime_PassesConfiguredIMA2ImageSize(t *testing.T) {
+func TestBuildImageRuntime_DisablesImageCreator(t *testing.T) {
 	t.Parallel()
 
-	ima2Server := newIMA2ImageServerWithRequestCheck(t, func(t *testing.T, body map[string]any) {
-		t.Helper()
+	cfg, client := newCLIProxyImageRuntimeTestSetup("http://proxy.example/v1")
 
-		if got := body["size"]; got != "1024x1536" {
-			t.Fatalf("size = %#v, want 1024x1536", got)
-		}
-	}, false)
-	defer ima2Server.Close()
-
-	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
-
-	cfg.ImageBackends = []string{config.ImageBackendIMA2}
-	cfg.IMA2ServerURL = ima2Server.URL
-	cfg.IMA2ImageSize = "1024x1536"
+	cfg.ImageGenerationEnabled = false
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
 		Logger: slog.New(slog.DiscardHandler),
-	}, nil)
+	}, client)
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
 
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "dense korean letter", "draw safely")
-	if err != nil {
-		t.Fatalf("ImageCreator.GenerateImage() error = %v", err)
-	}
-
-	if result == nil {
-		t.Fatal("ImageCreator.GenerateImage() result = nil")
-
-		return
+	if runtime.ImageCreator != nil {
+		t.Fatalf("ImageCreator = %T, want nil when image generation is disabled", runtime.ImageCreator)
 	}
 }
 
-func TestIMA2ImageCreatorAdapterSendsUserPromptWithVisibleTextContract(t *testing.T) {
+func TestBuildImageRuntime_RejectsIncompatibleCLIProxyProvider(t *testing.T) {
 	t.Parallel()
 
-	ima2Server := newIMA2ImageServerForAppTest(t, "손오공 캐릭터 전신 일러스트", false)
-	defer ima2Server.Close()
-
-	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: ima2Server.URL})}
-
-	result, err := adapter.GenerateImage(t.Context(), "손오공 캐릭터 전신 일러스트", "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
+	tests := []struct {
+		name     string
+		baseURL  string
+		provider string
+	}{
+		{
+			name:     "explicit Google chat completions",
+			baseURL:  "https://proxy.example/v1",
+			provider: "google_chat_completions",
+		},
+		{
+			name:    "auto-detected Google chat completions",
+			baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+		},
 	}
 
-	if result == nil || result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("GenerateImage() result = %#v, want png image", result)
-	}
-}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestIMA2ImageCreatorAdapterAddsVisibleTextContract(t *testing.T) {
-	t.Parallel()
+			cfg, _ := newCLIProxyImageRuntimeTestSetup(test.baseURL)
 
-	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
-		t.Helper()
+			cfg.CLIProxyProvider = test.provider
 
-		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
-			`스티커에 "카푸봇 최고"라고 적어줘`,
-			"Visible text contract",
-			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
-			"protected literal",
-			"Preserve spelling, capitalization, punctuation, line breaks, and language",
-			"Add only allowed visible text",
-			"pseudo-text",
-			"fake writing",
+			client := newCLIProxyImageRuntimeTestClient(cfg)
+
+			_, err := buildImageRuntime(t.Context(), &botBuildInput{
+				Cfg:    cfg,
+				Logger: slog.New(slog.DiscardHandler),
+			}, client)
+			if err == nil || !strings.Contains(err.Error(), "CLIProxy Responses provider") {
+				t.Fatalf("buildImageRuntime() error = %v, want incompatible provider rejection", err)
+			}
 		})
-		assertAppPromptContainsNone(t, "ima2 prompt", promptText, []string{
-			"large enough to read",
-			"high contrast",
-			"front-facing",
-			"simple clean typography",
-		})
-	}, false)
-	defer server.Close()
-
-	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
-
-	result, err := adapter.GenerateImage(t.Context(), `스티커에 "카푸봇 최고"라고 적어줘`, "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("GenerateImage() result = %#v, want png image", result)
-	}
-}
-
-func TestIMA2ImageCreatorAdapterAddsVisibleTextContractToEdits(t *testing.T) {
-	t.Parallel()
-
-	server := newIMA2ImageEditServerWithPromptCheck(t, func(t *testing.T, promptText string) {
-		t.Helper()
-
-		assertAppPromptContainsAll(t, "ima2 edit prompt", promptText, []string{
-			`문구를 "다시 시작"으로 바꿔줘`,
-			"Visible text contract",
-			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
-			"protected literal",
-			"Preserve spelling, capitalization, punctuation, line breaks, and language",
-			"Add only allowed visible text",
-			"pseudo-text",
-			"fake writing",
-		})
-	}, []byte("previous-image"), appTestPNGMediaType, false)
-	defer server.Close()
-
-	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
-
-	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
-		Prompt:    `문구를 "다시 시작"으로 바꿔줘`,
-		BaseImage: bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
-	})
-	if err != nil {
-		t.Fatalf("GenerateImageEdit() error = %v", err)
-	}
-
-	if result == nil || result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("GenerateImageEdit() result = %#v, want png image", result)
-	}
-}
-
-func TestIMA2ImageCreatorAdapterDoesNotTreatStyleQuotesAsVisibleText(t *testing.T) {
-	t.Parallel()
-
-	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
-		t.Helper()
-
-		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
-			`"cyberpunk" 스타일의 고양이`,
-			"Visible text contract",
-			"only exact visible text explicitly requested by the user in the prompt above",
-		})
-		assertAppPromptContainsNone(t, "ima2 prompt", promptText, []string{
-			`Allowed visible text: ["cyberpunk"]`,
-		})
-	}, false)
-	defer server.Close()
-
-	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
-
-	result, err := adapter.GenerateImage(t.Context(), `"cyberpunk" 스타일의 고양이`, "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("GenerateImage() result = %#v, want png image", result)
-	}
-}
-
-func TestIMA2ImageCreatorAdapterDoesNotSkipContractWhenPromptMentionsContractPhrase(t *testing.T) {
-	t.Parallel()
-
-	server := newIMA2ImageServerWithPromptCheck(t, func(t *testing.T, promptText string) {
-		t.Helper()
-
-		assertAppPromptContainsAll(t, "ima2 prompt", promptText, []string{
-			`간판에 "Visible text contract:"라고 적어줘`,
-			"Visible text contract:",
-			"Allowed visible text: only exact visible text explicitly requested by the user in the prompt above",
-			"protected literal",
-		})
-	}, false)
-	defer server.Close()
-
-	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
-
-	result, err := adapter.GenerateImage(t.Context(), `간판에 "Visible text contract:"라고 적어줘`, "draw safely")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || result.MIMEType != appTestPNGMediaType {
-		t.Fatalf("GenerateImage() result = %#v, want png image", result)
 	}
 }

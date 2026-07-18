@@ -48,7 +48,7 @@ type DrawWorkerPoolProfile struct {
 	MaxQueueAgeMS     int `json:"max_queue_age_ms"`
 	CleanupTimeoutMS  int `json:"cleanup_timeout_ms"`
 	PrimaryTimeoutMS  int `json:"primary_timeout_ms"`
-	FallbackReserveMS int `json:"fallback_reserve_ms"`
+	FallbackReserveMS int `json:"fallback_reserve_ms"` // v1 profile 호환용이며 단일 이미지 배선에서는 사용하지 않는다.
 	CleanupReserveMS  int `json:"cleanup_reserve_ms"`
 }
 
@@ -256,17 +256,12 @@ func validateDrawWorkerProfile(profile DrawWorkerProfile, requireIdentity bool) 
 	problems = appendMinInt(problems, profile.DrawPool.MaxQueueAgeMS, 1, "draw_pool.max_queue_age_ms must be >= 1")
 	problems = appendMinInt(problems, profile.DrawPool.CleanupTimeoutMS, 1, "draw_pool.cleanup_timeout_ms must be >= 1")
 	problems = appendMinInt(problems, profile.DrawPool.PrimaryTimeoutMS, 0, "draw_pool.primary_timeout_ms must be >= 0")
-	problems = appendMinInt(problems, profile.DrawPool.FallbackReserveMS, 1, "draw_pool.fallback_reserve_ms must be >= 1")
 	problems = appendMinInt(problems, profile.DrawPool.CleanupReserveMS, 1, "draw_pool.cleanup_reserve_ms must be >= 1")
 	problems = append(problems, validateWorkerJobPool(profile.SummaryPool, "summary_pool")...)
 	problems = append(problems, validateWorkerJobPool(profile.CapturePool.WorkerJobPoolProfile, "capture_pool")...)
 	problems = appendMinInt(problems, profile.CapturePool.DBCommitReserveMS, 1, "capture_pool.db_commit_reserve_ms must be >= 1")
 	problems = append(problems, validateWorkerJobPool(profile.CompactionPool, "compaction_pool")...)
 	problems = appendMinInt(problems, profile.Shutdown.TimeoutMS, 1, "shutdown.timeout_ms must be >= 1")
-
-	if profile.DrawPool.FallbackReserveMS+profile.DrawPool.CleanupReserveMS >= profile.DrawPool.JobTimeoutMS {
-		problems = append(problems, "draw_pool fallback_reserve_ms + cleanup_reserve_ms must be < job_timeout_ms")
-	}
 
 	if profile.CapturePool.DBCommitReserveMS >= profile.CapturePool.JobTimeoutMS {
 		problems = append(problems, "capture_pool.db_commit_reserve_ms must be < capture_pool.job_timeout_ms")

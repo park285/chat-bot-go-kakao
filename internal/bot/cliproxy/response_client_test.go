@@ -54,7 +54,7 @@ func TestComplete(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
@@ -93,7 +93,7 @@ func TestCompleteAttachesInputImagesToLastUserMessage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
@@ -147,7 +147,7 @@ func TestCompletePerRequestReasoningEffort(t *testing.T) {
 		wantEffort    string
 	}{
 		{name: "override", requestEffort: " high ", wantEffort: "high"},
-		{name: "fallback to client default", requestEffort: "", wantEffort: "low"},
+		{name: "fallback to client default", requestEffort: "", wantEffort: reasoningEffortLow},
 	}
 
 	for _, tc := range cases {
@@ -157,7 +157,7 @@ func TestCompletePerRequestReasoningEffort(t *testing.T) {
 			server := httptest.NewServer(reasoningEffortHandler(t, tc.wantEffort))
 			defer server.Close()
 
-			client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+			client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 			got, err := client.Complete(t.Context(), &CompletionRequest{
 				Messages:        []Message{{Role: testRoleUser, Content: "hi"}},
@@ -183,7 +183,7 @@ func TestCompleteAttachesWebSearchToolWhenEnabled(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
@@ -214,7 +214,7 @@ func TestCompleteAttachesStructuredJSONSchemaFormatWhenRequested(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{

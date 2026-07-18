@@ -140,10 +140,72 @@ func withWebResearchContext(
 		return messages
 	}
 
-	return insertBeforeFinalUser(messages, resolution.Contexts...)
+	return insertContextMessages(messages, resolution.Contexts...)
+}
+
+// AdaptInstructionMessages는 지시 메시지가 대화 기록 뒤에 오면 요청을 거부한다.
+// 역할에 따라 삽입 지점을 나누면 잘못된 메시지 순서를 피할 수 있다.
+func insertContextMessages(messages []cliproxy.Message, extra ...cliproxy.Message) []cliproxy.Message {
+	if len(extra) == 0 {
+		return messages
+	}
+
+	instructions := make([]cliproxy.Message, 0, len(extra))
+	data := make([]cliproxy.Message, 0, len(extra))
+
+	for _, msg := range extra {
+		if isInstructionRole(msg.Role) {
+			instructions = append(instructions, msg)
+
+			continue
+		}
+
+		data = append(data, msg)
+	}
+
+	messages = insertAfterInstructionBlock(messages, instructions...)
+	messages = insertBeforeFinalUser(messages, data...)
+
+	return messages
+}
+
+func insertAfterInstructionBlock(messages []cliproxy.Message, instructions ...cliproxy.Message) []cliproxy.Message {
+	if len(instructions) == 0 {
+		return messages
+	}
+
+	insertAt := len(messages)
+	for i := range messages {
+		if !isInstructionRole(messages[i].Role) {
+			insertAt = i
+
+			break
+		}
+	}
+
+	out := make([]cliproxy.Message, 0, len(messages)+len(instructions))
+
+	out = append(out, messages[:insertAt]...)
+	out = append(out, instructions...)
+	out = append(out, messages[insertAt:]...)
+
+	return out
+}
+
+func isInstructionRole(role string) bool {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case cliproxy.MessageRoleSystem, cliproxy.MessageRoleDeveloper:
+		return true
+	default:
+		return false
+	}
 }
 
 func insertBeforeFinalUser(messages []cliproxy.Message, contextMessages ...cliproxy.Message) []cliproxy.Message {
+	if len(contextMessages) == 0 {
+		return messages
+	}
+
 	insertAt := len(messages)
 	for i, v := range slices.Backward(messages) {
 		if v.Role == cliproxy.MessageRoleUser {

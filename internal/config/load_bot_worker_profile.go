@@ -93,7 +93,6 @@ func applyDrawJobProfile(cfg *Config, profile ChatBotJobProfile) {
 	cfg.DrawMaxQueueAge = time.Duration(profile.DrawPool.MaxQueueAgeMS) * time.Millisecond
 	cfg.DrawCleanupTimeout = time.Duration(profile.DrawPool.CleanupTimeoutMS) * time.Millisecond
 	cfg.DrawPrimaryTimeout = time.Duration(profile.DrawPool.PrimaryTimeoutMS) * time.Millisecond
-	cfg.DrawFallbackReserve = time.Duration(profile.DrawPool.FallbackReserveMS) * time.Millisecond
 	cfg.DrawCleanupReserve = time.Duration(profile.DrawPool.CleanupReserveMS) * time.Millisecond
 }
 

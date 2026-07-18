@@ -41,7 +41,7 @@ func TestIsolatedResearchPayloadCombinesWebSearchAndStrictSchema(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 1, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{
@@ -72,7 +72,7 @@ func TestDisableRetriesMakesOneHTTPAttempt(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 1, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 1, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages:       []Message{{Role: testRoleUser, Content: "research"}},

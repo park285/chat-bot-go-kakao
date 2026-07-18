@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -91,7 +90,7 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageD
 func (s Controller) handleDrawGenerationError(ctx context.Context, meta *MessageMeta, err error) {
 	s.logDrawGenerationError(meta, err)
 
-	if errors.Is(err, gemini.ErrNoImagePart) {
+	if errors.Is(err, ErrNoImageGenerated) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
 		})
@@ -106,7 +105,7 @@ func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
 	s.Deps.Metrics.ObserveBotGenerationFailure()
 
 	if s.Deps.Logger != nil {
-		if errors.Is(err, gemini.ErrNoImagePart) {
+		if errors.Is(err, ErrNoImageGenerated) {
 			s.Deps.Logger.Warn("draw_generation_no_image",
 				slog.String("reason", "no_image_part"),
 				slog.String("room", meta.RoomID))

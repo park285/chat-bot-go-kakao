@@ -109,9 +109,11 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 }
 
 func applyBotImageEnvConfig(cfg *Config) {
-	cfg.ImageBackends = envutil.ListWithFallback("IMAGE_BACKENDS", DefaultImageBackends)
-	cfg.IMA2ServerURL = envutil.String("IMA2_SERVER_URL", "")
-	cfg.IMA2ImageSize = envutil.String("IMA2_IMAGE_SIZE", DefaultIMA2ImageSize)
+	cfg.RetiredImageRoutingSet = retiredImageRoutingConfigured()
+	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
+	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
+	cfg.ImageGenerationSize = stringEnvWithLegacy("IMAGE_GENERATION_SIZE", "IMA2_IMAGE_SIZE", DefaultImageGenerationSize)
+	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
 	cfg.ImageQuotaFailOpen = envutil.Bool("IMAGE_QUOTA_FAIL_OPEN", false)
 	cfg.ImageQuotaDisabled = envutil.Bool("IMAGE_QUOTA_DISABLED", false)
@@ -119,6 +121,28 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.ImageQuotaExemptUserIDs = envutil.List("IMAGE_QUOTA_EXEMPT_USER_IDS")
 	cfg.DrawWorkers = envutil.Int("DRAW_WORKERS", defaultDrawWorkers)
 	cfg.DrawQueueSize = envutil.Int("DRAW_QUEUE_SIZE", defaultDrawQueueSize)
+}
+
+func retiredImageRoutingConfigured() bool {
+	for _, key := range retiredImageRoutingEnvKeys() {
+		if strings.TrimSpace(os.Getenv(key)) != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+func retiredImageRoutingEnvKeys() []string {
+	return []string{
+		"IMAGE_BACKENDS",
+		"IMA2_SERVER_URL",
+		"GCP_IMAGE_LOCATION",
+		"GEMINI_IMAGE_GEN_MODEL",
+		"GEMINI_IMAGE_API_KEY",
+		"GEMINI_IMAGE_APIKEY",
+		"GEMINI_IMAGE_FALLBACK_MODEL",
+	}
 }
 
 func applyBotCLIProxyEnvConfig(cfg *Config) error {
@@ -292,7 +316,7 @@ func durationSecondsEnvWithLegacy(newKey, oldKey string, fallback time.Duration)
 	}
 
 	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
-		warnDeprecatedIrisEnv(newKey, oldKey)
+		warnDeprecatedEnv(newKey, oldKey)
 
 		if legacy := envutil.Duration(oldKey, fallback); legacy > 0 {
 			return legacy
@@ -310,7 +334,7 @@ func stringEnvWithLegacy(newKey, oldKey, fallback string) string {
 	}
 
 	if strings.TrimSpace(os.Getenv(oldKey)) != "" {
-		warnDeprecatedIrisEnv(newKey, oldKey)
+		warnDeprecatedEnv(newKey, oldKey)
 
 		return envutil.String(oldKey, fallback)
 	}
@@ -318,8 +342,8 @@ func stringEnvWithLegacy(newKey, oldKey, fallback string) string {
 	return fallback
 }
 
-func warnDeprecatedIrisEnv(newKey, oldKey string) {
-	slog.Warn("deprecated Iris environment variable used",
+func warnDeprecatedEnv(newKey, oldKey string) {
+	slog.Warn("deprecated environment variable used",
 		slog.String("old_var", oldKey),
 		slog.String("new_var", newKey),
 	)

@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"testing"
 	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 const (
@@ -89,7 +87,7 @@ func TestChainedImageCreator(t *testing.T) {
 	t.Run("primary invalid api key disables future primary attempts", testChainedInvalidAPIKeyDisablesPrimary)
 	t.Run("both fail returns error", testChainedBothFail)
 	t.Run("no fallback on context.Canceled", testChainedNoCanceledFallback)
-	t.Run("no fallback on gemini.ErrNoImagePart", testChainedNoErrNoImagePartFallback)
+	t.Run("no fallback on ErrNoImageGenerated", testChainedNoImageGeneratedFallback)
 	t.Run("fallback on image generation refusal", testChainedImageGenerationRefusalFallback)
 	t.Run("timeout budget insufficient fallback skipped", testChainedInsufficientBudget)
 	t.Run("zero primary timeout uses parent context budget", testChainedZeroPrimaryTimeoutUsesParentBudget)
@@ -216,10 +214,10 @@ func testChainedNoCanceledFallback(t *testing.T) {
 	}
 }
 
-func testChainedNoErrNoImagePartFallback(t *testing.T) {
+func testChainedNoImageGeneratedFallback(t *testing.T) {
 	t.Helper()
 
-	primary := &controllableImageCreator{err: gemini.ErrNoImagePart}
+	primary := &controllableImageCreator{err: ErrNoImageGenerated}
 	fallback := &controllableImageCreator{result: newTestResult()}
 	chain := NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, noopLogger())
 
@@ -228,12 +226,12 @@ func testChainedNoErrNoImagePartFallback(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 
-	if !errors.Is(err, gemini.ErrNoImagePart) {
-		t.Errorf("expected ErrNoImagePart, got %v", err)
+	if !errors.Is(err, ErrNoImageGenerated) {
+		t.Errorf("expected ErrNoImageGenerated, got %v", err)
 	}
 
 	if fallback.calls != 0 {
-		t.Errorf("fallback.calls = %d, want 0 (should not be called on ErrNoImagePart)", fallback.calls)
+		t.Errorf("fallback.calls = %d, want 0 (should not be called on ErrNoImageGenerated)", fallback.calls)
 	}
 }
 

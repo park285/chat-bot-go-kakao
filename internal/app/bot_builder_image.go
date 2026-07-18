@@ -2,58 +2,35 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
-	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	botimage "github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
-	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
-
-const (
-	defaultImagePrimaryTimeout  = 90 * time.Second
-	defaultImageFallbackBudget  = 90 * time.Second
-	defaultImageCleanupBudget   = 15 * time.Second
-	ima2ImagePrimaryTimeout     = 0
-	ima2ImageFallbackBudget     = 45 * time.Second
-	cliproxyImagePrimaryTimeout = 0
-	cliproxyImageFallbackBudget = 45 * time.Second
-)
-
-var defaultImageBackends = []string{
-	config.ImageBackendCLIProxy,
-	config.ImageBackendGeminiAPI,
-	config.ImageBackendGeminiVertex,
-}
 
 func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
 
-	creators := buildConfiguredImageCreators(ctx, in, cliProxyClient)
+	if in.Cfg.ImageGenerationEnabled {
+		creator := buildCLIProxyImageCreator(in, cliProxyClient)
+		if creator == nil {
+			return imageRuntime{}, errors.New("image generation requires a CLIProxy Responses provider")
+		}
 
-	primaryTimeout, minFallback := imageCreatorTimeouts(creators)
-
-	if in.Cfg.DrawPrimaryTimeout > 0 {
-		primaryTimeout = in.Cfg.DrawPrimaryTimeout
+		runtime.ImageCreator = draw.NewChainedImageCreatorWithReserves(
+			creator,
+			nil,
+			in.Cfg.DrawPrimaryTimeout,
+			0,
+			in.Cfg.DrawCleanupReserve,
+			in.Logger,
+		)
 	}
-
-	if in.Cfg.DrawFallbackReserve > 0 {
-		minFallback = in.Cfg.DrawFallbackReserve
-	}
-
-	cleanupReserve := in.Cfg.DrawCleanupReserve
-	if cleanupReserve <= 0 {
-		cleanupReserve = defaultImageCleanupBudget
-	}
-
-	runtime.ImageCreator = chainImageCreators(creators, primaryTimeout, minFallback, cleanupReserve, in.Logger)
 
 	enforcer, err := buildQuotaEnforcer(ctx, in)
 	if err != nil {
@@ -71,138 +48,17 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	return runtime, nil
 }
 
-func buildConfiguredImageCreators(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) []imageCreatorIface {
-	backends := imageBackendsOrDefault(in.Cfg.ImageBackends)
-	creators := make([]imageCreatorIface, 0, len(backends))
-
-	for _, backend := range backends {
-		if creator := buildConfiguredImageCreator(ctx, in, cliProxyClient, backend); creator != nil {
-			creators = append(creators, creator)
-		}
-	}
-
-	return creators
-}
-
-func buildConfiguredImageCreator(
-	ctx context.Context,
-	in *botBuildInput,
-	cliProxyClient *cliproxy.Client,
-	backend string,
-) imageCreatorIface {
-	switch strings.ToLower(strings.TrimSpace(backend)) {
-	case config.ImageBackendIMA2:
-		return buildIMA2ImageCreator(in)
-	case config.ImageBackendCLIProxy:
-		return buildCLIProxyImageCreator(cliProxyClient)
-	case config.ImageBackendGeminiAPI:
-		return buildGeminiAPIKeyImageCreator(ctx, in)
-	case config.ImageBackendGeminiVertex:
-		return buildGeminiVertexImageCreator(ctx, in)
-	default:
-		return nil
-	}
-}
-
-func imageBackendsOrDefault(backends []string) []string {
-	if len(backends) == 0 {
-		return defaultImageBackends
-	}
-
-	return backends
-}
-
-func buildIMA2ImageCreator(in *botBuildInput) imageCreatorIface {
-	if in.Cfg.IMA2ServerURL == "" {
-		return nil
-	}
-
-	return &ima2ImageCreatorAdapter{
-		client: ima2.NewClient(ima2.Config{
-			ServerURL: in.Cfg.IMA2ServerURL,
-			ImageSize: in.Cfg.IMA2ImageSize,
-		}),
-	}
-}
-
-func buildCLIProxyImageCreator(cliProxyClient *cliproxy.Client) imageCreatorIface {
+func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) imageCreatorIface {
 	if cliProxyClient == nil || !cliProxyClient.SupportsImageGeneration() {
 		return nil
 	}
 
 	return &cliproxyImageCreatorAdapter{
-		client: cliProxyClient,
+		client:     cliProxyClient,
+		model:      in.Cfg.ImageGenerationModel,
+		size:       in.Cfg.ImageGenerationSize,
+		moderation: in.Cfg.ImageGenerationModeration,
 	}
-}
-
-func buildGeminiAPIKeyImageCreator(ctx context.Context, in *botBuildInput) imageCreatorIface {
-	if in.Cfg.GeminiImageAPIKey == "" || in.Cfg.GeminiImageGenModel == "" {
-		return nil
-	}
-
-	apiKeyModels, err := gemini.NewAPIKeyModelAPI(ctx, in.Cfg.GeminiImageAPIKey, in.Cfg.GeminiTimeout, in.Logger)
-	if err != nil {
-		in.Logger.Warn("image_api_key_client_init_failed_skipping_primary", slog.Any("error", err))
-
-		return nil
-	}
-
-	apiKeyClient := gemini.NewImageOnlyClient(apiKeyModels, in.Cfg.GeminiImageGenModel, in.Logger)
-
-	return &geminiImageCreatorAdapter{client: apiKeyClient}
-}
-
-func buildGeminiVertexImageCreator(ctx context.Context, in *botBuildInput) imageCreatorIface {
-	if in.Cfg.GCPProject == "" || in.Cfg.GeminiImageFallbackModel == "" {
-		return nil
-	}
-
-	fallbackImageModels, err := gemini.NewImageModelAPI(ctx, in.Cfg.GCPProject, in.Cfg.GCPImageLocation, in.Cfg.GeminiTimeout, in.Logger)
-	if err != nil {
-		in.Logger.Warn("fallback_image_client_init_failed", slog.Any("error", err))
-
-		return nil
-	}
-
-	fallbackClient := gemini.NewImageOnlyClient(fallbackImageModels, in.Cfg.GeminiImageFallbackModel, in.Logger)
-
-	return &geminiImageCreatorAdapter{client: fallbackClient}
-}
-
-func chainImageCreators(creators []imageCreatorIface, primaryTimeout, minFallback, cleanupReserve time.Duration, logger *slog.Logger) imageCreatorIface {
-	if len(creators) == 0 {
-		return nil
-	}
-
-	chained := creators[len(creators)-1]
-	for i := len(creators) - 2; i >= 0; i-- {
-		chained = draw.NewChainedImageCreatorWithReserves(
-			creators[i],
-			chained,
-			primaryTimeout,
-			minFallback,
-			cleanupReserve,
-			logger,
-		)
-	}
-
-	return chained
-}
-
-func imageCreatorTimeouts(creators []imageCreatorIface) (time.Duration, time.Duration) {
-	if len(creators) == 0 {
-		return defaultImagePrimaryTimeout, defaultImageFallbackBudget
-	}
-
-	if _, ok := creators[0].(*ima2ImageCreatorAdapter); ok {
-		return ima2ImagePrimaryTimeout, ima2ImageFallbackBudget
-	}
-
-	if _, ok := creators[0].(*cliproxyImageCreatorAdapter); ok {
-		return cliproxyImagePrimaryTimeout, cliproxyImageFallbackBudget
-	}
-
-	return defaultImagePrimaryTimeout, defaultImageFallbackBudget
 }
 
 func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {

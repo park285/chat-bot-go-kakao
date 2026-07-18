@@ -24,7 +24,7 @@ func TestCompleteGoogleChatCompletions(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", reasoningEffortLow, 0.4, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerGoogleChatCompletions),
 	})
@@ -74,7 +74,7 @@ func TestCompleteMoonshotChatCompletions(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "kimi-k2.6", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL, "api-key", "kimi-k2.6", reasoningEffortLow, 0.4, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: "moonshot_chat_completions",
 	})
@@ -146,7 +146,7 @@ func TestCompleteStreamGoogleChatCompletions(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL+"/v1beta/openai", "api-key", "gemini-test", reasoningEffortLow, 0.4, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerGoogleChatCompletions),
 	})

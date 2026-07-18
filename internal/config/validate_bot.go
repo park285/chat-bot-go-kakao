@@ -21,7 +21,7 @@ func (c *Config) validateBotSpecific() []string {
 
 	problems = append(problems, c.validateBotHTTPTransports()...)
 	problems = append(problems, c.validateBotIris()...)
-	problems = append(problems, c.validateBotImageBackends()...)
+	problems = append(problems, c.validateBotImageGeneration()...)
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
@@ -103,10 +103,20 @@ func normalizeHTTPTransport(raw string) (string, bool) {
 	}
 }
 
-func (c *Config) validateBotImageBackends() []string {
+func (c *Config) validateBotImageGeneration() []string {
 	var problems []string
 
-	problems = appendImageBackendProblems(problems, c.ImageBackends, c.IMA2ServerURL, c.IMA2ImageSize)
+	if c.RetiredImageRoutingSet {
+		problems = append(problems, "IMAGE_BACKENDS, IMA2_SERVER_URL, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired and must be removed from the rendered environment")
+	}
+
+	if !c.ImageGenerationEnabled {
+		return problems
+	}
+
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
+	problems = appendImageGenerationSize(problems, c.ImageGenerationSize)
+	problems = appendImageGenerationModeration(problems, c.ImageGenerationModeration)
 
 	return problems
 }
@@ -248,7 +258,7 @@ func (c *Config) validateBotCLIProxy() []string {
 	problems = appendRequiredString(problems, c.CLIProxyModel, "CHAT_MODEL is required")
 
 	if model := strings.TrimSpace(c.CLIProxyModel); model != "" && model != FixedChatModel {
-		problems = append(problems, "CHAT_MODEL must be gpt-5.6-luna")
+		problems = append(problems, fmt.Sprintf("CHAT_MODEL must be %s", FixedChatModel))
 	}
 
 	if strings.Contains(strings.ToLower(strings.TrimSpace(c.FallbackChatModel)), "grok") {

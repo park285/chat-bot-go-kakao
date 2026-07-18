@@ -2,19 +2,19 @@ package config
 
 import "testing"
 
-func TestCB02ImageBackendRequiresQuotaInProduction_563abb39(t *testing.T) {
+func TestCB02ImageGenerationRequiresQuotaInProduction_563abb39(t *testing.T) {
 	cfg := &Config{}
 
-	cfg.ImageBackends = []string{ImageBackendCLIProxy}
+	cfg.ImageGenerationEnabled = true
 	cfg.ImageQuotaDaily = 0
 
 	problems := cfg.validateBotImageQuota()
-	if !containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled") {
+	if !containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled") {
 		t.Fatalf("expected quota-required problem, got %#v", problems)
 	}
 
 	cfg.ImageQuotaDisabled = true
-	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled") {
+	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled") {
 		t.Fatalf("IMAGE_QUOTA_DISABLED opt-out should clear the requirement, got %#v", problems)
 	}
 
@@ -22,15 +22,15 @@ func TestCB02ImageBackendRequiresQuotaInProduction_563abb39(t *testing.T) {
 	cfg.ImageQuotaDaily = 50
 	cfg.DatabaseURL = "postgres://localhost/db"
 
-	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled") {
+	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled") {
 		t.Fatalf("positive quota should clear the requirement, got %#v", problems)
 	}
 }
 
-func TestCB02NoBackendsDoesNotRequireQuota_563abb39(t *testing.T) {
+func TestCB02DisabledImageGenerationDoesNotRequireQuota_563abb39(t *testing.T) {
 	cfg := &Config{}
 
-	cfg.ImageBackends = nil
+	cfg.ImageGenerationEnabled = false
 	cfg.ImageQuotaDaily = 0
 
 	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0") {

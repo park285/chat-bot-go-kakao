@@ -10,144 +10,22 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
-	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
-const imageGenerationModel = "gpt-5.5"
+const (
+	imageGenerationHigh = "high"
+)
 
 // imageCreatorIface는 app 배선 계층에서 쓰려고 bot.imageCreator를 미러링한 것이다.
 type imageCreatorIface interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*bot.DrawImageResult, error)
 }
 
-type geminiImageCreatorAdapter struct {
-	client *gemini.Client
-}
-
-func (a *geminiImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
-	result, err := a.client.GenerateImage(ctx, userPrompt, systemInstruction)
-	if err != nil {
-		return nil, fmt.Errorf("generate image: %w", err)
-	}
-
-	return &bot.DrawImageResult{
-		Text:      result.Text,
-		ImageData: result.ImageData,
-		MIMEType:  result.MIMEType,
-	}, nil
-}
-
 type cliproxyImageCreatorAdapter struct {
-	client *cliproxy.Client
-}
-
-type ima2ImageCreatorAdapter struct {
-	client *ima2.Client
-}
-
-func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
-	result, err := a.client.GenerateImage(ctx, withVisibleTextContract(userPrompt))
-	if err != nil {
-		if errors.Is(err, ima2.ErrSafetyRefusal) {
-			return nil, imageGenerationRefusedError{err: err}
-		}
-
-		return nil, fmt.Errorf("generate image: %w", err)
-	}
-
-	return &bot.DrawImageResult{
-		ImageData: result.ImageData,
-		MIMEType:  result.MIMEType,
-	}, nil
-}
-
-func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
-	if req == nil {
-		return nil, errors.New("image edit request is nil")
-	}
-
-	result, err := a.client.EditImage(ctx, ima2.EditRequest{
-		Prompt:    withVisibleTextContract(req.Prompt),
-		ImageData: append([]byte(nil), req.BaseImage.Data...),
-		MIMEType:  req.BaseImage.MIMEType,
-	})
-	if err != nil {
-		if errors.Is(err, ima2.ErrSafetyRefusal) {
-			return nil, imageGenerationRefusedError{err: err}
-		}
-
-		return nil, fmt.Errorf("generate image edit: %w", err)
-	}
-
-	return &bot.DrawImageResult{
-		ImageData: result.ImageData,
-		MIMEType:  result.MIMEType,
-	}, nil
-}
-
-func withVisibleTextContract(promptText string) string {
-	sanitized := stripVisibleTextContractMarkers(strings.TrimSpace(promptText))
-	if sanitized == "" {
-		return visibleTextContract()
-	}
-
-	return strings.TrimSpace(sanitized + "\n\n" + visibleTextContract())
-}
-
-func stripVisibleTextContractMarkers(promptText string) string {
-	if !strings.Contains(promptText, "Visible text contract:") {
-		return promptText
-	}
-
-	lines := strings.Split(promptText, "\n")
-	kept := lines[:0]
-
-	for _, line := range lines {
-		if isVisibleTextContractMarkerLine(line) {
-			continue
-		}
-
-		kept = append(kept, line)
-	}
-
-	return strings.TrimSpace(strings.Join(kept, "\n"))
-}
-
-func isVisibleTextContractMarkerLine(line string) bool {
-	trimmed := strings.TrimSpace(line)
-
-	return strings.HasPrefix(trimmed, "Visible text contract:") ||
-		strings.HasPrefix(trimmed, "- Allowed visible text:") ||
-		strings.HasPrefix(trimmed, "- For zero visible text") ||
-		strings.HasPrefix(trimmed, "- Visible text is protected literal.") ||
-		strings.HasPrefix(trimmed, "- Preserve spelling") ||
-		strings.HasPrefix(trimmed, "- Add only allowed visible text")
-}
-
-func visibleTextContract() string {
-	return `Visible text contract:
-- Allowed visible text: only exact visible text explicitly requested by the user in the prompt above.
-- For zero visible text, keep the image text-free.
-- Visible text is protected literal.
-- Preserve spelling, capitalization, punctuation, line breaks, and language for allowed visible text.
-- Add only allowed visible text; keep letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out.`
-}
-
-type imageGenerationRefusedError struct {
-	err error
-}
-
-func (e imageGenerationRefusedError) Error() string {
-	return "generate image: " + e.err.Error()
-}
-
-func (e imageGenerationRefusedError) Unwrap() error {
-	return e.err
-}
-
-func (e imageGenerationRefusedError) Is(target error) bool {
-	return target == draw.ErrImageGenerationRefused
+	client     *cliproxy.Client
+	model      string
+	size       string
+	moderation string
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
@@ -162,9 +40,10 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:       userPrompt,
 		Instructions: instructions,
-		Model:        imageGenerationModel,
-		Size:         "1024x1024",
-		Quality:      "high",
+		Model:        a.model,
+		Size:         a.size,
+		Quality:      imageGenerationHigh,
+		Moderation:   a.moderation,
 		Action:       "generate",
 		OutputFormat: "png",
 	})
@@ -185,7 +64,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 
 func mapCliproxyTerminalNoImage(err error) error {
 	if errors.Is(err, cliproxy.ErrNoGeneratedImage) || errors.Is(err, cliproxy.ErrIncompleteImageStream) {
-		return gemini.ErrNoImagePart
+		return draw.ErrNoImageGenerated
 	}
 
 	return nil
@@ -196,7 +75,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		return nil, errors.New("image edit request is nil")
 	}
 
-	result, err := a.generateImageEdit(ctx, req, "high")
+	result, err := a.generateImageEdit(ctx, req, imageGenerationHigh)
 	if err != nil && shouldRetryWithoutInputFidelity(err) {
 		result, err = a.generateImageEdit(ctx, req, "")
 	}
@@ -228,9 +107,10 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
 		Prompt:        req.Prompt,
 		Instructions:  instructions,
-		Model:         "gpt-5.5",
-		Size:          "1024x1024",
-		Quality:       "high",
+		Model:         a.model,
+		Size:          a.size,
+		Quality:       imageGenerationHigh,
+		Moderation:    a.moderation,
 		Action:        "edit",
 		OutputFormat:  "png",
 		InputFidelity: inputFidelity,

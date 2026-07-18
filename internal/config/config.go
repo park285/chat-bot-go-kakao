@@ -6,15 +6,12 @@ import (
 )
 
 const (
-	FixedChatModel                 = "gpt-5.6-luna"
-	ImageBackendIMA2               = "ima2"
-	ImageBackendCLIProxy           = "cliproxy"
-	ImageBackendGeminiAPI          = "gemini_api"
-	ImageBackendGeminiVertex       = "gemini_vertex"
-	DefaultImageBackends           = ImageBackendCLIProxy + "," + ImageBackendGeminiAPI + "," + ImageBackendGeminiVertex
-	DefaultIMA2ImageSize           = "1024x1536"
-	WebSearchModeDisabled          = "disabled"
-	WebSearchModeSelectiveIsolated = "selective_isolated"
+	FixedChatModel                   = "gpt-5.6-luna"
+	DefaultImageGenerationModel      = FixedChatModel
+	DefaultImageGenerationSize       = "1024x1536"
+	DefaultImageGenerationModeration = "low"
+	WebSearchModeDisabled            = "disabled"
+	WebSearchModeSelectiveIsolated   = "selective_isolated"
 )
 
 type IrisConfig struct {
@@ -57,35 +54,33 @@ type CLIProxyConfig struct {
 }
 
 type GeminiConfig struct {
-	GeminiAPIKey             string
-	GCPProject               string
-	GCPLocation              string
-	GCPIndexLocation         string
-	GCPImageLocation         string
-	GeminiIndexModel         string
-	GeminiImageGenModel      string
-	GeminiImageAPIKey        string
-	GeminiImageFallbackModel string
-	GeminiTimeout            time.Duration
+	GeminiAPIKey     string
+	GCPProject       string
+	GCPLocation      string
+	GCPIndexLocation string
+	GeminiIndexModel string
+	GeminiTimeout    time.Duration
 }
 
 type ImageConfig struct {
-	ImageBackends           []string
-	IMA2ServerURL           string
-	IMA2ImageSize           string
-	ImageQuotaDaily         int
-	ImageQuotaFailOpen      bool
-	ImageQuotaDisabled      bool
-	ImageQuotaExemptRoomIDs []string
-	ImageQuotaExemptUserIDs []string
-	ImageVisionTimeout      time.Duration
-	ImageVisionMinBudget    time.Duration
-	ImageThreadGraftReady   bool
-	CommandWorkers          int
-	CommandQueueSize        int
-	DrawWorkers             int
-	DrawQueueSize           int
-	DrawWorkerProfile       DrawWorkerProfile
+	ImageGenerationEnabled    bool
+	ImageGenerationModel      string
+	ImageGenerationSize       string
+	ImageGenerationModeration string
+	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
+	ImageQuotaDaily           int
+	ImageQuotaFailOpen        bool
+	ImageQuotaDisabled        bool
+	ImageQuotaExemptRoomIDs   []string
+	ImageQuotaExemptUserIDs   []string
+	ImageVisionTimeout        time.Duration
+	ImageVisionMinBudget      time.Duration
+	ImageThreadGraftReady     bool
+	CommandWorkers            int
+	CommandQueueSize          int
+	DrawWorkers               int
+	DrawQueueSize             int
+	DrawWorkerProfile         DrawWorkerProfile
 }
 
 type MemoryStoreConfig struct {
@@ -138,7 +133,6 @@ type WorkerJobConfig struct {
 	DrawMaxQueueAge           time.Duration
 	DrawCleanupTimeout        time.Duration
 	DrawPrimaryTimeout        time.Duration
-	DrawFallbackReserve       time.Duration
 	DrawCleanupReserve        time.Duration
 	ChatSummaryWorkers        int
 	ChatSummaryQueueSize      int

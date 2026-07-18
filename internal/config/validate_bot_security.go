@@ -37,8 +37,8 @@ func (c *Config) validateBotDiagnostics() []string {
 func (c *Config) validateBotImageQuota() []string {
 	var problems []string
 
-	if len(c.ImageBackends) > 0 && c.ImageQuotaDaily <= 0 && !c.ImageQuotaDisabled {
-		problems = append(problems, "IMAGE_QUOTA_DAILY must be > 0 when image backends are enabled (set IMAGE_QUOTA_DISABLED=true to opt out for dev)")
+	if c.ImageGenerationEnabled && c.ImageQuotaDaily <= 0 && !c.ImageQuotaDisabled {
+		problems = append(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled (set IMAGE_QUOTA_DISABLED=true to opt out for dev)")
 	}
 
 	if c.ImageQuotaDaily > 0 && strings.TrimSpace(c.DatabaseURL) == "" {

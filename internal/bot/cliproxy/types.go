@@ -27,6 +27,10 @@ const (
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"
 	defaultOutputFormat = "png"
+
+	imageGenerationQualityHigh   = "high"
+	imageGenerationModerationLow = "low"
+	reasoningEffortLow           = "low"
 )
 
 type Message struct {
@@ -73,6 +77,7 @@ type ImageGenerationRequest struct {
 	Model         string
 	Size          string
 	Quality       string
+	Moderation    string
 	Action        string
 	OutputFormat  string
 	InputImages   []ImageGenerationInputImage

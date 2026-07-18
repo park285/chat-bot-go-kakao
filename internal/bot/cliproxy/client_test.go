@@ -164,8 +164,8 @@ func assertGoogleChatRequestBody(t *testing.T, body map[string]any, wantStream b
 		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
-	if got := body["reasoning_effort"]; got != "low" {
-		t.Fatalf("reasoning_effort = %#v, want %#v", got, "low")
+	if got := body["reasoning_effort"]; got != reasoningEffortLow {
+		t.Fatalf("reasoning_effort = %#v, want %#v", got, reasoningEffortLow)
 	}
 
 	if _, ok := body["prompt_cache_key"]; ok {
@@ -252,8 +252,8 @@ func assertMoonshotChatRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("temperature = %#v, want %#v", got, 1)
 	}
 
-	if got := body["reasoning_effort"]; got != "low" {
-		t.Fatalf("reasoning_effort = %#v, want %#v", got, "low")
+	if got := body["reasoning_effort"]; got != reasoningEffortLow {
+		t.Fatalf("reasoning_effort = %#v, want %#v", got, reasoningEffortLow)
 	}
 
 	if _, ok := body["prompt_cache_key"]; ok {

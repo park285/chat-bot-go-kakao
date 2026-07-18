@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -40,20 +41,9 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
+	assertWebSearchContextPlacement(t, generator.input.Messages)
 
-	msgs := generator.input.Messages
-
-	if timeContext := msgs[len(msgs)-3]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
-		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
-	}
-
-	if searchStatus := msgs[len(msgs)-2]; searchStatus.Role != promptcomposer.MessageRoleDeveloper || !strings.HasPrefix(searchStatus.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
-		t.Fatalf("penultimate message = %#v, want trusted web search status developer message", searchStatus)
-	}
-
-	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
-		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
-	}
+	assertInstructionOrderingValid(t, generator.input.Messages)
 
 	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
 	if generator.input.CacheKey != wantKey {
@@ -70,6 +60,45 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	requests := publisher.snapshotRequests()
 	if requests[0].Prompt != "current prompt" || requests[0].Answer != testActionAnswer {
 		t.Fatalf("publisher.requests = %#v", requests)
+	}
+}
+
+func assertWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
+	t.Helper()
+
+	foundSearchStatus := false
+
+	for _, msg := range msgs {
+		if msg.Role == promptcomposer.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
+			foundSearchStatus = true
+
+			break
+		}
+	}
+
+	if !foundSearchStatus {
+		t.Fatal("trusted web search status developer message missing")
+	}
+
+	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
+		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
+	}
+
+	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {
+		t.Fatalf("final message = %#v, want user prompt", finalPrompt)
+	}
+}
+
+func assertInstructionOrderingValid(t *testing.T, msgs []cliproxy.Message) {
+	t.Helper()
+
+	canonical := make([]sharedllm.Message, len(msgs))
+	for i, msg := range msgs {
+		canonical[i] = sharedllm.Message{Role: msg.Role, Content: msg.Content}
+	}
+
+	if _, err := sharedllm.AdaptInstructionMessages(canonical, sharedllm.InstructionProfileOpenAI); err != nil {
+		t.Fatalf("AdaptInstructionMessages rejected pipeline messages (developer must precede history): %v", err)
 	}
 }
 
