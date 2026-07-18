@@ -1,4 +1,3 @@
-//nolint:wsl_v5 // 기존 LaTeX 변환 흐름의 compact formatting을 보존한다.
 package latex
 
 import "strings"
@@ -11,6 +10,7 @@ func RenderLaTeX(input string) string {
 	}
 
 	text := renderLatexEnvironments(trimmed)
+
 	text = reLatexDisplayWrap.ReplaceAllStringFunc(text, func(match string) string {
 		parts := reLatexDisplayWrap.FindStringSubmatch(match)
 		return renderLatexExpression(firstNonEmptyString(parts[1], parts[2]))

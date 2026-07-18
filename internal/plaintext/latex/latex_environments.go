@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 기존 LaTeX 변환 흐름의 compact formatting을 보존한다.
 package latex
 
 import "strings"
@@ -7,6 +6,7 @@ func renderLatexEnvironments(input string) string {
 	text := reLatexAlignEnv.ReplaceAllStringFunc(input, func(match string) string {
 		return renderLatexLinearEnvironment("align", reLatexAlignEnv.FindStringSubmatch(match)[1])
 	})
+
 	text = reLatexGatherEnv.ReplaceAllStringFunc(text, func(match string) string {
 		return renderLatexLinearEnvironment("gather", reLatexGatherEnv.FindStringSubmatch(match)[1])
 	})
@@ -16,6 +16,7 @@ func renderLatexEnvironments(input string) string {
 	text = reLatexPMatrixEnv.ReplaceAllStringFunc(text, func(match string) string {
 		return renderLatexMatrix("p", reLatexPMatrixEnv.FindStringSubmatch(match)[1])
 	})
+
 	return reLatexBMatrixEnv.ReplaceAllStringFunc(text, func(match string) string {
 		return renderLatexMatrix("b", reLatexBMatrixEnv.FindStringSubmatch(match)[1])
 	})
@@ -24,6 +25,7 @@ func renderLatexEnvironments(input string) string {
 func renderLatexLinearEnvironment(name, body string) string {
 	lines := splitLatexRows(body)
 	rendered := make([]string, 0, len(lines))
+
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -35,7 +37,9 @@ func renderLatexLinearEnvironment(name, body string) string {
 			if len(parts) >= 2 {
 				left := renderLatexExpression(strings.TrimSpace(parts[0]))
 				right := renderLatexExpression(strings.TrimSpace(strings.Join(parts[1:], "&")))
+
 				rendered = append(rendered, "│ "+left+" = "+right)
+
 				continue
 			}
 		}
@@ -49,6 +53,7 @@ func renderLatexLinearEnvironment(name, body string) string {
 func renderLatexCasesEnvironment(body string) string {
 	lines := splitLatexRows(body)
 	rendered := make([]string, 0, len(lines))
+
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -57,12 +62,14 @@ func renderLatexCasesEnvironment(body string) string {
 
 		parts := strings.Split(line, "&")
 		expr := renderLatexExpression(strings.TrimSpace(parts[0]))
+
 		if len(parts) == 1 {
 			rendered = append(rendered, "│ "+expr)
 			continue
 		}
 
 		cond := strings.TrimSpace(strings.Join(parts[1:], "&"))
+
 		cond = strings.ReplaceAll(cond, `\text{if }`, "")
 		rendered = append(rendered, "│ "+expr+" if "+renderLatexExpression(cond))
 	}
@@ -73,6 +80,7 @@ func renderLatexCasesEnvironment(body string) string {
 func renderLatexMatrix(kind, body string) string {
 	rows := splitLatexRows(body)
 	renderedRows := make([]string, 0, len(rows))
+
 	for _, row := range rows {
 		row = strings.TrimSpace(row)
 		if row == "" {
@@ -81,13 +89,16 @@ func renderLatexMatrix(kind, body string) string {
 
 		cells := strings.Split(row, "&")
 		renderedCells := make([]string, 0, len(cells))
+
 		for _, cell := range cells {
 			renderedCells = append(renderedCells, renderLatexExpression(strings.TrimSpace(cell)))
 		}
+
 		renderedRows = append(renderedRows, strings.Join(renderedCells, " "))
 	}
 
 	open, closeMark := "(", ")"
+
 	if kind == "b" {
 		open, closeMark = "[", "]"
 	}
@@ -100,5 +111,6 @@ func splitLatexRows(body string) []string {
 	for index := range rows {
 		rows[index] = strings.Trim(rows[index], "\n")
 	}
+
 	return rows
 }

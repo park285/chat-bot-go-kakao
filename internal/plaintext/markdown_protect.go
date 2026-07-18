@@ -1,4 +1,3 @@
-//nolint:gocritic,nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (
@@ -20,7 +19,9 @@ func newMarkdownPlaceholderStore(kind string) *markdownPlaceholderStore {
 
 func (s *markdownPlaceholderStore) Put(value string) string {
 	token := fmt.Sprintf("\x00%s%d\x00", s.kind, len(s.values))
+
 	s.values = append(s.values, value)
+
 	return token
 }
 
@@ -47,11 +48,13 @@ func protectMarkdownCodeBlocks(input string, store *markdownPlaceholderStore, op
 		indent := parts[1]
 		lang := strings.TrimSpace(parts[2])
 		code := strings.TrimRight(parts[3], "\n")
+
 		if lang == "" {
 			lang = "Code"
 		}
 
 		displayCode := code
+
 		if opts.UseKakaoMarkdown {
 			displayCode = renderKakaoCodeLines(code)
 		}
@@ -110,23 +113,24 @@ func protectMarkdownWrappedCodeBlocks(input string, store *markdownPlaceholderSt
 func protectMarkdownInlineCode(input string, store *markdownPlaceholderStore, opts MarkdownOptions) string {
 	return reMarkdownInlineCode.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownInlineCode.FindStringSubmatch(match)
+
 		if opts.UseKakaoMarkdown {
 			return store.Put("`" + parts[1] + "`")
 		}
+
 		return store.Put("⦗ " + parts[1] + " ⦘")
 	})
 }
 
 func renderStandaloneLatexBlocks(input string) string {
-	return reStandaloneLatexBlock.ReplaceAllStringFunc(input, func(match string) string {
-		return latex.RenderLaTeX(match)
-	})
+	return reStandaloneLatexBlock.ReplaceAllStringFunc(input, latex.RenderLaTeX)
 }
 
 func renderMarkdownDisplayMath(input string) string {
 	return reMarkdownDisplayMath.ReplaceAllStringFunc(input, func(match string) string {
 		parts := reMarkdownDisplayMath.FindStringSubmatch(match)
 		content := bottypes.FirstNonEmptyString(parts[1], parts[2])
+
 		return "\n" + latex.RenderLaTeX(content) + "\n"
 	})
 }

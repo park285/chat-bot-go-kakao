@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (
@@ -21,17 +20,21 @@ func renderMarkdownTables(input string) string {
 		if !looksLikeMarkdownTable(lines, index) {
 			output = append(output, lines[index])
 			index++
+
 			continue
 		}
 
 		headers := parseMarkdownTableRow(lines[index])
+
 		index += 2
 
 		rows := make([][]string, 0, 4)
+
 		for index < len(lines) && strings.Count(lines[index], "|") >= 2 {
 			if len(rows) < maxTableRows {
 				rows = append(rows, parseMarkdownTableRow(lines[index]))
 			}
+
 			index++
 		}
 
@@ -46,20 +49,25 @@ func renderMarkdownTables(input string) string {
 			}
 
 			output = append(output, "【"+header+"】")
+
 			counter := 0
+
 			for rowIndex := range rows {
 				if len(output) >= maxTableOutputLines {
 					break
 				}
 
 				value := ""
+
 				if headerIndex < len(rows[rowIndex]) {
 					value = strings.TrimSpace(rows[rowIndex][headerIndex])
 				}
 
 				counter++
+
 				output = append(output, fmt.Sprintf("    《%d》 %s", counter, value))
 			}
+
 			output = append(output, "-------------------------")
 			renderedTable = true
 		}
@@ -69,6 +77,7 @@ func renderMarkdownTables(input string) string {
 	if renderedTable && strings.HasSuffix(result, "-------------------------") {
 		return result + "\n"
 	}
+
 	return result
 }
 
@@ -76,6 +85,7 @@ func looksLikeMarkdownTable(lines []string, index int) bool {
 	if index+1 >= len(lines) {
 		return false
 	}
+
 	if strings.Count(lines[index], "|") < 2 {
 		return false
 	}
@@ -89,6 +99,7 @@ func looksLikeMarkdownTable(lines []string, index int) bool {
 		if char == '|' || char == '-' || char == ':' || char == ' ' || char == '\t' {
 			continue
 		}
+
 		return false
 	}
 
@@ -106,12 +117,15 @@ func parseMarkdownTableRow(line string) []string {
 		switch char {
 		case '`':
 			inBacktick = !inBacktick
+
 			builder.WriteRune(char)
 		case '|':
 			if inBacktick {
 				builder.WriteRune(char)
+
 				continue
 			}
+
 			parts = append(parts, builder.String())
 			builder.Reset()
 		default:
@@ -123,6 +137,7 @@ func parseMarkdownTableRow(line string) []string {
 	if len(parts) > 0 && strings.TrimSpace(parts[0]) == "" {
 		parts = parts[1:]
 	}
+
 	if len(parts) > 0 && strings.TrimSpace(parts[len(parts)-1]) == "" {
 		parts = parts[:len(parts)-1]
 	}

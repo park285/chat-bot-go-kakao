@@ -1,4 +1,3 @@
-//nolint:nlreturn,wsl_v5 // 원본 markdown helper 규칙을 파일 분리 후에도 보존한다.
 package plaintext
 
 import (
@@ -37,9 +36,11 @@ func renderMarkdownHeadingLine(line string, opts MarkdownOptions) string {
 	level := len(parts[1])
 	content := strings.TrimSpace(parts[2])
 	indent := strings.Repeat(" ", markdownHeadingIndent(level, opts.UseKakaoMarkdown))
+
 	if opts.UseKakaoMarkdown {
 		return "\n" + indent + "**【" + content + "】**\n"
 	}
+
 	return "\n" + indent + "【" + content + "】\n"
 }
 
@@ -47,6 +48,7 @@ func markdownHeadingIndent(level int, kakao bool) int {
 	if kakao {
 		return 0
 	}
+
 	return max(0, 8-(level*2))
 }
 
@@ -54,19 +56,23 @@ func renderMarkdownBlockquoteLine(line string, opts MarkdownOptions) string {
 	parts := reMarkdownBlockquote.FindStringSubmatch(line)
 	depth := countMarkdownBlockquoteDepth(parts[1])
 	content := strings.TrimSpace(parts[2])
+
 	if opts.UseKakaoMarkdown {
 		return strings.Repeat("  ", max(0, depth-1)) + "‖ " + content
 	}
+
 	return strings.Repeat("  ", depth) + strings.Repeat("‖ ", depth) + content
 }
 
 func countMarkdownBlockquoteDepth(prefix string) int {
 	depth := 0
+
 	for _, char := range prefix {
 		if char == '>' {
 			depth++
 		}
 	}
+
 	return depth
 }
 
@@ -82,11 +88,13 @@ func isMarkdownHorizontalRule(line string) bool {
 	}
 
 	count := 0
+
 	for _, char := range trimmed {
 		if char == rune(marker) {
 			count++
 			continue
 		}
+
 		if !unicode.IsSpace(char) {
 			return false
 		}
