@@ -51,7 +51,7 @@ func (s Controller) prepareAskMessagesForGenerationWithPinnedContext(
 		messages = recomposed
 
 		if len(pinnedContext) > 0 {
-			messages = insertBeforeFinalUser(messages, pinnedContext...)
+			messages = insertContextMessages(messages, pinnedContext...)
 		}
 	}
 

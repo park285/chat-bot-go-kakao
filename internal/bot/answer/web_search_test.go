@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	sharedllm "github.com/park285/shared-go/pkg/llm"
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
@@ -98,6 +99,35 @@ func TestWithWebResearchContextInsertsEvidenceBeforeLatestUserMessage(t *testing
 
 	if len(messages) != 3 {
 		t.Fatalf("input messages mutated: %#v", messages)
+	}
+}
+
+func TestInsertContextMessagesHoistsInstructionsAboveHistory(t *testing.T) {
+	t.Parallel()
+
+	base := []cliproxy.Message{
+		{Role: cliproxy.MessageRoleSystem, Content: "invariant"},
+		{Role: cliproxy.MessageRoleDeveloper, Content: "developer"},
+		{Role: cliproxy.MessageRoleUser, Content: "time context 16:20"},
+		{Role: cliproxy.MessageRoleUser, Content: "뭐해"},
+	}
+
+	got := insertContextMessages(base,
+		searchStatusMessage("not_used", "stable"),
+		cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: "evidence"},
+	)
+
+	canonical := make([]sharedllm.Message, len(got))
+	for i, msg := range got {
+		canonical[i] = sharedllm.Message{Role: msg.Role, Content: msg.Content}
+	}
+
+	if _, err := sharedllm.AdaptInstructionMessages(canonical, sharedllm.InstructionProfileOpenAI); err != nil {
+		t.Fatalf("AdaptInstructionMessages rejected messages (developer must precede history): %v", err)
+	}
+
+	if last := got[len(got)-1]; last.Role != cliproxy.MessageRoleUser || last.Content != "뭐해" {
+		t.Fatalf("final message = %#v, want user question preserved at tail", last)
 	}
 }
 

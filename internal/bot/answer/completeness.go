@@ -75,7 +75,7 @@ func (s Controller) correctPromiseOnlyAnswer(
 	}
 	correctedReq := *req
 
-	correctedReq.Messages = insertBeforeFinalUser(req.Messages, corrective)
+	correctedReq.Messages = insertContextMessages(req.Messages, corrective)
 	correctedReq.AllowWebSearch = false
 
 	startedAt := time.Now()

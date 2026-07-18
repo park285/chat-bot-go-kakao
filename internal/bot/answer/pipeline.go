@@ -156,7 +156,7 @@ func (s Controller) prepareAskRequest(
 		meta.WebSearchReplySuffix = resolution.ReplySuffix
 	}
 
-	req.Messages = insertBeforeFinalUser(req.Messages, resolution.Contexts...)
+	req.Messages = insertContextMessages(req.Messages, resolution.Contexts...)
 
 	preparedMessages, err := s.prepareAskMessagesForGenerationWithPinnedContext(
 		ctx,
