@@ -132,40 +132,6 @@ func TestApplyMemoryGeminiEnvConfigSupportsLegacyAPIKeyEnv(t *testing.T) {
 	}
 }
 
-func TestApplyMemoryGeminiEnvConfigUsesSharedGeminiAPIKeyForImages(t *testing.T) {
-	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
-	t.Setenv("GEMINI_API_KEY", "")
-	t.Setenv("GEMINI_IMAGE_API_KEY", "")
-	t.Setenv("GEMINI_IMAGE_APIKEY", "")
-
-	var cfg Config
-
-	if err := applyMemoryGeminiEnvConfig(&cfg); err != nil {
-		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
-	}
-
-	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
-		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
-	}
-}
-
-func TestApplyMemoryGeminiEnvConfigIgnoresImageSpecificAPIKeyEnv(t *testing.T) {
-	t.Setenv("GEMINI_APIKEY", "shared-gemini-key")
-	t.Setenv("GEMINI_API_KEY", "")
-	t.Setenv("GEMINI_IMAGE_API_KEY", "image-only-key")
-	t.Setenv("GEMINI_IMAGE_APIKEY", "legacy-image-key")
-
-	var cfg Config
-
-	if err := applyMemoryGeminiEnvConfig(&cfg); err != nil {
-		t.Fatalf("applyMemoryGeminiEnvConfig() error = %v", err)
-	}
-
-	if got, want := cfg.GeminiImageAPIKey, "shared-gemini-key"; got != want {
-		t.Fatalf("applyMemoryGeminiEnvConfig() GeminiImageAPIKey = %q, want %q", got, want)
-	}
-}
-
 func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
 	cfg := &Config{}
 
@@ -211,7 +177,7 @@ func TestApplyBotClientTimeoutEnvConfigFallsBackToLegacyDurationVars(t *testing.
 	assertLogContains(t, got, "IRIS_DIAL_TIMEOUT", "IRIS_HTTP_DIAL_TIMEOUT_SECONDS")
 	assertLogContains(t, got, "IRIS_RESPONSE_HEADER_TIMEOUT", "IRIS_HTTP_RESP_HEADER_TIMEOUT_SECONDS")
 
-	if count := strings.Count(got, "deprecated Iris environment variable used"); count != 3 {
+	if count := strings.Count(got, "deprecated environment variable used"); count != 3 {
 		t.Fatalf("legacy timeout warning count = %d, want 3; logs=%s", count, got)
 	}
 }

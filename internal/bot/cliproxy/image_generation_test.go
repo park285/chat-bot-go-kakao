@@ -30,12 +30,13 @@ func TestGenerateImage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
+		Moderation:   imageGenerationModerationLow,
 		Action:       defaultAction,
 		OutputFormat: defaultOutputFormat,
 	})
@@ -74,12 +75,13 @@ func TestGenerateImageEditIncludesInputImage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       "make the background night sky",
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
+		Moderation:   imageGenerationModerationLow,
 		Action:       "edit",
 		OutputFormat: defaultOutputFormat,
 		InputImages: []ImageGenerationInputImage{
@@ -111,7 +113,7 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
 		Timeout:               20 * time.Millisecond,
 		ResponseHeaderTimeout: time.Second,
 	})
@@ -123,6 +125,7 @@ func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testi
 		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
+		Moderation:   imageGenerationModerationLow,
 		Action:       defaultAction,
 		OutputFormat: defaultOutputFormat,
 	})
@@ -173,10 +176,11 @@ func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {
 	}))
 	defer server.Close()
 
-	got, err := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second}).GenerateImage(t.Context(), &ImageGenerationRequest{
+	got, err := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second}).GenerateImage(t.Context(), &ImageGenerationRequest{
 		Prompt:       testImagePrompt,
 		Instructions: testDrawInstructions,
 		Size:         defaultSize,
+		Moderation:   imageGenerationModerationLow,
 		Action:       defaultAction,
 		OutputFormat: defaultOutputFormat,
 	})

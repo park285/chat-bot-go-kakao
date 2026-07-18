@@ -8,13 +8,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 const imageAttemptHandoffSlack = 10 * time.Millisecond
 
 var ErrImageGenerationRefused = errors.New("image generation refused")
+
+var ErrNoImageGenerated = errors.New("image generation returned no image")
 
 var ErrImageEditUnsupported = errors.New("image edit unsupported")
 
@@ -243,7 +243,7 @@ func (c *chainedImageCreator) shouldFallback(ctx context.Context, err error) boo
 		return false
 	}
 
-	if errors.Is(err, gemini.ErrNoImagePart) {
+	if errors.Is(err, ErrNoImageGenerated) {
 		return false
 	}
 

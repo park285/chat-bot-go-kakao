@@ -154,7 +154,7 @@ func TestCompleteStreamParsesSSEResponses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.CompleteStream(t.Context(), &CompletionRequest{
 		Messages:       []Message{{Role: testRoleSystem, Content: testInstructions}, {Role: testRoleUser, Content: "hi"}},
@@ -189,7 +189,7 @@ func TestCompleteStreamRejectsEmptyOutput(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: "hi"}},
@@ -212,7 +212,7 @@ func TestCompleteStreamFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.CompleteStream(t.Context(), &CompletionRequest{
 		Messages: []Message{{Role: testRoleUser, Content: "hi"}},

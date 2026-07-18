@@ -148,83 +148,105 @@ func TestValidateBotRejectsInvalidCLIProxyProvider(t *testing.T) {
 	)
 }
 
-func TestValidateBotRejectsUnknownImageBackend(t *testing.T) {
+func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageBackends = []string{ImageBackendCLIProxy, "unknown_backend"}
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = ""
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		`IMAGE_BACKENDS contains unknown backend "unknown_backend"`,
+		"IMAGE_GENERATION_MODEL is required when image generation is enabled",
 	)
 }
 
-func TestValidateBotRequiresIMA2ServerURLWhenIMA2BackendConfigured(t *testing.T) {
+func TestValidateBotRejectsRetiredImageRoutingVariables(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
-	cfg.IMA2ServerURL = ""
+	cfg.RetiredImageRoutingSet = true
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMA2_SERVER_URL is required when IMAGE_BACKENDS includes ima2",
+		"IMAGE_BACKENDS, IMA2_SERVER_URL, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired",
 	)
 }
 
-func TestValidateBotRejectsInvalidIMA2ServerURLWhenIMA2BackendConfigured(t *testing.T) {
+func TestValidateBotRejectsInvalidImageGenerationSize(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
-	cfg.IMA2ServerURL = "host.docker.internal:33331"
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageGenerationSize = "1025x1536"
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMA2_SERVER_URL must be an absolute http(s) URL when IMAGE_BACKENDS includes ima2",
+		"IMAGE_GENERATION_SIZE must be auto or WxH with 16px-aligned sides, max side <= 3840, ratio <= 3:1, and 655360-8294400 total pixels",
 	)
 }
 
-func TestValidateBotRejectsInvalidIMA2ImageSizeWhenIMA2BackendConfigured(t *testing.T) {
+func TestValidateBotRequiresImageGenerationSizeWhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
-	cfg.IMA2ServerURL = "http://ima2.example"
-	cfg.IMA2ImageSize = "1025x1536"
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageGenerationSize = ""
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMA2_IMAGE_SIZE must be auto or WxH with 16px-aligned sides, max side <= 3840, ratio <= 3:1, and 655360-8294400 total pixels when IMAGE_BACKENDS includes ima2",
+		"IMAGE_GENERATION_SIZE must be auto or WxH with 16px-aligned sides",
 	)
 }
 
-func TestValidateBotAllowsIMA2ImageSizeAutoWhenIMA2BackendConfigured(t *testing.T) {
+func TestValidateBotRejectsInvalidImageGenerationModeration(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationModeration = "strict"
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMAGE_GENERATION_MODERATION must be low or auto",
+	)
+}
+
+func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
 	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageQuotaDaily = 50
-	cfg.ImageBackends = []string{ImageBackendIMA2, ImageBackendCLIProxy}
-	cfg.IMA2ServerURL = "http://ima2.example"
-	cfg.IMA2ImageSize = "auto"
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageGenerationSize = imageGenerationValueAuto
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
 }
 
-func TestValidateBotDoesNotRequireIMA2ServerURLWhenIMA2BackendAbsent(t *testing.T) {
+func TestValidateBotSkipsImageSettingsWhenGenerationDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
 	cfg.DatabaseURL = testPostgresURL
-	cfg.ImageQuotaDaily = 50
-	cfg.ImageBackends = []string{ImageBackendCLIProxy, ImageBackendGeminiAPI}
-	cfg.IMA2ServerURL = ""
+	cfg.ImageGenerationEnabled = false
+	cfg.ImageGenerationModel = ""
+	cfg.ImageGenerationSize = "invalid"
+	cfg.ImageGenerationModeration = "invalid"
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)

@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 )
 
 type contextRecordingDrawStateStore struct {
@@ -240,7 +239,7 @@ func TestHandleDrawImage_NoImagePartLogsWarning(t *testing.T) {
 
 	h := newDrawHandlerHarness(t)
 
-	h.creator.err = fmt.Errorf("generate image: %w", gemini.ErrNoImagePart)
+	h.creator.err = fmt.Errorf("generate image: %w", ErrNoImageGenerated)
 	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,50 +15,6 @@ func TestLoad(t *testing.T) {
 	}
 
 	assertConfigLoad(t, cfg)
-}
-
-func TestLoadDefaultsImageBackends(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("IMAGE_BACKENDS", "")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	want := []string{
-		ImageBackendCLIProxy,
-		ImageBackendGeminiAPI,
-		ImageBackendGeminiVertex,
-	}
-	if !slices.Equal(cfg.ImageBackends, want) {
-		t.Fatalf("ImageBackends = %v, want %v", cfg.ImageBackends, want)
-	}
-}
-
-func TestLoadCustomImageBackendsPreservesOrder(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("IMAGE_BACKENDS", "ima2,cliproxy,gemini_vertex")
-	t.Setenv("IMA2_SERVER_URL", "http://ima2.example")
-	t.Setenv("IMA2_IMAGE_SIZE", "1024x1536")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	want := []string{
-		ImageBackendIMA2,
-		ImageBackendCLIProxy,
-		ImageBackendGeminiVertex,
-	}
-	if !slices.Equal(cfg.ImageBackends, want) {
-		t.Fatalf("ImageBackends = %v, want %v", cfg.ImageBackends, want)
-	}
-
-	if cfg.IMA2ImageSize != "1024x1536" {
-		t.Fatalf("IMA2ImageSize = %q, want 1024x1536", cfg.IMA2ImageSize)
-	}
 }
 
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
@@ -200,20 +155,6 @@ func TestLoadRejectsUnknownAndTrailingJobProfileFields(t *testing.T) {
 				t.Fatalf("Load() error = %v, want %q", err, test.want)
 			}
 		})
-	}
-}
-
-func TestLoadDefaultsIMA2ImageSizeToPortrait(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("IMA2_IMAGE_SIZE", "")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.IMA2ImageSize != DefaultIMA2ImageSize {
-		t.Fatalf("IMA2ImageSize = %q, want %q", cfg.IMA2ImageSize, DefaultIMA2ImageSize)
 	}
 }
 

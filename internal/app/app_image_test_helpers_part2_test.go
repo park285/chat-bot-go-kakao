@@ -3,7 +3,6 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	json "github.com/park285/shared-go/pkg/json"
@@ -27,6 +26,7 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 			MaxIdleConns:          cfg.CLIProxyMaxIdleConns,
 			MaxIdleConnsPerHost:   cfg.CLIProxyMaxIdleConnsPerHost,
 			BreakerEnabled:        cfg.CLIProxyBreakerEnabled,
+			Provider:              cfg.CLIProxyProvider,
 		},
 	)
 }
@@ -34,13 +34,15 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 func assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage(t *testing.T, body map[string]any) {
 	t.Helper()
 
+	assertCLIProxyImageRequestSettings(t, body, "edit")
+
 	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
 
 	if got := tool["action"]; got != "edit" {
 		t.Fatalf("tool action = %#v, want edit", got)
 	}
 
-	if got := tool["input_fidelity"]; got != "high" {
+	if got := tool["input_fidelity"]; got != imageGenerationHigh {
 		t.Fatalf("tool input_fidelity = %#v, want high", got)
 	}
 
@@ -83,6 +85,8 @@ func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[str
 func assertCLIProxyImageEditPayloadHasReferenceImage(t *testing.T, body map[string]any) {
 	t.Helper()
 
+	assertCLIProxyImageRequestSettings(t, body, "edit")
+
 	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
 
 	if got := tool["action"]; got != "edit" {
@@ -111,6 +115,42 @@ func assertCLIProxyImageEditPayloadHasReferenceImage(t *testing.T, body map[stri
 
 	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
 		t.Fatalf("input image url = %#v, want previous image data URL", got)
+	}
+}
+
+func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action string) {
+	t.Helper()
+
+	if got := body["model"]; got != appTestImageModel {
+		t.Fatalf("model = %#v, want %q", got, appTestImageModel)
+	}
+
+	if got := body["parallel_tool_calls"]; got != false {
+		t.Fatalf("parallel_tool_calls = %#v, want false", got)
+	}
+
+	if got := body["max_tool_calls"]; got != float64(1) {
+		t.Fatalf("max_tool_calls = %#v, want 1", got)
+	}
+
+	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
+
+	for field, want := range map[string]any{
+		"type":          "image_generation",
+		"action":        action,
+		"size":          appTestImageSize,
+		"quality":       imageGenerationHigh,
+		"moderation":    appTestImageModeration,
+		"output_format": "png",
+	} {
+		if got := tool[field]; got != want {
+			t.Fatalf("tool %s = %#v, want %#v", field, got, want)
+		}
+	}
+
+	toolChoice, ok := body["tool_choice"].(map[string]any)
+	if !ok || toolChoice["type"] != "image_generation" {
+		t.Fatalf("tool_choice = %#v, want forced image_generation", body["tool_choice"])
 	}
 }
 
@@ -154,7 +194,9 @@ const testDrawSafely = "draw safely"
 const (
 	appTestCLIProxyImageData = "hello"
 	appTestPNGMediaType      = "image/png"
-	appTestTinyPNGBase64     = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7W0AAAAASUVORK5CYII="
+	appTestImageModel        = "gpt-test"
+	appTestImageSize         = "1024x1536"
+	appTestImageModeration   = "low"
 )
 
 func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
@@ -173,24 +215,4 @@ func decodeJSONRequestBody(t *testing.T, r *http.Request) map[string]any {
 	}
 
 	return body
-}
-
-func assertAppPromptContainsAll(t *testing.T, label, value string, wants []string) {
-	t.Helper()
-
-	for _, want := range wants {
-		if !strings.Contains(value, want) {
-			t.Fatalf("%s = %q, want substring %q", label, value, want)
-		}
-	}
-}
-
-func assertAppPromptContainsNone(t *testing.T, label, value string, unwanted []string) {
-	t.Helper()
-
-	for _, want := range unwanted {
-		if strings.Contains(value, want) {
-			t.Fatalf("%s = %q, want substring %q omitted", label, value, want)
-		}
-	}
 }

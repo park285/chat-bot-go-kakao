@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"net/url"
 	"os"
 	"strconv"
@@ -9,13 +8,14 @@ import (
 )
 
 const (
-	ima2MinImagePixels = 655_360
-	ima2MaxImagePixels = 8_294_400
-	ima2MaxImageSide   = 3_840
-	ima2MaxImageRatio  = 3
+	imageGenerationMinPixels = 655_360
+	imageGenerationMaxPixels = 8_294_400
+	imageGenerationMaxSide   = 3_840
+	imageGenerationMaxRatio  = 3
+	imageGenerationValueAuto = "auto"
 )
 
-type ima2ImageSize struct {
+type imageGenerationSize struct {
 	width  int
 	height int
 }
@@ -65,25 +65,6 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 	return problems
 }
 
-func appendRequiredHTTPURL(problems []string, raw, requiredMessage, invalidMessage string) []string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return append(problems, requiredMessage)
-	}
-
-	parsed, err := url.ParseRequestURI(trimmed)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return append(problems, invalidMessage)
-	}
-
-	switch strings.ToLower(parsed.Scheme) {
-	case "http", "https":
-		return problems
-	default:
-		return append(problems, invalidMessage)
-	}
-}
-
 func appendCLIProxyProvider(problems []string, raw string) []string {
 	return appendChatProvider(problems, raw, "CLIPROXY_PROVIDER")
 }
@@ -97,77 +78,51 @@ func appendChatProvider(problems []string, raw, label string) []string {
 	}
 }
 
-func appendImageBackendProblems(problems, backends []string, ima2ServerURL, ima2ImageSize string) []string {
-	ima2Configured := false
-
-	for _, backend := range backends {
-		switch strings.ToLower(strings.TrimSpace(backend)) {
-		case ImageBackendIMA2:
-			ima2Configured = true
-		case ImageBackendCLIProxy, ImageBackendGeminiAPI, ImageBackendGeminiVertex:
-		default:
-			problems = append(problems, fmt.Sprintf("IMAGE_BACKENDS contains unknown backend %q; allowed values are ima2, cliproxy, gemini_api, gemini_vertex", backend))
-		}
-	}
-
-	if ima2Configured {
-		problems = appendRequiredHTTPURL(
-			problems,
-			ima2ServerURL,
-			"IMA2_SERVER_URL is required when IMAGE_BACKENDS includes ima2",
-			"IMA2_SERVER_URL must be an absolute http(s) URL when IMAGE_BACKENDS includes ima2",
-		)
-		problems = appendIMA2ImageSize(problems, ima2ImageSize)
-	}
-
-	return problems
-}
-
-func appendIMA2ImageSize(problems []string, raw string) []string {
+func appendImageGenerationSize(problems []string, raw string) []string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || isValidIMA2ImageSize(trimmed) {
+	if isValidImageGenerationSize(trimmed) {
 		return problems
 	}
 
-	return append(problems, "IMA2_IMAGE_SIZE must be auto or WxH with 16px-aligned sides, max side <= 3840, ratio <= 3:1, and 655360-8294400 total pixels when IMAGE_BACKENDS includes ima2")
+	return append(problems, "IMAGE_GENERATION_SIZE must be auto or WxH with 16px-aligned sides, max side <= 3840, ratio <= 3:1, and 655360-8294400 total pixels")
 }
 
-func isValidIMA2ImageSize(size string) bool {
-	if size == "auto" {
+func isValidImageGenerationSize(size string) bool {
+	if size == imageGenerationValueAuto {
 		return true
 	}
 
-	parsedSize, ok := parseIMA2ImageSize(size)
+	parsedSize, ok := parseImageGenerationSize(size)
 	if !ok {
 		return false
 	}
 
-	return hasValidIMA2ImageSides(parsedSize) && hasValidIMA2ImagePixels(parsedSize)
+	return hasValidImageGenerationSides(parsedSize) && hasValidImageGenerationPixels(parsedSize)
 }
 
-func parseIMA2ImageSize(size string) (ima2ImageSize, bool) {
+func parseImageGenerationSize(size string) (imageGenerationSize, bool) {
 	widthText, heightText, ok := strings.Cut(size, "x")
 	if !ok || strings.Contains(heightText, "x") {
-		return ima2ImageSize{}, false
+		return imageGenerationSize{}, false
 	}
 
 	width, err := strconv.Atoi(widthText)
 	if err != nil {
-		return ima2ImageSize{}, false
+		return imageGenerationSize{}, false
 	}
 
 	height, err := strconv.Atoi(heightText)
 	if err != nil {
-		return ima2ImageSize{}, false
+		return imageGenerationSize{}, false
 	}
 
-	return ima2ImageSize{
+	return imageGenerationSize{
 		width:  width,
 		height: height,
 	}, true
 }
 
-func hasValidIMA2ImageSides(size ima2ImageSize) bool {
+func hasValidImageGenerationSides(size imageGenerationSize) bool {
 	if size.width <= 0 || size.height <= 0 {
 		return false
 	}
@@ -184,13 +139,22 @@ func hasValidIMA2ImageSides(size ima2ImageSize) bool {
 		shortSide = size.width
 	}
 
-	return longSide <= ima2MaxImageSide && longSide <= shortSide*ima2MaxImageRatio
+	return longSide <= imageGenerationMaxSide && longSide <= shortSide*imageGenerationMaxRatio
 }
 
-func hasValidIMA2ImagePixels(size ima2ImageSize) bool {
+func hasValidImageGenerationPixels(size imageGenerationSize) bool {
 	pixels := int64(size.width) * int64(size.height)
 
-	return pixels >= ima2MinImagePixels && pixels <= ima2MaxImagePixels
+	return pixels >= imageGenerationMinPixels && pixels <= imageGenerationMaxPixels
+}
+
+func appendImageGenerationModeration(problems []string, raw string) []string {
+	switch strings.TrimSpace(raw) {
+	case DefaultImageGenerationModeration, imageGenerationValueAuto:
+		return problems
+	default:
+		return append(problems, "IMAGE_GENERATION_MODERATION must be low or auto")
+	}
 }
 
 func appendExistingFileIfSet(problems []string, raw, message string) []string {

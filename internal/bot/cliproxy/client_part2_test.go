@@ -23,6 +23,14 @@ func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("store = %#v, want %#v", got, false)
 	}
 
+	if got := body["parallel_tool_calls"]; got != false {
+		t.Fatalf("parallel_tool_calls = %#v, want %#v", got, false)
+	}
+
+	if got := body["max_tool_calls"]; got != float64(1) {
+		t.Fatalf("max_tool_calls = %#v, want 1", got)
+	}
+
 	assertImageGenerationInput(t, body["input"])
 	assertImageGenerationTools(t, body["tools"])
 
@@ -104,6 +112,10 @@ func assertImageGenerationTools(t *testing.T, rawTools any) {
 	if got := tool["output_format"]; got != defaultOutputFormat {
 		t.Fatalf("tools[0].output_format = %#v, want %#v", got, defaultOutputFormat)
 	}
+
+	if got := tool["moderation"]; got != imageGenerationModerationLow {
+		t.Fatalf("tools[0].moderation = %#v, want %#v", got, imageGenerationModerationLow)
+	}
 }
 
 func assertImageGenerationEditRequestBody(t *testing.T, body map[string]any) {
@@ -164,6 +176,10 @@ func assertImageGenerationEditTool(t *testing.T, rawTools any) {
 
 	if got := tool["input_fidelity"]; got != testImageDetailHigh {
 		t.Fatalf("tool input_fidelity = %#v, want high", got)
+	}
+
+	if got := tool["moderation"]; got != imageGenerationModerationLow {
+		t.Fatalf("tool moderation = %#v, want low", got)
 	}
 }
 
@@ -250,7 +266,7 @@ func completeWithRawResponseResult(t *testing.T, raw string) (CompletionResult, 
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.Complete(t.Context(), &CompletionRequest{
 		Messages: []Message{

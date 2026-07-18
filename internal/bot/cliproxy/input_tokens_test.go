@@ -31,7 +31,7 @@ func TestCountInputTokens(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gpt-test", "low", 0.4, &ClientOptions{Timeout: time.Second})
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{Timeout: time.Second})
 
 	got, err := client.CountInputTokens(t.Context(), &CompletionRequest{
 		Messages: []Message{
@@ -62,7 +62,7 @@ func TestCountInputTokensEstimatesChatCompletionsProvider(t *testing.T) {
 
 	defer server.Close()
 
-	client := NewClient(server.URL, "api-key", "gemini-test", "low", 0.4, &ClientOptions{
+	client := NewClient(server.URL, "api-key", "gemini-test", reasoningEffortLow, 0.4, &ClientOptions{
 		Timeout:  time.Second,
 		Provider: string(providerGoogleChatCompletions),
 	})

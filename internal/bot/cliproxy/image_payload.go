@@ -57,11 +57,16 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		tool["input_fidelity"] = inputFidelity
 	}
 
+	if moderation := strings.TrimSpace(req.Moderation); moderation != "" {
+		tool["moderation"] = moderation
+	}
+
 	payload := map[string]any{
 		"model":               c.resolvedImageGenerationModel(req),
 		"store":               false,
 		"stream":              true,
-		"parallel_tool_calls": true,
+		"max_tool_calls":      1,
+		"parallel_tool_calls": false,
 		"input": []map[string]any{
 			{
 				"role":    messageRoleUser,
@@ -138,7 +143,7 @@ func defaultImageGenerationQuality(quality string) string {
 		return trimmed
 	}
 
-	return "high"
+	return imageGenerationQualityHigh
 }
 
 func defaultImageGenerationAction(action string) string {
