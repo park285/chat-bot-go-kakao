@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	json "github.com/park285/shared-go/pkg/json"
@@ -13,7 +14,6 @@ import (
 
 const defaultCatalogRefreshInterval = 30 * time.Second
 
-//nolint:maintidx // append 경로는 Valkey transaction 구성과 후속 catalog refresh를 한 원자 흐름으로 보여주는 편이 안전하다.
 func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error) {
 	client, err := r.clientOrError()
 	if err != nil {
@@ -22,6 +22,17 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	r.sessionLocks.Lock(params.SID)
 	defer r.sessionLocks.Unlock(params.SID)
+
+	params.IdempotencyKey = strings.TrimSpace(params.IdempotencyKey)
+
+	appliedMeta, applied, err := r.loadAppliedExchangeMeta(ctx, client, params.SID, params.IdempotencyKey)
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("load applied exchange marker: %w", err)
+	}
+
+	if applied {
+		return appliedMeta, nil
+	}
 
 	snapshot, err := r.LoadOrMigrate(ctx, params.SID)
 	if err != nil {
@@ -47,6 +58,37 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 		return RecentMeta{}, fmt.Errorf("load pinned state before append: %w", err)
 	}
 
+	recentLen, err := r.runAppendExchangeTransaction(ctx, client, params, userTurn, assistTurn, userJSON, assistJSON, now, pinned)
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("run append exchange transaction: %w", err)
+	}
+
+	if recentLen > int64(r.recentEmergencyCeiling) {
+		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
+		if respErr := resp.Error(); respErr != nil {
+			return RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
+		}
+	}
+
+	r.refreshAppendCatalogKeys(ctx, client, params, now)
+
+	recentMeta, err := r.loadRecentMeta(ctx, client, params.SID)
+	if err != nil {
+		return RecentMeta{}, fmt.Errorf("reload recent meta after append: %w", err)
+	}
+
+	return recentMeta, nil
+}
+
+func (r *ValkeyRepository) runAppendExchangeTransaction(
+	ctx context.Context,
+	client valkey.Client,
+	params AppendParams,
+	userTurn, assistTurn Turn,
+	userJSON, assistJSON []byte,
+	now time.Time,
+	pinned bool,
+) (int64, error) {
 	execResults, err := runTransaction(ctx, client, RecentKey(params.SID), func(builder valkey.Builder) []valkey.Completed {
 		recentMetaKey := RecentMetaKey(params.SID)
 		commands := []valkey.Completed{
@@ -65,39 +107,70 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 			builder.Hincrby().Key(recentMetaKey).Field("recent_replay_tokens_est").Increment(int64(userTurn.ReplayTokensEst + assistTurn.ReplayTokensEst)).Build(),
 		}
 
+		if params.IdempotencyKey != "" {
+			commands = append(commands, builder.Sadd().Key(AppliedExchangesKey(params.SID)).Member(params.IdempotencyKey).Build())
+		}
+
 		if !pinned {
 			commands = append(commands,
 				builder.Expire().Key(RecentKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
 				builder.Expire().Key(recentMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
 			)
+			if params.IdempotencyKey != "" {
+				commands = append(commands, builder.Expire().Key(AppliedExchangesKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build())
+			}
 		}
 
 		return commands
 	})
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("append exchange transaction: %w", err)
+		return 0, fmt.Errorf("append exchange transaction: %w", err)
 	}
 
 	recentLen, err := execResults[0].AsInt64()
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("decode append length: %w", err)
+		return 0, fmt.Errorf("decode append length: %w", err)
 	}
 
-	if recentLen > int64(r.recentEmergencyCeiling) {
-		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
-		if respErr := resp.Error(); respErr != nil {
-			return RecentMeta{}, fmt.Errorf("set append overflow flag: %w", respErr)
-		}
+	return recentLen, nil
+}
+
+func (r *ValkeyRepository) loadAppliedExchangeMeta(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (RecentMeta, bool, error) {
+	if idempotencyKey == "" {
+		return RecentMeta{}, false, nil
 	}
 
-	r.refreshAppendCatalogKeys(ctx, client, params, now)
-
-	recentMeta, err := r.loadRecentMeta(ctx, client, params.SID)
+	// 이 사전 확인은 process-local session lock과 단일 writer guard를 전제로 한다.
+	// 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
+	applied, err := r.exchangeAlreadyApplied(ctx, client, sid, idempotencyKey)
 	if err != nil {
-		return RecentMeta{}, fmt.Errorf("reload recent meta after append: %w", err)
+		return RecentMeta{}, false, fmt.Errorf("check applied exchange before append: %w", err)
 	}
 
-	return recentMeta, nil
+	if !applied {
+		return RecentMeta{}, false, nil
+	}
+
+	recentMeta, err := r.loadRecentMeta(ctx, client, sid)
+	if err != nil {
+		return RecentMeta{}, false, fmt.Errorf("load recent meta for applied exchange: %w", err)
+	}
+
+	return recentMeta, true, nil
+}
+
+func (r *ValkeyRepository) exchangeAlreadyApplied(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (bool, error) {
+	resp := client.Do(ctx, client.B().Sismember().Key(AppliedExchangesKey(sid)).Member(idempotencyKey).Build())
+	if err := resp.Error(); err != nil {
+		return false, fmt.Errorf("read applied exchanges: %w", err)
+	}
+
+	applied, err := resp.AsBool()
+	if err != nil {
+		return false, fmt.Errorf("decode applied exchange membership: %w", err)
+	}
+
+	return applied, nil
 }
 
 // append 본문은 이미 커밋된 뒤라 여기서 실패를 에러로 올리면 호출부가 append

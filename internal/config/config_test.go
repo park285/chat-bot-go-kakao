@@ -9,15 +9,16 @@ import (
 )
 
 const (
-	testModelKimiK26         = "kimi-k2.6"
-	testPostgresURL          = "postgres://localhost/chatbot"
-	testLocationGlobal       = "global"
-	testLocationUSCentral1   = "us-central1"
-	testModelGeminiFlashLite = "gemini-3.1-flash-lite-preview"
-	testGeminiAPIKey         = "gemini-key"
-	testProtocolH2C          = "h2c"
-	testProtocolHTTP2        = "http2"
-	testBoolTrue             = "true"
+	testModelKimiK26                           = "kimi-k2.6"
+	testPostgresURL                            = "postgres://localhost/chatbot"
+	testLocationGlobal                         = "global"
+	testLocationUSCentral1                     = "us-central1"
+	testModelGeminiFlashLite                   = "gemini-3.1-flash-lite-preview"
+	testGeminiAPIKey, testCLIProxyAPIKey       = "gemini-key", "proxy-key"
+	testIrisWebhookFixture, testIrisBotFixture = "test-webhook-token", "test-bot-token"
+	testProtocolH2C                            = "h2c"
+	testProtocolHTTP2                          = "http2"
+	testBoolTrue                               = "true"
 )
 
 func loadTestEnvValues() map[string]string {
@@ -76,15 +77,14 @@ func loadAdminEnvValues() map[string]string {
 }
 
 func loadRuntimeEnvValues() map[string]string {
-	//nolint:gosec // 테스트용 webhook/API 토큰 fixture다.
 	return map[string]string{
 		"IRIS_BASE_URL":                           "https://iris.example",
 		"IRIS_TRANSPORT":                          "h3",
 		"CHATBOTGO_H3_CERT_FILE":                  "/run/chatbotgo/certs/chatbotgo-h3.crt",
 		"CHATBOTGO_H3_KEY_FILE":                   "/run/chatbotgo/certs/chatbotgo-h3.key",
-		"IRIS_WEBHOOK_TOKEN":                      "test-webhook-token",
+		"IRIS_WEBHOOK_TOKEN":                      testIrisWebhookFixture,
 		"IRIS_WEBHOOK_REQUIRE_HMAC":               testBoolTrue,
-		"IRIS_BOT_TOKEN":                          "test-bot-token",
+		"IRIS_BOT_TOKEN":                          testIrisBotFixture,
 		"IRIS_MAX_IDLE_CONNS":                     "30",
 		"IRIS_MAX_IDLE_CONNS_PER_HOST":            "12",
 		"IRIS_HTTP_TIMEOUT_SECONDS":               "11",
@@ -98,7 +98,7 @@ func loadRuntimeEnvValues() map[string]string {
 		"DRAW_WORKERS":                            "3",
 		"DRAW_QUEUE_SIZE":                         "24",
 		"CLIPROXY_BASE_URL":                       "http://proxy.example/v1",
-		"CLIPROXY_API_KEY":                        "proxy-key",
+		"CLIPROXY_API_KEY":                        testCLIProxyAPIKey,
 		"CHAT_MODEL":                              FixedChatModel,
 		"CLIPROXY_TEMPERATURE":                    "0.75",
 		"CLIPROXY_MAX_IDLE_CONNS":                 "40",

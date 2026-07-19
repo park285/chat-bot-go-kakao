@@ -20,9 +20,8 @@ const (
 	testHello         = "hello"
 	testReqText       = "req-text"
 
-	testReplyKindMessage  = "message"
-	testReplyKindMarkdown = "markdown"
-	testReplyKindImage    = "image"
+	testReplyKindImage = "image"
+	testReplyTypeText  = "text"
 )
 
 type fakeIrisClient struct {
@@ -197,7 +196,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 			Delivery:  "sent",
 			RequestID: "req-1",
 			Room:      captureTestRoomID,
-			Type:      "text",
+			Type:      testReplyTypeText,
 		}))
 	}))
 
@@ -219,7 +218,7 @@ func TestIrisReplySenderSendsClientRequestID(t *testing.T) {
 func TestIrisReplySender_RetriesConnectionRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, replyKind := range []string{testReplyKindMessage, testReplyKindMarkdown, testReplyKindImage} {
+	for _, replyKind := range []string{replyKindMessage, replyKindMarkdown, testReplyKindImage} {
 		t.Run(replyKind, func(t *testing.T) {
 			t.Parallel()
 
@@ -259,7 +258,7 @@ func TestIrisReplySender_PollsMessageReplyUntilDelivered(t *testing.T) {
 			Delivery:  "queued",
 			RequestID: testReqText,
 			Room:      captureTestRoomID,
-			Type:      "text",
+			Type:      testReplyTypeText,
 		},
 		statuses: []*iris.ReplyStatusSnapshot{
 			{RequestID: testReqText, State: "sending"},
@@ -287,7 +286,7 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 			Delivery:  "queued",
 			RequestID: testReqText,
 			Room:      captureTestRoomID,
-			Type:      "text",
+			Type:      testReplyTypeText,
 		},
 		status: &iris.ReplyStatusSnapshot{
 			RequestID: testReqText,

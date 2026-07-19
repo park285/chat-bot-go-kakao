@@ -113,14 +113,15 @@ func TestBuildStreamRequestBodyGoldenAllOptions(t *testing.T) {
 	got := marshalToStructure(t, raw)
 
 	want := map[string]any{
-		"model":            goldenModelOverride,
-		"temperature":      fixedCompletionTemperature,
-		"stream":           true,
-		"tool_choice":      toolChoiceAuto,
-		"tools":            []any{map[string]any{"type": "web_search"}},
-		"prompt_cache_key": "golden-cache",
-		"reasoning":        map[string]any{"effort": goldenEffortHigh},
-		"text": map[string]any{
+		"model":               goldenModelOverride,
+		"temperature":         fixedCompletionTemperature,
+		"stream":              true,
+		"tool_choice":         toolChoiceAuto,
+		"tools":               []any{map[string]any{"type": responseToolTypeWebSearch}},
+		"parallel_tool_calls": false,
+		"prompt_cache_key":    "golden-cache",
+		"reasoning":           map[string]any{"effort": goldenEffortHigh},
+		payloadFieldText: map[string]any{
 			"format": map[string]any{
 				payloadFieldType: "json_schema",
 				"name":           "answer_schema",

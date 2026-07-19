@@ -18,10 +18,12 @@ type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
 	*mentionInboxMetrics
+	questionHelpMetrics
 
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
 	botUsageReplies                  atomic.Uint64
+	botLegacyImageAliases            atomic.Uint64
 	guardReviews                     atomic.Uint64
 	guardBlocks                      atomic.Uint64
 	botSafetyBlocked                 atomic.Uint64
@@ -41,6 +43,7 @@ type Metrics struct {
 	commandQueueFull                 atomic.Uint64
 	agentMemoryPruned                atomic.Uint64
 	agentMemoryPruneFailures         atomic.Uint64
+	questionUsagePruneSaturations    atomic.Uint64
 	sessionGhostPruned               atomic.Uint64
 	sessionGhostPrunePartialFailures atomic.Uint64
 
@@ -57,6 +60,10 @@ type Metrics struct {
 	answer                     answerMetrics
 	workerDiagnosticsMu        sync.RWMutex
 	workerDiagnosticsSource    func() map[string]WorkerPoolDiagnostics
+}
+
+type questionHelpMetrics struct {
+	cardsThrottled atomic.Uint64
 }
 
 var agentMemoryUpsertBatchSizeBuckets = []float64{1, 2, 4, 8, 16, 32, 64}
@@ -120,6 +127,12 @@ func (m *Metrics) ObserveAgentMemoryPruneFailure() {
 	}
 }
 
+func (m *Metrics) ObserveQuestionUsagePruneSaturation() {
+	if m != nil {
+		m.questionUsagePruneSaturations.Add(1)
+	}
+}
+
 func (m *Metrics) ObserveSessionGhostPruned(count int) {
 	if m != nil && count > 0 {
 		m.sessionGhostPruned.Add(uint64(count))
@@ -165,6 +178,18 @@ func (m *Metrics) ObserveBotIgnored() {
 func (m *Metrics) ObserveBotUsageReply() {
 	if m != nil {
 		m.botUsageReplies.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveBotLegacyImageAlias() {
+	if m != nil {
+		m.botLegacyImageAliases.Add(1)
+	}
+}
+
+func (m *questionHelpMetrics) ObserveQuestionHelpCardsThrottled() {
+	if m != nil {
+		m.cardsThrottled.Add(1)
 	}
 }
 

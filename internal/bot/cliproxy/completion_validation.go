@@ -10,6 +10,10 @@ import (
 
 func validateCompletion(result CompletionResult) (CompletionResult, error) {
 	text := strings.TrimSpace(result.Text)
+	if result.WebSearchCalls > 0 {
+		text = stripOpenAITrackingParams(text)
+	}
+
 	if text == "" || looksLikeToolCallEnvelope(text) {
 		return CompletionResult{}, fmt.Errorf("validate completion: %w", sharedllm.ErrOpenAIEmptyOutput)
 	}

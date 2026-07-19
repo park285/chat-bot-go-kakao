@@ -46,3 +46,64 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 		t.Fatalf("incoming sender/mentions = %q/%#v", incoming.SenderName, incoming.Mentions)
 	}
 }
+
+func TestIrisMessageHandlerContinuesWhenMentionInboxIsDisabled(t *testing.T) {
+	replier := &stubReplier{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		nil,
+		Options{},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  testAskBare,
+		Room: "1",
+		JSON: &webhook.MessageJSON{UserID: "123"},
+	})
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("reply commands = %d, want 1 after disabled mention inbox bypass", len(replier.commands))
+	}
+}
+
+func TestIrisMessageHandlerIgnoresInjectedRepositoryWhenMentionInboxIsDisabled(t *testing.T) {
+	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
+	replier := &stubReplier{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		nil,
+		Options{MentionInboxRepository: repository},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	if service.mentionInboxDelivery != nil {
+		t.Fatal("mentionInboxDelivery is configured while MentionInboxEnabled=false")
+	}
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  testAskBare,
+		Room: "1",
+		JSON: &webhook.MessageJSON{UserID: "123"},
+	})
+
+	if got := repository.loadCount(); got != 0 {
+		t.Fatalf("mention inbox repository loads = %d, want 0 while disabled", got)
+	}
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("reply commands = %d, want 1 after disabled mention inbox bypass", len(replier.commands))
+	}
+}

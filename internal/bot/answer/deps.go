@@ -11,7 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -24,16 +23,17 @@ type Controller struct {
 type Deps struct {
 	Runtime Runtime
 
-	Sessions      SessionStore
-	Memory        MemoryContextClient
-	Generator     Generator
-	Guard         PromptGuard
-	Messages      *messageprovider.Provider
-	Prompts       *prompt.Store
-	UserTemplates *prompt.UserTemplateStore
-	Metrics       BotMetrics
-	LLMMetrics    BotLLMMetrics
-	Logger        *slog.Logger
+	Sessions         SessionStore
+	Memory           MemoryContextClient
+	Generator        Generator
+	Guard            PromptGuard
+	Messages         *messageprovider.Provider
+	Prompts          *prompt.Store
+	UserTemplates    *prompt.UserTemplateStore
+	Metrics          BotMetrics
+	LLMMetrics       BotLLMMetrics
+	WebSearchMetrics WebSearchCallMetrics
+	Logger           *slog.Logger
 
 	MemoryCapture MemoryCaptureCoordinator
 	MetadataRepo  SessionMetadataRepo
@@ -47,7 +47,38 @@ type Deps struct {
 	ImageVisionMinBudget    time.Duration
 	LongTermMemoryEnabled   bool
 	ChatModel               string
-	WebSearchResearcher     WebSearchResearcher
+	NativeWebSearchEnabled  bool
+}
+
+type DeliveryOutcome uint8
+
+const (
+	DeliveryUnknown DeliveryOutcome = iota
+	DeliveryFresh
+	DeliveryDuplicate
+	DeliveryConflict
+)
+
+type StagedReply struct {
+	CanonicalMessageID string
+	ReplyText          string
+	StorageText        string
+	UserID             string
+	RoomID             string
+	ThreadID           string
+	ThreadScope        int
+	ClientRequestID    string
+	ActiveSessionID    string
+	SessionThreadID    string
+	CaptureThreadID    string
+	MemoryEnabled      bool
+	Usage              cliproxy.TokenUsage
+	Model              string
+	Delivered          bool
+	Blocked            bool
+	Finalized          bool
+	Canceled           bool
+	Persisted          bool
 }
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
@@ -56,6 +87,16 @@ type Runtime interface {
 	HandleAnswerBlocked(ctx context.Context, meta *messageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *messageContext, promptText string, generationTimeout time.Duration, err error)
 	SendReplyWithPolicy(ctx context.Context, meta *messageContext, message, failureLog string) bool
+	RecordQuestionUsage(ctx context.Context, meta *messageContext, usage cliproxy.TokenUsage) bool
+	FinalizeQuestionUsage(ctx context.Context, meta *messageContext, usage cliproxy.TokenUsage, outcome DeliveryOutcome) bool
+	LoadQuestionReply(ctx context.Context, meta *messageContext) (StagedReply, bool, error)
+	StageQuestionReply(ctx context.Context, meta *messageContext, staged StagedReply) (StagedReply, error)
+	MarkQuestionReplyDelivered(ctx context.Context, meta *messageContext, usage cliproxy.TokenUsage) bool
+	ClearQuestionReply(ctx context.Context, meta *messageContext) bool
+	SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged StagedReply) (DeliveryOutcome, bool)
+	HandleQuestionReplyError(ctx context.Context, meta *messageContext, err error)
+	ReportQuestionUsageFailure(ctx context.Context)
+	ReportQuestionDeliveryConflict(ctx context.Context, meta *messageContext)
 	SendAnswer(ctx context.Context, meta *messageContext, answer string) bool
 	SendResponseMention(ctx context.Context, meta *messageContext, failureLog string)
 	LogAnswerPipelineStage(meta *messageContext, commandKind parse.CommandKind, stage string, extra []any)
@@ -82,11 +123,6 @@ type Generator interface {
 
 type StreamGenerator interface {
 	CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, onFirstToken cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error)
-}
-
-type WebSearchResearcher interface {
-	Decide(ctx context.Context, messages []cliproxy.Message) (websearch.Decision, error)
-	ResearchEvidence(ctx context.Context, query string) (websearch.Evidence, error)
 }
 
 type InputTokenCounter interface {
@@ -117,11 +153,25 @@ type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens int)
 }
 
+type WebSearchCallMetrics interface {
+	ObserveWebSearchCalls(calls int)
+}
+
 type SessionStore interface {
 	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
 	AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
 	AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error
 	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type IdempotentSessionStore interface {
+	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error
+}
+
+type SessionIdempotencyCleaner interface {
+	RemoveAppliedExchange(ctx context.Context, roomID, threadID, userID, idempotencyKey string) error
+	RemoveManagedAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error
 }
 
 type MemoryContextClient interface {
@@ -135,8 +185,13 @@ type SessionMetadataRepo interface {
 	IncrementTurnCount(ctx context.Context, sessionID, promptText string) error
 }
 
+type IdempotentSessionMetadataRepo interface {
+	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, promptText string) (session.TurnCountApplyResult, error)
+}
+
 type MemoryCaptureCoordinator interface {
 	Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, model string)
+	Capture(ctx context.Context, captureID, roomID, userID, threadID, promptText, answer, model string) error
 }
 
 type PromptComposer interface {

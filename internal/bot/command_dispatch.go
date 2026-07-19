@@ -86,8 +86,17 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandAskUsage: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		r.service.handleAskUsageCommand(ctx, meta, parsed)
 	},
+	parse.CommandAskUsageText: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
+		r.service.handleAskUsageCommand(ctx, meta, parsed)
+	},
 	parse.CommandAsk: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		r.service.handleAskCommand(ctx, meta, parsed)
+	},
+	parse.CommandThreadRepliesOn: func(r *commandRouter, ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+		handleThreadReplyToggle(ctx, r.service, meta, true)
+	},
+	parse.CommandThreadRepliesOff: func(r *commandRouter, ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
+		handleThreadReplyToggle(ctx, r.service, meta, false)
 	},
 	parse.CommandAskImage: func(r *commandRouter, ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 		r.controllers.image.HandleAskImageCommand(ctx, meta, parsed)

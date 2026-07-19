@@ -10,6 +10,10 @@ import (
 
 var requiredBotMessageKeys = []string{
 	"bot.usage",
+	"bot.status.dashboard",
+	"bot.thread.enabled",
+	"bot.thread.disabled",
+	"bot.thread.toggle_failed",
 	"bot.admin.usage",
 	"bot.reset.done",
 	"bot.sim.reset.done",
@@ -80,6 +84,8 @@ var requiredBotMessageKeys = []string{
 	"bot.session.errors.list_failed",
 	"bot.session.errors.load_failed",
 	"bot.session.errors.pinned_limit",
+	"bot.session.errors.delete_retry_required",
+	"bot.session.errors.deleted_active",
 }
 
 var requiredDynamicBotPromptKeys = []string{

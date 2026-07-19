@@ -5,6 +5,7 @@ import (
 	"time"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
 func NormalizeEventTimestamp(timestamp int64) int64 {
@@ -22,12 +23,16 @@ func FormatNicknameHistoryTimestamp(timestamp int64) string {
 }
 
 func nicknameHistoryDisplayValue(value, placeholder string) string {
-	trimmed := strings.TrimSpace(value)
+	trimmed := displayNickname(value)
 	if trimmed == "" {
 		return placeholder
 	}
 
 	return trimmed
+}
+
+func displayNickname(value string) string {
+	return strings.TrimSpace(plaintext.StripBidiControls(value))
 }
 
 func normalizeStringSet(values []string) map[string]struct{} {

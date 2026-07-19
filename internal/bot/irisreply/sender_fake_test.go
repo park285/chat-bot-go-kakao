@@ -41,7 +41,7 @@ func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []b
 }
 
 func (f *fakeIrisClient) SendMarkdown(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-	accepted, err := f.sendAcceptedMessage(room, markdown, f.nextSendMarkdownErr, "markdown", opts...)
+	accepted, err := f.sendAcceptedMessage(room, markdown, f.nextSendMarkdownErr, replyKindMarkdown, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("send fake iris markdown accepted: %w", err)
 	}
@@ -132,9 +132,9 @@ func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) 
 	errs := []error{transientReplyConnectionRefusedErr(), nil}
 
 	switch replyKind {
-	case testReplyKindMessage:
+	case replyKindMessage:
 		fake.sendMessageErrs = errs
-	case testReplyKindMarkdown:
+	case replyKindMarkdown:
 		fake.sendMarkdownErrs = errs
 	case testReplyKindImage:
 		fake.sendImageErrs = errs
@@ -143,11 +143,11 @@ func setupConnectionRefusedReplyAttempt(fake *fakeIrisClient, replyKind string) 
 
 func sendTestReply(ctx context.Context, sender *Sender, replyKind string) error {
 	switch replyKind {
-	case testReplyKindMessage:
+	case replyKindMessage:
 		if err := sender.SendReply(ctx, bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello}); err != nil {
 			return fmt.Errorf("send test message reply: %w", err)
 		}
-	case testReplyKindMarkdown:
+	case replyKindMarkdown:
 		if err := sender.SendMarkdownReply(ctx, bottypes.MarkdownReplyCommand{RoomID: captureTestRoomID, Markdown: "**hello**"}); err != nil {
 			return fmt.Errorf("send test markdown reply: %w", err)
 		}

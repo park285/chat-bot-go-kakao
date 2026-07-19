@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"time"
@@ -9,14 +10,15 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 type serviceCoreDeps struct {
@@ -107,6 +109,7 @@ type serviceFeatureDeps struct {
 	observedRoomStore          profile.ObservedRoomStore
 	nicknameProjection         profile.NicknameProjectionStore
 	quotaEnforcer              *quota.Enforcer
+	questionStatus             questionStatusDeps
 	lawProvider                *lawbot.Provider
 	lawSystemPrompt            string
 	lawDeveloperPrompt         string
@@ -124,29 +127,82 @@ type serviceFeatureDeps struct {
 	markdownReplier            markdownReplier
 }
 
+type questionStatusDeps struct {
+	helpCards       *questionHelpCardLimiter
+	usage           questionUsageRepository
+	creditDivisor   int
+	retentionDays   int
+	lookupTimeout   time.Duration
+	writeTimeout    time.Duration
+	pruneTimeout    time.Duration
+	reportFailure   func(context.Context)
+	reportPermanent func(context.Context)
+	pruner          *questionUsagePruneLifecycle
+}
+
+type questionUsageRepository interface {
+	Record(ctx context.Context, canonicalMessageID, userID string, tokens int64) error
+	Get(ctx context.Context, userID string) (usage.DailyUsage, error)
+	PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+}
+
+type questionUsageLedger interface {
+	Reserve(ctx context.Context, canonicalMessageID, userID string, tokens int64) (usage.Reservation, error)
+	Finalize(ctx context.Context, canonicalMessageID string, tokens int64, preserve bool) error
+}
+
+type questionReplyOutbox interface {
+	LoadReply(ctx context.Context, canonicalMessageID string) (usage.StagedReply, bool, error)
+	StageReply(ctx context.Context, staged usage.StagedReply) (usage.StagedReply, error)
+	MarkReplyDelivered(ctx context.Context, canonicalMessageID string) error
+	ClearReply(ctx context.Context, canonicalMessageID string) error
+	BlockReply(ctx context.Context, canonicalMessageID string) error
+}
+
+type questionReplySessionGuard interface {
+	CheckSessionReplyAllowed(ctx context.Context, sessionID string) error
+}
+
 func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
+	var usageRepository questionUsageRepository
+
+	if opts.UsageRepository != nil {
+		usageRepository = opts.UsageRepository
+	}
+
 	return &serviceFeatureDeps{
-		imageGen:                   opts.ImageGen,
-		userTemplates:              opts.UserTemplateStore,
-		hangang:                    opts.Hangang,
-		chatAnalytics:              opts.ChatAnalytics,
-		chatSummaryCursors:         opts.ChatSummaryCursorStore,
-		admin:                      adminchat.NewChat(opts.Admin),
-		simSessions:                opts.SimSessionStore,
-		simStates:                  opts.SimStateStore,
-		simSerializer:              opts.SimStateSerializer,
-		simCheckpoints:             opts.SimCheckpointStore,
-		simHistory:                 opts.SimHistoryStore,
-		observedImages:             opts.ObservedImageStore,
-		drawStates:                 opts.DrawStateStore,
-		userLocker:                 opts.UserLocker,
-		escalation:                 opts.EscalationTracker,
-		imageCreator:               opts.ImageCreator,
-		imageReplier:               opts.ImageReplier,
-		profileLookup:              opts.ProfileLookup,
-		observedRoomStore:          opts.ObservedRoomStore,
-		nicknameProjection:         opts.NicknameProjection,
-		quotaEnforcer:              opts.QuotaEnforcer,
+		imageGen:           opts.ImageGen,
+		userTemplates:      opts.UserTemplateStore,
+		hangang:            opts.Hangang,
+		chatAnalytics:      opts.ChatAnalytics,
+		chatSummaryCursors: opts.ChatSummaryCursorStore,
+		admin:              adminchat.NewChat(opts.Admin),
+		simSessions:        opts.SimSessionStore,
+		simStates:          opts.SimStateStore,
+		simSerializer:      opts.SimStateSerializer,
+		simCheckpoints:     opts.SimCheckpointStore,
+		simHistory:         opts.SimHistoryStore,
+		observedImages:     opts.ObservedImageStore,
+		drawStates:         opts.DrawStateStore,
+		userLocker:         opts.UserLocker,
+		escalation:         opts.EscalationTracker,
+		imageCreator:       opts.ImageCreator,
+		imageReplier:       opts.ImageReplier,
+		profileLookup:      opts.ProfileLookup,
+		observedRoomStore:  opts.ObservedRoomStore,
+		nicknameProjection: opts.NicknameProjection,
+		quotaEnforcer:      opts.QuotaEnforcer,
+		questionStatus: questionStatusDeps{
+			helpCards:       newQuestionHelpCardLimiter(questionHelpCardWindow),
+			usage:           usageRepository,
+			creditDivisor:   opts.AICreditTokensPerCredit,
+			retentionDays:   opts.AIUsageRetentionDays,
+			lookupTimeout:   opts.QuestionStatusLookupTimeout,
+			writeTimeout:    opts.AIUsageWriteTimeout,
+			pruneTimeout:    opts.AIUsagePruneTimeout,
+			reportFailure:   webhookinbox.ReportProcessingFailure,
+			reportPermanent: webhookinbox.ReportProcessingPermanentFailure,
+		},
 		lawProvider:                opts.LawProvider,
 		lawSystemPrompt:            opts.LawSystemPrompt,
 		lawDeveloperPrompt:         opts.LawDeveloperPrompt,
@@ -209,7 +265,7 @@ type serviceRuntimeConfig struct {
 	imageQuotaExemptUsers        map[string]struct{}
 	imageThreadGraftReady        bool
 	longTermMemoryEnabled        bool
-	webSearchResearcher          answer.WebSearchResearcher
+	nativeWebSearchEnabled       bool
 }
 
 type managedWorkerPolicy struct {
@@ -264,6 +320,6 @@ func newServiceRuntimeConfig(opts *Options, generator generator) *serviceRuntime
 		imageQuotaExemptUsers:        normalizeUserIDSet(opts.ImageQuotaExemptUserIDs),
 		imageThreadGraftReady:        opts.ImageThreadGraftReady,
 		longTermMemoryEnabled:        opts.LongTermMemoryEnabled,
-		webSearchResearcher:          opts.WebSearchResearcher,
+		nativeWebSearchEnabled:       opts.NativeWebSearchEnabled,
 	}
 }

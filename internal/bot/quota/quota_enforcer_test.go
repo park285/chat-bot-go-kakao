@@ -22,6 +22,8 @@ const (
 type stubRepo struct {
 	usage         int
 	usageErr      error
+	usageCalls    int
+	usageDate     time.Time
 	reserve       ReserveResult
 	reserveErr    error
 	reserveCalls  int
@@ -41,7 +43,11 @@ func (s *stubRepo) Release(ctx context.Context, _ string, date time.Time) error 
 	return s.releaseErr
 }
 
-func (s *stubRepo) GetUsage(_ context.Context, _ string, _ time.Time) (int, error) {
+func (s *stubRepo) GetUsage(_ context.Context, _ string, date time.Time) (int, error) {
+	s.usageCalls++
+
+	s.usageDate = date
+
 	return s.usage, s.usageErr
 }
 

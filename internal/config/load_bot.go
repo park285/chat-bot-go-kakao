@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/pkg/envutil"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
 const (
@@ -49,6 +51,8 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	}
 
 	applyBotImageEnvConfig(cfg)
+	applyBotAIUsageEnvConfig(cfg)
+	applyBotWebSearchEnvConfig(cfg)
 
 	if err := applyBotDrawWorkerProfileEnvConfig(cfg); err != nil {
 		return fmt.Errorf("apply ChatBotGo job worker profile env config: %w", err)
@@ -69,6 +73,19 @@ func applyBotRuntimeEnvConfigWithOptions(ctx context.Context, cfg *Config, optio
 	}
 
 	return nil
+}
+
+func applyBotWebSearchEnvConfig(cfg *Config) {
+	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeNative)))
+}
+
+func applyBotAIUsageEnvConfig(cfg *Config) {
+	cfg.AICreditTokensPerCredit = envutil.Int("AI_CREDIT_TOKENS_PER_CREDIT", 1000)
+	cfg.AIUsageRetentionDays = envutil.Int("AI_USAGE_RETENTION_DAYS", 30)
+	cfg.QuestionStatusLookupTimeout = envutil.Duration("QUESTION_STATUS_LOOKUP_TIMEOUT", 2*time.Second)
+	cfg.AIUsageWriteTimeout = envutil.Duration("AI_USAGE_WRITE_TIMEOUT", 2*time.Second)
+	cfg.AIUsagePruneTimeout = envutil.Duration("AI_USAGE_PRUNE_TIMEOUT", 5*time.Second)
+	cfg.aiUsageConfigLoaded = true
 }
 
 func applyBotHTTPTransportEnvConfig(cfg *Config) {
@@ -294,12 +311,15 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisDialTimeout = durationSecondsEnvWithLegacy(irisHTTPDialTimeoutEnv, legacyIrisDialTimeoutEnv, 3*time.Second)
 	cfg.IrisResponseHeaderTimeout = durationSecondsEnvWithLegacy(irisHTTPRespHeaderEnv, legacyIrisRespHeaderEnv, 10*time.Second)
 	cfg.IrisIdleConnTimeout = envutil.Duration("IRIS_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", time.Minute)
+	cfg.CLIProxyTimeout = envutil.Duration("CLIPROXY_TIMEOUT", DefaultCLIProxyTimeout)
 	cfg.ImageVisionTimeout = envutil.Duration("IMAGE_VISION_TIMEOUT", 90*time.Second)
 	cfg.ImageVisionMinBudget = envutil.Duration("IMAGE_VISION_MIN_BUDGET", 30*time.Second)
 	cfg.LawKeywordExtractionTimeout = envutil.Duration("LAW_KEYWORD_EXTRACTION_TIMEOUT", cfg.CLIProxyTimeout)
 	cfg.CLIProxyDialTimeout = envutil.Duration("CLIPROXY_DIAL_TIMEOUT", 3*time.Second)
-	cfg.CLIProxyResponseHeaderTimeout = envutil.Duration("CLIPROXY_RESPONSE_HEADER_TIMEOUT", 5*time.Second)
+	cfg.CLIProxyResponseHeaderTimeout = envutil.Duration(
+		"CLIPROXY_RESPONSE_HEADER_TIMEOUT",
+		cliproxy.DefaultResponseHeaderTimeout,
+	)
 	cfg.CLIProxyIdleConnTimeout = envutil.Duration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
 	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
 	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)

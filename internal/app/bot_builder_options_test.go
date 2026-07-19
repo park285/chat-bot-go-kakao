@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/simstate"
@@ -79,36 +78,36 @@ func TestBuildAsyncOptions_MapsConfig(t *testing.T) {
 	}
 }
 
-func TestBuildBotOptionsDisabledWebSearchKeepsNilResearcher(t *testing.T) {
+func TestBuildBotOptionsMapsQuestionStatusConfig(t *testing.T) {
 	t.Parallel()
 
-	options := buildBotOptions(
-		t.Context(),
-		&botBuildInput{Cfg: &config.Config{}},
-		&botCoreDeps{},
-		false,
-		structuredOutputRuntime{},
-	)
+	cfg := &config.Config{AIUsageConfig: config.AIUsageConfig{
+		AICreditTokensPerCredit:     2500,
+		AIUsageRetentionDays:        45,
+		QuestionStatusLookupTimeout: 750 * time.Millisecond,
+		AIUsageWriteTimeout:         900 * time.Millisecond,
+		AIUsagePruneTimeout:         3 * time.Second,
+	}}
 
-	if options.WebSearchResearcher != nil {
-		t.Fatalf("WebSearchResearcher = %#v, want nil when web search is disabled", options.WebSearchResearcher)
+	options := buildBotOptions(t.Context(), &botBuildInput{Cfg: cfg}, &botCoreDeps{}, false, structuredOutputRuntime{})
+	if options.AICreditTokensPerCredit != 2500 || options.AIUsageRetentionDays != 45 || options.QuestionStatusLookupTimeout != 750*time.Millisecond || options.AIUsageWriteTimeout != 900*time.Millisecond || options.AIUsagePruneTimeout != 3*time.Second {
+		t.Fatalf("question status options = (%d, %d, %v, %v, %v)", options.AICreditTokensPerCredit, options.AIUsageRetentionDays, options.QuestionStatusLookupTimeout, options.AIUsageWriteTimeout, options.AIUsagePruneTimeout)
 	}
 }
 
-func TestBuildBotOptionsEnabledWebSearchKeepsResearcher(t *testing.T) {
+func TestBuildBotOptionsMapsNativeWebSearch(t *testing.T) {
 	t.Parallel()
 
-	researcher := &websearch.Pipeline{}
 	options := buildBotOptions(
 		t.Context(),
 		&botBuildInput{Cfg: &config.Config{}},
-		&botCoreDeps{Boundary: boundaryClients{WebSearch: researcher}},
+		&botCoreDeps{Boundary: boundaryClients{NativeWebSearch: true}},
 		false,
 		structuredOutputRuntime{},
 	)
 
-	if options.WebSearchResearcher != researcher {
-		t.Fatalf("WebSearchResearcher = %#v, want injected pipeline", options.WebSearchResearcher)
+	if !options.NativeWebSearchEnabled {
+		t.Fatal("NativeWebSearchEnabled = false, want true")
 	}
 }
 

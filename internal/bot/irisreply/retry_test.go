@@ -206,7 +206,7 @@ func TestConfirmAcceptedDelivery_AuthFailureDoesNotRetry(t *testing.T) {
 			Delivery:  "queued",
 			RequestID: "req-auth",
 			Room:      captureTestRoomID,
-			Type:      "text",
+			Type:      testReplyTypeText,
 		},
 		statusErr: fmt.Errorf("poll failed: %w", &iris.HTTPError{StatusCode: http.StatusUnauthorized, URL: "x"}),
 	}

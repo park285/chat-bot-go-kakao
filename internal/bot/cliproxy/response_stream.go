@@ -1,12 +1,10 @@
 package cliproxy
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -77,7 +75,7 @@ func (c *Client) runStream(ctx context.Context, payload []byte, requestedModel s
 
 	result, err := c.consumeSSEStream(resp.Body, requestedModel, onFirstToken)
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("consume sse stream: %w", err)
+		return result, fmt.Errorf("consume sse stream: %w", err)
 	}
 
 	return result, nil
@@ -89,9 +87,10 @@ type responseCompletedEvent struct {
 }
 
 type responseCompletedResponse struct {
-	Model  string                  `json:"model"`
-	Status json.RawMessage         `json:"status"`
-	Usage  responses.ResponseUsage `json:"usage"`
+	Model  string                              `json:"model"`
+	Status json.RawMessage                     `json:"status"`
+	Usage  responses.ResponseUsage             `json:"usage"`
+	Output []responses.ResponseOutputItemUnion `json:"output"`
 }
 
 type responseDeltaEvent struct {
@@ -108,13 +107,16 @@ const (
 )
 
 type sseStreamState struct {
-	buf      boundedTextAccumulator
-	usage    TokenUsage
-	model    string
-	notified bool
-	phase    sseStreamPhase
-	done     bool
-	failure  error
+	buf            boundedTextAccumulator
+	usage          TokenUsage
+	model          string
+	webSearchCalls int
+	citations      CitationMetadata
+	terminalText   string
+	notified       bool
+	phase          sseStreamPhase
+	done           bool
+	failure        error
 }
 
 type sseEventBuffer struct {
@@ -165,58 +167,6 @@ func (event *sseEventBuffer) addLine(line string) error {
 	event.dataBytes += separatorBytes + len(value)
 
 	return nil
-}
-
-func (c *Client) consumeSSEStream(body io.Reader, requestedModel string, onFirstToken FirstTokenFunc) (CompletionResult, error) {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
-
-	state := &sseStreamState{model: strings.TrimSpace(requestedModel)}
-	event := sseEventBuffer{}
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
-				return CompletionResult{}, fmt.Errorf("process sse event: %w", err)
-			}
-
-			event.reset()
-
-			continue
-		}
-
-		if err := event.addLine(line); err != nil {
-			return CompletionResult{}, fmt.Errorf("buffer sse event: %w", err)
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return CompletionResult{}, fmt.Errorf("scan streaming response: %w", err)
-	}
-
-	if err := c.processSSEEvent(state, event.eventType, event.dataLines, onFirstToken); err != nil {
-		return CompletionResult{}, fmt.Errorf("process trailing sse event: %w", err)
-	}
-
-	if state.failure != nil {
-		return CompletionResult{}, fmt.Errorf("streaming response failed: %w", state.failure)
-	}
-
-	if state.phase != sseStreamCompleted {
-		return CompletionResult{}, ErrStreamIncomplete
-	}
-
-	output, err := validateCompletion(CompletionResult{
-		Text:  strings.TrimSpace(state.buf.String()),
-		Usage: state.usage,
-		Model: state.model,
-	})
-	if err != nil {
-		return CompletionResult{}, fmt.Errorf("validate response stream: %w", err)
-	}
-
-	return output, nil
 }
 
 func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string, onFirstToken FirstTokenFunc) error {
@@ -361,6 +311,18 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	}
 
 	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
+	state.webSearchCalls = countWebSearchCalls(event.Response.Output)
+	state.citations = extractResponseCitations(event.Response.Output)
+
+	completion := openaipreset.CompletionFromResponse(&responses.Response{Output: event.Response.Output}, state.model)
+	terminalText := strings.TrimSpace(completion.Text)
+
+	if len(terminalText) > maxTextStreamBytes {
+		return fmt.Errorf("response.completed text exceeds %d bytes: %w", maxTextStreamBytes, ErrResponseOutputTooLarge)
+	}
+
+	state.terminalText = terminalText
+
 	if completedModel := strings.TrimSpace(event.Response.Model); completedModel != "" {
 		state.model = completedModel
 	}

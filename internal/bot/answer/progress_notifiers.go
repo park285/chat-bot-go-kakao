@@ -33,7 +33,7 @@ func (s Controller) runWithProgressNotifiers(
 
 	answer, err := generate()
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("progress-notified generation: %w", err)
+		return answer, fmt.Errorf("progress-notified generation: %w", err)
 	}
 
 	return answer, nil

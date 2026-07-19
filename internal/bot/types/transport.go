@@ -1,19 +1,20 @@
 package types
 
 type IncomingMessage struct {
-	Text        string
-	RoomID      string
-	UserID      string
-	SenderName  string
-	Mentions    []IncomingMentionTarget
-	ChatLogID   string
-	RoomType    string
-	RoomLinkID  string
-	ThreadID    string
-	ThreadScope int
-	Type        string
-	IsMine      bool
-	Attachment  string
+	Text               string
+	RoomID             string
+	UserID             string
+	SenderName         string
+	Mentions           []IncomingMentionTarget
+	ChatLogID          string
+	RoomType           string
+	RoomLinkID         string
+	ThreadID           string
+	ThreadScope        int
+	Type               string
+	IsMine             bool
+	Attachment         string
+	CanonicalMessageID string
 }
 
 type IncomingMentionTarget struct {

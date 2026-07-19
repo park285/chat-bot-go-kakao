@@ -41,3 +41,34 @@ func TestValidateCompletionReturnsTrimmedText(t *testing.T) {
 		t.Fatalf("validateCompletion() = %#v, want trimmed text with metadata preserved", got)
 	}
 }
+
+func TestValidateCompletionRemovesOpenAITrackingParamFromText(t *testing.T) {
+	t.Parallel()
+
+	got, err := validateCompletion(CompletionResult{
+		Text: "source: https://example.com/doc?topic=go&utm_source=openai", WebSearchCalls: 1,
+	})
+	if err != nil {
+		t.Fatalf("validateCompletion() error = %v", err)
+	}
+
+	want := "source: https://example.com/doc?topic=go"
+	if got.Text != want {
+		t.Fatalf("validateCompletion().Text = %q, want %q", got.Text, want)
+	}
+}
+
+func TestValidateCompletionPreservesTrackingParamWithoutWebSearch(t *testing.T) {
+	t.Parallel()
+
+	const text = "source: https://example.com/doc?utm_source=openai"
+
+	got, err := validateCompletion(CompletionResult{Text: text})
+	if err != nil {
+		t.Fatalf("validateCompletion() error = %v", err)
+	}
+
+	if got.Text != text {
+		t.Fatalf("validateCompletion().Text = %q, want %q", got.Text, text)
+	}
+}

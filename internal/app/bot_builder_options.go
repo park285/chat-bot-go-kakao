@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
@@ -25,6 +26,7 @@ func buildBotOptions(
 		AsyncOptions:                  buildAsyncOptions(in.Cfg),
 		LawOptions:                    buildLawOptions(in),
 		LongTermMemoryEnabled:         in.Cfg.LongTermMemoryEnabled,
+		NativeWebSearchEnabled:        deps.Boundary.NativeWebSearch,
 		BannedUserIDs:                 append([]string(nil), in.Cfg.BannedUserIDs...),
 		BannedRoomIDs:                 append([]string(nil), in.Cfg.BannedRoomIDs...),
 		DesignatedUserNames:           maps.Clone(in.Cfg.DesignatedUserNames),
@@ -41,6 +43,12 @@ func buildBotOptions(
 		UserLocker:                    deps.Image.UserLocker,
 		EscalationTracker:             buildEscalationTracker(in),
 		QuotaEnforcer:                 deps.Image.QuotaEnforcer,
+		UsageRepository:               buildUsageRepository(in),
+		AICreditTokensPerCredit:       in.Cfg.AICreditTokensPerCredit,
+		AIUsageRetentionDays:          in.Cfg.AIUsageRetentionDays,
+		QuestionStatusLookupTimeout:   in.Cfg.QuestionStatusLookupTimeout,
+		AIUsageWriteTimeout:           in.Cfg.AIUsageWriteTimeout,
+		AIUsagePruneTimeout:           in.Cfg.AIUsagePruneTimeout,
 		AnswerRenderer:                buildAnswerRenderer(in.Cfg),
 		UserTemplateStore:             in.UserTemplateStore,
 		StructuredOutputOptions:       buildBotStructuredOutputOptions(structuredOutputsEnabled, soRuntime),
@@ -56,11 +64,15 @@ func buildBotOptions(
 		SessionManagementOptions:      buildSessionManagementOptions(in),
 	}
 
-	if deps.Boundary.WebSearch != nil {
-		options.WebSearchResearcher = deps.Boundary.WebSearch
+	return options
+}
+
+func buildUsageRepository(in *botBuildInput) *usage.Repository {
+	if in == nil || in.QuotaDB == nil {
+		return nil
 	}
 
-	return options
+	return usage.NewRepository(in.QuotaDB)
 }
 
 func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {

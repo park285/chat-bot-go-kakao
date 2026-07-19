@@ -213,17 +213,17 @@ func TestApplyBotClientTimeoutEnvConfig_DefaultsLawKeywordTimeoutToCLIProxyTimeo
 	}
 }
 
-func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsOneMinute(t *testing.T) {
+func TestApplyBotClientTimeoutEnvConfig_DefaultTimeoutIsThreeMinutes(t *testing.T) {
 	cfg := &Config{}
 
 	applyBotClientTimeoutEnvConfig(cfg)
 
-	if cfg.CLIProxyTimeout != time.Minute {
-		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, time.Minute)
+	if cfg.CLIProxyTimeout != DefaultCLIProxyTimeout {
+		t.Fatalf("CLIProxyTimeout = %v, want %v", cfg.CLIProxyTimeout, DefaultCLIProxyTimeout)
 	}
 
-	if cfg.LawKeywordExtractionTimeout != time.Minute {
-		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, time.Minute)
+	if cfg.LawKeywordExtractionTimeout != DefaultCLIProxyTimeout {
+		t.Fatalf("LawKeywordExtractionTimeout = %v, want %v", cfg.LawKeywordExtractionTimeout, DefaultCLIProxyTimeout)
 	}
 
 	if cfg.ImageVisionTimeout != 90*time.Second {

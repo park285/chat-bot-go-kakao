@@ -145,6 +145,29 @@ func (r *PGMetadataRepo) IncrementTurnCount(ctx context.Context, sessionID, prev
 	return nil
 }
 
+// IncrementTurnCountOnce는 canonical message별로 managed session의 turn_count를 한 번만 반영한다.
+func (r *PGMetadataRepo) IncrementTurnCountOnce(
+	ctx context.Context,
+	sessionID, canonicalMessageID, preview string,
+) (TurnCountApplyResult, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
+
+	if sessionID == "" || canonicalMessageID == "" {
+		return TurnCountApplyResult{}, errors.New("increment turn count once: session id and canonical message id are required")
+	}
+
+	var result TurnCountApplyResult
+
+	if err := r.pool.QueryRow(ctx, queryIncrementTurnCountOnce,
+		sessionID, canonicalMessageID, truncatePreview(preview, 40),
+	).Scan(&result.SessionFound, &result.Applied); err != nil {
+		return TurnCountApplyResult{}, fmt.Errorf("increment turn count once session metadata: %w", err)
+	}
+
+	return result, nil
+}
+
 // UpdateSummary는 세션의 압축 요약을 갱신한다.
 func (r *PGMetadataRepo) UpdateSummary(ctx context.Context, sessionID, summary string) error {
 	if _, err := r.pool.Exec(ctx, queryUpdateSummary, sessionID, summary); err != nil {

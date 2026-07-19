@@ -36,6 +36,14 @@ func (r serviceAnswerRuntime) SendAnswer(ctx context.Context, meta *messageConte
 	return r.sendAnswer(ctx, meta, answerText)
 }
 
+func (r serviceAnswerRuntime) RecordQuestionUsage(ctx context.Context, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
+	return recordQuestionUsage(ctx, r.Service, meta, tokenUsage)
+}
+
+func (r serviceAnswerRuntime) FinalizeQuestionUsage(ctx context.Context, meta *messageContext, tokenUsage cliproxy.TokenUsage, outcome answer.DeliveryOutcome) bool {
+	return finalizeQuestionUsage(ctx, r.Service, meta, tokenUsage, outcome == answer.DeliveryDuplicate)
+}
+
 func (r serviceAnswerRuntime) SendResponseMention(ctx context.Context, meta *messageContext, failureLog string) {
 	r.sendResponseMention(ctx, meta, failureLog)
 }
@@ -89,16 +97,17 @@ func answerDepsVal(s *Service) answer.Deps {
 	return answer.Deps{
 		Runtime: serviceAnswerRuntime{s},
 
-		Sessions:      s.sessions,
-		Memory:        s.memory,
-		Generator:     s.generator,
-		Guard:         s.guard,
-		Messages:      s.messages,
-		Prompts:       s.prompts,
-		UserTemplates: s.userTemplates,
-		Metrics:       s.metrics,
-		LLMMetrics:    s.metrics,
-		Logger:        s.logger,
+		Sessions:         s.sessions,
+		Memory:           s.memory,
+		Generator:        s.generator,
+		Guard:            s.guard,
+		Messages:         s.messages,
+		Prompts:          s.prompts,
+		UserTemplates:    s.userTemplates,
+		Metrics:          s.metrics,
+		LLMMetrics:       s.metrics,
+		WebSearchMetrics: s.metrics,
+		Logger:           s.logger,
 
 		MemoryCapture: s.memoryCapture,
 		MetadataRepo:  s.metadataRepo,
@@ -112,7 +121,7 @@ func answerDepsVal(s *Service) answer.Deps {
 		ImageVisionMinBudget:    s.imageVisionMinBudget,
 		LongTermMemoryEnabled:   s.longTermMemoryEnabled,
 		ChatModel:               s.defaultChatModel,
-		WebSearchResearcher:     s.webSearchResearcher,
+		NativeWebSearchEnabled:  s.nativeWebSearchEnabled,
 	}
 }
 

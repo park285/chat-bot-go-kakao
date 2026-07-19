@@ -43,11 +43,11 @@ func (c Controller) HandleDesignatedSearchCommand(ctx context.Context, meta *mes
 func renderDesignatedSearch(query string, userIDs []string, currentByID map[string]string) string {
 	var builder strings.Builder
 
-	fmt.Fprintf(&builder, "🔎 고정닉 '%s' → 지금 누구?", strings.TrimSpace(query))
+	fmt.Fprintf(&builder, "🔎 고정닉 '%s' → 지금 누구?", designatedDisplayName(query))
 	fmt.Fprintf(&builder, "\n검색 결과 %d명", len(userIDs))
 
 	for i, userID := range userIDs {
-		currentNick := strings.TrimSpace(currentByID[userID])
+		currentNick := displayNickname(currentByID[userID])
 		if currentNick == "" {
 			currentNick = "(현재 닉 불명)"
 		}

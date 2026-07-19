@@ -5,8 +5,73 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
+
+func TestLoadBotStoresRequiresSessionErrorMessageAssets(t *testing.T) {
+	t.Parallel()
+
+	sessionErrorKeys := []string{
+		"bot.session.errors.delete_retry_required",
+		"bot.session.errors.deleted_active",
+	}
+
+	for _, missingKey := range sessionErrorKeys {
+		t.Run(missingKey, func(t *testing.T) {
+			t.Parallel()
+
+			paths := writeRepoFiles(t, t.TempDir())
+			writeTestFile(t, paths.messagesPath, requiredMessagesYAMLExcept(t, sessionErrorKeys, missingKey))
+
+			_, _, _, err := loadBotStores(newMemoryHTTPTransportConfig(paths))
+			if err == nil {
+				t.Fatalf("loadBotStores() error = nil, want missing %s error", missingKey)
+			}
+
+			if !strings.Contains(err.Error(), missingKey) {
+				t.Fatalf("loadBotStores() error = %v, want %s", err, missingKey)
+			}
+		})
+	}
+}
+
+func requiredMessagesYAMLExcept(t *testing.T, additionalKeys []string, missingKey string) string {
+	t.Helper()
+
+	root := make(map[string]any)
+
+	keys := append(append([]string(nil), requiredBotMessageKeys...), additionalKeys...)
+
+	for _, key := range keys {
+		if key == missingKey {
+			continue
+		}
+
+		parts := strings.Split(key, ".")
+		cursor := root
+
+		for _, part := range parts[:len(parts)-1] {
+			next, ok := cursor[part].(map[string]any)
+			if !ok {
+				next = make(map[string]any)
+				cursor[part] = next
+			}
+
+			cursor = next
+		}
+
+		cursor[parts[len(parts)-1]] = "required message"
+	}
+
+	data, err := yaml.Marshal(root)
+	if err != nil {
+		t.Fatalf("yaml.Marshal() error = %v", err)
+	}
+
+	return string(data)
+}
 
 func TestRepoSimulationStateUpdatePromptIncludesTurnDataPlaceholders(t *testing.T) {
 	store, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "configs", "prompts.ko.yml"))

@@ -54,6 +54,37 @@ actual_inbox_indexes AS (
     JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
     WHERE index_row.indrelid = to_regclass('public.webhook_inbox')
 ),
+expected_usage_columns(column_name, udt_name, is_nullable, default_expression) AS (
+    VALUES
+        ('canonical_message_id', 'text', 'NO', 'none'),
+        ('user_id', 'text', 'NO', 'none'),
+        ('used_date', 'date', 'NO', 'none'),
+        ('token_count', 'int8', 'NO', 'none'),
+        ('state', 'text', 'NO', '''pending''::text'),
+        ('created_at', 'timestamptz', 'NO', 'now()')
+),
+actual_usage_columns AS (
+    SELECT column_name, udt_name, is_nullable, column_default
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'ai_usage_ledger'
+),
+expected_usage_constraints(constraint_name, constraint_type, required_tokens) AS (
+    VALUES
+        ('ai_usage_ledger_pkey', 'p', ARRAY['primary key (canonical_message_id)']),
+        ('ai_usage_ledger_message_id_not_blank', 'c', ARRAY['btrim(canonical_message_id)', '<>']),
+        ('ai_usage_ledger_user_id_not_blank', 'c', ARRAY['btrim(user_id)', '<>']),
+        ('ai_usage_ledger_token_count_positive', 'c', ARRAY['token_count', '> 0']),
+        ('ai_usage_ledger_state_valid', 'c', ARRAY['state', '''pending''', '''delivered'''])
+),
+actual_usage_constraints AS (
+    SELECT constraint_row.conname AS constraint_name,
+           constraint_row.contype::text AS constraint_type,
+           constraint_row.convalidated,
+           lower(pg_get_constraintdef(constraint_row.oid)) AS definition
+    FROM pg_constraint AS constraint_row
+    WHERE constraint_row.conrelid = to_regclass('public.ai_usage_ledger')
+),
 required(name, present) AS (
     SELECT fixed.name, fixed.present
     FROM (VALUES
@@ -68,7 +99,217 @@ required(name, present) AS (
         ('table session_metadata', to_regclass('public.session_metadata') IS NOT NULL),
         ('table session_sequence_counters', to_regclass('public.session_sequence_counters') IS NOT NULL),
         ('table user_preferences', to_regclass('public.user_preferences') IS NOT NULL),
+        ('table ai_usage_ledger', to_regclass('public.ai_usage_ledger') IS NOT NULL),
+        ('table question_reply_outbox', to_regclass('public.question_reply_outbox') IS NOT NULL),
+        ('table memory_capture_runs', to_regclass('public.memory_capture_runs') IS NOT NULL),
+        ('table session_deletion_tombstones', to_regclass('public.session_deletion_tombstones') IS NOT NULL),
+        ('table session_turn_applications', to_regclass('public.session_turn_applications') IS NOT NULL),
         ('table webhook_inbox', to_regclass('public.webhook_inbox') IS NOT NULL),
+        ('column user_preferences.thread_replies_enabled contract', EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'user_preferences'
+              AND column_name = 'thread_replies_enabled'
+              AND udt_name = 'bool'
+              AND is_nullable = 'NO'
+              AND column_default = 'true')),
+        ('index public.idx_ai_usage_ledger_user_date valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.ai_usage_ledger')
+              AND index_class.relname = 'idx_ai_usage_ledger_user_date'
+              AND index_row.indisvalid
+              AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(user_id, used_date)') > 0
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), 'include (token_count)') > 0)),
+        ('index public.idx_ai_usage_ledger_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.ai_usage_ledger')
+              AND index_class.relname = 'idx_ai_usage_ledger_retention'
+              AND index_row.indisvalid
+              AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(used_date, canonical_message_id)') > 0)),
+        ('index public.idx_question_reply_outbox_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
+              AND index_class.relname = 'idx_question_reply_outbox_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(created_at, canonical_message_id)') > 0)),
+        ('index public.idx_question_reply_outbox_terminal_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
+              AND index_class.relname = 'idx_question_reply_outbox_terminal_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(terminal_at, canonical_message_id)') > 0
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), 'terminal_at is not null') > 0)),
+        ('index public.idx_question_reply_outbox_active_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.question_reply_outbox')
+              AND index_class.relname = 'idx_question_reply_outbox_active_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(created_at, canonical_message_id)') > 0
+              AND strpos(lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')), '''staged''') > 0
+              AND strpos(lower(coalesce(pg_get_expr(index_row.indpred, index_row.indrelid), '')), '''delivered''') > 0)),
+        ('index public.idx_session_deletion_tombstones_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.session_deletion_tombstones')
+              AND index_class.relname = 'idx_session_deletion_tombstones_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(deleted_at, session_id)') > 0)),
+        ('index public.idx_session_turn_applications_session_id valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.session_turn_applications')
+              AND index_class.relname = 'idx_session_turn_applications_session_id'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(session_id)') > 0)),
+        ('index public.idx_session_turn_applications_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.session_turn_applications')
+              AND index_class.relname = 'idx_session_turn_applications_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(applied_at, canonical_message_id)') > 0)),
+        ('index public.idx_memory_capture_runs_retention valid contract', EXISTS (
+            SELECT 1
+            FROM pg_index AS index_row
+            JOIN pg_class AS index_class ON index_class.oid = index_row.indexrelid
+            WHERE index_row.indrelid = to_regclass('public.memory_capture_runs')
+              AND index_class.relname = 'idx_memory_capture_runs_retention'
+              AND index_row.indisvalid AND index_row.indisready
+              AND strpos(lower(pg_get_indexdef(index_row.indexrelid)), '(completed_at, capture_id)') > 0)),
+        ('column question_reply_outbox exact payload contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('canonical_message_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
+                ('room_id', 'text', 'NO'), ('thread_id', 'text', 'NO'),
+                ('thread_scope', 'int4', 'NO'), ('client_request_id', 'text', 'NO'),
+                ('active_session_id', 'text', 'NO'), ('session_thread_id', 'text', 'NO'),
+                ('capture_thread_id', 'text', 'NO'), ('memory_enabled', 'bool', 'NO'),
+                ('reply_text', 'text', 'NO'), ('storage_text', 'text', 'NO'),
+                ('input_tokens', 'int8', 'NO'), ('output_tokens', 'int8', 'NO'),
+                ('total_tokens', 'int8', 'NO'), ('cached_input_tokens', 'int8', 'NO'),
+                ('reasoning_output_tokens', 'int8', 'NO'), ('model', 'text', 'NO'),
+                ('state', 'text', 'NO'), ('created_at', 'timestamptz', 'NO'),
+                ('delivered_at', 'timestamptz', 'YES'), ('terminal_at', 'timestamptz', 'YES')
+            ) AS expected(column_name, udt_name, is_nullable)
+            LEFT JOIN information_schema.columns AS actual
+              ON actual.table_schema = 'public'
+             AND actual.table_name = 'question_reply_outbox'
+             AND actual.column_name = expected.column_name
+            WHERE actual.column_name IS NULL OR actual.udt_name <> expected.udt_name OR actual.is_nullable <> expected.is_nullable)),
+        ('column question_reply_outbox prompt content absent contract', NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'question_reply_outbox'
+              AND column_name IN ('prompt', 'prompt_text', 'question_text'))),
+        ('constraint public.question_reply_outbox validated contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('question_reply_outbox_pkey'),
+                ('question_reply_outbox_message_id_not_blank'),
+                ('question_reply_outbox_user_id_not_blank'),
+                ('question_reply_outbox_room_id_not_blank'),
+                ('question_reply_outbox_client_request_id_not_blank'),
+                ('question_reply_outbox_thread_scope_nonnegative'),
+                ('question_reply_outbox_reply_not_blank'),
+                ('question_reply_outbox_tokens_nonnegative'),
+                ('question_reply_outbox_state_valid'),
+                ('question_reply_outbox_delivery_time_consistent'),
+                ('question_reply_outbox_terminal_time_consistent')
+            ) AS expected(constraint_name)
+            LEFT JOIN pg_constraint AS actual
+              ON actual.conrelid = to_regclass('public.question_reply_outbox')
+             AND actual.conname = expected.constraint_name
+             AND actual.convalidated
+            WHERE actual.oid IS NULL)),
+        ('constraint public.question_reply_outbox terminal states contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.question_reply_outbox')
+              AND conname = 'question_reply_outbox_state_valid'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), '''finalized''') > 0
+              AND strpos(lower(pg_get_constraintdef(oid)), '''canceled''') > 0)),
+        ('column session_deletion_tombstones contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('session_id', 'text', 'NO'), ('state', 'text', 'NO'),
+                ('deleted_at', 'timestamptz', 'NO')
+            ) AS expected(column_name, udt_name, is_nullable)
+            LEFT JOIN information_schema.columns AS actual
+              ON actual.table_schema = 'public'
+             AND actual.table_name = 'session_deletion_tombstones'
+             AND actual.column_name = expected.column_name
+            WHERE actual.column_name IS NULL OR actual.udt_name <> expected.udt_name OR actual.is_nullable <> expected.is_nullable)),
+        ('constraint public.session_deletion_tombstones state contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_deletion_tombstones')
+              AND conname = 'session_deletion_tombstones_state_valid'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), '''deleting''') > 0
+              AND strpos(lower(pg_get_constraintdef(oid)), '''deleted''') > 0)),
+        ('column session_turn_applications contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('session_id', 'text', 'NO'), ('canonical_message_id', 'text', 'NO'),
+                ('applied_at', 'timestamptz', 'NO')
+            ) AS expected(column_name, udt_name, is_nullable)
+            LEFT JOIN information_schema.columns AS actual
+              ON actual.table_schema = 'public'
+             AND actual.table_name = 'session_turn_applications'
+             AND actual.column_name = expected.column_name
+            WHERE actual.column_name IS NULL OR actual.udt_name <> expected.udt_name OR actual.is_nullable <> expected.is_nullable)),
+        ('constraint public.session_turn_applications cascade contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_turn_applications')
+              AND contype = 'f'
+              AND convalidated
+              AND confrelid = to_regclass('public.session_metadata')
+              AND confdeltype = 'c')),
+        ('constraint public.session_turn_applications canonical primary key contract', EXISTS (
+            SELECT 1
+            FROM pg_constraint
+            WHERE conrelid = to_regclass('public.session_turn_applications')
+              AND conname = 'session_turn_applications_pkey'
+              AND contype = 'p'
+              AND convalidated
+              AND strpos(lower(pg_get_constraintdef(oid)), 'primary key (canonical_message_id)') > 0)),
+        ('column memory_capture_runs contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('capture_id', 'text', 'NO'), ('scope_key', 'text', 'NO'),
+                ('room_id', 'text', 'NO'), ('user_id', 'text', 'NO'),
+                ('thread_id', 'text', 'NO'), ('record_count', 'int4', 'NO'),
+                ('completed_at', 'timestamptz', 'NO')
+            ) AS expected(column_name, udt_name, is_nullable)
+            LEFT JOIN information_schema.columns AS actual
+              ON actual.table_schema = 'public'
+             AND actual.table_name = 'memory_capture_runs'
+             AND actual.column_name = expected.column_name
+            WHERE actual.column_name IS NULL OR actual.udt_name <> expected.udt_name OR actual.is_nullable <> expected.is_nullable)),
+        ('constraint public.memory_capture_runs validated contract', NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('memory_capture_runs_pkey'),
+                ('memory_capture_runs_capture_id_not_blank'),
+                ('memory_capture_runs_scope_key_not_blank'),
+                ('memory_capture_runs_room_id_not_blank'),
+                ('memory_capture_runs_record_count_nonnegative')
+            ) AS expected(constraint_name)
+            LEFT JOIN pg_constraint AS actual
+              ON actual.conrelid = to_regclass('public.memory_capture_runs')
+             AND actual.conname = expected.constraint_name
+             AND actual.convalidated
+            WHERE actual.oid IS NULL)),
         ('column memories.scope_key', EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'memories' AND column_name = 'scope_key')),
@@ -120,6 +361,33 @@ required(name, present) AS (
              END
     FROM expected_inbox_columns AS expected
     LEFT JOIN actual_inbox_columns AS actual USING (column_name)
+
+    UNION ALL
+
+    SELECT 'column ai_usage_ledger.' || expected.column_name || ' contract',
+           actual.column_name IS NOT NULL
+             AND actual.udt_name = expected.udt_name
+             AND actual.is_nullable = expected.is_nullable
+             AND CASE expected.default_expression
+                 WHEN 'none' THEN actual.column_default IS NULL
+                 ELSE actual.column_default = expected.default_expression
+             END
+    FROM expected_usage_columns AS expected
+    LEFT JOIN actual_usage_columns AS actual USING (column_name)
+
+    UNION ALL
+
+    SELECT 'constraint public.ai_usage_ledger.' || expected.constraint_name || ' validated contract',
+           actual.constraint_name IS NOT NULL
+             AND actual.constraint_type = expected.constraint_type
+             AND actual.convalidated
+             AND NOT EXISTS (
+                 SELECT 1
+                 FROM unnest(expected.required_tokens) AS required_token
+                 WHERE strpos(actual.definition, required_token) = 0
+             )
+    FROM expected_usage_constraints AS expected
+    LEFT JOIN actual_usage_constraints AS actual USING (constraint_name)
 
     UNION ALL
 

@@ -26,7 +26,7 @@ func formatDeleteResults(results []deleteResult, msgs *messageprovider.Provider)
 		}
 
 		if r.Failed {
-			sb.WriteString(msgs.Get("bot.session.errors.unavailable"))
+			sb.WriteString(msgs.Get("bot.session.errors.delete_retry_required"))
 
 			continue
 		}

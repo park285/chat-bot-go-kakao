@@ -41,6 +41,7 @@ func TestManifestOrder(t *testing.T) {
 		"0023_webhook_inbox_terminal_retention_index.sql",
 		"0024_mention_inbox.sql",
 		"0025_mention_digest_first_attempt.sql",
+		"0026_question_status_dashboard.sql",
 	}
 
 	if len(got) != len(want) {

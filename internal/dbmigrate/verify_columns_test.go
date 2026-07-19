@@ -42,6 +42,16 @@ func TestVerifyRequiredSchemaDetectsDroppedLoadBearingColumns(t *testing.T) {
 			drop: "ALTER TABLE webhook_inbox DROP COLUMN updated_at",
 			want: "webhook_inbox.updated_at",
 		},
+		{
+			name: "user_preferences.thread_replies_enabled",
+			drop: "ALTER TABLE user_preferences DROP COLUMN thread_replies_enabled",
+			want: "user_preferences.thread_replies_enabled",
+		},
+		{
+			name: "ai_usage_ledger.token_count",
+			drop: "ALTER TABLE ai_usage_ledger DROP COLUMN token_count",
+			want: "ai_usage_ledger.token_count",
+		},
 	}
 
 	for _, tc := range cases {

@@ -14,10 +14,11 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 	t.Parallel()
 
 	meta := &messageContext{
-		RoomID:    captureTestRoomID,
-		UserID:    captureTestUserID,
-		ChatLogID: "per-message-12345",
-		RoomType:  "OM",
+		RoomID:             captureTestRoomID,
+		UserID:             captureTestUserID,
+		ChatLogID:          "per-message-12345",
+		RoomType:           "OM",
+		CanonicalMessageID: "message:image-stable",
 	}
 
 	normalizeMessageThreadContext(meta)
@@ -37,6 +38,10 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 		t.Fatal("imageMetaFromMessageContext dropped ThreadFromChatLogGraft; image path loses session isolation")
 	}
 
+	if imageMeta.CanonicalMessageID != "message:image-stable" {
+		t.Fatalf("image meta canonical identity = %q, want stable message identity", imageMeta.CanonicalMessageID)
+	}
+
 	if got := imageMeta.SessionThreadKey(); got != wantKey {
 		t.Fatalf("image meta SessionThreadKey() = %q, want %q (must match direct dispatch)", got, wantKey)
 	}
@@ -50,6 +55,10 @@ func TestImageGraftFlag_Preserved_6c348df6(t *testing.T) {
 
 	if !strings.Contains(string(raw), `"threadFromChatLogGraft":true`) {
 		t.Fatalf("persisted record missing camelCase graft flag: %s", raw)
+	}
+
+	if !strings.Contains(string(raw), `"canonicalMessageId":"message:image-stable"`) {
+		t.Fatalf("persisted record missing canonical message identity: %s", raw)
 	}
 
 	var decoded image.ObservedRecord

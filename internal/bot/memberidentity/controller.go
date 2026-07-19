@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
 const (
@@ -150,21 +151,24 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 	meta.ThreadID = ""
 	meta.ThreadScope = 0
 
+	previousVisibleName := memberNicknameDisplayValue(previousDisplayName, "(이전 닉 없음)")
+	currentVisibleName := memberNicknameDisplayValue(currentDisplayName, "(현재 닉 없음)")
+
 	if c.Deps.Logger != nil {
 		c.Deps.Logger.Info(
 			"member_nickname_updated_received",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", targetUserID),
 			slog.Int64("source_log_id", event.SourceLogID),
-			slog.String("previous_display_name", previousDisplayName),
-			slog.String("current_display_name", currentDisplayName),
+			slog.String("previous_display_name", previousVisibleName),
+			slog.String("current_display_name", currentVisibleName),
 		)
 	}
 
 	message := c.Deps.Messages.Get(
 		"bot.profile.nickname_changed",
-		messageprovider.P("OldNickname", previousDisplayName),
-		messageprovider.P("NewNickname", currentDisplayName),
+		messageprovider.P("OldNickname", previousVisibleName),
+		messageprovider.P("NewNickname", currentVisibleName),
 	)
 
 	if line := profile.DesignatedNameLine(targetUserID, currentDisplayName, c.Deps.DesignatedNames[meta.RoomID]); line != "" {
@@ -172,6 +176,15 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 	}
 
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, "send_nickname_change_notification_failed")
+}
+
+func memberNicknameDisplayValue(value, placeholder string) string {
+	value = strings.TrimSpace(plaintext.StripBidiControls(value))
+	if value == "" {
+		return placeholder
+	}
+
+	return value
 }
 
 func (c Controller) invalidateNicknameProjection(ctx context.Context, roomID string, sourceLogID int64) {

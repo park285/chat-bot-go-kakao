@@ -38,9 +38,9 @@ func TestOpenQuotaDBSetsStatementTimeoutIntegration(t *testing.T) {
 	cfg := &config.Config{}
 	logger := slog.New(slog.DiscardHandler)
 
-	db := openQuotaDB(ctx, dsn, cfg, logger)
-	if db == nil {
-		t.Fatal("openQuotaDB() = nil, want live handle")
+	db, err := openQuotaDB(ctx, dsn, cfg, logger)
+	if err != nil {
+		t.Fatalf("openQuotaDB() error = %v", err)
 	}
 
 	t.Cleanup(func() { _ = db.Close() })

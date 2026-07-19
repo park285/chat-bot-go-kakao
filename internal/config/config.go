@@ -6,12 +6,13 @@ import (
 )
 
 const (
-	FixedChatModel                   = "gpt-5.6-luna"
+	FixedChatModel                   = "gpt-5.6-terra"
 	DefaultImageGenerationModel      = FixedChatModel
 	DefaultImageGenerationSize       = "1024x1536"
 	DefaultImageGenerationModeration = "low"
+	DefaultCLIProxyTimeout           = 3 * time.Minute
 	WebSearchModeDisabled            = "disabled"
-	WebSearchModeSelectiveIsolated   = "selective_isolated"
+	WebSearchModeNative              = "native"
 )
 
 type IrisConfig struct {
@@ -81,6 +82,15 @@ type ImageConfig struct {
 	DrawWorkers               int
 	DrawQueueSize             int
 	DrawWorkerProfile         DrawWorkerProfile
+}
+
+type AIUsageConfig struct {
+	AICreditTokensPerCredit     int
+	AIUsageRetentionDays        int
+	QuestionStatusLookupTimeout time.Duration
+	AIUsageWriteTimeout         time.Duration
+	AIUsagePruneTimeout         time.Duration
+	aiUsageConfigLoaded         bool
 }
 
 type MemoryStoreConfig struct {
@@ -231,9 +241,7 @@ type GuardConfig struct {
 }
 
 type WebSearchConfig struct {
-	WebSearchMode            string
-	WebSearchDecisionTimeout time.Duration
-	WebSearchResearchTimeout time.Duration
+	WebSearchMode string
 }
 
 type AssetPathsConfig struct {
@@ -268,6 +276,7 @@ type Config struct {
 	CLIProxyConfig
 	GeminiConfig
 	ImageConfig
+	AIUsageConfig
 
 	MemoryStoreConfig
 	WorkerJobConfig

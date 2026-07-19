@@ -14,6 +14,8 @@ func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testi
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
 
+	meta.CanonicalMessageID = "message:attached"
+
 	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
@@ -26,6 +28,10 @@ func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testi
 	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 	if call.meta.RoomID != captureTestRoomID || call.meta.UserID != captureTestUserID {
 		t.Fatalf("answer meta = %#v, want original message meta", call.meta)
+	}
+
+	if call.meta.CanonicalMessageID != "message:attached" {
+		t.Fatalf("answer canonical identity = %q, want attached message identity", call.meta.CanonicalMessageID)
 	}
 
 	if h.metrics.askAccepted != 1 {
@@ -54,10 +60,13 @@ func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
+	meta := testImageMeta()
+
+	meta.CanonicalMessageID = "message:referenced"
 
 	h.downloadResult = &ImageDownloadResult{Data: []byte("referenced-image"), MIMEType: "image/jpeg"}
 
-	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), testImageMeta(), "https://example.test/problem.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), meta, "https://example.test/problem.jpg", parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
 		Prompt:   "이 문제 풀이를 설명해줘",
@@ -66,7 +75,10 @@ func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t
 		t.Fatal("HandleIncomingReferencedImageCommand() = false, want true")
 	}
 
-	assertSingleAnswerCall(t, h, "이 문제 풀이를 설명해줘", "referenced-image", "image/jpeg")
+	call := assertSingleAnswerCall(t, h, "이 문제 풀이를 설명해줘", "referenced-image", "image/jpeg")
+	if call.meta.CanonicalMessageID != "message:referenced" {
+		t.Fatalf("answer canonical identity = %q, want referenced message identity", call.meta.CanonicalMessageID)
+	}
 }
 
 func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) {
@@ -82,12 +94,13 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	ctrl.RememberObservedImage(t.Context(), rootMeta, "https://example.test/thread-root.png")
 
 	askMeta := &MessageMeta{
-		RoomID:           captureTestRoomID,
-		UserID:           captureTestUserID,
-		ChatLogID:        "ask-chat-log-1",
-		ThreadID:         testImageChatLogID,
-		ObservedThreadID: testImageChatLogID,
-		ThreadScope:      3,
+		RoomID:             captureTestRoomID,
+		UserID:             captureTestUserID,
+		ChatLogID:          "ask-chat-log-1",
+		ThreadID:           testImageChatLogID,
+		ObservedThreadID:   testImageChatLogID,
+		ThreadScope:        3,
+		CanonicalMessageID: "message:observed",
 	}
 
 	handled := ctrl.HandleIncomingObservedImageCommand(t.Context(), askMeta, parse.ParsedCommand{
@@ -99,7 +112,10 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 		t.Fatal("HandleIncomingObservedImageCommand() = false, want true")
 	}
 
-	assertSingleAnswerCall(t, h, "해당이미지를 분석해줘", "thread-root-image", testMIMEImagePNG)
+	call := assertSingleAnswerCall(t, h, "해당이미지를 분석해줘", "thread-root-image", testMIMEImagePNG)
+	if call.meta.CanonicalMessageID != "message:observed" {
+		t.Fatalf("answer canonical identity = %q, want observed question identity", call.meta.CanonicalMessageID)
+	}
 
 	if h.metrics.askAccepted != 1 {
 		t.Fatalf("askAccepted = %d, want 1", h.metrics.askAccepted)

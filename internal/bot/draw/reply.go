@@ -167,12 +167,14 @@ func imageReplyCommand(meta *MessageMeta, imageData []byte) ImageReplyCommand {
 		return ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
 	}
 
+	threadID, threadScope := meta.OutboundThread()
+
 	return ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
 		ClientRequestID: imageReplyClientRequestID(meta, imageData),
-		ThreadID:        meta.ThreadID,
-		ThreadScope:     meta.ThreadScope,
+		ThreadID:        threadID,
+		ThreadScope:     threadScope,
 	}
 }
 

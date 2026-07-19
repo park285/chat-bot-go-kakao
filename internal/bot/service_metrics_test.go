@@ -7,24 +7,26 @@ import (
 )
 
 type stubMetrics struct {
-	askAccepted          int
-	ignored              int
-	usageReplies         int
-	safetyBlocked        int
-	guardBlocked         int
-	templateFailures     int
-	generationFailed     int
-	replyFailed          int
-	answerReplies        int
-	captureEnqueueFailed int
-	sessionAppendFailed  int
-	alreadyProcessing    int
-	drawAccepted         int
-	drawQueueFull        int
-	commandQueueFull     int
-	llmGenerations       int
-	llmInputTokens       int
-	llmCachedInputTokens int
+	askAccepted               int
+	ignored                   int
+	usageReplies              int
+	legacyImageAliases        int
+	questionHelpCardThrottled int
+	safetyBlocked             int
+	guardBlocked              int
+	templateFailures          int
+	generationFailed          int
+	replyFailed               int
+	answerReplies             int
+	captureEnqueueFailed      int
+	sessionAppendFailed       int
+	alreadyProcessing         int
+	drawAccepted              int
+	drawQueueFull             int
+	commandQueueFull          int
+	llmGenerations            int
+	llmInputTokens            int
+	llmCachedInputTokens      int
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
@@ -32,6 +34,10 @@ func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
 func (s *stubMetrics) ObserveBotIgnored() { s.ignored++ }
 
 func (s *stubMetrics) ObserveBotUsageReply() { s.usageReplies++ }
+
+func (s *stubMetrics) ObserveBotLegacyImageAlias() { s.legacyImageAliases++ }
+
+func (s *stubMetrics) ObserveQuestionHelpCardsThrottled() { s.questionHelpCardThrottled++ }
 
 func (s *stubMetrics) ObserveBotSafetyBlocked() { s.safetyBlocked++ }
 
@@ -65,6 +71,8 @@ func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedI
 	s.llmInputTokens += inputTokens
 	s.llmCachedInputTokens += cachedInputTokens
 }
+
+func (s *stubMetrics) ObserveWebSearchCalls(int) {}
 
 func (s *stubMetrics) ObservePromiseCorrection(answer.PromiseCorrectionObservation) {}
 

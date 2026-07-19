@@ -2,15 +2,16 @@ package bot
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -30,7 +31,7 @@ type Options struct {
 	ImageVisionMinBudget          time.Duration
 	SessionAppendTimeout          time.Duration
 	LongTermMemoryEnabled         bool
-	WebSearchResearcher           answer.WebSearchResearcher
+	NativeWebSearchEnabled        bool
 	BannedUserIDs                 []string
 	BannedRoomIDs                 []string
 	DesignatedUserNames           map[string]string
@@ -46,6 +47,12 @@ type Options struct {
 	ObservedRoomStore             profile.ObservedRoomStore
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
+	UsageRepository               *usage.Repository
+	AICreditTokensPerCredit       int
+	AIUsageRetentionDays          int
+	QuestionStatusLookupTimeout   time.Duration
+	AIUsageWriteTimeout           time.Duration
+	AIUsagePruneTimeout           time.Duration
 	Admin                         *AdminOptions
 	AnswerRenderer                func(string) string
 	UserTemplateStore             *prompt.UserTemplateStore
@@ -153,6 +160,11 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.ImageVisionTimeout = positiveDuration(opts.ImageVisionTimeout, 90*time.Second)
 	opts.ImageVisionMinBudget = positiveDuration(opts.ImageVisionMinBudget, 30*time.Second)
 	opts.SessionAppendTimeout = positiveDuration(opts.SessionAppendTimeout, 3*time.Second)
+	opts.QuestionStatusLookupTimeout = positiveDuration(opts.QuestionStatusLookupTimeout, 2*time.Second)
+	opts.AIUsageWriteTimeout = positiveDuration(opts.AIUsageWriteTimeout, 2*time.Second)
+	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
+	opts.AICreditTokensPerCredit = positiveInt(opts.AICreditTokensPerCredit, 1000)
+	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
 	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
 	opts.CaptureWorkers = positiveInt(opts.CaptureWorkers, 4)
 	opts.CaptureQueueSize = positiveInt(opts.CaptureQueueSize, 256)
@@ -200,22 +212,8 @@ func validateServiceOptions(opts *Options) error {
 		return nil
 	}
 
-	if opts.MentionInboxEnabled && isNilDependency(opts.MentionInboxRepository) {
-		return errors.New("mention inbox repository is required when mention inbox is enabled")
-	}
-
-	if !isNilDependency(opts.MentionInboxRepository) {
-		if isNilDependency(opts.MentionInboxFailureRepository) {
-			return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
-		}
-
-		if len(normalizeUserIDSet(opts.MentionInboxTargetUserIDs)) == 0 {
-			return errors.New("mention inbox target user IDs are required when the mention inbox repository is configured")
-		}
-
-		if isNilDependency(opts.MarkdownReplier) {
-			return errors.New("markdown replier is required when the mention inbox repository is configured")
-		}
+	if err := validateMentionInboxOptions(opts); err != nil {
+		return fmt.Errorf("validate mention inbox options: %w", err)
 	}
 
 	if !opts.StructuredOutputsEnabled {
@@ -236,6 +234,30 @@ func validateServiceOptions(opts *Options) error {
 
 	if opts.StructuredOutputRenderer == nil {
 		return errors.New("structured output renderer is required when structured outputs are enabled")
+	}
+
+	return nil
+}
+
+func validateMentionInboxOptions(opts *Options) error {
+	if opts == nil || !opts.MentionInboxEnabled {
+		return nil
+	}
+
+	if isNilDependency(opts.MentionInboxRepository) {
+		return errors.New("mention inbox repository is required when mention inbox is enabled")
+	}
+
+	if isNilDependency(opts.MentionInboxFailureRepository) {
+		return errors.New("mention inbox failure repository is required when the mention inbox repository is configured")
+	}
+
+	if len(normalizeUserIDSet(opts.MentionInboxTargetUserIDs)) == 0 {
+		return errors.New("mention inbox target user IDs are required when the mention inbox repository is configured")
+	}
+
+	if isNilDependency(opts.MarkdownReplier) {
+		return errors.New("markdown replier is required when the mention inbox repository is configured")
 	}
 
 	return nil

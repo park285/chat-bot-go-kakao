@@ -43,12 +43,19 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 	}
 
 	if req.AllowWebSearch {
-		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsAuto)}
+		toolChoice := responses.ToolChoiceOptionsAuto
+
+		if req.RequireWebSearch {
+			toolChoice = responses.ToolChoiceOptionsRequired
+		}
+
+		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: openai.Opt(toolChoice)}
 		params.Tools = []responses.ToolUnionParam{{
 			OfWebSearch: &responses.WebSearchToolParam{
 				Type: responses.WebSearchToolTypeWebSearch,
 			},
 		}}
+		params.ParallelToolCalls = openai.Bool(false)
 	}
 
 	if req.ResponseFormat != nil {
@@ -82,7 +89,7 @@ func (c *Client) buildResponseParams(req *CompletionRequest) (responses.Response
 }
 
 func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) {
-	payload, err := c.buildResponseRequestPayload(req, true)
+	payload, err := c.buildResponseRequestPayload(req, responsePayloadStream)
 	if err != nil {
 		return nil, fmt.Errorf("build response request payload: %w", err)
 	}
@@ -96,7 +103,7 @@ func (c *Client) buildStreamRequestBody(req *CompletionRequest) ([]byte, error) 
 }
 
 func (c *Client) buildInputTokenRequestBody(req *CompletionRequest) ([]byte, error) {
-	payload, err := c.buildResponseRequestPayload(req, false)
+	payload, err := c.buildResponseRequestPayload(req, responsePayloadInputTokens)
 	if err != nil {
 		return nil, fmt.Errorf("build response input token request payload: %w", err)
 	}
@@ -109,7 +116,14 @@ func (c *Client) buildInputTokenRequestBody(req *CompletionRequest) ([]byte, err
 	return raw, nil
 }
 
-func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool) (map[string]any, error) {
+type responsePayloadMode uint8
+
+const (
+	responsePayloadStream responsePayloadMode = iota
+	responsePayloadInputTokens
+)
+
+func (c *Client) buildResponseRequestPayload(req *CompletionRequest, mode responsePayloadMode) (map[string]any, error) {
 	if c == nil {
 		return nil, errors.New("cliproxy client is nil")
 	}
@@ -117,13 +131,19 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool
 	model := c.resolvedModel(req)
 	temperature := c.resolvedTemperature(model, req)
 
+	input := convertRawMessages(nil)
+
+	if mode == responsePayloadInputTokens {
+		input = convertRawInputTokenMessages(nil)
+	}
+
 	payload := map[string]any{
 		"model":       model,
-		"input":       convertRawMessages(nil),
+		"input":       input,
 		"temperature": temperature,
 	}
 
-	if stream {
+	if mode == responsePayloadStream {
 		payload["stream"] = true
 	}
 
@@ -133,7 +153,11 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool
 			return nil, fmt.Errorf("adapt instruction messages: %w", err)
 		}
 
-		payload["input"] = convertRawMessages(adaptedMessages, req.InputImages...)
+		if mode == responsePayloadInputTokens {
+			payload["input"] = convertRawInputTokenMessages(adaptedMessages, req.InputImages...)
+		} else {
+			payload["input"] = convertRawMessages(adaptedMessages, req.InputImages...)
+		}
 	}
 
 	c.applyStreamWebSearchPayload(payload, req)
@@ -142,6 +166,40 @@ func (c *Client) buildResponseRequestPayload(req *CompletionRequest, stream bool
 	c.applyStreamCacheKeyPayload(payload, req)
 
 	return payload, nil
+}
+
+func convertRawInputTokenMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
+	ir := buildMessageIR(messages, inputImages)
+	out := make([]map[string]any, 0, len(ir))
+	attachedImages := false
+
+	for _, entry := range ir {
+		content := []map[string]any{{
+			payloadFieldType: payloadTypeInputText,
+			payloadFieldText: entry.content,
+		}}
+		if entry.attachImages {
+			if withImages, ok := rawInputContentWithImages(entry.content, inputImages); ok {
+				content = withImages
+				attachedImages = true
+			}
+		}
+
+		out = append(out, map[string]any{
+			payloadFieldType:    payloadTypeMessage,
+			payloadFieldRole:    entry.streamingRole(),
+			payloadFieldContent: content,
+		})
+	}
+
+	if len(inputImages) > 0 && !attachedImages {
+		if item, ok := rawImageOnlyMessage(inputImages); ok {
+			item[payloadFieldType] = payloadTypeMessage
+			out = append(out, item)
+		}
+	}
+
+	return out
 }
 
 func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputImage) []map[string]any {
@@ -177,7 +235,7 @@ func convertRawMessages(messages []Message, inputImages ...ImageGenerationInputI
 func rawInputContentWithImages(content string, inputImages []ImageGenerationInputImage) ([]map[string]any, bool) {
 	items := []map[string]any{{
 		payloadFieldType: payloadTypeInputText,
-		"text":           content,
+		payloadFieldText: content,
 	}}
 	attachedImages := false
 
@@ -207,56 +265,6 @@ func rawImageOnlyMessage(inputImages []ImageGenerationInputImage) (map[string]an
 	}
 
 	return map[string]any{payloadFieldRole: messageRoleUser, payloadFieldContent: items}, true
-}
-
-func (c *Client) applyStreamWebSearchPayload(payload map[string]any, req *CompletionRequest) {
-	if req == nil || !req.AllowWebSearch {
-		return
-	}
-
-	payload["tool_choice"] = toolChoiceAuto
-	payload["tools"] = []map[string]any{{payloadFieldType: "web_search"}}
-}
-
-func (c *Client) applyStreamResponseFormatPayload(payload map[string]any, req *CompletionRequest) {
-	if req == nil || req.ResponseFormat == nil {
-		return
-	}
-
-	payload["text"] = map[string]any{
-		"format": map[string]any{
-			payloadFieldType: "json_schema",
-			"name":           strings.TrimSpace(req.ResponseFormat.Name),
-			"schema":         req.ResponseFormat.Schema,
-			"strict":         req.ResponseFormat.Strict,
-		},
-	}
-}
-
-func (c *Client) applyStreamReasoningPayload(payload map[string]any, req *CompletionRequest) {
-	effort := c.reasoningEffort
-
-	if req != nil {
-		if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
-			effort = override
-		}
-	}
-
-	if effort == "" {
-		return
-	}
-
-	payload["reasoning"] = map[string]any{"effort": string(effort)}
-}
-
-func (c *Client) applyStreamCacheKeyPayload(payload map[string]any, req *CompletionRequest) {
-	if req == nil {
-		return
-	}
-
-	if cacheKey := strings.TrimSpace(req.CacheKey); cacheKey != "" {
-		payload["prompt_cache_key"] = cacheKey
-	}
 }
 
 func convertMessages(messages []Message, inputImages ...ImageGenerationInputImage) responses.ResponseInputParam {

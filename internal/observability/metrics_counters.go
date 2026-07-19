@@ -13,7 +13,7 @@ type scalarCounter struct {
 }
 
 func (m *Metrics) writeScalarCounters(w http.ResponseWriter) bool {
-	for _, counter := range m.scalarCounters() {
+	for _, counter := range scalarCounters(m) {
 		if !obsmetrics.WriteCounter(w, counter.name, counter.help, counter.value) {
 			return false
 		}
@@ -22,11 +22,13 @@ func (m *Metrics) writeScalarCounters(w http.ResponseWriter) bool {
 	return true
 }
 
-func (m *Metrics) scalarCounters() []scalarCounter {
+func scalarCounters(m *Metrics) []scalarCounter {
 	return []scalarCounter{
 		{"chat_bot_bot_ask_accepted_total", "Total number of messages accepted by the !질문 parser.", m.botAskAccepted.Load()},
 		{"chat_bot_bot_ignored_total", "Total number of inbound messages ignored because they do not match !질문.", m.botIgnored.Load()},
 		{"chat_bot_bot_usage_replies_total", "Total number of usage replies sent for empty !질문 commands.", m.botUsageReplies.Load()},
+		{"chat_bot_bot_legacy_image_alias_total", "Total number of inbound commands parsed through the legacy !이미지 alias.", m.botLegacyImageAliases.Load()},
+		{"chat_bot_question_help_cards_throttled_total", "Total number of question help card batches replaced with plaintext by the fixed-window limiter.", m.cardsThrottled.Load()},
 		{"chat_bot_guard_reviews_total", "Total number of inputs flagged for non-blocking guard review.", m.guardReviews.Load()},
 		{"chat_bot_guard_blocks_total", "Total number of inputs blocked by the injection guard.", m.guardBlocks.Load()},
 		{"chat_bot_bot_safety_blocked_total", "Total number of prompts blocked by the guard.", m.botSafetyBlocked.Load()},
@@ -42,6 +44,7 @@ func (m *Metrics) scalarCounters() []scalarCounter {
 		{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
 		{"chat_bot_agentmemory_pruned_total", "Total number of expired agent memory rows deleted by the retention prune loop.", m.agentMemoryPruned.Load()},
 		{"chat_bot_agentmemory_prune_failures_total", "Total number of agent memory prune cycles that failed.", m.agentMemoryPruneFailures.Load()},
+		{"chat_bot_question_usage_prune_saturated_total", "Total number of question usage prune passes that exhausted the bounded batch allowance.", m.questionUsagePruneSaturations.Load()},
 		{"chat_bot_session_ghost_pruned_total", "Total number of ghost session-index entries removed by the prune loop.", m.sessionGhostPruned.Load()},
 		{"chat_bot_session_ghost_prune_partial_failures_total", "Total number of session-index keys or scans that failed during ghost prune cycles.", m.sessionGhostPrunePartialFailures.Load()},
 		{"chat_bot_chatstats_cursor_evictions_total", "Total number of chat-summary cursor entries evicted from the in-memory store due to capacity.", m.chatStatsCursorEvictions.Load()},

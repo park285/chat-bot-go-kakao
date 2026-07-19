@@ -4,27 +4,38 @@ import "strings"
 
 // MessageContext는 수신 메시지에서 추출한 세션/라우팅 컨텍스트이다.
 type MessageContext struct {
-	RoomID             string
-	ThreadID           string   // Iris reply용 실제 webhook thread
-	ActiveSessionID    string   // 세션 연산용 session_id (resolveActiveSession 결과)
-	ActiveThreadID     string   // 세션의 origin thread (메모리 연속성)
-	SessionModel       string   // compatibility field; runtime always pins the configured primary model
-	SessionTemperature *float64 // compatibility field; runtime ignores persisted overrides
-	ThreadScope        int
-	ObservedThreadID   string
-	ChatLogID          string
-	RoomType           string
-	RoomLinkID         string
-	UserID             string
-	SenderName         string
-	Mentions           []IncomingMentionTarget
-	MemoryEnabled      bool
-
-	// WebSearchReplySuffix is request-scoped, application-generated display data.
-	// It is appended only after output validation and never persisted or captured.
-	WebSearchReplySuffix string
+	RoomID               string
+	ThreadID             string   // Iris reply용 실제 webhook thread
+	ActiveSessionID      string   // 세션 연산용 session_id (resolveActiveSession 결과)
+	ActiveThreadID       string   // 세션의 origin thread (메모리 연속성)
+	SessionModel         string   // compatibility field; runtime always pins the configured primary model
+	SessionTemperature   *float64 // compatibility field; runtime ignores persisted overrides
+	ThreadScope          int
+	ObservedThreadID     string
+	ChatLogID            string
+	RoomType             string
+	RoomLinkID           string
+	UserID               string
+	SenderName           string
+	Mentions             []IncomingMentionTarget
+	MemoryEnabled        bool
+	CanonicalMessageID   string
+	ThreadRepliesEnabled bool
+	ThreadRepliesKnown   bool
 
 	ThreadFromChatLogGraft bool
+}
+
+func (m *MessageContext) OutboundThread() (string, int) {
+	if m == nil {
+		return "", 0
+	}
+
+	if m.ThreadRepliesKnown && !m.ThreadRepliesEnabled {
+		return "", 0
+	}
+
+	return strings.TrimSpace(m.ThreadID), m.ThreadScope
 }
 
 // SessionStoreKeys는 세션 저장소 조회에 사용하는 복합 키이다.

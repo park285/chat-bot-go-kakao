@@ -1,5 +1,15 @@
 # chat-bot-go-kakao
 
+## 질문 상태와 쓰레드 답장
+
+`!질문`, `!도움`, `!도움 질문`은 장기 기억, 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰/크레딧을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. 질문 크레딧은 provider 비용이나 금액이 아니며 `AI_CREDIT_TOKENS_PER_CREDIT` 토큰을 1 크레딧으로 표시합니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `webhook_inbox`가 `pending`, `processing`, `retry`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 법령, 시뮬레이션, 이미지 생성, 백그라운드 모델 호출은 이 크레딧 범위에서 제외됩니다.
+
+`!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션, 장기 기억, 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
+
+사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 보존 기간은 `receive.dedup_ttl_ms`보다 짧게 설정할 수 없습니다.
+
+배포 순서는 `cmd/db-migrate` 실행 후 새 `cmd/bot` 바이너리 기동입니다. `0026_question_status_dashboard.sql`은 기존 `user_preferences`에 기본값이 있는 열을 추가하고 새 usage/turn ledger, reply outbox, session-delete tombstone 테이블과 인덱스를 만드는 additive migration입니다. 이전 바이너리는 이 추가 객체를 참조하지 않으므로 바이너리 롤백 시 스키마를 되돌리지 않고 그대로 유지합니다. 새 바이너리나 durable inbox 재시도가 남아 있는 동안 추가 열·테이블을 삭제하는 destructive schema rollback은 지원하지 않습니다.
+
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 답변 생성과 프로세스 내 장기 메모리 파이프라인(`internal/agentmemory`)을 단일 Go 봇 서비스가 담당하는 통합 챗봇 백엔드입니다.
@@ -74,7 +84,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
-* **고정 모델:** 모델은 `CHAT_MODEL=gpt-5.6-luna`로 고정됩니다. 사용자 모델 전환은 제거되었으며, `!모델` 명령은 현재 고정 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
+* **모델 기본값:** 일반 답변은 `CHAT_MODEL=gpt-5.6-terra`로 고정됩니다. 이미지 생성은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`를 기본값으로 사용하되 기존 설정으로 override할 수 있습니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다. 사용자 chat 모델 전환은 제거되었으며, `!모델` 명령은 현재 고정 chat 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
 * **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.
@@ -83,8 +93,8 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 * **Worker profile 계약:** Iris pipeline profile은 strict diagnostics envelope와 producer hash까지 검증합니다. ChatBotGo job profile은 시작 시 immutable snapshot으로 적용하며, 관측된 Iris hash drift는 metric/로그로 알린 뒤 controlled restart로 갱신합니다.
 * **Prompt guard v3:** baseline policy와 한/영 rule은 `shared-go` 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** 기억 후보·retrieval·session patch·simulation state처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
-* **선택적 격리 web research:** `WEB_SEARCH_MODE`는 `disabled`와 `selective_isolated`를 지원합니다. `selective_isolated`에서는 Luna가 tool-free decision을 수행하고, 검색이 필요할 때만 격리된 provider research를 호출합니다. 최종 synthesis는 tool-free이며 정제된 title/excerpt만 받습니다. 검증된 URL은 reply citation에만 붙고 session·memory 저장에는 포함되지 않습니다. 상세 계약은 [`docs/selective-isolated-web-search.md`](docs/selective-isolated-web-search.md)를 참조하십시오.
-* **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`/미설정이면 prune 루프가 비활성화됩니다.
+* **native web search:** `WEB_SEARCH_MODE`는 `native`(기본값)와 `disabled`만 지원합니다. `native`는 OpenAI Responses 호환 provider의 `web_search` native capability를 일반 답변 completion에 `auto`로 허용합니다. 별도 decision/research/synthesis/audit 단계 없이 답변당 completion 한 번만 실행하며, deadline 뒤에는 retry하지 않습니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
+* **장기 메모리 보존/정리:** `MEMORY_RETENTION`(기본 `4320h`=180일), `MEMORY_PRUNE_INTERVAL`(기본 `24h`), `MEMORY_PRUNE_BATCH_SIZE`(기본 `500`)로 통제합니다. 보존 기준은 `updated_at`(마지막 기록) 시각이므로, 자주 조회(Recall/List)되더라도 재기록이 없는 항목은 만료·삭제됩니다. 양수인 `MEMORY_RETENTION`이 `24h` 미만이면 하한값 `24h`로 클램프되며, `0`이면 장기 메모리 record 정리만 비활성화됩니다. `AI_USAGE_RETENTION_DAYS`가 양수이면 capture-run 멱등성 ledger 정리는 계속 활성화되고, `MEMORY_PRUNE_INTERVAL`이 두 maintenance 작업의 실행 주기를 함께 소유합니다.
 
 ### CLIProxy 인증 세션 갱신 절차
 
@@ -116,7 +126,7 @@ cd /path/to/cliproxyapi
 | `!질문 <질문 내용>` | LLM 기반 질의응답 및 답변 생성 |
 | `!세션` / `!세션 <번호>` / `!세션 새로` | 활성 대화 세션 목록 조회, 세션 변경 및 신규 세션 개설 |
 | `!세션 삭제 <번호>` | 지정된 대화 세션 내역 영구 삭제 |
-| `!모델` | 현재 고정 모델(gpt-5.6-luna) 조회 (읽기 전용, 변경 불가) |
+| `!모델` | 현재 고정 모델(gpt-5.6-terra) 조회 (읽기 전용, 변경 불가) |
 | `!리셋` | 현재 활성화된 세션의 메모리 및 대화 컨텍스트 초기화 |
 | `!관리자 상태` | 챗봇 런타임 진단 상태 조회 (관리자 전용 대화방에서만 작동) |
 | `!관리자 메모리` / `메모리삭제` | 사용자별 장기 메모리(Durable Agent Memory) 수정 및 삭제 제어 |
@@ -135,8 +145,9 @@ go test ./...
 # Git Pre-commit 훅 구성
 ./scripts/install-githooks.sh
 
-# 실서비스 연계 E2E 통합 테스트 수행
-CHATBOT_LIVE_E2E=1 go test -tags=integration ./internal/app -run LiveIntegration
+# 격리형 수동 E2E 실행 계약
+bash scripts/ci/manual-smokes.sh --help
+# 세부 준비: docs/current/MANUAL_INTEGRATION_SMOKES.md
 ```
 
 ---

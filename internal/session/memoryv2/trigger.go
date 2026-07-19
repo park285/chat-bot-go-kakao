@@ -2,6 +2,8 @@ package memoryv2
 
 import "strings"
 
+const reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
+
 type TriggerDecision struct {
 	ShouldCompact      bool
 	Reason             string
@@ -113,7 +115,7 @@ func ShouldCompactCurrentInput(policy *BudgetPolicy, meta *RecentMeta, currentMo
 
 	if inputTokens >= emergency {
 		decision.ShouldCompact = true
-		decision.Reason = "current_input_emergency_budget"
+		decision.Reason = reasonCurrentInputEmergencyBudget
 
 		return decision
 	}
@@ -134,6 +136,10 @@ func modelUsesReasoningBudget(model string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	if normalized == "" {
 		return false
+	}
+
+	if isGPT56Family(normalized) {
+		return true
 	}
 
 	for _, hint := range []string{"thinking", "reasoning", "codex"} {

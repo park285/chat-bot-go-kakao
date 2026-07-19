@@ -27,9 +27,9 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 
 	cliProxyClient := buildCLIProxyClient(in)
 
-	webSearch, err := buildWebSearchResearcher(in, cliProxyClient, guard)
+	webSearch, err := buildNativeWebSearch(in, cliProxyClient)
 	if err != nil {
-		return boundaryClients{}, fmt.Errorf("build web search researcher: %w", err)
+		return boundaryClients{}, fmt.Errorf("build native web search: %w", err)
 	}
 
 	generator := chatGenerator(cliProxyClient)
@@ -75,7 +75,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		Guard:           guard,
 		CLIProxyClient:  cliProxyClient,
 		Generator:       generator,
-		WebSearch:       webSearch.researcher,
+		NativeWebSearch: webSearch.native,
 		IrisClient:      irisClient,
 		Publisher:       publisher,
 		ContextClient:   contextClient,

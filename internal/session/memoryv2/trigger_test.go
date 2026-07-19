@@ -100,6 +100,88 @@ func TestShouldCompactUsesFallbackWindowForUnknownModel(t *testing.T) {
 	}
 }
 
+func TestShouldCompactGPT56TerraSoftBudgetBoundary(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+
+	policy.SafetyMargin = 0
+	policy.NonReasoningReserve = 0
+
+	hard, soft, emergency := policy.Thresholds(257000, modelUsesReasoningBudget("gpt-5.6-terra"))
+
+	if hard != 232000 || soft != 141350 || emergency != 230000 {
+		t.Fatalf("Thresholds(257000, gpt-5.6-terra) = (%d, %d, %d), want (232000, 141350, 230000)", hard, soft, emergency)
+	}
+
+	meta := &RecentMeta{
+		LastRequestInputTokens: 140350,
+		RecentReplayTokensEst:  1000,
+	}
+
+	decision := ShouldCompact(&policy, meta, "gpt-5.6-terra")
+	if decision.ContextWindow != 257000 || decision.SoftBudget != 141350 || decision.ShouldCompact {
+		t.Fatalf("ShouldCompact() at soft boundary = %#v, want window 257000, soft 141350, and no compaction", decision)
+	}
+
+	meta.LastRequestInputTokens++
+
+	decision = ShouldCompact(&policy, meta, "gpt-5.6-terra")
+
+	if !decision.ShouldCompact || decision.Reason != "soft_budget" || decision.ProjectedNextInput != 141351 {
+		t.Fatalf("ShouldCompact() above soft boundary = %#v, want soft_budget at 141351", decision)
+	}
+}
+
+func TestShouldCompactCurrentInputGPT56TerraEmergencyBoundary(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+
+	policy.SafetyMargin = 0
+	policy.NonReasoningReserve = 0
+
+	meta := &RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
+
+	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 229999)
+	if decision.ContextWindow != 257000 || decision.Emergency != 230000 || decision.ShouldCompact {
+		t.Fatalf("ShouldCompactCurrentInput() below emergency = %#v, want window 257000, emergency 230000, and no compaction", decision)
+	}
+
+	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 230000)
+	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
+		t.Fatalf("ShouldCompactCurrentInput() at emergency = %#v, want current_input_emergency_budget", decision)
+	}
+}
+
+func TestShouldCompactGPT56TerraUsesDefaultReasoningReserve(t *testing.T) {
+	t.Parallel()
+
+	policy := DefaultBudgetPolicy()
+	hard, soft, emergency := policy.Thresholds(257000, modelUsesReasoningBudget("gpt-5.6-terra"))
+
+	if hard != 227904 || soft != 141350 || emergency != 225904 {
+		t.Fatalf(
+			"Thresholds(257000, gpt-5.6-terra) = (%d, %d, %d), want (227904, 141350, 225904)",
+			hard,
+			soft,
+			emergency,
+		)
+	}
+
+	meta := &RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
+	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225903)
+
+	if decision.ShouldCompact {
+		t.Fatalf("ShouldCompactCurrentInput() below default emergency = %#v, want no compaction", decision)
+	}
+
+	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225904)
+	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
+		t.Fatalf("ShouldCompactCurrentInput() at default emergency = %#v, want emergency compaction", decision)
+	}
+}
+
 func TestShouldCompactCurrentInputUsesActualInputWithoutAddingReplayAgain(t *testing.T) {
 	t.Parallel()
 
@@ -145,7 +227,7 @@ func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
 	}
 
 	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500)
-	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
+	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger even below replay minimum", decision)
 	}
 }
@@ -168,7 +250,7 @@ func TestShouldCompactCurrentInputPrefersCurrentModelOverSnapshotModel(t *testin
 	}
 
 	decision := ShouldCompactCurrentInput(&policy, meta, modelGPT55, 271800)
-	if !decision.ShouldCompact || decision.Reason != "current_input_emergency_budget" {
+	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger for current model", decision)
 	}
 

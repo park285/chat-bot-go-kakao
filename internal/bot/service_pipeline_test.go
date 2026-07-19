@@ -30,7 +30,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	threadID := " thread-1 "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 current prompt", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if generator.calls != 1 || len(generator.input.Messages) != 10 {
+	if generator.calls != 1 || len(generator.input.Messages) != 9 {
 		t.Fatalf("generator calls/input = %d/%d", generator.calls, len(generator.input.Messages))
 	}
 
@@ -41,7 +41,7 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertPromptContextMemoryBlock(t, generator.input.Messages)
-	assertWebSearchContextPlacement(t, generator.input.Messages)
+	assertNativeWebSearchContextPlacement(t, generator.input.Messages)
 
 	assertInstructionOrderingValid(t, generator.input.Messages)
 
@@ -63,25 +63,18 @@ func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testin
 	}
 }
 
-func assertWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
+func assertNativeWebSearchContextPlacement(t *testing.T, msgs []cliproxy.Message) {
 	t.Helper()
-
-	foundSearchStatus := false
 
 	for _, msg := range msgs {
 		if msg.Role == promptcomposer.MessageRoleDeveloper && strings.HasPrefix(msg.Content, "TRUSTED_WEB_SEARCH_STATUS\n") {
-			foundSearchStatus = true
-
-			break
+			t.Fatal("legacy trusted web search status developer message present")
 		}
 	}
 
-	if !foundSearchStatus {
-		t.Fatal("trusted web search status developer message missing")
-	}
-
-	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser || timeContext.Content != "time context 18:11" {
-		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 18:11")
+	if timeContext := msgs[len(msgs)-2]; timeContext.Role != promptcomposer.MessageRoleUser ||
+		timeContext.Content != "time context 2026-03-14 18:11" {
+		t.Fatalf("time-context message = %#v, want user message %q", timeContext, "time context 2026-03-14 18:11")
 	}
 
 	if finalPrompt := msgs[len(msgs)-1]; finalPrompt.Role != promptcomposer.MessageRoleUser {

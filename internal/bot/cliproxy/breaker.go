@@ -101,7 +101,7 @@ func executeWithBreaker[T any](ctx context.Context, b *responseBreaker, fn func(
 	if b == nil {
 		output, err := fn()
 		if err != nil {
-			return zero, fmt.Errorf("response breaker execute: %w", err)
+			return output, fmt.Errorf("response breaker execute: %w", err)
 		}
 
 		return output, nil
@@ -116,7 +116,7 @@ func executeWithBreaker[T any](ctx context.Context, b *responseBreaker, fn func(
 	b.afterExecute(ctx, executionToken, err)
 
 	if err != nil {
-		return zero, fmt.Errorf("response breaker execute: %w", err)
+		return output, fmt.Errorf("response breaker execute: %w", err)
 	}
 
 	return output, nil

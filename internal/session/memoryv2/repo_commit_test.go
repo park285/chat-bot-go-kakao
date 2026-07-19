@@ -2,15 +2,20 @@ package memoryv2
 
 import (
 	"testing"
+	"time"
 )
 
 func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T) {
 	t.Parallel()
 
-	repo, _, _ := newTestRepository(t)
+	repo, server, client := newTestRepository(t)
 	sid := "sid-commit"
 
 	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}, {"u2", "a2"}})
+
+	if err := client.Do(t.Context(), client.B().Sadd().Key(AppliedExchangesKey(sid)).Member("message:commit").Build()).Error(); err != nil {
+		t.Fatalf("Sadd(applied exchanges) error = %v", err)
+	}
 
 	before := mustLoadSnapshot(t, repo, sid, "before")
 	assertRecentLen(t, &before, 4)
@@ -31,6 +36,10 @@ func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T)
 	after := mustCommitCompaction(t, repo, &params, "success")
 	assertRecentContents(t, &after, "u2", "a2")
 	assertRecentWindowMeta(t, &after, 2, 1)
+
+	if ttl := server.TTL(AppliedExchangesKey(sid)); ttl <= 0 || ttl > 120*time.Second {
+		t.Fatalf("TTL(applied exchanges) = %v, want compaction-refreshed lifecycle ttl", ttl)
+	}
 }
 
 func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs [][2]string) {
@@ -39,8 +48,8 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 	for _, pair := range pairs {
 		if _, err := repo.AppendExchange(t.Context(), AppendParams{
 			SID:        sid,
-			RoomID:     "room-1",
-			UserID:     "user-1",
+			RoomID:     appendTestRoomID,
+			UserID:     appendTestUserID,
 			UserTurn:   Turn{Content: pair[0], Role: RoleUser},
 			AssistTurn: Turn{Content: pair[1], Role: RoleAssistant},
 			TTLSeconds: 120,

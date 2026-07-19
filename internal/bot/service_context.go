@@ -20,15 +20,16 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 	}
 
 	meta := &messageContext{
-		RoomID:           strings.TrimSpace(msg.RoomID),
-		UserID:           strings.TrimSpace(msg.UserID),
-		ChatLogID:        strings.TrimSpace(msg.ChatLogID),
-		RoomType:         strings.TrimSpace(msg.RoomType),
-		RoomLinkID:       strings.TrimSpace(msg.RoomLinkID),
-		ThreadID:         strings.TrimSpace(msg.ThreadID),
-		ObservedThreadID: strings.TrimSpace(msg.ThreadID),
-		SenderName:       strings.TrimSpace(msg.SenderName),
-		Mentions:         mentionTargets,
+		RoomID:             strings.TrimSpace(msg.RoomID),
+		UserID:             strings.TrimSpace(msg.UserID),
+		ChatLogID:          strings.TrimSpace(msg.ChatLogID),
+		RoomType:           strings.TrimSpace(msg.RoomType),
+		RoomLinkID:         strings.TrimSpace(msg.RoomLinkID),
+		ThreadID:           strings.TrimSpace(msg.ThreadID),
+		ObservedThreadID:   strings.TrimSpace(msg.ThreadID),
+		SenderName:         strings.TrimSpace(msg.SenderName),
+		Mentions:           mentionTargets,
+		CanonicalMessageID: strings.TrimSpace(msg.CanonicalMessageID),
 	}
 
 	if msg.ThreadScope > 0 {

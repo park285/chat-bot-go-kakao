@@ -59,6 +59,23 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 }
 
 func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
+	if err := s.appendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model, ""); err != nil {
+		return fmt.Errorf("append turn pair: %w", err)
+	}
+
+	return nil
+}
+
+// AppendTurnPairIdempotent는 durable message identity로 일반 세션 append를 멱등 처리한다.
+func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	if err := s.appendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+		return fmt.Errorf("append turn pair idempotent: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append turn pair client: %w", err)
@@ -68,7 +85,7 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 		return nil
 	}
 
-	if err := s.appendMemoryV2(ctx, sessionScopeID(roomID, threadID, userID), roomID, userID, prompt, answer, usage, model); err != nil {
+	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(roomID, threadID, userID), roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append turn pair: %w", err)
 	}
 
@@ -77,6 +94,23 @@ func (s *Store) AppendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 
 // AppendTurnPairManaged는 관리형 세션에 턴을 추가한다.
 func (s *Store) AppendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
+	if err := s.appendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model, ""); err != nil {
+		return fmt.Errorf("append managed turn pair: %w", err)
+	}
+
+	return nil
+}
+
+// AppendTurnPairManagedIdempotent는 durable message identity로 관리형 세션 append를 멱등 처리한다.
+func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
+	if err := s.appendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+		return fmt.Errorf("append managed turn pair idempotent: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
 	client, err := s.clientOrError()
 	if err != nil {
 		return fmt.Errorf("append managed turn pair client: %w", err)
@@ -86,7 +120,7 @@ func (s *Store) AppendTurnPairManaged(ctx context.Context, sessionID, roomID, us
 		return nil
 	}
 
-	if err := s.appendMemoryV2(ctx, sessionScopeID(sessionID, "", ""), roomID, userID, prompt, answer, usage, model); err != nil {
+	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(sessionID, "", ""), roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append managed turn pair: %w", err)
 	}
 

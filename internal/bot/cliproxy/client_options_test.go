@@ -103,8 +103,8 @@ func TestWithDefaultClientOptions(t *testing.T) {
 		t.Fatalf("DialTimeout = %v, want %v", got.DialTimeout, 3*time.Second)
 	}
 
-	if got.ResponseHeaderTimeout != 5*time.Second {
-		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, 5*time.Second)
+	if got.ResponseHeaderTimeout != DefaultResponseHeaderTimeout {
+		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, DefaultResponseHeaderTimeout)
 	}
 
 	if got.IdleConnTimeout != 90*time.Second {

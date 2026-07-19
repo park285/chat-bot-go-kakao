@@ -31,7 +31,7 @@ func (c Controller) logWhoLookupFailure(meta *messageContext, targetNickname, ta
 	c.Deps.Logger.Warn("who_nickname_history_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("target_nickname", strings.TrimSpace(targetNickname)),
+		slog.String("target_nickname", displayNickname(targetNickname)),
 		slog.String("target_user_id", strings.TrimSpace(targetUserID)),
 		slog.Any("error", err),
 	)

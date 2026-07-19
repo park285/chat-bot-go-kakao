@@ -137,6 +137,7 @@ func buildService(
 	}
 
 	service.commands = newCommandRouter(service)
+	service.questionStatus.pruner = startQuestionUsagePruner(service, usagePruneInterval)
 
 	return service
 }

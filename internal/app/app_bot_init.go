@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
+
+var openQuotaDBForBotInit = openQuotaDB
 
 type botInitBundle struct {
 	msgProvider    *messageprovider.Provider
@@ -59,9 +62,15 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load law prompts: %w", err)
 	}
 
-	quotaDB := openQuotaDB(ctx, cfg.DatabaseURL, cfg, logger)
+	quotaDB, err := openQuotaDBForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
+	if err != nil {
+		return botInitBundle{}, fmt.Errorf("prepare usage storage: %w", err)
+	}
 
-	// quota 핸들은 open/ping 실패 시 nil로 계속 기동하는 best-effort 경로라 검증 담체로 쓰면 fail-open이 된다.
+	if validationErr := validateRequiredQuotaDB(quotaDB); validationErr != nil {
+		return botInitBundle{}, fmt.Errorf("validate usage storage: %w", validationErr)
+	}
+
 	metadataPool, metadataRepo, err := openVerifiedMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
 		closeQuotaDBQuietly(quotaDB, logger)
@@ -81,6 +90,14 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		metadataRepo:   metadataRepo,
 		quotaDB:        quotaDB,
 	}, nil
+}
+
+func validateRequiredQuotaDB(quotaDB *sql.DB) error {
+	if quotaDB == nil {
+		return errors.New("prepare usage storage: required usage database is nil")
+	}
+
+	return nil
 }
 
 func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client) *botBuildInput {

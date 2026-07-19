@@ -80,16 +80,23 @@ type stubMessageHandler struct{}
 func (stubMessageHandler) HandleMessage(context.Context, *webhook.Message) {}
 
 const (
-	testRoomID        = "room-1"
-	testMemorySummary = "summary"
-	testMemoryBody    = "body"
-	testSafeTitle     = "safe"
-	testViewerUserID  = "viewer-1"
+	testRoomID                 = "room-1"
+	testMemorySummary          = "summary"
+	testMemoryBody             = "body"
+	testSafeTitle              = "safe"
+	testViewerUserID           = "viewer-1"
+	testUnavailablePostgresURL = "postgres://127.0.0.1:1/stub?sslmode=disable"
 )
 
 const testMessagesYAML = `
 bot:
   usage: "usage"
+  status:
+    dashboard: "{Name} {Memory} {Thread} {Image} {Usage} {Help}"
+  thread:
+    enabled: "thread_enabled"
+    disabled: "thread_disabled"
+    toggle_failed: "thread_toggle_failed"
   convert:
     usage: "convert_usage"
   image:
@@ -180,6 +187,8 @@ bot:
       list_failed: "session_list_failed"
       load_failed: "session_load_failed"
       pinned_limit: "session_pinned_limit"
+      delete_retry_required: "session_delete_retry_required"
+      deleted_active: "session_deleted_active"
   errors:
     generation_failed: "generation_failed"
     queue_full: "queue_full"
@@ -362,7 +371,7 @@ func newStubSessionMetadataRepoOpener(t *testing.T) func(context.Context, string
 	t.Helper()
 
 	return func(ctx context.Context, _ string, _ *config.Config, _ *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {
-		poolCfg, err := pgxpool.ParseConfig("postgres://stub:stub@127.0.0.1:1/stub?sslmode=disable")
+		poolCfg, err := pgxpool.ParseConfig(testUnavailablePostgresURL)
 		if err != nil {
 			t.Fatalf("pgxpool.ParseConfig() error = %v", err)
 		}

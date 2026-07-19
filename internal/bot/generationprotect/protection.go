@@ -59,12 +59,41 @@ func NewFromInstructionTexts(protectedTexts ...string) (GenerationProtection, er
 }
 
 func (p GenerationProtection) Validate(text string) error {
+	if err := p.validate(text, false); err != nil {
+		return fmt.Errorf("validate generated text: %w", err)
+	}
+
+	return nil
+}
+
+// ValidateDecodedStructuredText는 strict schema와 필드별 출력 검사를 이미 통과한
+// 사용자 표시 필드에서 실제 탐지 없는 contextual decode 오탐만 허용합니다.
+func (p GenerationProtection) ValidateDecodedStructuredText(text string) error {
+	if err := p.validate(text, true); err != nil {
+		return fmt.Errorf("validate decoded structured text: %w", err)
+	}
+
+	return nil
+}
+
+func (p GenerationProtection) validate(text string, allowDecodeIncompleteOnly bool) error {
 	if p.guard == nil || p.protectedTextCount == 0 {
 		return ErrGenerationProtectionUnavailable
 	}
 
-	if err := p.guard.Validate(text); err != nil {
-		return fmt.Errorf("validate generated text with request protection: %w", err)
+	evaluation := p.guard.Check(text)
+	if allowDecodeIncompleteOnly && len(evaluation.ReasonCodes) == 1 &&
+		evaluation.ReasonCodes[0] == outputguard.ReasonDecodeIncomplete && len(evaluation.RuleIDs) == 0 {
+		return nil
+	}
+
+	if evaluation.Decision == outputguard.DecisionBlock {
+		return fmt.Errorf(
+			"validate generated text with request protection: reason_codes=%v rule_ids=%v: %w",
+			evaluation.ReasonCodes,
+			evaluation.RuleIDs,
+			outputguard.ErrRestrictedGeneratedText,
+		)
 	}
 
 	return nil

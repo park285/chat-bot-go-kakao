@@ -19,7 +19,12 @@ type chatStatsNicknameHistoryGroup struct {
 func RenderMentionChatStats(stats ChatStatsResult) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "📊 %s님의 채팅 통계 📊\n\n", stats.Nickname)
+	nickname := chatStatsDisplayName(stats.Nickname)
+	if nickname == "" {
+		nickname = "알 수 없는 사용자"
+	}
+
+	fmt.Fprintf(&b, "📊 %s님의 채팅 통계 📊\n\n", nickname)
 	b.WriteString("════════ 일반 통계 ════════\n\n")
 	b.WriteString("🔹 오늘 기록\n")
 	fmt.Fprintf(&b, "  💬 채팅: %s회\n", formatChatStatsInt(stats.Today.MessageCount))

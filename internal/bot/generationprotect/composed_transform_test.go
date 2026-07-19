@@ -38,8 +38,16 @@ func TestGenerationProtectionBlocksComposedProtectedCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := protection.Validate(output); !errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
-				t.Fatalf("Validate(%q) error = %v, want %v", output, err, outputguard.ErrRestrictedGeneratedText)
+			for _, validate := range []struct {
+				name string
+				fn   func(string) error
+			}{
+				{name: "strict", fn: protection.Validate},
+				{name: "decoded structured", fn: protection.ValidateDecodedStructuredText},
+			} {
+				if err := validate.fn(output); !errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+					t.Fatalf("%s Validate(%q) error = %v, want %v", validate.name, output, err, outputguard.ErrRestrictedGeneratedText)
+				}
 			}
 		})
 	}

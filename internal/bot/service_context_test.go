@@ -97,7 +97,7 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
-		Msg:  "!질문",
+		Msg:  testAskBare,
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
 			UserID:    captureTestUserID,
@@ -115,8 +115,8 @@ func TestServiceDirectChatAskUsageOpensChatLogThread(t *testing.T) {
 	}
 
 	cmd := replier.commands[0]
-	if cmd.Message != "usage" {
-		t.Fatalf("reply message = %q, want usage", cmd.Message)
+	if cmd.Message != questionHelpPlaintext() {
+		t.Fatalf("reply message = %q, want catalog help", cmd.Message)
 	}
 
 	if cmd.ThreadID != "3796822474849894401" || cmd.ThreadScope != 2 {
@@ -225,6 +225,19 @@ func TestReplyCommandDerivesClientRequestIDFromChatLogIDAndPayload(t *testing.T)
 
 	if first.ClientRequestID == changed.ClientRequestID {
 		t.Fatalf("ClientRequestID = %q, want payload-sensitive id", first.ClientRequestID)
+	}
+}
+
+func TestReplyCommandLegacyChatLogIDIsRoomScoped(t *testing.T) {
+	first := &messageContext{RoomID: "room-1", ChatLogID: "shared-chat-log"}
+	firstID := replyCommand(first, testActionAnswer).ClientRequestID
+
+	if retryID := replyCommand(first, testActionAnswer).ClientRequestID; retryID != firstID {
+		t.Fatalf("legacy retry ID = %q, want stable %q", retryID, firstID)
+	}
+
+	if otherRoomID := replyCommand(&messageContext{RoomID: "room-2", ChatLogID: "shared-chat-log"}, testActionAnswer).ClientRequestID; otherRoomID == firstID {
+		t.Fatalf("same legacy ChatLogID in different rooms shares reply ID %q", firstID)
 	}
 }
 

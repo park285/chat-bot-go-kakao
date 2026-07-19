@@ -35,7 +35,14 @@ type MetadataRepo interface {
 	CountPinned(ctx context.Context, roomID, userID string) (int, error)
 	ResetTurnCount(ctx context.Context, sessionID string) error
 	IncrementTurnCount(ctx context.Context, sessionID, preview string) error
+	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (TurnCountApplyResult, error)
 	UpdateSummary(ctx context.Context, sessionID, summary string) error
+}
+
+// TurnCountApplyResult는 canonical message 단위 turn_count 반영 결과를 구분한다.
+type TurnCountApplyResult struct {
+	SessionFound bool
+	Applied      bool
 }
 
 // SessionMetadata는 PostgreSQL에 영속되는 세션 메타데이터를 나타낸다.

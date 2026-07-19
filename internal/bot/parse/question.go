@@ -10,6 +10,16 @@ func parseQuestionCommand(rest string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: CommandAskUsage}
 	}
 
+	if enabled, ok := parseThreadReplyToggle(prompt); ok {
+		kind := CommandThreadRepliesOff
+
+		if enabled {
+			kind = CommandThreadRepliesOn
+		}
+
+		return ParsedCommand{Accepted: true, Kind: kind}
+	}
+
 	if parsed, ok := parseQuestionMediaIntent(prompt); ok {
 		return parsed
 	}
@@ -18,6 +28,17 @@ func parseQuestionCommand(rest string) ParsedCommand {
 		Accepted: true,
 		Kind:     CommandAsk,
 		Prompt:   prompt,
+	}
+}
+
+func parseThreadReplyToggle(prompt string) (bool, bool) {
+	switch prompt {
+	case "쓰레드 켜기", "스레드 켜기", "인쓰레드 켜기":
+		return true, true
+	case "쓰레드 끄기", "스레드 끄기", "인쓰레드 끄기":
+		return false, true
+	default:
+		return false, false
 	}
 }
 

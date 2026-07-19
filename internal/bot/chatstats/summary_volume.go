@@ -50,7 +50,7 @@ func renderChatVolumeReply(resp *iris.StatsResponse) string {
 
 func memberStatsDisplayName(member iris.MemberStats) string {
 	if member.Nickname != nil {
-		if nickname := strings.TrimSpace(*member.Nickname); nickname != "" {
+		if nickname := chatStatsDisplayName(*member.Nickname); nickname != "" {
 			return nickname
 		}
 	}

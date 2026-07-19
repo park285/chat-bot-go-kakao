@@ -71,7 +71,7 @@ func TestPrepareBotInitRequiresLawPromptBundleWhenLawProviderEnabled(t *testing.
 	}
 }
 
-func TestPrepareBotInitRequiresSessionMetadataRepo(t *testing.T) {
+func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	t.Cleanup(valkeyEnv.cleanup)
 
@@ -83,10 +83,17 @@ func TestPrepareBotInitRequiresSessionMetadataRepo(t *testing.T) {
 
 	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
 	if err == nil {
-		t.Fatal("prepareBotInit() error = nil, want session metadata repo failure")
+		t.Fatal("prepareBotInit() error = nil, want database storage failure")
 	}
 
-	if !strings.Contains(err.Error(), "DATABASE_URL is required for bot session metadata") {
+	if !strings.Contains(err.Error(), "DATABASE_URL is required for usage and reply outbox storage") {
 		t.Fatalf("prepareBotInit() error = %v, want missing DATABASE_URL guidance", err)
+	}
+}
+
+func TestValidateRequiredQuotaDBRejectsNil(t *testing.T) {
+	err := validateRequiredQuotaDB(nil)
+	if err == nil || !strings.Contains(err.Error(), "required usage database is nil") {
+		t.Fatalf("validateRequiredQuotaDB() error = %v, want nil usage database failure", err)
 	}
 }

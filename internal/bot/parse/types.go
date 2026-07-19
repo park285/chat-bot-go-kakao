@@ -3,7 +3,10 @@ package parse
 const (
 	CommandUnknown          CommandKind = ""
 	CommandAskUsage         CommandKind = "ask_usage"
+	CommandAskUsageText     CommandKind = "ask_usage_text"
 	CommandAsk              CommandKind = "ask"
+	CommandThreadRepliesOn  CommandKind = "thread_replies_on"
+	CommandThreadRepliesOff CommandKind = "thread_replies_off"
 	CommandAskImage         CommandKind = "ask_image"
 	CommandAskImageTip      CommandKind = "ask_image_tip"
 	CommandDrawImage        CommandKind = "draw_image"
@@ -55,10 +58,18 @@ type AdminCommand struct {
 
 type CommandKind string
 
+type CommandSource string
+
+const (
+	CommandSourceCurrent     CommandSource = ""
+	CommandSourceLegacyImage CommandSource = "legacy_image"
+)
+
 type ParsedCommand struct {
 	Accepted bool
 	Kind     CommandKind
 	Prompt   string
+	Source   CommandSource
 	Admin    *AdminCommand
 }
 

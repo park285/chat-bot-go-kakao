@@ -65,6 +65,117 @@ func TestRunPipeline_HappyPath(t *testing.T) {
 	assert.Equal(t, 1, sessions.appendCalls)
 	assert.True(t, runtime.mentionSent, "ask command should trigger mention")
 	assert.Contains(t, runtime.logStages, "start")
+	assert.Equal(t, []string{"record_usage", "send_answer", "finalize_usage"}, runtime.events)
+}
+
+//nolint:wsl_v5 // staged target의 모든 필드를 한 fixture에서 비교한다.
+func TestRunPipeline_ReusesExactStagedReplyBeforeGeneration(t *testing.T) {
+	t.Parallel()
+
+	staged := StagedReply{
+		ReplyText: exactStagedReplyText, StorageText: exactStagedStorageText, RoomID: "room-original",
+		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-original",
+		Usage: cliproxy.TokenUsage{InputTokens: 7, OutputTokens: 3, TotalTokens: 10},
+		Model: "model-original", Persisted: true,
+	}
+	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
+	sessions := &stubSessionStore{}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	meta := testMeta()
+	meta.RoomID = "room-changed"
+	meta.ThreadID = "thread-changed"
+	meta.ThreadScope = 0
+
+	ctrl.runPipeline(t.Context(), meta, "original prompt", parse.CommandAsk, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			t.Fatal("generation must be skipped when an exact staged reply exists")
+			return cliproxy.CompletionResult{}, nil
+		})
+
+	require.Equal(t, []StagedReply{staged}, runtime.sentStaged)
+	assert.Equal(t, "exact storage", sessions.lastAnswer)
+	assert.Equal(t, staged.Usage, sessions.lastUsage)
+	assert.Equal(t, 1, runtime.clearCalls)
+}
+
+//nolint:wsl_v5 // restart 후 delivered branch를 직접 구성한다.
+func TestRunPipeline_DeliveredStageSkipsNetworkAndCompletesSession(t *testing.T) {
+	t.Parallel()
+	staged := StagedReply{ReplyText: exactStagedReplyText, StorageText: exactStagedStorageText, Model: "model-a", Persisted: true, Delivered: true}
+	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
+	sessions := &stubSessionStore{}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			t.Fatal("generation must be skipped")
+			return cliproxy.CompletionResult{}, nil
+		})
+	assert.Empty(t, runtime.sentStaged)
+	assert.Equal(t, "exact storage", sessions.lastAnswer)
+	assert.Equal(t, 1, runtime.clearCalls)
+}
+
+//nolint:wsl_v5 // session failure와 outbox retention의 인접 상태를 검증한다.
+func TestRunPipeline_SessionFailureRetainsDeliveredStageForRetry(t *testing.T) {
+	t.Parallel()
+	staged := StagedReply{ReplyText: "retry answer", StorageText: "retry storage", Persisted: true, Delivered: true}
+	runtime := &stubRuntime{stagedReply: staged, stagedReplyFound: true}
+	sessions := &stubSessionStore{appendErr: errors.New("session unavailable")}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: sessions, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl.runPipeline(t.Context(), testMeta(), "prompt", parse.CommandAsk, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			return cliproxy.CompletionResult{}, nil
+		})
+	assert.Equal(t, 0, runtime.clearCalls)
+	assert.Equal(t, 1, runtime.usageFailureReports)
+}
+
+func TestRunPipeline_UsageFailureDoesNotSuppressConfirmedAnswer(t *testing.T) {
+	t.Parallel()
+
+	recordUsageOK := false
+	runtime := &stubRuntime{recordUsageOK: &recordUsageOK}
+	ctrl := Controller{Deps: Deps{
+		Runtime:  runtime,
+		Sessions: &stubSessionStore{},
+		Memory:   &stubMemoryClient{},
+		Guard:    &stubGuard{},
+		Metrics:  &stubMetrics{},
+		Logger:   testLogger(),
+	}}
+
+	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, time.Second,
+		func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+			return cliproxy.CompletionResult{Text: "must not be sent", Usage: cliproxy.TokenUsage{TotalTokens: 9}}, nil
+		})
+
+	assert.Equal(t, []string{"record_usage"}, runtime.events)
+	assert.Empty(t, runtime.answerSent)
+	assert.Equal(t, 1, runtime.usageFailureReports, "reserve failure must reopen durable processing for retry")
+}
+
+func TestShouldRecordQuestionUsageAllowlist(t *testing.T) {
+	for _, kind := range []parse.CommandKind{parse.CommandAsk, parse.CommandAskImage} {
+		if !shouldRecordQuestionUsage(kind) {
+			t.Fatalf("shouldRecordQuestionUsage(%q) = false", kind)
+		}
+	}
+
+	for _, kind := range []parse.CommandKind{parse.CommandAskUsage, parse.CommandDrawImage, parse.CommandMemoryOn, parse.CommandProfile} {
+		if shouldRecordQuestionUsage(kind) {
+			t.Fatalf("shouldRecordQuestionUsage(%q) = true", kind)
+		}
+	}
+}
+
+func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
+	runtime := &stubRuntime{deliveryOutcome: DeliveryConflict}
+	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Memory: &stubMemoryClient{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
+	ctrl.runPipeline(t.Context(), testMeta(), "question", parse.CommandAsk, time.Second, func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+		return cliproxy.CompletionResult{Text: "answer", Usage: cliproxy.TokenUsage{TotalTokens: 3}}, nil
+	})
+	assert.NotContains(t, runtime.events, "finalize_usage")
+	assert.Equal(t, 1, runtime.usageFailureReports)
 }
 
 func TestRunPipeline_GuardFailure_StopsPipeline(t *testing.T) {

@@ -43,7 +43,7 @@ func TestAgentMemoryCapturePublisherUsesBatchPath(t *testing.T) {
 	}
 }
 
-func TestAgentMemoryCapturePublisherFallsBackToPerRecordOnBatchError(t *testing.T) {
+func TestAgentMemoryCapturePublisherReturnsAtomicApplyErrorWithoutFallback(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
@@ -57,32 +57,24 @@ func TestAgentMemoryCapturePublisherFallsBackToPerRecordOnBatchError(t *testing.
 		}},
 	}
 
-	if err := publisher.Publish(t.Context(), &memcapture.CaptureRequest{CaptureID: "cap-2", RoomID: testRoomID, UserID: testUserID, When: now}); err != nil {
-		t.Fatalf("Publish() error = %v, want nil (per-record fallback succeeds)", err)
+	if err := publisher.Publish(t.Context(), &memcapture.CaptureRequest{CaptureID: "cap-2", RoomID: testRoomID, UserID: testUserID, When: now}); err == nil {
+		t.Fatal("Publish() error = nil, want atomic apply failure")
 	}
 
 	if len(store.batchCalls) != 1 {
 		t.Fatalf("UpsertBatch calls = %d, want 1 attempt before fallback", len(store.batchCalls))
 	}
 
-	// batch 실패 후 동일 record들이 per-record로 재시도되어야 한다(결정적 ID로 멱등).
-	if len(store.upserts) != 2 {
-		t.Fatalf("per-record upserts = %d, want 2 fallback writes", len(store.upserts))
-	}
-
-	if store.upserts[0].ID != "cap-2-1" || store.upserts[1].ID != "cap-2-2" {
-		t.Fatalf("fallback upsert IDs = %q,%q, want cap-2-1,cap-2-2", store.upserts[0].ID, store.upserts[1].ID)
+	if len(store.upserts) != 0 {
+		t.Fatalf("partial upserts = %#v, want none after atomic apply failure", store.upserts)
 	}
 }
 
-func TestAgentMemoryCapturePublisherFallbackPreservesPerRecordErrors(t *testing.T) {
+func TestAgentMemoryCapturePublisherApplyErrorDoesNotExposeCandidateContent(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.June, 3, 12, 0, 0, 0, time.UTC)
-	store := &fakeAgentMemoryStore{
-		batchErr:    errors.New("batch send failed"),
-		upsertErrID: map[string]error{"cap-3-2": errors.New("row 2 conflict")},
-	}
+	store := &fakeAgentMemoryStore{batchErr: errors.New("row 2 conflict")}
 	publisher := &agentMemoryCapturePublisher{
 		store:     store,
 		validator: &fakeMemoryCandidateValidator{},
@@ -101,8 +93,7 @@ func TestAgentMemoryCapturePublisherFallbackPreservesPerRecordErrors(t *testing.
 		t.Fatalf("Publish() error = %v, want content-free per-record context", err)
 	}
 
-	// 성공한 record는 여전히 기록돼야 한다(부분 성공 보존).
-	if len(store.upserts) != 1 || store.upserts[0].ID != "cap-3-1" {
-		t.Fatalf("fallback upserts = %#v, want only cap-3-1 stored", store.upserts)
+	if len(store.upserts) != 0 {
+		t.Fatalf("partial upserts = %#v, want none", store.upserts)
 	}
 }

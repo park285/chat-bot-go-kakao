@@ -13,6 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -136,12 +137,16 @@ func ScopeFromMeta(meta *MessageMeta) Scope {
 }
 
 func nicknameHistoryDisplayValue(value, placeholder string) string {
-	trimmed := strings.TrimSpace(value)
+	trimmed := chatStatsDisplayName(value)
 	if trimmed == "" {
 		return placeholder
 	}
 
 	return trimmed
+}
+
+func chatStatsDisplayName(value string) string {
+	return strings.TrimSpace(plaintext.StripBidiControls(value))
 }
 
 func normalizeEventTimestamp(timestamp int64) int64 {

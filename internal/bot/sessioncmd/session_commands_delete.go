@@ -12,6 +12,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const sessionDeleteAttempts = 2
+
+const sessionDeleteProbeLimit = 1000
+
 func (s Controller) handleSessionDeleteCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
@@ -63,19 +67,108 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *messageContext
 
 	defer releaseAsk()
 
-	if err := s.Deps.Catalog.DeleteSession(ctx, meta.RoomID, meta.UserID, md.SessionID); err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_delete_catalog_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
+	if s.Deps.ReplyOutbox != nil {
+		if err := s.Deps.ReplyOutbox.PrepareSessionDeletion(ctx, md.SessionID); err != nil {
+			if s.Deps.Logger != nil {
+				s.Deps.Logger.Warn("session_delete_prepare_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
+			}
+
+			return deleteResult{Seq: seq, Failed: true}
+		}
+	}
+
+	if !s.deleteSessionCatalog(ctx, meta, md.SessionID) {
+		if s.catalogStillContainsSession(ctx, meta, md.SessionID) {
+			s.abortSessionDeletion(ctx, md.SessionID)
 		}
 
 		return deleteResult{Seq: seq, Failed: true}
 	}
 
-	if metaDelErr := s.Deps.MetadataRepo.Delete(ctx, md.SessionID); metaDelErr != nil && s.Deps.Logger != nil {
-		s.Deps.Logger.Warn("session_delete_metadata_failed", slog.Any("error", metaDelErr), slog.String("session_id", md.SessionID))
+	if s.Deps.ReplyOutbox != nil {
+		if err := s.Deps.ReplyOutbox.CommitSessionDeletion(ctx, md.SessionID); err != nil {
+			if s.Deps.Logger != nil {
+				s.Deps.Logger.Warn("session_delete_commit_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
+			}
+
+			return deleteResult{Seq: seq, Failed: true}
+		}
+	}
+
+	if !s.deleteSessionMetadata(ctx, md.SessionID) {
+		return deleteResult{Seq: seq, Failed: true}
 	}
 
 	return deleteResult{Seq: seq}
+}
+
+func (s Controller) catalogStillContainsSession(ctx context.Context, meta *messageContext, sessionID string) bool {
+	refs, err := s.Deps.Catalog.ListSessions(ctx, meta.RoomID, meta.UserID, sessionDeleteProbeLimit)
+	if err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_delete_catalog_probe_failed", slog.Any("error", err), slog.String("session_id", sessionID))
+		}
+
+		return false
+	}
+
+	for _, ref := range refs {
+		if ref.SessionID == sessionID {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s Controller) abortSessionDeletion(ctx context.Context, sessionID string) {
+	if s.Deps.ReplyOutbox == nil {
+		return
+	}
+
+	if err := s.Deps.ReplyOutbox.AbortSessionDeletion(ctx, sessionID); err != nil && s.Deps.Logger != nil {
+		s.Deps.Logger.Warn("session_delete_abort_failed", slog.Any("error", err), slog.String("session_id", sessionID))
+	}
+}
+
+// deleteSessionCatalog는 멱등 삭제의 ambiguous/transient 실패를 한 번 재시도한다.
+func (s Controller) deleteSessionCatalog(ctx context.Context, meta *messageContext, sessionID string) bool {
+	for attempt := 1; attempt <= sessionDeleteAttempts; attempt++ {
+		err := s.Deps.Catalog.DeleteSession(ctx, meta.RoomID, meta.UserID, sessionID)
+		if err == nil {
+			return true
+		}
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_delete_catalog_failed",
+				slog.Any("error", err),
+				slog.String("session_id", sessionID),
+				slog.Int("attempt", attempt),
+			)
+		}
+	}
+
+	return false
+}
+
+// deleteSessionMetadata는 commit 결과가 모호한 PostgreSQL 삭제를 같은 키로 한 번 재시도한다.
+func (s Controller) deleteSessionMetadata(ctx context.Context, sessionID string) bool {
+	for attempt := 1; attempt <= sessionDeleteAttempts; attempt++ {
+		err := s.Deps.MetadataRepo.Delete(ctx, sessionID)
+		if err == nil {
+			return true
+		}
+
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("session_delete_metadata_failed",
+				slog.Any("error", err),
+				slog.String("session_id", sessionID),
+				slog.Int("attempt", attempt),
+			)
+		}
+	}
+
+	return false
 }
 
 // deleteResult는 단일 세션 삭제 결과를 나타낸다.

@@ -14,7 +14,6 @@ func applySharedRuntimeEnvConfig(cfg *Config) {
 	applySharedAdminEnvConfig(cfg)
 	applySharedStorageEnvConfig(cfg)
 	applySharedPromptAndGuardEnvConfig(cfg)
-	applySharedWebSearchEnvConfig(cfg)
 	applySharedServerTimeoutEnvConfig(cfg)
 }
 
@@ -62,12 +61,6 @@ func applySharedAdminEnvConfig(cfg *Config) {
 	cfg.AdminRateWindow = envutil.Duration("ADMIN_RATE_WINDOW", time.Minute)
 	cfg.AdminAuditMaxEntries = envutil.Int("ADMIN_AUDIT_MAX_ENTRIES", 500)
 	cfg.AdminAuditRetention = envutil.Duration("ADMIN_AUDIT_RETENTION", 30*24*time.Hour)
-}
-
-func applySharedWebSearchEnvConfig(cfg *Config) {
-	cfg.WebSearchMode = strings.ToLower(strings.TrimSpace(envutil.String("WEB_SEARCH_MODE", WebSearchModeDisabled)))
-	cfg.WebSearchDecisionTimeout = envutil.Duration("WEB_SEARCH_DECISION_TIMEOUT", 3*time.Second)
-	cfg.WebSearchResearchTimeout = envutil.Duration("WEB_SEARCH_RESEARCH_TIMEOUT", 15*time.Second)
 }
 
 func positiveIntMap(values map[string]string) map[string]int {

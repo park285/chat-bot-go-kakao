@@ -107,14 +107,14 @@ func (c Controller) buildMentionChatStats(
 	stats.Truncated = truncated
 
 	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
-	stats.Nickname = strings.TrimSpace(target.Nickname)
+	stats.Nickname = chatStatsDisplayName(target.Nickname)
 
 	if stats.Nickname == "" {
-		stats.Nickname = c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID)
+		stats.Nickname = chatStatsDisplayName(c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID))
 	}
 
 	if stats.Nickname == "" {
-		stats.Nickname = latestNicknameFromHistory(stats.History)
+		stats.Nickname = chatStatsDisplayName(latestNicknameFromHistory(stats.History))
 	}
 
 	if stats.Nickname == "" {

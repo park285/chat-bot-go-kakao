@@ -12,16 +12,16 @@ import (
 func assertLoadedIrisConfig(t *testing.T, cfg *Config) {
 	t.Helper()
 
-	if cfg.IrisWebhookToken != "test-webhook-token" {
-		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, "test-webhook-token")
+	if cfg.IrisWebhookToken != testIrisWebhookFixture {
+		t.Fatalf("IrisWebhookToken = %q, want %q", cfg.IrisWebhookToken, testIrisWebhookFixture)
 	}
 
 	if !cfg.IrisWebhookRequireHMAC {
 		t.Fatal("IrisWebhookRequireHMAC = false, want true")
 	}
 
-	if cfg.IrisBotToken != "test-bot-token" {
-		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, "test-bot-token")
+	if cfg.IrisBotToken != testIrisBotFixture {
+		t.Fatalf("IrisBotToken = %q, want %q", cfg.IrisBotToken, testIrisBotFixture)
 	}
 
 	if !strings.HasPrefix(cfg.IrisBaseURL, "http://127.0.0.1:") {

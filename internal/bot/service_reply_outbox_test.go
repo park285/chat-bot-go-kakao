@@ -1,0 +1,185 @@
+//nolint:wsl_v5 // test fixture와 assertion을 인접하게 둔다.
+package bot
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+)
+
+type blockFailOutbox struct{}
+
+func (blockFailOutbox) Record(context.Context, string, string, int64) error { return nil }
+func (blockFailOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
+	return usage.DailyUsage{}, nil
+}
+func (blockFailOutbox) PruneBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
+func (blockFailOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
+	return usage.StagedReply{}, false, nil
+}
+
+func (blockFailOutbox) StageReply(context.Context, usage.StagedReply) (usage.StagedReply, error) {
+	return usage.StagedReply{}, nil
+}
+func (blockFailOutbox) MarkReplyDelivered(context.Context, string) error { return nil }
+func (blockFailOutbox) ClearReply(context.Context, string) error         { return nil }
+func (blockFailOutbox) BlockReply(context.Context, string) error {
+	return errors.New("database unavailable")
+}
+
+type snapshotOutbox struct {
+	blockFailOutbox
+
+	staged usage.StagedReply
+}
+
+type deletingSessionOutbox struct {
+	blockFailOutbox
+
+	guardErr   error
+	loadCalls  int
+	stageCalls int
+}
+
+func (o *deletingSessionOutbox) CheckSessionReplyAllowed(context.Context, string) error {
+	return o.guardErr
+}
+
+func (o *deletingSessionOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
+	o.loadCalls++
+
+	return usage.StagedReply{}, false, nil
+}
+
+func (o *deletingSessionOutbox) StageReply(context.Context, usage.StagedReply) (usage.StagedReply, error) {
+	o.stageCalls++
+
+	return usage.StagedReply{}, nil
+}
+
+func (s *snapshotOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
+	s.staged = staged
+	staged.Persisted = true
+
+	return staged, nil
+}
+
+func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
+	replier := &stubReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{})
+
+	outcome, sent := sendAnswerConfirmed(t.Context(), svc, &messageContext{
+		RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:confirmed-required",
+	}, "answer")
+
+	if sent || outcome != answer.DeliveryUnknown {
+		t.Fatalf("sendAnswerConfirmed() = %v, %v, want unknown/false", outcome, sent)
+	}
+	if len(replier.messages) != 0 {
+		t.Fatalf("legacy replies = %#v, want none", replier.messages)
+	}
+}
+
+func TestLoadQuestionReplyRejectsPendingSessionDeletionBeforeOutboxLoad(t *testing.T) {
+	outbox := &deletingSessionOutbox{guardErr: usage.ErrSessionDeletionInProgress}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+
+	_, found, err := loadQuestionReply(t.Context(), svc, &messageContext{
+		CanonicalMessageID: "message:pending-delete", ActiveSessionID: "session-pending-delete", UserID: "user-pending-delete",
+	})
+	if !errors.Is(err, usage.ErrSessionDeletionInProgress) || found {
+		t.Fatalf("loadQuestionReply() found=%v error=%v, want pending deletion failure", found, err)
+	}
+	if outbox.loadCalls != 0 {
+		t.Fatalf("LoadReply() calls = %d, want early guard before load/generation", outbox.loadCalls)
+	}
+}
+
+func TestSessionDeletionGuardTerminatesQuestionBeforeGeneration(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		guardErr  error
+		wantReply string
+	}{
+		{name: "deleting", guardErr: usage.ErrSessionDeletionInProgress, wantReply: "delete_retry_required"},
+		{name: "deleted", guardErr: usage.ErrSessionDeleted, wantReply: "deleted_active"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outbox := &deletingSessionOutbox{guardErr: test.guardErr}
+			generator := &stubGenerator{reply: "must not generate", usage: cliproxy.TokenUsage{TotalTokens: 99}}
+			replier := &stubReplier{}
+			retryReports, permanentReports := 0, 0
+			svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, generator, replier, allowGuard{}, nil, Options{})
+			svc.questionStatus = questionStatusDeps{
+				usage: outbox, writeTimeout: time.Second,
+				reportFailure:   func(context.Context) { retryReports++ },
+				reportPermanent: func(context.Context) { permanentReports++ },
+			}
+			meta := &messageContext{
+				CanonicalMessageID: "message:" + test.name, ActiveSessionID: "session:" + test.name,
+				RoomID: captureTestRoomID, UserID: captureTestUserID,
+			}
+
+			(answer.Controller{Deps: answerDepsVal(svc)}).HandleAsk(t.Context(), meta, "stale session question")
+
+			if generator.calls != 0 || outbox.loadCalls != 0 || outbox.stageCalls != 0 {
+				t.Fatalf("calls generator=%d load=%d stage=%d, want generation/persistence skipped", generator.calls, outbox.loadCalls, outbox.stageCalls)
+			}
+			if retryReports != 0 || permanentReports != 1 {
+				t.Fatalf("processing reports retry=%d permanent=%d, want 0/1", retryReports, permanentReports)
+			}
+			assertSingleReply(t, replier.messages, test.wantReply)
+		})
+	}
+}
+
+func TestDeliveryConflictRetriesWhenBlockedStateCannotPersist(t *testing.T) {
+	reports := 0
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc.questionStatus = questionStatusDeps{
+		usage: blockFailOutbox{}, writeTimeout: time.Second,
+		reportFailure: func(context.Context) { reports++ },
+	}
+
+	(serviceAnswerRuntime{Service: svc}).ReportQuestionDeliveryConflict(t.Context(), &messageContext{
+		CanonicalMessageID: "message:block-fail", UserID: "user-1",
+	})
+
+	if reports != 1 {
+		t.Fatalf("retry reports = %d, want 1", reports)
+	}
+}
+
+func TestStageQuestionReplySnapshotsSessionAndMemoryDestination(t *testing.T) {
+	outbox := &snapshotOutbox{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{})
+	svc.questionStatus = questionStatusDeps{usage: outbox, writeTimeout: time.Second}
+	meta := &messageContext{
+		CanonicalMessageID: "message:snapshot", UserID: "user-original", RoomID: "room-original",
+		ThreadID: "delivery-thread", ThreadScope: 2, ActiveSessionID: "session-original",
+		ActiveThreadID: "capture-thread-original", MemoryEnabled: true,
+	}
+
+	result, err := stageQuestionReply(t.Context(), svc, meta, usage.StagedReply{ReplyText: "answer", StorageText: "stored"})
+	if err != nil {
+		t.Fatalf("stageQuestionReply() error = %v", err)
+	}
+
+	if outbox.staged.ThreadID != "delivery-thread" || outbox.staged.SessionThreadID != "delivery-thread" {
+		t.Fatalf("delivery/session threads = %q/%q, want independently staged delivery-thread", outbox.staged.ThreadID, outbox.staged.SessionThreadID)
+	}
+	if outbox.staged.ActiveSessionID != "session-original" || outbox.staged.CaptureThreadID != "capture-thread-original" || !outbox.staged.MemoryEnabled {
+		t.Fatalf("staged snapshot = %#v, want original session and memory destination", outbox.staged)
+	}
+	converted := stagedReplyToAnswer(result)
+	if converted.CanonicalMessageID != "message:snapshot" || converted.ActiveSessionID != outbox.staged.ActiveSessionID || converted.SessionThreadID != outbox.staged.SessionThreadID ||
+		converted.CaptureThreadID != outbox.staged.CaptureThreadID || converted.MemoryEnabled != outbox.staged.MemoryEnabled {
+		t.Fatalf("answer staged snapshot = %#v, want repository snapshot", converted)
+	}
+}

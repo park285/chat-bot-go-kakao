@@ -4,6 +4,8 @@ import (
 	"errors"
 )
 
+const responseToolTypeWebSearch = "web_search"
+
 type FirstTokenFunc func()
 
 const fixedCompletionTemperature = 1.0
@@ -21,8 +23,11 @@ const (
 	payloadFieldType     = "type"
 	payloadFieldRole     = "role"
 	payloadFieldContent  = "content"
+	payloadFieldText     = "text"
+	payloadTypeMessage   = "message"
 	payloadTypeInputText = "input_text"
 	toolChoiceAuto       = "auto"
+	toolChoiceRequired   = "required"
 
 	defaultSize         = "1024x1024"
 	defaultAction       = "generate"
@@ -49,6 +54,7 @@ type CompletionRequest struct {
 	InputImages           []ImageGenerationInputImage
 	CacheKey              string
 	AllowWebSearch        bool
+	RequireWebSearch      bool
 	DisableRetries        bool
 	DisableCircuitBreaker bool
 	ReasoningEffort       string
@@ -66,9 +72,16 @@ type TokenUsage struct {
 }
 
 type CompletionResult struct {
-	Text  string
-	Usage TokenUsage
-	Model string
+	Text           string
+	Usage          TokenUsage
+	Model          string
+	WebSearchCalls int
+	Citations      CitationMetadata
+}
+
+type CitationMetadata struct {
+	URLs  [maxCompletionCitations]string
+	Count uint8
 }
 
 type ImageGenerationRequest struct {

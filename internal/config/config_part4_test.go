@@ -65,7 +65,7 @@ func newBotRuntimeBoundaryTestCase() runtimeBoundaryTestCase {
 		&Config{GeminiConfig: GeminiConfig{GeminiAPIKey: "keep-gemini", GCPProject: "keep-project", GCPLocation: "keep-location"}, MemoryStoreConfig: MemoryStoreConfig{DatabaseURL: "keep-db"}},
 		applyBotRuntimeEnvConfigForBoundaryTest,
 		map[string]string{
-			"CLIPROXY_API_KEY": "proxy-key",
+			"CLIPROXY_API_KEY": testCLIProxyAPIKey,
 			"MESSAGES_PATH":    "messages.bot.yml",
 		},
 		runtimeFieldExpectations("bot-mutated"),
@@ -95,7 +95,7 @@ func runtimeFieldExpectations(kind string) []stringFieldExpectation {
 	switch kind {
 	case "bot-mutated":
 		return newStringFieldExpectations(
-			stringFieldSpec{label: "CLIProxyAPIKey", want: "proxy-key"},
+			stringFieldSpec{label: "CLIProxyAPIKey", want: testCLIProxyAPIKey},
 			stringFieldSpec{label: "MessagesPath", want: "messages.bot.yml"},
 		)
 	case "bot-untouched":
@@ -168,9 +168,9 @@ func applyValidIrisRuntimeConfig(cfg *Config) {
 	cfg.H3Addr = ":31001"
 	cfg.H3CertFile = "/run/chatbotgo/certs/chatbotgo-h3.crt"
 	cfg.H3KeyFile = "/run/chatbotgo/certs/chatbotgo-h3.key"
-	cfg.IrisWebhookToken = "test-webhook-token"
+	cfg.IrisWebhookToken = testIrisWebhookFixture
 	cfg.IrisWebhookRequireHMAC = true
-	cfg.IrisBotToken = "test-bot-token"
+	cfg.IrisBotToken = testIrisBotFixture
 	cfg.IrisMaxIdleConns = 10
 	cfg.IrisMaxIdleConnsPerHost = 10
 	cfg.IrisIdleConnTimeout = 90 * time.Second

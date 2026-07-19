@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const moonshotAPIHost = "api.moonshot.ai"
+const (
+	moonshotAPIHost              = "api.moonshot.ai"
+	DefaultResponseHeaderTimeout = 2 * time.Minute
+)
 
 func isMoonshotHostURL(rawURL string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
@@ -53,7 +56,10 @@ func withDefaultClientOptions(opt *ClientOptions) ClientOptions {
 	}
 
 	normalizedOpt.DialTimeout = defaultPositiveDuration(normalizedOpt.DialTimeout, 3*time.Second)
-	normalizedOpt.ResponseHeaderTimeout = defaultPositiveDuration(normalizedOpt.ResponseHeaderTimeout, 5*time.Second)
+	normalizedOpt.ResponseHeaderTimeout = defaultPositiveDuration(
+		normalizedOpt.ResponseHeaderTimeout,
+		DefaultResponseHeaderTimeout,
+	)
 	normalizedOpt.IdleConnTimeout = defaultPositiveDuration(normalizedOpt.IdleConnTimeout, 90*time.Second)
 	normalizedOpt.MaxIdleConns = defaultPositiveInt(normalizedOpt.MaxIdleConns, 20)
 	normalizedOpt.MaxIdleConnsPerHost = defaultPositiveInt(normalizedOpt.MaxIdleConnsPerHost, 20)

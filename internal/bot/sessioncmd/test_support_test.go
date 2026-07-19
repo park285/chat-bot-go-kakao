@@ -50,6 +50,7 @@ type partialServiceForTest struct {
 	memory             MemoryContextClient
 	messages           *messageprovider.Provider
 	metadataRepo       MetadataRepo
+	replyOutbox        SessionReplyDeletionCoordinator
 	metrics            *stubMetrics
 	sessions           SessionStore
 	sessionMaxCount    int
@@ -70,6 +71,7 @@ func (s *testService) Deps() Deps {
 	deps := Deps{
 		Catalog:            s.in.catalog,
 		MetadataRepo:       s.in.metadataRepo,
+		ReplyOutbox:        s.in.replyOutbox,
 		Sessions:           s.in.sessions,
 		Memory:             s.in.memory,
 		Messages:           s.in.messages,

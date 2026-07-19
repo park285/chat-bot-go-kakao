@@ -15,10 +15,10 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 		{name: "gemini claude sonnet prefix", model: "gemini-claude-sonnet-4-5", want: 200000},
 		{name: "gpt codex spark exact", model: "gpt-5.3-codex-spark", want: 272000},
 		{name: "gpt codex spark trimmed case", model: " GPT-5.3-CODEX-SPARK ", want: 272000},
-		{name: "gpt 5.6 sol exact", model: "gpt-5.6-sol", want: 372000},
-		{name: "gpt 5.6 terra exact", model: "gpt-5.6-terra", want: 372000},
-		{name: "gpt 5.6 luna exact", model: "gpt-5.6-luna", want: 372000},
-		{name: "gpt 5.6 prefix", model: "gpt-5.6-future-variant", want: 372000},
+		{name: "gpt 5.6 sol exact", model: "gpt-5.6-sol", want: 257000},
+		{name: "gpt 5.6 terra exact", model: "gpt-5.6-terra", want: 257000},
+		{name: "gpt 5.6 luna exact", model: "gpt-5.6-luna", want: 257000},
+		{name: "gpt 5.6 prefix", model: "gpt-5.6-future-variant", want: 257000},
 	}
 
 	for _, tt := range tests {
@@ -34,7 +34,7 @@ func TestLookupContextWindowKnownModelFamilies(t *testing.T) {
 }
 
 func TestLookupContextWindowUsesEnvOverride(t *testing.T) {
-	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.3-codex-spark=123456, claude-opus-4-1=654321")
+	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.6-terra=372000, gpt-5.3-codex-spark=123456, claude-opus-4-1=654321")
 
 	tests := []struct {
 		name  string
@@ -52,5 +52,19 @@ func TestLookupContextWindowUsesEnvOverride(t *testing.T) {
 				t.Fatalf("LookupContextWindow(%q) = (%d, %q), want (%d, %q)", tt.model, got, source, tt.want, ContextWindowSourceOverride)
 			}
 		})
+	}
+}
+
+func TestLookupContextWindowGPT56CannotBeOverridden(t *testing.T) {
+	t.Setenv("CLIPROXY_MODEL_CONTEXT_WINDOWS", "gpt-5.6-terra=372000,gpt-5.3=123456")
+
+	window, source := LookupContextWindow("gpt-5.6-terra")
+	if window != contextWindowGPT56 || source != ContextWindowSourceKnown {
+		t.Fatalf("LookupContextWindow(gpt-5.6-terra) = (%d, %q), want (%d, %q)", window, source, contextWindowGPT56, ContextWindowSourceKnown)
+	}
+
+	window, source = LookupContextWindow("gpt-5.3")
+	if window != 123456 || source != ContextWindowSourceOverride {
+		t.Fatalf("LookupContextWindow(gpt-5.3) = (%d, %q), want (123456, %q)", window, source, ContextWindowSourceOverride)
 	}
 }

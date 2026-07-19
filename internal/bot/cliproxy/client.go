@@ -89,7 +89,7 @@ func (c *Client) Complete(ctx context.Context, req *CompletionRequest) (Completi
 	if hasCompletionInputImages(req) || (req != nil && req.DisableRetries) {
 		output, err := c.completeOpenAIResponsesDirect(ctx, req)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("complete responses directly: %w", err)
+			return output, fmt.Errorf("complete responses directly: %w", err)
 		}
 
 		return output, nil
@@ -184,7 +184,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 	if c.breakerForRequest(req) == nil {
 		output, streamErr := c.runStream(ctx, payload, resolvedModel, onFirstToken)
 		if streamErr != nil {
-			return CompletionResult{}, fmt.Errorf("streaming completion: %w", streamErr)
+			return output, fmt.Errorf("streaming completion: %w", streamErr)
 		}
 
 		return output, nil
@@ -194,7 +194,7 @@ func (c *Client) CompleteStream(ctx context.Context, req *CompletionRequest, onF
 		return c.runStream(ctx, payload, resolvedModel, onFirstToken)
 	})
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute streaming breaker: %w", err)
+		return output, fmt.Errorf("execute streaming breaker: %w", err)
 	}
 
 	return output, nil
@@ -237,6 +237,6 @@ func (c *Client) SupportsStrictStructuredOutputs() bool {
 	return c.provider != providerMoonshotChatCompletions
 }
 
-func (c *Client) SupportsIsolatedWebSearch() bool {
-	return c != nil && c.provider == providerOpenAIResponses && c.responsesPreset != nil
+func (c *Client) SupportsNativeWebSearch() bool {
+	return c != nil && c.provider == providerOpenAIResponses
 }

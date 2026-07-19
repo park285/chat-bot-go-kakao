@@ -18,7 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
@@ -41,6 +40,8 @@ type botMemoryContextContract interface {
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
+	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
 	GetChatSettings(ctx context.Context, userID string) (bot.UserChatSettings, error)
 	SetChatSettings(ctx context.Context, userID string, patch bot.UserChatSettingsPatch) (bot.UserChatSettings, error)
 }
@@ -69,12 +70,12 @@ type botBuildInput struct {
 }
 
 type boundaryClients struct {
-	Guard          *promptguard.Guard
-	CLIProxyClient *cliproxy.Client
-	Generator      chatGenerator
-	WebSearch      *websearch.Pipeline
-	IrisClient     *iris.H2CClient
-	Publisher      interface {
+	Guard           *promptguard.Guard
+	CLIProxyClient  *cliproxy.Client
+	Generator       chatGenerator
+	NativeWebSearch bool
+	IrisClient      *iris.H2CClient
+	Publisher       interface {
 		Publish(context.Context, *memcapture.CaptureRequest) error
 	}
 	ContextClient   botMemoryContextContract

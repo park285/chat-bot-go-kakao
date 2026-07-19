@@ -1,3 +1,4 @@
+//nolint:wsl_v5,nlreturn // reply policy와 delivery 분기의 기존 조기 반환 형식을 유지한다.
 package bot
 
 import (
@@ -10,7 +11,10 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
 func replyCommand(meta *messageContext, message string) ReplyCommand {
@@ -18,12 +22,59 @@ func replyCommand(meta *messageContext, message string) ReplyCommand {
 		return ReplyCommand{Message: message}
 	}
 
+	threadID, threadScope := meta.OutboundThread()
+
 	return ReplyCommand{
 		RoomID:          meta.RoomID,
 		Message:         message,
 		ClientRequestID: replyClientRequestID(meta, "reply", message),
-		ThreadID:        meta.ThreadID,
-		ThreadScope:     meta.ThreadScope,
+		ThreadID:        threadID,
+		ThreadScope:     threadScope,
+	}
+}
+
+func sendAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, answer string) (answerpkg.DeliveryOutcome, bool) {
+	staged := answerpkg.StagedReply{ReplyText: answer, ClientRequestID: generatedAnswerClientRequestID(meta, answer)}
+	if meta != nil {
+		staged.RoomID = meta.RoomID
+		staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
+	}
+	return sendStagedAnswerConfirmed(ctx, s, meta, staged)
+}
+
+func sendStagedAnswerConfirmed(ctx context.Context, s *Service, _ *messageContext, staged answerpkg.StagedReply) (answerpkg.DeliveryOutcome, bool) {
+	if sender, ok := s.markdownReplier.(interface {
+		SendMarkdownReplyConfirmed(context.Context, MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
+	}); ok {
+		cmd := MarkdownReplyCommand{
+			Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
+			RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope,
+		}
+		outcome, err := sender.SendMarkdownReplyConfirmed(replyContext(ctx), cmd)
+		confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
+		if err == nil && confirmed {
+			s.metrics.ObserveBotAnswerReply()
+		} else {
+			s.metrics.ObserveBotReplyFailure()
+		}
+		return mapDeliveryOutcome(outcome), err == nil
+	}
+	// usage/outbox 경로는 handoff_completed를 증명할 수 없는 legacy sender로
+	// 성공을 추정하지 않는다. 일반 command는 기존 sendAnswer 경로를 계속 사용한다.
+	s.metrics.ObserveBotReplyFailure()
+	return answerpkg.DeliveryUnknown, false
+}
+
+func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) answerpkg.DeliveryOutcome {
+	switch outcome {
+	case irisreply.DeliveryFresh:
+		return answerpkg.DeliveryFresh
+	case irisreply.DeliveryDuplicate:
+		return answerpkg.DeliveryDuplicate
+	case irisreply.DeliveryConflict:
+		return answerpkg.DeliveryConflict
+	default:
+		return answerpkg.DeliveryUnknown
 	}
 }
 
@@ -48,13 +99,17 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 }
 
 func replyDedupSeed(meta *messageContext) string {
-	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
-		return chatLogID
+	if canonicalMessageID := strings.TrimSpace(meta.CanonicalMessageID); canonicalMessageID != "" {
+		return "canonical\x1f" + canonicalMessageID
 	}
 
 	roomID := strings.TrimSpace(meta.RoomID)
 	if roomID == "" {
 		return ""
+	}
+
+	if chatLogID := strings.TrimSpace(meta.ChatLogID); chatLogID != "" {
+		return strings.Join([]string{"chatlog", roomID, chatLogID}, "\x1f")
 	}
 
 	return strings.Join([]string{
@@ -72,7 +127,12 @@ func mentionReplyCommand(meta *messageContext, canonicalNickname string) (ReplyC
 		return ReplyCommand{}, false
 	}
 
-	cmd := replyCommand(meta, "@"+target.Nickname+" ")
+	visibleNickname := strings.TrimSpace(plaintext.StripBidiControls(target.Nickname))
+	if visibleNickname == "" {
+		visibleNickname = "사용자"
+	}
+
+	cmd := replyCommand(meta, "@"+visibleNickname+" ")
 
 	cmd.Mention = target
 
@@ -104,7 +164,7 @@ func mentionTargetFromContext(meta *messageContext, canonicalNickname string) (*
 }
 
 func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer string) bool {
-	return s.sendMarkdownReplyWithPolicy(ctx, meta, answer, replyPolicy{
+	return s.applyReplyPolicy(sendGeneratedAnswer(ctx, s, meta, answer), meta, replyPolicy{
 		failureLog: "send_answer_failed",
 		observeSuccess: func(metrics botMetrics) {
 			metrics.ObserveBotAnswerReply()
@@ -113,6 +173,47 @@ func (s *Service) sendAnswer(ctx context.Context, meta *messageContext, answer s
 			metrics.ObserveBotReplyFailure()
 		},
 	})
+}
+
+func sendGeneratedAnswer(ctx context.Context, s *Service, meta *messageContext, answer string) error {
+	clientRequestID := generatedAnswerClientRequestID(meta, answer)
+
+	if s.markdownReplier == nil {
+		cmd := replyCommand(meta, answer)
+
+		cmd.ClientRequestID = clientRequestID
+
+		if err := s.irisClient.SendReply(replyContext(ctx), cmd); err != nil {
+			return fmt.Errorf("send generated iris reply: %w", err)
+		}
+
+		return nil
+	}
+
+	cmd := MarkdownReplyCommand{Markdown: answer, ClientRequestID: clientRequestID}
+
+	if meta != nil {
+		cmd.RoomID = meta.RoomID
+		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
+	}
+
+	if err := s.markdownReplier.SendMarkdownReply(replyContext(ctx), cmd); err != nil {
+		return fmt.Errorf("send generated iris markdown reply: %w", err)
+	}
+
+	return nil
+}
+
+func generatedAnswerClientRequestID(meta *messageContext, payload string) string {
+	if meta == nil {
+		return ""
+	}
+
+	if canonical := strings.TrimSpace(meta.CanonicalMessageID); canonical != "" {
+		return strings.Join([]string{"chatbotgo", truncatedHash(canonical), "answer"}, ":")
+	}
+
+	return replyClientRequestID(meta, "answer", payload)
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {
@@ -264,8 +365,7 @@ func (s *Service) sendMarkdownReply(ctx context.Context, meta *messageContext, m
 	if meta != nil {
 		cmd.RoomID = meta.RoomID
 		cmd.ClientRequestID = replyClientRequestID(meta, "markdown", markdown)
-		cmd.ThreadID = meta.ThreadID
-		cmd.ThreadScope = meta.ThreadScope
+		cmd.ThreadID, cmd.ThreadScope = meta.OutboundThread()
 	}
 
 	if err := s.markdownReplier.SendMarkdownReply(replyCtx, cmd); err != nil {

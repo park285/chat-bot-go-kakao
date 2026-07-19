@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,10 +20,11 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 		return
 	}
 
-	memoryEnabled := cfg.MemoryRetention > 0 && cfg.MemoryPruneInterval > 0
+	captureRetention := captureRunRetention(cfg.AIUsageRetentionDays)
+	agentMemoryEnabled := agentMemoryPruneEnabled(cfg)
 	mentionPruneEnabled := cfg.MentionInboxRetention > 0 && cfg.MentionInboxPruneInterval > 0
 
-	if !memoryEnabled && !mentionPruneEnabled {
+	if !agentMemoryEnabled && !mentionPruneEnabled {
 		return
 	}
 
@@ -36,15 +38,16 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 
 		var loops sync.WaitGroup
 
-		if memoryEnabled {
+		if agentMemoryEnabled {
 			loops.Go(func() {
 				loop := agentmemory.PruneLoop{
-					Store:     agentmemory.NewStore(metadataPool),
-					Retention: cfg.MemoryRetention,
-					Interval:  cfg.MemoryPruneInterval,
-					BatchSize: cfg.MemoryPruneBatchSize,
-					Metrics:   metrics,
-					Logger:    logger,
+					Store:               agentmemory.NewStore(metadataPool),
+					Retention:           cfg.MemoryRetention,
+					CaptureRunRetention: captureRetention,
+					Interval:            cfg.MemoryPruneInterval,
+					BatchSize:           cfg.MemoryPruneBatchSize,
+					Metrics:             metrics,
+					Logger:              logger,
 				}
 				runtimekit.RecoverLogged(logger, "memory_prune_loop", func() {
 					loop.Run(pruneCtx)
@@ -69,6 +72,22 @@ func startMemoryPruneLoopIfEnabled(ctx context.Context, app *App, cfg *config.Co
 
 		loops.Wait()
 	}()
+}
+
+func agentMemoryPruneEnabled(cfg *config.Config) bool {
+	if cfg == nil || cfg.MemoryPruneInterval <= 0 {
+		return false
+	}
+
+	return cfg.MemoryRetention > 0 || captureRunRetention(cfg.AIUsageRetentionDays) > 0
+}
+
+func captureRunRetention(aiUsageRetentionDays int) time.Duration {
+	if aiUsageRetentionDays < 1 {
+		return 0
+	}
+
+	return time.Duration(aiUsageRetentionDays+1) * 24 * time.Hour
 }
 
 func (a *App) stopMemoryPruneLoop(ctx context.Context) {

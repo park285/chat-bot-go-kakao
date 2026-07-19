@@ -286,6 +286,7 @@ func newIntegrationStore(t *testing.T, prefix string) integrationStoreEnv {
 		ctx := context.Background()
 
 		_, _ = pool.Exec(ctx, "DELETE FROM memories WHERE id LIKE $1", env.prefix+"%")
+		_, _ = pool.Exec(ctx, "DELETE FROM memory_capture_runs WHERE capture_id LIKE $1", env.prefix+"%")
 		_, _ = pool.Exec(ctx, "DELETE FROM user_preferences WHERE user_id LIKE $1", env.prefix+"%")
 		pool.Close()
 	})

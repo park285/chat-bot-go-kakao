@@ -3,6 +3,7 @@ package answer
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 )
 
 type completionSequenceGenerator struct {
+	mu       sync.Mutex
 	results  []cliproxy.CompletionResult
 	errs     []error
 	requests []*cliproxy.CompletionRequest
@@ -31,6 +33,10 @@ func (g *completionSequenceGenerator) Complete(_ context.Context, req *cliproxy.
 	copyReq := *req
 
 	copyReq.Messages = append([]cliproxy.Message(nil), req.Messages...)
+
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
 	g.requests = append(g.requests, &copyReq)
 
 	index := len(g.requests) - 1
@@ -78,16 +84,15 @@ func TestPromiseOnlyAnswerDetectorIsNarrow(t *testing.T) {
 	}
 }
 
-func TestCorrectPromiseOnlyAnswerRunsOneToolFreeCompletion(t *testing.T) {
+func TestCorrectPromiseOnlyAnswerDisabledRunsOneCorrectiveCompletion(t *testing.T) {
 	t.Parallel()
 
 	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: "완결된 답변입니다.", Model: testModel}}}
 	metrics := &stubMetrics{}
 	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: metrics}}
 	req := &cliproxy.CompletionRequest{
-		Messages:       []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 정보를 알려줘"}},
-		AllowWebSearch: true,
-		Model:          testModel,
+		Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "최신 정보를 알려줘"}},
+		Model:    testModel,
 	}
 
 	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})
@@ -125,6 +130,19 @@ func TestCorrectPromiseOnlyAnswerStopsAfterOneRetry(t *testing.T) {
 
 	if len(metrics.promiseCorrections) != 1 || metrics.promiseCorrections[0].Status != PromiseCorrectionStatusStillPromise {
 		t.Fatalf("promise correction metrics = %#v", metrics.promiseCorrections)
+	}
+}
+
+func TestCorrectPromiseOnlyAnswerRejectsCorrectiveInstructionEcho(t *testing.T) {
+	t.Parallel()
+
+	generator := &completionSequenceGenerator{results: []cliproxy.CompletionResult{{Text: promiseCorrectionInstruction, Model: testModel}}}
+	ctrl := Controller{Deps: Deps{Generator: generator, Metrics: &stubMetrics{}}}
+	req := &cliproxy.CompletionRequest{Messages: []cliproxy.Message{{Role: cliproxy.MessageRoleUser, Content: "current request"}}}
+
+	answer, err := ctrl.correctPromiseOnlyAnswer(t.Context(), req, cliproxy.CompletionResult{Text: "찾아볼게요."})
+	if err == nil || answer != (cliproxy.CompletionResult{}) || len(generator.requests) != 1 {
+		t.Fatalf("correctPromiseOnlyAnswer() = (%#v, %v), calls=%d", answer, err, len(generator.requests))
 	}
 }
 

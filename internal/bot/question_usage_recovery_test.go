@@ -1,0 +1,52 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+)
+
+func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.T) {
+	repo := &statusUsageRepo{recordErrs: []error{errors.New("transient"), nil}}
+	markdown := &stubMarkdownReplier{}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{MarkdownReplier: markdown})
+
+	svc.questionStatus.usage = repo
+	svc.questionStatus.lookupTimeout = time.Second
+
+	meta := &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:durable-1"}
+	controller := answer.Controller{Deps: answerDepsVal(svc)}
+
+	runAttempt := func(text string, tokens int) {
+		controller.RunAnswerPipeline(t.Context(), meta, "question", parse.CommandAsk, time.Second,
+			func(context.Context, []cliproxy.Message) (cliproxy.CompletionResult, error) {
+				return cliproxy.CompletionResult{Text: text, Usage: cliproxy.TokenUsage{TotalTokens: tokens}}, nil
+			})
+	}
+
+	runAttempt("first unsent payload", 111)
+
+	if len(markdown.commands) != 0 {
+		t.Fatalf("answers after failed reserve = %#v, want none", markdown.commands)
+	}
+
+	runAttempt("second visible payload", 222)
+
+	if len(markdown.commands) != 1 || markdown.commands[0].Markdown != "second visible payload" {
+		t.Fatalf("visible answers = %#v, want retry payload", markdown.commands)
+	}
+
+	wantRequestID := generatedAnswerClientRequestID(meta, "payload-independent")
+	if markdown.commands[0].ClientRequestID != wantRequestID {
+		t.Fatalf("answer request ID = %q, want stable %q", markdown.commands[0].ClientRequestID, wantRequestID)
+	}
+
+	if len(repo.records) != 1 || repo.records["message:durable-1"] != 222 {
+		t.Fatalf("ledger records = %#v, want sent retry's 222 tokens", repo.records)
+	}
+}

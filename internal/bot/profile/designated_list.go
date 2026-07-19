@@ -78,9 +78,9 @@ func renderDesignatedList(designatedNames, currentByID map[string]string) string
 		trimmedUserID := strings.TrimSpace(userID)
 
 		entries = append(entries, designatedListEntry{
-			name:        strings.TrimSpace(name),
+			name:        displayNickname(name),
 			userID:      trimmedUserID,
-			currentNick: strings.TrimSpace(currentByID[trimmedUserID]),
+			currentNick: displayNickname(currentByID[trimmedUserID]),
 		})
 	}
 
@@ -110,7 +110,7 @@ func renderDesignatedList(designatedNames, currentByID map[string]string) string
 }
 
 func designatedDisplayName(name string) string {
-	if trimmed := strings.TrimSpace(name); trimmed != "" {
+	if trimmed := displayNickname(name); trimmed != "" {
 		return trimmed
 	}
 

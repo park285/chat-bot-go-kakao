@@ -16,7 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
-func TestHandleAskUsageCommandUsesFixedModelHelp(t *testing.T) {
+func TestHandleAskUsageCommandUsesCatalogHelp(t *testing.T) {
 	t.Parallel()
 
 	messages, err := messageprovider.NewFromYAML(`
@@ -49,7 +49,7 @@ bot:
 
 	svc.handleAskUsageCommand(t.Context(), &messageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{})
 
-	assertSingleReply(t, replier.messages, "model=gpt-5.6-luna fixed")
+	assertSingleReply(t, replier.messages, questionHelpPlaintext())
 
 	if metrics.usageReplies != 1 {
 		t.Fatalf("usageReplies = %d, want 1", metrics.usageReplies)
@@ -79,7 +79,7 @@ func TestServiceSimpleTemplateReplies(t *testing.T) {
 		guard     promptGuard
 		wantReply string
 	}{
-		{name: "usage", message: "!질문", guard: allowGuard{}, wantReply: "usage"},
+		{name: "usage", message: testAskBare, guard: allowGuard{}, wantReply: questionHelpPlaintext()},
 		{name: "guard failure", message: testAskCommand, guard: failingGuard{}, wantReply: "template_failed"},
 	}
 	for _, tc := range cases {

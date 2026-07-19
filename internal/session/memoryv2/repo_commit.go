@@ -74,6 +74,7 @@ func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitPa
 				builder.Expire().Key(StateKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
 				builder.Expire().Key(stateMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
 				builder.Expire().Key(SegmentsKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
+				builder.Expire().Key(AppliedExchangesKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
 			)
 		}
 

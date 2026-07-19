@@ -31,16 +31,14 @@ func resolveQuotaMaxOpenConns(configured int) int {
 	return configured
 }
 
-func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) *sql.DB {
+func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*sql.DB, error) {
 	if databaseURL == "" {
-		return nil
+		return nil, errors.New("DATABASE_URL is required for usage and reply outbox storage")
 	}
 
 	connCfg, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
-		logger.Warn("quota_db_open_failed", slog.Any("error", err))
-
-		return nil
+		return nil, fmt.Errorf("parse usage database config: %w", err)
 	}
 
 	connCfg.RuntimeParams["statement_timeout"] = runtimeStatementTimeout
@@ -56,16 +54,14 @@ func openQuotaDB(ctx context.Context, databaseURL string, cfg *config.Config, lo
 	})
 
 	if pingErr := db.PingContext(ctx); pingErr != nil {
-		logger.Warn("quota_db_ping_failed", slog.Any("error", pingErr))
-
 		if closeErr := db.Close(); closeErr != nil {
 			logger.Warn("quota_db_close_failed", slog.Any("error", closeErr))
 		}
 
-		return nil
+		return nil, fmt.Errorf("ping usage database: %w", pingErr)
 	}
 
-	return db
+	return db, nil
 }
 
 func openVerifiedMetadataRepo(ctx context.Context, databaseURL string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, *session.PGMetadataRepo, error) {

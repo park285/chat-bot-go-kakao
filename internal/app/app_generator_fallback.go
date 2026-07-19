@@ -21,6 +21,18 @@ type fallbackChatGenerator struct {
 	logger   *slog.Logger
 }
 
+type strictStructuredOutputCapable interface {
+	SupportsStrictStructuredOutputs() bool
+}
+
+type nativeWebSearchCapable interface {
+	SupportsNativeWebSearch() bool
+}
+
+type inputTokenCounter interface {
+	CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error)
+}
+
 func (g *fallbackChatGenerator) Complete(ctx context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
 	out, err := g.primary.Complete(ctx, req)
 	if err == nil {
@@ -28,7 +40,19 @@ func (g *fallbackChatGenerator) Complete(ctx context.Context, req *cliproxy.Comp
 	}
 
 	if ctx.Err() != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion: %w", err)
+		return out, fmt.Errorf("primary chat completion: %w", err)
+	}
+
+	if req != nil && req.DisableRetries {
+		return out, fmt.Errorf("primary chat completion; retries disabled: %w", err)
+	}
+
+	if !nativeWebSearchFallbackCompatible(req, g.fallback) {
+		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion; native web search fallback unavailable: %w", err)
+	}
+
+	if !strictFallbackCompatible(req, g.fallback) {
+		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion; strict fallback unavailable: %w", err)
 	}
 
 	g.warnFallback("complete", err)
@@ -50,7 +74,19 @@ func (g *fallbackChatGenerator) CompleteStream(ctx context.Context, req *cliprox
 	}
 
 	if ctx.Err() != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion stream: %w", err)
+		return out, fmt.Errorf("primary chat completion stream: %w", err)
+	}
+
+	if req != nil && req.DisableRetries {
+		return out, fmt.Errorf("primary chat completion stream; retries disabled: %w", err)
+	}
+
+	if !nativeWebSearchFallbackCompatible(req, g.fallback) {
+		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion stream; native web search fallback unavailable: %w", err)
+	}
+
+	if !strictFallbackCompatible(req, g.fallback) {
+		return cliproxy.CompletionResult{}, fmt.Errorf("primary chat completion stream; strict fallback unavailable: %w", err)
 	}
 
 	g.warnFallback("complete_stream", err)
@@ -61,6 +97,40 @@ func (g *fallbackChatGenerator) CompleteStream(ctx context.Context, req *cliprox
 	}
 
 	return out, nil
+}
+
+func (g *fallbackChatGenerator) CountInputTokens(ctx context.Context, req *cliproxy.CompletionRequest) (int, error) {
+	counter, ok := g.primary.(inputTokenCounter)
+	if !ok {
+		return 0, cliproxy.ErrInputTokenCountUnsupported
+	}
+
+	tokens, err := counter.CountInputTokens(ctx, req)
+	if err != nil {
+		return 0, fmt.Errorf("count primary input tokens: %w", err)
+	}
+
+	return tokens, nil
+}
+
+func nativeWebSearchFallbackCompatible(req *cliproxy.CompletionRequest, fallback chatGenerator) bool {
+	if req != nil && req.AllowWebSearch {
+		capable, ok := fallback.(nativeWebSearchCapable)
+
+		return ok && capable.SupportsNativeWebSearch()
+	}
+
+	return true
+}
+
+func strictFallbackCompatible(req *cliproxy.CompletionRequest, fallback chatGenerator) bool {
+	if req == nil || req.ResponseFormat == nil || !req.ResponseFormat.Strict {
+		return true
+	}
+
+	capable, ok := fallback.(strictStructuredOutputCapable)
+
+	return ok && capable.SupportsStrictStructuredOutputs()
 }
 
 func (g *fallbackChatGenerator) warnFallback(op string, err error) {

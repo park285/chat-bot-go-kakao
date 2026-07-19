@@ -198,7 +198,7 @@ func renderWhoNicknameHistoryMessages(results []NicknameLookupResult, designated
 }
 
 func whoResultTargetLabel(result NicknameLookupResult) string {
-	if nickname := strings.TrimSpace(result.Nickname); nickname != "" {
+	if nickname := displayNickname(result.Nickname); nickname != "" {
 		return nickname
 	}
 
@@ -206,8 +206,8 @@ func whoResultTargetLabel(result NicknameLookupResult) string {
 }
 
 func DesignatedNameLine(userID, nickname string, designatedNames map[string]string) string {
-	designated := strings.TrimSpace(designatedNames[strings.TrimSpace(userID)])
-	if designated == "" || designated == strings.TrimSpace(nickname) {
+	designated := displayNickname(designatedNames[strings.TrimSpace(userID)])
+	if designated == "" || designated == displayNickname(nickname) {
 		return ""
 	}
 
@@ -216,6 +216,8 @@ func DesignatedNameLine(userID, nickname string, designatedNames map[string]stri
 
 func renderWhoNicknameHistoryMessage(targetNickname, designatedLine string, result NicknameLookupResult, index, total int) string {
 	entries := buildFullNicknameHistoryEntries(result.History)
+
+	targetNickname = whoResultTargetLabel(NicknameLookupResult{Nickname: targetNickname})
 
 	var builder strings.Builder
 
@@ -226,7 +228,7 @@ func renderWhoNicknameHistoryMessage(targetNickname, designatedLine string, resu
 	}
 
 	builder.WriteString("\n대상: ")
-	builder.WriteString(strings.TrimSpace(targetNickname))
+	builder.WriteString(targetNickname)
 
 	if designatedLine != "" {
 		builder.WriteString("\n")

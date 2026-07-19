@@ -67,8 +67,8 @@ func TestAppendExchangeRespectsPinnedSessionTTLException(t *testing.T) {
 
 	if _, err := repo.AppendExchange(t.Context(), AppendParams{
 		SID:        sid,
-		RoomID:     "room-1",
-		UserID:     "user-1",
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
 		UserTurn:   Turn{Content: "질문", Role: RoleUser},
 		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
 		TTLSeconds: 120,
@@ -100,8 +100,8 @@ func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
 
 	if _, err := repo.AppendExchange(t.Context(), AppendParams{
 		SID:        sid,
-		RoomID:     "room-1",
-		UserID:     "user-1",
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
 		UserTurn:   Turn{Content: "질문", Role: RoleUser},
 		AssistTurn: Turn{Content: "답변", Role: RoleAssistant},
 		TTLSeconds: 120,
@@ -298,8 +298,8 @@ func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string,
 
 	meta, err := repo.AppendExchange(t.Context(), AppendParams{
 		SID:        sid,
-		RoomID:     "room-1",
-		UserID:     "user-1",
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
 		UserTurn:   Turn{Content: userContent, Role: RoleUser},
 		AssistTurn: Turn{Content: assistContent, Role: RoleAssistant},
 		Usage:      usage,

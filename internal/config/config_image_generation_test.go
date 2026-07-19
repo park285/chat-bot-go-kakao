@@ -22,8 +22,8 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 		t.Fatal("ImageGenerationEnabled = false, want true")
 	}
 
-	if cfg.ImageGenerationModel != DefaultImageGenerationModel {
-		t.Fatalf("ImageGenerationModel = %q, want %q", cfg.ImageGenerationModel, DefaultImageGenerationModel)
+	if cfg.ImageGenerationModel != "gpt-5.6-terra" {
+		t.Fatalf("ImageGenerationModel = %q, want gpt-5.6-terra", cfg.ImageGenerationModel)
 	}
 
 	if cfg.ImageGenerationSize != DefaultImageGenerationSize {

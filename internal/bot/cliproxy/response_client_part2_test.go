@@ -113,7 +113,7 @@ func TestCompleteCircuitBreakerIgnoresIsolatedResearchFailures(t *testing.T) {
 		BreakerFailureCount: 2,
 	})
 	isolate := &CompletionRequest{
-		Messages:              []Message{{Role: testRoleUser, Content: "research"}},
+		Messages:              []Message{{Role: testRoleUser, Content: testResearchPrompt}},
 		DisableRetries:        true,
 		DisableCircuitBreaker: true,
 	}

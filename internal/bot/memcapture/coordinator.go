@@ -2,8 +2,11 @@ package memcapture
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +17,9 @@ import (
 type Publisher interface {
 	Publish(ctx context.Context, input *CaptureRequest) error
 }
+
+// ErrCaptureUnavailable은 durable capture 결과를 보장할 publisher가 없음을 나타낸다.
+var ErrCaptureUnavailable = errors.New("memory capture unavailable")
 
 type Metrics interface {
 	ObserveBotMemoryCaptureEnqueueFailure()
@@ -86,38 +92,37 @@ func NewManagedCoordinator(
 	}
 }
 
-func (c *Coordinator) publish(ctx context.Context, roomID, userID, threadID, promptText, answer, model string) {
+func (c *Coordinator) request(captureID, roomID, userID, threadID, promptText, answer, model string) CaptureRequest {
+	return CaptureRequest{
+		CaptureID: captureID, RoomID: roomID, UserID: userID, ThreadID: threadID,
+		Prompt: promptText, Answer: answer, Model: model, When: time.Now().UTC(),
+		CommitReserve: c.dbCommitReserve,
+	}
+}
+
+func (c *Coordinator) publish(ctx context.Context, req CaptureRequest) error {
 	if c == nil || c.publisher == nil {
-		return
+		return ErrCaptureUnavailable
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, c.captureTimeout)
 	defer cancel()
 
-	if err := c.waitForPublishAllowance(ctx, roomID); err != nil {
-		return
+	if err := c.waitForPublishAllowance(ctx, req.RoomID); err != nil {
+		return fmt.Errorf("wait for memory capture allowance: %w", err)
 	}
 
-	req := CaptureRequest{
-		CaptureID:     uuid.NewString(),
-		RoomID:        roomID,
-		UserID:        userID,
-		ThreadID:      threadID,
-		Prompt:        promptText,
-		Answer:        answer,
-		Model:         model,
-		When:          time.Now().UTC(),
-		CommitReserve: c.dbCommitReserve,
-	}
 	if err := c.publisher.Publish(ctx, &req); err != nil {
-		c.observePublishFailure("memory_capture_publish_failed", roomID, err)
+		c.observePublishFailure("memory_capture_publish_failed", req.RoomID, err)
 
-		return
+		return fmt.Errorf("publish memory capture: %w", err)
 	}
 
 	if c.logger != nil {
-		c.logger.Info("memory_capture_published", slog.String("room", roomID), slog.String("user_id", userID), slog.String("thread_id", threadID))
+		c.logger.Info("memory_capture_published", slog.String("room", req.RoomID), slog.String("user_id", req.UserID), slog.String("thread_id", req.ThreadID))
 	}
+
+	return nil
 }
 
 func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, promptText, answer, model string) {
@@ -125,8 +130,10 @@ func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, pro
 		return
 	}
 
+	req := c.request(uuid.NewString(), roomID, userID, threadID, promptText, answer, model)
+
 	if c.indexPool == nil {
-		c.publish(ctx, roomID, userID, threadID, promptText, answer, model)
+		_ = c.publish(ctx, req)
 
 		return
 	}
@@ -137,7 +144,7 @@ func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, pro
 		Timeout:     c.captureTimeout,
 		MaxQueueAge: c.maxQueueAge,
 		Run: func(jobCtx context.Context) {
-			c.publish(jobCtx, roomID, userID, threadID, promptText, answer, model)
+			_ = c.publish(jobCtx, req)
 		},
 		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) {
 			if outcome == workerpool.JobOutcomeStale {
@@ -158,6 +165,62 @@ func (c *Coordinator) Enqueue(ctx context.Context, roomID, userID, threadID, pro
 	}
 
 	c.metrics.ObserveBotMemoryCaptureEnqueueFailure()
+}
+
+// Capture는 durable caller가 결과를 확인한 뒤 원본 outbox를 정리할 수 있도록
+// managed queue의 publish 완료까지 기다린다.
+func (c *Coordinator) Capture(ctx context.Context, captureID, roomID, userID, threadID, promptText, answer, model string) error {
+	if c == nil || c.publisher == nil {
+		return ErrCaptureUnavailable
+	}
+
+	if captureID = strings.TrimSpace(captureID); captureID == "" {
+		return errors.New("memory capture id is required")
+	}
+
+	req := c.request(captureID, roomID, userID, threadID, promptText, answer, model)
+	if c.indexPool == nil {
+		if err := c.publish(ctx, req); err != nil {
+			return fmt.Errorf("capture memory inline: %w", err)
+		}
+
+		return nil
+	}
+
+	var (
+		result = make(chan error, 1)
+		once   sync.Once
+	)
+
+	complete := func(err error) { once.Do(func() { result <- err }) }
+	job := workerpool.JobSpec{
+		Context: ctx, Kind: "capture", Timeout: c.captureTimeout, MaxQueueAge: c.maxQueueAge,
+		Run: func(jobCtx context.Context) { complete(c.publish(jobCtx, req)) },
+		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) {
+			if outcome == workerpool.JobOutcomeSuccess {
+				return
+			}
+
+			if outcome == workerpool.JobOutcomeStale {
+				c.metrics.ObserveBotMemoryCaptureStaleDrop()
+			}
+
+			complete(fmt.Errorf("memory capture job ended with %s", outcome))
+		},
+	}
+
+	if !c.indexPool.TrySubmit(job) {
+		c.observePublishFailure("memory_capture_queue_full", roomID, errors.New("managed queue rejected capture"))
+
+		return errors.New("enqueue memory capture: managed queue full")
+	}
+
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("wait for memory capture: %w", context.Cause(ctx))
+	}
 }
 
 func (c *Coordinator) waitForPublishAllowance(ctx context.Context, roomID string) error {

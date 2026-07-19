@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	outputguard "github.com/park285/shared-go/pkg/outputguard"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -23,11 +25,11 @@ func (s Controller) executeGenerate(
 ) (cliproxy.CompletionResult, error) {
 	answer, err := generate(ctx, messages)
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("execute generation: %w", err)
+		return answer, fmt.Errorf("execute generation: %w", err)
 	}
 
 	if cause := context.Cause(ctx); cause != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("generation context done: %w", cause)
+		return answer, fmt.Errorf("generation context done: %w", cause)
 	}
 
 	return answer, nil
@@ -76,7 +78,13 @@ func (s Controller) generateAnswer(
 	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_started", attrs)
 
 	answer, err := s.executeGenerate(generationCtx, messages, generate)
+	s.observeWebSearchCalls(answer.WebSearchCalls)
+
 	if err != nil {
+		if s.handleBlockedGenerationOutput(ctx, meta, commandKind, generateStartedAt, err) {
+			return cliproxy.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
+		}
+
 		s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_failed", []any{
 			slog.Duration("elapsed", time.Since(generateStartedAt)),
 			slog.Any("error", err),
@@ -98,6 +106,33 @@ func (s Controller) generateAnswer(
 	}
 
 	return answer, nil
+}
+
+func (s Controller) observeWebSearchCalls(calls int) {
+	if s.Deps.WebSearchMetrics != nil {
+		s.Deps.WebSearchMetrics.ObserveWebSearchCalls(calls)
+	}
+}
+
+func (s Controller) handleBlockedGenerationOutput(
+	ctx context.Context,
+	meta *messageContext,
+	commandKind parse.CommandKind,
+	generateStartedAt time.Time,
+	err error,
+) bool {
+	if !errors.Is(err, outputguard.ErrRestrictedGeneratedText) {
+		return false
+	}
+
+	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "generation_blocked", []any{
+		slog.Duration("elapsed", time.Since(generateStartedAt)),
+		slog.Any("error", err),
+	})
+
+	s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate generated answer: %w", err))
+
+	return true
 }
 
 func (d Deps) llmMetrics() BotLLMMetrics {

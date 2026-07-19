@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"path/filepath"
 	"reflect"
@@ -105,6 +106,7 @@ func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T
 	setup.cfg.CLIProxyAPIKey = "kimi-key"
 	setup.cfg.CLIProxyProvider = "moonshot_chat_completions"
 	setup.cfg.CLIProxyModel = "kimi-k2.6"
+	setup.cfg.WebSearchMode = config.WebSearchModeDisabled
 	setup.cfg.ResponseSchemaDir = filepath.Join("..", "..", "configs", "schemas")
 	setup.cfg.UILabelsPath = filepath.Join("..", "..", "configs", "ui_labels.yml")
 	setup.cfg.ResponseRendererPath = filepath.Join("..", "..", "configs", "response_renderer.yml")
@@ -175,6 +177,7 @@ func TestNew(t *testing.T) {
 		oldCreateValkeyClient := createValkeyClient
 		oldBuildBotRuntimeForApp := buildBotRuntimeForApp
 		oldNewMetrics := newMetrics
+		oldOpenQuotaDBForBotInit := openQuotaDBForBotInit
 		oldOpenSessionMetadataRepo := openSessionMetadataRepo
 		oldVerifyRequiredSchema := verifyRequiredSchema
 
@@ -182,12 +185,16 @@ func TestNew(t *testing.T) {
 			createValkeyClient = oldCreateValkeyClient
 			buildBotRuntimeForApp = oldBuildBotRuntimeForApp
 			newMetrics = oldNewMetrics
+			openQuotaDBForBotInit = oldOpenQuotaDBForBotInit
 			openSessionMetadataRepo = oldOpenSessionMetadataRepo
 			verifyRequiredSchema = oldVerifyRequiredSchema
 		}()
 
 		newMetrics = observability.NewMetrics
 		createValkeyClient = func(string, bool) (valkey.Client, error) { return valkeyEnv.client, nil }
+		openQuotaDBForBotInit = func(context.Context, string, *config.Config, *slog.Logger) (*sql.DB, error) {
+			return sql.Open("pgx", testUnavailablePostgresURL)
+		}
 		openSessionMetadataRepo = newStubSessionMetadataRepoOpener(t)
 		verifyRequiredSchema = func(context.Context, dbmigrate.PGXQueryer) error { return nil }
 		buildBotRuntimeForApp = func(context.Context, *botBuildInput) (builtBotRuntime, error) {
@@ -197,7 +204,7 @@ func TestNew(t *testing.T) {
 			}, nil
 		}
 
-		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, LogMaxSizeMB: 5, LogMaxBackups: 5, LogMaxAgeDays: 30, LogCompress: true, ValkeyURL: "redis://127.0.0.1:6379/0", ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true}, IrisConfig: config.IrisConfig{IrisWebhookToken: "webhook-token"}, MemoryStoreConfig: config.MemoryStoreConfig{MemoryTopK: 5, MemoryContextLimit: 3, IndexingTimeout: time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir}})
+		app, err := New(t.Context(), &config.Config{ServerPort: 30001, LogLevel: slog.LevelInfo, LogDir: dir, LogFile: defaultLogFileName, LogMaxSizeMB: 5, LogMaxBackups: 5, LogMaxAgeDays: 30, LogCompress: true, ValkeyURL: testValkeyURL, ObservabilityConfig: config.ObservabilityConfig{MetricsEnabled: true}, IrisConfig: config.IrisConfig{IrisWebhookToken: "webhook-token"}, MemoryStoreConfig: config.MemoryStoreConfig{DatabaseURL: testUnavailablePostgresURL, MemoryTopK: 5, MemoryContextLimit: 3, IndexingTimeout: time.Second}, WebhookConfig: config.WebhookConfig{WebhookWorkerCount: 1, WebhookQueueSize: 1, WebhookEnqueueTimeout: time.Millisecond, WebhookHandlerTimeout: time.Millisecond, WebhookDedupTTL: time.Second, WebhookDedupTimeout: time.Millisecond}, HTTPServerConfig: config.HTTPServerConfig{HTTPTransports: []string{"h3"}, HTTPReadHeaderTimeout: time.Second, HTTPIdleTimeout: time.Second}, AssetPathsConfig: config.AssetPathsConfig{MessagesPath: paths.messagesPath, PromptsPath: paths.promptsPath, UserTemplatesDir: paths.userTemplatesDir}})
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}

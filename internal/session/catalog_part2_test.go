@@ -130,6 +130,10 @@ func seedManagedSessionBundle(ctx context.Context, t *testing.T, client valkey.C
 		t.Fatalf("Xadd(segments) error = %v", err)
 	}
 
+	if err := client.Do(ctx, client.B().Sadd().Key(memoryv2.AppliedExchangesKey(sessionID)).Member("message:seed").Build()).Error(); err != nil {
+		t.Fatalf("Sadd(applied exchanges) error = %v", err)
+	}
+
 	if ttlSeconds <= 0 {
 		return
 	}

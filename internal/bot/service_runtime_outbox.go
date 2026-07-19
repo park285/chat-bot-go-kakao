@@ -1,0 +1,100 @@
+package bot
+
+import (
+	"context"
+	"errors"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+)
+
+func (r serviceAnswerRuntime) ReportQuestionUsageFailure(ctx context.Context) {
+	reportQuestionProcessingFailure(ctx, r.Service)
+}
+
+func (r serviceAnswerRuntime) HandleQuestionReplyError(ctx context.Context, meta *messageContext, err error) {
+	var messageKey, failureLog string
+
+	switch {
+	case errors.Is(err, usage.ErrSessionDeletionInProgress):
+		messageKey = "bot.session.errors.delete_retry_required"
+		failureLog = "send_session_deletion_in_progress_message_failed"
+	case errors.Is(err, usage.ErrSessionDeleted):
+		messageKey = "bot.session.errors.deleted_active"
+		failureLog = "send_deleted_active_session_message_failed"
+	default:
+		r.ReportQuestionUsageFailure(ctx)
+
+		return
+	}
+
+	if !r.sendReplyWithPolicy(ctx, meta, r.messages.Get(messageKey), replyPolicy{failureLog: failureLog}) {
+		r.ReportQuestionUsageFailure(ctx)
+
+		return
+	}
+
+	if r.questionStatus.reportPermanent != nil {
+		r.questionStatus.reportPermanent(ctx)
+
+		return
+	}
+
+	webhookinbox.ReportProcessingPermanentFailure(ctx)
+}
+
+func (r serviceAnswerRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *messageContext) {
+	if blockQuestionReply(ctx, r.Service, meta) {
+		webhookinbox.ReportProcessingPermanentFailure(ctx)
+
+		return
+	}
+
+	reportQuestionProcessingFailure(ctx, r.Service)
+}
+
+func (r serviceAnswerRuntime) LoadQuestionReply(ctx context.Context, meta *messageContext) (answer.StagedReply, bool, error) {
+	staged, found, err := loadQuestionReply(ctx, r.Service, meta)
+
+	return stagedReplyToAnswer(staged), found, err
+}
+
+func (r serviceAnswerRuntime) StageQuestionReply(ctx context.Context, meta *messageContext, staged answer.StagedReply) (answer.StagedReply, error) {
+	result, err := stageQuestionReply(ctx, r.Service, meta, usage.StagedReply{
+		ReplyText: staged.ReplyText, StorageText: staged.StorageText,
+		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
+		CachedInput: staged.Usage.CachedInput, ReasoningOutput: staged.Usage.ReasoningOutput, Model: staged.Model,
+	})
+	if err == nil && result.Canceled && result.ActiveSessionID != "" {
+		err = usage.ErrSessionDeleted
+	}
+
+	return stagedReplyToAnswer(result), err
+}
+
+func stagedReplyToAnswer(staged usage.StagedReply) answer.StagedReply {
+	return answer.StagedReply{
+		CanonicalMessageID: staged.CanonicalMessageID,
+		ReplyText:          staged.ReplyText, StorageText: staged.StorageText,
+		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
+		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
+		CaptureThreadID: staged.CaptureThreadID, MemoryEnabled: staged.MemoryEnabled,
+		Usage: cliproxy.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
+		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
+		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,
+	}
+}
+
+func (r serviceAnswerRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {
+	return markQuestionReplyDelivered(ctx, r.Service, meta, tokenUsage)
+}
+
+func (r serviceAnswerRuntime) ClearQuestionReply(ctx context.Context, meta *messageContext) bool {
+	return clearQuestionReply(ctx, r.Service, meta)
+}
+
+func (r serviceAnswerRuntime) SendAnswerConfirmed(ctx context.Context, meta *messageContext, staged answer.StagedReply) (answer.DeliveryOutcome, bool) {
+	return sendStagedAnswerConfirmed(ctx, r.Service, meta, staged)
+}

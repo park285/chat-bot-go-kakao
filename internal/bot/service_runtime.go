@@ -31,6 +31,14 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		return nil
 	}
 
+	var errs []error
+
+	if s.serviceFeatureDeps != nil && s.questionStatus.pruner != nil {
+		if err := s.questionStatus.pruner.stop(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("stop question usage pruner: %w", err))
+		}
+	}
+
 	type closeTarget struct {
 		name string
 		pool managedTaskQueue
@@ -72,7 +80,6 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		})
 	}
 
-	errs := make([]error, 0, len(targets))
 	for range targets {
 		if err := <-result; err != nil {
 			errs = append(errs, err)
@@ -95,9 +102,14 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
+	observeLegacyImageAlias(s, parsed)
 
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return
+	}
+
+	if shouldLoadThreadReplyPreference(parsed) {
+		loadThreadReplyPreference(ctx, s, meta)
 	}
 
 	if s.handleIncomingAttachedImage(ctx, msg, meta, parsed) {
@@ -128,6 +140,19 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 		s.observeIgnoredCommand()
 
 		return
+	}
+}
+
+func shouldLoadThreadReplyPreference(parsed parse.ParsedCommand) bool {
+	if !parsed.Accepted {
+		return false
+	}
+
+	switch parsed.Kind {
+	case parse.CommandAskUsage, parse.CommandAskUsageText, parse.CommandThreadRepliesOn, parse.CommandThreadRepliesOff:
+		return false
+	default:
+		return true
 	}
 }
 
@@ -265,31 +290,12 @@ func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *mes
 	logIncomingMessage(logger, msg, meta, parsed)
 }
 
-func (s *Service) handleAskUsageCommand(ctx context.Context, meta *messageContext, _ parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
-	s.metrics.ObserveBotAskAccepted()
-
-	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.usage"), replyPolicy{
-		failureLog: "send_usage_message_failed",
-		observeSuccess: func(metrics botMetrics) {
-			metrics.ObserveBotUsageReply()
-		},
-	})
-}
-
 func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, parsed parse.ParsedCommand) {
 	if s.rejectIfBanned(meta) {
 		return
 	}
 
-	if !s.resolveActiveSessionUnderLock(ctx, meta) {
-		return
-	}
-
-	release, ok := s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
+	release, ok := resolveSessionAndAcquireAsk(ctx, s, meta)
 	if !ok {
 		return
 	}
@@ -305,6 +311,35 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *messageContext, pa
 	s.metrics.ObserveBotAskAccepted()
 }
 
+// resolveSessionAndAcquireAsk는 session→ask 순서로 두 lock을 겹쳐 잡아
+// active session resolve와 ask admission 사이의 삭제 선점을 막는다.
+func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *messageContext) (func(), bool) {
+	if s.catalog == nil {
+		return s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
+	}
+
+	releaseSession, ok := s.acquireUserLock(ctx, meta, userLockScopeSession, sessioncmd.SessionLockTimeout)
+	if !ok {
+		return nil, false
+	}
+
+	if !resolveActiveSession(ctx, s, meta) {
+		releaseSession()
+
+		return nil, false
+	}
+
+	releaseAsk, askOK := s.acquireUserLock(ctx, meta, userLockScopeAsk, askLockTimeout(s))
+
+	releaseSession()
+
+	if !askOK {
+		return nil, false
+	}
+
+	return releaseAsk, true
+}
+
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messageContext) bool {
 	if s.catalog == nil {
 		return true
@@ -315,10 +350,13 @@ func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *messa
 		return false
 	}
 
+	defer releaseSession()
+
+	return resolveActiveSession(ctx, s, meta)
+}
+
+func resolveActiveSession(ctx context.Context, s *Service, meta *messageContext) bool {
 	err := (sessioncmd.Controller{Deps: sessionCmdDeps(s)}).ResolveActiveSession(ctx, meta)
-
-	releaseSession()
-
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("resolve_active_session_failed",

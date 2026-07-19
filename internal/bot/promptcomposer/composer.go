@@ -38,7 +38,7 @@ const (
 	messageRoleDeveloper    = "developer"
 	messageRoleUser         = "user"
 	messageRoleAssistant    = "assistant"
-	promptTimeContextLayout = "15:04"
+	promptTimeContextLayout = "2006-01-02 15:04"
 )
 
 func NewComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard Guard, logger *slog.Logger) *Composer {

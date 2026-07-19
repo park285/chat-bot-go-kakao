@@ -82,7 +82,7 @@ func (r serviceSessionRuntime) AcquireAskLockForMutation(ctx context.Context, me
 }
 
 func sessionCmdDeps(s *Service) sessioncmd.Deps {
-	return sessioncmd.Deps{
+	deps := sessioncmd.Deps{
 		Catalog:               s.catalog,
 		MetadataRepo:          s.metadataRepo,
 		Sessions:              s.sessions,
@@ -98,4 +98,10 @@ func sessionCmdDeps(s *Service) sessioncmd.Deps {
 		LongTermMemoryEnabled: s.longTermMemoryEnabled,
 		Runtime:               serviceSessionRuntime{s},
 	}
+
+	if coordinator, ok := s.questionStatus.usage.(sessioncmd.SessionReplyDeletionCoordinator); ok {
+		deps.ReplyOutbox = coordinator
+	}
+
+	return deps
 }

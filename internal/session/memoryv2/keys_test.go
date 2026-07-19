@@ -25,6 +25,10 @@ func TestSessionMemoryKeys(t *testing.T) {
 		t.Fatalf("SegmentsKey() = %q, want %q", got, "chatbot:session:{sid-1}:segments")
 	}
 
+	if got := AppliedExchangesKey("sid-1"); got != "chatbot:session:{sid-1}:applied_exchanges" {
+		t.Fatalf("AppliedExchangesKey() = %q, want %q", got, "chatbot:session:{sid-1}:applied_exchanges")
+	}
+
 	if got := PinnedKey("sid-1"); got != "chatbot:session-pinned:{sid-1}" {
 		t.Fatalf("PinnedKey() = %q, want %q", got, "chatbot:session-pinned:{sid-1}")
 	}

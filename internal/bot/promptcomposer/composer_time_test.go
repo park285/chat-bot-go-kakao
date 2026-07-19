@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 var promptComposerClockTestMu sync.Mutex
@@ -39,6 +41,14 @@ func TestSetCurrentTimeInKSTReplacesAndRestoresClock(t *testing.T) {
 	restore()
 
 	assert.Equal(t, base, CurrentTimeInKSTNow())
+}
+
+func TestPromptTimeContextLayoutIncludesKSTDate(t *testing.T) {
+	t.Parallel()
+
+	value := time.Date(2026, time.July, 19, 8, 9, 0, 0, bottypes.KSTZone)
+
+	assert.Equal(t, "2026-07-19 08:09", value.Format(promptTimeContextLayout))
 }
 
 func lockPromptComposerClock(t *testing.T) {

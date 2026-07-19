@@ -9,6 +9,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/observability/answermetrics"
 )
 
+var answerDurationBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30}
+
 type answerMetrics struct {
 	promiseCorrectionDuration *obsmetrics.Histogram
 	promiseCorrectionTerminal *obsmetrics.CounterVec
@@ -23,7 +25,7 @@ func newAnswerMetrics() answerMetrics {
 }
 
 func newPromiseCorrectionDurationMetric() *obsmetrics.Histogram {
-	return obsmetrics.NewHistogram(webSearchDurationBuckets)
+	return obsmetrics.NewHistogram(answerDurationBuckets)
 }
 
 func newPromiseCorrectionTerminalMetric() *obsmetrics.CounterVec {

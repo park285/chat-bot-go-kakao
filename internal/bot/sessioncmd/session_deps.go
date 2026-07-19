@@ -17,6 +17,7 @@ type Controller struct {
 type Deps struct {
 	Catalog               Catalog
 	MetadataRepo          MetadataRepo
+	ReplyOutbox           SessionReplyDeletionCoordinator
 	Sessions              SessionStore
 	Memory                MemoryContextClient
 	Logger                *slog.Logger
@@ -71,6 +72,12 @@ type MetadataRepo interface {
 
 type SessionStore interface {
 	Reset(ctx context.Context, roomID, threadID, userID string) error
+}
+
+type SessionReplyDeletionCoordinator interface {
+	PrepareSessionDeletion(ctx context.Context, sessionID string) error
+	CommitSessionDeletion(ctx context.Context, sessionID string) error
+	AbortSessionDeletion(ctx context.Context, sessionID string) error
 }
 
 type MemoryContextClient interface {

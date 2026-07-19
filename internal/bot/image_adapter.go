@@ -36,7 +36,10 @@ func imageMetaFromMessageContext(meta *messageContext) *image.MessageMeta {
 		RoomLinkID:             meta.RoomLinkID,
 		UserID:                 meta.UserID,
 		SenderName:             meta.SenderName,
+		CanonicalMessageID:     meta.CanonicalMessageID,
 		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
+		ThreadRepliesEnabled:   meta.ThreadRepliesEnabled,
+		ThreadRepliesKnown:     meta.ThreadRepliesKnown,
 	}
 }
 

@@ -99,6 +99,15 @@ type stubMemoryContextClient struct {
 	setCalls         int
 	setEnabled       bool
 	setErr           error
+	threadReplies    bool
+	threadRepliesSet bool
+	threadRepliesErr error
+	threadReplyReads int
+	threadReadStart  chan struct{}
+	threadReadBlock  chan struct{}
+	setThreadCalls   int
+	setThreadReplies bool
+	setThreadErr     error
 	chatSettings     UserChatSettings
 	chatSettingsErr  error
 	chatSetCalls     int
@@ -303,6 +312,10 @@ bot:
     already_disabled: "memory_already_disabled"
     already_enabled: "memory_already_enabled"
     toggle_failed: "memory_toggle_failed"
+  session:
+    errors:
+      delete_retry_required: "delete_retry_required"
+      deleted_active: "deleted_active"
   notify:
     progress: "notify_progress"
     progress_extended: "notify_progress_extended"

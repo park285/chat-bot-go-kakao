@@ -1,0 +1,192 @@
+package bot
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+)
+
+type maintenanceUsageRepo struct {
+	mu         sync.Mutex
+	calls      int
+	alwaysFull bool
+	block      bool
+	started    chan struct{}
+}
+
+type questionUsagePruneSaturationMetrics struct {
+	noopBotMetrics
+
+	saturations int
+}
+
+func (m *questionUsagePruneSaturationMetrics) ObserveQuestionUsagePruneSaturation() {
+	m.saturations++
+}
+
+func (*maintenanceUsageRepo) Record(context.Context, string, string, int64) error { return nil }
+
+func (*maintenanceUsageRepo) Get(context.Context, string) (usage.DailyUsage, error) {
+	return usage.DailyUsage{}, nil
+}
+
+func (r *maintenanceUsageRepo) PruneBefore(ctx context.Context, _ time.Time, limit int) (int64, error) {
+	r.mu.Lock()
+
+	r.calls++
+	r.mu.Unlock()
+
+	if r.started != nil {
+		select {
+		case r.started <- struct{}{}:
+		default:
+		}
+	}
+
+	if r.block {
+		<-ctx.Done()
+
+		return 0, fmt.Errorf("blocked prune canceled: %w", ctx.Err())
+	}
+
+	if r.alwaysFull {
+		return int64(limit), nil
+	}
+
+	return 0, nil
+}
+
+func (r *maintenanceUsageRepo) callCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.calls
+}
+
+func TestQuestionUsagePrunePassDrainsOnlyBoundedBatches(t *testing.T) {
+	repo := &maintenanceUsageRepo{alwaysFull: true}
+	svc := testUsagePruneService(repo, time.Second)
+	metrics := &questionUsagePruneSaturationMetrics{}
+
+	var logs bytes.Buffer
+
+	svc.metrics = metrics
+	svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
+
+	if err := executeQuestionUsagePrunePass(t.Context(), svc, time.Now()); err != nil {
+		t.Fatalf("executeQuestionUsagePrunePass() error = %v", err)
+	}
+
+	if got := repo.callCount(); got != usagePruneMaxBatches {
+		t.Fatalf("prune batch calls = %d, want bounded %d", got, usagePruneMaxBatches)
+	}
+
+	if metrics.saturations != 1 {
+		t.Fatalf("prune saturation metric = %d, want 1", metrics.saturations)
+	}
+
+	if got := strings.Count(logs.String(), "question_usage_prune_saturated"); got != 1 {
+		t.Fatalf("prune saturation warning count = %d, want 1: %q", got, logs.String())
+	}
+
+	for _, marker := range []string{"batches=4", "batch_size=1000"} {
+		if !strings.Contains(logs.String(), marker) {
+			t.Fatalf("prune saturation log = %q, want marker %q", logs.String(), marker)
+		}
+	}
+}
+
+func TestQuestionUsagePrunePassDoesNotSignalSaturationWhenBatchDrains(t *testing.T) {
+	repo := &maintenanceUsageRepo{}
+	svc := testUsagePruneService(repo, time.Second)
+	metrics := &questionUsagePruneSaturationMetrics{}
+
+	var logs bytes.Buffer
+
+	svc.metrics = metrics
+	svc.logger = slog.New(slog.NewTextHandler(&logs, nil))
+
+	if err := executeQuestionUsagePrunePass(t.Context(), svc, time.Now()); err != nil {
+		t.Fatalf("executeQuestionUsagePrunePass() error = %v", err)
+	}
+
+	if got := repo.callCount(); got != 1 {
+		t.Fatalf("prune batch calls = %d, want 1", got)
+	}
+
+	if metrics.saturations != 0 {
+		t.Fatalf("prune saturation metric = %d, want 0", metrics.saturations)
+	}
+
+	if strings.Contains(logs.String(), "question_usage_prune_saturated") {
+		t.Fatalf("normal prune log = %q, want no saturation event", logs.String())
+	}
+}
+
+func TestQuestionUsagePrunerRunsImmediatelyAndPeriodicallyWhileIdle(t *testing.T) {
+	repo := &maintenanceUsageRepo{started: make(chan struct{}, 4)}
+	svc := testUsagePruneService(repo, time.Second)
+	lifecycle := startQuestionUsagePruner(svc, 10*time.Millisecond)
+
+	if lifecycle == nil {
+		t.Fatal("startQuestionUsagePruner() = nil")
+	}
+
+	for range 2 {
+		select {
+		case <-repo.started:
+		case <-time.After(time.Second):
+			t.Fatal("idle usage pruner did not run immediate and periodic passes")
+		}
+	}
+
+	if err := lifecycle.stop(t.Context()); err != nil {
+		t.Fatalf("stop() error = %v", err)
+	}
+}
+
+func TestServiceCloseContextCancelsAndWaitsForUsagePruner(t *testing.T) {
+	repo := &maintenanceUsageRepo{block: true, started: make(chan struct{}, 1)}
+	svc := testUsagePruneService(repo, time.Minute)
+
+	svc.serviceAsyncDeps = &serviceAsyncDeps{}
+	svc.questionStatus.pruner = startQuestionUsagePruner(svc, time.Hour)
+
+	select {
+	case <-repo.started:
+	case <-time.After(time.Second):
+		t.Fatal("usage pruner did not start immediate pass")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	if err := svc.CloseContext(ctx); err != nil {
+		t.Fatalf("CloseContext() error = %v", err)
+	}
+
+	select {
+	case <-svc.questionStatus.pruner.done:
+	default:
+		t.Fatal("CloseContext() returned before usage pruner exited")
+	}
+}
+
+func testUsagePruneService(repo questionUsageRepository, timeout time.Duration) *Service {
+	return &Service{
+		serviceCoreDeps: &serviceCoreDeps{},
+		serviceFeatureDeps: &serviceFeatureDeps{questionStatus: questionStatusDeps{
+			usage:         repo,
+			retentionDays: 30,
+			lookupTimeout: timeout,
+		}},
+		serviceRuntimeConfig: &serviceRuntimeConfig{},
+	}
+}

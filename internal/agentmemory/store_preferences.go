@@ -61,6 +61,48 @@ func (s *Store) SetMemoryEnabled(ctx context.Context, userID string, enabled boo
 	return nil
 }
 
+// ThreadRepliesEnabled는 사용자별 답장 쓰레드 설정을 반환한다. 저장된 행이 없으면 기존 동작인 true다.
+func (s *Store) ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error) {
+	if s == nil || s.pool == nil {
+		return true, nil
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return true, nil
+	}
+
+	var enabled bool
+
+	err := s.pool.QueryRow(ctx, queryGetThreadReplies, userID).Scan(&enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+
+	if err != nil {
+		return true, fmt.Errorf("query thread reply preference: %w", err)
+	}
+
+	return enabled, nil
+}
+
+func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error {
+	if s == nil || s.pool == nil {
+		return errors.New("agentmemory store unavailable")
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return errors.New("user id is required")
+	}
+
+	if _, err := s.pool.Exec(ctx, querySetThreadReplies, userID, enabled); err != nil {
+		return fmt.Errorf("upsert thread reply preference: %w", err)
+	}
+
+	return nil
+}
+
 func (s *Store) GetChatSettings(ctx context.Context, userID string) (ChatSettings, error) {
 	if s == nil || s.pool == nil {
 		return ChatSettings{}, nil

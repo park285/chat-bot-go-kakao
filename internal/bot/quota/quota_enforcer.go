@@ -49,6 +49,12 @@ type Reservation struct {
 	UsedDate  time.Time
 }
 
+type Snapshot struct {
+	Used     int
+	Limit    int
+	UsedDate time.Time
+}
+
 type Enforcer struct {
 	repo        Repo
 	limit       int
@@ -84,6 +90,22 @@ func NewUnavailableEnforcer(limit int, failOpen bool, logger *slog.Logger) *Enfo
 }
 
 func (e *Enforcer) Limit() int { return e.limit }
+
+// Snapshot은 예약을 만들지 않고 오늘의 KST 사용량만 읽는다.
+func (e *Enforcer) Snapshot(ctx context.Context, userID string) (Snapshot, error) {
+	if e == nil || e.unavailable || e.repo == nil {
+		return Snapshot{}, ErrUnavailable
+	}
+
+	today := kstToday(e.now())
+
+	used, err := e.repo.GetUsage(ctx, userID, today)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("get image quota snapshot: %w", err)
+	}
+
+	return Snapshot{Used: used, Limit: e.limit, UsedDate: today}, nil
+}
 
 func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, error) {
 	if e == nil {

@@ -29,7 +29,7 @@ type mentionInboxDelivery struct {
 }
 
 func newMentionInboxDelivery(opts *Options, logger *slog.Logger) *mentionInboxDelivery {
-	if opts == nil || isNilDependency(opts.MentionInboxRepository) {
+	if opts == nil || !opts.MentionInboxEnabled || isNilDependency(opts.MentionInboxRepository) {
 		return nil
 	}
 

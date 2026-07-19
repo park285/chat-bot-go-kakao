@@ -10,6 +10,7 @@ from pathlib import Path
 EXCLUDED_DIRS = {
     ".git",
     ".tmp",
+    ".tools",
     "artifacts",
     "dist",
     "build",

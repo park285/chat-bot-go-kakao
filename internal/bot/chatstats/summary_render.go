@@ -41,7 +41,7 @@ func renderChatSummaryPromptMessagesJSON(messages []chatSummarySourceMessage) st
 		out = append(out, chatSummaryPromptMessage{
 			ID:        msg.ID,
 			UserID:    msg.UserID,
-			Speaker:   sanitizeChatSummaryField(msg.Speaker, 80),
+			Speaker:   sanitizeChatSummarySpeaker(msg.Speaker, msg.UserID),
 			Message:   sanitizeChatSummaryField(msg.Message, 1024),
 			CreatedAt: msg.CreatedAt,
 		})
@@ -80,6 +80,15 @@ func sanitizeChatSummaryField(value string, maxRunes int) string {
 	}
 
 	return value
+}
+
+func sanitizeChatSummarySpeaker(value string, userID int64) string {
+	value = sanitizeChatSummaryField(chatStatsDisplayName(value), 80)
+	if value != "" {
+		return value
+	}
+
+	return "user:" + strconv.FormatInt(userID, 10)
 }
 
 func parseSummaryInt64(raw, label string) (int64, error) {

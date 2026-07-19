@@ -217,6 +217,7 @@ bot:
     load_done: "loaded {Seq}"
     errors:
       unavailable: "session_unavailable"
+      delete_retry_required: "delete_retry_required"
       not_found: "session_not_found"
       invalid_number: "invalid_number"
       already_current: "already_current"
@@ -287,6 +288,7 @@ bot:
     delete_done: "deleted {Seq}"
     errors:
       unavailable: "session_unavailable"
+      delete_retry_required: "delete_retry_required"
       not_found: "session_not_found"
       invalid_number: "invalid_number"
       already_current: "already_current"

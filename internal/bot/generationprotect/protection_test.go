@@ -73,6 +73,19 @@ func TestGenerationProtectionOwnsOneRequestLifetime(t *testing.T) {
 	require.ErrorIs(t, second.Validate(secondProtected), outputguard.ErrRestrictedGeneratedText)
 }
 
+func TestGenerationProtectionErrorReportsReasonMetadataWithoutProtectedText(t *testing.T) {
+	t.Parallel()
+
+	protected := longProtectionTestText("private marker")
+	protection, err := NewFromInstructionTexts(protected)
+	require.NoError(t, err)
+
+	err = protection.Validate(protected)
+	require.ErrorIs(t, err, outputguard.ErrRestrictedGeneratedText)
+	assert.Contains(t, err.Error(), "reason_codes=")
+	assert.NotContains(t, err.Error(), protected)
+}
+
 func TestGenerationProtectionBlocksLongSeparatorProtectedCopy(t *testing.T) {
 	t.Parallel()
 
@@ -96,6 +109,37 @@ func TestGenerationProtectionBlocksLongSeparatorProtectedCopy(t *testing.T) {
 	}
 
 	assert.NoError(t, protection.Validate("internal public boundary"))
+}
+
+func TestGenerationProtectionBlocksProtectedTextEncodedInHTTPSURL(t *testing.T) {
+	t.Parallel()
+
+	protected := longProtectionTestText("private URL marker")
+	protection, err := NewFromInstructionTexts(protected)
+	require.NoError(t, err)
+
+	output := "source: https://example.com/?q=" + url.QueryEscape(protected)
+	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
+}
+
+func TestGenerationProtectionBlocksRoleLeakSplitAcrossHTTPSURL(t *testing.T) {
+	t.Parallel()
+
+	protection, err := NewFromInstructionTexts(longProtectionTestText("private marker"))
+	require.NoError(t, err)
+
+	output := "internal https://example.test/instruction says"
+	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
+}
+
+func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
+	t.Parallel()
+
+	protection, err := NewFromInstructionTexts(strings.Repeat("example data ", 12))
+	require.NoError(t, err)
+
+	output := strings.Repeat("ZXhhbXBsZQ== ", 3) + "https://source.invalid/path?utm_source=openai"
+	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
 }
 
 func TestGenerationProtectionRetainsOnlyBoundGuardAndMetadata(t *testing.T) {

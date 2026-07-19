@@ -21,7 +21,7 @@ func TestCountInputTokens(t *testing.T) {
 		}
 
 		body := decodeRequestBody(t, r)
-		assertCompleteRequestBody(t, body, true)
+		assertInputTokenRequestBody(t, body)
 
 		if _, ok := body["stream"]; ok {
 			t.Fatalf("stream = %#v, want omitted", body["stream"])
@@ -47,6 +47,43 @@ func TestCountInputTokens(t *testing.T) {
 
 	if got != 456 {
 		t.Fatalf("CountInputTokens() = %d, want %d", got, 456)
+	}
+}
+
+func assertInputTokenRequestBody(t *testing.T, body map[string]any) {
+	t.Helper()
+
+	assertCompleteRequestCommonBody(t, body)
+
+	if body["tool_choice"] != toolChoiceAuto {
+		t.Fatalf("tool_choice = %#v, want %q", body["tool_choice"], toolChoiceAuto)
+	}
+
+	input, ok := body["input"].([]any)
+	if !ok || len(input) != 2 {
+		t.Fatalf("input = %#v, want 2 typed messages", body["input"])
+	}
+
+	assertInputTokenTextMessage(t, input[0], messageRoleDeveloper, testLabeledInvariant, "input[0]")
+	assertInputTokenTextMessage(t, input[1], testRoleUser, "hi", "input[1]")
+}
+
+func assertInputTokenTextMessage(t *testing.T, raw any, role, text, label string) {
+	t.Helper()
+
+	message, ok := raw.(map[string]any)
+	if !ok || message[payloadFieldType] != payloadTypeMessage || message[payloadFieldRole] != role {
+		t.Fatalf("%s = %#v, want typed %s message", label, raw, role)
+	}
+
+	content, ok := message[payloadFieldContent].([]any)
+	if !ok || len(content) != 1 {
+		t.Fatalf("%s.content = %#v, want one typed text part", label, message[payloadFieldContent])
+	}
+
+	part, ok := content[0].(map[string]any)
+	if !ok || part[payloadFieldType] != payloadTypeInputText || part["text"] != text {
+		t.Fatalf("%s.content[0] = %#v, want input_text %q", label, content[0], text)
 	}
 }
 

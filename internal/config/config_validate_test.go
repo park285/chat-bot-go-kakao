@@ -2,6 +2,7 @@ package config
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,22 @@ func TestValidateRejectsRetiredSessionAllowedModels(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"SESSION_ALLOWED_MODELS is retired and must be removed from the rendered environment",
 	)
+}
+
+func TestValidateBotRejectsNonTerraChatModel(t *testing.T) {
+	cfg := &Config{}
+
+	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
+	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
+	cfg.CLIProxyModel = "gpt-5.6-luna"
+	cfg.CLIProxyProvider = "openai_responses"
+
+	problems := cfg.validateBotCLIProxy()
+	if slices.Contains(problems, "CHAT_MODEL must be gpt-5.6-terra") {
+		return
+	}
+
+	t.Fatalf("validateBotCLIProxy() problems = %q, want Terra-only rejection", problems)
 }
 
 func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {

@@ -32,6 +32,10 @@ func SegmentsKey(sid string) string {
 	return fmt.Sprintf("chatbot:session:{%s}:segments", sid)
 }
 
+func AppliedExchangesKey(sid string) string {
+	return fmt.Sprintf("chatbot:session:{%s}:applied_exchanges", sid)
+}
+
 func SessionBundleKeys(sid string) []string {
 	return []string{
 		RecentKey(sid),
@@ -39,6 +43,7 @@ func SessionBundleKeys(sid string) []string {
 		StateKey(sid),
 		MetaKey(sid),
 		SegmentsKey(sid),
+		AppliedExchangesKey(sid),
 	}
 }
 

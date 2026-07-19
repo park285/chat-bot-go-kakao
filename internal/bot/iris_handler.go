@@ -8,6 +8,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 type irisMessageHandlerAdapter struct {
@@ -24,11 +25,29 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 	}
 
 	incoming := incomingMessageFromIris(msg)
-	if !a.service.mentionInboxDelivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
-		return
+
+	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
+
+	if delivery := a.service.mentionInboxDelivery; delivery != nil {
+		if !delivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
+			return
+		}
 	}
 
 	a.service.HandleIncoming(ctx, &incoming)
+}
+
+func canonicalMessageIDFromIrisContext(ctx context.Context, msg *webhook.Message) string {
+	if messageID := webhookinbox.CanonicalMessageID(ctx); messageID != "" {
+		return messageID
+	}
+
+	messageID, err := webhookinbox.StableMessageID(msg)
+	if err != nil {
+		return ""
+	}
+
+	return messageID
 }
 
 func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {

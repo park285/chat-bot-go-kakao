@@ -12,9 +12,12 @@ import (
 	sharedjson "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 )
 
 var ErrPromiseOnlyAnswer = errors.New("generated answer contains only a future-action promise")
+
+const promiseCorrectionInstruction = "이전 출력은 미래 행동 약속뿐이어서 사용할 수 없습니다. 제공된 컨텍스트만 사용해 지금 이 응답 안에서 완결된 답변을 작성하세요. 검색 도구를 호출하거나 나중에 확인하겠다고 약속하지 마세요."
 
 var promiseOnlyPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^\s*(?:관련\s*)?(?:출처를\s*)?(?:먼저\s*)?(?:찾아|검색|확인)(?:해|하여)?\s*(?:볼게요|보겠습니다|하겠습니다|할게요|드리겠습니다)[.!…\s]*$`),
@@ -63,6 +66,12 @@ func (s Controller) correctPromiseOnlyAnswer(
 		return answer, nil
 	}
 
+	if req != nil && req.AllowWebSearch {
+		s.observePromiseCorrection(PromiseCorrectionObservation{Status: PromiseCorrectionStatusUnavailable})
+
+		return cliproxy.CompletionResult{}, ErrPromiseOnlyAnswer
+	}
+
 	if req == nil || s.Deps.Generator == nil {
 		s.observePromiseCorrection(PromiseCorrectionObservation{Status: PromiseCorrectionStatusUnavailable})
 
@@ -71,12 +80,19 @@ func (s Controller) correctPromiseOnlyAnswer(
 
 	corrective := cliproxy.Message{
 		Role:    cliproxy.MessageRoleDeveloper,
-		Content: "이전 출력은 미래 행동 약속뿐이어서 사용할 수 없습니다. 제공된 컨텍스트만 사용해 지금 이 응답 안에서 완결된 답변을 작성하세요. 검색 도구를 호출하거나 나중에 확인하겠다고 약속하지 마세요.",
+		Content: promiseCorrectionInstruction,
 	}
 	correctedReq := *req
 
 	correctedReq.Messages = insertContextMessages(req.Messages, corrective)
 	correctedReq.AllowWebSearch = false
+
+	correctedProtection, err := generationprotect.NewGenerationProtection(correctedReq.Messages)
+	if err != nil {
+		s.observePromiseCorrection(PromiseCorrectionObservation{Status: PromiseCorrectionStatusUnavailable})
+
+		return cliproxy.CompletionResult{}, fmt.Errorf("protect corrective answer request: %w", err)
+	}
 
 	startedAt := time.Now()
 	corrected, err := s.Deps.Generator.Complete(ctx, &correctedReq)
@@ -88,6 +104,14 @@ func (s Controller) correctPromiseOnlyAnswer(
 		})
 
 		return cliproxy.CompletionResult{}, fmt.Errorf("correct promise-only answer: %w", err)
+	}
+
+	if validationErr := correctedProtection.Validate(corrected.Text); validationErr != nil {
+		s.observePromiseCorrection(PromiseCorrectionObservation{
+			Status: PromiseCorrectionStatusStillPromise, Called: true, Duration: duration,
+		})
+
+		return cliproxy.CompletionResult{}, fmt.Errorf("validate corrective answer: %w", validationErr)
 	}
 
 	if promiseOnlyAnswer(corrected.Text) {

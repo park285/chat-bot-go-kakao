@@ -50,7 +50,7 @@ func TestAskCommandUsageRejectsBannedUserEarly(t *testing.T) {
 		BannedUserIDs: []string{testBannedUser},
 	})
 
-	svc.HandleIncoming(t.Context(), askCommandMessage("!질문", testBannedUser))
+	svc.HandleIncoming(t.Context(), askCommandMessage(testAskBare, testBannedUser))
 
 	require.Empty(t, replier.messages)
 	require.Equal(t, 1, metrics.ignored)
@@ -65,13 +65,13 @@ func TestAskCommandUsageObservesAcceptedAndRepliesWithUsage(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newAskCommandTestService(t, replier, metrics, &stubGenerator{reply: "ok"}, Options{})
 
-	svc.HandleIncoming(t.Context(), askCommandMessage("!질문", captureTestUserID))
+	svc.HandleIncoming(t.Context(), askCommandMessage(testAskBare, captureTestUserID))
 
 	require.Equal(t, 1, metrics.askAccepted)
 	require.Equal(t, 1, metrics.usageReplies)
 	require.Len(t, replier.commands, 1)
 	require.Equal(t, captureTestRoomID, replier.commands[0].RoomID)
-	require.Contains(t, replier.commands[0].Message, "usage")
+	require.Equal(t, questionHelpPlaintext(), replier.commands[0].Message)
 }
 
 func TestAskCommandRejectsBannedUserEarly(t *testing.T) {

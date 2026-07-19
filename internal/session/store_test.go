@@ -9,6 +9,7 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/testutil"
 )
 
@@ -105,6 +106,71 @@ func TestAppendTurnPairAndLoad(t *testing.T) {
 
 	if loadedAfterThirdAppend.Turns[0].Content != "p1" || loadedAfterThirdAppend.Turns[5].Content != "a3" {
 		t.Fatalf("loaded turns = %#v, want append-only recent raw", loadedAfterThirdAppend.Turns)
+	}
+}
+
+func TestAppendTurnPairIdempotentUsesCanonicalKey(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := t.Context()
+
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:1"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", err)
+	}
+
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "changed", "changed", cliproxy.TokenUsage{}, "", "message:1"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent(retry) error = %v", err)
+	}
+
+	loaded, err := store.Load(ctx, "room", "thread", "user")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if len(loaded.Turns) != 2 || loaded.Turns[0].Content != "p1" || loaded.Turns[1].Content != "a1" {
+		t.Fatalf("loaded turns = %#v, want first exchange exactly once", loaded.Turns)
+	}
+}
+
+func TestRemoveAppliedExchangeWrappersUseMatchingSessionScope(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := t.Context()
+
+	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", cliproxy.TokenUsage{}, "", "message:scoped"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
+	}
+
+	if err := store.AppendTurnPairManagedIdempotent(ctx, "managed-session", "room", "user", "p2", "a2", cliproxy.TokenUsage{}, "", "message:managed"); err != nil {
+		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)
+	}
+
+	if err := store.RemoveAppliedExchange(ctx, "room", "thread", "user", "message:scoped"); err != nil {
+		t.Fatalf("RemoveAppliedExchange() error = %v", err)
+	}
+
+	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("room", "thread", "user"), "message:scoped", false)
+	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("managed-session", "", ""), "message:managed", true)
+
+	if err := store.RemoveManagedAppliedExchange(ctx, "managed-session", "message:managed"); err != nil {
+		t.Fatalf("RemoveManagedAppliedExchange() error = %v", err)
+	}
+
+	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("managed-session", "", ""), "message:managed", false)
+}
+
+func assertStoreAppliedExchangeMembership(t *testing.T, store *Store, sid, idempotencyKey string, want bool) {
+	t.Helper()
+
+	got, err := store.client.Do(t.Context(), store.client.B().Sismember().Key(memoryv2.AppliedExchangesKey(sid)).Member(idempotencyKey).Build()).AsBool()
+	if err != nil {
+		t.Fatalf("Sismember(%q) error = %v", idempotencyKey, err)
+	}
+
+	if got != want {
+		t.Fatalf("Sismember(%q) = %v, want %v", idempotencyKey, got, want)
 	}
 }
 

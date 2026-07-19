@@ -14,7 +14,10 @@ type PendingMeta struct {
 	RoomType               string `json:"roomType"`
 	RoomLinkID             string `json:"roomLinkId"`
 	UserID                 string `json:"userId"`
+	CanonicalMessageID     string `json:"canonicalMessageId"`
 	ThreadFromChatLogGraft bool   `json:"threadFromChatLogGraft"`
+	ThreadRepliesEnabled   bool   `json:"threadRepliesEnabled"`
+	ThreadRepliesKnown     bool   `json:"threadRepliesKnown"`
 }
 
 func SnapshotPendingMeta(meta *MessageMeta) PendingMeta {
@@ -31,7 +34,10 @@ func SnapshotPendingMeta(meta *MessageMeta) PendingMeta {
 		RoomType:               meta.RoomType,
 		RoomLinkID:             meta.RoomLinkID,
 		UserID:                 meta.UserID,
+		CanonicalMessageID:     meta.CanonicalMessageID,
 		ThreadFromChatLogGraft: meta.ThreadFromChatLogGraft,
+		ThreadRepliesEnabled:   meta.ThreadRepliesEnabled,
+		ThreadRepliesKnown:     meta.ThreadRepliesKnown,
 	}
 }
 
@@ -49,7 +55,10 @@ func (m *PendingMeta) ToMessageMeta() MessageMeta {
 		RoomType:               m.RoomType,
 		RoomLinkID:             m.RoomLinkID,
 		UserID:                 m.UserID,
+		CanonicalMessageID:     m.CanonicalMessageID,
 		ThreadFromChatLogGraft: m.ThreadFromChatLogGraft,
+		ThreadRepliesEnabled:   m.ThreadRepliesEnabled,
+		ThreadRepliesKnown:     m.ThreadRepliesKnown,
 	}
 }
 

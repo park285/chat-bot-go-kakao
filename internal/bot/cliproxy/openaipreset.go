@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/openai/openai-go/v3/responses"
 	sharedllm "github.com/park285/shared-go/pkg/llm"
 	"github.com/park285/shared-go/pkg/llm/openaipreset"
 )
@@ -83,9 +84,14 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 			return CompletionResult{}, fmt.Errorf("create completion response: %w", err)
 		}
 
-		output, err := validateCompletion(completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel)))
+		completion := completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel))
+
+		completion.WebSearchCalls = countWebSearchCalls(response.Output)
+		completion.Citations = extractResponseCitations(response.Output)
+
+		output, err := validateCompletion(completion)
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("validate local completion response: %w", err)
+			return completion, fmt.Errorf("validate local completion response: %w", err)
 		}
 
 		return output, nil
@@ -95,7 +101,7 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 	if breaker == nil {
 		output, err := run()
 		if err != nil {
-			return CompletionResult{}, fmt.Errorf("run local completion response: %w", err)
+			return output, fmt.Errorf("run local completion response: %w", err)
 		}
 
 		return output, nil
@@ -103,10 +109,22 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 
 	output, err := executeWithBreaker(ctx, breaker, run)
 	if err != nil {
-		return CompletionResult{}, fmt.Errorf("execute completion breaker: %w", err)
+		return output, fmt.Errorf("execute completion breaker: %w", err)
 	}
 
 	return output, nil
+}
+
+func countWebSearchCalls(items []responses.ResponseOutputItemUnion) int {
+	count := 0
+
+	for i := range items {
+		if items[i].Type == "web_search_call" {
+			count++
+		}
+	}
+
+	return count
 }
 
 func (c *Client) presetCompletionRequest(req *CompletionRequest) openaipreset.CompletionRequest {

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED_DIRS = {
     ".git",
     ".tmp",
+    ".tools",
     "artifacts",
     "dist",
     "build",

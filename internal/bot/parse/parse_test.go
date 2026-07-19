@@ -266,6 +266,37 @@ func TestParseCommand(t *testing.T) {
 	}
 }
 
+func TestParseCommand_AcceptsAccessibleQuestionHelp(t *testing.T) {
+	t.Parallel()
+
+	assertParsedCommand(t, ParseCommand("!도움 질문 텍스트"), true, CommandAskUsageText, "", nil)
+}
+
+func TestParseCommand_DistinguishesLegacyImageAlias(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name       string
+		input      string
+		wantKind   CommandKind
+		wantSource CommandSource
+	}{
+		{name: "legacy image question", input: "!이미지 이 사진 뭐야?", wantKind: CommandAskImage, wantSource: CommandSourceLegacyImage},
+		{name: "legacy image tip", input: "!이미지", wantKind: CommandAskImageTip, wantSource: CommandSourceLegacyImage},
+		{name: "current image question", input: "!질문 이미지 이 사진 뭐야?", wantKind: CommandAskImage, wantSource: CommandSourceCurrent},
+		{name: "current image tip", input: "!질문 이미지", wantKind: CommandAskImageTip, wantSource: CommandSourceCurrent},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := ParseCommand(test.input)
+			if !got.Accepted || got.Kind != test.wantKind || got.Source != test.wantSource {
+				t.Fatalf("ParseCommand(%q) = %#v, want kind %q source %q", test.input, got, test.wantKind, test.wantSource)
+			}
+		})
+	}
+}
+
 func TestParseCommand_WhoUnicodeWhitespace(t *testing.T) {
 	t.Parallel()
 

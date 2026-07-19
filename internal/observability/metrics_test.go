@@ -68,6 +68,8 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 	metrics.ObserveEnqueueFailure()
 	metrics.ObserveBotIgnored()
 	metrics.ObserveBotUsageReply()
+	metrics.ObserveBotLegacyImageAlias()
+	metrics.ObserveQuestionHelpCardsThrottled()
 	metrics.ObserveGuardReview()
 	metrics.ObserveBotSafetyBlocked()
 	metrics.ObserveBotTemplateFailure()
@@ -88,6 +90,8 @@ func TestMetricsHandlerRendersAllCounters(t *testing.T) {
 		"chat_bot_webhook_enqueue_failures_total 1",
 		"chat_bot_bot_ignored_total 1",
 		"chat_bot_bot_usage_replies_total 1",
+		"chat_bot_bot_legacy_image_alias_total 1",
+		"chat_bot_question_help_cards_throttled_total 1",
 		"chat_bot_guard_reviews_total 1",
 		"chat_bot_bot_safety_blocked_total 1",
 		"chat_bot_bot_template_failures_total 1",

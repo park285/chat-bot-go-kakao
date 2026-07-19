@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/websearch"
 )
 
 const testAnswerText = "answer"
@@ -57,115 +56,7 @@ func TestHandleAsk_PreflightCountsOncePerRequestWithoutSearch(t *testing.T) {
 	require.Equal(t, 1, generator.countCalls)
 	require.Equal(t, 1, sessions.compactCalls)
 	require.Len(t, generator.countRequests, 1)
-	assert.True(t, messagesContain(generator.countRequests[0], `"search_status":"disabled"`))
-	assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
-}
-
-func TestHandleAsk_PreflightCountsOnceForStatusOnlySearchResolution(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name       string
-		researcher *answerTestResearcher
-		status     string
-	}{
-		{
-			name: "not used",
-			researcher: &answerTestResearcher{
-				decision: websearch.Decision{NeedsSearch: false, Reason: websearch.DecisionReasonStable},
-			},
-			status: `"search_status":"not_used"`,
-		},
-		{
-			name:       "decision error",
-			researcher: &answerTestResearcher{decisionErr: errors.New("decision failed")},
-			status:     `"search_status":"decision_error"`,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			runtime := &stubRuntime{}
-			sessions := &stubCompactingSessionStore{}
-			generator := &stubCountingGenerator{
-				result: cliproxy.CompletionResult{
-					Text:  testAnswerText,
-					Model: testModel,
-					Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
-				},
-				count: 5000,
-			}
-
-			ctrl := Controller{Deps: Deps{
-				Runtime:             runtime,
-				Sessions:            sessions,
-				Memory:              &stubMemoryClient{},
-				Generator:           generator,
-				Guard:               &stubGuard{},
-				Metrics:             &stubMetrics{},
-				Logger:              testLogger(),
-				GenerationTimeout:   5 * time.Second,
-				WebSearchResearcher: test.researcher,
-			}}
-
-			ctrl.HandleAsk(t.Context(), testMeta(), "test question")
-
-			require.Equal(t, 1, test.researcher.decisionCalls)
-			require.Equal(t, 0, test.researcher.researchCalls)
-			require.Equal(t, 1, generator.completeCalls)
-			require.Equal(t, 1, generator.countCalls)
-			require.Equal(t, 1, sessions.compactCalls)
-			require.Len(t, generator.countRequests, 1)
-			assert.True(t, messagesContain(generator.countRequests[0], test.status))
-			assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
-		})
-	}
-}
-
-func TestHandleAsk_PreflightCountsOncePerRequestWithSearchUsed(t *testing.T) {
-	t.Parallel()
-
-	const researchContent = "SANITIZED_RESEARCH_JSON"
-
-	researcher := &answerTestResearcher{
-		decision: websearch.Decision{NeedsSearch: true, Reason: websearch.DecisionReasonCurrent, Query: testCurrentQuestion},
-		evidence: websearch.Evidence{Message: cliproxy.Message{Role: cliproxy.MessageRoleUser, Content: researchContent}},
-	}
-	runtime := &stubRuntime{}
-	sessions := &stubCompactingSessionStore{}
-	generator := &stubCountingGenerator{
-		result: cliproxy.CompletionResult{
-			Text:  testAnswerText,
-			Model: testModel,
-			Usage: cliproxy.TokenUsage{InputTokens: 5000, OutputTokens: 5},
-		},
-		count: 5000,
-	}
-
-	ctrl := Controller{Deps: Deps{
-		Runtime:             runtime,
-		Sessions:            sessions,
-		Memory:              &stubMemoryClient{},
-		Generator:           generator,
-		Guard:               &stubGuard{},
-		Metrics:             &stubMetrics{},
-		Logger:              testLogger(),
-		GenerationTimeout:   5 * time.Second,
-		ChatModel:           testModel,
-		WebSearchResearcher: researcher,
-	}}
-
-	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)
-
-	require.Equal(t, 1, researcher.decisionCalls)
-	require.Equal(t, 1, researcher.researchCalls)
-	require.Equal(t, 1, generator.completeCalls)
-	require.Equal(t, 1, generator.countCalls)
-	require.Equal(t, 1, sessions.compactCalls)
-	require.Len(t, generator.countRequests, 1)
-	assert.True(t, hasSeparatedSearchStatusAndEvidence(generator.countRequests[0], researchContent))
+	assert.False(t, messagesContain(generator.countRequests[0], `"search_status"`))
 	assert.Equal(t, 1, countLogStage(runtime.logStages, "input_tokens_preflight_counted"))
 }
 

@@ -60,6 +60,7 @@ type agentMemoryCapturePublisher struct {
 	logger    *slog.Logger
 }
 
+//nolint:wsl_v5 // completed fast path와 extract/apply transaction 단계를 순서대로 유지한다.
 func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcapture.CaptureRequest) error {
 	if p == nil || p.store == nil || p.extractor == nil {
 		return errors.New("agent memory capture publisher unavailable")
@@ -70,6 +71,15 @@ func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcap
 	}
 
 	captureInput := resolveAgentMemoryCaptureRequest(input)
+	captureInput.CaptureID = resolvedCaptureID(&captureInput)
+
+	completed, err := p.store.CaptureCompleted(ctx, captureInput.CaptureID)
+	if err != nil {
+		return fmt.Errorf("check completed memory capture: %w", err)
+	}
+	if completed {
+		return nil
+	}
 
 	extractionCtx, cancel, err := memoryExtractionContext(ctx, captureInput.CommitReserve)
 	if err != nil {
@@ -89,17 +99,18 @@ func (p *agentMemoryCapturePublisher) Publish(ctx context.Context, input *memcap
 		return fmt.Errorf("extract memory candidates: %w", err)
 	}
 
-	if len(candidates) == 0 {
-		return nil
+	records, err := p.capturedRecords(&captureInput, candidates)
+	if err != nil {
+		return fmt.Errorf("build captured memory records: %w", err)
 	}
 
-	stored, errs := p.upsertCandidates(ctx, &captureInput, candidates)
-	if p.logger != nil && stored > 0 {
-		p.logger.Info("memory_captured", slog.String("scope", agentmemory.Scope{RoomID: captureInput.RoomID, UserID: captureInput.UserID}.Key()), slog.String("room", captureInput.RoomID), slog.String("user_id", captureInput.UserID), slog.Int("candidates", len(candidates)), slog.Int("stored", stored))
+	scope := agentmemory.Scope{RoomID: captureInput.RoomID, UserID: captureInput.UserID, ThreadID: captureInput.ThreadID}
+	applied, err := p.store.ApplyCapture(ctx, captureInput.CaptureID, scope, records)
+	if err != nil {
+		return fmt.Errorf("apply memory capture: %w", err)
 	}
-
-	if len(errs) > 0 {
-		return errors.Join(errs...)
+	if p.logger != nil && applied && len(records) > 0 {
+		p.logger.Info("memory_captured", slog.String("scope", scope.Key()), slog.String("room", captureInput.RoomID), slog.String("user_id", captureInput.UserID), slog.Int("candidates", len(candidates)), slog.Int("stored", len(records)))
 	}
 
 	return nil
@@ -129,25 +140,6 @@ type disabledCapturePublisher struct{}
 
 func (disabledCapturePublisher) Publish(context.Context, *memcapture.CaptureRequest) error {
 	return nil
-}
-
-func (p *agentMemoryCapturePublisher) upsertCandidates(ctx context.Context, input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) (int, []error) {
-	records, err := p.capturedRecords(input, candidates)
-	if err != nil {
-		return 0, []error{err}
-	}
-
-	if len(records) == 0 {
-		return 0, nil
-	}
-
-	if err := p.store.UpsertBatch(ctx, records); err == nil {
-		return len(records), nil
-	}
-
-	// batch 실패 시 per-record로 fallback한다. captureRecordID가 결정적이고 upsert가
-	// ON CONFLICT (id) DO UPDATE라 일부 성공 후 재실행해도 멱등하므로 중복이 생기지 않는다.
-	return upsertRecordsIndividually(ctx, p.store, records)
 }
 
 func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureRequest, candidates []gemini.MemoryCandidate) ([]agentmemory.Record, error) {
@@ -214,24 +206,6 @@ func (p *agentMemoryCapturePublisher) capturedRecords(input *memcapture.CaptureR
 	}
 
 	return records, nil
-}
-
-func upsertRecordsIndividually(ctx context.Context, store agentMemoryStore, records []agentmemory.Record) (int, []error) {
-	var errs []error
-
-	stored := 0
-
-	for i := range records {
-		if err := store.Upsert(ctx, records[i]); err != nil {
-			errs = append(errs, fmt.Errorf("upsert memory document %d: %w", i, err))
-
-			continue
-		}
-
-		stored++
-	}
-
-	return stored, errs
 }
 
 func (p *agentMemoryCapturePublisher) blockedCapturedCandidate(document string) (bool, error) {
@@ -303,17 +277,21 @@ func normalizeAgentMemoryCandidate(candidate *gemini.MemoryCandidate) normalized
 // CaptureID 부재 시 임의 uuid로 채우면 동일 capture 재시도가 매번 새 행을 만들어
 // upsertCandidates의 멱등 계약이 깨진다.
 func captureRecordID(input *memcapture.CaptureRequest, index int) string {
-	captureID := strings.TrimSpace(input.CaptureID)
-	if captureID == "" {
-		sum := sha256.Sum256([]byte(strings.Join([]string{
-			input.RoomID,
-			input.UserID,
-			strconv.FormatInt(input.When.UTC().UnixNano(), 10),
-			input.Prompt,
-		}, "\x00")))
+	return resolvedCaptureID(input) + "-" + strconv.Itoa(index+1)
+}
 
-		captureID = "cap-" + hex.EncodeToString(sum[:16])
+func resolvedCaptureID(input *memcapture.CaptureRequest) string {
+	captureID := strings.TrimSpace(input.CaptureID)
+	if captureID != "" {
+		return captureID
 	}
 
-	return captureID + "-" + strconv.Itoa(index+1)
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		input.RoomID,
+		input.UserID,
+		strconv.FormatInt(input.When.UTC().UnixNano(), 10),
+		input.Prompt,
+	}, "\x00")))
+
+	return "cap-" + hex.EncodeToString(sum[:16])
 }

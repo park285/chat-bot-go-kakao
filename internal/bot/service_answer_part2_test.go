@@ -98,7 +98,7 @@ func TestServiceSkipsUsageReplyForBannedUser(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}, BannedUserIDs: []string{testBannedUser}})
 
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: testBannedUser}})
+	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskBare, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: testBannedUser}})
 
 	if len(replier.messages) != 0 || metrics.ignored != 1 || metrics.askAccepted != 0 {
 		t.Fatalf("messages=%#v ignored=%d askAccepted=%d", replier.messages, metrics.ignored, metrics.askAccepted)

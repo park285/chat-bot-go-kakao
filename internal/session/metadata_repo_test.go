@@ -50,6 +50,7 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 		{"UpdateModel", func() { _ = repo.UpdateModel(ctx, "x", "m") }},
 		{"UpdateTemperature", func() { _ = repo.UpdateTemperature(ctx, "x", nil) }},
 		{"IncrementTurnCount", func() { _ = repo.IncrementTurnCount(ctx, "x", "p") }},
+		{"IncrementTurnCountOnce", func() { _, _ = repo.IncrementTurnCountOnce(ctx, "x", "message:x", "p") }},
 		{"UpdateSummary", func() { _ = repo.UpdateSummary(ctx, "x", "s") }},
 		{"ResetTurnCount", func() { _ = repo.ResetTurnCount(ctx, "x") }},
 		{"CountPinned", func() { _, _ = repo.CountPinned(ctx, "r", "u") }},

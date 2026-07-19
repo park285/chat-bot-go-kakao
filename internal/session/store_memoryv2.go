@@ -145,14 +145,23 @@ func mapRecentTurns(turns []memoryv2.Turn) []Turn {
 }
 
 func (s *Store) appendMemoryV2(ctx context.Context, sid, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model string) error {
+	if err := s.appendMemoryV2WithKey(ctx, sid, roomID, userID, prompt, answer, usage, model, ""); err != nil {
+		return fmt.Errorf("append memoryv2: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid, roomID, userID, prompt, answer string, usage cliproxy.TokenUsage, model, idempotencyKey string) error {
 	model = firstNonEmptyString(strings.TrimSpace(model), s.memoryV2.defaultModel)
 
 	_, err := s.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
-		SID:        sid,
-		RoomID:     roomID,
-		UserID:     userID,
-		UserTurn:   memoryv2.Turn{Role: memoryv2.RoleUser, Content: prompt},
-		AssistTurn: memoryv2.Turn{Role: memoryv2.RoleAssistant, Content: answer},
+		SID:            sid,
+		RoomID:         roomID,
+		UserID:         userID,
+		IdempotencyKey: idempotencyKey,
+		UserTurn:       memoryv2.Turn{Role: memoryv2.RoleUser, Content: prompt},
+		AssistTurn:     memoryv2.Turn{Role: memoryv2.RoleAssistant, Content: answer},
 		Usage: memoryv2.RequestUsage{
 			InputTokens:     usage.InputTokens,
 			OutputTokens:    usage.OutputTokens,

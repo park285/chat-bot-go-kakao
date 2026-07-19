@@ -230,3 +230,7 @@ type sendFailStubRuntime struct {
 func (s *sendFailStubRuntime) SendAnswer(_ context.Context, _ *messageContext, _ string) bool {
 	return false
 }
+
+func (s *sendFailStubRuntime) SendAnswerConfirmed(context.Context, *messageContext, StagedReply) (DeliveryOutcome, bool) {
+	return DeliveryUnknown, false
+}

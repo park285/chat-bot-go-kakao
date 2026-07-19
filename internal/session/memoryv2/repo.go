@@ -15,19 +15,21 @@ var errRepositoryUnavailable = errors.New("session memory v2 repository unavaila
 type Repository interface {
 	LoadOrMigrate(ctx context.Context, sid string) (Snapshot, error)
 	AppendExchange(ctx context.Context, params AppendParams) (RecentMeta, error)
+	RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error
 	CommitCompaction(ctx context.Context, params CommitParams) (Snapshot, error)
 	DeleteSession(ctx context.Context, sid string) error
 }
 
 type AppendParams struct {
-	SID        string
-	RoomID     string
-	UserID     string
-	UserTurn   Turn
-	AssistTurn Turn
-	Usage      RequestUsage
-	TTLSeconds int
-	Model      string
+	SID            string
+	RoomID         string
+	UserID         string
+	IdempotencyKey string
+	UserTurn       Turn
+	AssistTurn     Turn
+	Usage          RequestUsage
+	TTLSeconds     int
+	Model          string
 }
 
 type CommitParams struct {

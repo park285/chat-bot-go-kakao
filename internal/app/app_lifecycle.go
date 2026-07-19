@@ -36,19 +36,17 @@ func (a *App) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 4)
 
-	if a.h3Server != nil {
-		// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
-		go func() {
-			a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
+	// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
+	go func() {
+		a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
 
-			if err := a.h3Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errCh <- err
-				return
-			}
+		if err := a.h3Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
 
-			errCh <- nil
-		}()
-	}
+		errCh <- nil
+	}()
 
 	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
 	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
@@ -86,15 +84,17 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 		return
 	}
 
+	writerGuard := a.writerGuard
+
 	// crosscutting:allow select만 사용하는 writer-guard 모니터로, 손실을 errCh로 전달하며 panic 경로가 없다
 	go func() {
 		select {
-		case <-a.writerGuard.Lost():
-			if err := a.writerGuard.Err(); err != nil {
+		case <-writerGuard.Lost():
+			if err := writerGuard.Err(); err != nil {
 				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
 			}
-		case <-a.writerGuard.Done():
-			if err := a.writerGuard.Err(); err != nil {
+		case <-writerGuard.Done():
+			if err := writerGuard.Err(); err != nil {
 				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
 			}
 		}

@@ -5,10 +5,12 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,11 +21,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type liveHandler struct {
 	replyClient *iris.H2CClient
+	replyErr    chan<- error
 }
 
 func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
@@ -34,7 +38,9 @@ func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
 	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
 		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
 	}
-	_ = h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...)
+	if err := h.replyClient.SendMessage(ctx, msg.Room, "e2e-answer", opts...); err != nil && h.replyErr != nil {
+		h.replyErr <- err
+	}
 }
 
 func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
@@ -44,10 +50,25 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 	valkeyURL := os.Getenv("VALKEY_URL")
 	if valkeyURL == "" {
-		valkeyURL = "redis://127.0.0.1:6379/0"
+		t.Fatal("VALKEY_URL must target a dedicated disposable Valkey server")
 	}
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Fatal("TEST_DATABASE_URL must target a dedicated disposable PostgreSQL server")
+	}
+	database, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatalf("open PostgreSQL ownership connection: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	var ownershipToken string
+	ownershipErr := database.QueryRowContext(t.Context(), dbtest.SentinelQuery).Scan(&ownershipToken)
+	dbtest.RequireOwnedAdmin(t, ownershipToken, ownershipErr)
+
+	configDir := filepath.Join("..", "..", "configs")
 
 	replyCh := make(chan iris.ReplyRequest, 1)
+	replyErrCh := make(chan error, 1)
 	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReady:
@@ -84,7 +105,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			return builtBotRuntime{}, irisClientErr
 		}
 		return builtBotRuntime{
-			Handler:    liveHandler{replyClient: irisClient},
+			Handler:    liveHandler{replyClient: irisClient, replyErr: replyErrCh},
 			IrisClient: irisClient,
 		}, nil
 	}
@@ -94,11 +115,15 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	t.Setenv("IRIS_BOT_TOKEN", "")
 
 	app, err := New(context.Background(), &config.Config{
-		ServerPort: 30001,
-		LogLevel:   slog.LevelInfo,
-		LogFormat:  "json",
-		LogDir:     t.TempDir(),
-		LogFile:    "live-e2e.log",
+		ServerPort:    30001,
+		LogLevel:      slog.LevelInfo,
+		LogFormat:     "json",
+		LogDir:        t.TempDir(),
+		LogFile:       "live-e2e.log",
+		LogMaxSizeMB:  5,
+		LogMaxBackups: 5,
+		LogMaxAgeDays: 30,
+		LogCompress:   true,
 
 		ValkeyURL:          valkeyURL,
 		ValkeyDisableCache: true,
@@ -154,9 +179,12 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			GeminiIndexModel: "gemini-3.1-flash-lite-preview",
 			GeminiTimeout:    5 * time.Second,
 		}, MemoryStoreConfig: config.MemoryStoreConfig{
-			MemoryTopK:         5,
-			MemoryContextLimit: 3,
-			IndexingTimeout:    5 * time.Second,
+			DatabaseURL:          databaseURL,
+			DatabaseMaxOpenConns: 4,
+			DatabaseMaxIdleConns: 2,
+			MemoryTopK:           5,
+			MemoryContextLimit:   3,
+			IndexingTimeout:      5 * time.Second,
 		}, WebhookConfig: config.WebhookConfig{
 			WebhookWorkerCount:    1,
 			WebhookQueueSize:      8,
@@ -169,8 +197,9 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 			HTTPIdleTimeout:       30 * time.Second,
 			HTTPShutdownTimeout:   5 * time.Second,
 		}, AssetPathsConfig: config.AssetPathsConfig{
-			MessagesPath: "configs/messages.ko.yml",
-			PromptsPath:  "configs/prompts.ko.yml",
+			MessagesPath:     filepath.Join(configDir, "messages.ko.yml"),
+			PromptsPath:      filepath.Join(configDir, "prompts.ko.yml"),
+			UserTemplatesDir: filepath.Join(configDir, "user_templates"),
 		}, GuardConfig: config.GuardConfig{
 			GuardEnabled:   false,
 			GuardCacheSize: 1000,
@@ -185,7 +214,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
-	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"thread-live"}`
+	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"101"}`
 	reqBody := bytes.NewBufferString(webhookBody)
 	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
@@ -193,6 +222,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 	req.Header.Set(webhook.HeaderIrisToken, "webhook-secret")
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
+	req.Header.Set("Content-Type", "application/json")
 	signIrisWebhookTestRequest(req, "webhook-secret", webhookBody)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -208,6 +238,8 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		if reply.Room != "room-live" || reply.Data != "e2e-answer" {
 			t.Fatalf("reply = %#v", reply)
 		}
+	case replyErr := <-replyErrCh:
+		t.Fatalf("Iris reply failed: %v", replyErr)
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for Iris /reply")
 	}

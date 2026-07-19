@@ -263,6 +263,8 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 		Timeout:     r.config.JobTimeout,
 		MaxQueueAge: remainingQueueAge,
 		Run: func(jobCtx context.Context) {
+			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
+
 			trackedCtx, createdTracker := withProcessingTracker(jobCtx, func(outcome workerpool.JobOutcome) {
 				r.finalizeTracked(runCtx, item, outcome)
 			})

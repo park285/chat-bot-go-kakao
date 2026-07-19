@@ -279,7 +279,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   "good answer",
 			StorageText: "good answer",
-		})
+		}, false)
 
 		require.NoError(t, err)
 	})
@@ -290,7 +290,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   protected,
 			StorageText: "safe storage",
-		})
+		}, false)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate reply text")
@@ -302,10 +302,22 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   "safe reply",
 			StorageText: protected,
-		})
+		}, false)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "validate storage text")
+	})
+
+	t.Run("decoded_structured_still_blocks_protected_overlap", func(t *testing.T) {
+		t.Parallel()
+
+		err := validateAnswerOutputs(protection, AnswerOutput{
+			ReplyText:   protected,
+			StorageText: protected,
+		}, true)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "validate reply text")
 	})
 
 	t.Run("skips_storage_validation_when_empty", func(t *testing.T) {
@@ -314,7 +326,7 @@ func TestValidateAnswerOutputs(t *testing.T) {
 		err := validateAnswerOutputs(protection, AnswerOutput{
 			ReplyText:   "reply",
 			StorageText: "",
-		})
+		}, false)
 
 		require.NoError(t, err)
 	})

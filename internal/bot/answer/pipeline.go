@@ -25,6 +25,7 @@ func (s Controller) RunAnswerPipeline(
 	s.runPipeline(ctx, meta, promptText, commandKind, generationTimeout, generate)
 }
 
+//nolint:maintidx,funlen,wsl_v5,nlreturn // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) runPipeline(
 	ctx context.Context,
 	meta *messageContext,
@@ -42,6 +43,18 @@ func (s Controller) runPipeline(
 	}
 
 	s.Deps.Runtime.LogAnswerPipelineStage(meta, commandKind, "start", nil)
+
+	if shouldRecordQuestionUsage(commandKind) {
+		staged, found, err := s.Deps.Runtime.LoadQuestionReply(ctx, meta)
+		if err != nil {
+			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
+			return
+		}
+		if found {
+			s.deliverStagedQuestionReply(ctx, meta, promptText, commandKind, staged)
+			return
+		}
+	}
 
 	s.resolveMemoryPreference(ctx, meta, commandKind)
 
@@ -68,43 +81,47 @@ func (s Controller) runPipeline(
 	if err != nil {
 		return
 	}
-
 	parseModel := resolveStoredModel(answerResult.Model, s.Deps.ChatModel)
 	output := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
 
-	if err := validateAnswerOutputs(protection, output); err != nil {
+	if err := validateAnswerOutputs(protection, output, false); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
 
 		return
 	}
 
-	if meta != nil {
-		output.ReplyText = decorateWebSearchReply(output.ReplyText, meta.WebSearchReplySuffix)
-	}
-
-	if !s.sendAnswerAndLog(ctx, meta, commandKind, output.ReplyText) {
-		return
-	}
-
-	if err := protection.Validate(output.StorageText); err != nil {
+	if err := validateAnswerText(protection, output.StorageText, false); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate storage text before persistence: %w", err))
 
 		return
 	}
 
-	s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(s.Deps.ChatModel, answerResult.Model))
-}
-
-func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptText string) {
-	timeout := s.Deps.GenerationTimeout
-	if s.Deps.StreamGen != nil {
-		timeout = s.Deps.StreamGenerationTimeout
+	if shouldRecordQuestionUsage(commandKind) {
+		staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, StagedReply{
+			ReplyText: output.ReplyText, StorageText: output.StorageText,
+			Usage: answerResult.Usage, Model: resolveStoredModel(s.Deps.ChatModel, answerResult.Model),
+		})
+		if err != nil {
+			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, err)
+			return
+		}
+		s.deliverStagedQuestionReply(ctx, meta, promptText, commandKind, staged)
+		return
 	}
 
-	s.RunAnswerPipeline(ctx, meta, promptText, parse.CommandAsk, timeout,
-		func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error) {
-			return s.generateAskAnswer(ctx, meta, promptText, messages)
-		})
+	if !s.sendAnswerAndLog(ctx, meta, commandKind, output.ReplyText) {
+		return
+	}
+	_ = s.finalizeAnswer(ctx, meta, promptText, output.StorageText, answerResult.Usage, resolveStoredModel(s.Deps.ChatModel, answerResult.Model))
+}
+
+func shouldRecordQuestionUsage(commandKind parse.CommandKind) bool {
+	switch commandKind {
+	case parse.CommandAsk, parse.CommandAskImage:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s Controller) generateAskAnswer(
@@ -114,27 +131,35 @@ func (s Controller) generateAskAnswer(
 	messages []cliproxy.Message,
 ) (cliproxy.CompletionResult, error) {
 	req := cliproxy.CompletionRequest{
-		Messages:       messages,
-		CacheKey:       s.Deps.Runtime.PromptCacheKey(meta),
-		AllowWebSearch: false,
-		Model:          s.Deps.ChatModel,
+		Messages:         messages,
+		CacheKey:         s.Deps.Runtime.PromptCacheKey(meta),
+		AllowWebSearch:   s.Deps.NativeWebSearchEnabled,
+		RequireWebSearch: false,
+		DisableRetries:   s.Deps.NativeWebSearchEnabled,
+		Model:            s.Deps.ChatModel,
 	}
+
 	if err := s.prepareAskRequest(ctx, meta, promptText, &req); err != nil {
 		return cliproxy.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
 	}
 
+	requestProtection, err := generationprotect.NewGenerationProtection(req.Messages)
+	if err != nil {
+		return cliproxy.CompletionResult{}, fmt.Errorf("protect prepared ask request: %w", err)
+	}
+
 	if s.Deps.StreamGen == nil {
-		answer, err := s.completeAskRequest(ctx, meta, &req)
-		if err != nil {
-			return cliproxy.CompletionResult{}, fmt.Errorf("complete ask request: %w", err)
+		answer, completionErr := s.completeAskRequest(ctx, meta, &req, requestProtection)
+		if completionErr != nil {
+			return answer, fmt.Errorf("complete ask request: %w", completionErr)
 		}
 
 		return answer, nil
 	}
 
-	answer, err := s.completeStreamingAskRequest(ctx, meta, &req)
+	answer, err := s.completeStreamingAskRequest(ctx, meta, &req, requestProtection)
 	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("complete streaming ask request: %w", err)
+		return answer, fmt.Errorf("complete streaming ask request: %w", err)
 	}
 
 	return answer, nil
@@ -146,24 +171,12 @@ func (s Controller) prepareAskRequest(
 	promptText string,
 	req *cliproxy.CompletionRequest,
 ) error {
-	if meta != nil {
-		meta.WebSearchReplySuffix = ""
-	}
-
-	resolution := resolveSelectiveWebSearch(ctx, s.Deps.WebSearchResearcher, s.Deps.Logger, req.Messages)
-
-	if meta != nil {
-		meta.WebSearchReplySuffix = resolution.ReplySuffix
-	}
-
-	req.Messages = insertContextMessages(req.Messages, resolution.Contexts...)
-
 	preparedMessages, err := s.prepareAskMessagesForGenerationWithPinnedContext(
 		ctx,
 		meta,
 		promptText,
 		req,
-		resolution.Contexts,
+		nil,
 	)
 	if err != nil {
 		return fmt.Errorf("prepare ask messages for generation: %w", err)
@@ -172,53 +185,6 @@ func (s Controller) prepareAskRequest(
 	req.Messages = preparedMessages
 
 	return nil
-}
-
-func (s Controller) completeAskRequest(
-	ctx context.Context,
-	meta *messageContext,
-	req *cliproxy.CompletionRequest,
-) (cliproxy.CompletionResult, error) {
-	answer, err := s.Deps.Generator.Complete(ctx, req)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("complete answer: %w", err)
-	}
-
-	answer, err = s.correctPromiseOnlyAnswer(ctx, req, answer)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete answer: %w", err)
-	}
-
-	s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
-
-	return answer, nil
-}
-
-func (s Controller) completeStreamingAskRequest(
-	ctx context.Context,
-	meta *messageContext,
-	req *cliproxy.CompletionRequest,
-) (cliproxy.CompletionResult, error) {
-	answer, err := s.runWithProgressNotifiers(ctx, meta, func() (cliproxy.CompletionResult, error) {
-		streamed, streamErr := s.Deps.StreamGen.CompleteStream(ctx, req, nil)
-		if streamErr != nil {
-			return cliproxy.CompletionResult{}, fmt.Errorf("complete stream answer: %w", streamErr)
-		}
-
-		return streamed, nil
-	})
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("streaming generation: %w", err)
-	}
-
-	answer, err = s.correctPromiseOnlyAnswer(ctx, req, answer)
-	if err != nil {
-		return cliproxy.CompletionResult{}, fmt.Errorf("ensure complete streamed answer: %w", err)
-	}
-
-	s.fillMissingInputTokens(ctx, meta, parse.CommandAsk, req, &answer)
-
-	return answer, nil
 }
 
 func (s Controller) loadPromptInputs(ctx context.Context, meta *messageContext, promptText string) (session.Session, memcapture.Context) {

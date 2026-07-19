@@ -7,6 +7,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/plaintext"
 )
 
 const maxDisplayNameRunes = 80
@@ -70,7 +72,7 @@ func RenderDigest(claim Claim, items []Item, canonicalNames map[string]string) (
 }
 
 func sanitizeDisplayName(name string) string {
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(plaintext.StripBidiControls(name))
 	if name == "" {
 		return ""
 	}

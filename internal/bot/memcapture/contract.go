@@ -1,6 +1,11 @@
 package memcapture
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"time"
+)
 
 type Hit struct {
 	ID    string
@@ -33,4 +38,16 @@ type CaptureRequest struct {
 	Model         string
 	When          time.Time
 	CommitReserve time.Duration
+}
+
+// CanonicalCaptureID는 durable message identity를 bounded capture identity로 변환한다.
+func CanonicalCaptureID(canonicalMessageID string) string {
+	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
+	if canonicalMessageID == "" {
+		return ""
+	}
+
+	sum := sha256.Sum256([]byte(canonicalMessageID))
+
+	return "cap-" + hex.EncodeToString(sum[:])
 }

@@ -35,11 +35,15 @@ func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 		t.Fatalf("Xadd(segments) error = %v", err)
 	}
 
+	if err := client.Do(t.Context(), client.B().Sadd().Key(AppliedExchangesKey(sid)).Member("message:delete").Build()).Error(); err != nil {
+		t.Fatalf("Sadd(applied exchanges) error = %v", err)
+	}
+
 	if err := repo.DeleteSession(t.Context(), sid); err != nil {
 		t.Fatalf("DeleteSession() error = %v", err)
 	}
 
-	for _, key := range []string{RecentKey(sid), RecentMetaKey(sid), StateKey(sid), MetaKey(sid), SegmentsKey(sid), PinnedKey(sid)} {
+	for _, key := range append(SessionBundleKeys(sid), PinnedKey(sid)) {
 		exists, err := client.Do(t.Context(), client.B().Exists().Key(key).Build()).AsInt64()
 		if err != nil {
 			t.Fatalf("Exists(%q) error = %v", key, err)

@@ -22,6 +22,7 @@ const (
 	testModelName         = "gpt-test"
 	testRoleUser          = "user"
 	testRoleSystem        = "system"
+	testResearchPrompt    = "research"
 	testLabeledInvariant  = "[APPLICATION INVARIANTS]\n" + testInstructions
 )
 
@@ -114,7 +115,7 @@ func assertCompleteRequestBody(t *testing.T, body map[string]any, wantWebSearch 
 	}
 
 	tool, ok := tools[0].(map[string]any)
-	if !ok || tool["type"] != "web_search" {
+	if !ok || tool["type"] != responseToolTypeWebSearch {
 		t.Fatalf("tool = %#v, want web_search", tools[0])
 	}
 

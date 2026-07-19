@@ -255,8 +255,8 @@ func TestApplyBotCLIProxyEnvConfig_DefaultModel(t *testing.T) {
 		t.Fatalf("applyBotCLIProxyEnvConfig() error = %v", err)
 	}
 
-	if cfg.CLIProxyModel != FixedChatModel {
-		t.Fatalf("CLIProxyModel = %q, want %q", cfg.CLIProxyModel, FixedChatModel)
+	if cfg.CLIProxyModel != "gpt-5.6-terra" {
+		t.Fatalf("CLIProxyModel = %q, want gpt-5.6-terra", cfg.CLIProxyModel)
 	}
 }
 

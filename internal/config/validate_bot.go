@@ -23,7 +23,9 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotIris()...)
 	problems = append(problems, c.validateBotImageGeneration()...)
 	problems = append(problems, c.validateBotImageQuota()...)
+	problems = append(problems, c.validateBotAIUsage()...)
 	problems = append(problems, c.validateBotCLIProxy()...)
+	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotStructuredOutputs()...)
 	problems = append(problems, c.validateBotMessagesAndSession()...)
 	problems = append(problems, c.validateBotWebhookAndAgentMemory()...)
@@ -31,6 +33,19 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotDiagnostics()...)
 
 	return problems
+}
+
+func (c *Config) validateBotWebSearch() []string {
+	mode := strings.TrimSpace(c.WebSearchMode)
+	if mode == "" {
+		mode = WebSearchModeNative
+	}
+
+	if mode != WebSearchModeDisabled && mode != WebSearchModeNative {
+		return []string{"WEB_SEARCH_MODE must be disabled or native"}
+	}
+
+	return nil
 }
 
 func (c *Config) validateBotHTTPTransports() []string {
@@ -355,43 +370,6 @@ func (c *Config) validateBotWebhookAndAgentMemory() []string {
 	if c.MemoryContextLimit > c.MemoryTopK {
 		problems = append(problems, "MEMORY_CONTEXT_LIMIT must be <= MEMORY_TOP_K")
 	}
-
-	return problems
-}
-
-func (c *Config) validateDrawWorkerPool() []string {
-	profile := normalizeDrawWorkerProfile(c.DrawWorkerProfile)
-	if profile.Version == 0 {
-		profile.Version = defaultDrawWorkerProfileVersion
-	}
-
-	if profile.Validation.MinQueuePerWorker == 0 {
-		profile.Validation.MinQueuePerWorker = defaultDrawQueueMinPerWorker
-	}
-
-	profile.DrawPool.Workers = c.DrawWorkers
-	profile.DrawPool.QueueSize = c.DrawQueueSize
-
-	return validateDrawWorkerProfile(profile, false)
-}
-
-func (c *Config) validateBotCaptureProducer() []string {
-	var problems []string
-
-	if !c.LongTermMemoryEnabled {
-		return problems
-	}
-
-	problems = appendPositiveDuration(problems, int64(c.IndexingTimeout), "MEMORY_INDEX_TIMEOUT must be > 0")
-
-	problems = appendMinInt(problems, c.MemoryIndexWorkers, 1, "MEMORY_INDEX_WORKERS must be >= 1")
-	problems = appendMinInt(problems, c.MemoryIndexQueueSize, 1, "MEMORY_INDEX_QUEUE_SIZE must be >= 1")
-
-	if c.MemoryIndexRateLimit < 0 {
-		problems = append(problems, "MEMORY_INDEX_RATE_LIMIT must be >= 0")
-	}
-
-	problems = appendMinInt(problems, c.MemoryIndexRateBurst, 1, "MEMORY_INDEX_RATE_BURST must be >= 1")
 
 	return problems
 }

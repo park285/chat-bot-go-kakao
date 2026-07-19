@@ -141,6 +141,7 @@ func (s *fakeStore) ReadBacklogSnapshot(context.Context) (BacklogSnapshot, error
 type recordingHandler struct {
 	called   chan *webhook.Message
 	deadline chan time.Duration
+	identity chan string
 	panicNow bool
 }
 
@@ -167,6 +168,10 @@ func (h *recordingHandler) HandleMessage(ctx context.Context, message *webhook.M
 
 	if h.called != nil {
 		h.called <- message
+	}
+
+	if h.identity != nil {
+		h.identity <- CanonicalMessageID(ctx)
 	}
 }
 

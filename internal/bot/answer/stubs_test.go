@@ -2,7 +2,9 @@ package answer
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
@@ -15,17 +17,29 @@ import (
 )
 
 type stubRuntime struct {
-	guardFailures    []error
-	answerBlocked    []error
-	generationErrors []error
-	replySent        []string
-	answerSent       []string
-	mentionSent      bool
-	logStages        []string
-	prepareOutput    AnswerOutput
-	cacheKey         string
-	useStructured    bool
-	promptComposer   PromptComposer
+	mu                  sync.Mutex
+	guardFailures       []error
+	answerBlocked       []error
+	generationErrors    []error
+	replySent           []string
+	answerSent          []string
+	mentionSent         bool
+	logStages           []string
+	prepareOutput       AnswerOutput
+	cacheKey            string
+	useStructured       bool
+	promptComposer      PromptComposer
+	events              []string
+	recordUsageOK       *bool
+	usageFailureReports int
+	questionReplyErrors []error
+	deliveryOutcome     DeliveryOutcome
+	stagedReply         StagedReply
+	stagedReplyFound    bool
+	stagedReplyErr      error
+	sentStaged          []StagedReply
+	clearCalls          int
+	clearOK             *bool
 }
 
 func (s *stubRuntime) HandleGuardFailure(_ context.Context, _ *messageContext, err error) {
@@ -46,15 +60,31 @@ func (s *stubRuntime) SendReplyWithPolicy(_ context.Context, _ *messageContext, 
 }
 
 func (s *stubRuntime) SendAnswer(_ context.Context, _ *messageContext, answer string) bool {
+	s.events = append(s.events, "send_answer")
 	s.answerSent = append(s.answerSent, answer)
+
 	return true
 }
 
-func (s *stubRuntime) SendResponseMention(_ context.Context, _ *messageContext, _ string) {
-	s.mentionSent = true
+func (s *stubRuntime) RecordQuestionUsage(_ context.Context, _ *messageContext, _ cliproxy.TokenUsage) bool {
+	s.events = append(s.events, "record_usage")
+
+	if s.recordUsageOK != nil {
+		return *s.recordUsageOK
+	}
+
+	return true
+}
+
+func (s *stubRuntime) FinalizeQuestionUsage(context.Context, *messageContext, cliproxy.TokenUsage, DeliveryOutcome) bool {
+	s.events = append(s.events, "finalize_usage")
+	return true
 }
 
 func (s *stubRuntime) LogAnswerPipelineStage(_ *messageContext, _ parse.CommandKind, stage string, _ []any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.logStages = append(s.logStages, stage)
 }
 
@@ -104,69 +134,48 @@ func (s *stubRuntime) NewStructuredPromptComposer(_ *prompt.Store, _ *prompt.Use
 
 var _ Runtime = (*stubRuntime)(nil)
 
-type stubSessionStore struct {
-	loadSession   session.Session
-	loadErr       error
-	appendErr     error
-	appendCalls   int
-	managedCalls  int
-	lastManagedID string
-	lastUsage     cliproxy.TokenUsage
-	lastPrompt    string
-	lastAnswer    string
-}
-
-func (s *stubSessionStore) Load(_ context.Context, _, _, _ string) (session.Session, error) {
-	return s.loadSession, s.loadErr
-}
-
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, _, _, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
-	s.appendCalls++
-
-	s.lastUsage = usage
-	s.lastPrompt = promptText
-	s.lastAnswer = answer
-
-	return s.appendErr
-}
-
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, _, _, promptText, answer string, usage cliproxy.TokenUsage, _ string) error {
-	s.managedCalls++
-
-	s.lastManagedID = sessionID
-	s.lastUsage = usage
-	s.lastPrompt = promptText
-	s.lastAnswer = answer
-
-	return s.appendErr
-}
-
-func (s *stubSessionStore) Reset(_ context.Context, _, _, _ string) error {
-	return nil
-}
-
-var _ SessionStore = (*stubSessionStore)(nil)
-
 type stubGenerator struct {
-	result cliproxy.CompletionResult
-	err    error
-	input  *cliproxy.CompletionRequest
+	mu          sync.Mutex
+	result      cliproxy.CompletionResult
+	err         error
+	input       *cliproxy.CompletionRequest
+	inputs      []*cliproxy.CompletionRequest
+	streamCalls int
 }
 
 func (s *stubGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	if req != nil {
 		copied := *req
 
 		copied.Messages = append([]cliproxy.Message(nil), req.Messages...)
 		s.input = &copied
+		s.inputs = append(s.inputs, &copied)
 	}
 
 	return s.result, s.err
 }
 
+func (s *stubGenerator) CompleteStream(ctx context.Context, req *cliproxy.CompletionRequest, _ cliproxy.FirstTokenFunc) (cliproxy.CompletionResult, error) {
+	s.mu.Lock()
+
+	s.streamCalls++
+	s.mu.Unlock()
+
+	result, err := s.Complete(ctx, req)
+	if err != nil {
+		return result, fmt.Errorf("complete stub stream: %w", err)
+	}
+
+	return result, nil
+}
+
 var _ Generator = (*stubGenerator)(nil)
 
 type stubCountingGenerator struct {
+	mu            sync.Mutex
 	result        cliproxy.CompletionResult
 	err           error
 	count         int
@@ -176,9 +185,13 @@ type stubCountingGenerator struct {
 	completeCalls int
 	countRequests [][]cliproxy.Message
 	input         *cliproxy.CompletionRequest
+	inputs        []*cliproxy.CompletionRequest
 }
 
 func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.CompletionRequest) (cliproxy.CompletionResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.completeCalls++
 
 	if req != nil {
@@ -186,12 +199,16 @@ func (s *stubCountingGenerator) Complete(_ context.Context, req *cliproxy.Comple
 
 		copyReq.Messages = append([]cliproxy.Message(nil), req.Messages...)
 		s.input = &copyReq
+		s.inputs = append(s.inputs, &copyReq)
 	}
 
 	return s.result, s.err
 }
 
 func (s *stubCountingGenerator) CountInputTokens(_ context.Context, req *cliproxy.CompletionRequest) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.countCalls++
 
 	if req != nil {
@@ -274,6 +291,7 @@ type stubMetrics struct {
 	llmGenerations       int
 	llmInputTokens       int
 	llmCachedInputTokens int
+	webSearchCalls       int
 }
 
 func (s *stubMetrics) ObserveBotAskAccepted()          { s.askAccepted++ }
@@ -290,6 +308,10 @@ func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedI
 
 	s.llmInputTokens += inputTokens
 	s.llmCachedInputTokens += cachedInputTokens
+}
+
+func (s *stubMetrics) ObserveWebSearchCalls(calls int) {
+	s.webSearchCalls += calls
 }
 
 var _ BotMetrics = (*stubMetrics)(nil)
@@ -318,31 +340,6 @@ func (s *stubMemoryClient) SetMemoryEnabled(_ context.Context, _ string, _ bool)
 }
 
 var _ MemoryContextClient = (*stubMemoryClient)(nil)
-
-type stubMetadataRepo struct {
-	calls int
-	err   error
-}
-
-func (s *stubMetadataRepo) IncrementTurnCount(_ context.Context, _, _ string) error {
-	s.calls++
-	return s.err
-}
-
-var _ SessionMetadataRepo = (*stubMetadataRepo)(nil)
-
-type stubMemoryCapture struct {
-	calls  int
-	answer string
-}
-
-func (s *stubMemoryCapture) Enqueue(_ context.Context, _, _, _, _, answer, _ string) {
-	s.calls++
-
-	s.answer = answer
-}
-
-var _ MemoryCaptureCoordinator = (*stubMemoryCapture)(nil)
 
 type stubComposer struct {
 	messages []cliproxy.Message

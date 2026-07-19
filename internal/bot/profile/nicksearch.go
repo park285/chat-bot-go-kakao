@@ -207,7 +207,7 @@ func sortNickSearchMatches(matches []NickSearchMatch) {
 }
 
 func nickSearchCurrentNickRank(match NickSearchMatch) int {
-	if strings.TrimSpace(match.CurrentNick) == "" {
+	if displayNickname(match.CurrentNick) == "" {
 		return 1
 	}
 
@@ -219,7 +219,7 @@ func renderNickSearchMessage(query string, matches []NickSearchMatch, designated
 
 	var builder strings.Builder
 
-	fmt.Fprintf(&builder, "🔎 '%s' → 지금 누구?", strings.TrimSpace(query))
+	fmt.Fprintf(&builder, "🔎 '%s' → 지금 누구?", designatedDisplayName(query))
 	fmt.Fprintf(&builder, "\n검색 결과 %d명", total)
 
 	shown := matches
@@ -241,7 +241,7 @@ func renderNickSearchMessage(query string, matches []NickSearchMatch, designated
 }
 
 func renderNickSearchMatch(builder *strings.Builder, query string, match NickSearchMatch, designatedNames map[string]string) {
-	currentNick := strings.TrimSpace(match.CurrentNick)
+	currentNick := displayNickname(match.CurrentNick)
 	if currentNick == "" {
 		currentNick = "(현재 닉 불명)"
 	}
@@ -268,10 +268,10 @@ func nickSearchSourceLabel(sources []NickSearchSource, query string) string {
 		case NickSearchSourcePast:
 			// 현재 닉으로도 매칭된 사용자에게 "이전 닉 '<현재닉>'"은 모순이므로 생략한다.
 			if !hasCurrent {
-				labels = append(labels, "이전 닉 '"+strings.TrimSpace(query)+"'")
+				labels = append(labels, "이전 닉 '"+designatedDisplayName(query)+"'")
 			}
 		case NickSearchSourceDesignated:
-			labels = append(labels, "고정닉 '"+strings.TrimSpace(query)+"'")
+			labels = append(labels, "고정닉 '"+designatedDisplayName(query)+"'")
 		}
 	}
 
@@ -294,7 +294,7 @@ func (c Controller) logNickSearchFailure(meta *messageContext, query string, err
 	c.Deps.Logger.Warn("nick_search_lookup_failed",
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", meta.UserID),
-		slog.String("query", strings.TrimSpace(query)),
+		slog.String("query", designatedDisplayName(query)),
 		slog.Any("error", err),
 	)
 }

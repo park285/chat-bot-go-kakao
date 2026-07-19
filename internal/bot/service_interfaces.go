@@ -27,6 +27,8 @@ type memoryContextClient interface {
 	ResetMemory(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
+	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
 	GetChatSettings(ctx context.Context, userID string) (UserChatSettings, error)
 	SetChatSettings(ctx context.Context, userID string, patch UserChatSettingsPatch) (UserChatSettings, error)
 }

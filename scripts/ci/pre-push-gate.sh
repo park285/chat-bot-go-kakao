@@ -82,8 +82,9 @@ fi
 if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
   provision_db_for_tests
   read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
-  echo "[pre-push] DB_TESTS_ONLY: go test -count=1 ${db_test_pkgs[*]}"
-  go test -count=1 "${db_test_pkgs[@]}"
+  # 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
+  echo "[pre-push] DB_TESTS_ONLY: go test -count=1 -p=1 ${db_test_pkgs[*]}"
+  go test -count=1 -p=1 "${db_test_pkgs[@]}"
   cleanup_ephemeral_postgres
   exit 0
 fi
@@ -132,8 +133,9 @@ run_perf_budget_gate
 ./scripts/build-go-binaries.sh
 
 provision_db_for_tests
-echo "[pre-push] go test -count=1 ./..."
-go test -count=1 ./...
+# 모든 패키지가 하나의 disposable DB를 공유하므로 패키지별 migration을 직렬화한다.
+echo "[pre-push] go test -count=1 -p=1 ./..."
+go test -count=1 -p=1 ./...
 cleanup_ephemeral_postgres
 
 # 의존성 취약점 스캔. dispatch-only GitHub workflow에는 두지 않고 로컬 풀게이트가 책임진다.

@@ -248,6 +248,55 @@ func TestPublishFailureCountsFailureAndDoesNotPanic(t *testing.T) {
 	}
 }
 
+func TestCaptureWaitsForManagedPublishAndPreservesCaptureID(t *testing.T) {
+	pub := &fakePublisher{}
+	queue := &inlineQueue{}
+	c := NewCoordinator(pub, time.Second, queue, nil, nil, &fakeMetrics{})
+
+	for range 2 {
+		if err := c.Capture(t.Context(), "cap-stable", "room", "user", "thread", "prompt", "answer", "model"); err != nil {
+			t.Fatalf("Capture() error = %v", err)
+		}
+	}
+
+	calls := pub.snapshot()
+	if len(calls) != 2 || calls[0].CaptureID != "cap-stable" || calls[1].CaptureID != "cap-stable" {
+		t.Fatalf("capture requests = %#v, want two publishes with stable ID", calls)
+	}
+}
+
+func TestCaptureQueueFullReturnsFailureBeforePublish(t *testing.T) {
+	pub := &fakePublisher{}
+	metrics := &fakeMetrics{}
+	c := NewCoordinator(pub, time.Second, &rejectingQueue{}, nil, nil, metrics)
+
+	err := c.Capture(t.Context(), "cap-queue-full", "room", "user", "thread", "prompt", "answer", "model")
+	if err == nil {
+		t.Fatal("Capture() error = nil, want queue-full failure")
+	}
+
+	if len(pub.snapshot()) != 0 {
+		t.Fatal("publisher called after queue rejection")
+	}
+
+	if metrics.failureCount() != 1 {
+		t.Fatalf("failure metric = %d, want 1", metrics.failureCount())
+	}
+}
+
+func TestCapturePublishFailureReturnsFailure(t *testing.T) {
+	pub := &fakePublisher{err: errors.New("publish boom")}
+	c := NewCoordinator(pub, time.Second, &inlineQueue{}, nil, nil, &fakeMetrics{})
+
+	if err := c.Capture(t.Context(), "cap-publish-fail", "room", "user", "thread", "prompt", "answer", "model"); err == nil {
+		t.Fatal("Capture() error = nil, want publish failure")
+	}
+
+	if len(pub.snapshot()) != 1 {
+		t.Fatal("publisher attempt not observed")
+	}
+}
+
 func TestRateLimiterDenialSkipsPublishAndCountsFailure(t *testing.T) {
 	pub := &fakePublisher{}
 	metrics := &fakeMetrics{}

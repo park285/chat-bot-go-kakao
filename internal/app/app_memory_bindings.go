@@ -21,12 +21,16 @@ type agentMemoryStore interface {
 	Reset(ctx context.Context, roomID, userID string) error
 	IsMemoryEnabled(ctx context.Context, userID string) (bool, error)
 	SetMemoryEnabled(ctx context.Context, userID string, enabled bool) error
+	ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error)
+	SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error
 	GetChatSettings(ctx context.Context, userID string) (agentmemory.ChatSettings, error)
 	SetChatSettings(ctx context.Context, userID string, settings agentmemory.ChatSettings) error
 	List(ctx context.Context, scope agentmemory.Scope, limit int) ([]agentmemory.Record, error)
 	Delete(ctx context.Context, id string) error
 	Upsert(ctx context.Context, record agentmemory.Record) error
 	UpsertBatch(ctx context.Context, records []agentmemory.Record) error
+	CaptureCompleted(ctx context.Context, captureID string) (bool, error)
+	ApplyCapture(ctx context.Context, captureID string, scope agentmemory.Scope, records []agentmemory.Record) (bool, error)
 }
 
 type botMemoryContextClient struct {
@@ -95,6 +99,31 @@ func (c *botMemoryContextClient) SetMemoryEnabled(ctx context.Context, userID st
 
 	if err := c.store.SetMemoryEnabled(ctx, userID, enabled); err != nil {
 		return fmt.Errorf("set memory preference: %w", err)
+	}
+
+	return nil
+}
+
+func (c *botMemoryContextClient) ThreadRepliesEnabled(ctx context.Context, userID string) (bool, error) {
+	if c == nil || c.store == nil {
+		return true, nil
+	}
+
+	enabled, err := c.store.ThreadRepliesEnabled(ctx, userID)
+	if err != nil {
+		return true, fmt.Errorf("get thread reply preference: %w", err)
+	}
+
+	return enabled, nil
+}
+
+func (c *botMemoryContextClient) SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error {
+	if c == nil || c.store == nil {
+		return errors.New("agent memory store unavailable")
+	}
+
+	if err := c.store.SetThreadRepliesEnabled(ctx, userID, enabled); err != nil {
+		return fmt.Errorf("set thread reply preference: %w", err)
 	}
 
 	return nil

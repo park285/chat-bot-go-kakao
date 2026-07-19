@@ -10,7 +10,7 @@ import (
 
 func applyValidCLIProxyRuntimeConfig(cfg *Config) {
 	cfg.CLIProxyBaseURL = "http://proxy.example/v1"
-	cfg.CLIProxyAPIKey = "proxy-key"
+	cfg.CLIProxyAPIKey = testCLIProxyAPIKey
 	cfg.CLIProxyModel = FixedChatModel
 	cfg.CLIProxyMaxIdleConns = 20
 	cfg.CLIProxyMaxIdleConnsPerHost = 20
