@@ -40,6 +40,21 @@ func (f *fakeIrisClient) SendImage(_ context.Context, room string, imageData []b
 	return f.sendAccepted, nil
 }
 
+func (f *fakeIrisClient) SendMultipleImages(_ context.Context, room string, images [][]byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	copiedImages := make([][]byte, len(images))
+	for i, image := range images {
+		copiedImages[i] = append([]byte(nil), image...)
+	}
+
+	f.sentMultipleImages = append(f.sentMultipleImages, fakeSentMultipleImage{room: room, images: copiedImages, opts: opts})
+
+	if err := f.nextSendImageErr(); err != nil {
+		return nil, fmt.Errorf("send fake iris multiple images: %w", err)
+	}
+
+	return f.sendAccepted, nil
+}
+
 func (f *fakeIrisClient) SendMarkdown(_ context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	accepted, err := f.sendAcceptedMessage(room, markdown, f.nextSendMarkdownErr, replyKindMarkdown, opts...)
 	if err != nil {

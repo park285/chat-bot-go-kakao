@@ -27,6 +27,8 @@ type ConfirmedIrisImageReplySender struct {
 	pollTimeout  time.Duration
 }
 
+var _ draw.OrderedImageReplySender = (*ConfirmedIrisImageReplySender)(nil)
+
 type irisReplyStatusGetter interface {
 	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
 }
@@ -60,6 +62,53 @@ func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, comm
 		return fmt.Errorf("send confirmed iris image reply: %w", err)
 	}
 
+	if err := s.confirmAccepted(ctx, accepted); err != nil {
+		return fmt.Errorf("confirm confirmed iris image reply: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []ImageReplyCommand) error {
+	if s == nil || len(commands) == 0 {
+		return nil
+	}
+
+	if len(commands) == 1 {
+		if err := s.SendImageReply(ctx, commands[0]); err != nil {
+			return fmt.Errorf("send confirmed iris single image reply: %w", err)
+		}
+
+		return nil
+	}
+
+	if s.sender == nil {
+		return errors.New("confirmed iris image sender sender is nil")
+	}
+
+	first := commands[0]
+	images := make([][]byte, len(commands))
+
+	for i, command := range commands {
+		images[i] = command.ImageData
+	}
+
+	// SendMultipleImages는 per-image content type override를 거부한다.
+	opts := BuildIrisSendOptions(first.ThreadID, first.ThreadScope, draw.BatchClientRequestID(commands))
+
+	accepted, err := s.sender.SendMultipleImages(ctx, first.RoomID, images, opts...)
+	if err != nil {
+		return fmt.Errorf("send confirmed iris multiple images reply: %w", err)
+	}
+
+	if err := s.confirmAccepted(ctx, accepted); err != nil {
+		return fmt.Errorf("confirm confirmed iris multiple images reply: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ConfirmedIrisImageReplySender) confirmAccepted(ctx context.Context, accepted *iris.ReplyAcceptedResponse) error {
 	NormalizeReplyAcceptedResponse(accepted)
 
 	if accepted == nil {

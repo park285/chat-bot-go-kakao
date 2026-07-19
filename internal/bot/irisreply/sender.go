@@ -16,11 +16,7 @@ import (
 )
 
 type Client interface {
-	SendMessage(ctx context.Context, room, message string, opts ...iris.SendOption) error
-	SendMessageAccepted(ctx context.Context, room, message string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
-	SendImage(ctx context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
-	SendMarkdown(ctx context.Context, room, markdown string, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error)
-	GetReplyStatus(ctx context.Context, requestID string) (*iris.ReplyStatusSnapshot, error)
+	iris.Sender
 }
 
 type Sender struct {
@@ -107,19 +103,42 @@ func (a *Sender) SendImageReply(ctx context.Context, command draw.ImageReplyComm
 	return nil
 }
 
-// SendImageReplies는 카드별 가시성과 ClientRequestID를 보존하기 위해 각 이미지를
-// 별도 reply로 전송한다. Iris의 SendMultipleImages는 하나의 다중 이미지 reply를
-// 만들기 때문에 이 경로에서는 사용하지 않는다.
 func (a *Sender) SendImageReplies(ctx context.Context, commands []draw.ImageReplyCommand) error {
-	for index, command := range commands {
-		if err := a.SendImageReply(ctx, command); err != nil {
-			return fmt.Errorf(
-				"send ordered iris image reply %d of %d: %w",
-				index+1,
-				len(commands),
-				err,
-			)
+	if a == nil || len(commands) == 0 {
+		return nil
+	}
+
+	if len(commands) == 1 {
+		if err := a.SendImageReply(ctx, commands[0]); err != nil {
+			return fmt.Errorf("send single iris image reply: %w", err)
 		}
+
+		return nil
+	}
+
+	client := a.client
+	if client == nil {
+		return nil
+	}
+
+	first := commands[0]
+	images := make([][]byte, len(commands))
+
+	for i, command := range commands {
+		images[i] = command.ImageData
+	}
+
+	// SendMultipleImages는 per-image content type override를 거부하므로 MIMEType 없이 배치 옵션만 싣는다.
+	opts := buildSendOptions(first.ThreadID, first.ThreadScope, draw.BatchClientRequestID(commands))
+
+	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
+		if _, err := client.SendMultipleImages(attemptCtx, first.RoomID, images, opts...); err != nil {
+			return fmt.Errorf("send iris multiple images attempt: %w", err)
+		}
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("send iris multiple images reply: %w", err)
 	}
 
 	return nil

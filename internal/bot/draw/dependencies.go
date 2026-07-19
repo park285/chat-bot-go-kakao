@@ -80,9 +80,7 @@ type ReplySender interface {
 	SendImageReply(ctx context.Context, command ImageReplyCommand) error
 }
 
-// OrderedImageReplySender는 각 command를 입력 순서대로 별도 이미지 답장으로 전송한다.
-// 구현은 첫 실패에서 중단할 수 있으며, 성공한 prefix의 재시도 안전성은 command별
-// 결정적 ClientRequestID에 의존한다.
+// OrderedImageReplySender는 여러 command를 하나의 image_multiple reply(앨범)로 묶어 순서대로 전송한다.
 type OrderedImageReplySender interface {
 	SendImageReplies(ctx context.Context, commands []ImageReplyCommand) error
 }

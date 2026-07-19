@@ -2,7 +2,6 @@ package irisreply
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -22,7 +21,7 @@ func TestSenderExposesOrderedImageReplyCapability(t *testing.T) {
 	require.True(t, ok)
 }
 
-func TestSendImageRepliesPreservesSeparateReplyOrder(t *testing.T) {
+func TestSendImageRepliesSendsGroupedAlbumInOrder(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeIrisClient{}
@@ -30,26 +29,37 @@ func TestSendImageRepliesPreservesSeparateReplyOrder(t *testing.T) {
 	commands := orderedImageReplyCommands()
 
 	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
-	require.Len(t, fake.sentImages, len(commands))
+	require.Empty(t, fake.sentImages)
+	require.Len(t, fake.sentMultipleImages, 1)
 
-	for index, call := range fake.sentImages {
-		require.Equal(t, commands[index].RoomID, call.room)
-		require.Equal(t, commands[index].ImageData, call.imageData)
-		require.NotEmpty(t, call.opts)
-	}
+	call := fake.sentMultipleImages[0]
+	require.Equal(t, captureTestRoomID, call.room)
+	require.Equal(t, [][]byte{
+		commands[0].ImageData,
+		commands[1].ImageData,
+		commands[2].ImageData,
+	}, call.images)
+	require.NotEmpty(t, draw.BatchClientRequestID(commands))
+	require.NotEmpty(t, call.opts)
 }
 
-func TestSendImageRepliesPreservesPerReplyClientRequestIDs(t *testing.T) {
+func TestSendImageRepliesSendsGroupedAlbumMetadata(t *testing.T) {
 	t.Parallel()
 
 	type imageMetadata struct {
+		Type            string `json:"type"`
 		ClientRequestID string `json:"clientRequestId"`
 		Images          []any  `json:"images"`
 	}
 
-	var gotMetadata []imageMetadata
+	var (
+		gotMetadata []imageMetadata
+		postCount   int
+	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		postCount++
+
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // MaxBytesReader가 body 상한을 적용한다.
 			t.Errorf("ParseMultipartForm() error = %v", err)
@@ -82,7 +92,7 @@ func TestSendImageRepliesPreservesPerReplyClientRequestIDs(t *testing.T) {
 			Delivery:  "sent",
 			RequestID: "request-id",
 			Room:      captureTestRoomID,
-			Type:      testReplyKindImage,
+			Type:      "image_multiple",
 		}); err != nil {
 			t.Errorf("encode response: %v", err)
 		}
@@ -94,48 +104,43 @@ func TestSendImageRepliesPreservesPerReplyClientRequestIDs(t *testing.T) {
 	sender := NewSender(iris.NewH2CClient(server.URL, "", iris.WithTransport("http1")))
 
 	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
-	require.Len(t, gotMetadata, len(commands))
-
-	for index, metadata := range gotMetadata {
-		require.Equal(t, commands[index].ClientRequestID, metadata.ClientRequestID)
-		require.Len(t, metadata.Images, 1)
-	}
+	require.Equal(t, 1, postCount)
+	require.Len(t, gotMetadata, 1)
+	require.Equal(t, "image_multiple", gotMetadata[0].Type)
+	require.Len(t, gotMetadata[0].Images, len(commands))
+	require.Equal(t, draw.BatchClientRequestID(commands), gotMetadata[0].ClientRequestID)
 }
 
-func TestSendImageRepliesStopsAtFirstFailure(t *testing.T) {
+func TestSendImageRepliesDelegatesSingleCommandToImageReply(t *testing.T) {
 	t.Parallel()
 
-	permanentErr := errors.New("permanent image send failure")
-	fake := &fakeIrisClient{sendImageErrs: []error{nil, permanentErr}}
+	fake := &fakeIrisClient{}
 	sender := NewSender(fake)
+	commands := orderedImageReplyCommands()[:1]
 
-	sender.retry.maxAttempts = 1
-
-	commands := orderedImageReplyCommands()
-
-	err := sender.SendImageReplies(t.Context(), commands)
-
-	require.ErrorIs(t, err, permanentErr)
-	require.ErrorContains(t, err, "2 of 3")
-	require.Len(t, fake.sentImages, 2)
+	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
+	require.Len(t, fake.sentImages, 1)
+	require.Empty(t, fake.sentMultipleImages)
 	require.Equal(t, commands[0].ImageData, fake.sentImages[0].imageData)
-	require.Equal(t, commands[1].ImageData, fake.sentImages[1].imageData)
 }
 
-func TestSendImageRepliesRetriesCurrentReplyBeforeAdvancing(t *testing.T) {
+func TestSendImageRepliesRetriesWholeGroupedAlbum(t *testing.T) {
 	t.Parallel()
 
 	transientErr := &iris.HTTPError{StatusCode: http.StatusServiceUnavailable}
-	fake := &fakeIrisClient{sendImageErrs: []error{nil, transientErr, nil, nil}}
+	fake := &fakeIrisClient{sendImageErrs: []error{transientErr, nil}}
 	sender := newFastRetryIrisReplySender(fake)
 	commands := orderedImageReplyCommands()
 
 	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
-	require.Len(t, fake.sentImages, 4)
-	require.Equal(t, commands[0].ImageData, fake.sentImages[0].imageData)
-	require.Equal(t, commands[1].ImageData, fake.sentImages[1].imageData)
-	require.Equal(t, commands[1].ImageData, fake.sentImages[2].imageData)
-	require.Equal(t, commands[2].ImageData, fake.sentImages[3].imageData)
+	require.Empty(t, fake.sentImages)
+	require.Len(t, fake.sentMultipleImages, 2)
+	require.Equal(t, fake.sentMultipleImages[0].images, fake.sentMultipleImages[1].images)
+	require.Equal(t, [][]byte{
+		commands[0].ImageData,
+		commands[1].ImageData,
+		commands[2].ImageData,
+	}, fake.sentMultipleImages[0].images)
 }
 
 func orderedImageReplyCommands() []draw.ImageReplyCommand {

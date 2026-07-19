@@ -25,17 +25,24 @@ const (
 )
 
 type fakeIrisClient struct {
-	sentMessages     []fakeSentMessage
-	sentImages       []fakeSentImage
-	statusRequests   []string
-	sendErr          error
-	sendMessageErrs  []error
-	sendMarkdownErrs []error
-	sendImageErrs    []error
-	sendAccepted     *iris.ReplyAcceptedResponse
-	status           *iris.ReplyStatusSnapshot
-	statuses         []*iris.ReplyStatusSnapshot
-	statusErr        error
+	sentMessages       []fakeSentMessage
+	sentImages         []fakeSentImage
+	sentMultipleImages []fakeSentMultipleImage
+	statusRequests     []string
+	sendErr            error
+	sendMessageErrs    []error
+	sendMarkdownErrs   []error
+	sendImageErrs      []error
+	sendAccepted       *iris.ReplyAcceptedResponse
+	status             *iris.ReplyStatusSnapshot
+	statuses           []*iris.ReplyStatusSnapshot
+	statusErr          error
+}
+
+type fakeSentMultipleImage struct {
+	room   string
+	images [][]byte
+	opts   []iris.SendOption
 }
 
 type fakeSentMessage struct {

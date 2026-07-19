@@ -182,3 +182,21 @@ func imageReplyClientRequestID(meta *MessageMeta, imageData []byte) string {
 	sum := sha256.Sum256(imageData)
 	return replyClientRequestID(meta, "image", hex.EncodeToString(sum[:]))
 }
+
+func BatchClientRequestID(commands []ImageReplyCommand) string {
+	ids := make([]string, 0, len(commands))
+
+	for _, command := range commands {
+		if id := strings.TrimSpace(command.ClientRequestID); id != "" {
+			ids = append(ids, id)
+		}
+	}
+
+	if len(ids) == 0 {
+		return ""
+	}
+
+	sum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
+
+	return "batch-" + hex.EncodeToString(sum[:])
+}

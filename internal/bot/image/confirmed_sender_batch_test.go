@@ -1,0 +1,138 @@
+package image
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+
+	iris "github.com/park285/iris-client-go/iris"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeConfirmedIrisSender struct {
+	sentImages         []fakeConfirmedSentImage
+	sentMultipleImages []fakeConfirmedSentMultipleImage
+	statusRequests     []string
+}
+
+type fakeConfirmedSentImage struct {
+	room      string
+	imageData []byte
+	opts      []iris.SendOption
+}
+
+type fakeConfirmedSentMultipleImage struct {
+	room   string
+	images [][]byte
+	opts   []iris.SendOption
+}
+
+func (f *fakeConfirmedIrisSender) SendMessage(_ context.Context, _, _ string, _ ...iris.SendOption) error {
+	return nil
+}
+
+func (f *fakeConfirmedIrisSender) SendMessageAccepted(_ context.Context, room, _ string, _ ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	return fakeConfirmedAccepted(room, "text"), nil
+}
+
+func (f *fakeConfirmedIrisSender) SendImage(_ context.Context, room string, imageData []byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	f.sentImages = append(f.sentImages, fakeConfirmedSentImage{
+		room:      room,
+		imageData: append([]byte(nil), imageData...),
+		opts:      opts,
+	})
+
+	return fakeConfirmedAccepted(room, "image"), nil
+}
+
+func (f *fakeConfirmedIrisSender) SendMultipleImages(_ context.Context, room string, images [][]byte, opts ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	copiedImages := make([][]byte, len(images))
+	for i, image := range images {
+		copiedImages[i] = append([]byte(nil), image...)
+	}
+
+	f.sentMultipleImages = append(f.sentMultipleImages, fakeConfirmedSentMultipleImage{
+		room:   room,
+		images: copiedImages,
+		opts:   opts,
+	})
+
+	return fakeConfirmedAccepted(room, "image_multiple"), nil
+}
+
+func (f *fakeConfirmedIrisSender) SendMarkdown(_ context.Context, room, _ string, _ ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+	return fakeConfirmedAccepted(room, "markdown"), nil
+}
+
+func (f *fakeConfirmedIrisSender) GetReplyStatus(_ context.Context, requestID string) (*iris.ReplyStatusSnapshot, error) {
+	f.statusRequests = append(f.statusRequests, requestID)
+
+	return &iris.ReplyStatusSnapshot{RequestID: requestID, State: "sent"}, nil
+}
+
+func fakeConfirmedAccepted(room, replyType string) *iris.ReplyAcceptedResponse {
+	return &iris.ReplyAcceptedResponse{
+		Success:   true,
+		Delivery:  "sync",
+		RequestID: "req-confirmed",
+		Room:      room,
+		Type:      replyType,
+	}
+}
+
+func TestConfirmedIrisImageReplySenderSendsGroupedAlbum(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeConfirmedIrisSender{}
+	sender := NewConfirmedIrisImageReplySender(fake, slog.New(slog.DiscardHandler))
+	commands := confirmedBatchImageReplyCommands()
+
+	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
+	require.Empty(t, fake.sentImages)
+	require.Len(t, fake.sentMultipleImages, 1)
+	require.Equal(t, [][]byte{
+		commands[0].ImageData,
+		commands[1].ImageData,
+		commands[2].ImageData,
+	}, fake.sentMultipleImages[0].images)
+	require.Empty(t, fake.statusRequests)
+}
+
+func TestConfirmedIrisImageReplySenderDelegatesSingleCommand(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeConfirmedIrisSender{}
+	sender := NewConfirmedIrisImageReplySender(fake, slog.New(slog.DiscardHandler))
+	commands := confirmedBatchImageReplyCommands()[:1]
+
+	require.NoError(t, sender.SendImageReplies(t.Context(), commands))
+	require.Len(t, fake.sentImages, 1)
+	require.Empty(t, fake.sentMultipleImages)
+	require.Equal(t, commands[0].ImageData, fake.sentImages[0].imageData)
+	require.Empty(t, fake.statusRequests)
+}
+
+func confirmedBatchImageReplyCommands() []ImageReplyCommand {
+	const roomID = "confirmed-batch-room"
+
+	return []ImageReplyCommand{
+		{
+			RoomID:          roomID,
+			ImageData:       []byte("first-card"),
+			MIMEType:        "image/png",
+			ClientRequestID: "help-card-1",
+		},
+		{
+			RoomID:          roomID,
+			ImageData:       []byte("second-card"),
+			MIMEType:        "image/png",
+			ClientRequestID: "help-card-2",
+		},
+		{
+			RoomID:          roomID,
+			ImageData:       []byte("third-card"),
+			MIMEType:        "image/png",
+			ClientRequestID: "help-card-3",
+		},
+	}
+}
