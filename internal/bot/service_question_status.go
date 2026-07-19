@@ -227,9 +227,7 @@ func questionUsageStatus(ctx context.Context, s *Service, meta *messageContext) 
 		return statusUnavailable
 	}
 
-	credits := float64(daily.Tokens) / float64(s.questionStatus.creditDivisor)
-
-	return fmt.Sprintf("%.2f 크레딧 (%d 토큰, %d 토큰/크레딧)", credits, daily.Tokens, s.questionStatus.creditDivisor)
+	return fmt.Sprintf("%d 토큰", daily.Tokens)
 }
 
 func onOff(enabled bool) string {

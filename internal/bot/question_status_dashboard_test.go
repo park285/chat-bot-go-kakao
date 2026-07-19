@@ -97,7 +97,7 @@ bot:
 	meta := &messageContext{UserID: captureTestUserID, SenderName: "\n테\t스트\x00", ThreadID: captureTestThreadID, ThreadScope: 2}
 	got := questionStatusDashboard(t.Context(), svc, meta)
 
-	for _, want := range []string{"테스트", "ON", "OFF", "비활성", "2.50 크레딧", "2500 토큰", "1000 토큰/크레딧", questionHelpCatalog.TextCommand, "!세션 핀 <번호>"} {
+	for _, want := range []string{"테스트", "ON", "OFF", "비활성", "2500 토큰", questionHelpCatalog.TextCommand, "!세션 핀 <번호>"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("dashboard = %q, want %q", got, want)
 		}
