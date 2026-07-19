@@ -85,7 +85,6 @@ type ImageConfig struct {
 }
 
 type AIUsageConfig struct {
-	AICreditTokensPerCredit     int
 	AIUsageRetentionDays        int
 	QuestionStatusLookupTimeout time.Duration
 	AIUsageWriteTimeout         time.Duration

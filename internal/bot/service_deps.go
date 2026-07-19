@@ -130,7 +130,6 @@ type serviceFeatureDeps struct {
 type questionStatusDeps struct {
 	helpCards       *questionHelpCardLimiter
 	usage           questionUsageRepository
-	creditDivisor   int
 	retentionDays   int
 	lookupTimeout   time.Duration
 	writeTimeout    time.Duration
@@ -195,7 +194,6 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		questionStatus: questionStatusDeps{
 			helpCards:       newQuestionHelpCardLimiter(questionHelpCardWindow),
 			usage:           usageRepository,
-			creditDivisor:   opts.AICreditTokensPerCredit,
 			retentionDays:   opts.AIUsageRetentionDays,
 			lookupTimeout:   opts.QuestionStatusLookupTimeout,
 			writeTimeout:    opts.AIUsageWriteTimeout,

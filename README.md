@@ -2,7 +2,7 @@
 
 ## 질문 상태와 쓰레드 답장
 
-`!질문`, `!도움`, `!도움 질문`은 장기 기억, 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰/크레딧을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. 질문 크레딧은 provider 비용이나 금액이 아니며 `AI_CREDIT_TOKENS_PER_CREDIT` 토큰을 1 크레딧으로 표시합니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `webhook_inbox`가 `pending`, `processing`, `retry`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 법령, 시뮬레이션, 이미지 생성, 백그라운드 모델 호출은 이 크레딧 범위에서 제외됩니다.
+`!질문`, `!도움`, `!도움 질문`은 장기 기억, 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `webhook_inbox`가 `pending`, `processing`, `retry`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 법령, 시뮬레이션, 이미지 생성, 백그라운드 모델 호출은 이 usage 범위에서 제외됩니다.
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션, 장기 기억, 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
 

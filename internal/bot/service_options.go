@@ -48,7 +48,6 @@ type Options struct {
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
 	UsageRepository               *usage.Repository
-	AICreditTokensPerCredit       int
 	AIUsageRetentionDays          int
 	QuestionStatusLookupTimeout   time.Duration
 	AIUsageWriteTimeout           time.Duration
@@ -163,7 +162,6 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.QuestionStatusLookupTimeout = positiveDuration(opts.QuestionStatusLookupTimeout, 2*time.Second)
 	opts.AIUsageWriteTimeout = positiveDuration(opts.AIUsageWriteTimeout, 2*time.Second)
 	opts.AIUsagePruneTimeout = positiveDuration(opts.AIUsagePruneTimeout, 5*time.Second)
-	opts.AICreditTokensPerCredit = positiveInt(opts.AICreditTokensPerCredit, 1000)
 	opts.AIUsageRetentionDays = positiveInt(opts.AIUsageRetentionDays, 30)
 	opts.LawKeywordExtractionTimeout = positiveDuration(opts.LawKeywordExtractionTimeout, opts.GenerationTimeout)
 	opts.CaptureWorkers = positiveInt(opts.CaptureWorkers, 4)

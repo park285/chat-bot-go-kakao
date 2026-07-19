@@ -82,7 +82,6 @@ func TestBuildBotOptionsMapsQuestionStatusConfig(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{AIUsageConfig: config.AIUsageConfig{
-		AICreditTokensPerCredit:     2500,
 		AIUsageRetentionDays:        45,
 		QuestionStatusLookupTimeout: 750 * time.Millisecond,
 		AIUsageWriteTimeout:         900 * time.Millisecond,
@@ -90,8 +89,8 @@ func TestBuildBotOptionsMapsQuestionStatusConfig(t *testing.T) {
 	}}
 
 	options := buildBotOptions(t.Context(), &botBuildInput{Cfg: cfg}, &botCoreDeps{}, false, structuredOutputRuntime{})
-	if options.AICreditTokensPerCredit != 2500 || options.AIUsageRetentionDays != 45 || options.QuestionStatusLookupTimeout != 750*time.Millisecond || options.AIUsageWriteTimeout != 900*time.Millisecond || options.AIUsagePruneTimeout != 3*time.Second {
-		t.Fatalf("question status options = (%d, %d, %v, %v, %v)", options.AICreditTokensPerCredit, options.AIUsageRetentionDays, options.QuestionStatusLookupTimeout, options.AIUsageWriteTimeout, options.AIUsagePruneTimeout)
+	if options.AIUsageRetentionDays != 45 || options.QuestionStatusLookupTimeout != 750*time.Millisecond || options.AIUsageWriteTimeout != 900*time.Millisecond || options.AIUsagePruneTimeout != 3*time.Second {
+		t.Fatalf("question status options = (%d, %v, %v, %v)", options.AIUsageRetentionDays, options.QuestionStatusLookupTimeout, options.AIUsageWriteTimeout, options.AIUsagePruneTimeout)
 	}
 }
 

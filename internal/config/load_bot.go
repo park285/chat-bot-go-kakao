@@ -80,7 +80,6 @@ func applyBotWebSearchEnvConfig(cfg *Config) {
 }
 
 func applyBotAIUsageEnvConfig(cfg *Config) {
-	cfg.AICreditTokensPerCredit = envutil.Int("AI_CREDIT_TOKENS_PER_CREDIT", 1000)
 	cfg.AIUsageRetentionDays = envutil.Int("AI_USAGE_RETENTION_DAYS", 30)
 	cfg.QuestionStatusLookupTimeout = envutil.Duration("QUESTION_STATUS_LOOKUP_TIMEOUT", 2*time.Second)
 	cfg.AIUsageWriteTimeout = envutil.Duration("AI_USAGE_WRITE_TIMEOUT", 2*time.Second)

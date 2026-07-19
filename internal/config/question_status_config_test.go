@@ -7,7 +7,6 @@ import (
 
 func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
-		t.Setenv("AI_CREDIT_TOKENS_PER_CREDIT", "")
 		t.Setenv("AI_USAGE_RETENTION_DAYS", "")
 		t.Setenv("QUESTION_STATUS_LOOKUP_TIMEOUT", "")
 		t.Setenv("AI_USAGE_WRITE_TIMEOUT", "")
@@ -16,13 +15,12 @@ func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 		cfg := &Config{}
 		applyBotAIUsageEnvConfig(cfg)
 
-		if cfg.AICreditTokensPerCredit != 1000 || cfg.AIUsageRetentionDays != 30 || cfg.QuestionStatusLookupTimeout != 2*time.Second || cfg.AIUsageWriteTimeout != 2*time.Second || cfg.AIUsagePruneTimeout != 5*time.Second {
-			t.Fatalf("AI usage defaults = (%d, %d, %v, %v, %v)", cfg.AICreditTokensPerCredit, cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)
+		if cfg.AIUsageRetentionDays != 30 || cfg.QuestionStatusLookupTimeout != 2*time.Second || cfg.AIUsageWriteTimeout != 2*time.Second || cfg.AIUsagePruneTimeout != 5*time.Second {
+			t.Fatalf("AI usage defaults = (%d, %v, %v, %v)", cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)
 		}
 	})
 
 	t.Run("overrides", func(t *testing.T) {
-		t.Setenv("AI_CREDIT_TOKENS_PER_CREDIT", "2500")
 		t.Setenv("AI_USAGE_RETENTION_DAYS", "45")
 		t.Setenv("QUESTION_STATUS_LOOKUP_TIMEOUT", "750ms")
 		t.Setenv("AI_USAGE_WRITE_TIMEOUT", "900ms")
@@ -31,10 +29,16 @@ func TestQuestionStatusConfigDefaultsAndOverrides(t *testing.T) {
 		cfg := &Config{}
 		applyBotAIUsageEnvConfig(cfg)
 
-		if cfg.AICreditTokensPerCredit != 2500 || cfg.AIUsageRetentionDays != 45 || cfg.QuestionStatusLookupTimeout != 750*time.Millisecond || cfg.AIUsageWriteTimeout != 900*time.Millisecond || cfg.AIUsagePruneTimeout != 3*time.Second {
-			t.Fatalf("AI usage overrides = (%d, %d, %v, %v, %v)", cfg.AICreditTokensPerCredit, cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)
+		if cfg.AIUsageRetentionDays != 45 || cfg.QuestionStatusLookupTimeout != 750*time.Millisecond || cfg.AIUsageWriteTimeout != 900*time.Millisecond || cfg.AIUsagePruneTimeout != 3*time.Second {
+			t.Fatalf("AI usage overrides = (%d, %v, %v, %v)", cfg.AIUsageRetentionDays, cfg.QuestionStatusLookupTimeout, cfg.AIUsageWriteTimeout, cfg.AIUsagePruneTimeout)
 		}
 	})
+}
+
+func TestQuestionStatusConfigAllowsEntirelyUnsetUsageConfig(t *testing.T) {
+	if problems := (&Config{}).validateBotAIUsage(); len(problems) != 0 {
+		t.Fatalf("validateBotAIUsage() problems = %v, want entirely unset config skipped", problems)
+	}
 }
 
 func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T) {
@@ -42,7 +46,6 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 		name   string
 		mutate func(*Config)
 	}{
-		{name: "zero divisor", mutate: func(cfg *Config) { cfg.AICreditTokensPerCredit = 0 }},
 		{name: "short retention", mutate: func(cfg *Config) { cfg.AIUsageRetentionDays = 6 }},
 		{name: "zero timeout", mutate: func(cfg *Config) { cfg.QuestionStatusLookupTimeout = 0 }},
 		{name: "zero write timeout", mutate: func(cfg *Config) { cfg.AIUsageWriteTimeout = 0 }},
@@ -53,7 +56,6 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &Config{AIUsageConfig: AIUsageConfig{
-				AICreditTokensPerCredit:     1000,
 				AIUsageRetentionDays:        30,
 				QuestionStatusLookupTimeout: 2 * time.Second,
 				AIUsageWriteTimeout:         2 * time.Second,
@@ -71,7 +73,6 @@ func TestQuestionStatusConfigRejectsInvalidValuesAndShortRetention(t *testing.T)
 
 func TestQuestionStatusConfigAcceptsRetentionEqualToDedupHorizon(t *testing.T) {
 	cfg := &Config{AIUsageConfig: AIUsageConfig{
-		AICreditTokensPerCredit:     1000,
 		AIUsageRetentionDays:        8,
 		QuestionStatusLookupTimeout: 2 * time.Second,
 		AIUsageWriteTimeout:         2 * time.Second,

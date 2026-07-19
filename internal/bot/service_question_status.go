@@ -218,7 +218,7 @@ func imageStatus(ctx context.Context, s *Service, meta *messageContext) string {
 }
 
 func questionUsageStatus(ctx context.Context, s *Service, meta *messageContext) string {
-	if s.questionStatus.usage == nil || meta == nil || s.questionStatus.creditDivisor <= 0 {
+	if s.questionStatus.usage == nil || meta == nil {
 		return statusUnavailable
 	}
 

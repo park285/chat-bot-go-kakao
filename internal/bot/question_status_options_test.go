@@ -8,8 +8,8 @@ import (
 func TestQuestionStatusOptionDefaults(t *testing.T) {
 	got := withDefaultOptions(&Options{})
 
-	if got.AICreditTokensPerCredit != 1000 || got.AIUsageRetentionDays != 30 || got.QuestionStatusLookupTimeout != 2*time.Second {
-		t.Fatalf("question status defaults = (%d, %d, %v)", got.AICreditTokensPerCredit, got.AIUsageRetentionDays, got.QuestionStatusLookupTimeout)
+	if got.AIUsageRetentionDays != 30 || got.QuestionStatusLookupTimeout != 2*time.Second {
+		t.Fatalf("question status defaults = (%d, %v)", got.AIUsageRetentionDays, got.QuestionStatusLookupTimeout)
 	}
 }
 

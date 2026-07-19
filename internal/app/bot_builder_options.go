@@ -44,7 +44,6 @@ func buildBotOptions(
 		EscalationTracker:             buildEscalationTracker(in),
 		QuotaEnforcer:                 deps.Image.QuotaEnforcer,
 		UsageRepository:               buildUsageRepository(in),
-		AICreditTokensPerCredit:       in.Cfg.AICreditTokensPerCredit,
 		AIUsageRetentionDays:          in.Cfg.AIUsageRetentionDays,
 		QuestionStatusLookupTimeout:   in.Cfg.QuestionStatusLookupTimeout,
 		AIUsageWriteTimeout:           in.Cfg.AIUsageWriteTimeout,

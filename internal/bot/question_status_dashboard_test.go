@@ -90,7 +90,6 @@ bot:
 	svc.messages = messages
 	svc.questionStatus = questionStatusDeps{
 		usage:         &statusUsageRepo{daily: usage.DailyUsage{Tokens: 2500}},
-		creditDivisor: 1000,
 		lookupTimeout: time.Second,
 	}
 
@@ -123,7 +122,7 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 		messageprovider.P("Memory", "ON"),
 		messageprovider.P("Thread", "OFF"),
 		messageprovider.P("Image", "1/3"),
-		messageprovider.P("Usage", "2.00 크레딧"),
+		messageprovider.P("Usage", "2000 토큰"),
 		messageprovider.P("Help", "all help categories"),
 	)
 
@@ -142,7 +141,7 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 		messageprovider.P("Memory", "ON"),
 		messageprovider.P("Thread", "OFF"),
 		messageprovider.P("Image", "1/3"),
-		messageprovider.P("Usage", "2.00 크레딧"),
+		messageprovider.P("Usage", "2000 토큰"),
 		messageprovider.P("Help", "all help categories"),
 	)
 	if !strings.Contains(fallback, "📖 《사용법》") || !strings.Contains(fallback, "all help categories") {
