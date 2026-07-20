@@ -333,6 +333,10 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *responses.ResponseOutputItemUnion, outputFormat string) error {
 	switch item.Type {
 	case "image_generation_call":
+		if !hasFinalGeneratedImageResult(item.AsImageGenerationCall()) {
+			return nil
+		}
+
 		imageData, mimeType, err := extractGeneratedImageFromOutputItem(item, outputFormat)
 		if err != nil {
 			return fmt.Errorf("extract generated image from output item: %w", err)
