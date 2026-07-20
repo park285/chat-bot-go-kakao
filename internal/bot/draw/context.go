@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
 )
 
 const (
@@ -37,9 +37,9 @@ func replyClientRequestID(meta *MessageMeta, kind, payload string) string {
 
 	parts := []string{
 		"chatbotgo",
-		bottypes.TruncatedHash(seed),
+		stringutil.TruncatedHash(seed),
 		strings.TrimSpace(kind),
-		bottypes.TruncatedHash(payload),
+		stringutil.TruncatedHash(payload),
 	}
 
 	return strings.Join(parts, ":")

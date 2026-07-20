@@ -54,15 +54,20 @@ func newIrisDependencyClient(ctx context.Context, cfg *config.Config) (*iris.H2C
 
 	botToken := strings.TrimSpace(cfg.IrisBotToken)
 
-	options := append([]iris.ClientOption{
-		iris.WithBaseURL(strings.TrimSpace(cfg.IrisBaseURL)),
-		iris.WithBotToken(botToken),
-	}, irisClientOptionsFromConfig(
+	configOptions, err := irisClientOptionsFromConfig(
 		ctx,
 		cfg,
 		nil,
 		botToken,
-	)...)
+	)
+	if err != nil {
+		return nil, fmt.Errorf("build Iris dependency client options: %w", err)
+	}
+
+	options := append([]iris.ClientOption{
+		iris.WithBaseURL(strings.TrimSpace(cfg.IrisBaseURL)),
+		iris.WithBotToken(botToken),
+	}, configOptions...)
 
 	client, err := iris.NewClient(options...)
 	if err != nil {

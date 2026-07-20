@@ -1,28 +1,10 @@
 package bot
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
 )
-
-func normalizeForLog(value string) string {
-	value = strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
-	return value
-}
-
-func hashForLog(value string) string {
-	normalized := normalizeForLog(value)
-	if normalized == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(normalized))
-
-	return hex.EncodeToString(sum[:])
-}
 
 func promptCacheKey(meta *messageContext) string {
 	if meta.ActiveSessionID != "" {
@@ -31,7 +13,7 @@ func promptCacheKey(meta *messageContext) string {
 			parts = append(parts, meta.SessionModel)
 		}
 
-		return "kakao:" + truncatedHash(strings.Join(parts, ":"))
+		return "kakao:" + stringutil.TruncatedLogHash(strings.Join(parts, ":"))
 	}
 
 	parts := []string{
@@ -53,9 +35,5 @@ func promptCacheKey(meta *messageContext) string {
 		return ""
 	}
 
-	return "kakao:" + truncatedHash(strings.Join(filtered, ":"))
-}
-
-func truncatedHash(input string) string {
-	return bottypes.TruncatedLogHash(input)
+	return "kakao:" + stringutil.TruncatedLogHash(strings.Join(filtered, ":"))
 }

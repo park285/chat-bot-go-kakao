@@ -10,7 +10,7 @@ func (c *Config) validateBotIris() []string {
 		problems = append(problems, "IRIS_WEBHOOK_REQUIRE_HMAC=false is unsupported; Iris webhook HMAC is mandatory")
 	}
 
-	problems = appendOptionalURL(problems, c.IrisBaseURL, "IRIS_BASE_URL must be a valid URL when set")
+	problems = appendOptionalURL(problems, c.IrisBaseURL, "IRIS_BASE_URL must be a valid URL with a host when set")
 	problems = append(problems, validateIrisTransport(c.IrisTransport, c.IrisBaseURL)...)
 
 	problems = appendMinInt(problems, c.IrisMaxIdleConns, 1, "IRIS_MAX_IDLE_CONNS must be >= 1")

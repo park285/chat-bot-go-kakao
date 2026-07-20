@@ -324,7 +324,7 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 	cfg.IrisBaseURL = "://bad"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IRIS_BASE_URL must be a valid URL when set",
+		"IRIS_BASE_URL must be a valid URL with a host when set",
 	)
 }
 

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -124,7 +126,7 @@ func TestPromptCacheKey_ActiveSession(t *testing.T) {
 		t.Fatal("promptCacheKey() returned empty")
 	}
 
-	want := "kakao:" + truncatedHash("SID-ABC")
+	want := "kakao:" + stringutil.TruncatedLogHash("SID-ABC")
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}
@@ -134,7 +136,7 @@ func TestPromptCacheKey_Legacy(t *testing.T) {
 	meta := &messageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
 	got := promptCacheKey(meta)
 
-	want := "kakao:" + truncatedHash("room1:thread1:user1")
+	want := "kakao:" + stringutil.TruncatedLogHash("room1:thread1:user1")
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}

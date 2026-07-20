@@ -3,6 +3,8 @@ package sessioncmd
 import (
 	"testing"
 
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
@@ -115,7 +117,7 @@ func TestPromptCacheKeyUsesFixedRuntimeModelAndIgnoresTemperature(t *testing.T) 
 	temperature := 0.7
 	meta := &messageContext{ActiveSessionID: "SID-CK", SessionModel: fixedChatModel, SessionTemperature: &temperature}
 	got := promptCacheKey(meta)
-	want := "kakao:" + truncatedHash("SID-CK:"+fixedChatModel)
+	want := "kakao:" + stringutil.TruncatedLogHash("SID-CK:"+fixedChatModel)
 
 	if got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)

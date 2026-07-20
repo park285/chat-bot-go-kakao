@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	iris "github.com/park285/iris-client-go/iris"
 
@@ -16,9 +18,9 @@ func irisClientOptionsFromConfig(
 	logger *slog.Logger,
 	botToken string,
 	extra ...iris.ClientOption,
-) []iris.ClientOption {
+) ([]iris.ClientOption, error) {
 	if cfg == nil {
-		return append([]iris.ClientOption(nil), extra...)
+		return append([]iris.ClientOption(nil), extra...), nil
 	}
 
 	options := []iris.ClientOption{
@@ -38,9 +40,34 @@ func irisClientOptionsFromConfig(
 		options = append(options, iris.WithHMACSecret(token))
 	}
 
-	if guard := buildIrisH3DialGuard(ctx, cfg.IrisBaseURL, logger); guard != nil {
-		options = append(options, iris.WithH3DialGuardContext(guard))
+	if strings.TrimSpace(cfg.IrisBaseURL) != "" {
+		guardOption, err := irisH3DialGuardOption(ctx, cfg.IrisBaseURL, logger)
+		if err != nil {
+			return nil, fmt.Errorf("build Iris H3 dial guard option: %w", err)
+		}
+
+		options = append(options, guardOption)
 	}
 
-	return append(options, extra...)
+	return append(options, extra...), nil
+}
+
+func irisH3DialGuardOption(ctx context.Context, baseURL string, logger *slog.Logger) (iris.ClientOption, error) {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+
+	option, err := iris.WithH3DialGuardForBaseURL(
+		ctx,
+		strings.TrimSpace(baseURL),
+		iris.WithH3DialGuardTTL(time.Minute),
+		iris.WithH3DialGuardResolveTimeout(5*time.Second),
+		iris.WithH3DialGuardLenientInit(),
+		iris.WithH3DialGuardLogger(logger),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create Iris H3 dial guard option: %w", err)
+	}
+
+	return option, nil
 }

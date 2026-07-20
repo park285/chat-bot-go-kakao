@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	lockutil "github.com/park285/shared-go/pkg/lockutil"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -24,7 +25,7 @@ var (
 type ValkeySessionCatalog struct {
 	client       valkey.Client
 	sessionTTL   time.Duration
-	activeLocks  catalogKeyedMutex
+	activeLocks  lockutil.KeyedMutex
 	sessionLocks *memoryv2.SessionLocker
 }
 

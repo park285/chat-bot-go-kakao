@@ -58,7 +58,8 @@ func appendOptionalURL(problems []string, raw, message string) []string {
 		return problems
 	}
 
-	if _, err := url.ParseRequestURI(trimmed); err != nil {
+	parsed, err := url.ParseRequestURI(trimmed)
+	if err != nil || parsed.Hostname() == "" {
 		return append(problems, message)
 	}
 

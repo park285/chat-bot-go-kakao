@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/webhook"
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 )
@@ -28,7 +29,7 @@ func TestServiceUsesConversationScopedPromptCacheKey(t *testing.T) {
 		},
 	})
 
-	wantKey := "kakao:" + hashForLog("room-1:thread-1:user-1")[:32]
+	wantKey := "kakao:" + stringutil.TruncatedLogHash("room-1:thread-1:user-1")
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
@@ -59,7 +60,7 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 
 	const logicalThreadKey = "3796822474849894401"
 
-	wantKey := "kakao:" + hashForLog("room-1:" + logicalThreadKey + ":user-1")[:32]
+	wantKey := "kakao:" + stringutil.TruncatedLogHash("room-1:"+logicalThreadKey+":user-1")
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}

@@ -3,6 +3,8 @@ package sessioncmd
 import (
 	"testing"
 
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -45,7 +47,7 @@ func TestLoadSessionThreadFromMetadataIgnoresStoredModelAndTemperature(t *testin
 	}
 
 	meta.ActiveSessionID = "SID-INT"
-	if got, want := promptCacheKey(meta), "kakao:"+truncatedHash("SID-INT"); got != want {
+	if got, want := promptCacheKey(meta), "kakao:"+stringutil.TruncatedLogHash("SID-INT"); got != want {
 		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}
 }

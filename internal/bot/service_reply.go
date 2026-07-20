@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -90,9 +91,9 @@ func replyClientRequestID(meta *messageContext, kind, payload string) string {
 
 	parts := []string{
 		"chatbotgo",
-		truncatedHash(seed),
+		stringutil.TruncatedLogHash(seed),
 		strings.TrimSpace(kind),
-		truncatedHash(payload),
+		stringutil.TruncatedLogHash(payload),
 	}
 
 	return strings.Join(parts, ":")
@@ -210,7 +211,7 @@ func generatedAnswerClientRequestID(meta *messageContext, payload string) string
 	}
 
 	if canonical := strings.TrimSpace(meta.CanonicalMessageID); canonical != "" {
-		return strings.Join([]string{"chatbotgo", truncatedHash(canonical), "answer"}, ":")
+		return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(canonical), "answer"}, ":")
 	}
 
 	return replyClientRequestID(meta, "answer", payload)

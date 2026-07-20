@@ -236,16 +236,21 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.H2CClient, e
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 
-	options := append([]iris.ClientOption{
-		iris.WithBaseURL(baseURL),
-		iris.WithBotToken(botToken),
-	}, irisClientOptionsFromConfig(
+	configOptions, err := irisClientOptionsFromConfig(
 		ctx,
 		in.Cfg,
 		in.Logger,
 		botToken,
 		iris.WithReplyRetry(3),
-	)...)
+	)
+	if err != nil {
+		return nil, fmt.Errorf("build iris client options: %w", err)
+	}
+
+	options := append([]iris.ClientOption{
+		iris.WithBaseURL(baseURL),
+		iris.WithBotToken(botToken),
+	}, configOptions...)
 
 	irisClient, err := iris.NewClient(options...)
 	if err != nil {

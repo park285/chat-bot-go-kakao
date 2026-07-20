@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	stringutil "github.com/park285/shared-go/pkg/stringutil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -266,7 +268,7 @@ func promptCacheKey(meta *messageContext) string {
 			parts = append(parts, meta.SessionModel)
 		}
 
-		return "kakao:" + truncatedHash(strings.Join(parts, ":"))
+		return "kakao:" + stringutil.TruncatedLogHash(strings.Join(parts, ":"))
 	}
 
 	parts := []string{strings.TrimSpace(meta.RoomID), meta.SessionThreadKey(), strings.TrimSpace(meta.UserID)}
@@ -282,9 +284,5 @@ func promptCacheKey(meta *messageContext) string {
 		return ""
 	}
 
-	return "kakao:" + truncatedHash(strings.Join(filtered, ":"))
-}
-
-func truncatedHash(input string) string {
-	return bottypes.TruncatedLogHash(input)
+	return "kakao:" + stringutil.TruncatedLogHash(strings.Join(filtered, ":"))
 }

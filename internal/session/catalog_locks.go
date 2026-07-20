@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/valkey-io/valkey-go"
 
@@ -50,35 +49,4 @@ func (c *ValkeySessionCatalog) sessionLocker() *memoryv2.SessionLocker {
 	}
 
 	return c.sessionLocks
-}
-
-const catalogKeyedMutexShardCount = 256
-
-type catalogKeyedMutex struct {
-	shards [catalogKeyedMutexShardCount]sync.Mutex
-}
-
-func (m *catalogKeyedMutex) Lock(key string) {
-	m.shards[catalogKeyedMutexShard(key)].Lock()
-}
-
-func (m *catalogKeyedMutex) Unlock(key string) {
-	m.shards[catalogKeyedMutexShard(key)].Unlock()
-}
-
-func catalogKeyedMutexShard(key string) uint8 {
-	const (
-		offset32 = 2166136261
-		prime32  = 16777619
-	)
-
-	hash := uint32(offset32)
-
-	for i := range len(key) {
-		hash ^= uint32(key[i])
-
-		hash *= prime32
-	}
-
-	return uint8(hash)
 }
