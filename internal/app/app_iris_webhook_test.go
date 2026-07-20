@@ -64,7 +64,6 @@ func TestBuildIrisWebhookHandler_UsesConfiguredWebhookTokenWithoutEnvFallback(t 
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-1")
 	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
@@ -128,7 +127,6 @@ func TestBuildIrisWebhookHandler_UsesInjectedTaskPool(t *testing.T) {
 		strings.NewReader(`{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-pool-1")
 	signIrisWebhookTestRequest(req, webhookToken, `{"text":"!질문 hello","room":"room-1","sender":"user","userId":"user-1","threadId":"thread-1"}`)
 
@@ -190,7 +188,7 @@ func TestBuildIrisWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *test
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(validIrisWebhookBody))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
+	req.Header.Set("X-Iris-Token", webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-unit-require-hmac-1")
 
 	rec := httptest.NewRecorder()
@@ -280,7 +278,6 @@ func serveIrisWebhookForTest(
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webhook.PathWebhook, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(webhook.HeaderIrisToken, webhookToken)
 	req.Header.Set(webhook.HeaderIrisMessageID, messageID)
 	signIrisWebhookTestRequest(req, webhookToken, body)
 
