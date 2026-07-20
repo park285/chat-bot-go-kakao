@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type blockFailOutbox struct{}

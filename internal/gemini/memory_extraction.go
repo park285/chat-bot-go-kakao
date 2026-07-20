@@ -14,7 +14,7 @@ import (
 	"google.golang.org/genai"
 
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 const (

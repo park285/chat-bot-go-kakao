@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s Controller) HandleAsk(ctx context.Context, meta *messageContext, promptText string) {

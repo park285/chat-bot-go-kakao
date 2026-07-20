@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func (s Controller) finalizeAnswer(ctx context.Context, meta *messageContext, promptText, answer string, usage cliproxy.TokenUsage, model string) bool {

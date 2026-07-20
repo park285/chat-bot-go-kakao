@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy.Message, error) {

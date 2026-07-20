@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func TestExtractGenerateContentText(t *testing.T) {

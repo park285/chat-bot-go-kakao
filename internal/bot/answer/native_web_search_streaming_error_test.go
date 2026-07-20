@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) {

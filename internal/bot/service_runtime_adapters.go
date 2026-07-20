@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sim"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -221,12 +221,12 @@ func simDepsVal(s *Service) sim.Deps {
 		Messages:                 s.messages,
 		Metrics:                  s.metrics,
 		Prompts:                  s.prompts,
-		SimSessions:              s.simSessions,
-		SimStates:                s.simStates,
-		SimSerializer:            s.simSerializer,
-		SimCheckpoints:           s.simCheckpoints,
-		SimHistory:               s.simHistory,
-		StructuredOutputRenderer: s.structuredOutputRenderer,
+		SimSessions:              s.sim.sessions,
+		SimStates:                s.sim.states,
+		SimSerializer:            s.sim.serializer,
+		SimCheckpoints:           s.sim.checkpoints,
+		SimHistory:               s.sim.history,
+		StructuredOutputRenderer: s.structuredOutput.renderer,
 		GenerationTimeout:        s.generationTimeout,
 	}
 }

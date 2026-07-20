@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func recordQuestionUsage(ctx context.Context, s *Service, meta *messageContext, tokenUsage cliproxy.TokenUsage) bool {

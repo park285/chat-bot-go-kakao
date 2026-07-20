@@ -39,7 +39,7 @@ case "$1" in
   llm-role)
     export RUN_LLM_ROLE_SMOKE=true
     exec go test -count=1 \
-      -run '^TestInstructionProfileIntegration$' ./internal/bot/cliproxy
+      -run '^TestInstructionProfileIntegration$' ./internal/cliproxy
     ;;
   web-search-quality)
     export RUN_NATIVE_WEB_SEARCH_QUALITY_E2E=true

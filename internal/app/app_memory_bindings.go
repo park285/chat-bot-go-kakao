@@ -10,7 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 const defaultMemoryContextLimit = 3

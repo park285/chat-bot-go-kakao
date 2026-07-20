@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func captureIDTestRecordIDs(t *testing.T, input *memcapture.CaptureRequest) []string {

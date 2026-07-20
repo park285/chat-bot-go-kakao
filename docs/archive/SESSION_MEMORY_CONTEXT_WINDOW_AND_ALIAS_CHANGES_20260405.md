@@ -19,8 +19,8 @@ This patch set completed four connected changes:
 
 The following files were changed in this workstream:
 
-- [/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client.go](/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client.go)
-- [/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client_test.go](/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client_test.go)
+- [/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client.go](/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client.go)
+- [/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client_test.go](/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client_test.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/memoryv2/cliproxy_adapter.go](/home/kapu/gemini/chat-bot-go-kakao/internal/session/memoryv2/cliproxy_adapter.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/store.go](/home/kapu/gemini/chat-bot-go-kakao/internal/session/store.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/store_memoryv2.go](/home/kapu/gemini/chat-bot-go-kakao/internal/session/store_memoryv2.go)
@@ -53,7 +53,7 @@ The following files were changed in this workstream:
 ### 3.1 `cliproxy` response contract changed from `string` to structured result
 
 Changed file:
-- [/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client.go](/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client.go)
+- [/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client.go](/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client.go)
 
 New types:
 
@@ -107,7 +107,7 @@ case "response.completed":
 ```
 
 Tests updated:
-- [/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client_test.go](/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client_test.go)
+- [/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client_test.go](/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client_test.go)
 
 New proof added:
 - usage mapping is asserted in `TestComplete`
@@ -487,7 +487,7 @@ New proof added:
 The following checks were executed during implementation:
 
 ```bash
-go test ./internal/bot/cliproxy -run 'TestComplete|TestCompletePerRequest|TestCompleteAttaches|TestCompleteEmptyChoices|TestCompleteCircuitBreaker'
+go test ./internal/cliproxy -run 'TestComplete|TestCompletePerRequest|TestCompleteAttaches|TestCompleteEmptyChoices|TestCompleteCircuitBreaker'
 go test ./internal/session/memoryv2 ./internal/session -run 'TestContextWindowForModel|TestShouldCompact|TestAppendMemoryV2StoresCompletionModel|TestMaybeCompactMemoryV2'
 go test ./internal/bot -run 'TestHandleSessionModel(Command_ShowCurrent|SetCommand_Success|SetCommand_CaseInsensitive|SetCommand_NotAllowed|SetCommand_StripsGeminiPrefixFromReplyAndAcceptsRawAlias)'
 go test ./...
@@ -566,7 +566,7 @@ For external review, the most important code seams are:
 
 If the reviewer wants to inspect only the highest-risk behavior changes first, start here:
 
-- [/home/kapu/gemini/chat-bot-go-kakao/internal/bot/cliproxy/client.go](/home/kapu/chat-bot-go-kakao/internal/bot/cliproxy/client.go)
+- [/home/kapu/gemini/chat-bot-go-kakao/internal/cliproxy/client.go](/home/kapu/chat-bot-go-kakao/internal/cliproxy/client.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/store_memoryv2.go](/home/kapu/chat-bot-go-kakao/internal/session/store_memoryv2.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/memoryv2/trigger.go](/home/kapu/chat-bot-go-kakao/internal/session/memoryv2/trigger.go)
 - [/home/kapu/gemini/chat-bot-go-kakao/internal/session/memoryv2/context_window.go](/home/kapu/chat-bot-go-kakao/internal/session/memoryv2/context_window.go)

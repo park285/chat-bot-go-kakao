@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestQuestionUsageFailOnceRecoveryRecordsOnlyActuallySentAttempt(t *testing.T) {

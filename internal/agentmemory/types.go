@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 type Scope struct {

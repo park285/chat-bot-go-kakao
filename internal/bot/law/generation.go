@@ -10,8 +10,8 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 

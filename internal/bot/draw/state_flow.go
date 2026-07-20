@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s Controller) finalizeDraw(ctx context.Context, meta *MessageMeta, promptText string, result *DrawImageResult, request drawGenerationRequest) {

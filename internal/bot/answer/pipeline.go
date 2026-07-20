@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	generationprotect "github.com/kapu/chat-bot-go-kakao/internal/bot/generationprotect"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 

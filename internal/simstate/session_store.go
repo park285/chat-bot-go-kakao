@@ -11,7 +11,7 @@ import (
 	json "github.com/park285/shared-go/pkg/json"
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 

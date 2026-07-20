@@ -3,7 +3,7 @@ package prompt
 import (
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func BuildUntrustedContextMessage(title, body string) cliproxy.Message {

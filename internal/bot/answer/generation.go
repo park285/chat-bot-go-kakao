@@ -11,9 +11,9 @@ import (
 
 	outputguard "github.com/park285/shared-go/pkg/outputguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 var ErrInsufficientImageVisionBudget = errors.New("insufficient image vision budget")

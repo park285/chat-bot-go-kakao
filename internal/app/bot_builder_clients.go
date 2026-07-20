@@ -12,10 +12,10 @@ import (
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
 	"github.com/kapu/chat-bot-go-kakao/internal/hangang"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 

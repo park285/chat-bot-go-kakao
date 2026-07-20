@@ -126,8 +126,11 @@ func TestBuildBotRuntime_DisablesStrictStructuredOutputsForMoonshot(t *testing.T
 	}
 
 	serviceValue := reflect.ValueOf(runtime.Service).Elem()
-	if serviceValue.FieldByName("structuredOutputsEnabled").Bool() {
-		t.Fatal("structuredOutputsEnabled = true, want false for moonshot provider")
+	featureDepsValue := serviceValue.FieldByName("serviceFeatureDeps").Elem()
+	structuredOutputValue := featureDepsValue.FieldByName("structuredOutput")
+
+	if structuredOutputValue.FieldByName("enabled").Bool() {
+		t.Fatal("structuredOutput.enabled = true, want false for moonshot provider")
 	}
 
 	storeValue := reflect.ValueOf(setup.sessionStore).Elem()

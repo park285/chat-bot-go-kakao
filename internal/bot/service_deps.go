@@ -11,11 +11,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
@@ -88,43 +88,55 @@ func newServiceAsyncDeps(
 }
 
 type serviceFeatureDeps struct {
-	imageGen                   ImageGenerator
-	userTemplates              *prompt.UserTemplateStore
-	hangang                    hangangReporter
-	chatAnalytics              chatAnalyticsClient
-	chatSummaryCursors         chatSummaryCursorStore
-	admin                      *adminchat.Chat
-	simSessions                sessionStore
-	simStates                  simStateStore
-	simSerializer              simStateSerializer
-	simCheckpoints             simCheckpointStore
-	simHistory                 simHistoryStore
-	observedImages             image.ObservedRepository
-	drawStates                 drawStateRepository
-	userLocker                 userLocker
-	escalation                 abuse.Tracker
-	imageCreator               imageCreator
-	imageReplier               imageReplier
-	profileLookup              profile.LookupClient
-	observedRoomStore          profile.ObservedRoomStore
-	nicknameProjection         profile.NicknameProjectionStore
-	quotaEnforcer              *quota.Enforcer
-	questionStatus             questionStatusDeps
-	lawProvider                *lawbot.Provider
-	lawSystemPrompt            string
-	lawDeveloperPrompt         string
-	lawStructuredSystemPrompt  string
-	lawKeywordSystemPrompt     string
-	lawKeywordExtractionPrompt string
-	lawFollowUpDeveloperPrompt string
-	lawNoResultsMsg            string
-	answerRenderer             func(string) string
-	structuredOutputsEnabled   bool
-	structuredOutputSchema     map[string]any
-	structuredOutputLawSchema  map[string]any
-	structuredOutputSimSchema  map[string]any
-	structuredOutputRenderer   structuredOutputRenderer
-	markdownReplier            markdownReplier
+	imageGen           ImageGenerator
+	userTemplates      *prompt.UserTemplateStore
+	hangang            hangangReporter
+	chatAnalytics      chatAnalyticsClient
+	chatSummaryCursors chatSummaryCursorStore
+	admin              *adminchat.Chat
+	sim                serviceSimDeps
+	observedImages     image.ObservedRepository
+	drawStates         drawStateRepository
+	userLocker         userLocker
+	escalation         abuse.Tracker
+	imageCreator       imageCreator
+	imageReplier       imageReplier
+	profileLookup      profile.LookupClient
+	observedRoomStore  profile.ObservedRoomStore
+	nicknameProjection profile.NicknameProjectionStore
+	quotaEnforcer      *quota.Enforcer
+	questionStatus     questionStatusDeps
+	law                serviceLawDeps
+	answerRenderer     func(string) string
+	structuredOutput   serviceStructuredOutputDeps
+	markdownReplier    markdownReplier
+}
+
+type serviceSimDeps struct {
+	sessions    sessionStore
+	states      simStateStore
+	serializer  simStateSerializer
+	checkpoints simCheckpointStore
+	history     simHistoryStore
+}
+
+type serviceStructuredOutputDeps struct {
+	enabled   bool
+	schema    map[string]any
+	lawSchema map[string]any
+	simSchema map[string]any
+	renderer  structuredOutputRenderer
+}
+
+type serviceLawDeps struct {
+	provider                *lawbot.Provider
+	systemPrompt            string
+	developerPrompt         string
+	structuredSystemPrompt  string
+	keywordSystemPrompt     string
+	keywordExtractionPrompt string
+	followUpDeveloperPrompt string
+	noResultsMsg            string
 }
 
 type questionStatusDeps struct {
@@ -176,11 +188,13 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 		chatAnalytics:      opts.ChatAnalytics,
 		chatSummaryCursors: opts.ChatSummaryCursorStore,
 		admin:              adminchat.NewChat(opts.Admin),
-		simSessions:        opts.SimSessionStore,
-		simStates:          opts.SimStateStore,
-		simSerializer:      opts.SimStateSerializer,
-		simCheckpoints:     opts.SimCheckpointStore,
-		simHistory:         opts.SimHistoryStore,
+		sim: serviceSimDeps{
+			sessions:    opts.SimSessionStore,
+			states:      opts.SimStateStore,
+			serializer:  opts.SimStateSerializer,
+			checkpoints: opts.SimCheckpointStore,
+			history:     opts.SimHistoryStore,
+		},
 		observedImages:     opts.ObservedImageStore,
 		drawStates:         opts.DrawStateStore,
 		userLocker:         opts.UserLocker,
@@ -201,21 +215,25 @@ func newServiceFeatureDeps(opts *Options) *serviceFeatureDeps {
 			reportFailure:   webhookinbox.ReportProcessingFailure,
 			reportPermanent: webhookinbox.ReportProcessingPermanentFailure,
 		},
-		lawProvider:                opts.LawProvider,
-		lawSystemPrompt:            opts.LawSystemPrompt,
-		lawDeveloperPrompt:         opts.LawDeveloperPrompt,
-		lawStructuredSystemPrompt:  opts.LawStructuredSystemPrompt,
-		lawKeywordSystemPrompt:     opts.LawKeywordSystemPrompt,
-		lawKeywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
-		lawFollowUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
-		lawNoResultsMsg:            opts.LawNoResultsMsg,
-		answerRenderer:             opts.AnswerRenderer,
-		structuredOutputsEnabled:   opts.StructuredOutputsEnabled,
-		structuredOutputSchema:     opts.StructuredOutputSchema,
-		structuredOutputLawSchema:  opts.StructuredOutputLawSchema,
-		structuredOutputSimSchema:  opts.StructuredOutputSimSchema,
-		structuredOutputRenderer:   opts.StructuredOutputRenderer,
-		markdownReplier:            opts.MarkdownReplier,
+		law: serviceLawDeps{
+			provider:                opts.LawProvider,
+			systemPrompt:            opts.LawSystemPrompt,
+			developerPrompt:         opts.LawDeveloperPrompt,
+			structuredSystemPrompt:  opts.LawStructuredSystemPrompt,
+			keywordSystemPrompt:     opts.LawKeywordSystemPrompt,
+			keywordExtractionPrompt: opts.LawKeywordExtractionPrompt,
+			followUpDeveloperPrompt: opts.LawFollowUpDeveloperPrompt,
+			noResultsMsg:            opts.LawNoResultsMsg,
+		},
+		answerRenderer: opts.AnswerRenderer,
+		structuredOutput: serviceStructuredOutputDeps{
+			enabled:   opts.StructuredOutputsEnabled,
+			schema:    opts.StructuredOutputSchema,
+			lawSchema: opts.StructuredOutputLawSchema,
+			simSchema: opts.StructuredOutputSimSchema,
+			renderer:  opts.StructuredOutputRenderer,
+		},
+		markdownReplier: opts.MarkdownReplier,
 	}
 }
 

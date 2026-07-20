@@ -9,9 +9,9 @@ import (
 	"time"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type drawStateRepository = draw.StateRepository

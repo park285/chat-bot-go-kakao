@@ -5,9 +5,9 @@ import (
 	"time"
 
 	answerpkg "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 type serviceLawRuntime struct{ *Service }
@@ -102,21 +102,21 @@ func (r serviceLawRuntime) WithTimeout(ctx context.Context, timeout time.Duratio
 }
 
 func (r serviceLawRuntime) IsNilLawProvider() bool {
-	return isNilDependency(r.lawProvider)
+	return isNilDependency(r.law.provider)
 }
 
 func lawDepsVal(s *Service) law.Deps {
 	return law.Deps{
 		Runtime: serviceLawRuntime{s},
 
-		LawProvider:                s.lawProvider,
-		LawSystemPrompt:            s.lawSystemPrompt,
-		LawDeveloperPrompt:         s.lawDeveloperPrompt,
-		LawStructuredSystemPrompt:  s.lawStructuredSystemPrompt,
-		LawKeywordSystemPrompt:     s.lawKeywordSystemPrompt,
-		LawKeywordExtractionPrompt: s.lawKeywordExtractionPrompt,
-		LawFollowUpDeveloperPrompt: s.lawFollowUpDeveloperPrompt,
-		LawNoResultsMsg:            s.lawNoResultsMsg,
+		LawProvider:                s.law.provider,
+		LawSystemPrompt:            s.law.systemPrompt,
+		LawDeveloperPrompt:         s.law.developerPrompt,
+		LawStructuredSystemPrompt:  s.law.structuredSystemPrompt,
+		LawKeywordSystemPrompt:     s.law.keywordSystemPrompt,
+		LawKeywordExtractionPrompt: s.law.keywordExtractionPrompt,
+		LawFollowUpDeveloperPrompt: s.law.followUpDeveloperPrompt,
+		LawNoResultsMsg:            s.law.noResultsMsg,
 		GenerationTimeout:          s.generationTimeout,
 		KeywordExtractionTimeout:   s.lawKeywordExtractionTimeout,
 		Generator:                  s.generator,

@@ -12,9 +12,9 @@ import (
 	sharedllm "github.com/park285/shared-go/pkg/llm"
 	stringutil "github.com/park285/shared-go/pkg/stringutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func TestServiceSuccessBuildsMessagesAppendsSessionAndPublishesCapture(t *testing.T) {

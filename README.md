@@ -39,7 +39,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 | 보안 가드레일 | shared-go embedded promptguard v3 + optional application rules-only overlay |
 | JSON 엔진 | Sonic (고성능 JSON 파서) |
 
-> 유지보수 참고: 답변 생성 LLM 클라이언트인 `internal/bot/cliproxy`는 circuit breaker·SSE 스트리밍·vision을 갖춘 의도적 리치 로컬 패키지입니다. twentyq-bot이 수렴한 shared-go `openaipreset`(cliproxy provider)과 이름/역할이 겹쳐 보이지만 수렴·대체 대상이 아니므로, stale로 오인해 제거하지 마십시오.
+> 유지보수 참고: 답변 생성 LLM 클라이언트인 `internal/cliproxy`는 circuit breaker·SSE 스트리밍·vision을 갖춘 의도적 리치 로컬 패키지입니다. twentyq-bot이 수렴한 shared-go `openaipreset`(cliproxy provider)과 이름/역할이 겹쳐 보이지만 수렴·대체 대상이 아니므로, stale로 오인해 제거하지 마십시오.
 
 ---
 

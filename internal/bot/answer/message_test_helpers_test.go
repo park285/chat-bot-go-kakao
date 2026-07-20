@@ -3,7 +3,7 @@ package answer
 import (
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func messagesContain(messages []cliproxy.Message, value string) bool {

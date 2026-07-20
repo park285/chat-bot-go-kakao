@@ -7,6 +7,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/law"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 )
 
 // 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
@@ -79,4 +80,35 @@ func requireReplyCommandMatchesLawAdapterMeta(t *testing.T, got ReplyCommand, me
 	require.Equal(t, meta.ThreadID, got.ThreadID)
 	require.Equal(t, meta.ThreadScope, got.ThreadScope)
 	require.Equal(t, replyClientRequestID(meta, "reply", message), got.ClientRequestID)
+}
+
+func TestServiceLawDepsPreserveOptions(t *testing.T) {
+	provider := lawbot.NewProvider(&stubLawClient{}, 1, 0, nil)
+	opts := &Options{LawOptions: LawOptions{
+		LawProvider:                provider,
+		LawSystemPrompt:            "system",
+		LawDeveloperPrompt:         "developer",
+		LawStructuredSystemPrompt:  "structured",
+		LawKeywordSystemPrompt:     "keyword system",
+		LawKeywordExtractionPrompt: "keyword extraction",
+		LawFollowUpDeveloperPrompt: "follow-up",
+		LawNoResultsMsg:            "no results",
+	}}
+	service := &Service{
+		serviceCoreDeps:      &serviceCoreDeps{},
+		serviceFeatureDeps:   newServiceFeatureDeps(opts),
+		serviceSessionDeps:   &serviceSessionDeps{},
+		serviceRuntimeConfig: &serviceRuntimeConfig{},
+	}
+
+	got := lawDepsVal(service)
+
+	require.Same(t, provider, got.LawProvider)
+	require.Equal(t, opts.LawSystemPrompt, got.LawSystemPrompt)
+	require.Equal(t, opts.LawDeveloperPrompt, got.LawDeveloperPrompt)
+	require.Equal(t, opts.LawStructuredSystemPrompt, got.LawStructuredSystemPrompt)
+	require.Equal(t, opts.LawKeywordSystemPrompt, got.LawKeywordSystemPrompt)
+	require.Equal(t, opts.LawKeywordExtractionPrompt, got.LawKeywordExtractionPrompt)
+	require.Equal(t, opts.LawFollowUpDeveloperPrompt, got.LawFollowUpDeveloperPrompt)
+	require.Equal(t, opts.LawNoResultsMsg, got.LawNoResultsMsg)
 }

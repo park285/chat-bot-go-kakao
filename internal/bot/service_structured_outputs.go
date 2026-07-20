@@ -5,10 +5,10 @@ import (
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const (
@@ -22,7 +22,7 @@ type answerOutput struct {
 }
 
 func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
-	if s == nil || !s.structuredOutputsEnabled {
+	if s == nil || !s.structuredOutput.enabled {
 		return false
 	}
 
@@ -37,9 +37,9 @@ func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
 	switch commandKind {
 	case parse.CommandLaw:
-		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutputLawSchema)
+		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutput.lawSchema)
 	case parse.CommandSimStart, parse.CommandSimAction:
-		return structuredResponseFormatForSchema(structuredSimResponseFormatName, s.structuredOutputSimSchema)
+		return structuredResponseFormatForSchema(structuredSimResponseFormatName, s.structuredOutput.simSchema)
 	default:
 		return nil
 	}
@@ -50,7 +50,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 	replyText := s.renderAnswerOutput(rawAnswer)
 	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
-	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutputRenderer == nil {
+	if !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
 		return finalizePreparedOutput(storageText, replyText, compactCasual, s.renderAnswerOutput)
 	}
 
@@ -73,7 +73,7 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 
 	fallbackReply := s.renderAnswerOutput(storageText)
 
-	rendered, err := s.structuredOutputRenderer.Render(&parsed, botresponse.RenderContext{
+	rendered, err := s.structuredOutput.renderer.Render(&parsed, botresponse.RenderContext{
 		Locale:      botresponse.ResolveLocale(promptText),
 		CurrentTime: promptcomposer.CurrentTimeInKSTNow(),
 	})

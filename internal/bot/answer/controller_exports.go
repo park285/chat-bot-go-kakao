@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s Controller) FinalizeAnswer(ctx context.Context, meta *messageContext, promptText, answerText string, usage cliproxy.TokenUsage, model string) {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/park285/shared-go/pkg/envutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 const (

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/agentmemory"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
 	"github.com/kapu/chat-bot-go-kakao/internal/gemini"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func TestAgentMemoryCapturePublisherExtractsAndUpserts(t *testing.T) {

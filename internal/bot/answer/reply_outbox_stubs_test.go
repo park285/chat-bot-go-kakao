@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
 
 func (s *stubRuntime) ReportQuestionUsageFailure(context.Context) { s.usageFailureReports++ }

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
+	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/memcapture"
 )
 
 func SetCurrentTimeInKST(fn func() time.Time) func() {
