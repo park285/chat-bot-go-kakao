@@ -31,46 +31,6 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 	)
 }
 
-func assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage(t *testing.T, body map[string]any) {
-	t.Helper()
-
-	assertCLIProxyImageRequestSettings(t, body, "edit")
-
-	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
-
-	if got := tool["action"]; got != "edit" {
-		t.Fatalf("tool action = %#v, want edit", got)
-	}
-
-	if got := tool["input_fidelity"]; got != imageGenerationHigh {
-		t.Fatalf("tool input_fidelity = %#v, want high", got)
-	}
-
-	message := singleObjectFromArray(t, body["input"], "input", "single user message")
-
-	content, ok := message["content"].([]any)
-	if !ok || len(content) != 2 {
-		t.Fatalf("content = %#v, want text and input image", message["content"])
-	}
-
-	imageItem, ok := content[1].(map[string]any)
-	if !ok {
-		t.Fatalf("content[1] = %#v, want input image object", content[1])
-	}
-
-	if got := imageItem["type"]; got != "input_image" {
-		t.Fatalf("input image type = %#v, want input_image", got)
-	}
-
-	if got := imageItem["detail"]; got != "auto" {
-		t.Fatalf("input image detail = %#v, want auto", got)
-	}
-
-	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
-		t.Fatalf("input image url = %#v, want previous image data URL", got)
-	}
-}
-
 func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[string]any) {
 	t.Helper()
 

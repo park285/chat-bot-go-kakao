@@ -44,10 +44,10 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}
 }
 
-func TestCLIProxyImageCreatorEditUsesHighFidelityReferenceImage(t *testing.T) {
+func TestCLIProxyImageCreatorEditOmitsUnsupportedInputFidelity(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage)
+	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadOmitsInputFidelity)
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
@@ -73,7 +73,7 @@ func TestCLIProxyImageCreatorEditUsesHighFidelityReferenceImage(t *testing.T) {
 func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage)
+	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadOmitsInputFidelity)
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
@@ -94,59 +94,5 @@ func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 
 	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
-	}
-}
-
-func TestCLIProxyImageCreatorEditRetriesWithoutInputFidelityWhenModelRejects(t *testing.T) {
-	t.Parallel()
-
-	server := newSequentialImageServer(t, []imageServerStep{
-		{
-			check: func(t *testing.T, body map[string]any) {
-				t.Helper()
-				assertCLIProxyImageEditPayloadUsesHighFidelityReferenceImage(t, body)
-			},
-			respond: func(t *testing.T, w http.ResponseWriter) {
-				t.Helper()
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusBadRequest)
-
-				if _, err := w.Write([]byte(`{"error":{"message":"The model 'gpt-image-2' does not support the 'input_fidelity' parameter.","type":"image_generation_user_error","param":"tools","code":"invalid_input_fidelity_model"}}`)); err != nil {
-					t.Fatalf("Write(response body) error = %v", err)
-				}
-			},
-		},
-		{
-			check: func(t *testing.T, body map[string]any) {
-				t.Helper()
-				assertCLIProxyImageEditPayloadOmitsInputFidelity(t, body)
-			},
-			respond: func(t *testing.T, w http.ResponseWriter) {
-				t.Helper()
-				writeCLIProxyImageSSE(t, w, appTestImageModel, "aGVsbG8=")
-			},
-		},
-	})
-	defer server.Close()
-
-	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
-		Timeout:             time.Second,
-		BreakerEnabled:      true,
-		BreakerFailureCount: 1,
-		BreakerOpenTimeout:  time.Minute,
-	})
-	adapter := newTestCLIProxyImageCreator(client)
-
-	result, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
-		Prompt:            "인형을 더 많이 추가해줘",
-		SystemInstruction: testDrawSafely,
-		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
-	})
-	if err != nil {
-		t.Fatalf("GenerateImageEdit() error = %v", err)
-	}
-
-	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
-		t.Fatalf("GenerateImageEdit() result = %#v, want retry image data", result)
 	}
 }

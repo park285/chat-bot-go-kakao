@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
@@ -75,11 +74,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 		return nil, errors.New("image edit request is nil")
 	}
 
-	result, err := a.generateImageEdit(ctx, req, imageGenerationHigh)
-	if err != nil && shouldRetryWithoutInputFidelity(err) {
-		result, err = a.generateImageEdit(ctx, req, "")
-	}
-
+	result, err := a.generateImageEdit(ctx, req)
 	if err != nil {
 		if mapped := mapCliproxyTerminalNoImage(err); mapped != nil {
 			return nil, fmt.Errorf("generate image edit: %w", mapped)
@@ -95,7 +90,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 	}, nil
 }
 
-func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest, inputFidelity string) (*cliproxy.ImageGenerationResult, error) {
+func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*cliproxy.ImageGenerationResult, error) {
 	instructions := strings.TrimSpace(req.SystemInstruction)
 	if instructions != "" {
 		instructions += "\n\n"
@@ -105,15 +100,14 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
 
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
-		Prompt:        req.Prompt,
-		Instructions:  instructions,
-		Model:         a.model,
-		Size:          a.size,
-		Quality:       imageGenerationHigh,
-		Moderation:    a.moderation,
-		Action:        "edit",
-		OutputFormat:  "png",
-		InputFidelity: inputFidelity,
+		Prompt:       req.Prompt,
+		Instructions: instructions,
+		Model:        a.model,
+		Size:         a.size,
+		Quality:      imageGenerationHigh,
+		Moderation:   a.moderation,
+		Action:       "edit",
+		OutputFormat: "png",
 		InputImages: []cliproxy.ImageGenerationInputImage{
 			{
 				Data:     append([]byte(nil), req.BaseImage.Data...),
@@ -127,10 +121,6 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	}
 
 	return result, nil
-}
-
-func shouldRetryWithoutInputFidelity(err error) bool {
-	return cliproxy.IsProviderStatus(err, http.StatusBadRequest)
 }
 
 func imageGenerationVisibleTextToolInstruction() string {

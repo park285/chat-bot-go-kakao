@@ -11,7 +11,7 @@ import (
 func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion, outputFormat string) ([]byte, string, error) {
 	imageCall := item.AsImageGenerationCall()
 
-	imageData, mimeType, err := decodeGeneratedImageCall(imageCall, outputFormat)
+	imageData, mimeType, err := decodeTerminalGeneratedImageCall(imageCall, outputFormat)
 	if err != nil {
 		return nil, "", fmt.Errorf("decode output item generated image: %w", err)
 	}
@@ -19,8 +19,10 @@ func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion
 	return imageData, mimeType, nil
 }
 
-func decodeGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
-	if imageCall.Status != "completed" || strings.TrimSpace(imageCall.Result) == "" {
+func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
+	status := strings.TrimSpace(imageCall.Status)
+	// Codex Responses SSE는 terminal event의 image_generation_call에서 status를 생략한다.
+	if (status != "" && status != "completed") || strings.TrimSpace(imageCall.Result) == "" {
 		return nil, "", ErrMalformedProviderEnvelope
 	}
 
@@ -52,7 +54,7 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 
 		foundImageCall = true
 
-		decodedImage, decodedMIMEType, err := decodeGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
+		decodedImage, decodedMIMEType, err := decodeTerminalGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
 		if err != nil {
 			return nil, "", fmt.Errorf("decode generated image output item: %w", err)
 		}

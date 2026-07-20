@@ -3,7 +3,6 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,30 +25,6 @@ func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing
 		}
 
 		writeCLIProxyImageSSE(t, w, appTestImageModel, "aGVsbG8=")
-	}))
-}
-
-type imageServerStep struct {
-	check   func(t *testing.T, body map[string]any)
-	respond func(t *testing.T, w http.ResponseWriter)
-}
-
-func newSequentialImageServer(t *testing.T, steps []imageServerStep) *httptest.Server {
-	t.Helper()
-
-	var reqCount atomic.Int32
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := decodeJSONRequestBody(t, r)
-
-		index := int(reqCount.Add(1)) - 1
-		if index < 0 || index >= len(steps) {
-			t.Fatalf("unexpected request count = %d", reqCount.Load())
-		}
-
-		step := steps[index]
-		step.check(t, body)
-		step.respond(t, w)
 	}))
 }
 
