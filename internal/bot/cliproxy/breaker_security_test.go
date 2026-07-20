@@ -256,7 +256,7 @@ func TestCorruptImageGenerationCallOpensBreaker(t *testing.T) {
 		{name: "missing result", item: `{"id":"img-1","type":"image_generation_call","status":"completed"}`},
 		{name: "blank result", item: `{"id":"img-1","type":"image_generation_call","status":"completed","result":" "}`},
 		{name: "invalid base64", item: `{"id":"img-1","type":"image_generation_call","status":"completed","result":"%%%"}`},
-		{name: "incomplete terminal shape", item: `{"id":"img-1","type":"image_generation_call","status":"in_progress","result":"aGVsbG8="}`},
+		{name: "failed terminal shape", item: `{"id":"img-1","type":"image_generation_call","status":"failed","result":"aGVsbG8="}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

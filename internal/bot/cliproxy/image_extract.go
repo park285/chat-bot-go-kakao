@@ -24,7 +24,42 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 		return nil, "", ErrMalformedProviderEnvelope
 	}
 
-	imageData, err := base64.StdEncoding.DecodeString(imageCall.Result)
+	imageData, mimeType, err := decodeGeneratedImageResult(imageCall.Result, outputFormat)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode terminal generated image result: %w", err)
+	}
+
+	return imageData, mimeType, nil
+}
+
+func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
+	if !isValidCompletedResponseImageStatus(imageCall.Status) {
+		return nil, "", fmt.Errorf("invalid completed response image status: %w", ErrMalformedProviderEnvelope)
+	}
+
+	if strings.TrimSpace(imageCall.Result) == "" {
+		return nil, "", fmt.Errorf("missing generated image result: %w", ErrMalformedProviderEnvelope)
+	}
+
+	imageData, mimeType, err := decodeGeneratedImageResult(imageCall.Result, outputFormat)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode completed generated image result: %w", err)
+	}
+
+	return imageData, mimeType, nil
+}
+
+func isValidCompletedResponseImageStatus(status string) bool {
+	switch strings.TrimSpace(status) {
+	case "", "in_progress", "generating", "completed":
+		return true
+	default:
+		return false
+	}
+}
+
+func decodeGeneratedImageResult(result, outputFormat string) ([]byte, string, error) {
+	imageData, err := base64.StdEncoding.DecodeString(result)
 	if err != nil {
 		return nil, "", fmt.Errorf("decode generated image: %w", ErrMalformedProviderEnvelope)
 	}
@@ -58,7 +93,7 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 
 		foundImageCall = true
 
-		decodedImage, decodedMIMEType, err := decodeTerminalGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
+		decodedImage, decodedMIMEType, err := decodeCompletedGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
 		if err != nil {
 			return nil, "", fmt.Errorf("decode generated image output item: %w", err)
 		}

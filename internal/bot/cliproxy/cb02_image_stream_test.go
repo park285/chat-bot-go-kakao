@@ -110,6 +110,28 @@ func TestCodexNonFinalOutputItemDefersToCompletedResponse(t *testing.T) {
 	}
 }
 
+func TestCodexCompletedResponseOwnsImageFinality(t *testing.T) {
+	state := &imageGenerationStreamState{}
+	doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","status":"in_progress","output_format":"png","result":"aGVsbG8="}}`
+
+	if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+		t.Fatalf("non-final output item error = %v", err)
+	}
+
+	if len(state.imageData) != 0 {
+		t.Fatalf("non-final output item populated imageData = %q", state.imageData)
+	}
+
+	completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"in_progress","output_format":"png","result":"aGVsbG8="}]}}`
+	if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
+		t.Fatalf("completed event error = %v", err)
+	}
+
+	if got := string(state.imageData); got != testGeneratedImagePayload {
+		t.Fatalf("final imageData = %q, want %q", got, testGeneratedImagePayload)
+	}
+}
+
 func TestCB02IncompleteStreamErrorIsDistinct_46d97e36(t *testing.T) {
 	if errors.Is(ErrIncompleteImageStream, ErrNoGeneratedImage) {
 		t.Fatal("ErrIncompleteImageStream must be distinct from ErrNoGeneratedImage")
