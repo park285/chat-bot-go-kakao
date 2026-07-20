@@ -130,7 +130,7 @@ func (c *Composer) buildMessages(
 		return nil, fmt.Errorf("append prompt context: %w", err)
 	}
 
-	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.time_context")
 	if err != nil {
@@ -192,7 +192,7 @@ func (c *Composer) buildStructuredMessages(
 		return nil, fmt.Errorf("append prompt context: %w", err)
 	}
 
-	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, session.ContextMessages(sess, "session memory")...)
 
 	timeContext, err := c.buildTimeContextUserMessage("bot.structured.time_context")
 	if err != nil {

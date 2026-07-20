@@ -182,7 +182,3 @@ func maxRoomEventID(records []iris.RoomEventRecord) int64 {
 
 	return maxID
 }
-
-func truncatedHash(input string) string {
-	return bottypes.TruncatedHash(input)
-}

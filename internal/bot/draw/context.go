@@ -5,10 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const (
@@ -40,9 +37,9 @@ func replyClientRequestID(meta *MessageMeta, kind, payload string) string {
 
 	parts := []string{
 		"chatbotgo",
-		truncatedHash(seed),
+		bottypes.TruncatedHash(seed),
 		strings.TrimSpace(kind),
-		truncatedHash(payload),
+		bottypes.TruncatedHash(payload),
 	}
 
 	return strings.Join(parts, ":")
@@ -65,27 +62,4 @@ func replyDedupSeed(meta *MessageMeta) string {
 		strings.TrimSpace(meta.ThreadID),
 		strconv.Itoa(meta.ThreadScope),
 	}, "\x1f")
-}
-
-func truncatedHash(input string) string {
-	return bottypes.TruncatedHash(input)
-}
-
-func sessionTurnMessages(sess session.Session) []cliproxy.Message {
-	var messages []cliproxy.Message
-
-	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		msg := prompt.BuildUntrustedContextMessage("draw session memory", trimmed)
-		if msg.Content != "" {
-			messages = append(messages, msg)
-		}
-	}
-
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-
-	return messages
-}
-
-func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	return session.NormalizeTurnMessages(turns)
 }

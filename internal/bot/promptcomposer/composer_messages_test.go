@@ -12,7 +12,7 @@ import (
 func TestNormalizeSessionTurnsNormalizesRoles(t *testing.T) {
 	t.Parallel()
 
-	got := NormalizeSessionTurns([]session.Turn{
+	got := session.NormalizeTurnMessages([]session.Turn{
 		{Role: " assistant ", Content: "previous assistant"},
 		{Role: "Assistant", Content: "upper assistant"},
 		{Role: "system", Content: "system becomes user"},
@@ -31,14 +31,14 @@ func TestNormalizeSessionTurnsNormalizesRoles(t *testing.T) {
 func TestSessionTurnMessagesBuildsMessages(t *testing.T) {
 	t.Parallel()
 
-	got := SessionTurnMessages(session.Session{
+	got := session.ContextMessages(session.Session{
 		Summary: "  compact session memory  ",
 		Turns: []session.Turn{
 			{Role: messageRoleUser, Content: "previous user"},
 			{Role: messageRoleAssistant, Content: "previous assistant"},
 			{Role: "tool", Content: "tool output becomes user"},
 		},
-	})
+	}, "session memory")
 
 	assert.Len(t, got, 4)
 	assert.Equal(t, messageRoleUser, got[0].Role)
@@ -55,18 +55,18 @@ func TestSessionTurnMessagesHandlesEmptyInputs(t *testing.T) {
 	t.Run("nil turns", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Empty(t, NormalizeSessionTurns(nil))
+		assert.Empty(t, session.NormalizeTurnMessages(nil))
 	})
 
 	t.Run("empty turns", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Empty(t, NormalizeSessionTurns([]session.Turn{}))
+		assert.Empty(t, session.NormalizeTurnMessages([]session.Turn{}))
 	})
 
 	t.Run("zero value session", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Empty(t, SessionTurnMessages(session.Session{}))
+		assert.Empty(t, session.ContextMessages(session.Session{}, "session memory"))
 	})
 }

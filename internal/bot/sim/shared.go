@@ -1,13 +1,8 @@
 package sim
 
 import (
-	"strings"
 	"sync"
 	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 const (
@@ -45,23 +40,4 @@ func currentTimeInKSTNow() time.Time {
 	currentTimeInKSTMu.Unlock()
 
 	return fn()
-}
-
-func sessionTurnMessages(sess session.Session) []cliproxy.Message {
-	var messages []cliproxy.Message
-
-	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		msg := prompt.BuildUntrustedContextMessage("simulation session memory", trimmed)
-		if msg.Content != "" {
-			messages = append(messages, msg)
-		}
-	}
-
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-
-	return messages
-}
-
-func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	return session.NormalizeTurnMessages(turns)
 }

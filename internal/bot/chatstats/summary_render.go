@@ -9,6 +9,8 @@ import (
 
 	iris "github.com/park285/iris-client-go/iris"
 	json "github.com/park285/shared-go/pkg/json"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func renderChatSummaryPromptMessages(messages []chatSummarySourceMessage) string {
@@ -163,7 +165,7 @@ func chatSummaryCacheKey(scope Scope, messages []chatSummarySourceMessage) strin
 		renderChatSummaryPromptMessages(messages),
 	}
 
-	return "chat-summary:" + truncatedHash(strings.Join(parts, ":"))
+	return "chat-summary:" + bottypes.TruncatedHash(strings.Join(parts, ":"))
 }
 
 func buildChatSummarySourceMessages(messages []iris.RecentMessage, nicknames map[int64]string) []chatSummarySourceMessage {

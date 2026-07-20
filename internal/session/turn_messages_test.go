@@ -35,3 +35,20 @@ func TestNormalizeTurnMessages(t *testing.T) {
 		t.Fatalf("NormalizeTurnMessages(nil) = %#v, want empty", empty)
 	}
 }
+
+func TestContextMessages(t *testing.T) {
+	t.Parallel()
+
+	got := ContextMessages(Session{
+		Summary: "  summary  ",
+		Turns:   []Turn{{Role: "assistant", Content: "answer"}},
+	}, "memory label")
+	want := []cliproxy.Message{
+		{Role: "user", Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
+		{Role: "assistant", Content: "answer"},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ContextMessages() = %#v, want %#v", got, want)
+	}
+}

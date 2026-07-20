@@ -161,7 +161,7 @@ func (c Controller) generateLawFollowUpAnswer(ctx context.Context, meta *Message
 		},
 	)
 
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
+	messages = append(messages, session.NormalizeTurnMessages(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
 	protection, err := generationprotect.NewGenerationProtection(messages)
@@ -244,7 +244,7 @@ func (c Controller) GenerateLawAnswer(ctx context.Context, meta *MessageMeta, qu
 		},
 	)
 
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
+	messages = append(messages, session.NormalizeTurnMessages(sess.Turns)...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 
 	protection, err := generationprotect.NewGenerationProtection(messages)
@@ -310,7 +310,3 @@ const (
 	messageRoleUser      = "user"
 	messageRoleAssistant = "assistant"
 )
-
-func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	return session.NormalizeTurnMessages(turns)
-}

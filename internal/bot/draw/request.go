@@ -206,7 +206,7 @@ func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta 
 }
 
 func (s Controller) renderDrawSessionContext(sess session.Session) string {
-	messages := sessionTurnMessages(sess)
+	messages := session.ContextMessages(sess, "draw session memory")
 	if len(messages) == 0 {
 		return ""
 	}

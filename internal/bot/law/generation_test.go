@@ -313,7 +313,7 @@ func TestNormalizeSessionTurns(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := normalizeSessionTurns(tt.turns)
+			got := session.NormalizeTurnMessages(tt.turns)
 			assert.Len(t, got, tt.wantLen)
 
 			for i := range tt.wantRoles {

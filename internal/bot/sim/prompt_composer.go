@@ -89,7 +89,7 @@ func (c *simPromptComposer) Compose(state *simstate.SimState, sess session.Sessi
 		cliproxy.Message{Role: messageRoleUser, Content: stateBlock},
 	)
 
-	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, session.ContextMessages(sess, "simulation session memory")...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
 
 	if err := c.validatePromptBundle(messages); err != nil {
@@ -202,7 +202,7 @@ func (c *simPromptComposer) composeStructured(state *simstate.SimState, sess ses
 		cliproxy.Message{Role: messageRoleUser, Content: stateBlock},
 	)
 
-	messages = append(messages, sessionTurnMessages(sess)...)
+	messages = append(messages, session.ContextMessages(sess, "simulation session memory")...)
 	messages = append(messages, cliproxy.Message{Role: messageRoleUser, Content: promptText})
 
 	if err := c.validatePromptBundle(messages); err != nil {

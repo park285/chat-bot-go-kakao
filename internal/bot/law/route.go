@@ -194,7 +194,7 @@ func (c Controller) lawRouteMessages(sess session.Session, query string) []clipr
 		cliproxy.Message{Role: messageRoleSystem, Content: c.Deps.LawKeywordSystemPrompt},
 		cliproxy.Message{Role: messageRoleDeveloper, Content: c.Deps.LawKeywordExtractionPrompt},
 	)
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
+	messages = append(messages, session.NormalizeTurnMessages(sess.Turns)...)
 
 	return append(messages, cliproxy.Message{Role: messageRoleUser, Content: query})
 }

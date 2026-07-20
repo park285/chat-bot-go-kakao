@@ -6,7 +6,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func SetCurrentTimeInKST(fn func() time.Time) func() {
@@ -29,14 +28,6 @@ type PromptMemoryBlock = promptMemoryBlock
 
 func PromptContextBlocks(memoryHits []memcapture.Hit, memories []memcapture.Record) []PromptMemoryBlock {
 	return promptContextBlocks(memoryHits, memories)
-}
-
-func NormalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	return normalizeSessionTurns(turns)
-}
-
-func SessionTurnMessages(sess session.Session) []cliproxy.Message {
-	return sessionTurnMessages(sess)
 }
 
 func SanitizeMemoryTemplateValue(value string) string {

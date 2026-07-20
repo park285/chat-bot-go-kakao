@@ -6,8 +6,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memcapture"
-	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 func (c *Composer) appendAnswerGuidance(messages []cliproxy.Message) ([]cliproxy.Message, error) {
@@ -74,23 +72,4 @@ func (c *Composer) requiredPromptStatic(key string) string {
 	}
 
 	return strings.TrimSpace(value)
-}
-
-func normalizeSessionTurns(turns []session.Turn) []cliproxy.Message {
-	return session.NormalizeTurnMessages(turns)
-}
-
-func sessionTurnMessages(sess session.Session) []cliproxy.Message {
-	var messages []cliproxy.Message
-
-	if trimmed := strings.TrimSpace(sess.Summary); trimmed != "" {
-		msg := prompt.BuildUntrustedContextMessage("session memory", trimmed)
-		if msg.Content != "" {
-			messages = append(messages, msg)
-		}
-	}
-
-	messages = append(messages, normalizeSessionTurns(sess.Turns)...)
-
-	return messages
 }

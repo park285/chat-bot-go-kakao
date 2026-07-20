@@ -11,7 +11,7 @@ import (
 func TestNormalizeSessionTurns(t *testing.T) {
 	t.Parallel()
 
-	got := normalizeSessionTurns([]session.Turn{
+	got := session.NormalizeTurnMessages([]session.Turn{
 		{Role: "user", Content: "  hi  "},
 		{Role: "  ASSISTANT  ", Content: "ok"},
 		{Role: "assistant", Content: "   "},
@@ -28,10 +28,10 @@ func TestNormalizeSessionTurns(t *testing.T) {
 	}
 
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("normalizeSessionTurns() = %#v, want %#v", got, want)
+		t.Fatalf("session.NormalizeTurnMessages() = %#v, want %#v", got, want)
 	}
 
-	if empty := normalizeSessionTurns(nil); len(empty) != 0 {
-		t.Fatalf("normalizeSessionTurns(nil) = %#v, want empty", empty)
+	if empty := session.NormalizeTurnMessages(nil); len(empty) != 0 {
+		t.Fatalf("session.NormalizeTurnMessages(nil) = %#v, want empty", empty)
 	}
 }
