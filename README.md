@@ -84,7 +84,7 @@ CHATBOTGO_UID="$(id -u)" CHATBOTGO_GID="$(id -g)" docker compose -f deploy/compo
 모든 동작 설정은 환경 변수로 통제됩니다. 세부 스펙은 `.env.example` 파일을 참조하시기 바랍니다.
 
 * **민감 키 관리:** `*_FILE` 접미사를 지원하여 파일 경로에서 직접 키를 주입할 수 있습니다 (예: `CLIPROXY_API_KEY_FILE`).
-* **모델 기본값:** 일반 답변은 `CHAT_MODEL=gpt-5.6-terra`로 고정됩니다. 이미지 생성은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`를 기본값으로 사용하되 기존 설정으로 override할 수 있습니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다. 사용자 chat 모델 전환은 제거되었으며, `!모델` 명령은 현재 고정 chat 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
+* **모델 기본값:** 일반 답변은 `CHAT_MODEL=gpt-5.6-terra`로 고정됩니다. 새 이미지 생성은 `IMAGE_GENERATION_MODEL=gpt-5.6-terra`, 기존 이미지 편집은 CLIProxy `/v1/images/edits`용 `IMAGE_EDIT_MODEL=gpt-image-2`를 기본값으로 사용하며 각각 override할 수 있습니다. `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`를 포함한 `gpt-5.6*` session context window는 257,000 tokens이며 `CLIPROXY_MODEL_CONTEXT_WINDOWS` override보다 이 known-model 계약이 우선합니다. 사용자 chat 모델 전환은 제거되었으며, `!모델` 명령은 현재 고정 chat 모델을 조회만 합니다. 은퇴 변수 `SESSION_ALLOWED_MODELS`(_FILE)를 설정하면 기동 시 검증에서 거부됩니다.
 * **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
 * **운영 환경 설정:** 운영 서버에서는 OpenBao Agent가 실시간으로 렌더링하는 `/run/chatbotgo/common.env` 및 `/run/chatbotgo/bot.env` 파일을 프로덕션 설정의 진실원(SSOT)으로 삼습니다. `.runlogs/*` 경로는 진단 편의를 위해 기록되는 보조 출력 파일이므로 이를 임의로 수정하여 설정을 시도하지 마십시오.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다.

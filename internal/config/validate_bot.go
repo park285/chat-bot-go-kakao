@@ -130,6 +130,7 @@ func (c *Config) validateBotImageGeneration() []string {
 	}
 
 	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageEditModel), "IMAGE_EDIT_MODEL is required when image generation is enabled")
 	problems = appendImageGenerationSize(problems, c.ImageGenerationSize)
 	problems = appendImageGenerationModeration(problems, c.ImageGenerationModeration)
 

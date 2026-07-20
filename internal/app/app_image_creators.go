@@ -23,6 +23,7 @@ type imageCreatorIface interface {
 type cliproxyImageCreatorAdapter struct {
 	client     *cliproxy.Client
 	model      string
+	editModel  string
 	size       string
 	moderation string
 }
@@ -97,12 +98,12 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	}
 
 	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
-	instructions += "Use the image_generation tool with the provided input image. Return the image generation result."
 
-	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
-		Prompt:       req.Prompt,
-		Instructions: instructions,
-		Model:        a.model,
+	prompt := instructions + "Apply this edit to the provided input image:\n" + strings.TrimSpace(req.Prompt)
+
+	result, err := a.client.GenerateImageEdit(ctx, &cliproxy.ImageGenerationRequest{
+		Prompt:       prompt,
+		Model:        a.editModel,
 		Size:         a.size,
 		Quality:      imageGenerationHigh,
 		Moderation:   a.moderation,

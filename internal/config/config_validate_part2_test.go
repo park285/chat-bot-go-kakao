@@ -163,6 +163,22 @@ func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 	)
 }
 
+func TestValidateBotRequiresImageEditModelWhenEnabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidSplitBotConfig()
+
+	cfg.ImageGenerationEnabled = true
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageEditModel = ""
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"IMAGE_EDIT_MODEL is required when image generation is enabled",
+	)
+}
+
 func TestValidateBotRejectsRetiredImageRoutingVariables(t *testing.T) {
 	t.Parallel()
 
@@ -229,6 +245,7 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 	cfg.ImageQuotaDaily = 50
 	cfg.ImageGenerationEnabled = true
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = imageGenerationValueAuto
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 

@@ -128,6 +128,7 @@ func applyBotImageEnvConfig(cfg *Config) {
 	cfg.RetiredImageRoutingSet = retiredImageRoutingConfigured()
 	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
+	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
 	cfg.ImageGenerationSize = stringEnvWithLegacy("IMAGE_GENERATION_SIZE", "IMA2_IMAGE_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)

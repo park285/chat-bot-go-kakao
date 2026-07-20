@@ -45,6 +45,7 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 		ImageConfig: config.ImageConfig{
 			ImageGenerationEnabled:    true,
 			ImageGenerationModel:      appTestImageModel,
+			ImageEditModel:            "gpt-image-2",
 			ImageGenerationSize:       appTestImageSize,
 			ImageGenerationModeration: appTestImageModeration,
 		},
@@ -57,6 +58,7 @@ func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorA
 	return &cliproxyImageCreatorAdapter{
 		client:     client,
 		model:      appTestImageModel,
+		editModel:  "gpt-image-2",
 		size:       appTestImageSize,
 		moderation: appTestImageModeration,
 	}

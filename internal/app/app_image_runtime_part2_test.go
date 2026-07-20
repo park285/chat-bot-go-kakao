@@ -44,10 +44,10 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	}
 }
 
-func TestCLIProxyImageCreatorEditOmitsUnsupportedInputFidelity(t *testing.T) {
+func TestCLIProxyImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadOmitsInputFidelity)
+	server := newCLIProxyImageEditServer(t, "인형을 더 많이 추가해줘")
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
@@ -73,7 +73,7 @@ func TestCLIProxyImageCreatorEditOmitsUnsupportedInputFidelity(t *testing.T) {
 func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 	t.Parallel()
 
-	server := newCLIProxyImageEditPayloadServer(t, assertCLIProxyImageEditPayloadOmitsInputFidelity)
+	server := newCLIProxyImageEditServer(t, "반복 편집 노이즈를 줄이고 배경을 밤하늘로 바꿔줘")
 	defer server.Close()
 
 	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{

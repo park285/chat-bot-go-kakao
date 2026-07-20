@@ -1,8 +1,10 @@
 package app
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	json "github.com/park285/shared-go/pkg/json"
@@ -29,53 +31,6 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 			Provider:              cfg.CLIProxyProvider,
 		},
 	)
-}
-
-func assertCLIProxyImageEditPayloadOmitsInputFidelity(t *testing.T, body map[string]any) {
-	t.Helper()
-
-	assertCLIProxyImageEditPayloadHasReferenceImage(t, body)
-
-	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
-	if _, exists := tool["input_fidelity"]; exists {
-		t.Fatalf("tool input_fidelity = %#v, want omitted", tool["input_fidelity"])
-	}
-}
-
-func assertCLIProxyImageEditPayloadHasReferenceImage(t *testing.T, body map[string]any) {
-	t.Helper()
-
-	assertCLIProxyImageRequestSettings(t, body, "edit")
-
-	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
-
-	if got := tool["action"]; got != "edit" {
-		t.Fatalf("tool action = %#v, want edit", got)
-	}
-
-	message := singleObjectFromArray(t, body["input"], "input", "single user message")
-
-	content, ok := message["content"].([]any)
-	if !ok || len(content) != 2 {
-		t.Fatalf("content = %#v, want text and input image", message["content"])
-	}
-
-	imageItem, ok := content[1].(map[string]any)
-	if !ok {
-		t.Fatalf("content[1] = %#v, want input image object", content[1])
-	}
-
-	if got := imageItem["type"]; got != "input_image" {
-		t.Fatalf("input image type = %#v, want input_image", got)
-	}
-
-	if got := imageItem["detail"]; got != "auto" {
-		t.Fatalf("input image detail = %#v, want auto", got)
-	}
-
-	if got := imageItem["image_url"]; got != "data:image/png;base64,cHJldmlvdXMtaW1hZ2U=" {
-		t.Fatalf("input image url = %#v, want previous image data URL", got)
-	}
 }
 
 func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action string) {
@@ -114,22 +69,68 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 	}
 }
 
-func newCLIProxyImageEditPayloadServer(t *testing.T, assertBody func(*testing.T, map[string]any)) *httptest.Server {
+func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Server {
 	t.Helper()
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/responses" {
-			t.Fatalf("path = %q, want /v1/responses", r.URL.Path)
+		if r.URL.Path != "/v1/images/edits" {
+			t.Fatalf("path = %q, want /v1/images/edits", r.URL.Path)
 		}
 
-		var body map[string]any
-
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("Decode(request body) error = %v", err)
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		//nolint:gosec // httptest body는 바로 위 MaxBytesReader로 1MiB 제한된다.
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Fatalf("ParseMultipartForm() error = %v", err)
 		}
 
-		assertBody(t, body)
-		writeCLIProxyImageSSE(t, w, "gpt-test", "aGVsbG8=")
+		for field, want := range map[string]string{
+			"model":           "gpt-image-2",
+			"size":            appTestImageSize,
+			"quality":         imageGenerationHigh,
+			"moderation":      appTestImageModeration,
+			"output_format":   "png",
+			"response_format": "b64_json",
+		} {
+			if got := r.FormValue(field); got != want {
+				t.Fatalf("form %s = %q, want %q", field, got, want)
+			}
+		}
+
+		prompt := r.FormValue("prompt")
+
+		for _, want := range []string{testDrawSafely, expectedEdit, imageGenerationVisibleTextToolInstruction()} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("prompt = %q, want substring %q", prompt, want)
+			}
+		}
+
+		file, header, err := r.FormFile("image")
+		if err != nil {
+			t.Fatalf("FormFile(image) error = %v", err)
+		}
+
+		defer func() {
+			if closeErr := file.Close(); closeErr != nil {
+				t.Errorf("Close(image) error = %v", closeErr)
+			}
+		}()
+
+		if got := header.Header.Get("Content-Type"); got != appTestPNGMediaType {
+			t.Fatalf("image Content-Type = %q, want %q", got, appTestPNGMediaType)
+		}
+
+		data, err := io.ReadAll(file)
+		if err != nil {
+			t.Fatalf("ReadAll(image) error = %v", err)
+		}
+
+		if string(data) != "previous-image" {
+			t.Fatalf("image data = %q, want previous-image", data)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		_, _ = io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
 	}))
 }
 

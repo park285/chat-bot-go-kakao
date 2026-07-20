@@ -9,6 +9,7 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("IMAGE_GENERATION_ENABLED", "")
 	t.Setenv("IMAGE_GENERATION_MODEL", "")
+	t.Setenv("IMAGE_EDIT_MODEL", "")
 	t.Setenv("IMAGE_GENERATION_SIZE", "")
 	t.Setenv("IMA2_IMAGE_SIZE", "")
 	t.Setenv("IMAGE_GENERATION_MODERATION", "")
@@ -26,6 +27,10 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 		t.Fatalf("ImageGenerationModel = %q, want gpt-5.6-terra", cfg.ImageGenerationModel)
 	}
 
+	if cfg.ImageEditModel != "gpt-image-2" {
+		t.Fatalf("ImageEditModel = %q, want gpt-image-2", cfg.ImageEditModel)
+	}
+
 	if cfg.ImageGenerationSize != DefaultImageGenerationSize {
 		t.Fatalf("ImageGenerationSize = %q, want %q", cfg.ImageGenerationSize, DefaultImageGenerationSize)
 	}
@@ -39,6 +44,7 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("IMAGE_GENERATION_ENABLED", "false")
 	t.Setenv("IMAGE_GENERATION_MODEL", "gpt-image-orchestrator")
+	t.Setenv("IMAGE_EDIT_MODEL", "gpt-image-custom")
 	t.Setenv("IMAGE_GENERATION_SIZE", "1536x1024")
 	t.Setenv("IMAGE_GENERATION_MODERATION", imageGenerationValueAuto)
 
@@ -53,6 +59,10 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 
 	if cfg.ImageGenerationModel != "gpt-image-orchestrator" {
 		t.Fatalf("ImageGenerationModel = %q, want gpt-image-orchestrator", cfg.ImageGenerationModel)
+	}
+
+	if cfg.ImageEditModel != "gpt-image-custom" {
+		t.Fatalf("ImageEditModel = %q, want gpt-image-custom", cfg.ImageEditModel)
 	}
 
 	if cfg.ImageGenerationSize != "1536x1024" {

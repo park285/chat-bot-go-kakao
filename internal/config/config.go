@@ -8,6 +8,7 @@ import (
 const (
 	FixedChatModel                   = "gpt-5.6-terra"
 	DefaultImageGenerationModel      = FixedChatModel
+	DefaultImageEditModel            = "gpt-image-2"
 	DefaultImageGenerationSize       = "1024x1536"
 	DefaultImageGenerationModeration = "low"
 	DefaultCLIProxyTimeout           = 3 * time.Minute
@@ -66,6 +67,7 @@ type GeminiConfig struct {
 type ImageConfig struct {
 	ImageGenerationEnabled    bool
 	ImageGenerationModel      string
+	ImageEditModel            string
 	ImageGenerationSize       string
 	ImageGenerationModeration string
 	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
