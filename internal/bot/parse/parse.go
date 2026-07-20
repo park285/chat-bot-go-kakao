@@ -19,20 +19,6 @@ func ParseCommand(raw string) ParsedCommand {
 		}
 	}
 
-	if rest, ok := parseCommandRest(raw, "!이미지"); ok {
-		prompt := strings.TrimSpace(rest)
-		if prompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandAskImageTip, Source: CommandSourceLegacyImage}
-		}
-
-		return ParsedCommand{
-			Accepted: true,
-			Kind:     CommandAskImage,
-			Prompt:   prompt,
-			Source:   CommandSourceLegacyImage,
-		}
-	}
-
 	if rest, ok := parseCommandRest(raw, "!프로필"); ok {
 		prompt := strings.TrimSpace(rest)
 		if prompt == "" {

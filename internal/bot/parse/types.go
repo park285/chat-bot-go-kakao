@@ -58,18 +58,10 @@ type AdminCommand struct {
 
 type CommandKind string
 
-type CommandSource string
-
-const (
-	CommandSourceCurrent     CommandSource = ""
-	CommandSourceLegacyImage CommandSource = "legacy_image"
-)
-
 type ParsedCommand struct {
 	Accepted bool
 	Kind     CommandKind
 	Prompt   string
-	Source   CommandSource
 	Admin    *AdminCommand
 }
 

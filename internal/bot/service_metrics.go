@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
 //nolint:interfacebloat // Bot metrics는 no-op 구현과 함께 하나의 명시적 계약으로 의도적으로 유지한다.
@@ -12,7 +11,6 @@ type botMetrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotIgnored()
 	ObserveBotUsageReply()
-	ObserveBotLegacyImageAlias()
 	ObserveQuestionHelpCardsThrottled()
 	ObserveBotSafetyBlocked()
 	ObserveGuardBlock()
@@ -48,8 +46,6 @@ func (noopBotMetrics) ObserveBotIgnored() {}
 
 func (noopBotMetrics) ObserveBotUsageReply() {}
 
-func (noopBotMetrics) ObserveBotLegacyImageAlias() {}
-
 func (noopBotMetrics) ObserveQuestionHelpCardsThrottled() {}
 
 func (noopBotMetrics) ObserveBotSafetyBlocked() {}
@@ -83,9 +79,3 @@ func (noopBotMetrics) ObserveLLMGeneration(time.Duration, int, int) {}
 func (noopBotMetrics) ObserveWebSearchCalls(int) {}
 
 func (noopBotMetrics) ObservePromiseCorrection(answer.PromiseCorrectionObservation) {}
-
-func observeLegacyImageAlias(s *Service, parsed parse.ParsedCommand) {
-	if s != nil && s.metrics != nil && parsed.Source == parse.CommandSourceLegacyImage {
-		s.metrics.ObserveBotLegacyImageAlias()
-	}
-}

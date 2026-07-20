@@ -102,7 +102,6 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *IncomingMessage) {
 
 	meta := messageContextFromIncoming(msg)
 	parsed := parse.ParseCommand(msg.Text)
-	observeLegacyImageAlias(s, parsed)
 
 	if (memberidentity.Controller{Deps: memberIdentityDepsVal(s)}).HandleMemberIdentityEvent(ctx, msg.Type, msg.Text, memberIdentityMetaFrom(meta)) {
 		return

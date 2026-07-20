@@ -27,7 +27,6 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_bot_ask_accepted_total", "Total number of messages accepted by the !질문 parser.", m.botAskAccepted.Load()},
 		{"chat_bot_bot_ignored_total", "Total number of inbound messages ignored because they do not match !질문.", m.botIgnored.Load()},
 		{"chat_bot_bot_usage_replies_total", "Total number of usage replies sent for empty !질문 commands.", m.botUsageReplies.Load()},
-		{"chat_bot_bot_legacy_image_alias_total", "Total number of inbound commands parsed through the legacy !이미지 alias.", m.botLegacyImageAliases.Load()},
 		{"chat_bot_question_help_cards_throttled_total", "Total number of question help card batches replaced with plaintext by the fixed-window limiter.", m.cardsThrottled.Load()},
 		{"chat_bot_guard_reviews_total", "Total number of inputs flagged for non-blocking guard review.", m.guardReviews.Load()},
 		{"chat_bot_guard_blocks_total", "Total number of inputs blocked by the injection guard.", m.guardBlocks.Load()},

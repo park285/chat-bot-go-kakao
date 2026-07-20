@@ -10,7 +10,6 @@ type stubMetrics struct {
 	askAccepted               int
 	ignored                   int
 	usageReplies              int
-	legacyImageAliases        int
 	questionHelpCardThrottled int
 	safetyBlocked             int
 	guardBlocked              int
@@ -34,8 +33,6 @@ func (s *stubMetrics) ObserveBotAskAccepted() { s.askAccepted++ }
 func (s *stubMetrics) ObserveBotIgnored() { s.ignored++ }
 
 func (s *stubMetrics) ObserveBotUsageReply() { s.usageReplies++ }
-
-func (s *stubMetrics) ObserveBotLegacyImageAlias() { s.legacyImageAliases++ }
 
 func (s *stubMetrics) ObserveQuestionHelpCardsThrottled() { s.questionHelpCardThrottled++ }
 

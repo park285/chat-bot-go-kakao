@@ -23,7 +23,6 @@ type Metrics struct {
 	botAskAccepted                   atomic.Uint64
 	botIgnored                       atomic.Uint64
 	botUsageReplies                  atomic.Uint64
-	botLegacyImageAliases            atomic.Uint64
 	guardReviews                     atomic.Uint64
 	guardBlocks                      atomic.Uint64
 	botSafetyBlocked                 atomic.Uint64
@@ -178,12 +177,6 @@ func (m *Metrics) ObserveBotIgnored() {
 func (m *Metrics) ObserveBotUsageReply() {
 	if m != nil {
 		m.botUsageReplies.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveBotLegacyImageAlias() {
-	if m != nil {
-		m.botLegacyImageAliases.Add(1)
 	}
 }
 
