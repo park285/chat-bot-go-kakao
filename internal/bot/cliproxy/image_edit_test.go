@@ -1,6 +1,8 @@
 package cliproxy
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,15 +11,61 @@ import (
 	"time"
 )
 
+const testImageEditModel = "gpt-image-2"
+
+func TestGenerateImageEditWaitsForBufferedResponseHeaders(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(40 * time.Millisecond)
+		writeImageEditResponse(t, w)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		ResponseHeaderTimeout: 10 * time.Millisecond,
+		BreakerEnabled:        false,
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	if _, err := client.GenerateImageEdit(ctx, testImageEditRequest()); err != nil {
+		t.Fatalf("GenerateImageEdit() error = %v, want parent deadline to own buffered edit", err)
+	}
+}
+
+func TestGenerateImageEditHonorsParentDeadline(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(250 * time.Millisecond):
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		ResponseHeaderTimeout: 10 * time.Millisecond,
+		BreakerEnabled:        false,
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
+	defer cancel()
+
+	_, err := client.GenerateImageEdit(ctx, testImageEditRequest())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("GenerateImageEdit() error = %v, want parent deadline", err)
+	}
+}
+
 func TestGenerateImageEditUsesMultipartImagesEndpoint(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertImageEditMultipartRequest(t, w, r)
-
-		w.Header().Set("Content-Type", "application/json")
-
-		_, _ = io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
+		writeImageEditResponse(t, w)
 	}))
 	defer server.Close()
 
@@ -28,9 +76,9 @@ func TestGenerateImageEditUsesMultipartImagesEndpoint(t *testing.T) {
 
 	got, err := client.GenerateImageEdit(t.Context(), &ImageGenerationRequest{
 		Prompt:       "clean up the skin",
-		Model:        "gpt-image-2",
+		Model:        testImageEditModel,
 		Size:         "1024x1536",
-		Quality:      "high",
+		Quality:      imageGenerationQualityHigh,
 		Moderation:   "low",
 		OutputFormat: "png",
 		InputImages: []ImageGenerationInputImage{{
@@ -42,8 +90,33 @@ func TestGenerateImageEditUsesMultipartImagesEndpoint(t *testing.T) {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
 	}
 
-	if string(got.ImageData) != testGeneratedImagePayload || got.MIMEType != imageEditPNGMediaType || got.Model != "gpt-image-2" {
+	if string(got.ImageData) != testGeneratedImagePayload || got.MIMEType != imageEditPNGMediaType || got.Model != testImageEditModel {
 		t.Fatalf("GenerateImageEdit() = %#v, want decoded PNG from gpt-image-2", got)
+	}
+}
+
+func testImageEditRequest() *ImageGenerationRequest {
+	return &ImageGenerationRequest{
+		Prompt:       "clean up the skin",
+		Model:        testImageEditModel,
+		Size:         "1024x1536",
+		Quality:      imageGenerationQualityHigh,
+		Moderation:   "low",
+		OutputFormat: "png",
+		InputImages: []ImageGenerationInputImage{{
+			Data:     []byte("previous-image"),
+			MIMEType: imageEditPNGMediaType,
+		}},
+	}
+}
+
+func writeImageEditResponse(t *testing.T, w http.ResponseWriter) {
+	t.Helper()
+
+	w.Header().Set("Content-Type", "application/json")
+
+	if _, err := io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`); err != nil {
+		t.Errorf("Write(image edit response) error = %v", err)
 	}
 }
 
@@ -62,7 +135,7 @@ func TestGenerateImageEditRejectsProviderStatusWithoutReadingErrorBody(t *testin
 
 	_, err := client.GenerateImageEdit(t.Context(), &ImageGenerationRequest{
 		Prompt: "clean up the skin",
-		Model:  "gpt-image-2",
+		Model:  testImageEditModel,
 		InputImages: []ImageGenerationInputImage{{
 			Data:     []byte("previous-image"),
 			MIMEType: imageEditPNGMediaType,
@@ -98,10 +171,10 @@ func assertImageEditFields(t *testing.T, r *http.Request) {
 	t.Helper()
 
 	for field, want := range map[string]string{
-		imageEditFieldModel: "gpt-image-2",
+		imageEditFieldModel: testImageEditModel,
 		"prompt":            "clean up the skin",
 		"size":              "1024x1536",
-		"quality":           "high",
+		"quality":           imageGenerationQualityHigh,
 		"moderation":        "low",
 		"output_format":     "png",
 		"response_format":   "b64_json",

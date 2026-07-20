@@ -163,6 +163,10 @@ func imageEditFileMetadata(input *ImageGenerationInputImage) (string, string, er
 }
 
 func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType string, source *ImageGenerationRequest) (*ImageGenerationResult, error) {
+	if c == nil || c.imageEditHTTP == nil {
+		return nil, errors.New("image edit http client unavailable")
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/images/edits", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("build image edit request: %w", err)
@@ -171,7 +175,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", contentType)
 
-	resp, err := c.streamHTTP.Do(req)
+	resp, err := c.imageEditHTTP.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("do image edit request: %w", err)
 	}

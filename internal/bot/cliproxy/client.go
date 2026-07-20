@@ -18,6 +18,7 @@ type Client struct {
 	openai          *openai.Client
 	streamOpenai    *openai.Client // 스트리밍 전용 클라이언트
 	streamHTTP      *http.Client
+	imageEditHTTP   *http.Client
 	responsesPreset *openaipreset.Client
 	baseURL         string
 	apiKey          string
@@ -59,11 +60,13 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, _ float64,
 		Timeout:   0,
 		Transport: transport,
 	}
+	imageEditHTTP := newImageEditHTTPClient(transport)
 
 	return &Client{
 		openai:          &client,
 		streamOpenai:    &streamClient,
 		streamHTTP:      streamHTTP,
+		imageEditHTTP:   imageEditHTTP,
 		responsesPreset: newResponsesPreset(normalizedBaseURL, strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), nonStreamHTTP, resolvedProvider),
 		baseURL:         normalizedBaseURL,
 		apiKey:          strings.TrimSpace(apiKey),

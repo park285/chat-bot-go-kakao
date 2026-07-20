@@ -112,6 +112,14 @@ func newTransport(opt *ClientOptions) *http.Transport {
 	}
 }
 
+func newImageEditHTTPClient(base *http.Transport) *http.Client {
+	transport := base.Clone()
+
+	transport.ResponseHeaderTimeout = 0
+
+	return &http.Client{Transport: transport}
+}
+
 func normalizeBaseURL(baseURL string) string {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
