@@ -1,14 +1,17 @@
 package app
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
@@ -94,5 +97,36 @@ func TestCLIProxyImageCreatorRefreshStillEditsReferenceImage(t *testing.T) {
 
 	if result == nil || string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("GenerateImageEdit() result = %#v, want edited image data", result)
+	}
+}
+
+func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+
+		_, _ = w.Write([]byte(`{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`))
+	}))
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "proxy-key", appTestImageModel, appTestImageModeration, 0.4, &cliproxy.ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+	adapter := newTestCLIProxyImageCreator(client)
+
+	_, err := adapter.GenerateImageEdit(t.Context(), &bot.DrawImageEditRequest{
+		Prompt:            "피부를 깔끔하게 정리해줘",
+		SystemInstruction: testDrawSafely,
+		BaseImage:         bot.DrawImageBlob{Data: []byte("previous-image"), MIMEType: appTestPNGMediaType},
+	})
+	if !errors.Is(err, draw.ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImageEdit() error = %v, want terminal draw.ErrImageGenerationRefused", err)
+	}
+
+	if strings.Contains(err.Error(), "private-provider-message") {
+		t.Fatalf("GenerateImageEdit() leaked provider message: %v", err)
 	}
 }

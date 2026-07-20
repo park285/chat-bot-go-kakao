@@ -48,7 +48,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		OutputFormat: "png",
 	})
 	if err != nil {
-		if mapped := mapCliproxyTerminalNoImage(err); mapped != nil {
+		if mapped := mapCliproxyImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image: %w", mapped)
 		}
 
@@ -62,7 +62,11 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 	}, nil
 }
 
-func mapCliproxyTerminalNoImage(err error) error {
+func mapCliproxyImageError(err error) error {
+	if errors.Is(err, cliproxy.ErrImageGenerationRefused) {
+		return draw.ErrImageGenerationRefused
+	}
+
 	if errors.Is(err, cliproxy.ErrNoGeneratedImage) || errors.Is(err, cliproxy.ErrIncompleteImageStream) {
 		return draw.ErrNoImageGenerated
 	}
@@ -77,7 +81,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req
 
 	result, err := a.generateImageEdit(ctx, req)
 	if err != nil {
-		if mapped := mapCliproxyTerminalNoImage(err); mapped != nil {
+		if mapped := mapCliproxyImageError(err); mapped != nil {
 			return nil, fmt.Errorf("generate image edit: %w", mapped)
 		}
 

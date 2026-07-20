@@ -25,6 +25,7 @@ func breakerResultTestCases() []breakerResultTestCase {
 		{name: "empty semantic output", err: sharedllm.ErrOpenAIEmptyOutput, want: breakerResultExcluded},
 		{name: "malformed semantic output", err: ErrMalformedModelOutput, want: breakerResultExcluded},
 		{name: "no generated image", err: ErrNoGeneratedImage, want: breakerResultExcluded},
+		{name: "image generation refused", err: ErrImageGenerationRefused, want: breakerResultExcluded},
 		{name: "explicit compatibility exclusion", err: excludeFromBreakerAccounting(errors.New("compatibility retry")), want: breakerResultExcluded},
 		{name: "incomplete image stream", err: ErrIncompleteImageStream, want: breakerResultFailure},
 		{name: "incomplete response stream", err: ErrStreamIncomplete, want: breakerResultFailure},

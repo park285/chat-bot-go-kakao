@@ -150,6 +150,66 @@ func TestGenerateImageEditRejectsProviderStatusWithoutReadingErrorBody(t *testin
 	}
 }
 
+func TestGenerateImageEditMapsModerationBlockWithoutLeakingProviderBody(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+
+		_, _ = io.WriteString(w, `{"error":{"message":"private-provider-message","type":"image_generation_user_error","code":"moderation_blocked"}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+
+	_, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+	if !errors.Is(err, ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImageEdit() error = %v, want ErrImageGenerationRefused", err)
+	}
+
+	if !IsProviderStatus(err, http.StatusBadRequest) {
+		t.Fatalf("GenerateImageEdit() error = %v, want preserved provider status 400", err)
+	}
+
+	if strings.Contains(err.Error(), "private-provider-message") {
+		t.Fatalf("GenerateImageEdit() leaked provider message: %v", err)
+	}
+}
+
+func TestGenerateImageEditDoesNotClassifyOversizedProviderErrorBody(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+
+		_, _ = io.WriteString(w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageEditErrorResponseBytes)+`","code":"moderation_blocked"}}`)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "api-key", "gpt-test", reasoningEffortLow, 0.4, &ClientOptions{
+		Timeout:        time.Second,
+		BreakerEnabled: false,
+	})
+
+	_, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+	if errors.Is(err, ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImageEdit() error = %v, oversized body must not be classified", err)
+	}
+
+	if !IsProviderStatus(err, http.StatusBadRequest) {
+		t.Fatalf("GenerateImageEdit() error = %v, want content-free provider status 400", err)
+	}
+
+	if strings.Contains(err.Error(), "private-provider-body") {
+		t.Fatalf("GenerateImageEdit() leaked provider body: %v", err)
+	}
+}
+
 func assertImageEditMultipartRequest(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	t.Helper()
 

@@ -293,7 +293,7 @@ func classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
 		return breakerResultExcluded
 	}
 
-	if errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) || errors.Is(err, ErrMalformedModelOutput) || errors.Is(err, ErrNoGeneratedImage) || errors.Is(err, ErrResponseOutputTooLarge) {
+	if errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) || errors.Is(err, ErrMalformedModelOutput) || errors.Is(err, ErrNoGeneratedImage) || errors.Is(err, ErrImageGenerationRefused) || errors.Is(err, ErrResponseOutputTooLarge) {
 		return breakerResultExcluded
 	}
 

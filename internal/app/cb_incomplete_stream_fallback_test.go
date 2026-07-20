@@ -31,11 +31,11 @@ func (c *stubImageCreator) GenerateImage(_ context.Context, _, _ string) (*bot.D
 func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 	t.Parallel()
 
-	if mapped := mapCliproxyTerminalNoImage(cliproxy.ErrIncompleteImageStream); !errors.Is(mapped, draw.ErrNoImageGenerated) {
-		t.Fatalf("mapCliproxyTerminalNoImage(ErrIncompleteImageStream) = %v, want draw.ErrNoImageGenerated", mapped)
+	if mapped := mapCliproxyImageError(cliproxy.ErrIncompleteImageStream); !errors.Is(mapped, draw.ErrNoImageGenerated) {
+		t.Fatalf("mapCliproxyImageError(ErrIncompleteImageStream) = %v, want draw.ErrNoImageGenerated", mapped)
 	}
 
-	primary := &stubImageCreator{err: mapCliproxyTerminalNoImage(cliproxy.ErrIncompleteImageStream)}
+	primary := &stubImageCreator{err: mapCliproxyImageError(cliproxy.ErrIncompleteImageStream)}
 	fallback := &stubImageCreator{result: &bot.DrawImageResult{MIMEType: "image/png", ImageData: []byte("gemini-png")}}
 
 	chain := draw.NewChainedImageCreator(primary, fallback, time.Second, 100*time.Millisecond, slog.New(slog.DiscardHandler))

@@ -17,15 +17,23 @@ import (
 )
 
 const (
-	maxImageEditResponseBytes = maxSSEEventBytes
-	imageEditFieldModel       = "model"
-	imageEditPNGMediaType     = "image/png"
+	maxImageEditResponseBytes      = maxSSEEventBytes
+	maxImageEditErrorResponseBytes = 4 << 10
+	imageEditFieldModel            = "model"
+	imageEditPNGMediaType          = "image/png"
+	imageEditModerationBlockedCode = "moderation_blocked"
 )
 
 type imageEditResponse struct {
 	Data []struct {
 		B64JSON string `json:"b64_json"`
 	} `json:"data"`
+}
+
+type imageEditErrorResponse struct {
+	Error struct {
+		Code string `json:"code"`
+	} `json:"error"`
 }
 
 func (c *Client) GenerateImageEdit(ctx context.Context, req *ImageGenerationRequest) (*ImageGenerationResult, error) {
@@ -187,7 +195,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, contentFreeProviderStatusError("image edit", resp.StatusCode)
+		return nil, fmt.Errorf("classify image edit provider response: %w", imageEditProviderError(resp))
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditResponseBytes+1))
@@ -216,4 +224,25 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 		MIMEType:  imageGenerationMIMEType(source.OutputFormat),
 		Model:     strings.TrimSpace(source.Model),
 	}, nil
+}
+
+func imageEditProviderError(resp *http.Response) error {
+	statusErr := contentFreeProviderStatusError("image edit", resp.StatusCode)
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImageEditErrorResponseBytes+1))
+	if err != nil || len(raw) > maxImageEditErrorResponseBytes {
+		return statusErr
+	}
+
+	var decoded imageEditErrorResponse
+
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return statusErr
+	}
+
+	if strings.TrimSpace(decoded.Error.Code) != imageEditModerationBlockedCode {
+		return statusErr
+	}
+
+	return fmt.Errorf("%w: %w", ErrImageGenerationRefused, statusErr)
 }
