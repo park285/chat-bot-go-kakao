@@ -27,8 +27,8 @@ func assertImageGenerationRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("parallel_tool_calls = %#v, want %#v", got, false)
 	}
 
-	if got := body["max_tool_calls"]; got != float64(1) {
-		t.Fatalf("max_tool_calls = %#v, want 1", got)
+	if got, exists := body["max_tool_calls"]; exists {
+		t.Fatalf("max_tool_calls = %#v, want omitted for Codex backend compatibility", got)
 	}
 
 	assertImageGenerationInput(t, body["input"])

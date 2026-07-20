@@ -65,7 +65,6 @@ func (c *Client) buildImageGenerationRequestBody(req *ImageGenerationRequest) ([
 		"model":               c.resolvedImageGenerationModel(req),
 		"store":               false,
 		"stream":              true,
-		"max_tool_calls":      1,
 		"parallel_tool_calls": false,
 		"input": []map[string]any{
 			{

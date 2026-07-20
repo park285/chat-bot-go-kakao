@@ -129,8 +129,8 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 		t.Fatalf("parallel_tool_calls = %#v, want false", got)
 	}
 
-	if got := body["max_tool_calls"]; got != float64(1) {
-		t.Fatalf("max_tool_calls = %#v, want 1", got)
+	if got, exists := body["max_tool_calls"]; exists {
+		t.Fatalf("max_tool_calls = %#v, want omitted for Codex backend compatibility", got)
 	}
 
 	tool := singleObjectFromArray(t, body["tools"], "tools", "single image_generation tool")
