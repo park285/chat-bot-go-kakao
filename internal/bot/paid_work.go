@@ -209,7 +209,7 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext
 		)
 	}
 
-	if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+	if ctx == nil || ctx.Err() == nil {
 		service.metrics.ObserveBotAlreadyProcessing()
 		service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), replyPolicy{
 			failureLog: "send_paid_work_admission_message_failed",

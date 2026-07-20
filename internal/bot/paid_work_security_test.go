@@ -10,8 +10,8 @@ import (
 func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	t.Parallel()
 
-	roomA := &messageContext{RoomID: "room-a", UserID: "user-1"}
-	roomB := &messageContext{RoomID: "room-b", UserID: "user-1"}
+	roomA := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
+	roomB := &messageContext{RoomID: "room-b", UserID: captureTestUserID}
 
 	keyA, err := paidWorkUserKey(roomA)
 	if err != nil {
@@ -67,7 +67,7 @@ func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 
 	limiter := newPaidWorkLimiter(1, time.Second)
 
-	releaseFirst, err := limiter.acquire(t.Context(), "user-1")
+	releaseFirst, err := limiter.acquire(t.Context(), captureTestUserID)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
@@ -76,11 +76,11 @@ func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 	waitResult := make(chan error, 1)
 
 	go func() {
-		_, acquireErr := limiter.acquire(waitCtx, "user-1")
+		_, acquireErr := limiter.acquire(waitCtx, captureTestUserID)
 		waitResult <- acquireErr
 	}()
 
-	waitForPaidWorkWaiters(t, limiter, "user-1", 1)
+	waitForPaidWorkWaiters(t, limiter, captureTestUserID, 1)
 	cancel()
 
 	if waitErr := <-waitResult; !errors.Is(waitErr, context.Canceled) {
@@ -89,7 +89,7 @@ func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 
 	releaseFirst()
 
-	releaseNext, err := limiter.acquire(t.Context(), "user-1")
+	releaseNext, err := limiter.acquire(t.Context(), captureTestUserID)
 	if err != nil {
 		t.Fatalf("acquire after canceled waiter: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 
 	limiter := newPaidWorkLimiter(1, time.Second)
 
-	releaseFirst, err := limiter.acquire(t.Context(), "user-1")
+	releaseFirst, err := limiter.acquire(t.Context(), captureTestUserID)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
@@ -112,13 +112,88 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	defer cancel()
 
 	go func() {
-		_, _ = limiter.acquire(waitCtx, "user-1")
+		_, _ = limiter.acquire(waitCtx, captureTestUserID)
 	}()
 
-	waitForPaidWorkWaiters(t, limiter, "user-1", 1)
+	waitForPaidWorkWaiters(t, limiter, captureTestUserID, 1)
 
-	if _, err := limiter.acquire(t.Context(), "user-1"); !errors.Is(err, ErrPaidWorkQueueFull) {
+	if _, err := limiter.acquire(t.Context(), captureTestUserID); !errors.Is(err, ErrPaidWorkQueueFull) {
 		t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
+	}
+}
+
+func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{},
+	)
+
+	service.paidWork = newPaidWorkLimiter(1, time.Millisecond)
+
+	release, err := service.paidWork.acquire(t.Context(), captureTestUserID)
+	if err != nil {
+		t.Fatalf("first acquire: %v", err)
+	}
+	defer release()
+
+	if _, admitted := acquirePaidWork(t.Context(), service, &messageContext{UserID: captureTestUserID}); admitted {
+		t.Fatal("acquirePaidWork() admitted = true, want false")
+	}
+
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
+	}
+
+	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
+		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
+	}
+}
+
+func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{},
+	)
+
+	service.paidWork = newPaidWorkLimiter(1, time.Second)
+
+	release, err := service.paidWork.acquire(t.Context(), captureTestUserID)
+	if err != nil {
+		t.Fatalf("first acquire: %v", err)
+	}
+	defer release()
+
+	requestCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, admitted := acquirePaidWork(requestCtx, service, &messageContext{UserID: captureTestUserID}); admitted {
+		t.Fatal("acquirePaidWork() admitted = true, want false")
+	}
+
+	if metrics.alreadyProcessing != 0 {
+		t.Fatalf("alreadyProcessing = %d, want 0", metrics.alreadyProcessing)
+	}
+
+	if len(replier.messages) != 0 {
+		t.Fatalf("messages = %#v, want empty", replier.messages)
 	}
 }
 
