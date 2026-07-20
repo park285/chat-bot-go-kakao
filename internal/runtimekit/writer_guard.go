@@ -17,8 +17,10 @@ var (
 )
 
 const (
-	defaultWriterGuardKey = "chatbot:writer-guard"
-	defaultWriterGuardTTL = 30 * time.Second
+	defaultWriterGuardKey        = "chatbot:writer-guard"
+	defaultWriterGuardTTL        = 30 * time.Second
+	writerGuardRenewMaxAttempts  = 3
+	writerGuardRenewRetryDivisor = 12
 )
 
 type ValkeyWriterGuard struct {
@@ -35,6 +37,12 @@ type ValkeyWriterGuard struct {
 	cancel   context.CancelFunc
 	errMu    sync.Mutex
 	err      error
+
+	renewMu        sync.Mutex
+	leaseDeadline  time.Time
+	now            func() time.Time
+	renewRetryWait func(context.Context, time.Duration) error
+	renewOwnedKey  func(context.Context) error
 }
 
 func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, token string, ttl time.Duration) (*ValkeyWriterGuard, error) {
@@ -54,7 +62,9 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		ttl = defaultWriterGuardTTL
 	}
 
+	acquireStartedAt := time.Now()
 	resp := client.Do(ctx, client.B().Set().Key(key).Value(token).Nx().Px(ttl).Build())
+
 	if err := resp.Error(); err != nil {
 		if valkey.IsValkeyNil(err) {
 			return nil, ErrWriterGuardHeld
@@ -64,15 +74,19 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 	}
 
 	loopCtx, cancel := context.WithCancel(detachedContext(ctx))
+	now := time.Now
 	guard := &ValkeyWriterGuard{
-		client: client,
-		key:    key,
-		token:  token,
-		ttl:    ttl,
-		stop:   make(chan struct{}),
-		done:   make(chan struct{}),
-		lost:   make(chan struct{}),
-		cancel: cancel,
+		client:         client,
+		key:            key,
+		token:          token,
+		ttl:            ttl,
+		stop:           make(chan struct{}),
+		done:           make(chan struct{}),
+		lost:           make(chan struct{}),
+		cancel:         cancel,
+		leaseDeadline:  acquireStartedAt.Add(ttl),
+		now:            now,
+		renewRetryWait: waitWriterGuardRenewRetry,
 	}
 
 	go RecoverLogged(nil, "valkey_writer_guard_renew", func() {
@@ -166,66 +180,6 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 
 	if err != nil {
 		return fmt.Errorf("delete writer guard: %w", err)
-	}
-
-	return nil
-}
-
-func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
-	defer close(g.done)
-
-	defer func() {
-		if r := recover(); r != nil {
-			g.recordLoss(fmt.Errorf("%w: renew loop panic: %v", ErrWriterGuardLost, r))
-
-			panic(r)
-		}
-	}()
-
-	interval := g.ttl / 3
-	if interval <= 0 {
-		interval = time.Second
-	}
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	if loopCtx == nil {
-		loopCtx = context.Background()
-	}
-
-	for {
-		select {
-		case <-ticker.C:
-			renewCtx, cancel := context.WithTimeout(loopCtx, interval)
-			err := g.renew(renewCtx)
-
-			cancel()
-
-			if err != nil {
-				if errors.Is(err, context.Canceled) && loopCtx.Err() != nil {
-					return
-				}
-
-				g.recordLoss(err)
-
-				return
-			}
-		case <-g.stop:
-			return
-		}
-	}
-}
-
-func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	if err := g.casOwnedKey(ctx, func(builder valkey.Builder) valkey.Completed {
-		return builder.Pexpire().Key(g.key).Milliseconds(g.ttl.Milliseconds()).Build()
-	}); err != nil {
-		return fmt.Errorf("renew writer guard ttl: %w", err)
 	}
 
 	return nil
