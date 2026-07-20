@@ -33,8 +33,8 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 }
 
 func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
-	if !isValidCompletedResponseImageStatus(imageCall.Status) {
-		return nil, "", fmt.Errorf("invalid completed response image status: %w", ErrMalformedProviderEnvelope)
+	if strings.EqualFold(strings.TrimSpace(imageCall.Status), "failed") {
+		return nil, "", fmt.Errorf("failed completed response image status: %w", ErrMalformedProviderEnvelope)
 	}
 
 	if strings.TrimSpace(imageCall.Result) == "" {
@@ -47,15 +47,6 @@ func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemIma
 	}
 
 	return imageData, mimeType, nil
-}
-
-func isValidCompletedResponseImageStatus(status string) bool {
-	switch strings.TrimSpace(status) {
-	case "", "in_progress", "generating", "completed":
-		return true
-	default:
-		return false
-	}
 }
 
 func decodeGeneratedImageResult(result, outputFormat string) ([]byte, string, error) {
