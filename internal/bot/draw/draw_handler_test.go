@@ -105,6 +105,8 @@ func testDrawMessages(t *testing.T) *messageprovider.Provider {
 
 	provider, err := messageprovider.NewFromYAML(`
 bot:
+  errors:
+    safety_blocked: "safety_blocked"
   draw:
     accepted: "draw_accepted"
     edit_accepted: "draw_edit_accepted"

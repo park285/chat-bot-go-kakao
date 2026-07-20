@@ -90,6 +90,14 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *MessageMeta, imageD
 func (s Controller) handleDrawGenerationError(ctx context.Context, meta *MessageMeta, err error) {
 	s.logDrawGenerationError(meta, err)
 
+	if errors.Is(err, ErrImageGenerationRefused) {
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.safety_blocked"), ReplyPolicy{
+			FailureLog: "send_safety_block_message_failed",
+		})
+
+		return
+	}
+
 	if errors.Is(err, ErrNoImageGenerated) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.no_image"), ReplyPolicy{
 			FailureLog: "send_draw_no_image_message_failed",
@@ -105,6 +113,14 @@ func (s Controller) logDrawGenerationError(meta *MessageMeta, err error) {
 	s.Deps.Metrics.ObserveBotGenerationFailure()
 
 	if s.Deps.Logger != nil {
+		if errors.Is(err, ErrImageGenerationRefused) {
+			s.Deps.Logger.Warn("draw_generation_refused",
+				slog.String("reason", "provider_safety_refusal"),
+				slog.String("room", meta.RoomID))
+
+			return
+		}
+
 		if errors.Is(err, ErrNoImageGenerated) {
 			s.Deps.Logger.Warn("draw_generation_no_image",
 				slog.String("reason", "no_image_part"),

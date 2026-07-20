@@ -188,6 +188,30 @@ func TestHandleDrawImage_GenerationFailed(t *testing.T) {
 	assert.Empty(t, h.replier.snapshot())
 }
 
+func TestHandleDrawImage_GenerationRefusedRepliesSafetyMessage(t *testing.T) {
+	var buf bytes.Buffer
+
+	h := newDrawHandlerHarness(t)
+
+	h.creator.err = fmt.Errorf("generate image: %w", ErrImageGenerationRefused)
+	h.ctrl.Deps.Logger = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	h.handleDraw(t, "cat", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.wait(t)
+
+	assert.Equal(t, []string{testDrawAccepted, "safety_blocked"}, h.replySnapshot())
+	assert.Empty(t, h.replier.snapshot())
+
+	entries := drawLogEntries(t, &buf)
+	require.NotEmpty(t, entries)
+
+	entry := entries[len(entries)-1]
+	assert.Equal(t, "draw_generation_refused", entry["msg"])
+	assert.Equal(t, "provider_safety_refusal", entry["reason"])
+	assert.Equal(t, testRoomID, entry["room"])
+	assert.NotContains(t, entry, "error")
+}
+
 func TestHandleDrawImage_ImageCreatorNil(t *testing.T) {
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
 		h.creator = nil
