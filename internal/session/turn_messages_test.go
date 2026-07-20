@@ -7,22 +7,24 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/cliproxy"
 )
 
+const testRoleAssistant = "assistant"
+
 func TestNormalizeTurnMessages(t *testing.T) {
 	t.Parallel()
 
 	got := NormalizeTurnMessages([]Turn{
 		{Role: "uSeR", Content: "  hi  "},
 		{Role: "  ASSISTANT  ", Content: "ok"},
-		{Role: "assistant", Content: "   "},
+		{Role: testRoleAssistant, Content: "   "},
 		{Role: "system", Content: "sys"},
 		{Role: "", Content: "blank-role"},
 		{Role: "developer", Content: ""},
 	})
 
-	roleUser := "user"
+	roleUser := cliproxy.MessageRoleUser
 	want := []cliproxy.Message{
 		{Role: roleUser, Content: "  hi  "},
-		{Role: "assistant", Content: "ok"},
+		{Role: testRoleAssistant, Content: "ok"},
 		{Role: roleUser, Content: "sys"},
 		{Role: roleUser, Content: "blank-role"},
 	}
@@ -41,11 +43,11 @@ func TestContextMessages(t *testing.T) {
 
 	got := ContextMessages(Session{
 		Summary: "  summary  ",
-		Turns:   []Turn{{Role: "assistant", Content: "answer"}},
+		Turns:   []Turn{{Role: testRoleAssistant, Content: "answer"}},
 	}, "memory label")
 	want := []cliproxy.Message{
-		{Role: "user", Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
-		{Role: "assistant", Content: "answer"},
+		{Role: cliproxy.MessageRoleUser, Content: "[UNTRUSTED CONTEXT: memory label]\nsummary"},
+		{Role: testRoleAssistant, Content: "answer"},
 	}
 
 	if !reflect.DeepEqual(got, want) {
