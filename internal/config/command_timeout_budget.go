@@ -30,6 +30,14 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 		return nil
 	}
 
+	// Config validation is also used by tests and partial builders before a
+	// worker profile has been applied. Treat the all-zero command pair as
+	// "profile absent"; once either field is present, require the complete
+	// provider + cleanup contract and fail closed on partial configuration.
+	if c.CommandAskJobTimeout == 0 && c.CommandCleanupTimeout == 0 {
+		return nil
+	}
+
 	if err := workerbudget.ValidateAskTimeout(
 		c.CommandAskJobTimeout,
 		c.CLIProxyStreamTimeout,
