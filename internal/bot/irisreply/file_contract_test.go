@@ -3,6 +3,8 @@ package irisreply
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,18 +28,27 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte("quarterly-report")
+
 	var statusCalls atomic.Int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
-			metadata, fileName, contentType, gotPayload := readFileReplyRequest(t, r)
+			metadata, fileName, contentType, gotPayload, requestErr := readFileReplyRequest(r)
+			if !assert.NoError(t, requestErr) {
+				return
+			}
+
 			assert.Equal(t, "chatbotgo:file:log-42:v1", metadata.ClientRequestID)
 			assert.Equal(t, "file", metadata.Type)
 			assert.Equal(t, captureTestRoomID, metadata.Room)
 			assert.Equal(t, "12345", metadata.ThreadID)
 			assert.Equal(t, 2, metadata.ThreadScope)
-			require.Len(t, metadata.Files, 1)
+
+			if !assert.Len(t, metadata.Files, 1) {
+				return
+			}
+
 			assert.Equal(t, 0, metadata.Files[0].Index)
 			assert.Equal(t, "report.pdf", metadata.Files[0].FileName)
 			assert.Equal(t, "application/pdf", metadata.Files[0].ContentType)
@@ -46,16 +57,17 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 			assert.Equal(t, "application/pdf", contentType)
 			assert.Equal(t, payload, gotPayload)
 
-			require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 				Success:   true,
 				Delivery:  "queued",
 				RequestID: "file-request-1",
 				Room:      captureTestRoomID,
-				Type:      "file",
+				Type:      replyKindFile,
 			}))
 		case iris.PathReplyStatus + "/file-request-1":
 			statusCalls.Add(1)
-			require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
+
+			assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyStatusSnapshot{
 				RequestID: "file-request-1",
 				State:     "handoff_completed",
 			}))
@@ -67,6 +79,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 
 	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
+
 	sender.pollInterval = time.Millisecond
 	sender.pollTimeout = time.Second
 
@@ -89,6 +102,7 @@ func TestSendFileReplyDelegatesRetryToIrisClient(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte("retry-payload")
+
 	var (
 		mu     sync.Mutex
 		bodies [][]byte
@@ -96,26 +110,32 @@ func TestSendFileReplyDelegatesRetryToIrisClient(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
+		if !assert.NoError(t, err) {
+			return
+		}
 
 		mu.Lock()
+
 		bodies = append(bodies, append([]byte(nil), body...))
+
 		attempt := len(bodies)
 		mu.Unlock()
 
 		if attempt == 1 {
 			http.Error(w, "rate limited", http.StatusTooManyRequests)
+
 			return
 		}
 
-		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  testFileDeliverySent,
 			RequestID: "file-retry-1",
 			Room:      captureTestRoomID,
-			Type:      "file",
+			Type:      replyKindFile,
 		}))
 	}))
+
 	defer server.Close()
 
 	client := iris.NewH2CClient(
@@ -136,14 +156,67 @@ func TestSendFileReplyDelegatesRetryToIrisClient(t *testing.T) {
 	})
 
 	require.NoError(t, err)
+
 	mu.Lock()
 	defer mu.Unlock()
+
 	require.Len(t, bodies, 2)
 	assert.Equal(t, bodies[0], bodies[1])
 }
 
-func TestSendFileReplyPropagatesSDKValidationBeforeNetwork(t *testing.T) {
+func TestSendFileReplyRejectsUnsafeFileNameBeforeNetwork(t *testing.T) {
+	command := invalidFileReplyCommand("../report.pdf", "application/pdf", 1, "invalid-name")
+
+	assertFileReplyRejectedBeforeNetwork(t.Context(), t, command)
+}
+
+func TestSendFileReplyRejectsInvalidMIMEBeforeNetwork(t *testing.T) {
+	command := invalidFileReplyCommand("report.txt", "text/plain; charset=utf-8", 1, "invalid-mime")
+
+	assertFileReplyRejectedBeforeNetwork(t.Context(), t, command)
+}
+
+func TestSendFileReplyRejectsOversizedFileBeforeNetwork(t *testing.T) {
+	command := invalidFileReplyCommand("large.bin", "application/octet-stream", 30*1024*1024+1, "oversized")
+
+	assertFileReplyRejectedBeforeNetwork(t.Context(), t, command)
+}
+
+func TestSendFileReplyRejectsShortSourceBeforeNetwork(t *testing.T) {
+	command := invalidFileReplyCommand("short.bin", "application/octet-stream", 2, "short-source")
+
+	assertFileReplyRejectedBeforeNetwork(t.Context(), t, command)
+}
+
+func TestSendFileReplyRejectsCanceledContextBeforeNetwork(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	command := invalidFileReplyCommand("cancel.bin", "application/octet-stream", 1, "canceled")
+
+	assertFileReplyRejectedBeforeNetwork(ctx, t, command)
+}
+
+func invalidFileReplyCommand(fileName, contentType string, byteLength int64, requestSuffix string) bottypes.FileReplyCommand {
+	return bottypes.FileReplyCommand{
+		RoomID:          captureTestRoomID,
+		FileName:        fileName,
+		ContentType:     contentType,
+		ByteLength:      byteLength,
+		ReaderAt:        bytes.NewReader([]byte("x")),
+		ClientRequestID: "chatbotgo:file:" + requestSuffix,
+	}
+}
+
+func assertFileReplyRejectedBeforeNetwork(
+	ctx context.Context,
+	t *testing.T,
+	command bottypes.FileReplyCommand,
+) {
+	t.Helper()
+
 	var networkCalls atomic.Int32
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		networkCalls.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -153,84 +226,9 @@ func TestSendFileReplyPropagatesSDKValidationBeforeNetwork(t *testing.T) {
 	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
 	sender := NewSender(client)
 
-	tests := []struct {
-		name    string
-		ctx     func() context.Context
-		command bottypes.FileReplyCommand
-	}{
-		{
-			name: "unsafe file name",
-			ctx:  t.Context,
-			command: bottypes.FileReplyCommand{
-				RoomID:          captureTestRoomID,
-				FileName:        "../report.pdf",
-				ContentType:     "application/pdf",
-				ByteLength:      1,
-				ReaderAt:        bytes.NewReader([]byte("x")),
-				ClientRequestID: "chatbotgo:file:invalid-name",
-			},
-		},
-		{
-			name: "invalid MIME",
-			ctx:  t.Context,
-			command: bottypes.FileReplyCommand{
-				RoomID:          captureTestRoomID,
-				FileName:        "report.txt",
-				ContentType:     "text/plain; charset=utf-8",
-				ByteLength:      1,
-				ReaderAt:        bytes.NewReader([]byte("x")),
-				ClientRequestID: "chatbotgo:file:invalid-mime",
-			},
-		},
-		{
-			name: "oversized file",
-			ctx:  t.Context,
-			command: bottypes.FileReplyCommand{
-				RoomID:          captureTestRoomID,
-				FileName:        "large.bin",
-				ContentType:     "application/octet-stream",
-				ByteLength:      30*1024*1024 + 1,
-				ReaderAt:        bytes.NewReader([]byte("x")),
-				ClientRequestID: "chatbotgo:file:oversized",
-			},
-		},
-		{
-			name: "short source",
-			ctx:  t.Context,
-			command: bottypes.FileReplyCommand{
-				RoomID:          captureTestRoomID,
-				FileName:        "short.bin",
-				ContentType:     "application/octet-stream",
-				ByteLength:      2,
-				ReaderAt:        bytes.NewReader([]byte("x")),
-				ClientRequestID: "chatbotgo:file:short-source",
-			},
-		},
-		{
-			name: "canceled context",
-			ctx: func() context.Context {
-				ctx, cancel := context.WithCancel(t.Context())
-				cancel()
-				return ctx
-			},
-			command: bottypes.FileReplyCommand{
-				RoomID:          captureTestRoomID,
-				FileName:        "cancel.bin",
-				ContentType:     "application/octet-stream",
-				ByteLength:      1,
-				ReaderAt:        bytes.NewReader([]byte("x")),
-				ClientRequestID: "chatbotgo:file:canceled",
-			},
-		},
-	}
+	err := sender.SendFileReply(ctx, command)
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			err := sender.SendFileReply(test.ctx(), test.command)
-			require.Error(t, err)
-		})
-	}
-
+	require.Error(t, err)
 	assert.Zero(t, networkCalls.Load())
 }
 
@@ -241,19 +239,25 @@ func TestSendFilePathReplyDelegatesDescriptorLifetimeToSDK(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "report.txt")
 	require.NoError(t, os.WriteFile(path, []byte("path-payload"), 0o600))
+
 	before := openFileDescriptorCount(t, path)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _, _, payload := readFileReplyRequest(t, r)
+		_, _, _, payload, requestErr := readFileReplyRequest(r)
+		if !assert.NoError(t, requestErr) {
+			return
+		}
+
 		assert.Equal(t, []byte("path-payload"), payload)
-		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  testFileDeliverySent,
 			RequestID: "file-path-1",
 			Room:      captureTestRoomID,
-			Type:      "file",
+			Type:      replyKindFile,
 		}))
 	}))
+
 	defer server.Close()
 
 	client := iris.NewH2CClient(server.URL, "bot-token", iris.WithTransport("http1"))
@@ -284,33 +288,62 @@ type fileReplyMetadata struct {
 	} `json:"files"`
 }
 
-func readFileReplyRequest(t *testing.T, r *http.Request) (fileReplyMetadata, string, string, []byte) {
-	t.Helper()
-
+func readFileReplyRequest(r *http.Request) (fileReplyMetadata, string, string, []byte, error) {
 	reader, err := r.MultipartReader()
-	require.NoError(t, err)
+	if err != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("create multipart reader: %w", err)
+	}
 
 	metadataPart, err := reader.NextPart()
-	require.NoError(t, err)
-	assert.Equal(t, "metadata", metadataPart.FormName())
+	if err != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("read metadata part: %w", err)
+	}
+
+	if metadataPart.FormName() != "metadata" {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("metadata form name: %q", metadataPart.FormName())
+	}
 
 	var metadata fileReplyMetadata
-	require.NoError(t, json.NewDecoder(metadataPart).Decode(&metadata))
-	require.NoError(t, metadataPart.Close())
+
+	if decodeErr := json.NewDecoder(metadataPart).Decode(&metadata); decodeErr != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("decode metadata part: %w", decodeErr)
+	}
+
+	if closeErr := metadataPart.Close(); closeErr != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("close metadata part: %w", closeErr)
+	}
 
 	filePart, err := reader.NextPart()
-	require.NoError(t, err)
-	assert.Equal(t, "file", filePart.FormName())
+	if err != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("read file part: %w", err)
+	}
+
+	if filePart.FormName() != replyKindFile {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("file form name: %q", filePart.FormName())
+	}
+
 	fileName := filePart.FileName()
 	contentType := filePart.Header.Get("Content-Type")
+
 	payload, err := io.ReadAll(filePart)
-	require.NoError(t, err)
-	require.NoError(t, filePart.Close())
+	if err != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("read file payload: %w", err)
+	}
+
+	if closeErr := filePart.Close(); closeErr != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("close file part: %w", closeErr)
+	}
 
 	_, err = reader.NextPart()
-	require.ErrorIs(t, err, io.EOF)
+	if errors.Is(err, io.EOF) {
+		return metadata, fileName, contentType, payload, nil
+	}
 
-	return metadata, fileName, contentType, payload
+	if err != nil {
+		return fileReplyMetadata{}, "", "", nil, fmt.Errorf("read multipart terminator: %w", err)
+	}
+
+	return fileReplyMetadata{}, "", "", nil, errors.New("unexpected extra multipart part")
 }
 
 func openFileDescriptorCount(t *testing.T, path string) int {
@@ -320,6 +353,7 @@ func openFileDescriptorCount(t *testing.T, path string) int {
 	require.NoError(t, err)
 
 	count := 0
+
 	for _, entry := range entries {
 		target, readErr := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
 		if readErr == nil && target == path {

@@ -3,6 +3,7 @@ package irisreply
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"sync/atomic"
@@ -14,6 +15,8 @@ import (
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
+
+const testFileDeliverySent = "sent"
 
 type fakeFileCapableClient struct {
 	*fakeIrisClient
@@ -38,11 +41,16 @@ func (f *fakeFileCapableClient) SendFile(
 	opts ...iris.SendOption,
 ) (*iris.ReplyAcceptedResponse, error) {
 	f.fileCalls++
+
 	f.lastRoom = room
 	f.lastFile = file
 	f.lastOpts = opts
 
-	return f.fileAccepted, f.fileErr
+	if f.fileErr != nil {
+		return nil, f.fileErr
+	}
+
+	return f.fileAccepted, nil
 }
 
 func (f *fakeFileCapableClient) SendFilePath(
@@ -53,12 +61,17 @@ func (f *fakeFileCapableClient) SendFilePath(
 	opts ...iris.SendOption,
 ) (*iris.ReplyAcceptedResponse, error) {
 	f.filePathCalls++
+
 	f.lastRoom = room
 	f.lastPath = path
 	f.lastContentType = contentType
 	f.lastOpts = opts
 
-	return f.filePathAccepted, f.filePathErr
+	if f.filePathErr != nil {
+		return nil, f.filePathErr
+	}
+
+	return f.filePathAccepted, nil
 }
 
 func TestSendFileReplyRejectsMissingCapability(t *testing.T) {
@@ -76,6 +89,7 @@ func TestSendFileReplyRequiresClientRequestID(t *testing.T) {
 	client := newFakeFileCapableClient()
 	sender := NewSender(client)
 	command := validFileReplyCommand()
+
 	command.ClientRequestID = ""
 
 	err := sender.SendFileReply(t.Context(), command)
@@ -90,7 +104,9 @@ func TestSendFileReplyRejectsTypedNilReaderAt(t *testing.T) {
 	client := newFakeFileCapableClient()
 	sender := NewSender(client)
 	command := validFileReplyCommand()
+
 	var source *bytes.Reader
+
 	command.ReaderAt = source
 
 	err := sender.SendFileReply(t.Context(), command)
@@ -106,6 +122,7 @@ func TestSendFileReplyPreservesCallerOwnedReader(t *testing.T) {
 	client := newFakeFileCapableClient()
 	sender := NewSender(client)
 	command := validFileReplyCommand()
+
 	command.ReaderAt = source
 
 	require.NoError(t, sender.SendFileReply(t.Context(), command))
@@ -123,7 +140,9 @@ func TestSendFileReplyDoesNotAddDownstreamHTTPRetries(t *testing.T) {
 			t.Parallel()
 
 			client := newFakeFileCapableClient()
+
 			client.fileErr = &iris.HTTPError{StatusCode: statusCode, URL: iris.PathReply}
+
 			sender := NewSender(client)
 
 			err := sender.SendFileReply(t.Context(), validFileReplyCommand())
@@ -138,7 +157,9 @@ func TestSendFileReplyRejectsMissingAcceptedResponse(t *testing.T) {
 	t.Parallel()
 
 	client := newFakeFileCapableClient()
+
 	client.fileAccepted = nil
+
 	sender := NewSender(client)
 
 	err := sender.SendFileReply(t.Context(), validFileReplyCommand())
@@ -152,17 +173,17 @@ func newFakeFileCapableClient() *fakeFileCapableClient {
 		fakeIrisClient: &fakeIrisClient{},
 		fileAccepted: &iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  testFileDeliverySent,
 			RequestID: "file-fake-1",
 			Room:      captureTestRoomID,
-			Type:      "file",
+			Type:      replyKindFile,
 		},
 		filePathAccepted: &iris.ReplyAcceptedResponse{
 			Success:   true,
-			Delivery:  "sent",
+			Delivery:  testFileDeliverySent,
 			RequestID: "file-path-fake-1",
 			Room:      captureTestRoomID,
-			Type:      "file",
+			Type:      replyKindFile,
 		},
 	}
 }
@@ -186,11 +207,17 @@ type closableReaderAt struct {
 }
 
 func (r *closableReaderAt) ReadAt(payload []byte, offset int64) (int, error) {
-	return r.reader.ReadAt(payload, offset)
+	read, err := r.reader.ReadAt(payload, offset)
+	if err != nil {
+		return read, fmt.Errorf("read closable test source: %w", err)
+	}
+
+	return read, nil
 }
 
 func (r *closableReaderAt) Close() error {
 	r.closed.Store(true)
+
 	return nil
 }
 

@@ -37,16 +37,16 @@ type fileReplySender interface {
 var _ fileReplySender = (*Sender)(nil)
 
 func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCommand) error {
-	client, err := a.resolveIrisFileSender()
-	if err != nil {
-		return err
+	client, resolveErr := a.resolveIrisFileSender()
+	if resolveErr != nil {
+		return fmt.Errorf("resolve Iris file sender: %w", resolveErr)
 	}
 
-	if err := validateFileReplyCommand(command); err != nil {
-		return fmt.Errorf("validate iris file reply command: %w", err)
+	if validationErr := validateFileReplyCommand(command); validationErr != nil {
+		return fmt.Errorf("validate iris file reply command: %w", validationErr)
 	}
 
-	// iris-client-go owns bounded 429 and idempotent transport retries.
+	// 제한된 429 및 멱등 transport retry는 iris-client-go가 소유합니다.
 	accepted, err := client.SendFile(
 		ctx,
 		command.RoomID,
@@ -65,16 +65,16 @@ func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCo
 }
 
 func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePathReplyCommand) error {
-	client, err := a.resolveIrisFilePathSender()
-	if err != nil {
-		return err
+	client, resolveErr := a.resolveIrisFilePathSender()
+	if resolveErr != nil {
+		return fmt.Errorf("resolve Iris file path sender: %w", resolveErr)
 	}
 
-	if err := validateFilePathReplyCommand(command); err != nil {
-		return fmt.Errorf("validate iris file path reply command: %w", err)
+	if validationErr := validateFilePathReplyCommand(command); validationErr != nil {
+		return fmt.Errorf("validate iris file path reply command: %w", validationErr)
 	}
 
-	// iris-client-go owns descriptor lifetime plus bounded 429 and idempotent transport retries.
+	// Descriptor 수명과 제한된 429 및 멱등 transport retry는 iris-client-go가 소유합니다.
 	accepted, err := client.SendFilePath(
 		ctx,
 		command.RoomID,
@@ -121,7 +121,7 @@ func (a *Sender) resolveIrisFilePathSender() (filePathSender, error) {
 
 func validateFileReplyCommand(command bottypes.FileReplyCommand) error {
 	if err := validateFileReplyClientRequestID(command.ClientRequestID); err != nil {
-		return err
+		return fmt.Errorf("validate file reply clientRequestId: %w", err)
 	}
 
 	if isNilFileReplyValue(command.ReaderAt) {
@@ -133,7 +133,7 @@ func validateFileReplyCommand(command bottypes.FileReplyCommand) error {
 
 func validateFilePathReplyCommand(command bottypes.FilePathReplyCommand) error {
 	if err := validateFileReplyClientRequestID(command.ClientRequestID); err != nil {
-		return err
+		return fmt.Errorf("validate file path reply clientRequestId: %w", err)
 	}
 
 	if strings.TrimSpace(command.Path) == "" {
@@ -157,7 +157,7 @@ func (a *Sender) confirmFileReply(ctx context.Context, accepted *iris.ReplyAccep
 	}
 
 	if err := a.confirmAcceptedDelivery(ctx, accepted, replyKindFile); err != nil {
-		return err
+		return fmt.Errorf("confirm accepted file delivery: %w", err)
 	}
 
 	return nil

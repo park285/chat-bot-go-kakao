@@ -42,7 +42,7 @@ func TestSendFileReplyForwardsToOptionalCapability(t *testing.T) {
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: replier}}
 	payload := []byte("payload")
 	command := FileReplyCommand{
-		RoomID:          "room-1",
+		RoomID:          captureTestRoomID,
 		FileName:        "report.pdf",
 		ContentType:     "application/pdf",
 		ByteLength:      int64(len(payload)),
@@ -63,7 +63,7 @@ func TestSendFilePathReplyForwardsAndWrapsErrors(t *testing.T) {
 	replier := &recordingFileReplier{filePathErr: assert.AnError}
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: replier}}
 	command := FilePathReplyCommand{
-		RoomID:          "room-1",
+		RoomID:          captureTestRoomID,
 		Path:            "/tmp/report.pdf",
 		ContentType:     "application/pdf",
 		ClientRequestID: "chatbotgo:file:path-service-1",
@@ -80,6 +80,7 @@ func TestSendFileReplyRejectsNilService(t *testing.T) {
 	t.Parallel()
 
 	var service *Service
+
 	err := SendFileReply(t.Context(), service, FileReplyCommand{})
 
 	require.ErrorIs(t, err, ErrFileReplyUnavailable)

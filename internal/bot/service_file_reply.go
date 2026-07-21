@@ -13,12 +13,12 @@ type fileReplier interface {
 	SendFilePathReply(context.Context, FilePathReplyCommand) error
 }
 
-// SendFileReply routes one caller-owned random-access source through the
-// optional file-reply capability without expanding Service's method surface.
+// SendFileReply는 Service의 method surface를 늘리지 않고 caller 소유 random-access source를
+// 선택적 file-reply capability로 전달합니다.
 func SendFileReply(ctx context.Context, service *Service, command FileReplyCommand) error {
 	replier, err := resolveFileReplier(service)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve bot file replier: %w", err)
 	}
 
 	if err := replier.SendFileReply(nonNilContext(ctx), command); err != nil {
@@ -28,12 +28,12 @@ func SendFileReply(ctx context.Context, service *Service, command FileReplyComma
 	return nil
 }
 
-// SendFilePathReply routes one regular file path through the optional
-// file-reply capability. The Iris SDK owns the descriptor lifetime.
+// SendFilePathReply는 regular file path를 선택적 file-reply capability로 전달합니다.
+// Descriptor 수명은 Iris SDK가 소유합니다.
 func SendFilePathReply(ctx context.Context, service *Service, command FilePathReplyCommand) error {
 	replier, err := resolveFileReplier(service)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve bot file path replier: %w", err)
 	}
 
 	if err := replier.SendFilePathReply(nonNilContext(ctx), command); err != nil {

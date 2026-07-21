@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -27,24 +28,14 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 
 	payload := []byte("runtime-file")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reader, err := r.MultipartReader()
-		require.NoError(t, err)
+		gotPayload, requestErr := readRuntimeFilePayload(r)
+		if !assert.NoError(t, requestErr) {
+			return
+		}
 
-		metadataPart, err := reader.NextPart()
-		require.NoError(t, err)
-		assert.Equal(t, "metadata", metadataPart.FormName())
-		_, err = io.Copy(io.Discard, metadataPart)
-		require.NoError(t, err)
-		require.NoError(t, metadataPart.Close())
-
-		filePart, err := reader.NextPart()
-		require.NoError(t, err)
-		gotPayload, err := io.ReadAll(filePart)
-		require.NoError(t, err)
-		require.NoError(t, filePart.Close())
 		assert.Equal(t, payload, gotPayload)
 
-		require.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
+		assert.NoError(t, json.NewEncoder(w).Encode(iris.ReplyAcceptedResponse{
 			Success:   true,
 			Delivery:  "sent",
 			RequestID: "runtime-file-1",
@@ -52,9 +43,11 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 			Type:      "file",
 		}))
 	}))
+
 	defer server.Close()
 
 	cfg := newMemoryHTTPTransportConfig(repoFilePaths{})
+
 	cfg.IrisBaseURL = server.URL
 	cfg.IrisBotToken = "bot-token"
 	cfg.IrisWebhookToken = "webhook-token"
@@ -77,4 +70,44 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 		ClientRequestID: "chatbotgo:file:runtime-1",
 	})
 	require.NoError(t, err)
+}
+
+func readRuntimeFilePayload(r *http.Request) ([]byte, error) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return nil, fmt.Errorf("create runtime multipart reader: %w", err)
+	}
+
+	metadataPart, err := reader.NextPart()
+	if err != nil {
+		return nil, fmt.Errorf("read runtime metadata part: %w", err)
+	}
+
+	if metadataPart.FormName() != "metadata" {
+		return nil, fmt.Errorf("runtime metadata form name: %q", metadataPart.FormName())
+	}
+
+	if _, copyErr := io.Copy(io.Discard, metadataPart); copyErr != nil {
+		return nil, fmt.Errorf("discard runtime metadata: %w", copyErr)
+	}
+
+	if closeErr := metadataPart.Close(); closeErr != nil {
+		return nil, fmt.Errorf("close runtime metadata part: %w", closeErr)
+	}
+
+	filePart, err := reader.NextPart()
+	if err != nil {
+		return nil, fmt.Errorf("read runtime file part: %w", err)
+	}
+
+	payload, err := io.ReadAll(filePart)
+	if err != nil {
+		return nil, fmt.Errorf("read runtime file payload: %w", err)
+	}
+
+	if closeErr := filePart.Close(); closeErr != nil {
+		return nil, fmt.Errorf("close runtime file part: %w", closeErr)
+	}
+
+	return payload, nil
 }
