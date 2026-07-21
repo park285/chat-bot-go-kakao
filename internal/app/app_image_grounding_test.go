@@ -256,6 +256,10 @@ func TestImageGroundingBoundsTransientProviderRetries(t *testing.T) {
 	if strings.Contains(err.Error(), "private-provider-message") {
 		t.Fatalf("groundImagePrompt() leaked provider body: %v", err)
 	}
+
+	if !strings.Contains(err.Error(), "provider status 503") {
+		t.Fatalf("groundImagePrompt() error = %v, want redacted provider status", err)
+	}
 }
 
 func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
@@ -283,5 +287,9 @@ func TestImageGroundingDoesNotLeakProviderErrorBody(t *testing.T) {
 
 	if strings.Contains(err.Error(), "private-provider-message") {
 		t.Fatalf("groundImagePrompt() leaked provider body: %v", err)
+	}
+
+	if !strings.Contains(err.Error(), "provider status 400") {
+		t.Fatalf("groundImagePrompt() error = %v, want redacted provider status", err)
 	}
 }

@@ -76,6 +76,10 @@ func imageGroundingRequestError(err error) error {
 		return context.DeadlineExceeded
 	}
 
+	if statusCode, ok := cliproxy.ProviderStatusCode(err); ok {
+		return fmt.Errorf("forced image grounding request failed with provider status %d", statusCode)
+	}
+
 	return errors.New("forced image grounding request failed")
 }
 

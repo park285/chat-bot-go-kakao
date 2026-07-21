@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/openai/openai-go/v3"
 )
 
 func TestIsProviderStatusMatchesWrappedContentFreeStatus(t *testing.T) {
@@ -15,5 +17,16 @@ func TestIsProviderStatusMatchesWrappedContentFreeStatus(t *testing.T) {
 
 	if IsProviderStatus(err, http.StatusBadGateway) {
 		t.Fatal("IsProviderStatus(502) = true, want false")
+	}
+}
+
+func TestProviderStatusCodeReadsOpenAIErrorWithoutBody(t *testing.T) {
+	t.Parallel()
+
+	err := fmt.Errorf("wrapped: %w", &openai.Error{StatusCode: http.StatusServiceUnavailable})
+
+	statusCode, ok := ProviderStatusCode(err)
+	if !ok || statusCode != http.StatusServiceUnavailable {
+		t.Fatalf("ProviderStatusCode() = (%d,%v), want (%d,true)", statusCode, ok, http.StatusServiceUnavailable)
 	}
 }
