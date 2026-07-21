@@ -1,0 +1,85 @@
+package bot
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWithDefaultOptionsDerivesCommandAskBudget(t *testing.T) {
+	t.Parallel()
+
+	got := withDefaultOptions(&Options{})
+	if got.StreamGenerationTimeout != 3*time.Minute {
+		t.Fatalf("StreamGenerationTimeout = %v, want 3m", got.StreamGenerationTimeout)
+	}
+	if got.CommandCleanupTimeout != 15*time.Second {
+		t.Fatalf("CommandCleanupTimeout = %v, want 15s", got.CommandCleanupTimeout)
+	}
+	if got.CommandAskJobTimeout != 3*time.Minute+15*time.Second {
+		t.Fatalf("CommandAskJobTimeout = %v, want 3m15s", got.CommandAskJobTimeout)
+	}
+}
+
+func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
+	t.Parallel()
+
+	const explicit = 11 * time.Minute
+	got := withDefaultOptions(&Options{
+		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+		AsyncOptions: AsyncOptions{
+			CommandCleanupTimeout: 15 * time.Second,
+			CommandAskJobTimeout:  explicit,
+		},
+	})
+
+	if got.CommandAskJobTimeout != explicit {
+		t.Fatalf("explicit CommandAskJobTimeout = %v, want %v", got.CommandAskJobTimeout, explicit)
+	}
+	if err := validateServiceOptions(got); err != nil {
+		t.Fatalf("validateServiceOptions() error = %v", err)
+	}
+}
+
+func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		opts Options
+		want string
+	}{
+		{
+			name: "under budget",
+			opts: Options{
+				StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
+				AsyncOptions: AsyncOptions{
+					CommandCleanupTimeout: 15 * time.Second,
+					CommandAskJobTimeout:  614999 * time.Millisecond,
+				},
+			},
+			want: "required=615000",
+		},
+		{
+			name: "negative stream",
+			opts: Options{
+				StreamOptions: StreamOptions{StreamGenerationTimeout: -time.Second},
+				AsyncOptions: AsyncOptions{
+					CommandCleanupTimeout: 15 * time.Second,
+					CommandAskJobTimeout:  time.Minute,
+				},
+			},
+			want: "CLIPROXY_STREAM_TIMEOUT must be positive",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := withDefaultOptions(&test.opts)
+			err := validateServiceOptions(opts)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("validateServiceOptions() error = %v, want substring %q", err, test.want)
+			}
+		})
+	}
+}
