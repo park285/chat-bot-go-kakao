@@ -13,7 +13,7 @@ concurrency:
 jobs:
   diagnose-pre-commit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout target commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -28,16 +28,36 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Run pre-commit with compact failure output
+      - name: Responsibility gate
+        run: ./scripts/check-responsibility-gate.sh
+
+      - name: Modern Go syntax gate
+        run: ./scripts/check-modern-go.sh
+
+      - name: Formatter gate
+        shell: bash
         run: |
           set -euo pipefail
-          if ./scripts/pre-commit-go-checks.sh >/tmp/pre-commit.log 2>&1; then
-            echo 'pre-commit checks passed'
-            exit 0
-          fi
+          source scripts/lib/go-tooling.sh
+          ensure_golangci_lint
+          "${GOLANGCI_LINT_BIN}" fmt --diff
 
-          echo '--- matched diagnostics ---'
-          grep -E '(\.go:[0-9]+|Error:|error:|FAIL|failed|not formatted|issues?:)' /tmp/pre-commit.log | tail -n 160 || true
-          echo '--- final output ---'
-          tail -n 120 /tmp/pre-commit.log
-          exit 1
+      - name: Go fix drift gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          GO_FIX_LOG_PREFIX=diagnose
+          source scripts/lib/go-fix-drift.sh
+          source scripts/lib/go-tooling.sh
+          check_go_fix_drift
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Full golangci-lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          source scripts/lib/go-tooling.sh
+          ensure_golangci_lint
+          "${GOLANGCI_LINT_BIN}" run
