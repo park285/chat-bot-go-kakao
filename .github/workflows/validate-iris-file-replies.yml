@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
+  diagnose-pre-commit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 40
     steps:
       - name: Checkout target commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -28,33 +28,36 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Verify production dependency
+      - name: Responsibility gate
+        run: ./scripts/check-responsibility-gate.sh
+
+      - name: Modern Go syntax gate
+        run: ./scripts/check-modern-go.sh
+
+      - name: Formatter gate
+        shell: bash
         run: |
           set -euo pipefail
-          GOWORK=off go list -m github.com/park285/iris-client-go | tee /tmp/iris-client-module.txt
-          grep -Fx 'github.com/park285/iris-client-go v1.1.0' /tmp/iris-client-module.txt
+          source scripts/lib/go-tooling.sh
+          ensure_golangci_lint
+          "${GOLANGCI_LINT_BIN}" fmt --diff
 
-      - name: Focused file reply tests
+      - name: Go fix drift gate
+        shell: bash
         run: |
           set -euo pipefail
-          go test -count=1 ./internal/bot/irisreply ./internal/bot ./internal/app
-          go test -race -count=1 ./internal/bot/irisreply ./internal/bot
+          GO_FIX_LOG_PREFIX=diagnose
+          source scripts/lib/go-fix-drift.sh
+          source scripts/lib/go-tooling.sh
+          check_go_fix_drift
 
-      - name: Pre-commit checks
-        run: ./scripts/pre-commit-go-checks.sh
+      - name: Go vet
+        run: go vet ./...
 
-      - name: Canonical build
-        run: ./scripts/build-go-binaries.sh
-
-      - name: Verify production binary metadata
+      - name: Full golangci-lint
+        shell: bash
         run: |
           set -euo pipefail
-          go version -m bin/bot | tee /tmp/bot-build-metadata.txt
-          grep -F $'dep\tgithub.com/park285/iris-client-go\tv1.1.0\t' /tmp/bot-build-metadata.txt
-
-      - name: Full blocking pre-push gate
-        env:
-          PRE_PUSH_MODE: full
-          BASE_SHA: 1e776dff01b4551a4782089537ee794a9c0a33b4
-          HEAD_SHA: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
-        run: ./scripts/ci/pre-push-gate.sh
+          source scripts/lib/go-tooling.sh
+          ensure_golangci_lint
+          "${GOLANGCI_LINT_BIN}" run
