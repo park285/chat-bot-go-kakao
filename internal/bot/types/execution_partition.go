@@ -36,6 +36,8 @@ type ExecutionPartition struct {
 
 // ExecutionPartitionKey는 paid-work limiter가 사용하는 allocation-free comparable key다.
 // 외부 패키지는 생성할 수 없고 ExecutionPartition.PaidWorkCoordinate로만 얻는다.
+// fallback key에는 lane을 저장하지 않아 identity-less standard/draw가 반드시 같은
+// room/thread 직렬화 경계를 공유한다.
 type ExecutionPartitionKey struct {
 	identity string
 	roomID   string
@@ -60,9 +62,15 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 		}, true
 	}
 
+	roomID = strings.TrimSpace(roomID)
+	threadID = strings.TrimSpace(threadID)
+	if roomID == "" || threadID == "" {
+		threadID = ""
+	}
+
 	return ExecutionPartition{
-		roomID:   strings.TrimSpace(roomID),
-		threadID: strings.TrimSpace(threadID),
+		roomID:   roomID,
+		threadID: threadID,
 		lane:     lane,
 		fallback: true,
 	}, true
@@ -93,13 +101,17 @@ func (p ExecutionPartition) PaidWorkCoordinate() ExecutionPartitionKey {
 	if !p.Valid() {
 		return ExecutionPartitionKey{}
 	}
+	if p.fallback {
+		return ExecutionPartitionKey{
+			roomID:   p.roomID,
+			threadID: p.threadID,
+			fallback: true,
+		}
+	}
 
 	return ExecutionPartitionKey{
 		identity: p.identity,
-		roomID:   p.roomID,
-		threadID: p.threadID,
 		lane:     p.lane,
-		fallback: p.fallback,
 	}
 }
 
@@ -115,12 +127,23 @@ func (p ExecutionPartition) IsFallback() bool {
 
 // Valid는 resolver가 완전한 partition을 생성했는지 반환한다.
 func (p ExecutionPartition) Valid() bool {
-	return executionPartitionFieldsValid(p.identity, p.roomID, p.threadID, p.lane, p.fallback)
+	if !p.lane.Valid() {
+		return false
+	}
+	if p.fallback {
+		return p.identity == ""
+	}
+
+	return p.identity != "" && p.roomID == "" && p.threadID == ""
 }
 
 // Valid는 limiter key가 완전한지 반환한다.
 func (k ExecutionPartitionKey) Valid() bool {
-	return executionPartitionFieldsValid(k.identity, k.roomID, k.threadID, k.lane, k.fallback)
+	if k.fallback {
+		return k.identity == "" && k.lane == ""
+	}
+
+	return k.identity != "" && k.roomID == "" && k.threadID == "" && k.lane.Valid()
 }
 
 // Hash는 문자열 조립 없이 limiter shard 선택용 hash를 계산한다.
@@ -147,17 +170,6 @@ func (k ExecutionPartitionKey) String() string {
 // Valid는 지원되는 execution lane인지 반환한다.
 func (lane ExecutionLane) Valid() bool {
 	return lane == ExecutionLaneStandard || lane == ExecutionLaneDraw
-}
-
-func executionPartitionFieldsValid(identity, roomID, threadID string, lane ExecutionLane, fallback bool) bool {
-	if !lane.Valid() {
-		return false
-	}
-	if fallback {
-		return identity == ""
-	}
-
-	return identity != "" && roomID == "" && threadID == ""
 }
 
 func buildIdentifiedExecutionPartitionKey(identity string, lane ExecutionLane) string {
