@@ -7,6 +7,13 @@
 
 ## 미출시
 
+### 추가
+
+- `iris-client-go v1.1.0`의 generic file reply를 `bot.Service`의 선택적 capability로
+  연결했습니다. caller-owned `ReaderAt`과 SDK-owned path descriptor 수명, 필수
+  `clientRequestId`, thread 및 reply-status 계약을 보존하며 downstream 중복 retry를
+  추가하지 않습니다.
+
 ## v0.1.0 - 2026-07-15
 
 ### 수정
@@ -120,7 +127,7 @@
 - Iris 연동을 `iris-client-go v0.9.0` SDK로 이전하고 image upload를 Gemini Files API에
   맞췄습니다.
 
-## [2026-03-13-18c7aee8a]
+## [2026-03-13-18c7aee8]
 
 ### 추가
 
