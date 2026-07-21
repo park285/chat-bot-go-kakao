@@ -15,13 +15,17 @@ func TestExecutionPartitionConsumersUseCanonicalResolver(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
+		name         string
 		path         string
 		requiredCall string
 	}{
-		{path: "paid_work.go", requiredCall: "ResolveExecutionPartition"},
-		{path: "webhook_ordering.go", requiredCall: "ResolveExecutionPartition"},
+		{name: "paid work resolves canonical partition", path: "paid_work.go", requiredCall: "ResolveExecutionPartition"},
+		{name: "paid work consumes propagated partition", path: "paid_work.go", requiredCall: "executionPartitionFromContext"},
+		{name: "webhook ordering resolves canonical partition", path: "webhook_ordering.go", requiredCall: "ResolveExecutionPartition"},
+		{name: "iris handler resolves webhook partition", path: "iris_handler.go", requiredCall: "ResolveWebhookExecutionPartition"},
+		{name: "iris handler propagates typed partition", path: "iris_handler.go", requiredCall: "withExecutionPartition"},
 	} {
-		t.Run(test.path, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			file := parseExecutionPartitionConsumer(t, test.path)
