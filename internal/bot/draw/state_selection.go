@@ -38,8 +38,18 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta
 
 		return nil, false
 	}
+	if !ok || state == nil {
+		return nil, false
+	}
 
-	if !ok || state == nil || len(state.Image.Data) == 0 {
+	if err := validateDrawStateInput(state, meta, defaultDrawStateLimits()); err != nil {
+		if s.Deps.Logger != nil {
+			s.Deps.Logger.Warn("draw_state_candidate_rejected",
+				slog.Any("error", err),
+				slog.String("room", meta.RoomID),
+			)
+		}
+
 		return nil, false
 	}
 
