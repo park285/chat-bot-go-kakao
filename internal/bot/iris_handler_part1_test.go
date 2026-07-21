@@ -3,6 +3,7 @@ package bot
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/park285/iris-client-go/webhook"
@@ -48,6 +49,23 @@ func TestIncomingMessageFromIrisNilJSONKeepsRoomAndSender(t *testing.T) {
 
 	if incoming.Mentions != nil {
 		t.Fatalf("Mentions = %#v, want nil without JSON", incoming.Mentions)
+	}
+}
+
+func TestTrimWebhookDisplayTextPreservesTrimSpaceSemantics(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{
+		"Alice",
+		"  Alice  ",
+		"표시이름",
+		"\u00a0표시이름\u00a0",
+		"이름 안쪽 공백",
+		"",
+	} {
+		if got, want := trimWebhookDisplayText(value), strings.TrimSpace(value); got != want {
+			t.Fatalf("trimWebhookDisplayText(%q) = %q, want %q", value, got, want)
+		}
 	}
 }
 
