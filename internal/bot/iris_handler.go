@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"strings"
@@ -30,12 +31,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 		return
 	}
 
-	if partition, ok := ResolveWebhookExecutionPartition(msg); ok {
-		ctx = withExecutionPartition(ctx, partition)
-	}
-
 	incoming := incomingMessageFromIris(msg)
-
 	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
 
 	role := irisroute.Classify(incoming.Route)
@@ -98,6 +94,10 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	}
 
 	incoming.Text = msg.Msg
+	if partition, ok := ResolveWebhookExecutionPartition(msg); ok {
+		incoming.ExecutionPartition = partition
+	}
+
 	if msg.JSON != nil {
 		incoming.Route = strings.TrimSpace(msg.JSON.Route)
 	}
@@ -189,8 +189,8 @@ func semanticEventPayloadText(msg *webhook.MessageJSON) string {
 }
 
 func eventPayloadType(raw []byte) string {
-	rawText := strings.TrimSpace(string(raw))
-	if rawText == "" {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
 		return ""
 	}
 
@@ -198,7 +198,7 @@ func eventPayloadType(raw []byte) string {
 		Type string `json:"type"`
 	}
 
-	if err := json.Unmarshal([]byte(rawText), &payload); err != nil {
+	if err := json.Unmarshal(raw, &payload); err != nil {
 		return ""
 	}
 
