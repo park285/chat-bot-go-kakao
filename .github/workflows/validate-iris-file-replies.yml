@@ -11,53 +11,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  diagnose-pre-commit:
+  diagnose-responsibility:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
-      - name: Checkout target commit
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Download target tree and run responsibility gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
+        run: |
+          set -euo pipefail
+          mkdir target
+          curl --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/park285/chat-bot-go-kakao/tarball/${TARGET_SHA}" \
+            | tar -xz --strip-components=1 -C target
+
+          set +e
+          (cd target && ./scripts/check-responsibility-gate.sh) > responsibility.log 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "${status}" > responsibility.status
+          cat responsibility.log
+
+      - name: Upload responsibility diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          ref: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
-          fetch-depth: 0
-          persist-credentials: false
+          name: responsibility-diagnostics
+          path: |
+            responsibility.log
+            responsibility.status
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Setup Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-
-      - name: Responsibility gate
-        run: ./scripts/check-responsibility-gate.sh
-
-      - name: Modern Go syntax gate
-        run: ./scripts/check-modern-go.sh
-
-      - name: Formatter gate
-        shell: bash
-        run: |
-          set -euo pipefail
-          source scripts/lib/go-tooling.sh
-          ensure_golangci_lint
-          "${GOLANGCI_LINT_BIN}" fmt --diff
-
-      - name: Go fix drift gate
-        shell: bash
-        run: |
-          set -euo pipefail
-          GO_FIX_LOG_PREFIX=diagnose
-          source scripts/lib/go-fix-drift.sh
-          source scripts/lib/go-tooling.sh
-          check_go_fix_drift
-
-      - name: Go vet
-        run: go vet ./...
-
-      - name: Full golangci-lint
-        shell: bash
-        run: |
-          set -euo pipefail
-          source scripts/lib/go-tooling.sh
-          ensure_golangci_lint
-          "${GOLANGCI_LINT_BIN}" run
+      - name: Enforce responsibility result
+        run: test "$(cat responsibility.status)" -eq 0
