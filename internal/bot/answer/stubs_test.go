@@ -26,6 +26,8 @@ type stubRuntime struct {
 	mentionSent         bool
 	logStages           []string
 	prepareOutput       AnswerOutput
+	prepareOutputErr    error
+	responseFormat      *cliproxy.ResponseFormat
 	cacheKey            string
 	useStructured       bool
 	promptComposer      PromptComposer
@@ -104,12 +106,20 @@ func (s *stubRuntime) ShouldUseStructuredOutputs(_ parse.CommandKind) bool {
 	return s.useStructured
 }
 
-func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.CommandKind, _, rawAnswer string) AnswerOutput {
-	if s.prepareOutput.ReplyText != "" {
-		return s.prepareOutput
+func (s *stubRuntime) StructuredResponseFormat(_ parse.CommandKind) *cliproxy.ResponseFormat {
+	return s.responseFormat
+}
+
+func (s *stubRuntime) PrepareAnswerOutput(_ *messageContext, _ string, _ parse.CommandKind, _, rawAnswer string) (AnswerOutput, error) {
+	if s.prepareOutputErr != nil {
+		return AnswerOutput{}, s.prepareOutputErr
 	}
 
-	return AnswerOutput{ReplyText: rawAnswer, StorageText: rawAnswer}
+	if s.prepareOutput.ReplyText != "" {
+		return s.prepareOutput, nil
+	}
+
+	return AnswerOutput{ReplyText: rawAnswer, StorageText: rawAnswer}, nil
 }
 
 func (s *stubRuntime) PromptCacheKey(_ *messageContext) string {

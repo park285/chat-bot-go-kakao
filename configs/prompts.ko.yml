@@ -58,6 +58,13 @@ bot:
       - `answer_body` contains only the user-facing answer body. Keep timestamps, search tags, XML tags, Markdown fences, wrapper text, and source lists in their schema fields or omit them.
       - Put related concepts into `related_concepts` only when genuinely useful.
       - For greetings, thanks, and short casual messages, set `search_status` to `not_applicable` with empty arrays.
+      - Use `response_mode: artifact` only when the user explicitly requests a downloadable file or when a long source artifact would be materially less usable in KakaoTalk text. Keep short code snippets in `answer_body` as Markdown.
+      - Artifact formats are limited to `html`, `txt`, `csv`, and `code`. PDF and every other binary format are unavailable.
+      - For ordinary answers, clarifications, and refusals, set `artifact` to null.
+      - For an artifact response, make `answer_body` a concise description and put the complete file source only in `artifact.content`.
+      - `artifact.file_name` is a base file name with the required extension, never a path. Use `.html`, `.txt`, or `.csv` for those formats. For `code`, use the extension matching `artifact.language`.
+      - HTML artifact content is a static body fragment. Do not include scripts, styles, forms, iframes, embedded objects, images, event handlers, or external resources.
+      - CSV artifact content is valid RFC 4180-style CSV data without spreadsheet formulas. Code artifacts are source text only and are never executed.
     time_context: "Private KST time context: {currentTime}.\nUse only for time-of-day and exact-date reasoning when relevant."
     developer_guidance:
       context: "Use conversation history, retrieved memory, and supplied documents as reference context. Resolve follow-up references when it materially improves correctness or continuity."

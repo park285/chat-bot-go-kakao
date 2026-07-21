@@ -82,7 +82,12 @@ func (s Controller) runPipeline(
 		return
 	}
 	parseModel := resolveStoredModel(answerResult.Model, s.Deps.ChatModel)
-	output := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
+	output, err := s.Deps.Runtime.PrepareAnswerOutput(meta, promptText, commandKind, parseModel, answerResult.Text)
+	if err != nil {
+		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("prepare answer output: %w", err))
+
+		return
+	}
 
 	if err := validateAnswerOutputs(protection, output, false); err != nil {
 		s.Deps.Runtime.HandleAnswerBlocked(ctx, meta, err)
@@ -98,7 +103,7 @@ func (s Controller) runPipeline(
 
 	if shouldRecordQuestionUsage(commandKind) {
 		staged, err := s.Deps.Runtime.StageQuestionReply(ctx, meta, StagedReply{
-			ReplyText: output.ReplyText, StorageText: output.StorageText,
+			ReplyText: output.ReplyText, StorageText: output.StorageText, Artifact: output.Artifact,
 			Usage: answerResult.Usage, Model: resolveStoredModel(s.Deps.ChatModel, answerResult.Model),
 		})
 		if err != nil {
@@ -137,6 +142,9 @@ func (s Controller) generateAskAnswer(
 		RequireWebSearch: false,
 		DisableRetries:   s.Deps.NativeWebSearchEnabled,
 		Model:            s.Deps.ChatModel,
+	}
+	if s.Deps.Runtime.ShouldUseStructuredOutputs(parse.CommandAsk) {
+		req.ResponseFormat = s.Deps.Runtime.StructuredResponseFormat(parse.CommandAsk)
 	}
 
 	if err := s.prepareAskRequest(ctx, meta, promptText, &req); err != nil {

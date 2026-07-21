@@ -2,14 +2,23 @@ package answer
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
 
+var ErrArtifactPersistenceRequired = errors.New("generated artifact requires a durable reply outbox")
+
 //nolint:nestif,wsl_v5,nlreturn // 전달 상태별 fail-closed 전이를 한곳에서 조율한다.
 func (s Controller) deliverStagedQuestionReply(ctx context.Context, meta *messageContext, promptText string, commandKind parse.CommandKind, staged StagedReply) {
 	if !staged.Persisted {
+		if staged.Artifact != nil {
+			s.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrArtifactPersistenceRequired)
+
+			return
+		}
+
 		if !s.sendAnswerAndLog(ctx, meta, commandKind, staged.ReplyText) {
 			return
 		}

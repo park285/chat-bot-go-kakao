@@ -44,6 +44,10 @@ func sendAnswerConfirmed(ctx context.Context, s *Service, meta *messageContext, 
 }
 
 func sendStagedAnswerConfirmed(ctx context.Context, s *Service, _ *messageContext, staged answerpkg.StagedReply) (answerpkg.DeliveryOutcome, bool) {
+	if staged.Artifact != nil {
+		return sendStagedArtifactConfirmed(ctx, s, staged)
+	}
+
 	if sender, ok := s.markdownReplier.(interface {
 		SendMarkdownReplyConfirmed(context.Context, MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 	}); ok {

@@ -7,6 +7,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
@@ -63,6 +64,7 @@ type StagedReply struct {
 	CanonicalMessageID string
 	ReplyText          string
 	StorageText        string
+	Artifact           *artifact.Prepared
 	UserID             string
 	RoomID             string
 	ThreadID           string
@@ -104,7 +106,8 @@ type Runtime interface {
 	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	ShouldUseStructuredOutputs(commandKind parse.CommandKind) bool
-	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) AnswerOutput
+	StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat
+	PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) (AnswerOutput, error)
 	PromptCacheKey(meta *messageContext) string
 	NewPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
 	NewStructuredPromptComposer(prompts *prompt.Store, userTemplates *prompt.UserTemplateStore, guard PromptGuard, logger *slog.Logger) PromptComposer
@@ -113,6 +116,7 @@ type Runtime interface {
 type AnswerOutput struct {
 	ReplyText   string
 	StorageText string
+	Artifact    *artifact.Prepared
 }
 
 type GenerateFunc func(ctx context.Context, messages []cliproxy.Message) (cliproxy.CompletionResult, error)

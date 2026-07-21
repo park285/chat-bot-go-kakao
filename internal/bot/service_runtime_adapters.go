@@ -68,9 +68,17 @@ func (r serviceAnswerRuntime) ShouldUseStructuredOutputs(commandKind parse.Comma
 	return r.shouldUseStructuredOutputs(commandKind)
 }
 
-func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answer.AnswerOutput {
-	out := r.prepareAnswerOutput(meta, promptText, commandKind, model, rawAnswer)
-	return answer.AnswerOutput{ReplyText: out.ReplyText, StorageText: out.StorageText}
+func (r serviceAnswerRuntime) StructuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
+	return r.structuredResponseFormat(commandKind)
+}
+
+func (r serviceAnswerRuntime) PrepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) (answer.AnswerOutput, error) {
+	out, err := prepareQuestionAnswerOutput(r.Service, meta, promptText, commandKind, model, rawAnswer)
+	if err != nil {
+		return answer.AnswerOutput{}, fmt.Errorf("prepare service answer output: %w", err)
+	}
+
+	return answer.AnswerOutput{ReplyText: out.ReplyText, StorageText: out.StorageText, Artifact: out.Artifact}, nil
 }
 
 func (r serviceAnswerRuntime) ValidateGeneratedAnswer(answerText string) error {

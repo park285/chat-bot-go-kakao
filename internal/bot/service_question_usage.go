@@ -127,7 +127,11 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *messageContext, s
 	staged.UserID = meta.UserID
 	staged.RoomID = meta.RoomID
 	staged.ThreadID, staged.ThreadScope = meta.OutboundThread()
-	staged.ClientRequestID = generatedAnswerClientRequestID(meta, staged.ReplyText)
+	if staged.Artifact != nil {
+		staged.ClientRequestID = generatedArtifactClientRequestID(meta, staged.Artifact)
+	} else {
+		staged.ClientRequestID = generatedAnswerClientRequestID(meta, staged.ReplyText)
+	}
 	staged.ActiveSessionID = meta.ActiveSessionID
 	staged.SessionThreadID = meta.SessionThreadKey()
 	staged.CaptureThreadID = meta.CaptureThreadID()

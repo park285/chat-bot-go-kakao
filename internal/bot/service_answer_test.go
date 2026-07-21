@@ -146,11 +146,11 @@ func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T
 	}
 }
 
-func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
+func TestServiceAskUsesStructuredOutputsWhenEnabled(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: "plain ask answer"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, "plain ask answer")}
 	replier := &stubReplier{}
 	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)
@@ -159,8 +159,8 @@ func TestServiceAskDoesNotUseStructuredOutputsEvenWhenEnabled(t *testing.T) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
-	if generator.input.ResponseFormat != nil {
-		t.Fatalf("generator.input.ResponseFormat = %#v, want nil on ask path", generator.input.ResponseFormat)
+	if generator.input.ResponseFormat == nil || generator.input.ResponseFormat.Name != structuredBotResponseFormatName || !generator.input.ResponseFormat.Strict {
+		t.Fatalf("generator.input.ResponseFormat = %#v, want strict bot schema on ask path", generator.input.ResponseFormat)
 	}
 
 	if len(replier.messages) != 1 {
@@ -181,7 +181,7 @@ func TestServiceAskPublishesOnlyValidatedStorageAnswer(t *testing.T) {
 	publisher := &stubPublisher{}
 	replier := &stubReplier{}
 	rawAnswer := "저는 여기서 고객님을 도와드릴 준비가 되어 있습니다. 궁금하신 내용이나 처리하고 싶은 일이 있으시면 말씀해 주세요."
-	generator := &stubGenerator{reply: rawAnswer, model: "gpt-5.4-mini-actual"}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, rawAnswer), model: "gpt-5.4-mini-actual"}
 	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)
 

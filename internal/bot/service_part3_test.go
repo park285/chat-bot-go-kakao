@@ -10,6 +10,7 @@ import (
 
 	"github.com/park285/iris-client-go/webhook"
 	"github.com/park285/shared-go/pkg/httputil"
+	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
@@ -60,6 +61,20 @@ func applyStructuredOutputTestOptions(t *testing.T, opts *Options) {
 	opts.StructuredOutputLawSchema = testStructuredOutputSchemaByName(t, "law")
 	opts.StructuredOutputSimSchema = testStructuredOutputSchemaByName(t, "sim")
 	opts.StructuredOutputRenderer = testStructuredOutputRenderer(t)
+}
+
+func structuredAnswerPayload(t *testing.T, answerBody string) string {
+	t.Helper()
+
+	payload, err := json.Marshal(map[string]any{
+		"response_mode": "answer", "answer_body": answerBody, "artifact": nil,
+		"search_status": "not_applicable", "related_concepts": []string{}, "sources": []any{},
+	})
+	if err != nil {
+		t.Fatalf("marshal structured answer: %v", err)
+	}
+
+	return string(payload)
 }
 
 func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -114,7 +129,7 @@ func assertCasualAskReply(t *testing.T, reply string) {
 	t.Helper()
 
 	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: reply}
+	generator := &stubGenerator{reply: structuredAnswerPayload(t, reply)}
 	replier := &stubReplier{}
 	opts := Options{AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}}
 	applyStructuredOutputTestOptions(t, &opts)

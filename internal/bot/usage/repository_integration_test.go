@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/dbtest"
 )
@@ -84,6 +85,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		ActiveSessionID: "session-original", SessionThreadID: "session-thread-original",
 		CaptureThreadID: "capture-thread-original", MemoryEnabled: true,
 		ReplyText: "  exact reply\n", StorageText: "exact storage", InputTokens: 10,
+		Artifact:     &artifact.Prepared{Format: artifact.FormatTXT, FileName: "answer.txt", ContentType: "text/plain", Content: []byte("exact artifact")},
 		OutputTokens: 5, TotalTokens: 15, CachedInput: 3, ReasoningOutput: 2, Model: "model-a",
 	}
 	staged, err := repository.StageReply(t.Context(), first)
@@ -92,7 +94,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if staged.ReplyText != first.ReplyText || staged.ThreadID != first.ThreadID || staged.ClientRequestID != first.ClientRequestID ||
 		staged.ActiveSessionID != first.ActiveSessionID || staged.SessionThreadID != first.SessionThreadID ||
-		staged.CaptureThreadID != first.CaptureThreadID || staged.MemoryEnabled != first.MemoryEnabled || !staged.Persisted {
+		staged.CaptureThreadID != first.CaptureThreadID || staged.MemoryEnabled != first.MemoryEnabled || staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" || !staged.Persisted {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
 
@@ -104,6 +106,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	conflict.SessionThreadID = "session-thread-conflict"
 	conflict.CaptureThreadID = "capture-thread-conflict"
 	conflict.MemoryEnabled = false
+	conflict.Artifact = &artifact.Prepared{Format: artifact.FormatTXT, FileName: "other.txt", ContentType: "text/plain", Content: []byte("different")}
 	conflict.TotalTokens = 999
 	winner, err := repository.StageReply(t.Context(), conflict)
 	if err != nil {
@@ -111,7 +114,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 	}
 	if winner.ReplyText != first.ReplyText || winner.ThreadID != first.ThreadID || winner.ClientRequestID != first.ClientRequestID || winner.TotalTokens != first.TotalTokens ||
 		winner.ActiveSessionID != first.ActiveSessionID || winner.SessionThreadID != first.SessionThreadID ||
-		winner.CaptureThreadID != first.CaptureThreadID || winner.MemoryEnabled != first.MemoryEnabled {
+		winner.CaptureThreadID != first.CaptureThreadID || winner.MemoryEnabled != first.MemoryEnabled || winner.Artifact == nil || string(winner.Artifact.Content) != "exact artifact" {
 		t.Fatalf("conflict winner = %#v, want persisted first payload and usage", winner)
 	}
 
@@ -127,14 +130,14 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		t.Fatalf("delivered daily usage = %#v, %v, want 15", daily, err)
 	}
 	loaded, found, err := repository.LoadReply(t.Context(), first.CanonicalMessageID)
-	if err != nil || !found || !loaded.Delivered || loaded.StorageText != first.StorageText {
+	if err != nil || !found || !loaded.Delivered || loaded.StorageText != first.StorageText || loaded.Artifact == nil || string(loaded.Artifact.Content) != "exact artifact" {
 		t.Fatalf("delivered LoadReply() = %#v, %v, %v", loaded, found, err)
 	}
 	if err := repository.ClearReply(t.Context(), first.CanonicalMessageID); err != nil {
 		t.Fatalf("ClearReply() error = %v", err)
 	}
 	loaded, found, err = repository.LoadReply(t.Context(), first.CanonicalMessageID)
-	if err != nil || !found || !loaded.Finalized || loaded.ReplyText != "[finalized]" || loaded.StorageText != "" || loaded.SessionThreadID != first.SessionThreadID {
+	if err != nil || !found || !loaded.Finalized || loaded.ReplyText != "[finalized]" || loaded.StorageText != "" || loaded.Artifact != nil || loaded.SessionThreadID != first.SessionThreadID {
 		t.Fatalf("LoadReply() after finalization = %#v, found=%v error=%v", loaded, found, err)
 	}
 
@@ -151,7 +154,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		t.Fatalf("idempotent BlockReply() error = %v", err)
 	}
 	loaded, found, err = repository.LoadReply(t.Context(), blocked.CanonicalMessageID)
-	if err != nil || !found || !loaded.Blocked {
+	if err != nil || !found || !loaded.Blocked || loaded.Artifact != nil {
 		t.Fatalf("blocked LoadReply() = %#v, %v, %v", loaded, found, err)
 	}
 	if err := repository.MarkReplyDelivered(t.Context(), blocked.CanonicalMessageID); err == nil {

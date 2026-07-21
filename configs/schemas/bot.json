@@ -4,6 +4,7 @@
   "required": [
     "response_mode",
     "answer_body",
+    "artifact",
     "search_status",
     "related_concepts",
     "sources"
@@ -11,11 +12,44 @@
   "properties": {
     "response_mode": {
       "type": "string",
-      "enum": ["answer", "clarification", "refusal"]
+      "enum": ["answer", "clarification", "refusal", "artifact"]
     },
     "answer_body": {
       "type": "string",
       "minLength": 1
+    },
+    "artifact": {
+      "description": "A downloadable model-generated artifact. Use null for every response_mode except artifact.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "file_name", "language", "content"],
+          "properties": {
+            "format": {
+              "type": "string",
+              "enum": ["html", "txt", "csv", "code"]
+            },
+            "file_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "language": {
+              "type": "string",
+              "enum": ["", "bash", "c", "cpp", "csharp", "go", "java", "javascript", "json", "markdown", "python", "rust", "sql", "typescript", "yaml"]
+            },
+            "content": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 131072
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "search_status": {
       "type": "string",
