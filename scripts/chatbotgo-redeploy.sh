@@ -206,7 +206,7 @@ verify_container_binary_build_metadata() {
     return 1
   fi
 
-  if ! metadata="$(go version -m "$tmp_copy" 2>&1)"; then
+  if ! metadata="$(GOTOOLCHAIN=local go version -m "$tmp_copy" 2>&1)"; then
     echo "[chatbotgo-redeploy] ${name} binary metadata could not be read" >&2
     return 1
   fi
