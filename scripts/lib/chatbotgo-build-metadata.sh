@@ -132,15 +132,17 @@ verify_go_build_metadata_entries() {
 verify_production_module_metadata() {
   local name="$1"
   local metadata="$2"
-  local module expected required
+  local module version sum required
 
   for module in github.com/park285/shared-go github.com/park285/iris-client-go; do
-    if ! expected="$(GOWORK=off GOFLAGS=-mod=readonly go list -mod=readonly -m -f '{{.Version}} {{.Sum}}' "$module")"; then
+    version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
+    sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
+    if [[ -z "$version" || -z "$sum" ]]; then
       echo "[chatbotgo-redeploy] ${name} could not resolve reviewed module metadata for ${module}" >&2
       return 1
     fi
 
-    required=$'dep\t'"${module}"$'\t'"${expected/ /$'\t'}"
+    required=$'dep\t'"${module}"$'\t'"${version}"$'\t'"${sum}"
     if ! metadata_has_normalized_line "$metadata" "$required"; then
       echo "[chatbotgo-redeploy] ${name} binary module metadata mismatch for ${module}" >&2
       return 1

@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
 const (
@@ -28,13 +29,67 @@ type cliproxyImageCreatorAdapter struct {
 	moderation string
 }
 
+type ima2ImageCreatorAdapter struct {
+	client *ima2.Client
+}
+
+func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
+	result, err := a.client.GenerateImage(ctx, withVisibleTextContract(userPrompt))
+	if err != nil {
+		return nil, fmt.Errorf("generate image: %w", mapIMA2ImageError(err))
+	}
+
+	return &bot.DrawImageResult{ImageData: result.ImageData, MIMEType: result.MIMEType}, nil
+}
+
+func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
+	if req == nil {
+		return nil, errors.New("image edit request is nil")
+	}
+
+	result, err := a.client.EditImage(ctx, ima2.EditRequest{
+		Prompt:    withVisibleTextContract(req.Prompt),
+		ImageData: append([]byte(nil), req.BaseImage.Data...),
+		MIMEType:  req.BaseImage.MIMEType,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("generate image edit: %w", mapIMA2ImageError(err))
+	}
+
+	return &bot.DrawImageResult{ImageData: result.ImageData, MIMEType: result.MIMEType}, nil
+}
+
+func mapIMA2ImageError(err error) error {
+	if errors.Is(err, ima2.ErrSafetyRefusal) {
+		return draw.ErrImageGenerationRefused
+	}
+
+	return err
+}
+
+func withVisibleTextContract(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
+
+	if strings.Contains(prompt, "Visible text contract:") {
+		return prompt
+	}
+
+	contract := "Visible text contract:\n" + imageGenerationVisibleTextContract()
+
+	if prompt == "" {
+		return contract
+	}
+
+	return prompt + "\n\n" + contract
+}
+
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
 	instructions := strings.TrimSpace(systemInstruction)
 	if instructions != "" {
 		instructions += "\n\n"
 	}
 
-	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
+	instructions += imageGenerationVisibleTextContract() + "\n\n"
 	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
 
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
@@ -101,7 +156,7 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 		instructions += "\n\n"
 	}
 
-	instructions += imageGenerationVisibleTextToolInstruction() + "\n\n"
+	instructions += imageGenerationVisibleTextContract() + "\n\n"
 
 	prompt := instructions + "Apply this edit to the provided input image:\n" + strings.TrimSpace(req.Prompt)
 
@@ -128,6 +183,6 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 	return result, nil
 }
 
-func imageGenerationVisibleTextToolInstruction() string {
-	return "The visible text contract is a hard constraint. Preserve allowed visible text exactly during prompt revision or optimization. Add only allowed visible text; keep other letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out."
+func imageGenerationVisibleTextContract() string {
+	return "Allowed visible text is only exact visible text explicitly requested by the user. If no visible text was requested, keep the image text-free. Preserve spelling, capitalization, punctuation, line breaks, and language exactly. Add only allowed visible text; keep other letters, numbers, logos, labels, signs, captions, watermarks, pseudo-text, and fake writing out."
 }

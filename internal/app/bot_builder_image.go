@@ -11,15 +11,17 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
 func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *cliproxy.Client) (imageRuntime, error) {
 	var runtime imageRuntime
 
 	if in.Cfg.ImageGenerationEnabled {
-		creator := buildCLIProxyImageCreator(in, cliProxyClient)
-		if creator == nil {
-			return imageRuntime{}, errors.New("image generation requires a CLIProxy Responses provider")
+		creator, buildErr := buildImageCreator(in, cliProxyClient)
+		if buildErr != nil {
+			return imageRuntime{}, fmt.Errorf("build image creator: %w", buildErr)
 		}
 
 		runtime.ImageCreator = draw.NewChainedImageCreatorWithReserves(
@@ -46,6 +48,25 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, cliProxyClient *c
 	}
 
 	return runtime, nil
+}
+
+func buildImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) (imageCreatorIface, error) {
+	switch in.Cfg.ImageGenerationBackend {
+	case config.ImageGenerationBackendIMA2:
+		return &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{
+			ServerURL: in.Cfg.IMA2ServerURL,
+			ImageSize: in.Cfg.ImageGenerationSize,
+		})}, nil
+	case config.ImageGenerationBackendCLIProxy:
+		creator := buildCLIProxyImageCreator(in, cliProxyClient)
+		if creator == nil {
+			return nil, errors.New("image generation requires a CLIProxy Responses provider")
+		}
+
+		return creator, nil
+	default:
+		return nil, fmt.Errorf("unsupported image generation backend %q", in.Cfg.ImageGenerationBackend)
+	}
 }
 
 func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Client) imageCreatorIface {

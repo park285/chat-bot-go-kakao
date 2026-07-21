@@ -80,6 +80,37 @@ verify_production_module_metadata "bot" "$metadata"
 	}
 }
 
+func TestVerifyProductionModuleMetadataWithoutGoCache(t *testing.T) {
+	root := repoRoot(t)
+	script := `
+set -euo pipefail
+. "$LIB"
+cd "$ROOT"
+metadata="fixture"
+for module in github.com/park285/shared-go github.com/park285/iris-client-go; do
+  version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
+  sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
+  metadata+=$'\n\tdep\t'"${module}"$'\t'"${version}"$'\t'"${sum}"
+done
+verify_production_module_metadata "bot" "$metadata"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
+
+	cmd.Env = []string{
+		"GOMODCACHE=",
+		"GOPATH=",
+		"GOTOOLCHAIN=local",
+		"HOME=",
+		"LIB=" + filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"),
+		"PATH=" + os.Getenv("PATH"),
+		"ROOT=" + root,
+	}
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("verify_production_module_metadata without Go cache failed: %v\n%s", err, out)
+	}
+}
+
 func TestVerifyProductionModuleMetadataRejectsWorkspaceReplacement(t *testing.T) {
 	root := repoRoot(t)
 	script := `

@@ -98,7 +98,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 
 		prompt := r.FormValue("prompt")
 
-		for _, want := range []string{testDrawSafely, expectedEdit, imageGenerationVisibleTextToolInstruction()} {
+		for _, want := range []string{testDrawSafely, expectedEdit, imageGenerationVisibleTextContract()} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("prompt = %q, want substring %q", prompt, want)
 			}
