@@ -311,7 +311,7 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 	}
 
 	state.usage = tokenUsageFromPreset(openaipreset.UsageFromResponseUsage(&event.Response.Usage))
-	state.webSearchCalls = countWebSearchCalls(event.Response.Output)
+	state.webSearchCalls = countCompletedWebSearchCalls(event.Response.Output)
 	state.citations = extractResponseCitations(event.Response.Output)
 
 	completion := openaipreset.CompletionFromResponse(&responses.Response{Output: event.Response.Output}, state.model)

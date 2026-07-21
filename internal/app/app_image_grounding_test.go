@@ -49,6 +49,39 @@ func TestImageGroundingFailsClosedWithoutWebSearch(t *testing.T) {
 	}
 }
 
+func TestImageGroundingFailsClosedWhenAllWebSearchCallsFail(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+
+		_, _ = io.WriteString(w, `{"id":"resp-1","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"failed","action":{"type":"search","query":"subject"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"unverified violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`)
+	}))
+
+	defer server.Close()
+
+	client := cliproxy.NewClient(server.URL, "key", appTestImageModel, "", 1, &cliproxy.ClientOptions{
+		Timeout: time.Second, BreakerEnabled: false,
+	})
+	creator := &cliproxyImageCreatorAdapter{
+		client: client, model: appTestImageModel, size: appTestImageSize,
+		quality: appTestImageQuality, moderation: appTestImageModeration,
+		grounding: config.DefaultImageGenerationGrounding, logger: slog.New(slog.DiscardHandler),
+	}
+
+	_, err := creator.GenerateImage(t.Context(), "draw subject", testDrawSafely)
+	if err == nil || !strings.Contains(err.Error(), "did not execute web_search") {
+		t.Fatalf("GenerateImage() error = %v, want failed-search grounding rejection", err)
+	}
+
+	if calls.Load() != 1 {
+		t.Fatalf("HTTP calls = %d, want grounding request only", calls.Load())
+	}
+}
+
 func TestImageGroundingRejectsNonForceMode(t *testing.T) {
 	t.Parallel()
 
