@@ -1,0 +1,96 @@
+package draw
+
+import (
+	"context"
+	"testing"
+)
+
+type fixedDrawStateRepository struct {
+	state *ImageState
+	ok    bool
+}
+
+func (r fixedDrawStateRepository) Store(context.Context, *ImageState, *MessageMeta) error {
+	return nil
+}
+
+func (r fixedDrawStateRepository) Get(context.Context, *MessageMeta) (*ImageState, bool, error) {
+	return r.state, r.ok, nil
+}
+
+func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
+	t.Parallel()
+
+	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}}}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+
+	for _, prompt := range []string{
+		"확장자를 jpg로 변경하여 제공",
+		"시대가 변경된 미래 도시를 그려줘",
+		"머리색이 바뀌는 캐릭터를 그려줘",
+		"배경의 간판을 삭제한 도시를 새로 그려줘",
+		"remove the clouds and create a new landscape",
+	} {
+		prompt := prompt
+		t.Run(prompt, func(t *testing.T) {
+			t.Parallel()
+
+			request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, prompt, "system")
+			if err != nil {
+				t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+			}
+
+			if request.Edit() != nil {
+				t.Fatalf("keyword-only request edit = %#v, want fresh generation", request.Edit())
+			}
+		})
+	}
+}
+
+func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
+	t.Parallel()
+
+	controller := Controller{Deps: Deps{
+		Runtime: &drawTestRuntime{},
+		DrawStates: fixedDrawStateRepository{
+			state: &ImageState{Prompt: "old prompt", Image: DrawImageBlob{MIMEType: testImageMimePng}, EditCount: 2},
+			ok:    true,
+		},
+	}}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+
+	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "이 이미지를 변경해줘", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+	}
+
+	if request.Edit() != nil {
+		t.Fatalf("metadata-only draw state edit = %#v, want fresh generation", request.Edit())
+	}
+}
+
+func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
+	t.Parallel()
+
+	controller := Controller{Deps: Deps{
+		Runtime: &drawTestRuntime{},
+		DrawStates: fixedDrawStateRepository{
+			state: &ImageState{
+				Prompt:    "old prompt",
+				Image:     DrawImageBlob{Data: []byte("image-bytes"), MIMEType: testImageMimePng},
+				EditCount: 2,
+			},
+			ok: true,
+		},
+	}}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+
+	request, err := controller.BuildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+	}
+
+	if request.Edit() == nil {
+		t.Fatal("thread draw state with image bytes produced a fresh generation, want edit")
+	}
+}
