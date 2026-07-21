@@ -99,7 +99,9 @@ func TestCommandAskTimeoutBudgetRejectsOverflow(t *testing.T) {
 func TestConfigValidationAllowsAbsentCommandWorkerProfile(t *testing.T) {
 	t.Parallel()
 
-	cfg := &Config{CLIProxyStreamTimeout: 10 * time.Minute}
+	cfg := &Config{}
+	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+
 	if problems := cfg.validateCommandTimeoutBudget(); len(problems) != 0 {
 		t.Fatalf("validateCommandTimeoutBudget() = %q, want absent profile accepted", problems)
 	}
@@ -120,11 +122,11 @@ func TestConfigValidationRejectsPartialCommandWorkerProfile(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg := &Config{
-				CLIProxyStreamTimeout: 10 * time.Minute,
-				CommandAskJobTimeout:  test.ask,
-				CommandCleanupTimeout: test.cleanup,
-			}
+			cfg := &Config{}
+			cfg.CLIProxyStreamTimeout = 10 * time.Minute
+			cfg.CommandAskJobTimeout = test.ask
+			cfg.CommandCleanupTimeout = test.cleanup
+
 			problems := cfg.validateCommandTimeoutBudget()
 			if len(problems) != 1 || !strings.Contains(problems[0], test.want) {
 				t.Fatalf("validateCommandTimeoutBudget() = %q, want one problem containing %q", problems, test.want)
