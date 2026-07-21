@@ -1,0 +1,130 @@
+# Execution partition and worker timeout contract
+
+이 문서는 webhook admission부터 durable inbox claim, command/draw worker, paid-work admission, timeout finalization까지의 직렬화 경계를 정의합니다. 이 계약은 worker 수나 queue 크기와 무관한 correctness contract입니다.
+
+## Canonical execution partition
+
+실행 partition은 `internal/bot/execution_lane.go`의 `ExecutionPartition`과 `ResolveExecutionPartition`에서만 결정합니다. durable inbox와 paid-work limiter는 서로 lane을 다시 추론하거나 key 문자열을 조립하지 않고 이 canonical 결과를 소비해야 합니다.
+
+- identity: trim된 Kakao/Iris user ID
+- lane: `standard` 또는 `draw`
+- ordering partition key: durable inbox가 hash하기 전의 legacy-compatible raw key
+- paid-work key: limiter가 사용하는 동일 identified key 또는 identity-less fallback key
+
+`standard`에는 일반 질문과 일반 상태 변경 명령이 포함됩니다. `draw`에는 이미지 생성/수정 작업만 포함됩니다. 새로운 lane을 추가하려면 resolver, durable claim, limiter, persisted compatibility test, 동시성 행렬을 함께 변경해야 합니다.
+
+## Ordering key와 ordering partition
+
+`ordering_key`는 `room + thread`의 대화 경계입니다. `ordering_partition`은 그 대화 경계 안에서 실제로 순서를 보존할 실행 partition입니다.
+
+| 조합 | 실행 관계 |
+| --- | --- |
+| A/standard + B/standard | 병렬 |
+| A/standard + A/draw | 병렬 |
+| A/standard + A/standard | 직렬 |
+| A/draw + A/draw | 직렬 |
+| identity 없음, 같은 room/thread | lane과 무관하게 기존 범위로 직렬 fallback |
+
+같은 room/thread라는 이유만으로 identified user 전체를 다시 하나의 queue로 합치지 않습니다. 반대로 같은 사용자의 같은 lane 순서를 제거하지 않습니다.
+
+## Identity-less fallback
+
+user identity를 신뢰성 있게 얻지 못하면 durable inbox는 `ordering_partition = NULL`을 저장합니다. claim SQL은 해당 row를 `ordering_key` 전체의 legacy barrier로 취급합니다. 앞선 non-terminal `NULL` row가 있으면 같은 room/thread의 뒤 identified partition도 기다립니다.
+
+paid-work limiter는 같은 room/thread에서 lane을 제거한 fallback key를 사용합니다. 따라서 identity-less `standard`와 `draw`가 서로 우회하지 못합니다. identity가 없는 작업을 임의의 가짜 user ID나 빈 문자열 + lane으로 분리하지 않습니다.
+
+## Persisted key compatibility
+
+identified partition의 hash 전 raw encoding은 다음과 같이 고정되어 있습니다.
+
+```text
+<trimmed-user-id>\x1f<lane>
+```
+
+repository는 이 raw key를 `sha256:<lowercase-hex>`로 변환해 `ordering_partition`에 저장합니다. migration `0027_webhook_inbox_ordering_partition.sql`과 기존 row가 이 의미를 공유합니다.
+
+이 encoding을 바꾸면 동일한 logical partition이 두 key로 갈라져 같은 사용자의 같은 lane 작업이 동시에 실행될 수 있습니다. 변경이 필요하면 migration, dual-read/dual-write 또는 drain 전략, golden compatibility test, rollout/rollback 절차를 먼저 설계해야 합니다. canonical builder 외부에서 separator나 persisted key를 직접 만들지 않습니다.
+
+## Durable claim semantics
+
+claim은 기존 PostgreSQL 원자성을 유지합니다.
+
+- 대상 상태는 `pending` 또는 실행 가능한 `retry`입니다.
+- identified row는 같은 `ordering_key`와 같은 `ordering_partition`의 가장 앞선 non-terminal row만 claim합니다.
+- identity-less/legacy row는 같은 `ordering_key` 전체의 가장 앞선 non-terminal row만 claim합니다.
+- 앞선 identity-less/legacy row는 뒤의 identified partition을 막습니다.
+- 서로 다른 identified partition은 같은 room/thread에서도 함께 claim할 수 있습니다.
+- `FOR UPDATE SKIP LOCKED`와 단일 `UPDATE ... RETURNING`으로 경쟁 claim의 중복 소유를 막습니다.
+
+worker 수, queue size, claim 제한 제거로 이 계약을 대체하지 않습니다.
+
+## Paid-work admission
+
+paid-work limiter는 `ExecutionPartition.PaidWorkKey()`만 사용합니다. 같은 사용자라도 `standard`와 `draw`는 서로 다른 slot을 사용하고, 같은 lane의 동시 진입은 제한합니다. durable inbox partition과 limiter key의 기준이 다르면 DB 단계와 admission 단계가 서로 다른 순서를 보장하게 되므로 별도 key builder를 만들지 않습니다.
+
+## Command timeout budget
+
+command ask worker의 바깥 deadline은 provider stream과 cleanup을 모두 포함해야 합니다.
+
+```text
+command.ask_timeout_ms >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms
+```
+
+기준 운영값은 다음과 같습니다.
+
+```text
+CLIPROXY_STREAM_TIMEOUT     = 600000ms
+command.cleanup_timeout_ms  =  15000ms
+command.ask_timeout_ms      = 615000ms
+```
+
+계산, validation, legacy env 보정은 `internal/config/command_timeout_budget.go`의 동일한 budget 함수를 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실제 값과 필요한 최소값을 포함한 오류로 실패하며, 명시적 값을 자동 수정하지 않습니다. 명시적 profile이 없는 legacy env 경로만 호환성을 위해 안전한 최소 ask timeout을 계산합니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
+
+## Timeout finalization and retry
+
+managed command job이 timeout되면 generation context는 이미 취소되어 있으므로 사용자 실패 안내에는 이를 재사용하지 않습니다. workerpool이 제공하는 cancellation-independent cleanup context와 `command.cleanup_timeout_ms`를 사용합니다.
+
+- timeout 실패 안내 전송 성공: `JobOutcomePermanentFailure`, durable row terminal 처리, 같은 webhook row의 provider 재호출 금지
+- timeout 실패 안내 전송 실패: retryable failure, payload 유지 및 재시도 허용
+- shutdown, panic, cancellation: 기존 retry 정책 유지
+
+command/draw finalizer는 `sync.Once` 또는 동등한 보장으로 lock release, quota cleanup, durable child completion, outcome 기록을 한 번만 수행해야 합니다. `BeginManagedChild`의 completion callback도 자체 exactly-once guard를 유지합니다.
+
+## Draw edit state selection
+
+이미지 생성/수정 여부는 prompt keyword로 판정하지 않습니다. `변경`, `삭제`, `this image`, `previous image`, `change`, `remove` 같은 문자열은 edit evidence가 아닙니다.
+
+edit은 다음 중 실제 image bytes가 있는 경우에만 선택합니다.
+
+- 현재 메시지의 이미지 첨부
+- 이미지 메시지에 대한 명시적 reply
+- 현재 thread 또는 open-chat anchor에서 조회한 유효한 `DrawState`
+
+metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래된 state는 암묵적으로 재사용하지 않습니다. root에서 edit하려면 이미지 첨부나 이미지 reply 같은 명시적 연결이 필요합니다. output guard와 안전 재검사는 이 선택 정책과 별개이며 우회하지 않습니다.
+
+## Provider envelope and breaker accounting
+
+이미지 provider terminal envelope는 다음과 같이 분류합니다.
+
+| status/result | 결과 | breaker |
+| --- | --- | --- |
+| `failed` + result 없음 | `ErrNoGeneratedImage` | 제외 |
+| `failed` + result 있음 | contradictory/malformed envelope | failure |
+| `completed` + result 없음 | malformed envelope | failure |
+| `completed` + 정상 base64 result | 성공 | success |
+
+`ErrNoGeneratedImage`는 개별 요청에서 이미지가 생성되지 않은 정상적 결과이며 provider 전체 장애가 아닙니다. 반복되어도 circuit breaker를 열어서는 안 됩니다.
+
+## Change checklist
+
+동시성, timeout, draw state 또는 provider 분류를 변경하는 PR은 최소 다음을 검증합니다.
+
+- persisted raw key와 digest golden test
+- cross-user/cross-lane 병렬성 및 same-lane 직렬성
+- PostgreSQL claim/retry/legacy barrier/경쟁 claim
+- paid-work limiter와 inbox의 canonical partition 일치
+- 614999ms 실패, 615000ms 통과, explicit value 보존, legacy 계산
+- independent cleanup context와 terminal/retry 분기, exactly-once cleanup
+- keyword-only fresh generation과 image-bytes evidence
+- no-image breaker exclusion과 malformed envelope failure
+- `go test ./...`, 관련 PostgreSQL integration test, `go test -race` 및 repository CI

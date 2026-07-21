@@ -73,3 +73,31 @@ func TestProcessingTrackerPermanentFailureWinsOverRetryableFailure(t *testing.T)
 		t.Fatalf("processing outcome = %q, want %q", got, JobOutcomePermanentFailure)
 	}
 }
+
+func TestProcessingTrackerChildCompletionRunsExactlyOnce(t *testing.T) {
+	t.Parallel()
+
+	completed := 0
+
+	var got workerpool.JobOutcome
+
+	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
+		completed++
+
+		got = outcome
+	})
+	finishChild := BeginManagedChild(ctx)
+
+	tracker.seal()
+	tracker.finishParent(workerpool.JobOutcomeSuccess)
+	finishChild(JobOutcomePermanentFailure)
+	finishChild(workerpool.JobOutcomeTimeout)
+
+	if completed != 1 {
+		t.Fatalf("durable completion count = %d, want 1", completed)
+	}
+
+	if got != JobOutcomePermanentFailure {
+		t.Fatalf("durable completion outcome = %q, want %q", got, JobOutcomePermanentFailure)
+	}
+}

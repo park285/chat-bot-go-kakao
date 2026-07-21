@@ -10,6 +10,7 @@ func (c *Config) Validate() error {
 	if err := joinValidationProblems(
 		c.validateShared(),
 		c.validateBotSpecific(),
+		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
 		c.validateIrisWorkerProfileFadeout(),
 		c.validateMemorySpecific(),
@@ -24,6 +25,7 @@ func (c *Config) ValidateBot() error {
 	if err := joinValidationProblems(
 		c.validateShared(),
 		c.validateBotSpecific(),
+		c.validateCommandTimeoutBudget(),
 		c.validateBotMentionInbox(),
 		c.validateIrisWorkerProfileFadeout(),
 	); err != nil {

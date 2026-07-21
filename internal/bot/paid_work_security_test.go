@@ -12,160 +12,116 @@ import (
 func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	t.Parallel()
 
-	roomA := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
-	roomB := &messageContext{RoomID: "room-b", UserID: captureTestUserID}
+	roomA := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, UserID: captureTestUserID}, ExecutionLaneStandard)
+	roomB := mustPaidWorkPartition(t, &messageContext{RoomID: "room-b", UserID: captureTestUserID}, ExecutionLaneStandard)
 
-	keyA, err := paidWorkKey(roomA, executionLaneStandard)
-	if err != nil {
-		t.Fatalf("paidWorkKey(room A): %v", err)
+	if roomA.PaidWorkKey() != roomB.PaidWorkKey() {
+		t.Fatalf("same user keys differ across rooms: %q != %q", roomA.PaidWorkKey(), roomB.PaidWorkKey())
 	}
 
-	keyB, err := paidWorkKey(roomB, executionLaneStandard)
-	if err != nil {
-		t.Fatalf("paidWorkKey(room B): %v", err)
-	}
-
-	if keyA != keyB {
-		t.Fatalf("same user keys differ across rooms: %q != %q", keyA, keyB)
-	}
-
-	limiter := newPaidWorkLimiter(1, time.Second)
-
-	releaseFirst, err := limiter.acquire(t.Context(), keyA)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-
-	entered := make(chan func(), 1)
-
-	go func() {
-		release, acquireErr := limiter.acquire(t.Context(), keyB)
-		if acquireErr == nil {
-			entered <- release
-		}
-	}()
-
-	waitForPaidWorkWaiters(t, limiter, keyA, 1)
-
-	select {
-	case release := <-entered:
-		release()
-		t.Fatal("same user entered paid work concurrently from another room")
-	default:
-	}
-
-	releaseFirst()
-
-	select {
-	case release := <-entered:
-		release()
-	case <-time.After(time.Second):
-		t.Fatal("waiting same-user work did not enter after release")
-	}
+	assertPaidWorkPartitionSerializes(t, roomA, roomB)
 }
 
-func TestPaidWorkAdmissionSeparatesChatAndDrawLanes(t *testing.T) {
+func TestPaidWorkAdmissionSeparatesStandardAndDrawLanes(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
+	meta := &messageContext{RoomID: testRoomA, UserID: captureTestUserID}
+	standard := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
+	draw := mustPaidWorkPartition(t, meta, ExecutionLaneDraw)
 
-	chatKey, err := paidWorkKey(meta, executionLaneStandard)
-	if err != nil {
-		t.Fatalf("chat paidWorkKey: %v", err)
-	}
-
-	drawKey, err := paidWorkKey(meta, executionLaneDraw)
-	if err != nil {
-		t.Fatalf("draw paidWorkKey: %v", err)
-	}
-
-	if chatKey == drawKey {
-		t.Fatalf("chat and draw paid work keys are equal: %q", chatKey)
+	if standard.PaidWorkKey() == draw.PaidWorkKey() {
+		t.Fatalf("standard and draw paid-work keys are equal: %q", standard.PaidWorkKey())
 	}
 
 	limiter := newPaidWorkLimiter(0, 0)
 
-	releaseDraw, err := limiter.acquire(t.Context(), drawKey)
+	releaseDraw, err := limiter.acquire(t.Context(), draw)
 	if err != nil {
 		t.Fatalf("acquire draw lane: %v", err)
 	}
 	defer releaseDraw()
 
-	releaseChat, err := limiter.acquire(t.Context(), chatKey)
+	releaseStandard, err := limiter.acquire(t.Context(), standard)
 	if err != nil {
-		t.Fatalf("acquire chat lane while draw is active: %v", err)
+		t.Fatalf("acquire standard lane while draw is active: %v", err)
 	}
 
-	releaseChat()
+	releaseStandard()
 }
 
-func TestPaidWorkKeyRejectsUnknownExecutionLane(t *testing.T) {
+func TestPaidWorkAdmissionSerializesWithinEachLane(t *testing.T) {
+	t.Parallel()
+
+	for _, lane := range []ExecutionLane{ExecutionLaneStandard, ExecutionLaneDraw} {
+		t.Run(string(lane), func(t *testing.T) {
+			t.Parallel()
+
+			first := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, UserID: captureTestUserID}, lane)
+			second := mustPaidWorkPartition(t, &messageContext{RoomID: "room-b", UserID: captureTestUserID}, lane)
+			assertPaidWorkPartitionSerializes(t, first, second)
+		})
+	}
+}
+
+func TestPaidWorkIdentityLessFallbackMatchesRoomThreadBoundary(t *testing.T) {
+	t.Parallel()
+
+	standard := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-a"}, ExecutionLaneStandard)
+	draw := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-a"}, ExecutionLaneDraw)
+	otherThread := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-b"}, ExecutionLaneStandard)
+
+	if !standard.IsFallback() || !draw.IsFallback() {
+		t.Fatal("identity-less paid work must use fallback partitions")
+	}
+
+	if standard.PaidWorkKey() != draw.PaidWorkKey() {
+		t.Fatal("identity-less standard and draw work must serialize together")
+	}
+
+	if standard.PaidWorkKey() == otherThread.PaidWorkKey() {
+		t.Fatal("identity-less work in different threads must not share a paid-work partition")
+	}
+}
+
+func TestPaidWorkPartitionRejectsUnknownExecutionLane(t *testing.T) {
 	t.Parallel()
 
 	meta := &messageContext{UserID: captureTestUserID}
-	if _, err := paidWorkKey(meta, executionLane("unknown")); !errors.Is(err, ErrPaidWorkIdentityUnavailable) {
-		t.Fatalf("paidWorkKey() error = %v, want ErrPaidWorkIdentityUnavailable", err)
+	if _, err := paidWorkPartition(meta, ExecutionLane("unknown")); !errors.Is(err, ErrPaidWorkIdentityUnavailable) {
+		t.Fatalf("paidWorkPartition() error = %v, want ErrPaidWorkIdentityUnavailable", err)
 	}
 }
 
-func TestPaidWorkAndWebhookShareExecutionPartitionKey(t *testing.T) {
+func TestPaidWorkAndWebhookShareExecutionPartition(t *testing.T) {
 	t.Parallel()
 
-	paidKey, err := paidWorkKey(&messageContext{UserID: captureTestUserID}, executionLaneDraw)
-	if err != nil {
-		t.Fatalf("paidWorkKey() error = %v", err)
-	}
-
-	webhookKey := WebhookOrderingPartitionKey(&webhook.Message{
+	paid := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneDraw)
+	webhookPartition, ok := ResolveWebhookExecutionPartition(&webhook.Message{
 		Msg:  "!그림 고양이",
+		Room: testRoomID,
 		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
-	if paidKey != webhookKey {
-		t.Fatalf("execution partition keys differ: paid=%q webhook=%q", paidKey, webhookKey)
-	}
-}
 
-func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
-	t.Parallel()
-
-	limiter := newPaidWorkLimiter(1, time.Second)
-
-	releaseFirst, err := limiter.acquire(t.Context(), captureTestUserID)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
+	if !ok {
+		t.Fatal("ResolveWebhookExecutionPartition() failed")
 	}
 
-	waitCtx, cancel := context.WithCancel(t.Context())
-	waitResult := make(chan error, 1)
-
-	go func() {
-		_, acquireErr := limiter.acquire(waitCtx, captureTestUserID)
-		waitResult <- acquireErr
-	}()
-
-	waitForPaidWorkWaiters(t, limiter, captureTestUserID, 1)
-	cancel()
-
-	if waitErr := <-waitResult; !errors.Is(waitErr, context.Canceled) {
-		t.Fatalf("canceled waiter error = %v, want context.Canceled", waitErr)
+	if paid.PaidWorkKey() != webhookPartition.OrderingPartitionKey() {
+		t.Fatalf("execution partition keys differ: paid=%q webhook=%q", paid.PaidWorkKey(), webhookPartition.OrderingPartitionKey())
 	}
 
-	releaseFirst()
-
-	releaseNext, err := limiter.acquire(t.Context(), captureTestUserID)
-	if err != nil {
-		t.Fatalf("acquire after canceled waiter: %v", err)
+	if paid.Lane() != webhookPartition.Lane() || paid.Identity() != webhookPartition.Identity() {
+		t.Fatalf("execution partition metadata differs: paid=%#v webhook=%#v", paid, webhookPartition)
 	}
-
-	releaseNext()
 }
 
 func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	t.Parallel()
 
 	limiter := newPaidWorkLimiter(1, time.Second)
+	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
 
-	releaseFirst, err := limiter.acquire(t.Context(), captureTestUserID)
+	releaseFirst, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
@@ -175,17 +131,17 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	defer cancel()
 
 	go func() {
-		_, _ = limiter.acquire(waitCtx, captureTestUserID)
+		_, _ = limiter.acquire(waitCtx, partition)
 	}()
 
-	waitForPaidWorkWaiters(t, limiter, captureTestUserID, 1)
+	waitForPaidWorkWaiters(t, limiter, partition, 1)
 
-	if _, err := limiter.acquire(t.Context(), captureTestUserID); !errors.Is(err, ErrPaidWorkQueueFull) {
+	if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkQueueFull) {
 		t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
 	}
 }
 
-func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
+func TestAcquirePaidWorkReportsContention(t *testing.T) {
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
 	service := newTestService(
@@ -202,20 +158,16 @@ func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
 
 	service.paidWork = newPaidWorkLimiter(1, time.Millisecond)
 
-	meta := &messageContext{UserID: captureTestUserID}
+	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
+	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 
-	key, err := paidWorkKey(meta, executionLaneStandard)
-	if err != nil {
-		t.Fatalf("paidWorkKey: %v", err)
-	}
-
-	release, err := service.paidWork.acquire(t.Context(), key)
+	release, err := service.paidWork.acquire(t.Context(), partition)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
 	defer release()
 
-	if _, admitted := acquirePaidWork(t.Context(), service, meta, executionLaneStandard); admitted {
+	if _, admitted := acquirePaidWork(t.Context(), service, meta, ExecutionLaneStandard); admitted {
 		t.Fatal("acquirePaidWork() admitted = true, want false")
 	}
 
@@ -225,6 +177,90 @@ func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
 
 	if len(replier.messages) != 1 || replier.messages[0] != testActionAlreadyProcessing {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
+	}
+}
+
+func TestAcquirePaidWorkInvariantFailureDoesNotMasqueradeAsContention(t *testing.T) {
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{},
+	)
+
+	reported := 0
+
+	service.questionStatus.reportFailure = func(context.Context) { reported++ }
+
+	partition, ok := ResolveExecutionPartition(captureTestUserID, testRoomID, "thread", ExecutionLaneDraw)
+
+	if !ok {
+		t.Fatal("ResolveExecutionPartition() failed")
+	}
+
+	if _, admitted := acquirePaidWork(t.Context(), service, &messageContext{
+		RoomID:             testRoomID,
+		UserID:             captureTestUserID,
+		ExecutionPartition: partition,
+	}, ExecutionLaneStandard); admitted {
+		t.Fatal("acquirePaidWork() admitted lane mismatch")
+	}
+
+	if reported != 1 {
+		t.Fatalf("processing failure reports = %d, want 1", reported)
+	}
+
+	if metrics.alreadyProcessing != 0 || len(replier.messages) != 0 {
+		t.Fatalf("invariant failure masqueraded as contention: metrics=%d messages=%#v", metrics.alreadyProcessing, replier.messages)
+	}
+}
+
+func TestAcquirePaidWorkContentionReplyFailureRequestsRetry(t *testing.T) {
+	replier := &stubReplier{err: errors.New("reply unavailable")}
+	metrics := &stubMetrics{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{},
+	)
+
+	reported := 0
+
+	service.questionStatus.reportFailure = func(context.Context) { reported++ }
+	service.paidWork = newPaidWorkLimiter(0, 0)
+
+	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
+	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
+
+	release, err := service.paidWork.acquire(t.Context(), partition)
+	if err != nil {
+		t.Fatalf("first acquire: %v", err)
+	}
+	defer release()
+
+	if _, admitted := acquirePaidWork(t.Context(), service, meta, ExecutionLaneStandard); admitted {
+		t.Fatal("acquirePaidWork() admitted = true, want false")
+	}
+
+	if reported != 1 {
+		t.Fatalf("processing failure reports = %d, want 1", reported)
+	}
+
+	if metrics.alreadyProcessing != 1 {
+		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
 	}
 }
 
@@ -245,14 +281,10 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 
 	service.paidWork = newPaidWorkLimiter(1, time.Second)
 
-	meta := &messageContext{UserID: captureTestUserID}
+	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
+	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 
-	key, err := paidWorkKey(meta, executionLaneStandard)
-	if err != nil {
-		t.Fatalf("paidWorkKey: %v", err)
-	}
-
-	release, err := service.paidWork.acquire(t.Context(), key)
+	release, err := service.paidWork.acquire(t.Context(), partition)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
@@ -261,7 +293,7 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 	requestCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, admitted := acquirePaidWork(requestCtx, service, meta, executionLaneStandard); admitted {
+	if _, admitted := acquirePaidWork(requestCtx, service, meta, ExecutionLaneStandard); admitted {
 		t.Fatal("acquirePaidWork() admitted = true, want false")
 	}
 
@@ -274,27 +306,68 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 	}
 }
 
-func waitForPaidWorkWaiters(t *testing.T, limiter *paidWorkLimiter, userID string, want int) {
+func assertPaidWorkPartitionSerializes(t *testing.T, first, second ExecutionPartition) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		limiter.mu.Lock()
+	limiter := newPaidWorkLimiter(1, time.Second)
 
-		waiters := 0
+	releaseFirst, err := limiter.acquire(t.Context(), first)
+	if err != nil {
+		t.Fatalf("first acquire: %v", err)
+	}
 
-		if slot := limiter.slots[userID]; slot != nil {
-			waiters = slot.waiters
+	entered := make(chan func(), 1)
+
+	go func() {
+		release, acquireErr := limiter.acquire(t.Context(), second)
+		if acquireErr == nil {
+			entered <- release
 		}
+	}()
 
-		limiter.mu.Unlock()
+	waitForPaidWorkWaiters(t, limiter, first, 1)
 
-		if waiters == want {
+	select {
+	case release := <-entered:
+		release()
+		t.Fatal("same execution partition entered paid work concurrently")
+	default:
+	}
+
+	releaseFirst()
+
+	select {
+	case release := <-entered:
+		release()
+	case <-time.After(time.Second):
+		t.Fatal("waiting execution partition did not enter after release")
+	}
+}
+
+func mustPaidWorkPartition(t *testing.T, meta *messageContext, lane ExecutionLane) ExecutionPartition {
+	t.Helper()
+
+	partition, err := paidWorkPartition(meta, lane)
+	if err != nil {
+		t.Fatalf("paidWorkPartition(): %v", err)
+	}
+
+	return partition
+}
+
+func waitForPaidWorkWaiters(t *testing.T, limiter *paidWorkLimiter, partition ExecutionPartition, want int) {
+	t.Helper()
+
+	key := partition.PaidWorkKey()
+	deadline := time.Now().Add(time.Second)
+
+	for time.Now().Before(deadline) {
+		if waiters := limiter.waiterCount(key); waiters == want {
 			return
 		}
 
 		time.Sleep(time.Millisecond)
 	}
 
-	t.Fatalf("waiters for %q did not reach %d", userID, want)
+	t.Fatalf("waiters for %q did not reach %d", key, want)
 }

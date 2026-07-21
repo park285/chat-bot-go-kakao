@@ -4,28 +4,36 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"strings"
+	"hash/maphash"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
 	defaultPaidWorkMaxWaiters = 1
 	defaultPaidWorkWait       = 2 * time.Second
+	paidWorkShardCount        = 64
 )
 
 var (
-	ErrPaidWorkIdentityUnavailable = errors.New("paid work user identity unavailable")
+	ErrPaidWorkIdentityUnavailable = errors.New("paid work execution partition unavailable")
+	ErrPaidWorkLaneMismatch        = errors.New("paid work execution lane mismatch")
 	ErrPaidWorkQueueFull           = errors.New("paid work user queue full")
 	ErrPaidWorkWaitTimeout         = errors.New("paid work user wait timeout")
 )
 
 type paidWorkLimiter struct {
-	mu         sync.Mutex
-	slots      map[string]*paidWorkSlot
+	shards     [paidWorkShardCount]paidWorkShard
+	seed       maphash.Seed
+	slotPool   sync.Pool
 	maxWaiters int
 	wait       time.Duration
+}
+
+type paidWorkShard struct {
+	mu    sync.Mutex
+	slots map[ExecutionPartitionKey]*paidWorkSlot
 }
 
 type paidWorkSlot struct {
@@ -42,20 +50,25 @@ func newPaidWorkLimiter(maxWaiters int, wait time.Duration) *paidWorkLimiter {
 		wait = 0
 	}
 
-	return &paidWorkLimiter{
-		slots:      make(map[string]*paidWorkSlot),
+	limiter := &paidWorkLimiter{
+		seed:       maphash.MakeSeed(),
 		maxWaiters: maxWaiters,
 		wait:       wait,
 	}
+
+	limiter.slotPool.New = func() any {
+		return &paidWorkSlot{permit: make(chan struct{}, 1)}
+	}
+
+	return limiter
 }
 
-func (l *paidWorkLimiter) acquire(ctx context.Context, userID string) (func(), error) {
+func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartition) (func(), error) {
 	if l == nil {
 		return func() {}, nil
 	}
 
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
+	if !partition.Valid() {
 		return nil, ErrPaidWorkIdentityUnavailable
 	}
 
@@ -63,16 +76,22 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, userID string) (func(), e
 		ctx = context.Background()
 	}
 
-	slot, acquired, err := l.reservePaidWorkSlot(userID)
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("paid work request canceled before admission: %w", err)
+	}
+
+	partitionKey := partition.PaidWorkCoordinate()
+
+	shard, slot, acquired, err := l.reservePaidWorkSlot(partitionKey)
 	if err != nil {
 		return nil, fmt.Errorf("reserve paid work slot: %w", err)
 	}
 
 	if acquired {
-		return l.releaseFunc(userID, slot), nil
+		return l.releaseFunc(partitionKey, shard, slot), nil
 	}
 
-	release, err := l.waitForPaidWorkSlot(ctx, userID, slot)
+	release, err := l.waitForPaidWorkSlot(ctx, partitionKey, shard, slot)
 	if err != nil {
 		return nil, fmt.Errorf("wait for paid work slot: %w", err)
 	}
@@ -80,39 +99,47 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, userID string) (func(), e
 	return release, nil
 }
 
-func (l *paidWorkLimiter) reservePaidWorkSlot(userID string) (*paidWorkSlot, bool, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey ExecutionPartitionKey) (*paidWorkShard, *paidWorkSlot, bool, error) {
+	shard := l.shardFor(partitionKey)
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
 
-	slot := l.slots[userID]
+	if shard.slots == nil {
+		shard.slots = make(map[ExecutionPartitionKey]*paidWorkSlot)
+	}
+
+	slot := shard.slots[partitionKey]
 	if slot == nil {
-		slot = &paidWorkSlot{permit: make(chan struct{}, 1)}
-		l.slots[userID] = slot
+		slot = l.acquireReusableSlot()
+		shard.slots[partitionKey] = slot
 	}
 
 	select {
 	case slot.permit <- struct{}{}:
-		return slot, true, nil
+		return shard, slot, true, nil
 	default:
 	}
 
 	if slot.waiters >= l.maxWaiters {
-		return nil, false, ErrPaidWorkQueueFull
+		return nil, nil, false, ErrPaidWorkQueueFull
+	}
+
+	if l.wait <= 0 {
+		return nil, nil, false, ErrPaidWorkWaitTimeout
 	}
 
 	slot.waiters++
 
-	return slot, false, nil
+	return shard, slot, false, nil
 }
 
-func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string, slot *paidWorkSlot) (func(), error) {
-	waitCtx := ctx
-	cancel := func() {}
-
-	if l.wait > 0 {
-		waitCtx, cancel = context.WithTimeout(ctx, l.wait)
-	}
-
+func (l *paidWorkLimiter) waitForPaidWorkSlot(
+	ctx context.Context,
+	partitionKey ExecutionPartitionKey,
+	shard *paidWorkShard,
+	slot *paidWorkSlot,
+) (func(), error) {
+	waitCtx, cancel := context.WithTimeout(ctx, l.wait)
 	defer cancel()
 
 	acquired := false
@@ -123,15 +150,7 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string
 	case <-waitCtx.Done():
 	}
 
-	l.mu.Lock()
-
-	slot.waiters--
-
-	if !acquired {
-		l.deleteIdleSlotLocked(userID, slot)
-	}
-
-	l.mu.Unlock()
+	l.finishPaidWorkWait(partitionKey, shard, slot, acquired)
 
 	if !acquired {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -142,101 +161,170 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string
 	}
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		l.release(userID, slot)
+		l.release(partitionKey, shard, slot)
 
 		return nil, fmt.Errorf("paid work canceled after permit: %w", ctxErr)
 	}
 
-	return l.releaseFunc(userID, slot), nil
+	return l.releaseFunc(partitionKey, shard, slot), nil
 }
 
-func (l *paidWorkLimiter) releaseFunc(userID string, slot *paidWorkSlot) func() {
-	return sync.OnceFunc(func() {
-		l.release(userID, slot)
-	})
+func (l *paidWorkLimiter) finishPaidWorkWait(
+	partitionKey ExecutionPartitionKey,
+	shard *paidWorkShard,
+	slot *paidWorkSlot,
+	acquired bool,
+) {
+	shard.mu.Lock()
+
+	if slot.waiters > 0 {
+		slot.waiters--
+	}
+
+	recycle := false
+
+	if !acquired {
+		recycle = l.deleteIdleSlotLocked(partitionKey, shard, slot)
+	}
+
+	shard.mu.Unlock()
+
+	if recycle {
+		l.recycleSlot(slot)
+	}
 }
 
-func (l *paidWorkLimiter) release(userID string, slot *paidWorkSlot) {
+func (l *paidWorkLimiter) releaseFunc(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) func() {
+	var released atomic.Bool
+
+	return func() {
+		if released.CompareAndSwap(false, true) {
+			l.release(partitionKey, shard, slot)
+		}
+	}
+}
+
+func (l *paidWorkLimiter) release(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) {
 	select {
 	case <-slot.permit:
 	default:
 		return
 	}
 
-	l.mu.Lock()
-	l.deleteIdleSlotLocked(userID, slot)
-	l.mu.Unlock()
-}
+	shard.mu.Lock()
 
-func (l *paidWorkLimiter) deleteIdleSlotLocked(userID string, slot *paidWorkSlot) {
-	if l.slots[userID] == slot && slot.waiters == 0 && len(slot.permit) == 0 {
-		delete(l.slots, userID)
+	recycle := l.deleteIdleSlotLocked(partitionKey, shard, slot)
+	shard.mu.Unlock()
+
+	if recycle {
+		l.recycleSlot(slot)
 	}
 }
 
-func paidWorkKey(meta *messageContext, lane executionLane) (string, error) {
-	if meta == nil {
-		return "", ErrPaidWorkIdentityUnavailable
+func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) bool {
+	if shard.slots[partitionKey] != slot || slot.waiters != 0 || len(slot.permit) != 0 {
+		return false
 	}
 
-	key, ok := executionPartitionKey(meta.UserID, lane)
-	if !ok {
-		return "", ErrPaidWorkIdentityUnavailable
-	}
+	delete(shard.slots, partitionKey)
 
-	return key, nil
+	return true
 }
 
-func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane executionLane) (func(), bool) {
-	if service == nil || service.paidWork == nil {
-		return func() {}, true
+func (l *paidWorkLimiter) acquireReusableSlot() *paidWorkSlot {
+	slot := l.slotPool.Get().(*paidWorkSlot)
+
+	slot.waiters = 0
+
+	select {
+	case <-slot.permit:
+	default:
 	}
 
-	key, err := paidWorkKey(meta, lane)
-	if err == nil {
-		var release func()
-
-		release, err = service.paidWork.acquire(ctx, key)
-		if err == nil {
-			return release, true
-		}
-	}
-
-	if service.logger != nil {
-		userID := ""
-
-		if meta != nil {
-			userID = strings.TrimSpace(meta.UserID)
-		}
-
-		service.logger.Info("bot_paid_work_admission_rejected",
-			slog.String("user_id", userID),
-			slog.String("lane", string(lane)),
-			slog.Any("error", err),
-		)
-	}
-
-	if ctx == nil || ctx.Err() == nil {
-		service.metrics.ObserveBotAlreadyProcessing()
-		service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), replyPolicy{
-			failureLog: "send_paid_work_admission_message_failed",
-		})
-	}
-
-	return nil, false
+	return slot
 }
 
-func runPaidCommandJob(ctx context.Context, service *Service, meta *messageContext, run func(context.Context, *messageContext)) {
-	if run == nil {
+func (l *paidWorkLimiter) recycleSlot(slot *paidWorkSlot) {
+	if slot == nil {
 		return
 	}
 
-	release, ok := acquirePaidWork(ctx, service, meta, executionLaneStandard)
-	if !ok {
-		return
+	slot.waiters = 0
+	l.slotPool.Put(slot)
+}
+
+func (l *paidWorkLimiter) shardFor(partitionKey ExecutionPartitionKey) *paidWorkShard {
+	index := partitionKey.Hash(l.seed) & (paidWorkShardCount - 1)
+
+	return &l.shards[index]
+}
+
+// waiterCount accepts the typed coordinate used by production code and the
+// legacy string representation retained by older white-box tests. String
+// lookup is diagnostic-only and intentionally kept off the admission path.
+func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
+	if l == nil {
+		return 0
 	}
 
-	defer release()
+	switch key := partitionKey.(type) {
+	case ExecutionPartitionKey:
+		return l.waiterCountCoordinate(key)
+	case string:
+		if key == "" {
+			return 0
+		}
 
-	run(ctx, meta)
+		for index := range l.shards {
+			shard := &l.shards[index]
+			shard.mu.Lock()
+
+			for coordinate, slot := range shard.slots {
+				if coordinate.String() == key {
+					waiters := slot.waiters
+					shard.mu.Unlock()
+
+					return waiters
+				}
+			}
+
+			shard.mu.Unlock()
+		}
+	}
+
+	return 0
+}
+
+func (l *paidWorkLimiter) waiterCountCoordinate(partitionKey ExecutionPartitionKey) int {
+	if !partitionKey.Valid() {
+		return 0
+	}
+
+	shard := l.shardFor(partitionKey)
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
+
+	if slot := shard.slots[partitionKey]; slot != nil {
+		return slot.waiters
+	}
+
+	return 0
+}
+
+func (l *paidWorkLimiter) activeSlotCount() int {
+	if l == nil {
+		return 0
+	}
+
+	total := 0
+
+	for index := range l.shards {
+		shard := &l.shards[index]
+		shard.mu.Lock()
+
+		total += len(shard.slots)
+		shard.mu.Unlock()
+	}
+
+	return total
 }

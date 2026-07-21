@@ -15,6 +15,7 @@ import (
 const (
 	stateTestThreadID  = "thread"
 	stateTestChatLogID = "chat"
+	stateTestOldPrompt = "old prompt"
 )
 
 func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
@@ -197,7 +198,7 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
 
 	if err := store.Store(t.Context(), &ImageState{
-		Prompt: "old prompt",
+		Prompt: stateTestOldPrompt,
 		Image:  DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 	}, meta); err != nil {
 		t.Fatalf("Store() error = %v", err)
@@ -229,7 +230,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	}
 
 	if storeErr := store.Store(t.Context(), &ImageState{
-		Prompt:    "old prompt",
+		Prompt:    stateTestOldPrompt,
 		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 		EditCount: 3,
 	}, meta); storeErr != nil {
@@ -246,7 +247,7 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	}
 
 	edit := editRequest.Edit()
-	if edit.Prompt != "make it brighter" || edit.PreviousPrompt != "old prompt" || edit.EditCount != 3 || edit.Refresh {
+	if edit.Prompt != "make it brighter" || edit.PreviousPrompt != stateTestOldPrompt || edit.EditCount != 3 || edit.Refresh {
 		t.Fatalf("edit request = %#v, want previous state edit", edit)
 	}
 

@@ -10,17 +10,8 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{}
 	}
 
-	if rest, ok := parseCommandRest(raw, "!그림"); ok {
-		prompt := strings.TrimSpace(rest)
-		if prompt == "" {
-			return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}
-		}
-
-		return ParsedCommand{
-			Accepted: true,
-			Kind:     CommandDrawImage,
-			Prompt:   prompt,
-		}
+	if parsed, ok := parseDrawCommand(raw); ok {
+		return parsed
 	}
 
 	if rest, ok := parseCommandRest(raw, "!프로필"); ok {
@@ -141,4 +132,34 @@ func ParseCommand(raw string) ParsedCommand {
 	}
 
 	return ParsedCommand{}
+}
+
+// IsDrawWork는 durable admission에서 draw execution lane만 판정하는 경량 경로다.
+// 실제 ParseCommand와 parseDrawCommand를 공유하므로 명령 문법을 중복 구현하지 않는다.
+func IsDrawWork(raw string) bool {
+	if raw == "" || raw[0] != '!' {
+		return false
+	}
+
+	parsed, ok := parseDrawCommand(raw)
+
+	return ok && parsed.Kind == CommandDrawImage
+}
+
+func parseDrawCommand(raw string) (ParsedCommand, bool) {
+	rest, ok := parseCommandRest(raw, "!그림")
+	if !ok {
+		return ParsedCommand{}, false
+	}
+
+	prompt := strings.TrimSpace(rest)
+	if prompt == "" {
+		return ParsedCommand{Accepted: true, Kind: CommandDrawImageTip}, true
+	}
+
+	return ParsedCommand{
+		Accepted: true,
+		Kind:     CommandDrawImage,
+		Prompt:   prompt,
+	}, true
 }

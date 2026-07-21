@@ -60,17 +60,17 @@ func TestQuestionHelpCardLimiterResetsAtNextFixedWindow(t *testing.T) {
 
 	limiter.now = func() time.Time { return now }
 
-	if !limiter.Allow("room", "user") {
+	if !limiter.Allow(testRoomID, "user") {
 		t.Fatal("first Allow() = false, want true")
 	}
 
-	if limiter.Allow("room", "user") {
+	if limiter.Allow(testRoomID, "user") {
 		t.Fatal("repeated Allow() = true in same window")
 	}
 
 	now = now.Add(time.Minute)
 
-	if !limiter.Allow("room", "user") {
+	if !limiter.Allow(testRoomID, "user") {
 		t.Fatal("Allow() = false after next fixed window")
 	}
 }
@@ -89,7 +89,7 @@ func TestQuestionHelpCardLimiterAllowsOnlyOneConcurrentBatchPerUserRoom(t *testi
 
 	for range 64 {
 		wg.Go(func() {
-			if limiter.Allow("room", "user") {
+			if limiter.Allow(testRoomID, "user") {
 				allowed.Add(1)
 			}
 		})
@@ -101,7 +101,7 @@ func TestQuestionHelpCardLimiterAllowsOnlyOneConcurrentBatchPerUserRoom(t *testi
 		t.Fatalf("concurrent allowed batches = %d, want 1", got)
 	}
 
-	if !limiter.Allow("room", "other-user") || !limiter.Allow("other-room", "user") {
+	if !limiter.Allow(testRoomID, "other-user") || !limiter.Allow("other-room", "user") {
 		t.Fatal("per-user/room limiter blocked independent scope")
 	}
 }
