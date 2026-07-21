@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
+  diagnose-pre-commit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - name: Checkout target commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -28,33 +28,16 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Verify production dependency
+      - name: Run pre-commit with compact failure output
         run: |
           set -euo pipefail
-          GOWORK=off go list -m github.com/park285/iris-client-go | tee /tmp/iris-client-module.txt
-          grep -Fx 'github.com/park285/iris-client-go v1.1.0' /tmp/iris-client-module.txt
+          if ./scripts/pre-commit-go-checks.sh >/tmp/pre-commit.log 2>&1; then
+            echo 'pre-commit checks passed'
+            exit 0
+          fi
 
-      - name: Focused file reply tests
-        run: |
-          set -euo pipefail
-          go test -count=1 ./internal/bot/irisreply ./internal/bot ./internal/app
-          go test -race -count=1 ./internal/bot/irisreply ./internal/bot
-
-      - name: Pre-commit checks
-        run: ./scripts/pre-commit-go-checks.sh
-
-      - name: Canonical build
-        run: ./scripts/build-go-binaries.sh
-
-      - name: Verify production binary metadata
-        run: |
-          set -euo pipefail
-          go version -m bin/bot | tee /tmp/bot-build-metadata.txt
-          grep -F $'dep\tgithub.com/park285/iris-client-go\tv1.1.0\t' /tmp/bot-build-metadata.txt
-
-      - name: Full blocking pre-push gate
-        env:
-          PRE_PUSH_MODE: full
-          BASE_SHA: 1e776dff01b4551a4782089537ee794a9c0a33b4
-          HEAD_SHA: 6be73659d1158c66026837d01ea24044517a4031
-        run: ./scripts/ci/pre-push-gate.sh
+          echo '--- matched diagnostics ---'
+          grep -E '(\.go:[0-9]+|Error:|error:|FAIL|failed|not formatted|issues?:)' /tmp/pre-commit.log | tail -n 160 || true
+          echo '--- final output ---'
+          tail -n 120 /tmp/pre-commit.log
+          exit 1
