@@ -7,6 +7,7 @@ import (
 
 	promptguard "github.com/park285/shared-go/pkg/promptguard"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 )
@@ -47,6 +48,10 @@ type imageDrawBridgeAdapter struct{ s *Service }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string, observeAccepted bool) {
 	newDrawPackageController(a.s).HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
+}
+
+func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *image.MessageMeta, imageURL, prompt string) {
+	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
 }
 
 func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta, prompt string) bool {

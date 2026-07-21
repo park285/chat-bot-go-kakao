@@ -29,6 +29,8 @@ bot:
   image:
     usage: "image_usage"
     download_failed: "image_download_failed"
+  draw:
+    reference_unavailable: "reference_unavailable"
   errors:
     generation_failed: "generation_failed"
     queue_full: "queue_full"
@@ -244,9 +246,10 @@ type imageDrawEditCall struct {
 }
 
 type stubImageDrawBridge struct {
-	editCalls        []imageDrawEditCall
-	drawCommandCalls []parse.ParsedCommand
-	hasPreviousState bool
+	editCalls            []imageDrawEditCall
+	threadReferenceCalls []imageDrawEditCall
+	drawCommandCalls     []parse.ParsedCommand
+	hasPreviousState     bool
 }
 
 func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *MessageMeta, imageURL, prompt string, observeAccepted bool) {
@@ -255,6 +258,14 @@ func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, met
 		imageURL:        imageURL,
 		prompt:          prompt,
 		observeAccepted: observeAccepted,
+	})
+}
+
+func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.Context, meta *MessageMeta, imageURL, prompt string) {
+	d.threadReferenceCalls = append(d.threadReferenceCalls, imageDrawEditCall{
+		meta:     *meta,
+		imageURL: imageURL,
+		prompt:   prompt,
 	})
 }
 

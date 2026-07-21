@@ -262,25 +262,6 @@ func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *Incoming
 	return true
 }
 
-func (s *Service) handleIncomingReferencedImage(ctx context.Context, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) bool {
-	if msg == nil {
-		return false
-	}
-
-	imageURL := image.ExtractReferencedImageURL(msg.Type, msg.Attachment, msg.ThreadID, msg.ThreadScope)
-	if imageURL == "" {
-		return false
-	}
-
-	if newImagePackageController(s).HandleIncomingReferencedImageCommand(ctx, imageMetaFromMessageContext(meta), imageURL, parsed) {
-		logHandledImageCommand(s.logger, msg, meta, parsed)
-
-		return true
-	}
-
-	return false
-}
-
 func logHandledImageCommand(logger *slog.Logger, msg *IncomingMessage, meta *messageContext, parsed parse.ParsedCommand) {
 	if !parsed.Accepted {
 		return

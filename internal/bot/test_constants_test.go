@@ -15,6 +15,7 @@ const (
 	testActionAlreadyProcessing = "already_processing"
 
 	testMIMEImagePNG   = "image/png"
+	testMIMEImageJPEG  = "image/jpeg"
 	testAskBare        = "!질문"
 	testAskCommand     = "!질문 hello"
 	testAskTestCommand = "!질문 테스트"

@@ -46,6 +46,20 @@ type imageAttachment struct {
 	URL string `json:"url"`
 }
 
+type ReferencedImageStatus uint8
+
+const (
+	ReferencedImageNotApplicable ReferencedImageStatus = iota
+	ReferencedImageExplicitReplyResolved
+	ReferencedImageExplicitReplyUnavailable
+	ReferencedImageThreadResolved
+)
+
+type ReferencedImageResolution struct {
+	Status ReferencedImageStatus
+	URL    string
+}
+
 func ExtractImageURL(msgType, attachment string) string {
 	if strings.TrimSpace(msgType) != ImageMessageType {
 		return ""
@@ -73,23 +87,42 @@ func MayContainReferencedImageAttachment(msgType, threadID string, threadScope i
 	return threadScope > 1 && strings.TrimSpace(threadID) != ""
 }
 
-func ExtractReferencedImageURL(msgType, attachment, threadID string, threadScope int) string {
+func ResolveReferencedImage(msgType, attachment, threadID string, threadScope int) ReferencedImageResolution {
 	if !MayContainReferencedImageAttachment(msgType, threadID, threadScope) {
-		return ""
+		return ReferencedImageResolution{Status: ReferencedImageNotApplicable}
 	}
+
+	explicitReply := strings.TrimSpace(msgType) == ReplyMessageType
 
 	raw := strings.TrimSpace(attachment)
 	if raw == "" {
-		return ""
+		return unavailableReferencedImageResolution(explicitReply)
 	}
 
 	var payload map[string]any
 
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		return ""
+		return unavailableReferencedImageResolution(explicitReply)
 	}
 
-	return strings.TrimSpace(referencedImageURLFromMap(payload, false, 0))
+	imageURL := strings.TrimSpace(referencedImageURLFromMap(payload, false, 0))
+	if imageURL == "" {
+		return unavailableReferencedImageResolution(explicitReply)
+	}
+
+	if explicitReply {
+		return ReferencedImageResolution{Status: ReferencedImageExplicitReplyResolved, URL: imageURL}
+	}
+
+	return ReferencedImageResolution{Status: ReferencedImageThreadResolved, URL: imageURL}
+}
+
+func unavailableReferencedImageResolution(explicitReply bool) ReferencedImageResolution {
+	if explicitReply {
+		return ReferencedImageResolution{Status: ReferencedImageExplicitReplyUnavailable}
+	}
+
+	return ReferencedImageResolution{Status: ReferencedImageNotApplicable}
 }
 
 func referencedImageURLFromMap(payload map[string]any, inheritedImage bool, depth int) string {

@@ -34,6 +34,7 @@ type Metrics interface {
 
 type DrawBridge interface {
 	HandleIncomingDrawImageEdit(ctx context.Context, meta *MessageMeta, imageURL, prompt string, observeAccepted bool)
+	HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *MessageMeta, imageURL, prompt string)
 	LoadPreviousDrawState(ctx context.Context, meta *MessageMeta, prompt string) (hasState bool)
 	HandleDrawImageCommand(ctx context.Context, meta *MessageMeta, parsed parse.ParsedCommand)
 }

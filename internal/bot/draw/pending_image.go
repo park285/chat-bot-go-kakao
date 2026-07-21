@@ -96,7 +96,6 @@ func (s Controller) downloadDrawEditBaseImage(ctx context.Context, meta *Message
 		s.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", meta.UserID),
-			slog.String("image_url", imageURL),
 		)
 	}
 

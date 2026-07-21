@@ -38,7 +38,7 @@ func TestEnqueueImageQuestionJobCeilingSurvivesExpiredInboundDeadline(t *testing
 		dl, has := ctx.Deadline()
 		result <- observed{err: ctx.Err(), remaining: time.Until(dl), ok: has}
 
-		return &image.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: "image/png"}, nil
+		return &image.ImageDownloadResult{Data: []byte("image-bytes"), MIMEType: testMIMEImagePNG}, nil
 	}
 
 	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))

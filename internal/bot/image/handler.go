@@ -104,6 +104,73 @@ func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, me
 	}
 }
 
+func (c Controller) HandleIncomingThreadReferencedImageCommand(
+	ctx context.Context,
+	meta *MessageMeta,
+	imageURL string,
+	parsed parse.ParsedCommand,
+) bool {
+	if parsed.Kind != parse.CommandDrawImage {
+		return c.HandleIncomingReferencedImageCommand(ctx, meta, imageURL, parsed)
+	}
+
+	if !parsed.Accepted || strings.TrimSpace(parsed.Prompt) == "" {
+		return false
+	}
+
+	c.Deps.Draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, parsed.Prompt)
+
+	return true
+}
+
+func (c Controller) HandleUnavailableReferencedImageCommand(
+	ctx context.Context,
+	meta *MessageMeta,
+	msgType string,
+	attachmentPresent bool,
+	parsed parse.ParsedCommand,
+) bool {
+	if !parsed.Accepted || parsed.Kind != parse.CommandDrawImage || strings.TrimSpace(parsed.Prompt) == "" {
+		return false
+	}
+
+	roomID := ""
+	userID := ""
+	threadScope := 0
+
+	if meta != nil {
+		roomID = meta.RoomID
+		userID = strings.TrimSpace(meta.UserID)
+		threadScope = meta.ThreadScope
+	}
+
+	if c.Deps.Logger != nil {
+		c.Deps.Logger.Info("referenced_image_unavailable",
+			slog.String("room", roomID),
+			slog.String("user_id", userID),
+			slog.String("type", strings.TrimSpace(msgType)),
+			slog.Int("thread_scope", threadScope),
+			slog.Bool("attachment_present", attachmentPresent),
+		)
+	}
+
+	if c.Deps.Runtime.RejectIfBanned(meta) {
+		return true
+	}
+
+	if userID == "" {
+		c.Deps.Runtime.ObserveIgnoredCommand()
+
+		return true
+	}
+
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.draw.reference_unavailable"), ReplyPolicy{
+		FailureLog: "send_draw_reference_unavailable_message_failed",
+	})
+
+	return true
+}
+
 func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta, imageURL, prompt string) {
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
@@ -138,7 +205,6 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", userID),
-			slog.String("image_url", imageURL),
 		)
 	}
 
@@ -164,14 +230,12 @@ func (c Controller) ProcessImageQuestion(ctx context.Context, meta *MessageMeta,
 	c.Deps.Answer.RunImageAnswerPipeline(ctx, meta, prompt, result.Data, result.MIMEType)
 }
 
-func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL string) {
+func (c Controller) LogImageDownloadFailure(userID string, _ error, _ string) {
 	if c.Deps.Logger == nil {
 		return
 	}
 
 	c.Deps.Logger.Error("image_download_failed",
-		slog.Any("error", err),
 		slog.String("user_id", userID),
-		slog.String("image_url", imageURL),
 	)
 }

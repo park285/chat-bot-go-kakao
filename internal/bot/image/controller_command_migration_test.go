@@ -1,6 +1,8 @@
 package image
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -131,6 +133,120 @@ func TestHandleIncomingReferencedImageCommand_DrawCommandUsesReferencedImage(t *
 	call := h.draw.editCalls[0]
 	if call.imageURL != "https://example.test/problem.jpg" || call.prompt != "이 공지를 한국어로 번역해줘" || !call.observeAccepted {
 		t.Fatalf("draw edit call = %#v, want referenced image command", call)
+	}
+}
+
+func TestHandleUnavailableReferencedImageCommand(t *testing.T) {
+	t.Parallel()
+
+	h := newImageControllerHarness(t)
+	meta := testImageMeta()
+
+	meta.ThreadScope = 3
+
+	handled := h.controller().HandleUnavailableReferencedImageCommand(
+		t.Context(),
+		meta,
+		ReplyMessageType,
+		false,
+		parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
+	)
+	if !handled {
+		t.Fatal("HandleUnavailableReferencedImageCommand() = false, want true")
+	}
+
+	assertSingleImageReply(t, h.replies, "reference_unavailable")
+
+	if len(h.draw.editCalls) != 0 || len(h.draw.drawCommandCalls) != 0 {
+		t.Fatalf("draw calls = (edit=%d, command=%d), want zero", len(h.draw.editCalls), len(h.draw.drawCommandCalls))
+	}
+
+	entries := logEntries(t, &h.logs)
+	if len(entries) != 1 {
+		t.Fatalf("log count = %d, want 1", len(entries))
+	}
+
+	entry := entries[0]
+	if entry["msg"] != "referenced_image_unavailable" ||
+		entry["room"] != meta.RoomID ||
+		entry["user_id"] != meta.UserID ||
+		entry["type"] != ReplyMessageType ||
+		entry["thread_scope"] != float64(3) ||
+		entry["attachment_present"] != false {
+		t.Fatal("referenced_image_unavailable log did not contain the expected redacted metadata")
+	}
+
+	for _, forbidden := range []string{"attachment", "image_url", "message", "url"} {
+		if _, exists := entry[forbidden]; exists {
+			t.Fatalf("referenced_image_unavailable log contains forbidden field %q", forbidden)
+		}
+	}
+}
+
+func TestHandleUnavailableReferencedImageCommandPreservesUserGates(t *testing.T) {
+	t.Parallel()
+
+	t.Run("banned user", func(t *testing.T) {
+		t.Parallel()
+
+		h := newImageControllerHarness(t)
+		meta := testImageMeta()
+
+		meta.UserID = testBannedUser
+
+		if !h.controller().HandleUnavailableReferencedImageCommand(
+			t.Context(), meta, ReplyMessageType, false,
+			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
+		) {
+			t.Fatal("banned unavailable reference command was not consumed")
+		}
+
+		if h.rejectedCommands != 1 || len(h.replies) != 0 {
+			t.Fatalf("banned gate = (rejected=%d, replies=%d), want (1,0)", h.rejectedCommands, len(h.replies))
+		}
+	})
+
+	t.Run("missing user", func(t *testing.T) {
+		t.Parallel()
+
+		h := newImageControllerHarness(t)
+		meta := testImageMeta()
+
+		meta.UserID = ""
+
+		if !h.controller().HandleUnavailableReferencedImageCommand(
+			t.Context(), meta, ReplyMessageType, true,
+			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
+		) {
+			t.Fatal("missing-user unavailable reference command was not consumed")
+		}
+
+		if h.ignoredCommands != 1 || len(h.replies) != 0 {
+			t.Fatalf("missing-user gate = (ignored=%d, replies=%d), want (1,0)", h.ignoredCommands, len(h.replies))
+		}
+	})
+}
+
+func TestLogImageDownloadFailureRedactsURLAndErrorDetails(t *testing.T) {
+	t.Parallel()
+
+	const sensitiveMarker = "signed-query-token-fragment"
+
+	h := newImageControllerHarness(t)
+
+	h.controller().LogImageDownloadFailure(
+		captureTestUserID,
+		errors.New("download failed: https://cdn.invalid/image?token="+sensitiveMarker),
+		"https://cdn.invalid/image?token="+sensitiveMarker,
+	)
+
+	if strings.Contains(h.logs.String(), sensitiveMarker) {
+		t.Fatal("image download failure log leaked URL or error details")
+	}
+
+	entries := logEntries(t, &h.logs)
+	if len(entries) != 1 || entries[0]["msg"] != "image_download_failed" || entries[0]["user_id"] != captureTestUserID {
+		t.Fatal("image download failure log did not retain its redacted event metadata")
 	}
 }
 

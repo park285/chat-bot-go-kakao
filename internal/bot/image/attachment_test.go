@@ -81,18 +81,18 @@ func assertValidateImageDownloadURL(t *testing.T, tc imageURLValidationCase) {
 
 	if tc.wantErr == nil {
 		if err != nil {
-			t.Fatalf("ValidateImageDownloadURL(%q) unexpected error: %v", tc.rawURL, err)
+			t.Fatal("ValidateImageDownloadURL() returned an unexpected error")
 		}
 
 		return
 	}
 
 	if err == nil {
-		t.Fatalf("ValidateImageDownloadURL(%q) expected error wrapping %v, got nil", tc.rawURL, tc.wantErr)
+		t.Fatalf("ValidateImageDownloadURL() expected error wrapping %v, got nil", tc.wantErr)
 	}
 
 	if !errors.Is(err, tc.wantErr) {
-		t.Errorf("ValidateImageDownloadURL(%q) error = %v, want %v", tc.rawURL, err, tc.wantErr)
+		t.Errorf("ValidateImageDownloadURL() returned the wrong error class, want %v", tc.wantErr)
 	}
 }
 
@@ -178,94 +178,9 @@ func TestExtractImageURL(t *testing.T) {
 
 			got := ExtractImageURL(tt.msgType, tt.attachment)
 			if got != tt.want {
-				t.Errorf("ExtractImageURL() = %q, want %q", got, tt.want)
+				t.Error("ExtractImageURL() did not match the redacted fixture")
 			}
 		})
-	}
-}
-
-func TestExtractReferencedImageURL(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range referencedImageURLCases() {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := ExtractReferencedImageURL(tt.msgType, tt.attachment, tt.threadID, tt.threadScope)
-			if got != tt.want {
-				t.Errorf("ExtractReferencedImageURL() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func referencedImageURLCases() []struct {
-	name        string
-	msgType     string
-	attachment  string
-	threadID    string
-	threadScope int
-	want        string
-} {
-	return []struct {
-		name        string
-		msgType     string
-		attachment  string
-		threadID    string
-		threadScope int
-		want        string
-	}{
-		{
-			name:       "direct image message is not a reference",
-			msgType:    ImageMessageType,
-			attachment: `{"url":"https://dn-m.talk.kakao.com/image.jpg"}`,
-			want:       "",
-		},
-		{
-			name:       "reply source attachment string",
-			msgType:    "26",
-			attachment: `{"src_type":2,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:       "https://dn-m.talk.kakao.com/source.jpg",
-		},
-		{
-			name:       "reply nested source attachment",
-			msgType:    "26",
-			attachment: `{"source":{"type":"photo","attachment":{"url":"https://talk.kakaocdn.net/source.png"}}}`,
-			want:       "https://talk.kakaocdn.net/source.png",
-		},
-		{
-			name:        "open chat thread source attachment string",
-			msgType:     "1",
-			threadID:    "source-chat-log-1",
-			threadScope: 3,
-			attachment:  `{"src_type":"2","src_logId":"source-chat-log-1","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:        "https://dn-m.talk.kakao.com/source.jpg",
-		},
-		{
-			name:        "thread source attachment without thread scope is ignored",
-			msgType:     "1",
-			threadID:    "source-chat-log-1",
-			threadScope: 1,
-			attachment:  `{"src_type":"2","src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:        "",
-		},
-		{
-			name:       "reply plain url without image marker is ignored",
-			msgType:    "26",
-			attachment: `{"url":"https://dn-m.talk.kakao.com/not-marked.jpg"}`,
-			want:       "",
-		},
-		{
-			name:       "reply source non-image type is ignored",
-			msgType:    "26",
-			attachment: `{"src_type":1,"src_attachment":"{\"url\":\"https://dn-m.talk.kakao.com/source.jpg\"}"}`,
-			want:       "",
-		},
-		{
-			name:    "invalid json",
-			msgType: "26", attachment: "not-json",
-			want: "",
-		},
 	}
 }
 

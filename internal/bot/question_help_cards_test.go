@@ -190,7 +190,7 @@ func assertQuestionHelpCardReplies(t *testing.T, imageReplies *statusImageReplie
 	for i, card := range questionHelpCards {
 		command := imageReplies.commands[i]
 
-		if !bytes.Equal(command.ImageData, card.data) || command.MIMEType != "image/png" {
+		if !bytes.Equal(command.ImageData, card.data) || command.MIMEType != testMIMEImagePNG {
 			t.Fatalf("image reply %d does not match embedded card %q", i, card.id)
 		}
 

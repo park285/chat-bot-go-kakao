@@ -64,17 +64,27 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, pr
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) drawGenerationRequest {
-	request := drawGenerationRequest{
-		prompt:            promptText,
-		systemInstruction: systemInstruction,
-	}
-
 	state, ok := s.loadPreviousDrawState(ctx, meta, promptText)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
 	if !ok {
-		request.prompt = latestPrompt
+		state = nil
+	}
 
+	return s.buildDrawGenerationRequestFromState(systemInstruction, latestPrompt, state)
+}
+
+func (s Controller) buildDrawGenerationRequestFromState(
+	systemInstruction string,
+	latestPrompt string,
+	state *ImageState,
+) drawGenerationRequest {
+	request := drawGenerationRequest{
+		prompt:            latestPrompt,
+		systemInstruction: systemInstruction,
+	}
+
+	if state == nil {
 		return request
 	}
 
