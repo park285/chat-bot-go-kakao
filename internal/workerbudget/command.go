@@ -21,9 +21,11 @@ func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (Ask
 	if streamTimeout <= 0 {
 		return AskTimeoutBudget{}, fmt.Errorf("CLIPROXY_STREAM_TIMEOUT must be positive: %s", streamTimeout)
 	}
+
 	if cleanupTimeout <= 0 {
 		return AskTimeoutBudget{}, fmt.Errorf("command.cleanup_timeout_ms must be positive: %s", cleanupTimeout)
 	}
+
 	if streamTimeout > maxDuration-cleanupTimeout {
 		return AskTimeoutBudget{}, fmt.Errorf(
 			"command ask timeout budget overflows time.Duration: CLIPROXY_STREAM_TIMEOUT=%s command.cleanup_timeout_ms=%s",
@@ -43,14 +45,16 @@ func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (Ask
 func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration) error {
 	budget, err := CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
 	if err != nil {
-		return err
+		return fmt.Errorf("calculate command ask timeout budget: %w", err)
 	}
+
 	if askTimeout <= 0 {
 		return fmt.Errorf(
 			"command.ask_timeout_ms must be positive; actual=%d",
 			millisecondsCeil64(askTimeout),
 		)
 	}
+
 	if askTimeout >= budget.Minimum {
 		return nil
 	}
@@ -86,6 +90,7 @@ func MillisecondsCeil(name string, value time.Duration) (int, error) {
 
 	milliseconds := millisecondsCeil64(value)
 	maximum := int64(^uint(0) >> 1)
+
 	if milliseconds > maximum {
 		return 0, fmt.Errorf("%s overflows int milliseconds; actual=%d maximum=%d", name, milliseconds, maximum)
 	}

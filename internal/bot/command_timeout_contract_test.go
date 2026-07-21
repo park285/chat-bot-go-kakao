@@ -122,18 +122,22 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 	}
 
 	started := time.Now()
+
 	queue.job.Finalize(generationCtx, workerpool.JobOutcomeTimeout)
 	queue.job.Finalize(generationCtx, workerpool.JobOutcomeSuccess)
 
 	if releaseCount != 1 {
 		t.Fatalf("command lock release count = %d, want 1", releaseCount)
 	}
+
 	if len(replier.messages) != 1 || replier.messages[0] != "generation_failed" {
 		t.Fatalf("timeout replies = %#v, want exactly one generation_failed message", replier.messages)
 	}
+
 	if replier.ctxErr != nil {
 		t.Fatalf("timeout reply inherited canceled generation context: %v", replier.ctxErr)
 	}
+
 	if !replier.hasDeadline {
 		t.Fatal("timeout reply cleanup context has no deadline")
 	}

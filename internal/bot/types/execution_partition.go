@@ -23,7 +23,7 @@ const (
 // ExecutionPartition은 durable inbox와 paid-work limiter가 공유하는 불변 실행 경계다.
 // 필드를 비공개로 유지해 resolver 외부에서 key를 임의 조립하지 못하게 한다.
 //
-// Resolver는 key 문자열을 미리 만들지 않는다. webhook 변환 hot path에서는
+// Resolver는 key 문자열을 미리 만들지 않는다. Webhook 변환 hot path에서는
 // 정규화된 원본 좌표만 값으로 전달하고, 실제 DB persistence 또는 외부 표현이
 // 필요한 시점에만 호환 문자열을 materialize한다.
 type ExecutionPartition struct {
@@ -36,7 +36,7 @@ type ExecutionPartition struct {
 
 // ExecutionPartitionKey는 paid-work limiter가 사용하는 allocation-free comparable key다.
 // 외부 패키지는 생성할 수 없고 ExecutionPartition.PaidWorkCoordinate로만 얻는다.
-// fallback key에는 lane을 저장하지 않아 identity-less standard/draw가 반드시 같은
+// Fallback key에는 lane을 저장하지 않아 identity-less standard/draw가 반드시 같은
 // room/thread 직렬화 경계를 공유한다.
 type ExecutionPartitionKey struct {
 	identity string
@@ -47,7 +47,7 @@ type ExecutionPartitionKey struct {
 }
 
 // ResolveExecutionPartition은 실행 partition을 만드는 유일한 생성자다.
-// identified key의 raw encoding은 기존 persisted digest 호환성을 위해
+// Identified key의 raw encoding은 기존 persisted digest 호환성을 위해
 // "<trimmed-user-id>\x1f<lane>" 형식을 유지한다.
 func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLane) (ExecutionPartition, bool) {
 	if !lane.Valid() {
@@ -64,6 +64,7 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 
 	roomID = strings.TrimSpace(roomID)
 	threadID = strings.TrimSpace(threadID)
+
 	if roomID == "" || threadID == "" {
 		threadID = ""
 	}
@@ -76,7 +77,7 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 	}, true
 }
 
-// Identity는 정규화된 사용자 identity를 반환한다. fallback partition이면 빈 문자열이다.
+// Identity는 정규화된 사용자 identity를 반환한다. Fallback partition이면 빈 문자열이다.
 func (p ExecutionPartition) Identity() string {
 	return p.identity
 }
@@ -87,7 +88,7 @@ func (p ExecutionPartition) Lane() ExecutionLane {
 }
 
 // OrderingPartitionKey는 durable inbox가 persistence 전에 digest할 raw key를 반환한다.
-// identity-less fallback은 기존 ordering_key 직렬화를 사용하므로 빈 문자열을 반환한다.
+// Identity-less fallback은 기존 ordering_key 직렬화를 사용하므로 빈 문자열을 반환한다.
 func (p ExecutionPartition) OrderingPartitionKey() string {
 	if !p.Valid() || p.fallback {
 		return ""
@@ -101,6 +102,7 @@ func (p ExecutionPartition) PaidWorkCoordinate() ExecutionPartitionKey {
 	if !p.Valid() {
 		return ExecutionPartitionKey{}
 	}
+
 	if p.fallback {
 		return ExecutionPartitionKey{
 			roomID:   p.roomID,
@@ -130,6 +132,7 @@ func (p ExecutionPartition) Valid() bool {
 	if !p.lane.Valid() {
 		return false
 	}
+
 	if p.fallback {
 		return p.identity == ""
 	}
@@ -160,6 +163,7 @@ func (k ExecutionPartitionKey) String() string {
 	if !k.Valid() {
 		return ""
 	}
+
 	if k.fallback {
 		return buildFallbackExecutionPartitionKey(k.roomID, k.threadID)
 	}
@@ -174,6 +178,7 @@ func (lane ExecutionLane) Valid() bool {
 
 func buildIdentifiedExecutionPartitionKey(identity string, lane ExecutionLane) string {
 	var key strings.Builder
+
 	key.Grow(len(identity) + len(executionPartitionSeparator) + len(lane))
 	key.WriteString(identity)
 	key.WriteString(executionPartitionSeparator)
@@ -185,15 +190,18 @@ func buildIdentifiedExecutionPartitionKey(identity string, lane ExecutionLane) s
 func buildFallbackExecutionPartitionKey(roomID, threadID string) string {
 	capacity := len(executionFallbackPrefix) + len(executionPartitionSeparator) + len(roomID)
 	includeThread := roomID != "" && threadID != ""
+
 	if includeThread {
 		capacity += len(executionPartitionSeparator) + len(threadID)
 	}
 
 	var key strings.Builder
+
 	key.Grow(capacity)
 	key.WriteString(executionFallbackPrefix)
 	key.WriteString(executionPartitionSeparator)
 	key.WriteString(roomID)
+
 	if includeThread {
 		key.WriteString(executionPartitionSeparator)
 		key.WriteString(threadID)

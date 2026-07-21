@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/workerbudget"
@@ -9,7 +10,12 @@ import (
 type commandAskTimeoutBudget = workerbudget.AskTimeoutBudget
 
 func calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout time.Duration) (commandAskTimeoutBudget, error) {
-	return workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
+	budget, err := workerbudget.CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout)
+	if err != nil {
+		return commandAskTimeoutBudget{}, fmt.Errorf("calculate command ask timeout budget: %w", err)
+	}
+
+	return budget, nil
 }
 
 func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout time.Duration) time.Duration {
@@ -22,7 +28,11 @@ func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout time.Duration) ti
 }
 
 func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration) error {
-	return workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout)
+	if err := workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout); err != nil {
+		return fmt.Errorf("validate command ask timeout: %w", err)
+	}
+
+	return nil
 }
 
 func (c *Config) validateCommandTimeoutBudget() []string {
@@ -30,10 +40,8 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 		return nil
 	}
 
-	// Config validation is also used by tests and partial builders before a
-	// worker profile has been applied. Treat the all-zero command pair as
-	// "profile absent"; once either field is present, require the complete
-	// provider + cleanup contract and fail closed on partial configuration.
+	// Config 검증은 worker profile 적용 전의 부분 builder에서도 사용된다.
+	// command 값이 모두 0이면 profile 미적용으로 간주하고, 하나라도 있으면 전체 계약을 검증한다.
 	if c.CommandAskJobTimeout == 0 && c.CommandCleanupTimeout == 0 {
 		return nil
 	}
@@ -50,7 +58,12 @@ func (c *Config) validateCommandTimeoutBudget() []string {
 }
 
 func durationFromMillisecondsChecked(name string, value int) (time.Duration, error) {
-	return workerbudget.DurationFromMilliseconds(name, value)
+	duration, err := workerbudget.DurationFromMilliseconds(name, value)
+	if err != nil {
+		return 0, fmt.Errorf("convert milliseconds to duration: %w", err)
+	}
+
+	return duration, nil
 }
 
 func durationMillisecondsCeil(value time.Duration) int {

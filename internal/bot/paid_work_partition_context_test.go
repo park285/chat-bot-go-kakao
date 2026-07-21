@@ -21,6 +21,7 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 
 	incoming := incomingMessageFromIris(message)
 	canonical := incoming.ExecutionPartition
+
 	if !canonical.Valid() || !canonical.IsFallback() {
 		t.Fatalf("incoming canonical partition = %#v, want valid fallback", canonical)
 	}
@@ -34,16 +35,20 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() error = %v", err)
 	}
+
 	if resolved != canonical {
 		t.Fatalf("resolved partition = %#v, want canonical webhook partition %#v", resolved, canonical)
 	}
 
 	independentMeta := *meta
+
 	independentMeta.ExecutionPartition = ExecutionPartition{}
+
 	independentlyDerived, err := paidWorkPartition(&independentMeta, ExecutionLaneDraw)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() fallback error = %v", err)
 	}
+
 	if independentlyDerived.PaidWorkKey() == canonical.PaidWorkKey() {
 		t.Fatal("test fixture did not distinguish webhook ordering scope from normalized handler context")
 	}

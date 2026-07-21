@@ -29,6 +29,7 @@ func positiveInt(value, fallback int) int {
 
 func withChildTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	ctx = nonNilContext(ctx)
+
 	if timeout <= 0 {
 		return ctx, func() {}
 	}

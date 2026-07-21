@@ -171,18 +171,7 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.CommandWorkers = positiveInt(opts.CommandWorkers, 4)
 	opts.CommandQueueSize = positiveInt(opts.CommandQueueSize, 128)
 	opts.CommandMaxQueueAge = positiveDuration(opts.CommandMaxQueueAge, 30*time.Second)
-
-	if opts.StreamGenerationTimeout == 0 {
-		opts.StreamGenerationTimeout = 3 * time.Minute
-	}
-	if opts.CommandCleanupTimeout == 0 {
-		opts.CommandCleanupTimeout = 15 * time.Second
-	}
-	if opts.CommandAskJobTimeout == 0 {
-		if budget, err := workerbudget.CalculateAskTimeoutBudget(opts.StreamGenerationTimeout, opts.CommandCleanupTimeout); err == nil {
-			opts.CommandAskJobTimeout = budget.Minimum
-		}
-	}
+	applyCommandTimeoutDefaults(opts)
 
 	opts.ChatSummaryWorkers = positiveInt(opts.ChatSummaryWorkers, 4)
 	opts.ChatSummaryQueueSize = positiveInt(opts.ChatSummaryQueueSize, 64)
@@ -217,6 +206,22 @@ func withDefaultOptions(opts *Options) *Options {
 	}
 
 	return opts
+}
+
+func applyCommandTimeoutDefaults(opts *Options) {
+	if opts.StreamGenerationTimeout == 0 {
+		opts.StreamGenerationTimeout = 3 * time.Minute
+	}
+
+	if opts.CommandCleanupTimeout == 0 {
+		opts.CommandCleanupTimeout = 15 * time.Second
+	}
+
+	if opts.CommandAskJobTimeout == 0 {
+		if budget, err := workerbudget.CalculateAskTimeoutBudget(opts.StreamGenerationTimeout, opts.CommandCleanupTimeout); err == nil {
+			opts.CommandAskJobTimeout = budget.Minimum
+		}
+	}
 }
 
 func validateServiceOptions(opts *Options) error {

@@ -91,6 +91,7 @@ func TestCommandAskTimeoutBudgetRejectsOverflow(t *testing.T) {
 	if _, err := calculateCommandAskTimeoutBudget(maxDuration-time.Nanosecond, 2*time.Nanosecond); err == nil {
 		t.Fatal("calculateCommandAskTimeoutBudget(overflow) error = nil")
 	}
+
 	if got := minimumCommandAskJobTimeout(maxDuration-time.Nanosecond, 2*time.Nanosecond); got != 0 {
 		t.Fatalf("minimumCommandAskJobTimeout(overflow) = %v, want 0", got)
 	}
@@ -100,6 +101,7 @@ func TestConfigValidationAllowsAbsentCommandWorkerProfile(t *testing.T) {
 	t.Parallel()
 
 	cfg := &Config{}
+
 	cfg.CLIProxyStreamTimeout = 10 * time.Minute
 
 	if problems := cfg.validateCommandTimeoutBudget(); len(problems) != 0 {
@@ -123,6 +125,7 @@ func TestConfigValidationRejectsPartialCommandWorkerProfile(t *testing.T) {
 			t.Parallel()
 
 			cfg := &Config{}
+
 			cfg.CLIProxyStreamTimeout = 10 * time.Minute
 			cfg.CommandAskJobTimeout = test.ask
 			cfg.CommandCleanupTimeout = test.cleanup

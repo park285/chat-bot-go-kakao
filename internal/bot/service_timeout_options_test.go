@@ -13,9 +13,11 @@ func TestWithDefaultOptionsDerivesCommandAskBudget(t *testing.T) {
 	if got.StreamGenerationTimeout != 3*time.Minute {
 		t.Fatalf("StreamGenerationTimeout = %v, want 3m", got.StreamGenerationTimeout)
 	}
+
 	if got.CommandCleanupTimeout != 15*time.Second {
 		t.Fatalf("CommandCleanupTimeout = %v, want 15s", got.CommandCleanupTimeout)
 	}
+
 	if got.CommandAskJobTimeout != 3*time.Minute+15*time.Second {
 		t.Fatalf("CommandAskJobTimeout = %v, want 3m15s", got.CommandAskJobTimeout)
 	}
@@ -25,6 +27,7 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 	t.Parallel()
 
 	const explicit = 11 * time.Minute
+
 	got := withDefaultOptions(&Options{
 		StreamOptions: StreamOptions{StreamGenerationTimeout: 10 * time.Minute},
 		AsyncOptions: AsyncOptions{
@@ -36,6 +39,7 @@ func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 	if got.CommandAskJobTimeout != explicit {
 		t.Fatalf("explicit CommandAskJobTimeout = %v, want %v", got.CommandAskJobTimeout, explicit)
 	}
+
 	if err := validateServiceOptions(got); err != nil {
 		t.Fatalf("validateServiceOptions() error = %v", err)
 	}
@@ -77,6 +81,7 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 
 			opts := withDefaultOptions(&test.opts)
 			err := validateServiceOptions(opts)
+
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("validateServiceOptions() error = %v, want substring %q", err, test.want)
 			}

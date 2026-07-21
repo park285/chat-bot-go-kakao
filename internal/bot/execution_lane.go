@@ -13,9 +13,6 @@ const (
 	ExecutionLaneDraw     = bottypes.ExecutionLaneDraw
 )
 
-// 기존 package-local 호출부를 위한 호환 별칭이다.
-type executionLane = ExecutionLane
-
 const (
 	executionLaneStandard = ExecutionLaneStandard
 	executionLaneDraw     = ExecutionLaneDraw
@@ -38,13 +35,4 @@ func executionLaneForMessage(text string) ExecutionLane {
 	}
 
 	return ExecutionLaneStandard
-}
-
-func executionLaneForCommand(kind parse.CommandKind) ExecutionLane {
-	switch kind {
-	case parse.CommandDrawImage, parse.CommandDrawImageEdit:
-		return ExecutionLaneDraw
-	default:
-		return ExecutionLaneStandard
-	}
 }

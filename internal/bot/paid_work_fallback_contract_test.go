@@ -9,6 +9,7 @@ func TestPaidWorkLimiterSerializesIdentityLessLanes(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(standard fallback) failed")
 	}
+
 	draw, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(draw fallback) failed")
@@ -28,6 +29,7 @@ func TestPaidWorkLimiterKeepsDifferentFallbackThreadsIndependent(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(first fallback) failed")
 	}
+
 	second, ok := ResolveExecutionPartition("", "room", "thread-b", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(second fallback) failed")
@@ -38,6 +40,7 @@ func TestPaidWorkLimiterKeepsDifferentFallbackThreadsIndependent(t *testing.T) {
 	}
 
 	limiter := newPaidWorkLimiter(0, 0)
+
 	releaseFirst, err := limiter.acquire(t.Context(), first)
 	if err != nil {
 		t.Fatalf("acquire first fallback: %v", err)
@@ -48,5 +51,6 @@ func TestPaidWorkLimiterKeepsDifferentFallbackThreadsIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("acquire independent fallback while first active: %v", err)
 	}
+
 	releaseSecond()
 }

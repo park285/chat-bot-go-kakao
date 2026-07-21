@@ -32,6 +32,7 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 	}
 
 	incoming := incomingMessageFromIris(msg)
+
 	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
 
 	role := irisroute.Classify(incoming.Route)

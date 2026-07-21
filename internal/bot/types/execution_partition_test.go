@@ -15,9 +15,11 @@ func TestExecutionPartitionEncodingAndFallback(t *testing.T) {
 	if got, want := standard.OrderingPartitionKey(), "user-1\x1fstandard"; got != want {
 		t.Fatalf("identified ordering key = %q, want %q", got, want)
 	}
+
 	if standard.PaidWorkKey() != standard.OrderingPartitionKey() {
 		t.Fatal("identified durable and paid-work keys diverged")
 	}
+
 	if standard.Identity() != "user-1" || standard.Lane() != ExecutionLaneStandard || standard.IsFallback() {
 		t.Fatalf("identified partition metadata = %#v", standard)
 	}
@@ -26,9 +28,11 @@ func TestExecutionPartitionEncodingAndFallback(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(fallback) failed")
 	}
+
 	if got, want := fallback.PaidWorkKey(), "room-thread\x1froom\x1fthread"; got != want {
 		t.Fatalf("fallback paid-work key = %q, want %q", got, want)
 	}
+
 	if fallback.OrderingPartitionKey() != "" || !fallback.IsFallback() || fallback.Identity() != "" {
 		t.Fatalf("fallback partition metadata = %#v", fallback)
 	}
@@ -41,6 +45,7 @@ func TestFallbackPaidWorkCoordinateIsLaneIndependent(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(standard fallback) failed")
 	}
+
 	draw, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(draw fallback) failed")
@@ -49,6 +54,7 @@ func TestFallbackPaidWorkCoordinateIsLaneIndependent(t *testing.T) {
 	if standard.PaidWorkCoordinate() != draw.PaidWorkCoordinate() {
 		t.Fatalf("fallback coordinates differ by lane: standard=%#v draw=%#v", standard.PaidWorkCoordinate(), draw.PaidWorkCoordinate())
 	}
+
 	if standard.PaidWorkKey() != draw.PaidWorkKey() {
 		t.Fatalf("fallback diagnostic keys differ by lane: %q != %q", standard.PaidWorkKey(), draw.PaidWorkKey())
 	}
@@ -61,6 +67,7 @@ func TestFallbackScopeCanonicalizesIncompleteRoomThread(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(thread-a fallback) failed")
 	}
+
 	threadB, ok := ResolveExecutionPartition("", "", "thread-b", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(thread-b fallback) failed")
@@ -69,6 +76,7 @@ func TestFallbackScopeCanonicalizesIncompleteRoomThread(t *testing.T) {
 	if threadA.PaidWorkCoordinate() != threadB.PaidWorkCoordinate() {
 		t.Fatalf("empty-room fallback retained unusable thread identity: a=%#v b=%#v", threadA.PaidWorkCoordinate(), threadB.PaidWorkCoordinate())
 	}
+
 	if got, want := threadA.PaidWorkKey(), "room-thread\x1f"; got != want {
 		t.Fatalf("empty-room fallback key = %q, want %q", got, want)
 	}
@@ -80,9 +88,11 @@ func TestExecutionPartitionRejectsUnknownLane(t *testing.T) {
 	if _, ok := ResolveExecutionPartition("user", "room", "thread", ExecutionLane("unknown")); ok {
 		t.Fatal("ResolveExecutionPartition() accepted an unknown lane")
 	}
+
 	if (ExecutionPartition{}).Valid() {
 		t.Fatal("zero execution partition is valid")
 	}
+
 	if (ExecutionPartitionKey{}).Valid() {
 		t.Fatal("zero execution partition key is valid")
 	}
@@ -94,6 +104,7 @@ func TestExecutionPartitionResolverAllocationBudget(t *testing.T) {
 		if !ok {
 			panic("identified partition resolution failed")
 		}
+
 		executionPartitionSink = partition
 	})
 	if identifiedAllocs != 0 {
@@ -105,6 +116,7 @@ func TestExecutionPartitionResolverAllocationBudget(t *testing.T) {
 		if !ok {
 			panic("fallback partition resolution failed")
 		}
+
 		executionPartitionSink = partition
 	})
 	if fallbackAllocs != 0 {
@@ -117,6 +129,7 @@ func BenchmarkResolveExecutionPartition(b *testing.B) {
 
 	for range b.N {
 		partition, _ := ResolveExecutionPartition("user-123", "room", "thread", ExecutionLaneStandard)
+
 		executionPartitionSink = partition
 	}
 }
@@ -126,6 +139,7 @@ func BenchmarkResolveFallbackExecutionPartition(b *testing.B) {
 
 	for range b.N {
 		partition, _ := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
+
 		executionPartitionSink = partition
 	}
 }

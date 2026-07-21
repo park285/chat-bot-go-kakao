@@ -26,6 +26,7 @@ func TestIsDrawWorkMatchesCommandParser(t *testing.T) {
 
 			parsed := ParseCommand(test.raw)
 			got := IsDrawWork(test.raw)
+
 			if got != test.wantDraw {
 				t.Fatalf("IsDrawWork(%q) = %t, want %t", test.raw, got, test.wantDraw)
 			}

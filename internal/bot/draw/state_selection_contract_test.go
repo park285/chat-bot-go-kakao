@@ -89,6 +89,7 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
 	}
+
 	if request.Edit() != nil {
 		t.Fatalf("oversized state edit = %#v, want fresh generation", request.Edit())
 	}

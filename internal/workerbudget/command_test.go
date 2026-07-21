@@ -15,6 +15,7 @@ func TestCalculateAskTimeoutBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CalculateAskTimeoutBudget() error = %v", err)
 	}
+
 	if budget.StreamTimeout != 600*time.Second || budget.CleanupTimeout != 15*time.Second || budget.Minimum != 615*time.Second {
 		t.Fatalf("budget = %#v, want 600s + 15s = 615s", budget)
 	}
@@ -87,6 +88,7 @@ func TestDurationMillisecondConversions(t *testing.T) {
 			t.Fatalf("DurationFromMilliseconds(%d) error = nil", value)
 		}
 	}
+
 	if _, err := MillisecondsCeil("timeout", 0); err == nil {
 		t.Fatal("MillisecondsCeil(0) error = nil")
 	}
@@ -98,6 +100,7 @@ func TestCalculateAskTimeoutBudgetAllocationBudget(t *testing.T) {
 		if err != nil {
 			panic(err)
 		}
+
 		askTimeoutBudgetSink = budget
 	})
 	if allocations != 0 {
@@ -110,6 +113,7 @@ func BenchmarkCalculateAskTimeoutBudget(b *testing.B) {
 
 	for b.Loop() {
 		budget, _ := CalculateAskTimeoutBudget(600*time.Second, 15*time.Second)
+
 		askTimeoutBudgetSink = budget
 	}
 }

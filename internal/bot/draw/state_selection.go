@@ -38,6 +38,7 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta
 
 		return nil, false
 	}
+
 	if !ok || state == nil {
 		return nil, false
 	}

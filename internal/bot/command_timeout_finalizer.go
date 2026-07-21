@@ -19,6 +19,7 @@ func commandInboxOutcome(
 	if outcome != workerpool.JobOutcomeTimeout {
 		return outcome
 	}
+
 	if service == nil || meta == nil {
 		return outcome
 	}
