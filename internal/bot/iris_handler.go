@@ -30,6 +30,10 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 		return
 	}
 
+	if partition, ok := ResolveWebhookExecutionPartition(msg); ok {
+		ctx = withExecutionPartition(ctx, partition)
+	}
+
 	incoming := incomingMessageFromIris(msg)
 
 	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
