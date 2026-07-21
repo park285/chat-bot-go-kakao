@@ -11,6 +11,22 @@ func applyBotDrawWorkerProfileEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load ChatBotGo job worker profile: %w", err)
 	}
 
+	if profile.Source != "env" {
+		askTimeout, err := durationFromMillisecondsChecked("command.ask_timeout_ms", profile.Command.AskTimeoutMS)
+		if err != nil {
+			return fmt.Errorf("validate ChatBotGo job worker profile: %w", err)
+		}
+
+		cleanupTimeout, err := durationFromMillisecondsChecked("command.cleanup_timeout_ms", profile.Command.CleanupTimeoutMS)
+		if err != nil {
+			return fmt.Errorf("validate ChatBotGo job worker profile: %w", err)
+		}
+
+		if err := validateCommandAskTimeout(askTimeout, cfg.CLIProxyStreamTimeout, cleanupTimeout); err != nil {
+			return fmt.Errorf("validate ChatBotGo job worker profile: %w", err)
+		}
+	}
+
 	cfg.DrawWorkers = profile.DrawPool.Workers
 	cfg.DrawQueueSize = profile.DrawPool.QueueSize
 	cfg.DrawWorkerProfile = profile
