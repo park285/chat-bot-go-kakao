@@ -22,8 +22,10 @@ const (
 type ExecutionLane string
 
 const (
+	// ExecutionLaneStandard orders ordinary command and conversation work.
 	ExecutionLaneStandard ExecutionLane = "standard"
-	ExecutionLaneDraw     ExecutionLane = "draw"
+	// ExecutionLaneDraw orders image generation and image edit work.
+	ExecutionLaneDraw ExecutionLane = "draw"
 )
 
 // Keep private aliases for package-local call sites while making the domain
@@ -49,26 +51,32 @@ type ExecutionPartition struct {
 	paidWorkKey          string
 }
 
+// Identity returns the normalized user identity, or an empty string for fallback work.
 func (p ExecutionPartition) Identity() string {
 	return p.identity
 }
 
+// Lane returns the execution lane selected for the work.
 func (p ExecutionPartition) Lane() ExecutionLane {
 	return p.lane
 }
 
+// OrderingPartitionKey returns the legacy-compatible raw key hashed by the durable inbox.
 func (p ExecutionPartition) OrderingPartitionKey() string {
 	return p.orderingPartitionKey
 }
 
+// PaidWorkKey returns the in-memory limiter key for this execution partition.
 func (p ExecutionPartition) PaidWorkKey() string {
 	return p.paidWorkKey
 }
 
+// IsFallback reports whether the partition uses the identity-less room/thread boundary.
 func (p ExecutionPartition) IsFallback() bool {
 	return p.Valid() && p.identity == ""
 }
 
+// Valid reports whether the resolver produced a usable execution partition.
 func (p ExecutionPartition) Valid() bool {
 	return p.lane.valid() && p.paidWorkKey != ""
 }
