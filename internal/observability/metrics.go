@@ -18,6 +18,7 @@ type WebhookDiagnostics = obsmetrics.WebhookDiagnostics
 type Metrics struct {
 	*obsmetrics.WebhookMetrics
 	*mentionInboxMetrics
+	*artifactDeliveryMetrics
 	questionHelpMetrics
 
 	botAskAccepted                   atomic.Uint64
@@ -78,6 +79,7 @@ func NewMetrics() *Metrics {
 		guardEvaluations:           newGuardEvaluationMetric(),
 		webSearch:                  newWebSearchMetrics(),
 		answer:                     newAnswerMetrics(),
+		artifactDeliveryMetrics:    newArtifactDeliveryMetrics(),
 		mentionInboxMetrics:        newMentionInboxMetrics(),
 	}
 }

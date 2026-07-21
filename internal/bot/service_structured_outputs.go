@@ -1,10 +1,12 @@
 package bot
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -12,6 +14,7 @@ import (
 )
 
 const (
+	structuredBotResponseFormatName = "bot_response"
 	structuredLawResponseFormatName = "law_response"
 	structuredSimResponseFormatName = "sim_response"
 )
@@ -19,6 +22,7 @@ const (
 type answerOutput struct {
 	ReplyText   string
 	StorageText string
+	Artifact    *artifact.Prepared
 }
 
 func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool {
@@ -27,7 +31,7 @@ func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 	}
 
 	switch commandKind {
-	case parse.CommandLaw, parse.CommandSimStart, parse.CommandSimAction:
+	case parse.CommandAsk, parse.CommandLaw, parse.CommandSimStart, parse.CommandSimAction:
 		return true
 	default:
 		return false
@@ -36,6 +40,8 @@ func (s *Service) shouldUseStructuredOutputs(commandKind parse.CommandKind) bool
 
 func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *cliproxy.ResponseFormat {
 	switch commandKind {
+	case parse.CommandAsk:
+		return structuredResponseFormatForSchema(structuredBotResponseFormatName, s.structuredOutput.schema)
 	case parse.CommandLaw:
 		return structuredResponseFormatForSchema(structuredLawResponseFormatName, s.structuredOutput.lawSchema)
 	case parse.CommandSimStart, parse.CommandSimAction:
@@ -43,6 +49,52 @@ func (s *Service) structuredResponseFormat(commandKind parse.CommandKind) *clipr
 	default:
 		return nil
 	}
+}
+
+func prepareQuestionAnswerOutput(
+	s *Service,
+	meta *messageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+	model string,
+	rawAnswer string,
+) (answerOutput, error) {
+	if commandKind != parse.CommandAsk || !s.shouldUseStructuredOutputs(commandKind) || s.structuredOutput.renderer == nil {
+		return s.prepareAnswerOutput(meta, promptText, commandKind, model, rawAnswer), nil
+	}
+
+	parsed, parseMeta, err := botresponse.ParseForModel(model, rawAnswer)
+	if err != nil {
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_failed", err)
+
+		return answerOutput{}, fmt.Errorf("parse strict question response: %w", err)
+	}
+
+	if parseMeta.UsedFallback {
+		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
+	}
+
+	if parsed.ResponseMode != botresponse.ModeArtifact {
+		return prepareParsedAnswerOutput(s, meta, promptText, commandKind, parsed), nil
+	}
+
+	prepared, err := artifact.Prepare(artifact.Request{
+		Format:   artifact.Format(parsed.Artifact.Format),
+		FileName: parsed.Artifact.FileName,
+		Language: parsed.Artifact.Language,
+		Content:  parsed.Artifact.Content,
+	})
+	if err != nil {
+		return answerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
+	}
+
+	storageText := strings.TrimSpace(parsed.AnswerBody)
+
+	return answerOutput{
+		ReplyText:   s.renderAnswerOutput(storageText),
+		StorageText: storageText,
+		Artifact:    prepared,
+	}, nil
 }
 
 func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, commandKind parse.CommandKind, model, rawAnswer string) answerOutput {
@@ -65,7 +117,18 @@ func (s *Service) prepareAnswerOutput(meta *messageContext, promptText string, c
 		logStructuredOutputFallback(s.logger, s.logAnswerPipelineStage, meta, commandKind, "parse_recovered", nil)
 	}
 
-	storageText = strings.TrimSpace(parsed.AnswerBody)
+	return prepareParsedAnswerOutput(s, meta, promptText, commandKind, parsed)
+}
+
+func prepareParsedAnswerOutput(
+	s *Service,
+	meta *messageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+	parsed botresponse.AssistantResponse,
+) answerOutput {
+	storageText := strings.TrimSpace(parsed.AnswerBody)
+	compactCasual := answer.ShouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if compactCasual {
 		return compactCasualAnswerOutput(storageText, s.renderAnswerOutput)

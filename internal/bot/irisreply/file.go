@@ -37,13 +37,39 @@ type fileReplySender interface {
 var _ fileReplySender = (*Sender)(nil)
 
 func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCommand) error {
+	_, err := a.sendFileReplyResult(ctx, command, false)
+	if err != nil {
+		return fmt.Errorf("send iris file reply: %w", err)
+	}
+
+	return nil
+}
+
+// SendFileReplyConfirmed는 file reply의 확인된 admission 결과를 반환한다.
+func (a *Sender) SendFileReplyConfirmed(
+	ctx context.Context,
+	command bottypes.FileReplyCommand,
+) (DeliveryOutcome, error) {
+	outcome, err := a.sendFileReplyResult(ctx, command, true)
+	if err != nil {
+		return DeliveryUnknown, fmt.Errorf("send confirmed iris file reply: %w", err)
+	}
+
+	return outcome, nil
+}
+
+func (a *Sender) sendFileReplyResult(
+	ctx context.Context,
+	command bottypes.FileReplyCommand,
+	reportOutcome bool,
+) (DeliveryOutcome, error) {
 	client, resolveErr := a.resolveIrisFileSender()
 	if resolveErr != nil {
-		return fmt.Errorf("resolve Iris file sender: %w", resolveErr)
+		return DeliveryUnknown, fmt.Errorf("resolve Iris file sender: %w", resolveErr)
 	}
 
 	if validationErr := validateFileReplyCommand(command); validationErr != nil {
-		return fmt.Errorf("validate iris file reply command: %w", validationErr)
+		return DeliveryUnknown, fmt.Errorf("validate iris file reply command: %w", validationErr)
 	}
 
 	// 제한된 429 및 멱등 transport retry는 iris-client-go가 소유합니다.
@@ -54,14 +80,22 @@ func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCo
 		buildSendOptions(command.ThreadID, command.ThreadScope, command.ClientRequestID)...,
 	)
 	if err != nil {
-		return fmt.Errorf("send iris file reply: %w", err)
+		if reportOutcome && isAlreadyAdmittedConflict(err) {
+			return DeliveryConflict, nil
+		}
+
+		return DeliveryUnknown, fmt.Errorf("send iris file reply: %w", err)
 	}
 
 	if err := a.confirmFileReply(ctx, accepted); err != nil {
-		return fmt.Errorf("confirm iris file reply: %w", err)
+		return DeliveryUnknown, fmt.Errorf("confirm iris file reply: %w", err)
 	}
 
-	return nil
+	if reportOutcome {
+		return deliveryOutcomeFromAccepted(accepted), nil
+	}
+
+	return DeliveryUnknown, nil
 }
 
 func (a *Sender) SendFilePathReply(ctx context.Context, command bottypes.FilePathReplyCommand) error {

@@ -63,7 +63,7 @@ func (r serviceAnswerRuntime) LoadQuestionReply(ctx context.Context, meta *messa
 
 func (r serviceAnswerRuntime) StageQuestionReply(ctx context.Context, meta *messageContext, staged answer.StagedReply) (answer.StagedReply, error) {
 	result, err := stageQuestionReply(ctx, r.Service, meta, usage.StagedReply{
-		ReplyText: staged.ReplyText, StorageText: staged.StorageText,
+		ReplyText: staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
 		CachedInput: staged.Usage.CachedInput, ReasoningOutput: staged.Usage.ReasoningOutput, Model: staged.Model,
 	})
@@ -77,7 +77,7 @@ func (r serviceAnswerRuntime) StageQuestionReply(ctx context.Context, meta *mess
 func stagedReplyToAnswer(staged usage.StagedReply) answer.StagedReply {
 	return answer.StagedReply{
 		CanonicalMessageID: staged.CanonicalMessageID,
-		ReplyText:          staged.ReplyText, StorageText: staged.StorageText,
+		ReplyText:          staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
 		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ThreadScope: staged.ThreadScope, ClientRequestID: staged.ClientRequestID,
 		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
 		CaptureThreadID: staged.CaptureThreadID, MemoryEnabled: staged.MemoryEnabled,

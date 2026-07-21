@@ -34,3 +34,21 @@ func TestPromiseCorrectionMetricsExposeOnlyBoundedStatus(t *testing.T) {
 		t.Fatalf("metric exposed unbounded status:\n%s", body)
 	}
 }
+
+func TestArtifactDeliveryMetricsExposeOnlyBoundedLabels(t *testing.T) {
+	t.Parallel()
+
+	metrics := NewMetrics()
+	metrics.ObserveBotArtifactReply("html", "fresh")
+	metrics.ObserveBotArtifactReply("FORMAT_SENTINEL", "fresh")
+	metrics.ObserveBotArtifactReply("html", "STATUS_SENTINEL")
+
+	body := renderMetrics(t, metrics)
+	if !strings.Contains(body, `chat_bot_answer_artifact_delivery_total{format="html",status="fresh"} 1`) {
+		t.Fatalf("artifact metric missing:\n%s", body)
+	}
+
+	if strings.Contains(body, "SENTINEL") {
+		t.Fatalf("metric exposed unbounded artifact label:\n%s", body)
+	}
+}

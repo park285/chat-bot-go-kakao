@@ -4,13 +4,34 @@ package bot
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
 )
+
+type confirmedFileReplyStub struct {
+	stubReplier
+
+	command FileReplyCommand
+	payload []byte
+	outcome irisreply.DeliveryOutcome
+	err     error
+}
+
+func (s *confirmedFileReplyStub) SendFileReplyConfirmed(_ context.Context, command FileReplyCommand) (irisreply.DeliveryOutcome, error) {
+	s.command = command
+	if command.ReaderAt != nil && command.ByteLength >= 0 {
+		s.payload, _ = io.ReadAll(io.NewSectionReader(command.ReaderAt, 0, command.ByteLength))
+	}
+
+	return s.outcome, s.err
+}
 
 type blockFailOutbox struct{}
 
@@ -82,6 +103,29 @@ func TestSendAnswerConfirmedFailsClosedWithoutConfirmedSender(t *testing.T) {
 	}
 	if len(replier.messages) != 0 {
 		t.Fatalf("legacy replies = %#v, want none", replier.messages)
+	}
+}
+
+func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t *testing.T) {
+	fileReply := &confirmedFileReplyStub{outcome: irisreply.DeliveryDuplicate}
+	svc := newTestService(t, &stubSessionStore{}, &stubMemoryContextClient{}, &stubPublisher{}, &stubGenerator{}, fileReply, allowGuard{}, nil, Options{})
+	prepared := &artifact.Prepared{
+		Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello"),
+	}
+	staged := answer.StagedReply{
+		RoomID: captureTestRoomID, ThreadID: captureTestThreadID, ThreadScope: 2,
+		ClientRequestID: "artifact-request-1", Artifact: prepared,
+	}
+
+	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged)
+	if !sent || outcome != answer.DeliveryDuplicate {
+		t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want duplicate/true", outcome, sent)
+	}
+	if got := string(fileReply.payload); got != "hello" {
+		t.Fatalf("file payload = %q, want hello", got)
+	}
+	if fileReply.command.FileName != "notes.txt" || fileReply.command.ContentType != "text/plain" || fileReply.command.ClientRequestID != "artifact-request-1" {
+		t.Fatalf("file command = %#v", fileReply.command)
 	}
 }
 

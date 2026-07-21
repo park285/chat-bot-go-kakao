@@ -221,6 +221,12 @@ func validateAnswerOutputs(
 		}
 	}
 
+	if output.Artifact != nil {
+		if err := validateAnswerText(protection, string(output.Artifact.Content), true); err != nil {
+			return fmt.Errorf("validate artifact content: %w", err)
+		}
+	}
+
 	return nil
 }
 
