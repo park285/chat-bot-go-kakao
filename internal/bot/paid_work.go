@@ -17,6 +17,7 @@ const (
 
 var (
 	ErrPaidWorkIdentityUnavailable = errors.New("paid work execution partition unavailable")
+	ErrPaidWorkLaneMismatch        = errors.New("paid work execution lane mismatch")
 	ErrPaidWorkQueueFull           = errors.New("paid work user queue full")
 	ErrPaidWorkWaitTimeout         = errors.New("paid work user wait timeout")
 )
@@ -174,7 +175,20 @@ func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey string, slot *paidWo
 	}
 }
 
-func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
+func paidWorkPartition(ctx context.Context, meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
+	if partition, ok := executionPartitionFromContext(ctx); ok {
+		if partition.Lane() != lane {
+			return ExecutionPartition{}, fmt.Errorf(
+				"%w: resolved=%s requested=%s",
+				ErrPaidWorkLaneMismatch,
+				partition.Lane(),
+				lane,
+			)
+		}
+
+		return partition, nil
+	}
+
 	if meta == nil {
 		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
 	}
@@ -192,7 +206,7 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext
 		return func() {}, true
 	}
 
-	partition, err := paidWorkPartition(meta, lane)
+	partition, err := paidWorkPartition(ctx, meta, lane)
 	if err == nil {
 		var release func()
 
