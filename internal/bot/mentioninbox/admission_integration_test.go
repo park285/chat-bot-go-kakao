@@ -31,6 +31,52 @@ func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	assertAdmissionBoundaryClaim(t, pool)
 }
 
+func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
+	t.Parallel()
+
+	rootThreadID := "150"
+	rootScope := 1
+	threadScope := 2
+
+	tests := []struct {
+		name        string
+		threadScope *int
+		wantThread  string
+	}{
+		{name: "root return opens thread under return message", threadScope: &rootScope, wantThread: "200"},
+		{name: "existing thread return stays in observed thread", threadScope: &threadScope, wantThread: "150"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			pool := newMentionInboxTestPool(t)
+			recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+			returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+
+			applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+			applyAdmission(t, pool, recorder, returnWebhookWithThreadScope("return", "1", "200", "9001", &rootThreadID, test.threadScope), returnedAt)
+
+			var (
+				gotThread string
+				gotScope  int
+			)
+
+			if err := pool.QueryRow(t.Context(), `
+				SELECT reply_thread_id, reply_thread_scope
+				FROM mention_digest_claims
+				WHERE return_message_id = '200'`).Scan(&gotThread, &gotScope); err != nil {
+				t.Fatalf("load mention digest route: %v", err)
+			}
+
+			if gotThread != test.wantThread || gotScope != 2 {
+				t.Fatalf("claim reply route = (%q, %d), want (%q, 2)", gotThread, gotScope, test.wantThread)
+			}
+		})
+	}
+}
+
 func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{

@@ -76,14 +76,19 @@ func mentionWebhook(messageID, roomID, chatLogID, senderUserID, senderName, targ
 }
 
 func returnWebhook(messageID, roomID, chatLogID, targetUserID string, threadID *string) *webhook.Message {
+	return returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID, threadID, nil)
+}
+
+func returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID string, threadID *string, threadScope *int) *webhook.Message {
 	return &webhook.Message{
 		Room: roomID,
 		JSON: &webhook.MessageJSON{
-			MessageID: messageID,
-			ChatID:    roomID,
-			ChatLogID: chatLogID,
-			UserID:    targetUserID,
-			ThreadID:  threadID,
+			MessageID:   messageID,
+			ChatID:      roomID,
+			ChatLogID:   chatLogID,
+			UserID:      targetUserID,
+			ThreadID:    threadID,
+			ThreadScope: threadScope,
 		},
 	}
 }

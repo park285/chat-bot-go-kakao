@@ -54,7 +54,7 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 
 	input.roomID, _ = CanonicalPositiveID(roomID)
 	input.sourceMessage, input.validMessageID = CanonicalPositiveID(payload.ChatLogID)
-	input.replyThreadID, input.validThread = replyThreadTarget(payload.ThreadID, input.sourceMessage, input.validMessageID)
+	input.replyThreadID, input.validThread = replyThreadTarget(payload.ThreadID, payload.ThreadScope, input.sourceMessage, input.validMessageID)
 	input.mentions = normalizedWebhookMentions(payload.Mentions, payload.Attachment)
 
 	return input
@@ -79,8 +79,17 @@ func normalizedWebhookMentions(webhookMentions []webhook.WebhookMention, attachm
 	return mentions.NormalizedTargets(targets)
 }
 
-func replyThreadTarget(observedThreadID *string, sourceMessageID string, validSourceMessageID bool) (string, bool) {
-	if observedThreadID != nil && strings.TrimSpace(*observedThreadID) != "" {
+func replyThreadTarget(
+	observedThreadID *string,
+	observedThreadScope *int,
+	sourceMessageID string,
+	validSourceMessageID bool,
+) (string, bool) {
+	if observedThreadScope != nil && *observedThreadScope >= 2 {
+		if observedThreadID == nil {
+			return "", false
+		}
+
 		return CanonicalPositiveID(*observedThreadID)
 	}
 
