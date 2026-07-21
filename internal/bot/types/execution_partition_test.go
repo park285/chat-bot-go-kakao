@@ -34,6 +34,46 @@ func TestExecutionPartitionEncodingAndFallback(t *testing.T) {
 	}
 }
 
+func TestFallbackPaidWorkCoordinateIsLaneIndependent(t *testing.T) {
+	t.Parallel()
+
+	standard, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneStandard)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(standard fallback) failed")
+	}
+	draw, ok := ResolveExecutionPartition("", "room", "thread", ExecutionLaneDraw)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(draw fallback) failed")
+	}
+
+	if standard.PaidWorkCoordinate() != draw.PaidWorkCoordinate() {
+		t.Fatalf("fallback coordinates differ by lane: standard=%#v draw=%#v", standard.PaidWorkCoordinate(), draw.PaidWorkCoordinate())
+	}
+	if standard.PaidWorkKey() != draw.PaidWorkKey() {
+		t.Fatalf("fallback diagnostic keys differ by lane: %q != %q", standard.PaidWorkKey(), draw.PaidWorkKey())
+	}
+}
+
+func TestFallbackScopeCanonicalizesIncompleteRoomThread(t *testing.T) {
+	t.Parallel()
+
+	threadA, ok := ResolveExecutionPartition("", "", "thread-a", ExecutionLaneStandard)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(thread-a fallback) failed")
+	}
+	threadB, ok := ResolveExecutionPartition("", "", "thread-b", ExecutionLaneDraw)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(thread-b fallback) failed")
+	}
+
+	if threadA.PaidWorkCoordinate() != threadB.PaidWorkCoordinate() {
+		t.Fatalf("empty-room fallback retained unusable thread identity: a=%#v b=%#v", threadA.PaidWorkCoordinate(), threadB.PaidWorkCoordinate())
+	}
+	if got, want := threadA.PaidWorkKey(), "room-thread\x1f"; got != want {
+		t.Fatalf("empty-room fallback key = %q, want %q", got, want)
+	}
+}
+
 func TestExecutionPartitionRejectsUnknownLane(t *testing.T) {
 	t.Parallel()
 
@@ -42,6 +82,9 @@ func TestExecutionPartitionRejectsUnknownLane(t *testing.T) {
 	}
 	if (ExecutionPartition{}).Valid() {
 		t.Fatal("zero execution partition is valid")
+	}
+	if (ExecutionPartitionKey{}).Valid() {
+		t.Fatal("zero execution partition key is valid")
 	}
 }
 
@@ -53,8 +96,8 @@ func TestExecutionPartitionResolverAllocationBudget(t *testing.T) {
 		}
 		executionPartitionSink = partition
 	})
-	if identifiedAllocs > 1 {
-		t.Fatalf("identified partition allocations = %.2f, want <= 1", identifiedAllocs)
+	if identifiedAllocs != 0 {
+		t.Fatalf("identified partition allocations = %.2f, want 0", identifiedAllocs)
 	}
 
 	fallbackAllocs := testing.AllocsPerRun(1000, func() {
@@ -64,8 +107,8 @@ func TestExecutionPartitionResolverAllocationBudget(t *testing.T) {
 		}
 		executionPartitionSink = partition
 	})
-	if fallbackAllocs > 1 {
-		t.Fatalf("fallback partition allocations = %.2f, want <= 1", fallbackAllocs)
+	if fallbackAllocs != 0 {
+		t.Fatalf("fallback partition allocations = %.2f, want 0", fallbackAllocs)
 	}
 }
 
