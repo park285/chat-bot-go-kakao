@@ -11,14 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  diagnose-pre-commit:
+  validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - name: Checkout target commit
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
-          ref: 6be73659d1158c66026837d01ea24044517a4031
+          ref: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
           fetch-depth: 0
           persist-credentials: false
 
@@ -28,36 +28,33 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Responsibility gate
-        run: ./scripts/check-responsibility-gate.sh
-
-      - name: Modern Go syntax gate
-        run: ./scripts/check-modern-go.sh
-
-      - name: Formatter gate
-        shell: bash
+      - name: Verify production dependency
         run: |
           set -euo pipefail
-          source scripts/lib/go-tooling.sh
-          ensure_golangci_lint
-          "${GOLANGCI_LINT_BIN}" fmt --diff
+          GOWORK=off go list -m github.com/park285/iris-client-go | tee /tmp/iris-client-module.txt
+          grep -Fx 'github.com/park285/iris-client-go v1.1.0' /tmp/iris-client-module.txt
 
-      - name: Go fix drift gate
-        shell: bash
+      - name: Focused file reply tests
         run: |
           set -euo pipefail
-          GO_FIX_LOG_PREFIX=diagnose
-          source scripts/lib/go-fix-drift.sh
-          source scripts/lib/go-tooling.sh
-          check_go_fix_drift
+          go test -count=1 ./internal/bot/irisreply ./internal/bot ./internal/app
+          go test -race -count=1 ./internal/bot/irisreply ./internal/bot
 
-      - name: Go vet
-        run: go vet ./...
+      - name: Pre-commit checks
+        run: ./scripts/pre-commit-go-checks.sh
 
-      - name: Full golangci-lint
-        shell: bash
+      - name: Canonical build
+        run: ./scripts/build-go-binaries.sh
+
+      - name: Verify production binary metadata
         run: |
           set -euo pipefail
-          source scripts/lib/go-tooling.sh
-          ensure_golangci_lint
-          "${GOLANGCI_LINT_BIN}" run
+          go version -m bin/bot | tee /tmp/bot-build-metadata.txt
+          grep -F $'dep\tgithub.com/park285/iris-client-go\tv1.1.0\t' /tmp/bot-build-metadata.txt
+
+      - name: Full blocking pre-push gate
+        env:
+          PRE_PUSH_MODE: full
+          BASE_SHA: 1e776dff01b4551a4782089537ee794a9c0a33b4
+          HEAD_SHA: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
+        run: ./scripts/ci/pre-push-gate.sh
