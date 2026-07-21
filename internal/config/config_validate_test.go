@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateRejectsRetiredSessionAllowedModels(t *testing.T) {
@@ -33,6 +34,34 @@ func TestValidateBotRejectsNonTerraChatModel(t *testing.T) {
 	}
 
 	t.Fatalf("validateBotCLIProxy() problems = %q, want Terra-only rejection", problems)
+}
+
+func TestValidateBotRejectsAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+	cfg.CommandAskJobTimeout = 10 * time.Minute
+	cfg.CommandCleanupTimeout = 15 * time.Second
+
+	assertErrorContainsAll(t, cfg.ValidateBot(),
+		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms",
+	)
+}
+
+func TestValidateBotAcceptsAskJobTimeoutWithStreamCleanupHeadroom(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.CLIProxyStreamTimeout = 10 * time.Minute
+	cfg.CommandAskJobTimeout = 10*time.Minute + 15*time.Second
+	cfg.CommandCleanupTimeout = 15 * time.Second
+
+	if err := cfg.ValidateBot(); err != nil {
+		t.Fatalf("ValidateBot() error = %v", err)
+	}
 }
 
 func TestConfigH3EnabledRequiresCertAndKey(t *testing.T) {

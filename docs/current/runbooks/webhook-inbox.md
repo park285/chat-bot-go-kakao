@@ -10,10 +10,10 @@ The runtime claims rows with `FOR UPDATE SKIP LOCKED` and records these states:
 - `processing`: claimed; `attempts` incremented and `claimed_at` recorded
 - `retry`: a timeout, panic, cancellation, or shutdown requires another attempt
 - `succeeded`: synchronous handling or the routed command/draw/summary managed finalizer completed
-- `dead`: `max_attempts` was exhausted
+- `dead`: `max_attempts` was exhausted or processing reached a confirmed permanent failure
 - `stale`: the configured inbox/managed queue age was exceeded
 
-Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. 동일한 `room + thread`의 bounded SHA-256 ordering key에서는 앞 row가 terminal 상태가 되기 전까지 다음 row를 claim하지 않습니다. Queue rejection after a user-visible downstream overload response is terminal processing, while shutdown/timeout/panic is retryable. A processing lease covers the inbox queue + dispatch + cleanup lifetime, the longest configured downstream queue + job + cleanup lifetime, and a safety margin. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
+Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. `ordering_key`는 `room + thread`, `ordering_partition`은 `user + execution lane`을 각각 bounded SHA-256 digest로 저장합니다. 서로 다른 사용자는 병렬 처리할 수 있고, 같은 사용자의 `standard` lane은 일반 대화와 상태 변경 명령의 순서를 보존합니다. 장기 이미지 작업만 별도 `draw` lane으로 분리되어 같은 사용자의 일반 응답을 막지 않습니다. user identity가 없거나 이전 runtime이 admission한 row의 partition은 `NULL`로 두어 해당 room/thread를 기존 방식대로 fail closed합니다. Queue rejection after a user-visible downstream overload response is terminal processing입니다. Command timeout은 cleanup context로 실패 안내 전송에 성공하면 terminal 처리하고, 안내 전송도 실패한 경우에만 retry합니다. Shutdown/panic/cancellation은 retryable입니다. A processing lease covers the inbox queue + dispatch + cleanup lifetime, the longest configured downstream queue + job + cleanup lifetime, and a safety margin. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
 
 이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 `succeeded` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
 
@@ -23,7 +23,7 @@ Terminal identity rows are retained for 7 days, then pruned automatically in bou
 
 ## Startup prerequisite
 
-Apply `scripts/migrations/0022_webhook_inbox.sql` through the normal migration binary before starting the bot:
+Apply all pending migrations through the normal migration binary before starting the bot. This includes `0027_webhook_inbox_ordering_partition.sql` for partition-aware parallel claims:
 
 ```bash
 go run ./cmd/db-migrate

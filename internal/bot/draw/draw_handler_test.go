@@ -110,7 +110,6 @@ bot:
   draw:
     accepted: "draw_accepted"
     edit_accepted: "draw_edit_accepted"
-    edit_waiting: "draw_edit_waiting"
     failed: "draw_failed"
     image_send_failed: "image_send_failed"
     no_image: "draw_no_image"

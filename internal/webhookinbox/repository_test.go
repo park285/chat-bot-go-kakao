@@ -334,7 +334,7 @@ func waitForRecoveredInboxState(t *testing.T, db *sql.DB) {
 	}
 }
 
-func newTestRepository(t *testing.T) (*Repository, *sql.DB) {
+func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *sql.DB) {
 	t.Helper()
 
 	dsn := dbtest.RequireDSN(t)
@@ -351,7 +351,7 @@ func newTestRepository(t *testing.T) (*Repository, *sql.DB) {
 
 	t.Cleanup(pool.Close)
 
-	return NewRepository(pool), db
+	return NewRepository(pool, options...), db
 }
 
 func assertInboxStatusCount(t *testing.T, db *sql.DB, status string, want int) {

@@ -85,3 +85,31 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 		})
 	}
 }
+
+func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingPartitionConstraint(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	ctx := t.Context()
+	db := dbtest.NewTempDB(t, dsn, t.Name())
+
+	if err := dbmigrate.Apply(ctx, db); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	for _, ddl := range []string{
+		"ALTER TABLE webhook_inbox DROP CONSTRAINT webhook_inbox_ordering_partition_not_blank",
+		"ALTER TABLE webhook_inbox ADD CONSTRAINT webhook_inbox_ordering_partition_not_blank CHECK (true)",
+	} {
+		if _, err := db.ExecContext(ctx, ddl); err != nil {
+			t.Fatalf("mutate webhook inbox ordering partition constraint: %v", err)
+		}
+	}
+
+	err := dbmigrate.VerifyRequiredSchema(ctx, db)
+	if err == nil {
+		t.Fatal("VerifyRequiredSchema() error = nil, want divergent ordering partition constraint failure")
+	}
+
+	if !strings.Contains(err.Error(), "webhook_inbox_ordering_partition_not_blank") {
+		t.Fatalf("VerifyRequiredSchema() error = %v, want ordering partition constraint", err)
+	}
+}

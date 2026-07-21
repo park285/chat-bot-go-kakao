@@ -269,7 +269,7 @@ func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImage(_ context.
 	})
 }
 
-func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *MessageMeta, _ string) bool {
+func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *MessageMeta) bool {
 	return d.hasPreviousState
 }
 

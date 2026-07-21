@@ -54,8 +54,8 @@ func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx con
 	draw.NewThreadReferenceHandler(newDrawPackageController(a.s)).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
 }
 
-func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta, prompt string) bool {
-	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, meta, prompt)
+func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *image.MessageMeta) bool {
+	_, hasState := newDrawPackageController(a.s).LoadPreviousDrawState(ctx, meta)
 
 	return hasState
 }

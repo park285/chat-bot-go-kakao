@@ -44,7 +44,7 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		JobTimeout:        s.workerPolicy.chatSummaryJobTimeout,
 		MaxQueueAge:       s.workerPolicy.chatSummaryMaxQueueAge,
 		AcquirePaidWork: func(ctx context.Context, meta *chatstats.MessageMeta) (func(), bool) {
-			return acquirePaidWork(ctx, s, meta)
+			return acquirePaidWork(ctx, s, meta, executionLaneStandard)
 		},
 		RejectIfBanned: func(meta *chatstats.MessageMeta) bool {
 			return s.rejectIfBanned(meta)

@@ -17,6 +17,36 @@ func TestLoad(t *testing.T) {
 	assertConfigLoad(t, cfg)
 }
 
+func TestLoadDerivesEnvAskJobTimeoutFromStreamAndCleanupTimeouts(t *testing.T) {
+	setLoadTestEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := 4*time.Minute + 15*time.Second
+	if cfg.CommandAskJobTimeout != want {
+		t.Fatalf("CommandAskJobTimeout = %v, want %v", cfg.CommandAskJobTimeout, want)
+	}
+}
+
+func TestLoadRejectsExplicitAskJobTimeoutWithoutStreamCleanupHeadroom(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
+		"version":1,
+		"profile_id":"chatbotgo-timeout-mismatch",
+		"command":{"ask_timeout_ms":180000,"cleanup_timeout_ms":15000},
+		"draw_pool":{"workers":1,"queue_size":8},
+		"validation":{"min_queue_per_worker":8}
+	}`)
+
+	_, err := Load()
+	assertErrorContainsAll(t, err,
+		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms",
+	)
+}
+
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	setLoadTestEnv(t)
 
@@ -57,7 +87,7 @@ func TestLoadDrawWorkerProfileJSONOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")
 	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-prod-draw-20260526","draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{"version":1,"profile_id":"chatbotgo-prod-draw-20260526","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`)
 
 	cfg, err := Load()
 	if err != nil {
@@ -78,6 +108,7 @@ func TestLoadWorkerProfileAppliesDurableInboxPool(t *testing.T) {
 	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON", `{
 		"version":1,
 		"profile_id":"chatbotgo-inbox-test",
+		"command":{"ask_timeout_ms":255000},
 		"inbox_pool":{"workers":3,"queue_size":24,"job_timeout_ms":42000,"max_queue_age_ms":180000,"cleanup_timeout_ms":7000},
 		"draw_pool":{"workers":1,"queue_size":8},
 		"validation":{"min_queue_per_worker":8}
@@ -101,7 +132,7 @@ func TestLoadDrawWorkerProfileJSONFileOverridesDrawEnv(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("DRAW_WORKERS", "1")
 	t.Setenv("DRAW_QUEUE_SIZE", "8")
-	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version":1,"profile_id":"chatbotgo-file-draw","draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
+	t.Setenv("CHATBOTGO_WORKER_PROFILE_JSON_FILE", writeStructuredOutputFixtureFile(t, "worker-profile.json", `{"version":1,"profile_id":"chatbotgo-file-draw","command":{"ask_timeout_ms":255000},"draw_pool":{"workers":4,"queue_size":32},"validation":{"min_queue_per_worker":8}}`))
 
 	cfg, err := Load()
 	if err != nil {

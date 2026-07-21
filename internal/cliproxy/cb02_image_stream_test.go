@@ -136,6 +136,24 @@ func TestCodexCompletedResponseOwnsImageFinality(t *testing.T) {
 	}
 }
 
+func TestCompletedResponseFailedImageCallReturnsNoImage(t *testing.T) {
+	state := &imageGenerationStreamState{}
+	payload := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"failed"}]}}`
+
+	err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, payload, "png")
+	if err != nil {
+		t.Fatalf("failed image call completion error = %v, want nil", err)
+	}
+
+	if !state.completed {
+		t.Fatal("failed image call did not complete the response stream")
+	}
+
+	if len(state.imageData) != 0 {
+		t.Fatalf("failed image call imageData = %q, want empty", state.imageData)
+	}
+}
+
 func TestCB02IncompleteStreamErrorIsDistinct_46d97e36(t *testing.T) {
 	if errors.Is(ErrIncompleteImageStream, ErrNoGeneratedImage) {
 		t.Fatal("ErrIncompleteImageStream must be distinct from ErrNoGeneratedImage")

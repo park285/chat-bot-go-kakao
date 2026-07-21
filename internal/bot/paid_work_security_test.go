@@ -13,14 +13,14 @@ func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	roomA := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
 	roomB := &messageContext{RoomID: "room-b", UserID: captureTestUserID}
 
-	keyA, err := paidWorkUserKey(roomA)
+	keyA, err := paidWorkKey(roomA, executionLaneStandard)
 	if err != nil {
-		t.Fatalf("paidWorkUserKey(room A): %v", err)
+		t.Fatalf("paidWorkKey(room A): %v", err)
 	}
 
-	keyB, err := paidWorkUserKey(roomB)
+	keyB, err := paidWorkKey(roomB, executionLaneStandard)
 	if err != nil {
-		t.Fatalf("paidWorkUserKey(room B): %v", err)
+		t.Fatalf("paidWorkKey(room B): %v", err)
 	}
 
 	if keyA != keyB {
@@ -60,6 +60,41 @@ func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("waiting same-user work did not enter after release")
 	}
+}
+
+func TestPaidWorkAdmissionSeparatesChatAndDrawLanes(t *testing.T) {
+	t.Parallel()
+
+	meta := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
+
+	chatKey, err := paidWorkKey(meta, executionLaneStandard)
+	if err != nil {
+		t.Fatalf("chat paidWorkKey: %v", err)
+	}
+
+	drawKey, err := paidWorkKey(meta, executionLaneDraw)
+	if err != nil {
+		t.Fatalf("draw paidWorkKey: %v", err)
+	}
+
+	if chatKey == drawKey {
+		t.Fatalf("chat and draw paid work keys are equal: %q", chatKey)
+	}
+
+	limiter := newPaidWorkLimiter(0, 0)
+
+	releaseDraw, err := limiter.acquire(t.Context(), drawKey)
+	if err != nil {
+		t.Fatalf("acquire draw lane: %v", err)
+	}
+	defer releaseDraw()
+
+	releaseChat, err := limiter.acquire(t.Context(), chatKey)
+	if err != nil {
+		t.Fatalf("acquire chat lane while draw is active: %v", err)
+	}
+
+	releaseChat()
 }
 
 func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
@@ -139,13 +174,20 @@ func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
 
 	service.paidWork = newPaidWorkLimiter(1, time.Millisecond)
 
-	release, err := service.paidWork.acquire(t.Context(), captureTestUserID)
+	meta := &messageContext{UserID: captureTestUserID}
+
+	key, err := paidWorkKey(meta, executionLaneStandard)
+	if err != nil {
+		t.Fatalf("paidWorkKey: %v", err)
+	}
+
+	release, err := service.paidWork.acquire(t.Context(), key)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
 	defer release()
 
-	if _, admitted := acquirePaidWork(t.Context(), service, &messageContext{UserID: captureTestUserID}); admitted {
+	if _, admitted := acquirePaidWork(t.Context(), service, meta, executionLaneStandard); admitted {
 		t.Fatal("acquirePaidWork() admitted = true, want false")
 	}
 
@@ -175,7 +217,14 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 
 	service.paidWork = newPaidWorkLimiter(1, time.Second)
 
-	release, err := service.paidWork.acquire(t.Context(), captureTestUserID)
+	meta := &messageContext{UserID: captureTestUserID}
+
+	key, err := paidWorkKey(meta, executionLaneStandard)
+	if err != nil {
+		t.Fatalf("paidWorkKey: %v", err)
+	}
+
+	release, err := service.paidWork.acquire(t.Context(), key)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
@@ -184,7 +233,7 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 	requestCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, admitted := acquirePaidWork(requestCtx, service, &messageContext{UserID: captureTestUserID}); admitted {
+	if _, admitted := acquirePaidWork(requestCtx, service, meta, executionLaneStandard); admitted {
 		t.Fatal("acquirePaidWork() admitted = true, want false")
 	}
 

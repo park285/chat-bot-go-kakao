@@ -29,9 +29,12 @@ type AdmissionRecorder interface {
 
 type RepositoryOption func(*Repository)
 
+type OrderingPartitionResolver func(*webhook.Message) string
+
 type Repository struct {
-	pool              *pgxpool.Pool
-	admissionRecorder AdmissionRecorder
+	pool                     *pgxpool.Pool
+	admissionRecorder        AdmissionRecorder
+	resolveOrderingPartition OrderingPartitionResolver
 }
 
 var ErrClaimLost = errors.New("webhook inbox claim no longer owned")
@@ -41,6 +44,12 @@ var ErrMissingMessageIdentity = errors.New("webhook inbox message has no durable
 func WithAdmissionRecorder(recorder AdmissionRecorder) RepositoryOption {
 	return func(repository *Repository) {
 		repository.admissionRecorder = recorder
+	}
+}
+
+func WithOrderingPartitionResolver(resolve OrderingPartitionResolver) RepositoryOption {
+	return func(repository *Repository) {
+		repository.resolveOrderingPartition = resolve
 	}
 }
 
@@ -75,6 +84,17 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		return fmt.Errorf("marshal webhook inbox message: %w", err)
 	}
 
+	var orderingPartition *string
+
+	if r.resolveOrderingPartition != nil {
+		partition := strings.TrimSpace(r.resolveOrderingPartition(message))
+		if partition != "" {
+			digest := orderingDigest(partition)
+
+			orderingPartition = &digest
+		}
+	}
+
 	orderingKey := StableOrderingKey(message)
 
 	tx, beginErr := r.pool.Begin(ctx)
@@ -89,7 +109,7 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 		admittedAt time.Time
 	)
 
-	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
+	if admitErr := tx.QueryRow(ctx, queryAdmit, messageID, orderingKey, orderingPartition, string(payload)).Scan(&rowID, &admittedAt); admitErr != nil {
 		if errors.Is(admitErr, pgx.ErrNoRows) {
 			return nil
 		}
@@ -117,8 +137,7 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 	return nil
 }
 
-// StableOrderingKey는 기존 Iris scheduler와 같은 room/thread 직렬화 경계를
-// bounded digest로 만들어 terminal row에 raw room/thread 식별자를 남기지 않는다.
+// StableOrderingKey는 raw room/thread 식별자를 남기지 않는 bounded claim digest다.
 func StableOrderingKey(message *webhook.Message) string {
 	room := ""
 	thread := ""
@@ -135,7 +154,11 @@ func StableOrderingKey(message *webhook.Message) string {
 		canonical = room + "\x1f" + thread
 	}
 
-	sum := sha256.Sum256([]byte(canonical))
+	return orderingDigest(canonical)
+}
+
+func orderingDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
 
 	return "sha256:" + hex.EncodeToString(sum[:])
 }

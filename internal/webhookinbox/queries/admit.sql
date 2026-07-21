@@ -1,6 +1,7 @@
 INSERT INTO webhook_inbox (
     message_id,
     ordering_key,
+    ordering_partition,
     payload,
     status,
     attempts,
@@ -8,6 +9,6 @@ INSERT INTO webhook_inbox (
     created_at,
     updated_at
 )
-VALUES ($1, $2, $3::jsonb, 'pending', 0, NOW(), NOW(), NOW())
+VALUES ($1, $2, $3, $4::jsonb, 'pending', 0, NOW(), NOW(), NOW())
 ON CONFLICT (message_id) DO NOTHING
 RETURNING id, created_at;

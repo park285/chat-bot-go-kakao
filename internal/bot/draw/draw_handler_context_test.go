@@ -57,7 +57,7 @@ func TestHandleDrawImage_EditRequestUsesPreviousGeneratedImage(t *testing.T) {
 
 func TestHandleDrawImage_EditRequestRefreshesAfterRepeatedEdits(t *testing.T) {
 	stateStore := NewInMemoryStateStore()
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	require.NoError(t, stateStore.Store(t.Context(), &ImageState{
 		Prompt:    "previous consolidated prompt",
 		Image:     DrawImageBlob{Data: []byte("noisy-image"), MIMEType: testImageMimePng},

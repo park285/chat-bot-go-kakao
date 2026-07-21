@@ -42,6 +42,7 @@ func TestManifestOrder(t *testing.T) {
 		"0024_mention_inbox.sql",
 		"0025_mention_digest_first_attempt.sql",
 		"0026_question_status_dashboard.sql",
+		"0027_webhook_inbox_ordering_partition.sql",
 	}
 
 	if len(got) != len(want) {
@@ -168,15 +169,18 @@ func TestVerifyRequiredSchemaCoversRuntimeObjects(t *testing.T) {
 		"webhook_inbox",
 		"idx_webhook_inbox_claim",
 		"idx_webhook_inbox_ordering",
+		"idx_webhook_inbox_ordering_partition",
 		"idx_webhook_inbox_processing_lease",
 		"'message_id'",
 		"'ordering_key'",
+		"'ordering_partition'",
 		"'payload'",
 		"'status'",
 		"'completed_at'",
 		"'last_error'",
 		"'updated_at'",
 		"webhook_inbox_message_id_unique",
+		"webhook_inbox_ordering_partition_not_blank",
 		"webhook_inbox_payload_object",
 		"webhook_inbox_status_valid",
 		"column memories.scope_key",

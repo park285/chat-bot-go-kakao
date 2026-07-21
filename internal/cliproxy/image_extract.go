@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -34,7 +35,11 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 
 func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
 	if strings.EqualFold(strings.TrimSpace(imageCall.Status), "failed") {
-		return nil, "", fmt.Errorf("failed completed response image status: %w", ErrMalformedProviderEnvelope)
+		if strings.TrimSpace(imageCall.Result) != "" {
+			return nil, "", fmt.Errorf("failed completed response image has result: %w", ErrMalformedProviderEnvelope)
+		}
+
+		return nil, "", ErrNoGeneratedImage
 	}
 
 	if strings.TrimSpace(imageCall.Result) == "" {
@@ -86,6 +91,10 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 
 		decodedImage, decodedMIMEType, err := decodeCompletedGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
 		if err != nil {
+			if errors.Is(err, ErrNoGeneratedImage) {
+				continue
+			}
+
 			return nil, "", fmt.Errorf("decode generated image output item: %w", err)
 		}
 
@@ -96,6 +105,10 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 	}
 
 	if foundImageCall {
+		if len(imageData) == 0 {
+			return nil, "", ErrNoGeneratedImage
+		}
+
 		return imageData, mimeType, nil
 	}
 

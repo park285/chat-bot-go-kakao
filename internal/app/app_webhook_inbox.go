@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/webhook"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
@@ -30,7 +31,9 @@ func buildWebhookInboxRuntime(
 	}
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
-	repositoryOptions := make([]webhookinbox.RepositoryOption, 0, 1)
+	repositoryOptions := []webhookinbox.RepositoryOption{
+		webhookinbox.WithOrderingPartitionResolver(bot.WebhookOrderingPartition),
+	}
 
 	if cfg != nil && cfg.MentionInboxEnabled {
 		var metrics mentioninbox.AdmissionMetrics

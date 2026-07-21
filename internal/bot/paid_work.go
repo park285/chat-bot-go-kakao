@@ -174,7 +174,7 @@ func (l *paidWorkLimiter) deleteIdleSlotLocked(userID string, slot *paidWorkSlot
 	}
 }
 
-func paidWorkUserKey(meta *messageContext) (string, error) {
+func paidWorkKey(meta *messageContext, lane executionLane) (string, error) {
 	if meta == nil {
 		return "", ErrPaidWorkIdentityUnavailable
 	}
@@ -184,27 +184,34 @@ func paidWorkUserKey(meta *messageContext) (string, error) {
 		return "", ErrPaidWorkIdentityUnavailable
 	}
 
-	return userID, nil
+	return string(lane) + ":" + userID, nil
 }
 
-func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext) (func(), bool) {
+func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane executionLane) (func(), bool) {
 	if service == nil || service.paidWork == nil {
 		return func() {}, true
 	}
 
-	userID, err := paidWorkUserKey(meta)
+	key, err := paidWorkKey(meta, lane)
 	if err == nil {
 		var release func()
 
-		release, err = service.paidWork.acquire(ctx, userID)
+		release, err = service.paidWork.acquire(ctx, key)
 		if err == nil {
 			return release, true
 		}
 	}
 
 	if service.logger != nil {
+		userID := ""
+
+		if meta != nil {
+			userID = strings.TrimSpace(meta.UserID)
+		}
+
 		service.logger.Info("bot_paid_work_admission_rejected",
 			slog.String("user_id", userID),
+			slog.String("lane", string(lane)),
 			slog.Any("error", err),
 		)
 	}
@@ -224,7 +231,7 @@ func runPaidCommandJob(ctx context.Context, service *Service, meta *messageConte
 		return
 	}
 
-	release, ok := acquirePaidWork(ctx, service, meta)
+	release, ok := acquirePaidWork(ctx, service, meta, executionLaneStandard)
 	if !ok {
 		return
 	}

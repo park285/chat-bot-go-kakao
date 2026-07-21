@@ -11,8 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-const actionEdit = "edit"
-
 const (
 	drawSessionContextMaxMessages  = 8
 	drawSessionContextMaxRunes     = 2000
@@ -64,7 +62,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, pr
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) drawGenerationRequest {
-	state, ok := s.loadPreviousDrawState(ctx, meta, promptText)
+	state, ok := s.loadPreviousDrawState(ctx, meta)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
 	if !ok {
@@ -120,8 +118,8 @@ func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *Messag
 	return s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 }
 
-func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta, promptText string) (*ImageState, bool) {
-	if s.Deps.DrawStates == nil || !shouldUsePreviousDrawState(meta, promptText) {
+func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
+	if s.Deps.DrawStates == nil || !shouldUsePreviousDrawState(meta) {
 		return nil, false
 	}
 
@@ -144,8 +142,8 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta
 	return state, true
 }
 
-func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *MessageMeta, promptText string) (*ImageState, bool) {
-	return s.loadPreviousDrawState(ctx, meta, promptText)
+func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
+	return s.loadPreviousDrawState(ctx, meta)
 }
 
 func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {

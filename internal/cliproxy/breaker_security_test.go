@@ -215,7 +215,7 @@ func TestNoGeneratedImageDoesNotOpenSharedBreaker(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempt := hits.Add(1)
 		if attempt <= 5 {
-			writeTestSSE(t, w, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[]}}\n\n")
+			writeTestSSE(t, w, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-1\",\"model\":\"gpt-test\",\"status\":\"completed\",\"output\":[{\"id\":\"img-1\",\"type\":\"image_generation_call\",\"status\":\"failed\"}]}}\n\n")
 
 			return
 		}

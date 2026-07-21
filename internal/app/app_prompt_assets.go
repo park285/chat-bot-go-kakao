@@ -38,7 +38,6 @@ var requiredBotMessageKeys = []string{
 	"bot.image.vision_unavailable",
 	"bot.draw.usage",
 	"bot.draw.accepted",
-	"bot.draw.edit_waiting",
 	"bot.draw.edit_accepted",
 	"bot.draw.queue_full",
 	"bot.draw.unavailable",

@@ -3,6 +3,7 @@ WITH expected_inbox_columns(column_name, udt_name, is_nullable, default_expressi
         ('id', 'int8', 'NO', 'sequence'),
         ('message_id', 'text', 'NO', 'none'),
         ('ordering_key', 'text', 'NO', 'none'),
+        ('ordering_partition', 'text', 'YES', 'none'),
         ('payload', 'jsonb', 'NO', 'none'),
         ('status', 'text', 'NO', '''pending''::text'),
         ('attempts', 'int4', 'NO', '0'),
@@ -24,6 +25,7 @@ expected_inbox_constraints(constraint_name, constraint_type, required_tokens) AS
         ('webhook_inbox_pkey', 'p', ARRAY['primary key (id)']),
         ('webhook_inbox_message_id_not_blank', 'c', ARRAY['btrim(message_id)', '<>']),
         ('webhook_inbox_ordering_key_not_blank', 'c', ARRAY['btrim(ordering_key)', '<>']),
+        ('webhook_inbox_ordering_partition_not_blank', 'c', ARRAY['ordering_partition is null', 'btrim(ordering_partition)', '<>']),
         ('webhook_inbox_payload_object', 'c', ARRAY['jsonb_typeof(payload)', '''object''']),
         ('webhook_inbox_status_valid', 'c', ARRAY['status', '''pending''', '''processing''', '''retry''', '''succeeded''', '''dead''', '''stale''']),
         ('webhook_inbox_attempts_nonnegative', 'c', ARRAY['attempts', '>= 0']),
@@ -42,6 +44,7 @@ expected_inbox_indexes(index_name, definition_tokens, predicate_tokens) AS (
         ('idx_webhook_inbox_claim', ARRAY['(available_at, id)'], ARRAY['status', '''pending''', '''retry''']),
         ('idx_webhook_inbox_processing_lease', ARRAY['(claimed_at, id)'], ARRAY['status', '''processing''']),
         ('idx_webhook_inbox_ordering', ARRAY['(ordering_key, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
+        ('idx_webhook_inbox_ordering_partition', ARRAY['(ordering_key, ordering_partition, id)'], ARRAY['status', '''pending''', '''processing''', '''retry''']),
         ('idx_webhook_inbox_terminal_retention', ARRAY['(completed_at, id)'], ARRAY['status', '''succeeded''', '''dead''', '''stale''', 'completed_at is not null'])
 ),
 actual_inbox_indexes AS (

@@ -163,38 +163,39 @@ func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
 	}
 }
 
-func TestDrawPromptDetectionAndPreviousStateSelection(t *testing.T) {
-	tests := []struct {
-		prompt string
-		want   bool
-	}{
-		{prompt: "", want: false},
-		{prompt: "수정해서 배경을 밤으로 바꿔", want: true},
-		{prompt: "make it brighter", want: true},
-		{prompt: "change the previous image to winter", want: true},
-		{prompt: "draw a new mountain landscape", want: false},
-	}
-
-	for _, tt := range tests {
-		if got := isDrawEditPrompt(tt.prompt); got != tt.want {
-			t.Fatalf("isDrawEditPrompt(%q) = %v, want %v", tt.prompt, got, tt.want)
-		}
-	}
-
-	threadMeta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadScope: 1, ThreadID: "thread"}
-	if !shouldUsePreviousDrawState(threadMeta, "draw a new one") {
+func TestDrawStateSelectionRequiresImageContext(t *testing.T) {
+	threadMeta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread"}
+	if !shouldUsePreviousDrawState(threadMeta) {
 		t.Fatal("shouldUsePreviousDrawState() = false, want true for thread context")
 	}
 
-	if shouldUsePreviousDrawState(&MessageMeta{RoomID: testRoomID, UserID: testUserID}, "draw a new one") {
+	if shouldUsePreviousDrawState(&MessageMeta{RoomID: testRoomID, UserID: testUserID}) {
 		t.Fatal("shouldUsePreviousDrawState() = true, want false for new root prompt")
+	}
+}
+
+func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.T) {
+	store := newInMemoryDrawStateStore()
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
+
+	if err := store.Store(t.Context(), &ImageState{
+		Prompt: "old prompt",
+		Image:  DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+	}, meta); err != nil {
+		t.Fatalf("Store() error = %v", err)
+	}
+
+	request := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
+	if request.Edit() != nil {
+		t.Fatalf("root request edit = %#v, want fresh generation", request.Edit())
 	}
 }
 
 //nolint:gocyclo // 통합 테스트 함수로 단일 시나리오의 순차 검증이 복잡도를 높인다.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	store := newInMemoryDrawStateStore()
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
 
 	if request := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system"); request.Edit() != nil || request.Prompt() != "draw a new city" {

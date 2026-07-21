@@ -322,14 +322,30 @@ Typography and Layout: All text is rendered in a clean, modern, flat sans-serif 
 	require.Len(t, h.replier.snapshot(), 1)
 }
 
-func TestHandleDrawImage_EditPromptWithoutReferenceWaitsForImage(t *testing.T) {
+func TestHandleDrawImage_KoreanGraphicSpecWithChangeWordsGenerates(t *testing.T) {
 	h := newDrawHandlerHarness(t)
+
+	h.creator.result = &DrawImageResult{ImageData: []byte("generated"), MIMEType: testImageMimePng}
+
+	h.handleDraw(t, "현재 반도체 시장과 하이닉스 삼성 마이크론의 주가 예측, 반도체 업계와 애플간 갈등을 정리해서 html js css 단일 파일로 제공하되, 확장자를 jpg로 변경하여 제공", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
+	h.wait(t)
+
+	assert.Equal(t, []string{testDrawAccepted}, h.replySnapshot())
+	assert.Equal(t, 1, h.creator.calls)
+	assert.Equal(t, 0, h.creator.editCalls)
+	require.Len(t, h.replier.snapshot(), 1)
+}
+
+func TestHandleDrawImage_EditWordsWithoutImageGenerateNewImage(t *testing.T) {
+	h := newDrawHandlerHarness(t)
+
+	h.creator.result = &DrawImageResult{ImageData: []byte("generated"), MIMEType: testImageMimePng}
 
 	h.handleDraw(t, "배경을 밤하늘로 바꿔줘", &MessageMeta{RoomID: testRoomID, UserID: testUserID})
 	h.wait(t)
 
-	assert.Equal(t, []string{"draw_edit_waiting"}, h.replySnapshot())
-	assert.Equal(t, 0, h.creator.calls)
+	assert.Equal(t, []string{testDrawAccepted}, h.replySnapshot())
+	assert.Equal(t, 1, h.creator.calls)
 	assert.Equal(t, 0, h.creator.editCalls)
-	assert.Empty(t, h.replier.snapshot())
+	require.Len(t, h.replier.snapshot(), 1)
 }

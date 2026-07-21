@@ -53,7 +53,7 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *Me
 		return false
 	}
 
-	if c.Deps.Draw.LoadPreviousDrawState(ctx, meta, parsed.Prompt) {
+	if c.Deps.Draw.LoadPreviousDrawState(ctx, meta) {
 		c.Deps.Draw.HandleDrawImageCommand(ctx, meta, parsed)
 
 		return true

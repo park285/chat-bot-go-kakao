@@ -1,0 +1,42 @@
+package bot
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/park285/shared-go/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
+)
+
+func commandInboxOutcome(
+	cleanupCtx context.Context,
+	service *Service,
+	commandKind string,
+	meta *messageContext,
+	outcome workerpool.JobOutcome,
+) workerpool.JobOutcome {
+	if outcome != workerpool.JobOutcomeTimeout {
+		return outcome
+	}
+
+	sent := service.sendReplyWithPolicy(
+		cleanupCtx,
+		meta,
+		service.messages.Get("bot.errors.generation_failed"),
+		replyPolicy{failureLog: "send_command_timeout_message_failed"},
+	)
+	if !sent {
+		return outcome
+	}
+
+	if service.logger != nil {
+		service.logger.Warn("command_timeout_finalized",
+			slog.String("command_kind", commandKind),
+			slog.String("room", meta.RoomID),
+			slog.String("user_id", meta.UserID),
+		)
+	}
+
+	return webhookinbox.JobOutcomePermanentFailure
+}

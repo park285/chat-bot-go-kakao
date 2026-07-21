@@ -57,14 +57,6 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 
 	releaseAsk()
 
-	if request.edit == nil && isDrawEditPrompt(parsed.Prompt) {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.edit_waiting"), ReplyPolicy{
-			FailureLog: "send_draw_edit_waiting_message_failed",
-		})
-
-		return
-	}
-
 	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !ok {
 		return

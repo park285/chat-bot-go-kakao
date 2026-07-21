@@ -254,7 +254,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 
 	var finalizeOnce sync.Once
 
-	finalize := func(outcome workerpool.JobOutcome) {
+	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
 		finalizeOnce.Do(func() {
 			releaseOnce()
 
@@ -262,7 +262,7 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 				s.observeCommandQueueFull(commandKind, meta)
 			}
 
-			finishInbox(outcome)
+			finishInbox(commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome))
 		})
 	}
 	result := trySubmitManagedTask(s.commandPool, workerpool.JobSpec{
@@ -273,11 +273,11 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 		Run: func(jobCtx context.Context) {
 			runPaidCommandJob(jobCtx, s, jobMeta, run)
 		},
-		Finalize: func(_ context.Context, outcome workerpool.JobOutcome) { finalize(outcome) },
+		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) { finalize(cleanupCtx, outcome) },
 	})
 
 	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(workerpool.JobOutcomeRejected)
+		finalize(ctx, workerpool.JobOutcomeRejected)
 	}
 
 	return result.Accepted
