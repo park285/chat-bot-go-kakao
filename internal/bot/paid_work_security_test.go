@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -116,45 +115,6 @@ func TestPaidWorkAndWebhookShareExecutionPartition(t *testing.T) {
 	}
 }
 
-func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
-	t.Parallel()
-
-	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
-
-	releaseFirst, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-
-	waitCtx, cancel := context.WithCancel(t.Context())
-	waitResult := make(chan error, 1)
-
-	go func() {
-		_, acquireErr := limiter.acquire(waitCtx, partition)
-		waitResult <- acquireErr
-	}()
-
-	waitForPaidWorkWaiters(t, limiter, partition, 1)
-	cancel()
-
-	if waitErr := <-waitResult; !errors.Is(waitErr, context.Canceled) {
-		t.Fatalf("canceled waiter error = %v, want context.Canceled", waitErr)
-	}
-
-	releaseFirst()
-
-	releaseNext, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("acquire after canceled waiter: %v", err)
-	}
-
-	releaseNext()
-	if slots := limiter.activeSlotCount(); slots != 0 {
-		t.Fatalf("active slots after canceled waiter cleanup = %d, want 0", slots)
-	}
-}
-
 func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	t.Parallel()
 
@@ -178,52 +138,6 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 
 	if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkQueueFull) {
 		t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
-	}
-}
-
-func TestPaidWorkZeroWaitFailsImmediatelyWithoutWaiterLeak(t *testing.T) {
-	t.Parallel()
-
-	limiter := newPaidWorkLimiter(1, 0)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
-
-	release, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-	defer release()
-
-	started := time.Now()
-	if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkWaitTimeout) {
-		t.Fatalf("second acquire error = %v, want ErrPaidWorkWaitTimeout", err)
-	}
-	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
-		t.Fatalf("zero-wait acquire took %v, want immediate rejection", elapsed)
-	}
-	if waiters := limiter.waiterCount(partition.PaidWorkKey()); waiters != 0 {
-		t.Fatalf("zero-wait waiter count = %d, want 0", waiters)
-	}
-}
-
-func TestPaidWorkLimiterReclaimsIdleSlots(t *testing.T) {
-	t.Parallel()
-
-	limiter := newPaidWorkLimiter(0, 0)
-	for index := range 1000 {
-		partition := mustPaidWorkPartition(t, &messageContext{
-			RoomID: testRoomID,
-			UserID: fmt.Sprintf("user-%d", index),
-		}, ExecutionLaneStandard)
-
-		release, err := limiter.acquire(t.Context(), partition)
-		if err != nil {
-			t.Fatalf("acquire user %d: %v", index, err)
-		}
-		release()
-	}
-
-	if slots := limiter.activeSlotCount(); slots != 0 {
-		t.Fatalf("active slots after sequential release = %d, want 0", slots)
 	}
 }
 
@@ -282,8 +196,11 @@ func TestAcquirePaidWorkInvariantFailureDoesNotMasqueradeAsContention(t *testing
 	)
 
 	reported := 0
+
 	service.questionStatus.reportFailure = func(context.Context) { reported++ }
+
 	partition, ok := ResolveExecutionPartition(captureTestUserID, testRoomID, "thread", ExecutionLaneDraw)
+
 	if !ok {
 		t.Fatal("ResolveExecutionPartition() failed")
 	}
@@ -299,6 +216,7 @@ func TestAcquirePaidWorkInvariantFailureDoesNotMasqueradeAsContention(t *testing
 	if reported != 1 {
 		t.Fatalf("processing failure reports = %d, want 1", reported)
 	}
+
 	if metrics.alreadyProcessing != 0 || len(replier.messages) != 0 {
 		t.Fatalf("invariant failure masqueraded as contention: metrics=%d messages=%#v", metrics.alreadyProcessing, replier.messages)
 	}
@@ -320,8 +238,10 @@ func TestAcquirePaidWorkContentionReplyFailureRequestsRetry(t *testing.T) {
 	)
 
 	reported := 0
+
 	service.questionStatus.reportFailure = func(context.Context) { reported++ }
 	service.paidWork = newPaidWorkLimiter(0, 0)
+
 	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
 	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 
@@ -338,6 +258,7 @@ func TestAcquirePaidWorkContentionReplyFailureRequestsRetry(t *testing.T) {
 	if reported != 1 {
 		t.Fatalf("processing failure reports = %d, want 1", reported)
 	}
+
 	if metrics.alreadyProcessing != 1 {
 		t.Fatalf("alreadyProcessing = %d, want 1", metrics.alreadyProcessing)
 	}

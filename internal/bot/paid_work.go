@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"hash/maphash"
-	"log/slog"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,6 +55,7 @@ func newPaidWorkLimiter(maxWaiters int, wait time.Duration) *paidWorkLimiter {
 		maxWaiters: maxWaiters,
 		wait:       wait,
 	}
+
 	limiter.slotPool.New = func() any {
 		return &paidWorkSlot{permit: make(chan struct{}, 1)}
 	}
@@ -76,11 +75,13 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartit
 	if ctx == nil {
 		ctx = context.Background()
 	}
+
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("paid work request canceled before admission: %w", err)
 	}
 
 	partitionKey := partition.PaidWorkCoordinate()
+
 	shard, slot, acquired, err := l.reservePaidWorkSlot(partitionKey)
 	if err != nil {
 		return nil, fmt.Errorf("reserve paid work slot: %w", err)
@@ -122,6 +123,7 @@ func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey ExecutionPartitionKey
 	if slot.waiters >= l.maxWaiters {
 		return nil, nil, false, ErrPaidWorkQueueFull
 	}
+
 	if l.wait <= 0 {
 		return nil, nil, false, ErrPaidWorkWaitTimeout
 	}
@@ -141,6 +143,7 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(
 	defer cancel()
 
 	acquired := false
+
 	select {
 	case slot.permit <- struct{}{}:
 		acquired = true
@@ -173,14 +176,17 @@ func (l *paidWorkLimiter) finishPaidWorkWait(
 	acquired bool,
 ) {
 	shard.mu.Lock()
+
 	if slot.waiters > 0 {
 		slot.waiters--
 	}
 
 	recycle := false
+
 	if !acquired {
 		recycle = l.deleteIdleSlotLocked(partitionKey, shard, slot)
 	}
+
 	shard.mu.Unlock()
 
 	if recycle {
@@ -206,6 +212,7 @@ func (l *paidWorkLimiter) release(partitionKey ExecutionPartitionKey, shard *pai
 	}
 
 	shard.mu.Lock()
+
 	recycle := l.deleteIdleSlotLocked(partitionKey, shard, slot)
 	shard.mu.Unlock()
 
@@ -226,6 +233,7 @@ func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey ExecutionPartitionKe
 
 func (l *paidWorkLimiter) acquireReusableSlot() *paidWorkSlot {
 	slot := l.slotPool.Get().(*paidWorkSlot)
+
 	slot.waiters = 0
 
 	select {
@@ -270,6 +278,7 @@ func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
 		for index := range l.shards {
 			shard := &l.shards[index]
 			shard.mu.Lock()
+
 			for coordinate, slot := range shard.slots {
 				if coordinate.String() == key {
 					waiters := slot.waiters
@@ -278,6 +287,7 @@ func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
 					return waiters
 				}
 			}
+
 			shard.mu.Unlock()
 		}
 	}
@@ -307,126 +317,14 @@ func (l *paidWorkLimiter) activeSlotCount() int {
 	}
 
 	total := 0
+
 	for index := range l.shards {
 		shard := &l.shards[index]
 		shard.mu.Lock()
+
 		total += len(shard.slots)
 		shard.mu.Unlock()
 	}
 
 	return total
-}
-
-func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
-	if meta == nil {
-		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
-	}
-
-	if partition := meta.ExecutionPartition; partition.Valid() {
-		if partition.Lane() != lane {
-			return ExecutionPartition{}, fmt.Errorf(
-				"%w: resolved=%s requested=%s",
-				ErrPaidWorkLaneMismatch,
-				partition.Lane(),
-				lane,
-			)
-		}
-
-		return partition, nil
-	}
-
-	partition, ok := ResolveExecutionPartition(meta.UserID, meta.RoomID, meta.ThreadID, lane)
-	if !ok {
-		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
-	}
-
-	return partition, nil
-}
-
-func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane) (func(), bool) {
-	if service == nil || service.paidWork == nil {
-		return func() {}, true
-	}
-
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	partition, err := paidWorkPartition(meta, lane)
-	if err != nil {
-		reportPaidWorkInvariantFailure(ctx, service, meta, lane, err)
-
-		return nil, false
-	}
-
-	release, err := service.paidWork.acquire(ctx, partition)
-	if err == nil {
-		return release, true
-	}
-
-	if ctx.Err() != nil {
-		return nil, false
-	}
-
-	if errors.Is(err, ErrPaidWorkQueueFull) || errors.Is(err, ErrPaidWorkWaitTimeout) {
-		reportPaidWorkContention(ctx, service, meta, lane, err)
-
-		return nil, false
-	}
-
-	reportPaidWorkInvariantFailure(ctx, service, meta, lane, err)
-
-	return nil, false
-}
-
-func reportPaidWorkContention(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane, err error) {
-	if service.logger != nil {
-		service.logger.Info("bot_paid_work_admission_rejected",
-			slog.String("user_id", paidWorkUserID(meta)),
-			slog.String("lane", string(lane)),
-			slog.Any("error", err),
-		)
-	}
-
-	service.metrics.ObserveBotAlreadyProcessing()
-	if !service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), replyPolicy{
-		failureLog: "send_paid_work_admission_message_failed",
-	}) {
-		reportQuestionProcessingFailure(ctx, service)
-	}
-}
-
-func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane, err error) {
-	if service.logger != nil {
-		service.logger.Error("bot_paid_work_partition_failed",
-			slog.String("user_id", paidWorkUserID(meta)),
-			slog.String("lane", string(lane)),
-			slog.Any("error", err),
-		)
-	}
-
-	reportQuestionProcessingFailure(ctx, service)
-}
-
-func paidWorkUserID(meta *messageContext) string {
-	if meta == nil {
-		return ""
-	}
-
-	return strings.TrimSpace(meta.UserID)
-}
-
-func runPaidCommandJob(ctx context.Context, service *Service, meta *messageContext, run func(context.Context, *messageContext)) {
-	if run == nil {
-		return
-	}
-
-	release, ok := acquirePaidWork(ctx, service, meta, ExecutionLaneStandard)
-	if !ok {
-		return
-	}
-
-	defer release()
-
-	run(ctx, meta)
 }
