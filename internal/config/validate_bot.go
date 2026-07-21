@@ -122,24 +122,18 @@ func (c *Config) validateBotImageGeneration() []string {
 	var problems []string
 
 	if c.RetiredImageRoutingSet {
-		problems = append(problems, "IMAGE_BACKENDS, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired and must be removed from the rendered environment")
+		problems = append(problems, "IMAGE_GENERATION_BACKEND, IMA2_SERVER_URL, IMA2_CLI_PATH, IMA2_IMAGE_SIZE, IMAGE_BACKENDS, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired and must be removed from the rendered environment")
 	}
 
 	if !c.ImageGenerationEnabled {
 		return problems
 	}
 
-	switch strings.TrimSpace(c.ImageGenerationBackend) {
-	case ImageGenerationBackendCLIProxy:
-		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
-		problems = appendRequiredString(problems, strings.TrimSpace(c.ImageEditModel), "IMAGE_EDIT_MODEL is required when image generation is enabled")
-	case ImageGenerationBackendIMA2:
-		problems = appendRequiredString(problems, strings.TrimSpace(c.IMA2ServerURL), "IMA2_SERVER_URL is required when IMAGE_GENERATION_BACKEND=ima2")
-	default:
-		problems = append(problems, "IMAGE_GENERATION_BACKEND must be cliproxy or ima2")
-	}
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageGenerationModel), "IMAGE_GENERATION_MODEL is required when image generation is enabled")
+	problems = appendRequiredString(problems, strings.TrimSpace(c.ImageEditModel), "IMAGE_EDIT_MODEL is required when image generation is enabled")
 
 	problems = appendImageGenerationSize(problems, c.ImageGenerationSize)
+	problems = appendImageGenerationQuality(problems, c.ImageGenerationQuality)
 	problems = appendImageGenerationModeration(problems, c.ImageGenerationModeration)
 
 	return problems

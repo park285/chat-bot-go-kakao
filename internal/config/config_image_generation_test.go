@@ -8,12 +8,10 @@ import (
 func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("IMAGE_GENERATION_ENABLED", "")
-	t.Setenv("IMAGE_GENERATION_BACKEND", "")
 	t.Setenv("IMAGE_GENERATION_MODEL", "")
 	t.Setenv("IMAGE_EDIT_MODEL", "")
-	t.Setenv("IMA2_SERVER_URL", "")
 	t.Setenv("IMAGE_GENERATION_SIZE", "")
-	t.Setenv("IMA2_IMAGE_SIZE", "")
+	t.Setenv("IMAGE_GENERATION_QUALITY", "")
 	t.Setenv("IMAGE_GENERATION_MODERATION", "")
 
 	cfg, err := Load()
@@ -23,14 +21,6 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 
 	if !cfg.ImageGenerationEnabled {
 		t.Fatal("ImageGenerationEnabled = false, want true")
-	}
-
-	if cfg.ImageGenerationBackend != ImageGenerationBackendCLIProxy {
-		t.Fatalf("ImageGenerationBackend = %q, want %q", cfg.ImageGenerationBackend, ImageGenerationBackendCLIProxy)
-	}
-
-	if cfg.IMA2ServerURL != "" {
-		t.Fatalf("IMA2ServerURL = %q, want empty", cfg.IMA2ServerURL)
 	}
 
 	if cfg.ImageGenerationModel != "gpt-5.6-terra" {
@@ -45,6 +35,10 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 		t.Fatalf("ImageGenerationSize = %q, want %q", cfg.ImageGenerationSize, DefaultImageGenerationSize)
 	}
 
+	if cfg.ImageGenerationQuality != DefaultImageGenerationQuality {
+		t.Fatalf("ImageGenerationQuality = %q, want %q", cfg.ImageGenerationQuality, DefaultImageGenerationQuality)
+	}
+
 	if cfg.ImageGenerationModeration != DefaultImageGenerationModeration {
 		t.Fatalf("ImageGenerationModeration = %q, want %q", cfg.ImageGenerationModeration, DefaultImageGenerationModeration)
 	}
@@ -53,11 +47,10 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	setLoadTestEnv(t)
 	t.Setenv("IMAGE_GENERATION_ENABLED", "false")
-	t.Setenv("IMAGE_GENERATION_BACKEND", ImageGenerationBackendIMA2)
 	t.Setenv("IMAGE_GENERATION_MODEL", "gpt-image-orchestrator")
 	t.Setenv("IMAGE_EDIT_MODEL", "gpt-image-custom")
-	t.Setenv("IMA2_SERVER_URL", "http://host.docker.internal:33331")
 	t.Setenv("IMAGE_GENERATION_SIZE", "1536x1024")
+	t.Setenv("IMAGE_GENERATION_QUALITY", "medium")
 	t.Setenv("IMAGE_GENERATION_MODERATION", imageGenerationValueAuto)
 
 	cfg, err := Load()
@@ -67,14 +60,6 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 
 	if cfg.ImageGenerationEnabled {
 		t.Fatal("ImageGenerationEnabled = true, want false")
-	}
-
-	if cfg.ImageGenerationBackend != ImageGenerationBackendIMA2 {
-		t.Fatalf("ImageGenerationBackend = %q, want %q", cfg.ImageGenerationBackend, ImageGenerationBackendIMA2)
-	}
-
-	if cfg.IMA2ServerURL != "http://host.docker.internal:33331" {
-		t.Fatalf("IMA2ServerURL = %q, want configured URL", cfg.IMA2ServerURL)
 	}
 
 	if cfg.ImageGenerationModel != "gpt-image-orchestrator" {
@@ -89,23 +74,12 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 		t.Fatalf("ImageGenerationSize = %q, want 1536x1024", cfg.ImageGenerationSize)
 	}
 
+	if cfg.ImageGenerationQuality != "medium" {
+		t.Fatalf("ImageGenerationQuality = %q, want medium", cfg.ImageGenerationQuality)
+	}
+
 	if cfg.ImageGenerationModeration != imageGenerationValueAuto {
 		t.Fatalf("ImageGenerationModeration = %q, want auto", cfg.ImageGenerationModeration)
-	}
-}
-
-func TestLoadUsesLegacyIMA2ImageSizeWhenNewSettingIsUnset(t *testing.T) {
-	setLoadTestEnv(t)
-	t.Setenv("IMAGE_GENERATION_SIZE", "")
-	t.Setenv("IMA2_IMAGE_SIZE", "2048x1152")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-
-	if cfg.ImageGenerationSize != "2048x1152" {
-		t.Fatalf("ImageGenerationSize = %q, want 2048x1152", cfg.ImageGenerationSize)
 	}
 }
 
@@ -144,7 +118,6 @@ func TestValidateBotRequiresImageGenerationModelWhenEnabled(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = ""
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
@@ -160,7 +133,6 @@ func TestValidateBotRequiresImageEditModelWhenEnabled(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = ""
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
@@ -179,7 +151,7 @@ func TestValidateBotRejectsRetiredImageRoutingVariables(t *testing.T) {
 	cfg.RetiredImageRoutingSet = true
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_BACKENDS, GCP_IMAGE_LOCATION, and GEMINI_IMAGE_* routing variables are retired",
+		"IMAGE_GENERATION_BACKEND, IMA2_SERVER_URL, IMA2_CLI_PATH, IMA2_IMAGE_SIZE",
 	)
 }
 
@@ -189,9 +161,9 @@ func TestValidateBotRejectsInvalidImageGenerationSize(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = "1025x1536"
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -205,9 +177,9 @@ func TestValidateBotRequiresImageGenerationSizeWhenEnabled(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = ""
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -221,9 +193,9 @@ func TestValidateBotRejectsInvalidImageGenerationModeration(t *testing.T) {
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationQuality = DefaultImageGenerationQuality
 	cfg.ImageGenerationModeration = "strict"
 
 	assertErrorContainsAll(t, cfg.ValidateBot(),
@@ -239,10 +211,10 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageQuotaDaily = 50
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendCLIProxy
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel
 	cfg.ImageGenerationSize = imageGenerationValueAuto
+	cfg.ImageGenerationQuality = imageGenerationValueAuto
 	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
 	if err := cfg.ValidateBot(); err != nil {
@@ -259,6 +231,7 @@ func TestValidateBotSkipsImageSettingsWhenGenerationDisabled(t *testing.T) {
 	cfg.ImageGenerationEnabled = false
 	cfg.ImageGenerationModel = ""
 	cfg.ImageGenerationSize = "invalid"
+	cfg.ImageGenerationQuality = "invalid"
 	cfg.ImageGenerationModeration = "invalid"
 
 	if err := cfg.ValidateBot(); err != nil {
@@ -266,31 +239,19 @@ func TestValidateBotSkipsImageSettingsWhenGenerationDisabled(t *testing.T) {
 	}
 }
 
-func TestValidateBotRequiresIMA2ServerURLForIMA2Backend(t *testing.T) {
+func TestValidateBotRejectsInvalidImageGenerationQuality(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
 	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = ImageGenerationBackendIMA2
-	cfg.IMA2ServerURL = ""
+	cfg.ImageGenerationModel = DefaultImageGenerationModel
+	cfg.ImageEditModel = DefaultImageEditModel
+	cfg.ImageGenerationSize = DefaultImageGenerationSize
+	cfg.ImageGenerationQuality = "ultra"
+	cfg.ImageGenerationModeration = DefaultImageGenerationModeration
 
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMA2_SERVER_URL is required when IMAGE_GENERATION_BACKEND=ima2",
-	)
-}
-
-func TestValidateBotRejectsUnknownImageGenerationBackend(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.ImageGenerationEnabled = true
-	cfg.ImageGenerationBackend = "unknown"
-
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"IMAGE_GENERATION_BACKEND must be cliproxy or ima2",
-	)
+	assertErrorContainsAll(t, cfg.ValidateBot(), "IMAGE_GENERATION_QUALITY must be low, medium, high, or auto")
 }
 
 func TestValidateDrawWorkerProfileDoesNotReserveRemovedImageFallback(t *testing.T) {

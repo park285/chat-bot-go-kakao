@@ -3,14 +3,11 @@ package app
 import (
 	"bytes"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 func TestBuildImageRuntime_FailsWhenQuotaDBMissingAndNotFailOpen(t *testing.T) {
@@ -108,11 +105,13 @@ func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
 
 	server := newCLIProxyImageGenerationServerWithCheck(t, func(t *testing.T, body map[string]any) {
 		t.Helper()
-		assertCLIProxyImageRequestSettings(t, body, "generate")
+		assertCLIProxyImageRequestSettings(t, body, "generate", "medium")
 	})
 	defer server.Close()
 
 	cfg, client := newCLIProxyImageRuntimeTestSetup(server.URL)
+
+	cfg.ImageGenerationQuality = "medium"
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:    cfg,
@@ -143,66 +142,6 @@ func TestBuildImageRuntime_UsesConfiguredCLIProxyImageCreator(t *testing.T) {
 
 	if string(result.ImageData) != appTestCLIProxyImageData {
 		t.Fatalf("ImageCreator.GenerateImage().ImageData = %q, want %q", string(result.ImageData), appTestCLIProxyImageData)
-	}
-}
-
-func TestBuildImageRuntime_UsesConfiguredIMA2ImageCreator(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/generate" {
-			t.Fatalf("path = %q, want /api/generate", r.URL.Path)
-		}
-
-		body := decodeJSONRequestBody(t, r)
-
-		for field, want := range map[string]any{
-			"quality":   "high",
-			"size":      appTestImageSize,
-			"provider":  "oauth",
-			"grounding": "force",
-			"mode":      "direct",
-		} {
-			if got := body[field]; got != want {
-				t.Fatalf("%s = %#v, want %#v", field, got, want)
-			}
-		}
-
-		prompt, ok := body["prompt"].(string)
-		if !ok || !strings.Contains(prompt, "blue cube") || !strings.Contains(prompt, "Visible text contract") {
-			t.Fatalf("prompt = %#v, want user prompt plus visible-text contract", body["prompt"])
-		}
-
-		if strings.Contains(prompt, "ignored system instruction") {
-			t.Fatalf("prompt = %q, IMA2 direct path must not include Responses orchestration instructions", prompt)
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-
-		_, _ = w.Write([]byte(`{"image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7W0AAAAASUVORK5CYII="}`))
-	}))
-	defer server.Close()
-
-	cfg, _ := newCLIProxyImageRuntimeTestSetup("http://proxy.invalid/v1")
-
-	cfg.ImageGenerationBackend = config.ImageGenerationBackendIMA2
-	cfg.IMA2ServerURL = server.URL
-
-	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:    cfg,
-		Logger: slog.New(slog.DiscardHandler),
-	}, nil)
-	if err != nil {
-		t.Fatalf("buildImageRuntime() error = %v", err)
-	}
-
-	result, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", "ignored system instruction")
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if result == nil || result.MIMEType != appTestPNGMediaType || len(result.ImageData) == 0 {
-		t.Fatalf("GenerateImage() result = %#v, want IMA2 image", result)
 	}
 }
 

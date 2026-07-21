@@ -9,11 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
-	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
-)
-
-const (
-	imageGenerationHigh = "high"
 )
 
 // imageCreatorIface는 app 배선 계층에서 쓰려고 bot.imageCreator를 미러링한 것이다.
@@ -26,61 +21,8 @@ type cliproxyImageCreatorAdapter struct {
 	model      string
 	editModel  string
 	size       string
+	quality    string
 	moderation string
-}
-
-type ima2ImageCreatorAdapter struct {
-	client *ima2.Client
-}
-
-func (a *ima2ImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, _ string) (*bot.DrawImageResult, error) {
-	result, err := a.client.GenerateImage(ctx, withVisibleTextContract(userPrompt))
-	if err != nil {
-		return nil, fmt.Errorf("generate image: %w", mapIMA2ImageError(err))
-	}
-
-	return &bot.DrawImageResult{ImageData: result.ImageData, MIMEType: result.MIMEType}, nil
-}
-
-func (a *ima2ImageCreatorAdapter) GenerateImageEdit(ctx context.Context, req *bot.DrawImageEditRequest) (*bot.DrawImageResult, error) {
-	if req == nil {
-		return nil, errors.New("image edit request is nil")
-	}
-
-	result, err := a.client.EditImage(ctx, ima2.EditRequest{
-		Prompt:    withVisibleTextContract(req.Prompt),
-		ImageData: append([]byte(nil), req.BaseImage.Data...),
-		MIMEType:  req.BaseImage.MIMEType,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("generate image edit: %w", mapIMA2ImageError(err))
-	}
-
-	return &bot.DrawImageResult{ImageData: result.ImageData, MIMEType: result.MIMEType}, nil
-}
-
-func mapIMA2ImageError(err error) error {
-	if errors.Is(err, ima2.ErrSafetyRefusal) {
-		return draw.ErrImageGenerationRefused
-	}
-
-	return err
-}
-
-func withVisibleTextContract(prompt string) string {
-	prompt = strings.TrimSpace(prompt)
-
-	if strings.Contains(prompt, "Visible text contract:") {
-		return prompt
-	}
-
-	contract := "Visible text contract:\n" + imageGenerationVisibleTextContract()
-
-	if prompt == "" {
-		return contract
-	}
-
-	return prompt + "\n\n" + contract
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
@@ -97,7 +39,7 @@ func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPro
 		Instructions: instructions,
 		Model:        a.model,
 		Size:         a.size,
-		Quality:      imageGenerationHigh,
+		Quality:      a.quality,
 		Moderation:   a.moderation,
 		Action:       "generate",
 		OutputFormat: "png",
@@ -164,7 +106,7 @@ func (a *cliproxyImageCreatorAdapter) generateImageEdit(ctx context.Context, req
 		Prompt:       prompt,
 		Model:        a.editModel,
 		Size:         a.size,
-		Quality:      imageGenerationHigh,
+		Quality:      a.quality,
 		Moderation:   a.moderation,
 		Action:       "edit",
 		OutputFormat: "png",

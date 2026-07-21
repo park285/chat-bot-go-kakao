@@ -33,7 +33,7 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 	)
 }
 
-func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action string) {
+func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action, quality string) {
 	t.Helper()
 
 	if got := body["model"]; got != appTestImageModel {
@@ -54,7 +54,7 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 		"type":          "image_generation",
 		"action":        action,
 		"size":          appTestImageSize,
-		"quality":       imageGenerationHigh,
+		"quality":       quality,
 		"moderation":    appTestImageModeration,
 		"output_format": "png",
 	} {
@@ -86,7 +86,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 		for field, want := range map[string]string{
 			"model":           "gpt-image-2",
 			"size":            appTestImageSize,
-			"quality":         imageGenerationHigh,
+			"quality":         appTestImageQuality,
 			"moderation":      appTestImageModeration,
 			"output_format":   "png",
 			"response_format": "b64_json",
@@ -157,6 +157,7 @@ const (
 	appTestPNGMediaType      = "image/png"
 	appTestImageModel        = "gpt-test"
 	appTestImageSize         = "1024x1536"
+	appTestImageQuality      = "high"
 	appTestImageModeration   = "low"
 )
 

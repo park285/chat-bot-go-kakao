@@ -158,6 +158,15 @@ func appendImageGenerationModeration(problems []string, raw string) []string {
 	}
 }
 
+func appendImageGenerationQuality(problems []string, raw string) []string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "low", "medium", DefaultImageGenerationQuality, imageGenerationValueAuto:
+		return problems
+	default:
+		return append(problems, "IMAGE_GENERATION_QUALITY must be low, medium, high, or auto")
+	}
+}
+
 func appendExistingFileIfSet(problems []string, raw, message string) []string {
 	if !hasExistingRegularFile(raw) {
 		if strings.TrimSpace(raw) == "" {
