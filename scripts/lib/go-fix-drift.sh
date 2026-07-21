@@ -63,6 +63,7 @@ check_go_fix_drift() {
     --exclude='./.git' \
     --exclude='./.gocache' \
     --exclude='./.tmp' \
+    --exclude='./.worktrees' \
     --exclude='./bin' \
     --exclude='./bot' \
     --exclude='./dist' \
@@ -84,7 +85,7 @@ check_go_fix_drift() {
     if [[ -f "$tmp_dir/$rel" ]] && ! cmp -s "$file" "$tmp_dir/$rel"; then
       changed+=("$rel")
     fi
-  done < <(find "$ROOT_DIR" -name '*.go' -not -path '*/vendor/*' -not -path '*/.git/*' -print0)
+  done < <(find "$ROOT_DIR" -name '*.go' -not -path '*/vendor/*' -not -path '*/.git/*' -not -path '*/.worktrees/*' -print0)
 
   if (( ${#changed[@]} > 0 )); then
     echo "[$prefix] go fix would update the following files:" >&2

@@ -11,6 +11,7 @@ EXCLUDED_DIRS = {
     ".git",
     ".tmp",
     ".tools",
+    ".worktrees",
     "artifacts",
     "dist",
     "build",
