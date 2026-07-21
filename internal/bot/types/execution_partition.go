@@ -129,24 +129,7 @@ func (k ExecutionPartitionKey) Hash(seed maphash.Seed) uint64 {
 		return 0
 	}
 
-	var hash maphash.Hash
-	hash.SetSeed(seed)
-
-	if k.fallback {
-		_, _ = hash.WriteString(executionFallbackPrefix)
-		_, _ = hash.WriteString(executionPartitionSeparator)
-		_, _ = hash.WriteString(k.roomID)
-		if k.roomID != "" && k.threadID != "" {
-			_, _ = hash.WriteString(executionPartitionSeparator)
-			_, _ = hash.WriteString(k.threadID)
-		}
-	} else {
-		_, _ = hash.WriteString(k.identity)
-		_, _ = hash.WriteString(executionPartitionSeparator)
-		_, _ = hash.WriteString(string(k.lane))
-	}
-
-	return hash.Sum64()
+	return maphash.Comparable(seed, k)
 }
 
 // String은 기존 limiter key encoding과 동일한 진단 표현을 반환한다.
