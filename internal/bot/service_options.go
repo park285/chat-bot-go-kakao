@@ -15,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/lawbot"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/workerbudget"
 )
 
 type Options struct {
@@ -170,7 +171,19 @@ func withDefaultOptions(opts *Options) *Options {
 	opts.CommandWorkers = positiveInt(opts.CommandWorkers, 4)
 	opts.CommandQueueSize = positiveInt(opts.CommandQueueSize, 128)
 	opts.CommandMaxQueueAge = positiveDuration(opts.CommandMaxQueueAge, 30*time.Second)
-	opts.CommandCleanupTimeout = positiveDuration(opts.CommandCleanupTimeout, 15*time.Second)
+
+	if opts.StreamGenerationTimeout == 0 {
+		opts.StreamGenerationTimeout = 3 * time.Minute
+	}
+	if opts.CommandCleanupTimeout == 0 {
+		opts.CommandCleanupTimeout = 15 * time.Second
+	}
+	if opts.CommandAskJobTimeout == 0 {
+		if budget, err := workerbudget.CalculateAskTimeoutBudget(opts.StreamGenerationTimeout, opts.CommandCleanupTimeout); err == nil {
+			opts.CommandAskJobTimeout = budget.Minimum
+		}
+	}
+
 	opts.ChatSummaryWorkers = positiveInt(opts.ChatSummaryWorkers, 4)
 	opts.ChatSummaryQueueSize = positiveInt(opts.ChatSummaryQueueSize, 64)
 	opts.ChatSummaryJobTimeout = positiveDuration(opts.ChatSummaryJobTimeout, 2*time.Minute)
@@ -209,6 +222,14 @@ func withDefaultOptions(opts *Options) *Options {
 func validateServiceOptions(opts *Options) error {
 	if opts == nil {
 		return nil
+	}
+
+	if err := workerbudget.ValidateAskTimeout(
+		opts.CommandAskJobTimeout,
+		opts.StreamGenerationTimeout,
+		opts.CommandCleanupTimeout,
+	); err != nil {
+		return fmt.Errorf("validate command ask timeout budget: %w", err)
 	}
 
 	if err := validateMentionInboxOptions(opts); err != nil {
