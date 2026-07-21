@@ -23,6 +23,10 @@ type MessageContext struct {
 	ThreadRepliesEnabled bool
 	ThreadRepliesKnown   bool
 
+	// ExecutionPartition은 webhook admission에서 확정된 불변 실행 경계다.
+	// handler 정규화 이후 room/thread 값으로 재계산하지 않는다.
+	ExecutionPartition ExecutionPartition
+
 	ThreadFromChatLogGraft bool
 }
 
