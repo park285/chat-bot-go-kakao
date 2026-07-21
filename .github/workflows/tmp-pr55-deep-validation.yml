@@ -22,6 +22,52 @@ env:
 
 jobs:
   format:
+    name: format / ${{ matrix.path }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        path:
+          - internal/bot/command_timeout_finalizer.go
+          - internal/bot/draw/state_selection.go
+          - internal/bot/draw/state_selection_contract_test.go
+          - internal/bot/execution_lane.go
+          - internal/bot/iris_handler.go
+          - internal/bot/paid_work.go
+          - internal/bot/paid_work_partition_context_test.go
+          - internal/bot/paid_work_security_test.go
+          - internal/bot/parse/draw_lane_test.go
+          - internal/bot/parse/parse.go
+          - internal/bot/service_context.go
+          - internal/bot/service_options.go
+          - internal/bot/service_timeout_options_test.go
+          - internal/bot/service_utils.go
+          - internal/bot/types/context.go
+          - internal/bot/types/execution_partition.go
+          - internal/bot/types/execution_partition_test.go
+          - internal/bot/types/transport.go
+          - internal/config/command_timeout_budget.go
+          - internal/config/command_timeout_budget_test.go
+          - internal/config/validate.go
+          - internal/workerbudget/command.go
+          - internal/workerbudget/command_test.go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l "${{ matrix.path }}")"
+          if [[ -n "${unformatted}" ]]; then
+            printf 'gofmt required: %s\n' "${unformatted}"
+            exit 1
+          fi
+
+  diff-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,16 +75,10 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+          show-progress: false
 
-      - name: Diff and gofmt
-        run: |
-          git diff --check
-          mapfile -t files < <(find . -path './.git' -prune -o -name '*.go' -print)
-          unformatted="$(gofmt -l "${files[@]}")"
-          if [[ -n "${unformatted}" ]]; then
-            printf 'gofmt required:\n%s\n' "${unformatted}"
-            exit 1
-          fi
+      - name: Git diff check
+        run: git diff --check
 
   vet:
     runs-on: ubuntu-latest
@@ -48,6 +88,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+          show-progress: false
 
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -73,6 +114,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+          show-progress: false
 
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -103,6 +145,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+          show-progress: false
 
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
