@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -105,6 +106,33 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 		lane:        lane,
 		paidWorkKey: executionFallbackPrefix + executionRoomThreadScope(roomID, threadID),
 	}, true
+}
+
+type executionPartitionContextKey struct{}
+
+// withExecutionPartition carries the canonical webhook resolver result into
+// downstream managed jobs. This prevents the paid-work limiter from deriving
+// lane or fallback scope independently from durable inbox admission.
+func withExecutionPartition(ctx context.Context, partition ExecutionPartition) context.Context {
+	if !partition.Valid() {
+		return ctx
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	return context.WithValue(ctx, executionPartitionContextKey{}, partition)
+}
+
+func executionPartitionFromContext(ctx context.Context) (ExecutionPartition, bool) {
+	if ctx == nil {
+		return ExecutionPartition{}, false
+	}
+
+	partition, ok := ctx.Value(executionPartitionContextKey{}).(ExecutionPartition)
+
+	return partition, ok && partition.Valid()
 }
 
 func (lane ExecutionLane) valid() bool {
