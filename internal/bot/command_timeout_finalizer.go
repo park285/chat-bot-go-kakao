@@ -19,9 +19,15 @@ func commandInboxOutcome(
 	if outcome != workerpool.JobOutcomeTimeout {
 		return outcome
 	}
+	if service == nil || meta == nil {
+		return outcome
+	}
+
+	noticeCtx, cancel := withDetachedCleanupTimeout(cleanupCtx, service.workerPolicy.commandCleanupTimeout)
+	defer cancel()
 
 	sent := service.sendReplyWithPolicy(
-		cleanupCtx,
+		noticeCtx,
 		meta,
 		service.messages.Get("bot.errors.generation_failed"),
 		replyPolicy{failureLog: "send_command_timeout_message_failed"},
