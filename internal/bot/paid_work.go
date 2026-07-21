@@ -16,7 +16,7 @@ const (
 )
 
 var (
-	ErrPaidWorkIdentityUnavailable = errors.New("paid work user identity unavailable")
+	ErrPaidWorkIdentityUnavailable = errors.New("paid work execution partition unavailable")
 	ErrPaidWorkQueueFull           = errors.New("paid work user queue full")
 	ErrPaidWorkWaitTimeout         = errors.New("paid work user wait timeout")
 )
@@ -49,30 +49,30 @@ func newPaidWorkLimiter(maxWaiters int, wait time.Duration) *paidWorkLimiter {
 	}
 }
 
-func (l *paidWorkLimiter) acquire(ctx context.Context, userID string) (func(), error) {
+func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartition) (func(), error) {
 	if l == nil {
 		return func() {}, nil
 	}
 
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
+	if !partition.Valid() {
 		return nil, ErrPaidWorkIdentityUnavailable
 	}
 
+	partitionKey := partition.PaidWorkKey()
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	slot, acquired, err := l.reservePaidWorkSlot(userID)
+	slot, acquired, err := l.reservePaidWorkSlot(partitionKey)
 	if err != nil {
 		return nil, fmt.Errorf("reserve paid work slot: %w", err)
 	}
 
 	if acquired {
-		return l.releaseFunc(userID, slot), nil
+		return l.releaseFunc(partitionKey, slot), nil
 	}
 
-	release, err := l.waitForPaidWorkSlot(ctx, userID, slot)
+	release, err := l.waitForPaidWorkSlot(ctx, partitionKey, slot)
 	if err != nil {
 		return nil, fmt.Errorf("wait for paid work slot: %w", err)
 	}
@@ -80,14 +80,14 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, userID string) (func(), e
 	return release, nil
 }
 
-func (l *paidWorkLimiter) reservePaidWorkSlot(userID string) (*paidWorkSlot, bool, error) {
+func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey string) (*paidWorkSlot, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	slot := l.slots[userID]
+	slot := l.slots[partitionKey]
 	if slot == nil {
 		slot = &paidWorkSlot{permit: make(chan struct{}, 1)}
-		l.slots[userID] = slot
+		l.slots[partitionKey] = slot
 	}
 
 	select {
@@ -105,7 +105,7 @@ func (l *paidWorkLimiter) reservePaidWorkSlot(userID string) (*paidWorkSlot, boo
 	return slot, false, nil
 }
 
-func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string, slot *paidWorkSlot) (func(), error) {
+func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, partitionKey string, slot *paidWorkSlot) (func(), error) {
 	waitCtx := ctx
 	cancel := func() {}
 
@@ -128,7 +128,7 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string
 	slot.waiters--
 
 	if !acquired {
-		l.deleteIdleSlotLocked(userID, slot)
+		l.deleteIdleSlotLocked(partitionKey, slot)
 	}
 
 	l.mu.Unlock()
@@ -142,21 +142,21 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(ctx context.Context, userID string
 	}
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		l.release(userID, slot)
+		l.release(partitionKey, slot)
 
 		return nil, fmt.Errorf("paid work canceled after permit: %w", ctxErr)
 	}
 
-	return l.releaseFunc(userID, slot), nil
+	return l.releaseFunc(partitionKey, slot), nil
 }
 
-func (l *paidWorkLimiter) releaseFunc(userID string, slot *paidWorkSlot) func() {
+func (l *paidWorkLimiter) releaseFunc(partitionKey string, slot *paidWorkSlot) func() {
 	return sync.OnceFunc(func() {
-		l.release(userID, slot)
+		l.release(partitionKey, slot)
 	})
 }
 
-func (l *paidWorkLimiter) release(userID string, slot *paidWorkSlot) {
+func (l *paidWorkLimiter) release(partitionKey string, slot *paidWorkSlot) {
 	select {
 	case <-slot.permit:
 	default:
@@ -164,39 +164,39 @@ func (l *paidWorkLimiter) release(userID string, slot *paidWorkSlot) {
 	}
 
 	l.mu.Lock()
-	l.deleteIdleSlotLocked(userID, slot)
+	l.deleteIdleSlotLocked(partitionKey, slot)
 	l.mu.Unlock()
 }
 
-func (l *paidWorkLimiter) deleteIdleSlotLocked(userID string, slot *paidWorkSlot) {
-	if l.slots[userID] == slot && slot.waiters == 0 && len(slot.permit) == 0 {
-		delete(l.slots, userID)
+func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey string, slot *paidWorkSlot) {
+	if l.slots[partitionKey] == slot && slot.waiters == 0 && len(slot.permit) == 0 {
+		delete(l.slots, partitionKey)
 	}
 }
 
-func paidWorkKey(meta *messageContext, lane executionLane) (string, error) {
+func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
 	if meta == nil {
-		return "", ErrPaidWorkIdentityUnavailable
+		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
 	}
 
-	key, ok := executionPartitionKey(meta.UserID, lane)
+	partition, ok := ResolveExecutionPartition(meta.UserID, meta.RoomID, meta.ThreadID, lane)
 	if !ok {
-		return "", ErrPaidWorkIdentityUnavailable
+		return ExecutionPartition{}, ErrPaidWorkIdentityUnavailable
 	}
 
-	return key, nil
+	return partition, nil
 }
 
-func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane executionLane) (func(), bool) {
+func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane ExecutionLane) (func(), bool) {
 	if service == nil || service.paidWork == nil {
 		return func() {}, true
 	}
 
-	key, err := paidWorkKey(meta, lane)
+	partition, err := paidWorkPartition(meta, lane)
 	if err == nil {
 		var release func()
 
-		release, err = service.paidWork.acquire(ctx, key)
+		release, err = service.paidWork.acquire(ctx, partition)
 		if err == nil {
 			return release, true
 		}
@@ -231,7 +231,7 @@ func runPaidCommandJob(ctx context.Context, service *Service, meta *messageConte
 		return
 	}
 
-	release, ok := acquirePaidWork(ctx, service, meta, executionLaneStandard)
+	release, ok := acquirePaidWork(ctx, service, meta, ExecutionLaneStandard)
 	if !ok {
 		return
 	}
