@@ -1,0 +1,74 @@
+name: temporary PR55 benchmark report
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-pr55-benchmark-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+  GOPRIVATE: github.com/park285/*
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      results: ${{ steps.capture.outputs.results }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Capture benchmark metrics
+        id: capture
+        run: |
+          {
+            go test -run '^$' -bench 'Benchmark(IsDrawWork|Resolve.*ExecutionPartition)' -benchmem -benchtime=500ms -count=3 ./internal/bot/parse ./internal/bot/types
+            go test -run '^$' -bench '^BenchmarkPaidWorkLimiter' -benchmem -benchtime=500ms -count=3 ./internal/bot
+            go test -run '^$' -bench '^BenchmarkCalculateAskTimeoutBudget$' -benchmem -benchtime=500ms -count=3 ./internal/workerbudget
+          } >benchmark.txt 2>&1
+
+          cat benchmark.txt
+          {
+            echo 'results<<PR55_BENCHMARK_RESULTS'
+            cat benchmark.txt
+            echo 'PR55_BENCHMARK_RESULTS'
+          } >>"${GITHUB_OUTPUT}"
+
+  report:
+    if: always()
+    needs:
+      - benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print benchmark metrics
+        env:
+          RESULTS: ${{ needs.benchmark.outputs.results }}
+        run: printf '%s\n' "${RESULTS}"
