@@ -13,7 +13,7 @@ func TestControllerSendDrawResultAndQuotaPaths(t *testing.T) {
 	metrics := &drawTestMetrics{}
 	replies := make([]string, 0)
 	mentions := 0
-	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat"}
+	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}
 	rt := &drawTestRuntime{
 		reserveQuota: func(context.Context, string) (int, *QuotaExceeded, bool, error) {
 			return 4, nil, false, nil //nolint:nilnil // 테스트 픽스처에서 정상 상태를 나타낸다.

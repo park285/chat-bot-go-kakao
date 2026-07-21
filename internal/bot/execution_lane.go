@@ -1,6 +1,10 @@
 package bot
 
-import "github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+import (
+	"strings"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+)
 
 type executionLane string
 
@@ -20,4 +24,13 @@ func executionLaneForCommand(kind parse.CommandKind) executionLane {
 	default:
 		return executionLaneStandard
 	}
+}
+
+func executionPartitionKey(userID string, lane executionLane) (string, bool) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" || (lane != executionLaneStandard && lane != executionLaneDraw) {
+		return "", false
+	}
+
+	return userID + "\x1f" + string(lane), true
 }

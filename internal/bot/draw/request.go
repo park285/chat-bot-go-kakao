@@ -118,34 +118,6 @@ func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *Messag
 	return s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
 }
 
-func (s Controller) loadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
-	if s.Deps.DrawStates == nil || !shouldUsePreviousDrawState(meta) {
-		return nil, false
-	}
-
-	stateCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
-	defer cancel()
-
-	state, ok, err := s.Deps.DrawStates.Get(stateCtx, meta)
-	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
-
-		return nil, false
-	}
-
-	if !ok || state == nil || len(state.Image.Data) == 0 {
-		return nil, false
-	}
-
-	return state, true
-}
-
-func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *MessageMeta) (*ImageState, bool) {
-	return s.loadPreviousDrawState(ctx, meta)
-}
-
 func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
 	edit := &DrawImageEditRequest{
 		Prompt:            promptText,

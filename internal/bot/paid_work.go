@@ -179,12 +179,12 @@ func paidWorkKey(meta *messageContext, lane executionLane) (string, error) {
 		return "", ErrPaidWorkIdentityUnavailable
 	}
 
-	userID := strings.TrimSpace(meta.UserID)
-	if userID == "" {
+	key, ok := executionPartitionKey(meta.UserID, lane)
+	if !ok {
 		return "", ErrPaidWorkIdentityUnavailable
 	}
 
-	return string(lane) + ":" + userID, nil
+	return key, nil
 }
 
 func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext, lane executionLane) (func(), bool) {

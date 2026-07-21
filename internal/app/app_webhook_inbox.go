@@ -32,7 +32,7 @@ func buildWebhookInboxRuntime(
 
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
 	repositoryOptions := []webhookinbox.RepositoryOption{
-		webhookinbox.WithOrderingPartitionResolver(bot.WebhookOrderingPartition),
+		webhookinbox.WithOrderingPartitionKeyResolver(bot.WebhookOrderingPartitionKey),
 	}
 
 	if cfg != nil && cfg.MentionInboxEnabled {

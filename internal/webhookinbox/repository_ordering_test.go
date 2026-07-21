@@ -9,7 +9,7 @@ import (
 )
 
 func TestRepositoryClaimAllowsDifferentOrderingPartitionsInParallel(t *testing.T) {
-	repo, db := newTestRepository(t, WithOrderingPartitionResolver(func(message *webhook.Message) string {
+	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(func(message *webhook.Message) string {
 		if message == nil || message.JSON == nil {
 			return ""
 		}
@@ -55,7 +55,7 @@ func TestRepositoryClaimAllowsDifferentOrderingPartitionsInParallel(t *testing.T
 }
 
 func TestRepositoryClaimLegacyPartitionBlocksNewPartitions(t *testing.T) {
-	repo, db := newTestRepository(t, WithOrderingPartitionResolver(func(message *webhook.Message) string {
+	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(func(message *webhook.Message) string {
 		if message == nil || message.JSON == nil {
 			return ""
 		}

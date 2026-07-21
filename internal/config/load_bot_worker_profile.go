@@ -45,8 +45,12 @@ func resolveChatBotJobProfile(cfg *Config) ChatBotJobProfile {
 		return profile
 	}
 
-	if cfg.CLIProxyStreamTimeout > 0 {
-		profile.Command.AskTimeoutMS = int(cfg.CLIProxyStreamTimeout/time.Millisecond) + profile.Command.CleanupTimeoutMS
+	minimumAskTimeout := minimumCommandAskJobTimeout(
+		cfg.CLIProxyStreamTimeout,
+		time.Duration(profile.Command.CleanupTimeoutMS)*time.Millisecond,
+	)
+	if minimumAskTimeout > 0 {
+		profile.Command.AskTimeoutMS = durationMillisecondsCeil(minimumAskTimeout)
 	}
 
 	// 명시적 job profile이 없는 legacy env 경로도 시작 시점에는 하나의 immutable

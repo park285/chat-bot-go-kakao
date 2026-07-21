@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 )
@@ -21,10 +22,28 @@ func (s Controller) buildDrawRefreshPrompt(state *ImageState, latestPrompt strin
 			s.Deps.Logger.Warn("draw_refresh_prompt_render_failed", slog.Any("error", err))
 		}
 
-		return buildDrawRefreshPrompt(state, latestPrompt)
+		return defaultDrawRefreshPrompt(state, latestPrompt)
 	}
 
 	return strings.TrimSpace(rendered)
+}
+
+func defaultDrawRefreshPrompt(state *ImageState, latestPrompt string) string {
+	previous := ""
+
+	if state != nil {
+		previous = strings.TrimSpace(state.Prompt)
+	}
+
+	return strings.TrimSpace(fmt.Sprintf(`Create a fresh, clean image using the provided reference image only as visual guidance.
+Minimize artifacts from repeated image edits: stippling, grain, noisy texture, blur, muddy detail, and accumulated distortion.
+Preserve the stable subject identity, composition, pose, style, clothing, and important visible details; apply the latest requested changes.
+
+Previous consolidated prompt:
+%s
+
+Latest requested change:
+%s`, previous, strings.TrimSpace(latestPrompt)))
 }
 
 func (s Controller) buildDrawEditFallbackPrompt(req *DrawImageEditRequest) string {

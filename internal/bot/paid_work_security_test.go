@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/park285/iris-client-go/webhook"
 )
 
 func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
@@ -95,6 +97,32 @@ func TestPaidWorkAdmissionSeparatesChatAndDrawLanes(t *testing.T) {
 	}
 
 	releaseChat()
+}
+
+func TestPaidWorkKeyRejectsUnknownExecutionLane(t *testing.T) {
+	t.Parallel()
+
+	meta := &messageContext{UserID: captureTestUserID}
+	if _, err := paidWorkKey(meta, executionLane("unknown")); !errors.Is(err, ErrPaidWorkIdentityUnavailable) {
+		t.Fatalf("paidWorkKey() error = %v, want ErrPaidWorkIdentityUnavailable", err)
+	}
+}
+
+func TestPaidWorkAndWebhookShareExecutionPartitionKey(t *testing.T) {
+	t.Parallel()
+
+	paidKey, err := paidWorkKey(&messageContext{UserID: captureTestUserID}, executionLaneDraw)
+	if err != nil {
+		t.Fatalf("paidWorkKey() error = %v", err)
+	}
+
+	webhookKey := WebhookOrderingPartitionKey(&webhook.Message{
+		Msg:  "!그림 고양이",
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+	})
+	if paidKey != webhookKey {
+		t.Fatalf("execution partition keys differ: paid=%q webhook=%q", paidKey, webhookKey)
+	}
 }
 
 func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {

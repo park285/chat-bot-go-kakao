@@ -29,12 +29,12 @@ type AdmissionRecorder interface {
 
 type RepositoryOption func(*Repository)
 
-type OrderingPartitionResolver func(*webhook.Message) string
+type OrderingPartitionKeyResolver func(*webhook.Message) string
 
 type Repository struct {
-	pool                     *pgxpool.Pool
-	admissionRecorder        AdmissionRecorder
-	resolveOrderingPartition OrderingPartitionResolver
+	pool                        *pgxpool.Pool
+	admissionRecorder           AdmissionRecorder
+	resolveOrderingPartitionKey OrderingPartitionKeyResolver
 }
 
 var ErrClaimLost = errors.New("webhook inbox claim no longer owned")
@@ -47,9 +47,9 @@ func WithAdmissionRecorder(recorder AdmissionRecorder) RepositoryOption {
 	}
 }
 
-func WithOrderingPartitionResolver(resolve OrderingPartitionResolver) RepositoryOption {
+func WithOrderingPartitionKeyResolver(resolve OrderingPartitionKeyResolver) RepositoryOption {
 	return func(repository *Repository) {
-		repository.resolveOrderingPartition = resolve
+		repository.resolveOrderingPartitionKey = resolve
 	}
 }
 
@@ -86,10 +86,10 @@ func (r *Repository) Admit(ctx context.Context, message *webhook.Message) error 
 
 	var orderingPartition *string
 
-	if r.resolveOrderingPartition != nil {
-		partition := strings.TrimSpace(r.resolveOrderingPartition(message))
-		if partition != "" {
-			digest := orderingDigest(partition)
+	if r.resolveOrderingPartitionKey != nil {
+		partitionKey := strings.TrimSpace(r.resolveOrderingPartitionKey(message))
+		if partitionKey != "" {
+			digest := orderingDigest(partitionKey)
 
 			orderingPartition = &digest
 		}

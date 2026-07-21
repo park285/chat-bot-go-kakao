@@ -6,13 +6,13 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
-func TestWebhookOrderingPartitionSeparatesDrawFromStandardExecution(t *testing.T) {
+func TestWebhookOrderingPartitionKeySeparatesDrawFromStandardExecution(t *testing.T) {
 	t.Parallel()
 
 	partition := func(userID, text string) string {
 		t.Helper()
 
-		return WebhookOrderingPartition(&webhook.Message{
+		return WebhookOrderingPartitionKey(&webhook.Message{
 			Msg:  text,
 			JSON: &webhook.MessageJSON{UserID: userID},
 		})
@@ -25,6 +25,10 @@ func TestWebhookOrderingPartitionSeparatesDrawFromStandardExecution(t *testing.T
 
 	if chat == "" || draw == "" || control == "" {
 		t.Fatal("ordering partitions must be non-empty for identified users")
+	}
+
+	if chat != "user-1\x1fstandard" || draw != "user-1\x1fdraw" {
+		t.Fatalf("partition encoding changed: standard=%q draw=%q", chat, draw)
 	}
 
 	if chat == draw {
@@ -44,10 +48,10 @@ func TestWebhookOrderingPartitionSeparatesDrawFromStandardExecution(t *testing.T
 	}
 }
 
-func TestWebhookOrderingPartitionFallsBackForMissingIdentity(t *testing.T) {
+func TestWebhookOrderingPartitionKeyFallsBackForMissingIdentity(t *testing.T) {
 	t.Parallel()
 
-	if got := WebhookOrderingPartition(&webhook.Message{Msg: testAskHello}); got != "" {
-		t.Fatalf("WebhookOrderingPartition() = %q, want fallback partition", got)
+	if got := WebhookOrderingPartitionKey(&webhook.Message{Msg: testAskHello}); got != "" {
+		t.Fatalf("WebhookOrderingPartitionKey() = %q, want fallback partition", got)
 	}
 }

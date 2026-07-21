@@ -12,6 +12,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const (
+	stateTestThreadID  = "thread"
+	stateTestChatLogID = "chat"
+)
+
 func TestInMemoryDrawStateStoreScopesCopiesAndExpires(t *testing.T) {
 	store := newInMemoryDrawStateStore()
 	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
@@ -98,17 +103,17 @@ func TestDrawStateScopesSelectMostSpecificKeys(t *testing.T) {
 		},
 		{
 			name: "reply thread",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID},
 			want: []string{"bot:draw:state:room:thread:thread:user"},
 		},
 		{
 			name: "chat log without thread falls back to room root",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID},
 			want: []string{"bot:draw:state:room:room-root:user"},
 		},
 		{
 			name: "open chat anchor",
-			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: "chat", RoomType: "OM"},
+			meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"},
 			want: []string{"bot:draw:state:room:anchor:chat:user"},
 		},
 		{
@@ -163,14 +168,26 @@ func TestDrawStateRecordLegacyDecodeYieldsNonOpenScope(t *testing.T) {
 	}
 }
 
-func TestDrawStateSelectionRequiresImageContext(t *testing.T) {
-	threadMeta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: "thread"}
-	if !shouldUsePreviousDrawState(threadMeta) {
-		t.Fatal("shouldUsePreviousDrawState() = false, want true for thread context")
+func TestReusableDrawStateScopesRequireImageContinuity(t *testing.T) {
+	tests := []struct {
+		name string
+		meta *MessageMeta
+		want bool
+	}{
+		{name: "nil"},
+		{name: "room root", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID}},
+		{name: "closed chat log", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID}},
+		{name: "thread", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: stateTestThreadID}, want: true},
+		{name: "observed thread", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ObservedThreadID: "observed"}, want: true},
+		{name: "open chat anchor", meta: &MessageMeta{RoomID: testRoomID, UserID: testUserID, ChatLogID: stateTestChatLogID, RoomType: "OM"}, want: true},
 	}
 
-	if shouldUsePreviousDrawState(&MessageMeta{RoomID: testRoomID, UserID: testUserID}) {
-		t.Fatal("shouldUsePreviousDrawState() = true, want false for new root prompt")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := hasReusableDrawStateScope(tt.meta); got != tt.want {
+				t.Fatalf("hasReusableDrawStateScope() = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -326,13 +343,13 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		t.Fatalf("drawSessionAnswerText(refresh) = %q, want refresh mode", got)
 	}
 
-	meta := &MessageMeta{RoomID: testRoomID, ThreadID: "thread", ThreadScope: 7, ChatLogID: "chat"}
+	meta := &MessageMeta{RoomID: testRoomID, ThreadID: stateTestThreadID, ThreadScope: 7, ChatLogID: stateTestChatLogID}
 	image := []byte("image")
 	command := imageReplyCommand(meta, image)
 
 	image[0] = 'X'
 
-	if command.RoomID != testRoomID || command.ThreadID != "thread" || command.ThreadScope != 7 || len(command.ClientRequestID) == 0 {
+	if command.RoomID != testRoomID || command.ThreadID != stateTestThreadID || command.ThreadScope != 7 || len(command.ClientRequestID) == 0 {
 		t.Fatalf("imageReplyCommand() = %#v, want routed command with request id", command)
 	}
 

@@ -1,22 +1,18 @@
 package bot
 
 import (
-	"strings"
-
 	"github.com/park285/iris-client-go/webhook"
 )
 
-func WebhookOrderingPartition(message *webhook.Message) string {
+func WebhookOrderingPartitionKey(message *webhook.Message) string {
 	if message == nil || message.JSON == nil {
 		return ""
 	}
 
-	userID := strings.TrimSpace(message.JSON.UserID)
-	if userID == "" {
+	key, ok := executionPartitionKey(message.JSON.UserID, executionLaneForMessage(message.Msg))
+	if !ok {
 		return ""
 	}
 
-	lane := executionLaneForMessage(message.Msg)
-
-	return userID + "\x1f" + string(lane)
+	return key
 }
