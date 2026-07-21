@@ -41,7 +41,6 @@ func TestRepositoryClaimAllowsDifferentExecutionPartitions(t *testing.T) {
 
 func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 	for _, lane := range []string{"standard", "draw"} {
-		lane := lane
 		t.Run(lane, func(t *testing.T) {
 			repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
 			admitPartitionMessage(t, repo, "first", "user-a", lane)

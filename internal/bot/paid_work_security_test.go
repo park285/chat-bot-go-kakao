@@ -53,7 +53,6 @@ func TestPaidWorkAdmissionSerializesWithinEachLane(t *testing.T) {
 	t.Parallel()
 
 	for _, lane := range []ExecutionLane{ExecutionLaneStandard, ExecutionLaneDraw} {
-		lane := lane
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 

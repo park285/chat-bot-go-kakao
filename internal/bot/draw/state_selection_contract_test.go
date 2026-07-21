@@ -31,7 +31,6 @@ func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 		"배경의 간판을 삭제한 도시를 새로 그려줘",
 		"remove the clouds and create a new landscape",
 	} {
-		prompt := prompt
 		t.Run(prompt, func(t *testing.T) {
 			t.Parallel()
 
