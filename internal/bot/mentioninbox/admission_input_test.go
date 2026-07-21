@@ -53,3 +53,27 @@ func TestNormalizeAdmissionUsesObservedThreadOnlyForThreadScope(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeAdmissionAcceptsOnlyChatBotGoRoutes(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		route string
+		want  bool
+	}{
+		{route: "", want: true},
+		{route: "chatbotgo", want: true},
+		{route: "chatbotgo-observer", want: true},
+		{route: "hololive", want: false},
+	} {
+		input := normalizeAdmission(&webhook.Message{JSON: &webhook.MessageJSON{
+			Route:     test.route,
+			ChatID:    "1",
+			ChatLogID: "2",
+			UserID:    "3",
+		}})
+		if input.validRoute != test.want {
+			t.Fatalf("route %q valid = %v, want %v", test.route, input.validRoute, test.want)
+		}
+	}
+}

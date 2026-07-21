@@ -92,7 +92,7 @@ func (recorder *AdmissionRecorder) skipAdmission(input normalizedAdmission, obse
 		observation.policyRoomBlocks++
 	}
 
-	return input.isMine || input.roomID == "" || observation.policyRoomBlocks > 0 || recorder.policy.bannedRoom(input.roomID) ||
+	return !input.validRoute || input.isMine || input.roomID == "" || observation.policyRoomBlocks > 0 || recorder.policy.bannedRoom(input.roomID) ||
 		input.senderUserID == "" || recorder.policy.bannedUser(input.senderUserID) || !input.validMessageID
 }
 

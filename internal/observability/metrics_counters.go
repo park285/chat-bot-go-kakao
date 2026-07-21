@@ -40,6 +40,7 @@ func scalarCounters(m *Metrics) []scalarCounter {
 		{"chat_bot_worker_profile_drift_total", "Total number of successful Iris profile observations that differed from the startup snapshot.", m.workerProfileDrift.Load()},
 		{"chat_bot_bot_already_processing_total", "Total number of ask requests rejected because the user already has an active question.", m.botAlreadyProcessing.Load()},
 		{"chat_bot_bot_session_append_failures_total", "Total number of session-history append failures after a reply was already sent.", m.botSessionAppendFailures.Load()},
+		{"chat_bot_iris_webhook_route_rejected_total", "Total number of Iris webhooks rejected because their route is not owned by ChatBotGo.", m.irisWebhookRouteRejected.Load()},
 		{"chat_bot_command_queue_full_total", "Total number of command jobs dropped because the command pool queue was full.", m.commandQueueFull.Load()},
 		{"chat_bot_agentmemory_pruned_total", "Total number of expired agent memory rows deleted by the retention prune loop.", m.agentMemoryPruned.Load()},
 		{"chat_bot_agentmemory_prune_failures_total", "Total number of agent memory prune cycles that failed.", m.agentMemoryPruneFailures.Load()},

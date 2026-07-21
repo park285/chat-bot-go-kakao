@@ -16,6 +16,7 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 		Room:   "1",
 		Sender: &sender,
 		JSON: &webhook.MessageJSON{
+			Route:       " chatbotgo-observer ",
 			ChatID:      "2",
 			ChatLogID:   "200",
 			UserID:      mentionInboxTestTargetUserID,
@@ -34,6 +35,10 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 		t.Fatal("incoming IsMine = false, want true")
 	}
 
+	if incoming.Route != "chatbotgo-observer" {
+		t.Fatalf("incoming route = %q, want chatbotgo-observer", incoming.Route)
+	}
+
 	if incoming.RoomID != "2" || incoming.ChatLogID != "200" || incoming.UserID != mentionInboxTestTargetUserID {
 		t.Fatalf("incoming identity = room %q message %q user %q", incoming.RoomID, incoming.ChatLogID, incoming.UserID)
 	}
@@ -44,6 +49,82 @@ func TestIncomingMessageFromIrisPreservesMentionInboxMetadata(t *testing.T) {
 
 	if incoming.SenderName != "sender" || len(incoming.Mentions) != 1 || incoming.Mentions[0].UserID != "mentioned" {
 		t.Fatalf("incoming sender/mentions = %q/%#v", incoming.SenderName, incoming.Mentions)
+	}
+}
+
+func TestIrisMessageHandlerObserverRouteSkipsCommandPipeline(t *testing.T) {
+	replier := &stubReplier{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		nil,
+		Options{},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  testAskBare,
+		Room: "1",
+		JSON: &webhook.MessageJSON{Route: "chatbotgo-observer", UserID: "123"},
+	})
+
+	if len(replier.commands) != 0 {
+		t.Fatalf("observer reply commands = %d, want 0", len(replier.commands))
+	}
+}
+
+func TestIrisMessageHandlerObserverRouteDeliversMentionDigest(t *testing.T) {
+	repository := &mentionInboxRepositoryStub{claim: readyMentionInboxClaim(0)}
+	replier := &markdownReplierStub{}
+	service := mentionInboxTestService(repository, replier)
+	message := mentionInboxCarrierWebhookMessage()
+
+	message.JSON.Route = "chatbotgo-observer"
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), message)
+
+	if len(replier.commands) != 1 {
+		t.Fatalf("observer digest commands = %d, want 1", len(replier.commands))
+	}
+
+	if repository.completeCalls != 1 {
+		t.Fatalf("observer completed claims = %d, want 1", repository.completeCalls)
+	}
+}
+
+func TestIrisMessageHandlerRejectsUnknownRoute(t *testing.T) {
+	replier := &stubReplier{}
+	metrics := &stubMetrics{}
+	service := newTestService(
+		t,
+		&stubSessionStore{},
+		&stubMemoryContextClient{},
+		&stubPublisher{},
+		&stubGenerator{reply: "ok"},
+		replier,
+		allowGuard{},
+		metrics,
+		Options{},
+	)
+	t.Cleanup(func() { _ = service.Close() })
+
+	NewIrisMessageHandler(service).HandleMessage(t.Context(), &webhook.Message{
+		Msg:  testAskBare,
+		Room: "1",
+		JSON: &webhook.MessageJSON{Route: "hololive", UserID: "123"},
+	})
+
+	if len(replier.commands) != 0 {
+		t.Fatalf("unknown route reply commands = %d, want 0", len(replier.commands))
+	}
+
+	if metrics.irisWebhookRouteRejected != 1 {
+		t.Fatalf("rejected route metrics = %d, want 1", metrics.irisWebhookRouteRejected)
 	}
 }
 

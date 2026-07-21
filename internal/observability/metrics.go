@@ -37,6 +37,7 @@ type Metrics struct {
 	irisProfileObservedAt            atomic.Int64
 	botAlreadyProcessing             atomic.Uint64
 	botSessionAppendFailures         atomic.Uint64
+	irisWebhookRouteRejected         atomic.Uint64
 	drawAccepted                     atomic.Uint64
 	drawQueueFull                    atomic.Uint64
 	commandQueueFull                 atomic.Uint64
@@ -159,6 +160,12 @@ func (m *Metrics) SetChatStatsCursorEntries(n int) {
 func (m *Metrics) ObserveBotSessionAppendFailure() {
 	if m != nil {
 		m.botSessionAppendFailures.Add(1)
+	}
+}
+
+func (m *Metrics) ObserveIrisWebhookRouteRejected() {
+	if m != nil {
+		m.irisWebhookRouteRejected.Add(1)
 	}
 }
 

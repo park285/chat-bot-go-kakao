@@ -5,6 +5,9 @@
 ## 사용자 동작
 
 - 기능은 기본적으로 켜져 있습니다. `MENTION_INBOX_ENABLED=false`는 전역 긴급 중단입니다.
+- Iris는 `messageObserverRoutes={"chatbotgo":"chatbotgo-observer"}`로 모든 non-own Kakao message를 ChatBotGo 관찰 route에 전달해야 합니다. `chatbotgo` primary message는 중복 전송하지 않습니다.
+- `chatbotgo-observer`는 Mention Inbox admission과 digest 발송만 허용합니다. 일반 command, LLM, image state pipeline은 실행하지 않으며 unknown route도 fail-closed 처리합니다. 누락 route는 기존 producer 호환을 위해 `chatbotgo` primary로 간주합니다.
+- mention metadata를 observer route에서도 받도록 Iris `attachmentPayloadRoutes`에는 `chatbotgo`와 `chatbotgo-observer`를 모두 포함해야 합니다.
 - room 또는 target user 중 하나라도 비활성화되어 있으면 그 대상의 멘션을 저장하지 않고 복귀 발송도 하지 않습니다.
 - user opt-out은 다른 user에게 영향을 주지 않습니다. 같은 room에서 A만 꺼져 있으면 B의 멘션은 계속 저장·발송합니다.
 - 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
@@ -76,3 +79,5 @@ kakaotalk://chats?chat_id=<room>&message_id=<message>
 서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index와 `failed/permanent_failure` terminal 계약을 검사합니다.
 
 운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, 실제 Kakao UI thread와 redirect 이동을 승인된 실기기 smoke에서 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
+
+Observer route rollout은 반드시 observer-aware ChatBotGo를 먼저 배포한 뒤 Iris의 `chatbotgo-observer` endpoint, `attachmentPayloadRoutes`, `messageObserverRoutes`를 활성화하는 순서로 진행합니다. 구버전 ChatBotGo가 observer payload를 일반 command/LLM/image pipeline으로 처리할 수 있으므로 Iris fan-out을 먼저 켜서는 안 됩니다. 배포 중 ChatBotGo가 unknown route를 거부하거나 Iris delivery가 누적되면 fan-out 활성화를 중단합니다. Rollback은 반대로 Iris의 `messageObserverRoutes`를 먼저 비활성화한 뒤 ChatBotGo를 되돌립니다.

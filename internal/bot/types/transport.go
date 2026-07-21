@@ -2,6 +2,7 @@ package types
 
 type IncomingMessage struct {
 	Text               string
+	Route              string
 	RoomID             string
 	UserID             string
 	SenderName         string

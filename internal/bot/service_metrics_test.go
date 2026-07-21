@@ -23,6 +23,7 @@ type stubMetrics struct {
 	drawAccepted              int
 	drawQueueFull             int
 	commandQueueFull          int
+	irisWebhookRouteRejected  int
 	llmGenerations            int
 	llmInputTokens            int
 	llmCachedInputTokens      int
@@ -61,6 +62,8 @@ func (s *stubMetrics) ObserveDrawAccepted() { s.drawAccepted++ }
 func (s *stubMetrics) ObserveDrawQueueFull() { s.drawQueueFull++ }
 
 func (s *stubMetrics) ObserveCommandQueueFull() { s.commandQueueFull++ }
+
+func (s *stubMetrics) ObserveIrisWebhookRouteRejected() { s.irisWebhookRouteRejected++ }
 
 func (s *stubMetrics) ObserveLLMGeneration(_ time.Duration, inputTokens, cachedInputTokens int) {
 	s.llmGenerations++

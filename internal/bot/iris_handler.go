@@ -2,17 +2,23 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
+	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
 	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 type irisMessageHandlerAdapter struct {
 	service *Service
+}
+
+type irisWebhookRouteMetrics interface {
+	ObserveIrisWebhookRouteRejected()
 }
 
 func NewIrisMessageHandler(service *Service) webhook.MessageHandler {
@@ -28,13 +34,43 @@ func (a *irisMessageHandlerAdapter) HandleMessage(ctx context.Context, msg *webh
 
 	incoming.CanonicalMessageID = canonicalMessageIDFromIrisContext(ctx, msg)
 
+	role := irisroute.Classify(incoming.Route)
+	if role == irisroute.RoleInvalid {
+		a.observeRejectedRoute(incoming.Route)
+
+		return
+	}
+
 	if delivery := a.service.mentionInboxDelivery; delivery != nil {
 		if !delivery.handleReturn(ctx, &incoming, messageContextFromIncoming(&incoming)) {
 			return
 		}
 	}
 
+	if role == irisroute.RoleObserver {
+		return
+	}
+
 	a.service.HandleIncoming(ctx, &incoming)
+}
+
+func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
+	core := a.service.serviceCoreDeps
+	if core == nil {
+		return
+	}
+
+	if core.logger != nil {
+		core.logger.Warn(
+			"iris_webhook_route_rejected",
+			slog.String("reason", "unknown_route"),
+			slog.Bool("route_present", route != ""),
+		)
+	}
+
+	if metrics, ok := core.metrics.(irisWebhookRouteMetrics); ok {
+		metrics.ObserveIrisWebhookRouteRejected()
+	}
 }
 
 func canonicalMessageIDFromIrisContext(ctx context.Context, msg *webhook.Message) string {
@@ -58,6 +94,10 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	}
 
 	incoming.Text = msg.Msg
+	if msg.JSON != nil {
+		incoming.Route = strings.TrimSpace(msg.JSON.Route)
+	}
+
 	incoming.RoomID = msg.Room
 
 	if msg.Sender != nil {

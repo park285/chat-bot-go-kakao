@@ -9,6 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/irisroute"
 )
 
 type normalizedAdmission struct {
@@ -24,6 +25,7 @@ type normalizedAdmission struct {
 	isMine         bool
 	validMessageID bool
 	validThread    bool
+	validRoute     bool
 }
 
 func normalizeAdmission(message *webhook.Message) normalizedAdmission {
@@ -37,6 +39,7 @@ func normalizeAdmission(message *webhook.Message) normalizedAdmission {
 		typeName:     strings.TrimSpace(payload.Type),
 		attachment:   payload.Attachment,
 		eventPayload: append(json.RawMessage(nil), payload.EventPayload...),
+		validRoute:   irisroute.Classify(payload.Route) != irisroute.RoleInvalid,
 	}
 
 	if payload.IsMine != nil {
