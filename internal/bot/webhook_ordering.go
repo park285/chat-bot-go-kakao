@@ -1,8 +1,6 @@
 package bot
 
 import (
-	"strings"
-
 	"github.com/park285/iris-client-go/webhook"
 )
 
@@ -16,7 +14,7 @@ func ResolveWebhookExecutionPartition(message *webhook.Message) (ExecutionPartit
 	threadID := ""
 
 	if message.JSON.ThreadID != nil {
-		threadID = strings.TrimSpace(*message.JSON.ThreadID)
+		threadID = *message.JSON.ThreadID
 	}
 
 	return ResolveExecutionPartition(

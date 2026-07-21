@@ -5,6 +5,8 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/park285/iris-client-go/webhook"
 	json "github.com/park285/shared-go/pkg/json"
@@ -106,7 +108,7 @@ func incomingMessageFromIris(msg *webhook.Message) IncomingMessage {
 	incoming.RoomID = msg.Room
 
 	if msg.Sender != nil {
-		incoming.SenderName = strings.TrimSpace(*msg.Sender)
+		incoming.SenderName = trimWebhookDisplayText(*msg.Sender)
 	}
 
 	if msg.JSON == nil {
@@ -163,13 +165,28 @@ func incomingMentionTargetsFromWebhookMentions(webhookMentions []webhook.Webhook
 
 		targets = append(targets, IncomingMentionTarget{
 			UserID:   userID,
-			Nickname: strings.TrimSpace(mention.Nickname),
+			Nickname: trimWebhookDisplayText(mention.Nickname),
 			At:       append([]int(nil), mention.At...),
 			Len:      mention.Len,
 		})
 	}
 
 	return targets
+}
+
+func trimWebhookDisplayText(value string) string {
+	if value == "" {
+		return ""
+	}
+
+	first, _ := utf8.DecodeRuneInString(value)
+	last, _ := utf8.DecodeLastRuneInString(value)
+
+	if unicode.IsSpace(first) || unicode.IsSpace(last) {
+		return strings.TrimSpace(value)
+	}
+
+	return value
 }
 
 func semanticEventPayloadText(msg *webhook.MessageJSON) string {

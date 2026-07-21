@@ -76,7 +76,7 @@ func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
 func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 	t.Parallel()
 
-	threadA := "thread-a"
+	threadA := " thread-a "
 	threadB := "thread-b"
 	message := func(text string, threadID *string) *webhook.Message {
 		return &webhook.Message{
@@ -111,6 +111,10 @@ func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 
 	if standard.PaidWorkKey() != draw.PaidWorkKey() {
 		t.Fatal("identity-less standard and draw work must serialize at room/thread scope")
+	}
+
+	if got, want := standard.PaidWorkKey(), "room-thread\x1froom-1\x1fthread-a"; got != want {
+		t.Fatalf("fallback key = %q, want normalized %q", got, want)
 	}
 
 	if standard.PaidWorkKey() == otherThread.PaidWorkKey() {
