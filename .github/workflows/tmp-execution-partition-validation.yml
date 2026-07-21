@@ -1,15 +1,19 @@
 name: temporary execution partition validation
 
 on:
-  push:
+  pull_request:
     branches:
-      - fix/execution-partition-timeout-contract
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 permissions:
   contents: read
 
 concurrency:
-  group: temporary-execution-partition-${{ github.ref }}
+  group: temporary-execution-partition-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 env:
