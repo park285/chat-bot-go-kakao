@@ -16,6 +16,10 @@ type IncomingMessage struct {
 	IsMine             bool
 	Attachment         string
 	CanonicalMessageID string
+
+	// ExecutionPartition은 webhook admission에서 한 번 판정한 불변 실행 경계다.
+	// context.Value 대신 값으로 전달해 hot path 할당과 scope 재계산을 제거한다.
+	ExecutionPartition ExecutionPartition
 }
 
 type IncomingMentionTarget struct {
