@@ -7,6 +7,35 @@ import (
 	"testing"
 )
 
+func TestPaidWorkLimiterAllocationBudget(t *testing.T) {
+	limiter := newPaidWorkLimiter(0, 0)
+	partition, ok := ResolveExecutionPartition("allocation-user", "allocation-room", "allocation-thread", ExecutionLaneStandard)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition() failed")
+	}
+
+	// Warm the shard map and slot pool before measuring steady-state admission.
+	release, err := limiter.acquire(context.Background(), partition)
+	if err != nil {
+		t.Fatalf("warm acquire: %v", err)
+	}
+	release()
+
+	allocations := testing.AllocsPerRun(1000, func() {
+		release, acquireErr := limiter.acquire(context.Background(), partition)
+		if acquireErr != nil {
+			panic(acquireErr)
+		}
+		release()
+	})
+	if allocations > 2 {
+		t.Fatalf("paid-work uncontended allocations = %.2f, want <= 2", allocations)
+	}
+	if slots := limiter.activeSlotCount(); slots != 0 {
+		t.Fatalf("active slots after allocation test = %d, want 0", slots)
+	}
+}
+
 func BenchmarkPaidWorkLimiterUncontended(b *testing.B) {
 	limiter := newPaidWorkLimiter(0, 0)
 	partition, ok := ResolveExecutionPartition("benchmark-user", "benchmark-room", "benchmark-thread", ExecutionLaneStandard)
