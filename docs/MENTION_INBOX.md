@@ -7,8 +7,9 @@
 - 기능은 기본적으로 꺼져 있습니다.
 - 대상 사용자가 아닌 사용자에 대한 inbox row는 만들지 않습니다.
 - 대상 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
-- 복귀 admission 시각보다 **정확히 10분 이상** 오래된 pending 멘션만 digest에 포함합니다.
-- 10분 미만 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
+- 복귀 admission 시각보다 `MENTION_INBOX_RECENT_WINDOW` 이상 오래된 pending 멘션만 digest에 포함합니다.
+- 기본 `10m` 미만의 멘션은 `ignored/recent_return`으로 종료하며 다음 활동에서 다시 표시하지 않습니다.
+- 테스트 시 `MENTION_INBOX_RECENT_WINDOW=0s`로 설정하면 복귀 메시지보다 늦게 admission된 항목을 제외한 모든 pending 멘션을 바로 digest에 포함합니다.
 - 한 digest는 최대 50건, 15,000 Unicode code point입니다. 남은 항목은 다음 활동에서 이어서 처리합니다.
 - root 복귀 메시지는 그 `chat_log_id` 아래에 새 thread를 열고, 기존 thread 메시지는 관측된 `thread_id`에 답합니다. scope는 항상 `2`입니다.
 
@@ -18,6 +19,7 @@
 # 기본값 false. true일 때 target allowlist가 한 명 이상 필요합니다.
 MENTION_INBOX_ENABLED=false
 MENTION_INBOX_TARGET_USER_IDS=
+MENTION_INBOX_RECENT_WINDOW=10m
 
 # pending 및 terminal 데이터의 기본 보존 기간
 MENTION_INBOX_RETENTION=720h
@@ -25,7 +27,7 @@ MENTION_INBOX_PRUNE_INTERVAL=24h
 MENTION_INBOX_PRUNE_BATCH_SIZE=500
 ```
 
-`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하거나 canonical positive decimal user ID가 아닌 값이 있으면 시작 검증이 실패합니다. 보존 기간은 10분 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
+`MENTION_INBOX_ENABLED=true`인데 target 목록이 비어 있거나 중복·빈 항목을 포함하거나 canonical positive decimal user ID가 아닌 값이 있으면 시작 검증이 실패합니다. recent window는 `0` 이상, 보존 기간은 `0`보다 크고 recent window 이상이어야 하며 prune batch는 1..10000 범위여야 합니다.
 
 기존 `BANNED_USER_IDS`와 `BANNED_ROOM_IDS`는 capture와 return trigger 양쪽에 동일하게 적용됩니다.
 

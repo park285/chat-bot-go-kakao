@@ -34,7 +34,6 @@ const (
 	SendResultRetryable = "retryable"
 	SendResultPermanent = "permanent"
 
-	DefaultRecentWindow  = 10 * time.Minute
 	DefaultRetention     = 30 * 24 * time.Hour
 	DefaultPruneInterval = 24 * time.Hour
 	DefaultPruneBatch    = 500

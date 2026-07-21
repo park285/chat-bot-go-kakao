@@ -207,9 +207,12 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) {
 	cfg.HangangAPITimeout = envutil.Duration("HANGANG_API_TIMEOUT", 5*time.Second)
 }
 
+const defaultMentionInboxRecentWindow = 10 * time.Minute
+
 func applyBotMentionInboxEnvConfig(cfg *Config) {
 	cfg.MentionInboxEnabled = envutil.Bool("MENTION_INBOX_ENABLED", false)
 	cfg.MentionInboxTargetUserIDs = envutil.List("MENTION_INBOX_TARGET_USER_IDS")
+	cfg.MentionInboxRecentWindow = envutil.Duration("MENTION_INBOX_RECENT_WINDOW", defaultMentionInboxRecentWindow)
 	cfg.MentionInboxRetention = envutil.Duration("MENTION_INBOX_RETENTION", 30*24*time.Hour)
 	cfg.MentionInboxPruneInterval = envutil.Duration("MENTION_INBOX_PRUNE_INTERVAL", 24*time.Hour)
 	cfg.MentionInboxPruneBatchSize = envutil.Int("MENTION_INBOX_PRUNE_BATCH_SIZE", 500)

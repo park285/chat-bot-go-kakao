@@ -15,7 +15,7 @@ func mentionInboxPolicy(cfg *config.Config) mentioninbox.Policy {
 		TargetUserIDs: append([]string(nil), cfg.MentionInboxTargetUserIDs...),
 		BannedUserIDs: append([]string(nil), cfg.BannedUserIDs...),
 		BannedRoomIDs: append([]string(nil), cfg.BannedRoomIDs...),
-		RecentWindow:  mentioninbox.DefaultRecentWindow,
+		RecentWindow:  cfg.MentionInboxRecentWindow,
 		Retention:     cfg.MentionInboxRetention,
 		ClaimLimit:    mentioninbox.MaxClaimItems,
 	}

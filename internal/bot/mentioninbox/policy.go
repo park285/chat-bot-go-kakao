@@ -26,10 +26,7 @@ type normalizedPolicy struct {
 }
 
 func (policy Policy) normalized() normalizedPolicy {
-	recentWindow := policy.RecentWindow
-	if recentWindow <= 0 {
-		recentWindow = DefaultRecentWindow
-	}
+	recentWindow := max(policy.RecentWindow, 0)
 
 	retention := policy.Retention
 	if retention <= 0 {

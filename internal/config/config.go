@@ -164,6 +164,7 @@ type WorkerJobConfig struct {
 type MentionInboxConfig struct {
 	MentionInboxEnabled        bool
 	MentionInboxTargetUserIDs  []string
+	MentionInboxRecentWindow   time.Duration
 	MentionInboxRetention      time.Duration
 	MentionInboxPruneInterval  time.Duration
 	MentionInboxPruneBatchSize int

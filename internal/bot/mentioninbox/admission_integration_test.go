@@ -16,6 +16,7 @@ func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
 		Enabled:       true,
 		TargetUserIDs: []string{"9001"},
+		RecentWindow:  10 * time.Minute,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -60,6 +61,29 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 
 	if claimCount != 0 {
 		t.Fatalf("claim count = %d, want 0 for a later-admitted mention", claimCount)
+	}
+}
+
+func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
+	pool := newMentionInboxTestPool(t)
+	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+		Enabled:       true,
+		TargetUserIDs: []string{"9001"},
+		RecentWindow:  0,
+	}, nil)
+	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
+
+	applyAdmission(t, pool, recorder, mentionWebhook("capture-immediate", "1", "150", "8001", "민수", "9001"), returnedAt.Add(-time.Second))
+	applyAdmission(t, pool, recorder, returnWebhook("return-immediate", "1", "200", "9001", nil), returnedAt)
+
+	var state string
+
+	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '150'").Scan(&state); err != nil {
+		t.Fatalf("load immediate mention state: %v", err)
+	}
+
+	if state != mentioninbox.ItemStateClaimed {
+		t.Fatalf("immediate mention state = %q, want claimed", state)
 	}
 }
 
