@@ -7,7 +7,7 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
-func TestPaidWorkConsumesCanonicalWebhookPartitionFromContext(t *testing.T) {
+func TestPaidWorkConsumesCanonicalWebhookPartitionFromMessageValue(t *testing.T) {
 	t.Parallel()
 
 	message := &webhook.Message{
@@ -19,64 +19,66 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromContext(t *testing.T) {
 		},
 	}
 
-	canonical, ok := ResolveWebhookExecutionPartition(message)
-	if !ok {
-		t.Fatal("ResolveWebhookExecutionPartition() failed")
-	}
-
-	if !canonical.IsFallback() {
-		t.Fatal("identity-less webhook partition must use fallback scope")
-	}
-
 	incoming := incomingMessageFromIris(message)
-	meta := messageContextFromIncoming(&incoming)
+	canonical := incoming.ExecutionPartition
+	if !canonical.Valid() || !canonical.IsFallback() {
+		t.Fatalf("incoming canonical partition = %#v, want valid fallback", canonical)
+	}
 
+	meta := messageContextFromIncoming(&incoming)
 	if meta.RoomID != "normalized-chat-room" || meta.ThreadID != "root-chat-log" {
 		t.Fatalf("test setup did not exercise normalized message context: %#v", meta)
 	}
 
-	ctx := withExecutionPartition(t.Context(), canonical)
-
-	resolved, err := resolvePaidWorkPartition(ctx, meta, ExecutionLaneDraw)
+	resolved, err := paidWorkPartition(meta, ExecutionLaneDraw)
 	if err != nil {
-		t.Fatalf("resolvePaidWorkPartition() error = %v", err)
+		t.Fatalf("paidWorkPartition() error = %v", err)
 	}
-
 	if resolved != canonical {
 		t.Fatalf("resolved partition = %#v, want canonical webhook partition %#v", resolved, canonical)
 	}
 
-	independentlyDerived, err := paidWorkPartition(meta, ExecutionLaneDraw)
+	independentMeta := *meta
+	independentMeta.ExecutionPartition = ExecutionPartition{}
+	independentlyDerived, err := paidWorkPartition(&independentMeta, ExecutionLaneDraw)
 	if err != nil {
 		t.Fatalf("paidWorkPartition() fallback error = %v", err)
 	}
-
 	if independentlyDerived.PaidWorkKey() == canonical.PaidWorkKey() {
 		t.Fatal("test fixture did not distinguish webhook ordering scope from normalized handler context")
 	}
 }
 
-func TestPaidWorkRejectsContextLaneMismatch(t *testing.T) {
+func TestPaidWorkRejectsPropagatedLaneMismatch(t *testing.T) {
 	t.Parallel()
 
-	partition, ok := ResolveExecutionPartition("user-a", testRoomID, "thread", ExecutionLaneDraw)
+	partition, ok := ResolveExecutionPartition("user-a", "room", "thread", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition() failed")
 	}
 
-	ctx := withExecutionPartition(t.Context(), partition)
-	_, err := resolvePaidWorkPartition(ctx, &messageContext{UserID: "user-a"}, ExecutionLaneStandard)
-
+	_, err := paidWorkPartition(&messageContext{
+		UserID:             "user-a",
+		ExecutionPartition: partition,
+	}, ExecutionLaneStandard)
 	if !errors.Is(err, ErrPaidWorkLaneMismatch) {
-		t.Fatalf("resolvePaidWorkPartition() error = %v, want ErrPaidWorkLaneMismatch", err)
+		t.Fatalf("paidWorkPartition() error = %v, want ErrPaidWorkLaneMismatch", err)
 	}
 }
 
-func TestExecutionPartitionContextRejectsInvalidValue(t *testing.T) {
+func TestPaidWorkDerivesPartitionForNonWebhookCallers(t *testing.T) {
 	t.Parallel()
 
-	ctx := withExecutionPartition(t.Context(), ExecutionPartition{})
-	if _, ok := executionPartitionFromContext(ctx); ok {
-		t.Fatal("invalid execution partition was stored in context")
+	partition, err := paidWorkPartition(&messageContext{
+		RoomID:  "room",
+		ThreadID: "thread",
+		UserID:   " user-a ",
+	}, ExecutionLaneStandard)
+	if err != nil {
+		t.Fatalf("paidWorkPartition() error = %v", err)
+	}
+
+	if got, want := partition.PaidWorkKey(), "user-a\x1fstandard"; got != want {
+		t.Fatalf("derived key = %q, want %q", got, want)
 	}
 }
