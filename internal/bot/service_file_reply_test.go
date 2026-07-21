@@ -95,6 +95,8 @@ func (*recordingFileReplier) SendReply(context.Context, ReplyCommand) error {
 	return nil
 }
 
-var _ replier = (*replyOnlyStub)(nil)
-var _ replier = (*recordingFileReplier)(nil)
-var _ fileReplier = (*recordingFileReplier)(nil)
+var (
+	_ replier     = (*replyOnlyStub)(nil)
+	_ replier     = (*recordingFileReplier)(nil)
+	_ fileReplier = (*recordingFileReplier)(nil)
+)
