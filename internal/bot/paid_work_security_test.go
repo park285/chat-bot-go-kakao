@@ -12,7 +12,7 @@ import (
 func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 	t.Parallel()
 
-	roomA := mustPaidWorkPartition(t, &messageContext{RoomID: "room-a", UserID: captureTestUserID}, ExecutionLaneStandard)
+	roomA := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, UserID: captureTestUserID}, ExecutionLaneStandard)
 	roomB := mustPaidWorkPartition(t, &messageContext{RoomID: "room-b", UserID: captureTestUserID}, ExecutionLaneStandard)
 
 	if roomA.PaidWorkKey() != roomB.PaidWorkKey() {
@@ -25,7 +25,7 @@ func TestPaidWorkAdmissionSerializesSameUserAcrossRooms(t *testing.T) {
 func TestPaidWorkAdmissionSeparatesStandardAndDrawLanes(t *testing.T) {
 	t.Parallel()
 
-	meta := &messageContext{RoomID: "room-a", UserID: captureTestUserID}
+	meta := &messageContext{RoomID: testRoomA, UserID: captureTestUserID}
 	standard := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 	draw := mustPaidWorkPartition(t, meta, ExecutionLaneDraw)
 
@@ -56,7 +56,7 @@ func TestPaidWorkAdmissionSerializesWithinEachLane(t *testing.T) {
 		t.Run(string(lane), func(t *testing.T) {
 			t.Parallel()
 
-			first := mustPaidWorkPartition(t, &messageContext{RoomID: "room-a", UserID: captureTestUserID}, lane)
+			first := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, UserID: captureTestUserID}, lane)
 			second := mustPaidWorkPartition(t, &messageContext{RoomID: "room-b", UserID: captureTestUserID}, lane)
 			assertPaidWorkPartitionSerializes(t, first, second)
 		})
@@ -66,9 +66,9 @@ func TestPaidWorkAdmissionSerializesWithinEachLane(t *testing.T) {
 func TestPaidWorkIdentityLessFallbackMatchesRoomThreadBoundary(t *testing.T) {
 	t.Parallel()
 
-	standard := mustPaidWorkPartition(t, &messageContext{RoomID: "room-a", ThreadID: "thread-a"}, ExecutionLaneStandard)
-	draw := mustPaidWorkPartition(t, &messageContext{RoomID: "room-a", ThreadID: "thread-a"}, ExecutionLaneDraw)
-	otherThread := mustPaidWorkPartition(t, &messageContext{RoomID: "room-a", ThreadID: "thread-b"}, ExecutionLaneStandard)
+	standard := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-a"}, ExecutionLaneStandard)
+	draw := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-a"}, ExecutionLaneDraw)
+	otherThread := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomA, ThreadID: "thread-b"}, ExecutionLaneStandard)
 
 	if !standard.IsFallback() || !draw.IsFallback() {
 		t.Fatal("identity-less paid work must use fallback partitions")
@@ -95,12 +95,13 @@ func TestPaidWorkPartitionRejectsUnknownExecutionLane(t *testing.T) {
 func TestPaidWorkAndWebhookShareExecutionPartition(t *testing.T) {
 	t.Parallel()
 
-	paid := mustPaidWorkPartition(t, &messageContext{RoomID: "room", UserID: captureTestUserID}, ExecutionLaneDraw)
+	paid := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneDraw)
 	webhookPartition, ok := ResolveWebhookExecutionPartition(&webhook.Message{
 		Msg:  "!그림 고양이",
-		Room: "room",
+		Room: testRoomID,
 		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
 	})
+
 	if !ok {
 		t.Fatal("ResolveWebhookExecutionPartition() failed")
 	}
@@ -118,7 +119,7 @@ func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 	t.Parallel()
 
 	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: "room", UserID: captureTestUserID}, ExecutionLaneStandard)
+	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
 
 	releaseFirst, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
@@ -154,7 +155,7 @@ func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	t.Parallel()
 
 	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &messageContext{RoomID: "room", UserID: captureTestUserID}, ExecutionLaneStandard)
+	partition := mustPaidWorkPartition(t, &messageContext{RoomID: testRoomID, UserID: captureTestUserID}, ExecutionLaneStandard)
 
 	releaseFirst, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
@@ -192,7 +193,8 @@ func TestAcquirePaidWorkReportsInternalWaitTimeout(t *testing.T) {
 	)
 
 	service.paidWork = newPaidWorkLimiter(1, time.Millisecond)
-	meta := &messageContext{RoomID: "room", UserID: captureTestUserID}
+
+	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
 	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 
 	release, err := service.paidWork.acquire(t.Context(), partition)
@@ -230,7 +232,8 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 	)
 
 	service.paidWork = newPaidWorkLimiter(1, time.Second)
-	meta := &messageContext{RoomID: "room", UserID: captureTestUserID}
+
+	meta := &messageContext{RoomID: testRoomID, UserID: captureTestUserID}
 	partition := mustPaidWorkPartition(t, meta, ExecutionLaneStandard)
 
 	release, err := service.paidWork.acquire(t.Context(), partition)
@@ -259,12 +262,14 @@ func assertPaidWorkPartitionSerializes(t *testing.T, first, second ExecutionPart
 	t.Helper()
 
 	limiter := newPaidWorkLimiter(1, time.Second)
+
 	releaseFirst, err := limiter.acquire(t.Context(), first)
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
 
 	entered := make(chan func(), 1)
+
 	go func() {
 		release, acquireErr := limiter.acquire(t.Context(), second)
 		if acquireErr == nil {
@@ -307,15 +312,18 @@ func waitForPaidWorkWaiters(t *testing.T, limiter *paidWorkLimiter, partition Ex
 
 	key := partition.PaidWorkKey()
 	deadline := time.Now().Add(time.Second)
+
 	for time.Now().Before(deadline) {
 		limiter.mu.Lock()
 
 		waiters := 0
+
 		if slot := limiter.slots[key]; slot != nil {
 			waiters = slot.waiters
 		}
 
 		limiter.mu.Unlock()
+
 		if waiters == want {
 			return
 		}

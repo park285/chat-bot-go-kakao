@@ -15,11 +15,13 @@ type partitionBlockingHandler struct {
 
 func (h *partitionBlockingHandler) HandleMessage(ctx context.Context, message *webhook.Message) {
 	messageID := ""
+
 	if message != nil && message.JSON != nil {
 		messageID = message.JSON.MessageID
 	}
 
 	h.started <- messageID
+
 	if release := h.releases[messageID]; release != nil {
 		select {
 		case <-release:
@@ -36,8 +38,8 @@ func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t 
 		secondUser string
 		secondLane string
 	}{
-		{name: "cross user standard", firstUser: "user-a", firstLane: "standard", secondUser: "user-b", secondLane: "standard"},
-		{name: "same user cross lane", firstUser: "user-a", firstLane: "standard", secondUser: "user-a", secondLane: "draw"},
+		{name: "cross user standard", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserB, secondLane: partitionTestStandardLane},
+		{name: "same user cross lane", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserA, secondLane: partitionTestDrawLane},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
@@ -56,6 +58,7 @@ func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t 
 			if err != nil {
 				t.Fatalf("NewRuntime() error = %v", err)
 			}
+
 			t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
 			started := map[string]bool{
@@ -74,8 +77,8 @@ func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t 
 
 func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "first", "user-a", "standard")
-	admitPartitionMessage(t, repo, "second", "user-a", "standard")
+	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "second", partitionTestUserA, partitionTestStandardLane)
 
 	releaseFirst := make(chan struct{})
 	handler := &partitionBlockingHandler{
@@ -89,6 +92,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
+
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
 	if got := awaitPartitionHandlerStart(t, handler.started); got != "first" {
@@ -96,6 +100,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 	}
 
 	var secondStatus string
+
 	if err := db.QueryRowContext(t.Context(), `SELECT status FROM webhook_inbox WHERE message_id = 'message:second'`).Scan(&secondStatus); err != nil {
 		t.Fatalf("query second row status: %v", err)
 	}
@@ -111,6 +116,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 	}
 
 	close(releaseFirst)
+
 	if got := awaitPartitionHandlerStart(t, handler.started); got != "second" {
 		t.Fatalf("next started job = %q, want second", got)
 	}
@@ -118,6 +124,7 @@ func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 
 func partitionRuntimeConfig() RuntimeConfig {
 	config := testRuntimeConfig()
+
 	config.Workers = 2
 	config.QueueSize = 4
 	config.ClaimBatchSize = 4

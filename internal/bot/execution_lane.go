@@ -29,10 +29,6 @@ const (
 	ExecutionLaneDraw ExecutionLane = "draw"
 )
 
-// Keep private aliases for package-local call sites while making the domain
-// type available to adapters and contract tests.
-type executionLane = ExecutionLane
-
 const (
 	executionLaneStandard = ExecutionLaneStandard
 	executionLaneDraw     = ExecutionLaneDraw

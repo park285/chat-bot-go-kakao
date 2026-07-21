@@ -16,15 +16,15 @@ func TestQueueFullNoticeGateAllowsOncePerWindow(t *testing.T) {
 	gate := newQueueFullNoticeGate()
 	base := time.Now()
 
-	if !gate.allow("room-a", "bot.errors.queue_full", base) {
+	if !gate.allow(testRoomA, "bot.errors.queue_full", base) {
 		t.Fatal("first notice should be allowed")
 	}
 
-	if gate.allow("room-a", "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow-time.Second)) {
+	if gate.allow(testRoomA, "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow-time.Second)) {
 		t.Fatal("notice within suppress window should be suppressed")
 	}
 
-	if !gate.allow("room-a", "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow)) {
+	if !gate.allow(testRoomA, "bot.errors.queue_full", base.Add(queueFullNoticeSuppressWindow)) {
 		t.Fatal("notice after suppress window should be allowed")
 	}
 
@@ -32,7 +32,7 @@ func TestQueueFullNoticeGateAllowsOncePerWindow(t *testing.T) {
 		t.Fatal("different room should be independent")
 	}
 
-	if !gate.allow("room-a", "bot.draw.queue_full", base) {
+	if !gate.allow(testRoomA, "bot.draw.queue_full", base) {
 		t.Fatal("different message key should be independent")
 	}
 }
@@ -43,20 +43,20 @@ func TestQueueFullNoticeGateReleaseReopensWindow(t *testing.T) {
 	gate := newQueueFullNoticeGate()
 	base := time.Now()
 
-	if !gate.allow("room-a", "bot.errors.queue_full", base) {
+	if !gate.allow(testRoomA, "bot.errors.queue_full", base) {
 		t.Fatal("first notice should be allowed")
 	}
 
-	gate.release("room-a", "bot.errors.queue_full", base)
+	gate.release(testRoomA, "bot.errors.queue_full", base)
 
 	next := base.Add(time.Second)
-	if !gate.allow("room-a", "bot.errors.queue_full", next) {
+	if !gate.allow(testRoomA, "bot.errors.queue_full", next) {
 		t.Fatal("released window should reopen")
 	}
 
-	gate.release("room-a", "bot.errors.queue_full", base)
+	gate.release(testRoomA, "bot.errors.queue_full", base)
 
-	if gate.allow("room-a", "bot.errors.queue_full", base.Add(2*time.Second)) {
+	if gate.allow(testRoomA, "bot.errors.queue_full", base.Add(2*time.Second)) {
 		t.Fatal("stale release must not reopen a newer window")
 	}
 }
@@ -73,7 +73,7 @@ func TestQueueFullNoticeGateConcurrentSingleWinner(t *testing.T) {
 
 	for range 16 {
 		wg.Go(func() {
-			if gate.allow("room-a", "bot.errors.queue_full", now) {
+			if gate.allow(testRoomA, "bot.errors.queue_full", now) {
 				allowed.Add(1)
 			}
 		})

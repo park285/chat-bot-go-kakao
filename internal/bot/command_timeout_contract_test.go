@@ -25,6 +25,7 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	t.Parallel()
 
 	const askTimeout = 615 * time.Second
+
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
@@ -49,10 +50,11 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	}
 
 	queue := &capturingCommandQueue{}
+
 	svc.commandPool = queue
 	svc.inlineCommandJobs = false
 
-	if accepted := enqueueCommandJob(t.Context(), svc, "ask", &messageContext{RoomID: "room", UserID: "user"}, func() {}, func(context.Context, *messageContext) {}); !accepted {
+	if accepted := enqueueCommandJob(t.Context(), svc, "ask", &messageContext{RoomID: testRoomID, UserID: "user"}, func() {}, func(context.Context, *messageContext) {}); !accepted {
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}
 
@@ -78,6 +80,7 @@ func TestCommandTimeoutFinalizerUsesIndependentCleanupContextExactlyOnce(t *test
 	)
 
 	queue := &capturingCommandQueue{}
+
 	svc.commandPool = queue
 	svc.inlineCommandJobs = false
 
@@ -85,6 +88,7 @@ func TestCommandTimeoutFinalizerUsesIndependentCleanupContextExactlyOnce(t *test
 	cancelGeneration()
 
 	releaseCount := 0
+
 	if accepted := enqueueCommandJob(
 		generationCtx,
 		svc,

@@ -78,10 +78,12 @@ func TestProcessingTrackerChildCompletionRunsExactlyOnce(t *testing.T) {
 	t.Parallel()
 
 	completed := 0
+
 	var got workerpool.JobOutcome
 
 	ctx, tracker := withProcessingTracker(t.Context(), func(outcome workerpool.JobOutcome) {
 		completed++
+
 		got = outcome
 	})
 	finishChild := BeginManagedChild(ctx)

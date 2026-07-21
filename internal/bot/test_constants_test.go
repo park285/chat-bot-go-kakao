@@ -29,6 +29,8 @@ const (
 	testOperatorID = "operator-1"
 	testBannedUser = "banned-user"
 	testHello      = "hello"
+	testRoomID     = "room"
+	testRoomA      = "room-a"
 
 	testBetaModel = "beta"
 	testNoResults = "no_results"

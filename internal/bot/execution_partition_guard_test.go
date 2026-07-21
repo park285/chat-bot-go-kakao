@@ -71,6 +71,7 @@ func parseExecutionPartitionConsumer(t *testing.T, filename string) *ast.File {
 	}
 
 	path := filepath.Join(filepath.Dir(currentFile), filename)
+
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatalf("parse %s: %v", path, err)

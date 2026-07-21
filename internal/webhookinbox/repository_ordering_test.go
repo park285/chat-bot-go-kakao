@@ -9,7 +9,13 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
-const partitionTestThread = "thread-root"
+const (
+	partitionTestThread       = "thread-root"
+	partitionTestStandardLane = "standard"
+	partitionTestDrawLane     = "draw"
+	partitionTestUserA        = "user-a"
+	partitionTestUserB        = "user-b"
+)
 
 func TestRepositoryClaimAllowsDifferentExecutionPartitions(t *testing.T) {
 	for _, test := range []struct {
@@ -19,8 +25,8 @@ func TestRepositoryClaimAllowsDifferentExecutionPartitions(t *testing.T) {
 		secondUser string
 		secondLane string
 	}{
-		{name: "different users same lane", firstUser: "user-a", firstLane: "standard", secondUser: "user-b", secondLane: "standard"},
-		{name: "same user different lanes", firstUser: "user-a", firstLane: "standard", secondUser: "user-a", secondLane: "draw"},
+		{name: "different users same lane", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserB, secondLane: partitionTestStandardLane},
+		{name: "same user different lanes", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserA, secondLane: partitionTestDrawLane},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
@@ -40,37 +46,37 @@ func TestRepositoryClaimAllowsDifferentExecutionPartitions(t *testing.T) {
 }
 
 func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
-	for _, lane := range []string{"standard", "draw"} {
+	for _, lane := range []string{partitionTestStandardLane, partitionTestDrawLane} {
 		t.Run(lane, func(t *testing.T) {
 			repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-			admitPartitionMessage(t, repo, "first", "user-a", lane)
-			admitPartitionMessage(t, repo, "second", "user-a", lane)
+			admitPartitionMessage(t, repo, "first", partitionTestUserA, lane)
+			admitPartitionMessage(t, repo, "second", partitionTestUserA, lane)
 
-			first, err := repo.Claim(t.Context(), 2)
-			if err != nil {
-				t.Fatalf("first Claim() error = %v", err)
+			first, firstErr := repo.Claim(t.Context(), 2)
+			if firstErr != nil {
+				t.Fatalf("first Claim() error = %v", firstErr)
 			}
 
 			if len(first) != 1 || first[0].MessageID != "message:first" {
 				t.Fatalf("first Claim() = %#v, want only first same-partition row", first)
 			}
 
-			blocked, err := repo.Claim(t.Context(), 2)
-			if err != nil {
-				t.Fatalf("blocked Claim() error = %v", err)
+			blocked, blockedErr := repo.Claim(t.Context(), 2)
+			if blockedErr != nil {
+				t.Fatalf("blocked Claim() error = %v", blockedErr)
 			}
 
 			if len(blocked) != 0 {
 				t.Fatalf("blocked Claim() = %#v, want no later same-partition row", blocked)
 			}
 
-			if err := repo.MarkSucceeded(t.Context(), first[0]); err != nil {
-				t.Fatalf("MarkSucceeded(first) error = %v", err)
+			if markErr := repo.MarkSucceeded(t.Context(), first[0]); markErr != nil {
+				t.Fatalf("MarkSucceeded(first) error = %v", markErr)
 			}
 
-			second, err := repo.Claim(t.Context(), 2)
-			if err != nil {
-				t.Fatalf("second Claim() error = %v", err)
+			second, secondErr := repo.Claim(t.Context(), 2)
+			if secondErr != nil {
+				t.Fatalf("second Claim() error = %v", secondErr)
 			}
 
 			if len(second) != 1 || second[0].MessageID != "message:second" {
@@ -82,23 +88,23 @@ func TestRepositoryClaimSerializesSameExecutionPartition(t *testing.T) {
 
 func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "retry-blocker", "user-a", "standard")
+	admitPartitionMessage(t, repo, "retry-blocker", partitionTestUserA, partitionTestStandardLane)
 
-	claimed, err := repo.Claim(t.Context(), 1)
-	if err != nil || len(claimed) != 1 {
-		t.Fatalf("Claim(blocker) items=%d error=%v, want one", len(claimed), err)
+	claimed, claimErr := repo.Claim(t.Context(), 1)
+	if claimErr != nil || len(claimed) != 1 {
+		t.Fatalf("Claim(blocker) items=%d error=%v, want one", len(claimed), claimErr)
 	}
 
-	if err := repo.MarkRetry(t.Context(), claimed[0], "retry later", time.Now().Add(time.Hour), 5); err != nil {
-		t.Fatalf("MarkRetry(blocker) error = %v", err)
+	if markErr := repo.MarkRetry(t.Context(), claimed[0], "retry later", time.Now().Add(time.Hour), 5); markErr != nil {
+		t.Fatalf("MarkRetry(blocker) error = %v", markErr)
 	}
 
-	admitPartitionMessage(t, repo, "same-partition", "user-a", "standard")
-	admitPartitionMessage(t, repo, "other-partition", "user-b", "standard")
+	admitPartitionMessage(t, repo, "same-partition", partitionTestUserA, partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "other-partition", partitionTestUserB, partitionTestStandardLane)
 
-	items, err := repo.Claim(t.Context(), 3)
-	if err != nil {
-		t.Fatalf("Claim() error = %v", err)
+	items, itemsErr := repo.Claim(t.Context(), 3)
+	if itemsErr != nil {
+		t.Fatalf("Claim() error = %v", itemsErr)
 	}
 
 	if len(items) != 1 || items[0].MessageID != "message:other-partition" {
@@ -108,8 +114,8 @@ func TestRepositoryRetryBlocksOnlySameExecutionPartition(t *testing.T) {
 
 func TestRepositoryIdentityLessRowsUseLegacyRoomThreadOrdering(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "fallback-standard", "", "standard")
-	admitPartitionMessage(t, repo, "fallback-draw", "", "draw")
+	admitPartitionMessage(t, repo, "fallback-standard", "", partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "fallback-draw", "", partitionTestDrawLane)
 
 	first, err := repo.Claim(t.Context(), 2)
 	if err != nil {
@@ -132,8 +138,8 @@ func TestRepositoryIdentityLessRowsUseLegacyRoomThreadOrdering(t *testing.T) {
 
 func TestRepositoryLegacyFallbackRowBlocksLaterPartitionedRows(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "legacy", "", "standard")
-	admitPartitionMessage(t, repo, "identified", "user-a", "standard")
+	admitPartitionMessage(t, repo, "legacy", "", partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "identified", partitionTestUserA, partitionTestStandardLane)
 
 	items, err := repo.Claim(t.Context(), 2)
 	if err != nil {
@@ -147,41 +153,48 @@ func TestRepositoryLegacyFallbackRowBlocksLaterPartitionedRows(t *testing.T) {
 
 func TestRepositoryOrderingPartitionDigestCompatibility(t *testing.T) {
 	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "digest", "user-1", "standard")
+	admitPartitionMessage(t, repo, "digest", "user-1", partitionTestStandardLane)
 
 	var stored string
+
 	if err := db.QueryRowContext(t.Context(), `SELECT ordering_partition FROM webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
 		t.Fatalf("query ordering_partition: %v", err)
 	}
 
 	const want = "sha256:efcc49ca05eb43b71b7d73d2c56f9777518690031070aa212b494b7534fdb081"
+
 	if stored != want {
 		t.Fatalf("ordering_partition = %q, want compatibility digest %q", stored, want)
 	}
 
-	if strings.Contains(stored, "user-1") || strings.Contains(stored, "standard") {
+	if strings.Contains(stored, "user-1") || strings.Contains(stored, partitionTestStandardLane) {
 		t.Fatalf("ordering_partition leaked raw partition data: %q", stored)
 	}
 }
 
 func TestRepositoryConcurrentClaimDoesNotDuplicateRow(t *testing.T) {
 	repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "contended", "user-a", "standard")
+	admitPartitionMessage(t, repo, "contended", partitionTestUserA, partitionTestStandardLane)
 
 	start := make(chan struct{})
+
 	type claimResult struct {
 		items []Item
 		err   error
 	}
 
 	results := make(chan claimResult, 2)
+
 	var workers sync.WaitGroup
+
 	workers.Add(2)
 
 	for range 2 {
 		go func() {
 			defer workers.Done()
+
 			<-start
+
 			items, err := repo.Claim(t.Context(), 1)
 			results <- claimResult{items: items, err: err}
 		}()
@@ -192,6 +205,7 @@ func TestRepositoryConcurrentClaimDoesNotDuplicateRow(t *testing.T) {
 	close(results)
 
 	claimed := 0
+
 	for result := range results {
 		if result.err != nil {
 			t.Fatalf("concurrent Claim() error = %v", result.err)
@@ -220,9 +234,10 @@ func testExecutionOrderingPartition(message *webhook.Message) string {
 		return ""
 	}
 
-	lane := "standard"
+	lane := partitionTestStandardLane
+
 	if strings.HasPrefix(message.Msg, "draw:") {
-		lane = "draw"
+		lane = partitionTestDrawLane
 	}
 
 	return userID + "\x1f" + lane

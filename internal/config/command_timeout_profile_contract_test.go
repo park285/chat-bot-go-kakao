@@ -77,6 +77,7 @@ func setExplicitCommandTimeoutProfile(t *testing.T, askTimeoutMS int) {
 	t.Helper()
 
 	profile := newEnvDrawWorkerProfile(1, 8)
+
 	profile.ProfileID = "chatbotgo-command-timeout-contract"
 	profile.Command.AskTimeoutMS = askTimeoutMS
 

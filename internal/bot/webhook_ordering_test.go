@@ -50,12 +50,12 @@ func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
 	t.Parallel()
 
-	standard, ok := ResolveExecutionPartition(" user-1 ", "room", "thread", ExecutionLaneStandard)
+	standard, ok := ResolveExecutionPartition(" user-1 ", testRoomID, "thread", ExecutionLaneStandard)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(standard) failed")
 	}
 
-	draw, ok := ResolveExecutionPartition("user-1", "room", "thread", ExecutionLaneDraw)
+	draw, ok := ResolveExecutionPartition("user-1", testRoomID, "thread", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition(draw) failed")
 	}
@@ -125,7 +125,7 @@ func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
 func TestResolveExecutionPartitionRejectsUnknownLane(t *testing.T) {
 	t.Parallel()
 
-	if _, ok := ResolveExecutionPartition("user-1", "room", "thread", ExecutionLane("unknown")); ok {
+	if _, ok := ResolveExecutionPartition("user-1", testRoomID, "thread", ExecutionLane("unknown")); ok {
 		t.Fatal("ResolveExecutionPartition() accepted an unknown lane")
 	}
 }

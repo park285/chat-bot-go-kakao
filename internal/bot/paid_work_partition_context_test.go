@@ -23,17 +23,20 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromContext(t *testing.T) {
 	if !ok {
 		t.Fatal("ResolveWebhookExecutionPartition() failed")
 	}
+
 	if !canonical.IsFallback() {
 		t.Fatal("identity-less webhook partition must use fallback scope")
 	}
 
 	incoming := incomingMessageFromIris(message)
 	meta := messageContextFromIncoming(&incoming)
+
 	if meta.RoomID != "normalized-chat-room" || meta.ThreadID != "root-chat-log" {
 		t.Fatalf("test setup did not exercise normalized message context: %#v", meta)
 	}
 
 	ctx := withExecutionPartition(t.Context(), canonical)
+
 	resolved, err := resolvePaidWorkPartition(ctx, meta, ExecutionLaneDraw)
 	if err != nil {
 		t.Fatalf("resolvePaidWorkPartition() error = %v", err)
@@ -56,13 +59,14 @@ func TestPaidWorkConsumesCanonicalWebhookPartitionFromContext(t *testing.T) {
 func TestPaidWorkRejectsContextLaneMismatch(t *testing.T) {
 	t.Parallel()
 
-	partition, ok := ResolveExecutionPartition("user-a", "room", "thread", ExecutionLaneDraw)
+	partition, ok := ResolveExecutionPartition("user-a", testRoomID, "thread", ExecutionLaneDraw)
 	if !ok {
 		t.Fatal("ResolveExecutionPartition() failed")
 	}
 
 	ctx := withExecutionPartition(t.Context(), partition)
 	_, err := resolvePaidWorkPartition(ctx, &messageContext{UserID: "user-a"}, ExecutionLaneStandard)
+
 	if !errors.Is(err, ErrPaidWorkLaneMismatch) {
 		t.Fatalf("resolvePaidWorkPartition() error = %v, want ErrPaidWorkLaneMismatch", err)
 	}

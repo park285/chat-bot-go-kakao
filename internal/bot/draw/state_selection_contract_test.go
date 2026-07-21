@@ -52,7 +52,7 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	controller := Controller{Deps: Deps{
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
-			state: &ImageState{Prompt: "old prompt", Image: DrawImageBlob{MIMEType: testImageMimePng}, EditCount: 2},
+			state: &ImageState{Prompt: stateTestOldPrompt, Image: DrawImageBlob{MIMEType: testImageMimePng}, EditCount: 2},
 			ok:    true,
 		},
 	}}
@@ -75,7 +75,7 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 		Runtime: &drawTestRuntime{},
 		DrawStates: fixedDrawStateRepository{
 			state: &ImageState{
-				Prompt:    "old prompt",
+				Prompt:    stateTestOldPrompt,
 				Image:     DrawImageBlob{Data: []byte("image-bytes"), MIMEType: testImageMimePng},
 				EditCount: 2,
 			},

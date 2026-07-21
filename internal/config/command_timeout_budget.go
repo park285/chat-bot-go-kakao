@@ -52,7 +52,7 @@ func minimumCommandAskJobTimeout(streamTimeout, cleanupTimeout time.Duration) ti
 func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Duration) error {
 	budget, err := calculateCommandAskTimeoutBudget(streamTimeout, cleanupTimeout)
 	if err != nil {
-		return err
+		return fmt.Errorf("calculate command ask timeout budget: %w", err)
 	}
 
 	if askTimeout <= 0 {

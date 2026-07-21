@@ -14,6 +14,7 @@ func ResolveWebhookExecutionPartition(message *webhook.Message) (ExecutionPartit
 	}
 
 	threadID := ""
+
 	if message.JSON.ThreadID != nil {
 		threadID = strings.TrimSpace(*message.JSON.ThreadID)
 	}
