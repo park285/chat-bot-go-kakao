@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/webhookinbox"
 )
 
 const (
@@ -355,7 +353,7 @@ func reportPaidWorkContention(ctx context.Context, service *Service, meta *messa
 	if !service.sendReplyWithPolicy(ctx, meta, service.messages.Get("bot.errors.already_processing"), replyPolicy{
 		failureLog: "send_paid_work_admission_message_failed",
 	}) {
-		webhookinbox.ReportProcessingFailure(ctx)
+		reportQuestionProcessingFailure(ctx, service)
 	}
 }
 
@@ -368,7 +366,7 @@ func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta 
 		)
 	}
 
-	webhookinbox.ReportProcessingFailure(ctx)
+	reportQuestionProcessingFailure(ctx, service)
 }
 
 func paidWorkUserID(meta *messageContext) string {
