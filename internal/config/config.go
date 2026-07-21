@@ -6,6 +6,9 @@ import (
 )
 
 const (
+	ImageGenerationBackendCLIProxy   = "cliproxy"
+	ImageGenerationBackendIMA2       = "ima2"
+	DefaultImageGenerationBackend    = ImageGenerationBackendCLIProxy
 	FixedChatModel                   = "gpt-5.6-terra"
 	DefaultImageGenerationModel      = FixedChatModel
 	DefaultImageEditModel            = "gpt-image-2"
@@ -66,8 +69,10 @@ type GeminiConfig struct {
 
 type ImageConfig struct {
 	ImageGenerationEnabled    bool
+	ImageGenerationBackend    string
 	ImageGenerationModel      string
 	ImageEditModel            string
+	IMA2ServerURL             string
 	ImageGenerationSize       string
 	ImageGenerationModeration string
 	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부

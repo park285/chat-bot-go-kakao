@@ -44,6 +44,7 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 		},
 		ImageConfig: config.ImageConfig{
 			ImageGenerationEnabled:    true,
+			ImageGenerationBackend:    config.ImageGenerationBackendCLIProxy,
 			ImageGenerationModel:      appTestImageModel,
 			ImageEditModel:            "gpt-image-2",
 			ImageGenerationSize:       appTestImageSize,

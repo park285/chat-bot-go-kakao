@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/cliproxy"
+	"github.com/kapu/chat-bot-go-kakao/internal/ima2"
 )
 
 func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
@@ -128,5 +129,39 @@ func TestCLIProxyImageCreatorEditMapsModerationRefusal(t *testing.T) {
 
 	if strings.Contains(err.Error(), "private-provider-message") {
 		t.Fatalf("GenerateImageEdit() leaked provider message: %v", err)
+	}
+}
+
+func TestIMA2ImageCreatorMapsSafetyRefusal(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+
+		_, _ = w.Write([]byte(`{"error":"private-provider-message","code":"SAFETY_REFUSAL"}`))
+	}))
+	defer server.Close()
+
+	adapter := &ima2ImageCreatorAdapter{client: ima2.NewClient(ima2.Config{ServerURL: server.URL})}
+	_, err := adapter.GenerateImage(t.Context(), "blocked", testDrawSafely)
+
+	if !errors.Is(err, draw.ErrImageGenerationRefused) {
+		t.Fatalf("GenerateImage() error = %v, want draw.ErrImageGenerationRefused", err)
+	}
+
+	if strings.Contains(err.Error(), "private-provider-message") {
+		t.Fatalf("GenerateImage() leaked provider message: %v", err)
+	}
+}
+
+func TestWithVisibleTextContractDoesNotDuplicateExistingContract(t *testing.T) {
+	t.Parallel()
+
+	prompt := "Latest edit\n\nVisible text contract:\n- Preserve exact text."
+	result := withVisibleTextContract(prompt)
+
+	if count := strings.Count(result, "Visible text contract:"); count != 1 {
+		t.Fatalf("visible text contract count = %d, want 1; prompt=%q", count, result)
 	}
 }

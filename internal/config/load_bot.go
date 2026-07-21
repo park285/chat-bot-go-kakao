@@ -131,8 +131,10 @@ func applyBotIrisEnvConfig(cfg *Config) error {
 func applyBotImageEnvConfig(cfg *Config) {
 	cfg.RetiredImageRoutingSet = retiredImageRoutingConfigured()
 	cfg.ImageGenerationEnabled = envutil.Bool("IMAGE_GENERATION_ENABLED", true)
+	cfg.ImageGenerationBackend = strings.ToLower(strings.TrimSpace(envutil.String("IMAGE_GENERATION_BACKEND", DefaultImageGenerationBackend)))
 	cfg.ImageGenerationModel = envutil.String("IMAGE_GENERATION_MODEL", DefaultImageGenerationModel)
 	cfg.ImageEditModel = envutil.String("IMAGE_EDIT_MODEL", DefaultImageEditModel)
+	cfg.IMA2ServerURL = envutil.String("IMA2_SERVER_URL", "")
 	cfg.ImageGenerationSize = stringEnvWithLegacy("IMAGE_GENERATION_SIZE", "IMA2_IMAGE_SIZE", DefaultImageGenerationSize)
 	cfg.ImageGenerationModeration = envutil.String("IMAGE_GENERATION_MODERATION", DefaultImageGenerationModeration)
 	cfg.ImageQuotaDaily = envutil.Int("IMAGE_QUOTA_DAILY", 0)
@@ -157,7 +159,6 @@ func retiredImageRoutingConfigured() bool {
 func retiredImageRoutingEnvKeys() []string {
 	return []string{
 		"IMAGE_BACKENDS",
-		"IMA2_SERVER_URL",
 		"GCP_IMAGE_LOCATION",
 		"GEMINI_IMAGE_GEN_MODEL",
 		"GEMINI_IMAGE_API_KEY",
