@@ -18,7 +18,7 @@ jobs:
       - name: Download target tree and run responsibility gate
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: d9aac8ec2fd1887bbe4cfb0b9aac105d683a60de
+          TARGET_SHA: dccb7af154cc1fe198132bb8d4f607363d57b040
         run: |
           set -euo pipefail
           mkdir target
