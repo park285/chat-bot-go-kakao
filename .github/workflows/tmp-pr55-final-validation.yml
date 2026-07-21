@@ -1,0 +1,78 @@
+name: temporary PR55 final validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-pr55-final-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+  GOPRIVATE: github.com/park285/*
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Formatting and static analysis
+        run: |
+          git diff --check
+          mapfile -t files < <(find . -path './.git' -prune -o -name '*.go' -print)
+          unformatted="$(gofmt -l "${files[@]}")"
+          if [[ -n "${unformatted}" ]]; then
+            printf 'gofmt required:\n%s\n' "${unformatted}"
+            exit 1
+          fi
+          go vet ./...
+
+      - name: Full PostgreSQL, shuffled, race, and allocation validation
+        run: |
+          source scripts/ci/lib/ephemeral-postgres.sh
+          start_ephemeral_postgres "postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4" "chatbotgo-pr55-final" "chatbot" "60"
+          trap cleanup_ephemeral_postgres EXIT
+
+          go test -count=1 -p=1 ./...
+          go test -shuffle=on -count=1 -p=1 \
+            ./internal/bot/... \
+            ./internal/config/... \
+            ./internal/cliproxy/... \
+            ./internal/webhookinbox/... \
+            ./internal/workerbudget/...
+          go test -race -count=1 -p=1 \
+            ./internal/bot/... \
+            ./internal/config/... \
+            ./internal/cliproxy/... \
+            ./internal/webhookinbox/... \
+            ./internal/workerbudget/...
+          go test -count=5 -run '^(TestIncomingMessageFromIrisAllocationBudget|TestPaidWorkLimiterAllocationBudget)$' ./internal/bot
+          go test -count=5 -run '^TestCalculateAskTimeoutBudgetAllocationBudget$' ./internal/workerbudget
