@@ -19,9 +19,14 @@ const (
 
 // ExecutionPartition은 durable inbox와 paid-work limiter가 공유하는 불변 실행 경계다.
 // 필드를 비공개로 유지해 resolver 외부에서 key를 임의 조립하지 못하게 한다.
+//
+// Resolver는 key 문자열을 미리 만들지 않는다. webhook 변환 hot path에서는
+// 정규화된 원본 좌표만 값으로 전달하고, 실제 DB persistence 또는 limiter map
+// 접근 시점에만 호환 key를 materialize한다.
 type ExecutionPartition struct {
 	identity string
-	key      string
+	roomID   string
+	threadID string
 	lane     ExecutionLane
 	fallback bool
 }
@@ -38,13 +43,13 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 	if identity != "" {
 		return ExecutionPartition{
 			identity: identity,
-			key:      buildIdentifiedExecutionPartitionKey(identity, lane),
 			lane:     lane,
 		}, true
 	}
 
 	return ExecutionPartition{
-		key:      buildFallbackExecutionPartitionKey(roomID, threadID),
+		roomID:   strings.TrimSpace(roomID),
+		threadID: strings.TrimSpace(threadID),
 		lane:     lane,
 		fallback: true,
 	}, true
@@ -63,16 +68,23 @@ func (p ExecutionPartition) Lane() ExecutionLane {
 // OrderingPartitionKey는 durable inbox가 persistence 전에 digest할 raw key를 반환한다.
 // identity-less fallback은 기존 ordering_key 직렬화를 사용하므로 빈 문자열을 반환한다.
 func (p ExecutionPartition) OrderingPartitionKey() string {
-	if p.fallback {
+	if !p.Valid() || p.fallback {
 		return ""
 	}
 
-	return p.key
+	return buildIdentifiedExecutionPartitionKey(p.identity, p.lane)
 }
 
 // PaidWorkKey는 in-memory limiter가 사용할 canonical key를 반환한다.
 func (p ExecutionPartition) PaidWorkKey() string {
-	return p.key
+	if !p.Valid() {
+		return ""
+	}
+	if p.fallback {
+		return buildFallbackExecutionPartitionKey(p.roomID, p.threadID)
+	}
+
+	return buildIdentifiedExecutionPartitionKey(p.identity, p.lane)
 }
 
 // IsFallback은 identity-less room/thread fallback partition인지 반환한다.
@@ -82,7 +94,7 @@ func (p ExecutionPartition) IsFallback() bool {
 
 // Valid는 resolver가 완전한 partition을 생성했는지 반환한다.
 func (p ExecutionPartition) Valid() bool {
-	if !p.lane.Valid() || p.key == "" {
+	if !p.lane.Valid() {
 		return false
 	}
 
@@ -90,7 +102,7 @@ func (p ExecutionPartition) Valid() bool {
 		return p.identity == ""
 	}
 
-	return p.identity != ""
+	return p.identity != "" && p.roomID == "" && p.threadID == ""
 }
 
 // Valid는 지원되는 execution lane인지 반환한다.
@@ -109,9 +121,6 @@ func buildIdentifiedExecutionPartitionKey(identity string, lane ExecutionLane) s
 }
 
 func buildFallbackExecutionPartitionKey(roomID, threadID string) string {
-	roomID = strings.TrimSpace(roomID)
-	threadID = strings.TrimSpace(threadID)
-
 	capacity := len(executionFallbackPrefix) + len(executionPartitionSeparator) + len(roomID)
 	includeThread := roomID != "" && threadID != ""
 	if includeThread {
