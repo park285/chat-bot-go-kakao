@@ -135,6 +135,7 @@ func (c *Config) validateBotImageGeneration() []string {
 	problems = appendImageGenerationSize(problems, c.ImageGenerationSize)
 	problems = appendImageGenerationQuality(problems, c.ImageGenerationQuality)
 	problems = appendImageGenerationModeration(problems, c.ImageGenerationModeration)
+	problems = appendImageGenerationGrounding(problems, c.ImageGenerationGrounding)
 
 	return problems
 }

@@ -69,6 +69,8 @@ func buildCLIProxyImageCreator(in *botBuildInput, cliProxyClient *cliproxy.Clien
 		size:       in.Cfg.ImageGenerationSize,
 		quality:    in.Cfg.ImageGenerationQuality,
 		moderation: in.Cfg.ImageGenerationModeration,
+		grounding:  in.Cfg.ImageGenerationGrounding,
+		logger:     in.Logger,
 	}
 }
 

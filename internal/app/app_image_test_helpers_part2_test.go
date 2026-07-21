@@ -40,6 +40,17 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 		t.Fatalf("model = %#v, want %q", got, appTestImageModel)
 	}
 
+	rawBody, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("Marshal(image request) error = %v", err)
+	}
+
+	for _, want := range []string{"grounded violet face", "untrusted_grounded_visual_reference", "untrusted reference data"} {
+		if !strings.Contains(string(rawBody), want) {
+			t.Fatalf("image request = %s, want grounded contract substring %q", rawBody, want)
+		}
+	}
+
 	if got := body["parallel_tool_calls"]; got != false {
 		t.Fatalf("parallel_tool_calls = %#v, want false", got)
 	}

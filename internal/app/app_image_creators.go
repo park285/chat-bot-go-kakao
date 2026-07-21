@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
@@ -23,19 +24,27 @@ type cliproxyImageCreatorAdapter struct {
 	size       string
 	quality    string
 	moderation string
+	grounding  string
+	logger     *slog.Logger
 }
 
 func (a *cliproxyImageCreatorAdapter) GenerateImage(ctx context.Context, userPrompt, systemInstruction string) (*bot.DrawImageResult, error) {
+	groundedPrompt, err := a.groundImagePrompt(ctx, userPrompt)
+	if err != nil {
+		return nil, fmt.Errorf("ground image prompt: %w", err)
+	}
+
 	instructions := strings.TrimSpace(systemInstruction)
 	if instructions != "" {
 		instructions += "\n\n"
 	}
 
 	instructions += imageGenerationVisibleTextContract() + "\n\n"
+	instructions += imageGroundingTrustBoundaryInstruction() + "\n\n"
 	instructions += "Use the image_generation tool to create the requested image. Return the image generation result."
 
 	result, err := a.client.GenerateImage(ctx, &cliproxy.ImageGenerationRequest{
-		Prompt:       userPrompt,
+		Prompt:       groundedPrompt,
 		Instructions: instructions,
 		Model:        a.model,
 		Size:         a.size,

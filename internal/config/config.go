@@ -12,6 +12,7 @@ const (
 	DefaultImageGenerationSize       = "1024x1536"
 	DefaultImageGenerationQuality    = "high"
 	DefaultImageGenerationModeration = "low"
+	DefaultImageGenerationGrounding  = "force"
 	DefaultCLIProxyTimeout           = 3 * time.Minute
 	WebSearchModeDisabled            = "disabled"
 	WebSearchModeNative              = "native"
@@ -72,6 +73,7 @@ type ImageConfig struct {
 	ImageGenerationSize       string
 	ImageGenerationQuality    string
 	ImageGenerationModeration string
+	ImageGenerationGrounding  string
 	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
 	ImageQuotaDaily           int
 	ImageQuotaFailOpen        bool

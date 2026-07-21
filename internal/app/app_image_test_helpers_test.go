@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,6 +20,21 @@ func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing
 		}
 
 		body := decodeJSONRequestBody(t, r)
+		if isImageGroundingRequest(body) {
+			if got := body["tool_choice"]; got != "required" {
+				t.Fatalf("grounding tool_choice = %#v, want required", got)
+			}
+
+			if got, exists := body["max_tool_calls"]; exists {
+				t.Fatalf("grounding max_tool_calls = %#v, want no search-count cap", got)
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+
+			_, _ = io.WriteString(w, `{"id":"resp-ground","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"ws-1","type":"web_search_call","status":"completed","action":{"type":"search","query":"visual reference"}},{"id":"msg-1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"{\"visual_facts\":[\"grounded violet face\"],\"uncertainties\":[]}","annotations":[]}]}]}`)
+
+			return
+		}
 
 		if check != nil {
 			check(t, body)
@@ -26,6 +42,17 @@ func newCLIProxyImageGenerationServerWithCheck(t *testing.T, check func(*testing
 
 		writeCLIProxyImageSSE(t, w, appTestImageModel, "aGVsbG8=")
 	}))
+}
+
+func isImageGroundingRequest(body map[string]any) bool {
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		return false
+	}
+
+	tool, ok := tools[0].(map[string]any)
+
+	return ok && tool["type"] == "web_search"
 }
 
 func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *cliproxy.Client) {
@@ -49,6 +76,7 @@ func newCLIProxyImageRuntimeTestSetup(serverURL string) (*config.Config, *clipro
 			ImageGenerationSize:       appTestImageSize,
 			ImageGenerationQuality:    appTestImageQuality,
 			ImageGenerationModeration: appTestImageModeration,
+			ImageGenerationGrounding:  config.DefaultImageGenerationGrounding,
 		},
 	}
 
@@ -61,6 +89,8 @@ func newTestCLIProxyImageCreator(client *cliproxy.Client) *cliproxyImageCreatorA
 		model:      appTestImageModel,
 		editModel:  "gpt-image-2",
 		size:       appTestImageSize,
+		quality:    appTestImageQuality,
 		moderation: appTestImageModeration,
+		grounding:  config.DefaultImageGenerationGrounding,
 	}
 }
