@@ -33,11 +33,22 @@ func newCLIProxyImageRuntimeTestClient(cfg *config.Config) *cliproxy.Client {
 	)
 }
 
-func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action string) {
+func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, action, quality string) {
 	t.Helper()
 
 	if got := body["model"]; got != appTestImageModel {
 		t.Fatalf("model = %#v, want %q", got, appTestImageModel)
+	}
+
+	rawBody, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("Marshal(image request) error = %v", err)
+	}
+
+	for _, want := range []string{"grounded violet face", "untrusted_grounded_visual_reference", "untrusted reference data"} {
+		if !strings.Contains(string(rawBody), want) {
+			t.Fatalf("image request = %s, want grounded contract substring %q", rawBody, want)
+		}
 	}
 
 	if got := body["parallel_tool_calls"]; got != false {
@@ -54,7 +65,7 @@ func assertCLIProxyImageRequestSettings(t *testing.T, body map[string]any, actio
 		"type":          "image_generation",
 		"action":        action,
 		"size":          appTestImageSize,
-		"quality":       imageGenerationHigh,
+		"quality":       quality,
 		"moderation":    appTestImageModeration,
 		"output_format": "png",
 	} {
@@ -86,7 +97,7 @@ func newCLIProxyImageEditServer(t *testing.T, expectedEdit string) *httptest.Ser
 		for field, want := range map[string]string{
 			"model":           "gpt-image-2",
 			"size":            appTestImageSize,
-			"quality":         imageGenerationHigh,
+			"quality":         appTestImageQuality,
 			"moderation":      appTestImageModeration,
 			"output_format":   "png",
 			"response_format": "b64_json",
@@ -157,6 +168,7 @@ const (
 	appTestPNGMediaType      = "image/png"
 	appTestImageModel        = "gpt-test"
 	appTestImageSize         = "1024x1536"
+	appTestImageQuality      = "high"
 	appTestImageModeration   = "low"
 )
 

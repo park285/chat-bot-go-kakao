@@ -86,7 +86,7 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 
 		completion := completionResultFromPreset(openaipreset.CompletionFromResponse(response, resolvedModel))
 
-		completion.WebSearchCalls = countWebSearchCalls(response.Output)
+		completion.WebSearchCalls = countCompletedWebSearchCalls(response.Output)
 		completion.Citations = extractResponseCitations(response.Output)
 
 		output, err := validateCompletion(completion)
@@ -115,11 +115,11 @@ func (c *Client) completeOpenAIResponsesDirect(ctx context.Context, req *Complet
 	return output, nil
 }
 
-func countWebSearchCalls(items []responses.ResponseOutputItemUnion) int {
+func countCompletedWebSearchCalls(items []responses.ResponseOutputItemUnion) int {
 	count := 0
 
 	for i := range items {
-		if items[i].Type == "web_search_call" {
+		if items[i].Type == "web_search_call" && items[i].Status == "completed" {
 			count++
 		}
 	}

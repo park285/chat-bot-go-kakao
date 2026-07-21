@@ -6,14 +6,13 @@ import (
 )
 
 const (
-	ImageGenerationBackendCLIProxy   = "cliproxy"
-	ImageGenerationBackendIMA2       = "ima2"
-	DefaultImageGenerationBackend    = ImageGenerationBackendCLIProxy
 	FixedChatModel                   = "gpt-5.6-terra"
 	DefaultImageGenerationModel      = FixedChatModel
 	DefaultImageEditModel            = "gpt-image-2"
 	DefaultImageGenerationSize       = "1024x1536"
+	DefaultImageGenerationQuality    = "high"
 	DefaultImageGenerationModeration = "low"
+	DefaultImageGenerationGrounding  = "force"
 	DefaultCLIProxyTimeout           = 3 * time.Minute
 	WebSearchModeDisabled            = "disabled"
 	WebSearchModeNative              = "native"
@@ -69,12 +68,12 @@ type GeminiConfig struct {
 
 type ImageConfig struct {
 	ImageGenerationEnabled    bool
-	ImageGenerationBackend    string
 	ImageGenerationModel      string
 	ImageEditModel            string
-	IMA2ServerURL             string
 	ImageGenerationSize       string
+	ImageGenerationQuality    string
 	ImageGenerationModeration string
+	ImageGenerationGrounding  string
 	RetiredImageRoutingSet    bool // 은퇴한 이미지 backend 선택 환경변수 설정 여부
 	ImageQuotaDaily           int
 	ImageQuotaFailOpen        bool
