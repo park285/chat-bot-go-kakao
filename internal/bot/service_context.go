@@ -30,6 +30,7 @@ func messageContextFromIncoming(msg *IncomingMessage) *messageContext {
 		SenderName:         strings.TrimSpace(msg.SenderName),
 		Mentions:           mentionTargets,
 		CanonicalMessageID: strings.TrimSpace(msg.CanonicalMessageID),
+		ExecutionPartition: msg.ExecutionPartition,
 	}
 
 	if msg.ThreadScope > 0 {
