@@ -251,8 +251,42 @@ func (l *paidWorkLimiter) shardFor(partitionKey ExecutionPartitionKey) *paidWork
 	return &l.shards[index]
 }
 
-func (l *paidWorkLimiter) waiterCount(partitionKey ExecutionPartitionKey) int {
-	if l == nil || !partitionKey.Valid() {
+// waiterCount accepts the typed coordinate used by production code and the
+// legacy string representation retained by older white-box tests. String
+// lookup is diagnostic-only and intentionally kept off the admission path.
+func (l *paidWorkLimiter) waiterCount(partitionKey any) int {
+	if l == nil {
+		return 0
+	}
+
+	switch key := partitionKey.(type) {
+	case ExecutionPartitionKey:
+		return l.waiterCountCoordinate(key)
+	case string:
+		if key == "" {
+			return 0
+		}
+
+		for index := range l.shards {
+			shard := &l.shards[index]
+			shard.mu.Lock()
+			for coordinate, slot := range shard.slots {
+				if coordinate.String() == key {
+					waiters := slot.waiters
+					shard.mu.Unlock()
+
+					return waiters
+				}
+			}
+			shard.mu.Unlock()
+		}
+	}
+
+	return 0
+}
+
+func (l *paidWorkLimiter) waiterCountCoordinate(partitionKey ExecutionPartitionKey) int {
+	if !partitionKey.Valid() {
 		return 0
 	}
 
