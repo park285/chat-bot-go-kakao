@@ -25,6 +25,22 @@ func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Du
 	return workerbudget.ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout)
 }
 
+func (c *Config) validateCommandTimeoutBudget() []string {
+	if c == nil {
+		return nil
+	}
+
+	if err := workerbudget.ValidateAskTimeout(
+		c.CommandAskJobTimeout,
+		c.CLIProxyStreamTimeout,
+		c.CommandCleanupTimeout,
+	); err != nil {
+		return []string{err.Error()}
+	}
+
+	return nil
+}
+
 func durationFromMillisecondsChecked(name string, value int) (time.Duration, error) {
 	return workerbudget.DurationFromMilliseconds(name, value)
 }
