@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -34,7 +35,7 @@ type paidWorkLimiter struct {
 
 type paidWorkShard struct {
 	mu    sync.Mutex
-	slots map[string]*paidWorkSlot
+	slots map[ExecutionPartitionKey]*paidWorkSlot
 }
 
 type paidWorkSlot struct {
@@ -79,7 +80,7 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartit
 		return nil, fmt.Errorf("paid work request canceled before admission: %w", err)
 	}
 
-	partitionKey := partition.PaidWorkKey()
+	partitionKey := partition.PaidWorkCoordinate()
 	shard, slot, acquired, err := l.reservePaidWorkSlot(partitionKey)
 	if err != nil {
 		return nil, fmt.Errorf("reserve paid work slot: %w", err)
@@ -97,13 +98,13 @@ func (l *paidWorkLimiter) acquire(ctx context.Context, partition ExecutionPartit
 	return release, nil
 }
 
-func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey string) (*paidWorkShard, *paidWorkSlot, bool, error) {
+func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey ExecutionPartitionKey) (*paidWorkShard, *paidWorkSlot, bool, error) {
 	shard := l.shardFor(partitionKey)
 	shard.mu.Lock()
 	defer shard.mu.Unlock()
 
 	if shard.slots == nil {
-		shard.slots = make(map[string]*paidWorkSlot)
+		shard.slots = make(map[ExecutionPartitionKey]*paidWorkSlot)
 	}
 
 	slot := shard.slots[partitionKey]
@@ -132,7 +133,7 @@ func (l *paidWorkLimiter) reservePaidWorkSlot(partitionKey string) (*paidWorkSha
 
 func (l *paidWorkLimiter) waitForPaidWorkSlot(
 	ctx context.Context,
-	partitionKey string,
+	partitionKey ExecutionPartitionKey,
 	shard *paidWorkShard,
 	slot *paidWorkSlot,
 ) (func(), error) {
@@ -166,7 +167,7 @@ func (l *paidWorkLimiter) waitForPaidWorkSlot(
 }
 
 func (l *paidWorkLimiter) finishPaidWorkWait(
-	partitionKey string,
+	partitionKey ExecutionPartitionKey,
 	shard *paidWorkShard,
 	slot *paidWorkSlot,
 	acquired bool,
@@ -187,13 +188,17 @@ func (l *paidWorkLimiter) finishPaidWorkWait(
 	}
 }
 
-func (l *paidWorkLimiter) releaseFunc(partitionKey string, shard *paidWorkShard, slot *paidWorkSlot) func() {
-	return sync.OnceFunc(func() {
-		l.release(partitionKey, shard, slot)
-	})
+func (l *paidWorkLimiter) releaseFunc(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) func() {
+	var released atomic.Bool
+
+	return func() {
+		if released.CompareAndSwap(false, true) {
+			l.release(partitionKey, shard, slot)
+		}
+	}
 }
 
-func (l *paidWorkLimiter) release(partitionKey string, shard *paidWorkShard, slot *paidWorkSlot) {
+func (l *paidWorkLimiter) release(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) {
 	select {
 	case <-slot.permit:
 	default:
@@ -209,7 +214,7 @@ func (l *paidWorkLimiter) release(partitionKey string, shard *paidWorkShard, slo
 	}
 }
 
-func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey string, shard *paidWorkShard, slot *paidWorkSlot) bool {
+func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey ExecutionPartitionKey, shard *paidWorkShard, slot *paidWorkSlot) bool {
 	if shard.slots[partitionKey] != slot || slot.waiters != 0 || len(slot.permit) != 0 {
 		return false
 	}
@@ -240,14 +245,14 @@ func (l *paidWorkLimiter) recycleSlot(slot *paidWorkSlot) {
 	l.slotPool.Put(slot)
 }
 
-func (l *paidWorkLimiter) shardFor(partitionKey string) *paidWorkShard {
-	index := maphash.String(l.seed, partitionKey) & (paidWorkShardCount - 1)
+func (l *paidWorkLimiter) shardFor(partitionKey ExecutionPartitionKey) *paidWorkShard {
+	index := partitionKey.Hash(l.seed) & (paidWorkShardCount - 1)
 
 	return &l.shards[index]
 }
 
-func (l *paidWorkLimiter) waiterCount(partitionKey string) int {
-	if l == nil || partitionKey == "" {
+func (l *paidWorkLimiter) waiterCount(partitionKey ExecutionPartitionKey) int {
+	if l == nil || !partitionKey.Valid() {
 		return 0
 	}
 
