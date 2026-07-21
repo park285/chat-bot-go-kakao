@@ -6,52 +6,126 @@ import (
 	"github.com/park285/iris-client-go/webhook"
 )
 
-func TestWebhookOrderingPartitionKeySeparatesDrawFromStandardExecution(t *testing.T) {
+func TestExecutionPartitionConcurrencyMatrix(t *testing.T) {
 	t.Parallel()
 
-	partition := func(userID, text string) string {
+	partition := func(userID, text string) ExecutionPartition {
 		t.Helper()
 
-		return WebhookOrderingPartitionKey(&webhook.Message{
+		resolved, ok := ResolveWebhookExecutionPartition(&webhook.Message{
 			Msg:  text,
+			Room: "room-1",
 			JSON: &webhook.MessageJSON{UserID: userID},
 		})
+		if !ok {
+			t.Fatalf("ResolveWebhookExecutionPartition(%q, %q) failed", userID, text)
+		}
+
+		return resolved
 	}
 
-	chat := partition("user-1", testAskHello)
-	draw := partition("user-1", "!그림 고양이")
-	control := partition("user-1", "!기억 켜기")
-	otherUserChat := partition("user-2", testAskHello)
+	aStandard := partition("user-a", testAskHello)
+	bStandard := partition("user-b", testAskHello)
+	aDraw := partition("user-a", "!그림 고양이")
+	aStandardAgain := partition("user-a", "!질문 다시")
+	aDrawAgain := partition("user-a", "!그림 강아지")
 
-	if chat == "" || draw == "" || control == "" {
-		t.Fatal("ordering partitions must be non-empty for identified users")
+	if aStandard.PaidWorkKey() == bStandard.PaidWorkKey() {
+		t.Fatal("different users must have different standard partitions")
 	}
 
-	if chat != "user-1\x1fstandard" || draw != "user-1\x1fdraw" {
-		t.Fatalf("partition encoding changed: standard=%q draw=%q", chat, draw)
+	if aStandard.PaidWorkKey() == aDraw.PaidWorkKey() {
+		t.Fatal("one user's standard and draw partitions must differ")
 	}
 
-	if chat == draw {
-		t.Fatalf("same-user standard and draw partitions overlap: standard=%q draw=%q", chat, draw)
+	if aStandard.PaidWorkKey() != aStandardAgain.PaidWorkKey() {
+		t.Fatal("one user's standard work must remain in one partition")
 	}
 
-	if control != chat {
-		t.Fatalf("same-user control partition = %q, want standard partition %q", control, chat)
-	}
-
-	if chat == otherUserChat {
-		t.Fatalf("different users share chat partition %q", chat)
-	}
-
-	if got := partition("user-1", "!질문 다시"); got != chat {
-		t.Fatalf("same-user chat partition = %q, want %q", got, chat)
+	if aDraw.PaidWorkKey() != aDrawAgain.PaidWorkKey() {
+		t.Fatal("one user's draw work must remain in one partition")
 	}
 }
 
-func TestWebhookOrderingPartitionKeyFallsBackForMissingIdentity(t *testing.T) {
+func TestExecutionPartitionPersistedEncodingCompatibility(t *testing.T) {
 	t.Parallel()
 
-	if got := WebhookOrderingPartitionKey(&webhook.Message{Msg: testAskHello}); got != "" {
-		t.Fatalf("WebhookOrderingPartitionKey() = %q, want fallback partition", got)
+	standard, ok := ResolveExecutionPartition(" user-1 ", "room", "thread", ExecutionLaneStandard)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(standard) failed")
+	}
+
+	draw, ok := ResolveExecutionPartition("user-1", "room", "thread", ExecutionLaneDraw)
+	if !ok {
+		t.Fatal("ResolveExecutionPartition(draw) failed")
+	}
+
+	if got, want := standard.OrderingPartitionKey(), "user-1\x1fstandard"; got != want {
+		t.Fatalf("standard persisted encoding = %q, want %q", got, want)
+	}
+
+	if got, want := draw.OrderingPartitionKey(), "user-1\x1fdraw"; got != want {
+		t.Fatalf("draw persisted encoding = %q, want %q", got, want)
+	}
+
+	if standard.OrderingPartitionKey() != standard.PaidWorkKey() || draw.OrderingPartitionKey() != draw.PaidWorkKey() {
+		t.Fatal("identified inbox and paid-work keys must come from the same canonical partition")
+	}
+}
+
+func TestExecutionPartitionFallsBackToRoomThreadWithoutIdentity(t *testing.T) {
+	t.Parallel()
+
+	threadA := "thread-a"
+	threadB := "thread-b"
+	message := func(text string, threadID *string) *webhook.Message {
+		return &webhook.Message{
+			Msg:  text,
+			Room: "room-1",
+			JSON: &webhook.MessageJSON{ThreadID: threadID},
+		}
+	}
+
+	standard, ok := ResolveWebhookExecutionPartition(message(testAskHello, &threadA))
+	if !ok {
+		t.Fatal("fallback standard partition was not resolved")
+	}
+
+	draw, ok := ResolveWebhookExecutionPartition(message("!그림 고양이", &threadA))
+	if !ok {
+		t.Fatal("fallback draw partition was not resolved")
+	}
+
+	otherThread, ok := ResolveWebhookExecutionPartition(message(testAskHello, &threadB))
+	if !ok {
+		t.Fatal("fallback partition for other thread was not resolved")
+	}
+
+	if !standard.IsFallback() || !draw.IsFallback() {
+		t.Fatal("identity-less partitions must be marked as fallback")
+	}
+
+	if standard.OrderingPartitionKey() != "" || draw.OrderingPartitionKey() != "" {
+		t.Fatal("identity-less work must persist a NULL ordering_partition")
+	}
+
+	if standard.PaidWorkKey() != draw.PaidWorkKey() {
+		t.Fatal("identity-less standard and draw work must serialize at room/thread scope")
+	}
+
+	if standard.PaidWorkKey() == otherThread.PaidWorkKey() {
+		t.Fatal("identity-less work in different threads must not share the fallback partition")
+	}
+
+	if got := WebhookOrderingPartitionKey(message(testAskHello, &threadA)); got != "" {
+		t.Fatalf("WebhookOrderingPartitionKey() = %q, want identity-less fallback", got)
+	}
+}
+
+func TestResolveExecutionPartitionRejectsUnknownLane(t *testing.T) {
+	t.Parallel()
+
+	if _, ok := ResolveExecutionPartition("user-1", "room", "thread", ExecutionLane("unknown")); ok {
+		t.Fatal("ResolveExecutionPartition() accepted an unknown lane")
 	}
 }
