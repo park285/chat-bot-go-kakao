@@ -13,8 +13,10 @@ type fileReplier interface {
 	SendFilePathReply(context.Context, FilePathReplyCommand) error
 }
 
-func (s *Service) SendFileReply(ctx context.Context, command FileReplyCommand) error {
-	replier, err := s.resolveFileReplier()
+// SendFileReply routes one caller-owned random-access source through the
+// optional file-reply capability without expanding Service's method surface.
+func SendFileReply(ctx context.Context, service *Service, command FileReplyCommand) error {
+	replier, err := resolveFileReplier(service)
 	if err != nil {
 		return err
 	}
@@ -26,8 +28,10 @@ func (s *Service) SendFileReply(ctx context.Context, command FileReplyCommand) e
 	return nil
 }
 
-func (s *Service) SendFilePathReply(ctx context.Context, command FilePathReplyCommand) error {
-	replier, err := s.resolveFileReplier()
+// SendFilePathReply routes one regular file path through the optional
+// file-reply capability. The Iris SDK owns the descriptor lifetime.
+func SendFilePathReply(ctx context.Context, service *Service, command FilePathReplyCommand) error {
+	replier, err := resolveFileReplier(service)
 	if err != nil {
 		return err
 	}
@@ -39,12 +43,12 @@ func (s *Service) SendFilePathReply(ctx context.Context, command FilePathReplyCo
 	return nil
 }
 
-func (s *Service) resolveFileReplier() (fileReplier, error) {
-	if s == nil || s.serviceCoreDeps == nil || isNilDependency(s.irisClient) {
+func resolveFileReplier(service *Service) (fileReplier, error) {
+	if service == nil || service.serviceCoreDeps == nil || isNilDependency(service.irisClient) {
 		return nil, ErrFileReplyUnavailable
 	}
 
-	replier, ok := s.irisClient.(fileReplier)
+	replier, ok := service.irisClient.(fileReplier)
 	if !ok || isNilDependency(replier) {
 		return nil, ErrFileReplyUnavailable
 	}

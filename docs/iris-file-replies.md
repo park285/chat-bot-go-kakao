@@ -5,14 +5,15 @@ text/image `replier` contract. The production `irisreply.Sender` implements the 
 its `iris.H2CClient` uses `iris-client-go v1.1.0`.
 
 This change does not add a speculative chat command. A feature that actually produces a generic
-file can call the service API below. Existing image and draw paths continue to use Kakao image
-replies because image replies and generic file replies have different user-visible behavior.
+file can call the package-level service API below. Existing image and draw paths continue to use
+Kakao image replies because image replies and generic file replies have different user-visible
+behavior.
 
 ## Random-access source
 
 ```go
 payload := []byte("report body")
-err := service.SendFileReply(ctx, bot.FileReplyCommand{
+err := bot.SendFileReply(ctx, service, bot.FileReplyCommand{
     RoomID:          roomID,
     FileName:        "report.txt",
     ContentType:     "text/plain",
@@ -31,7 +32,7 @@ input slice, so the slice must not be modified or reused during the call.
 ## File path
 
 ```go
-err := service.SendFilePathReply(ctx, bot.FilePathReplyCommand{
+err := bot.SendFilePathReply(ctx, service, bot.FilePathReplyCommand{
     RoomID:          roomID,
     Path:            "/var/lib/chatbot/report.pdf",
     ContentType:     "application/pdf",
@@ -44,6 +45,10 @@ err := service.SendFilePathReply(ctx, bot.FilePathReplyCommand{
 The path variant delegates to `iris-client-go`'s `SendFilePath`. The SDK opens one regular file and
 closes its descriptor on every return path. An empty content type is inferred from the extension;
 an unknown extension becomes `application/octet-stream`.
+
+The functions remain package-level rather than adding methods to `bot.Service`. `Service` is already
+at the repository's responsibility-gate method ceiling, so the capability accepts the service as an
+explicit dependency and preserves that structural invariant.
 
 ## Required contracts
 

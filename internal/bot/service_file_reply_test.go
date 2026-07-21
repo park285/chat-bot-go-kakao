@@ -26,16 +26,16 @@ func (r *recordingFileReplier) SendFilePathReply(_ context.Context, command File
 	return r.filePathErr
 }
 
-func TestServiceSendFileReplyRejectsMissingCapability(t *testing.T) {
+func TestSendFileReplyRejectsMissingCapability(t *testing.T) {
 	t.Parallel()
 
 	service := &Service{serviceCoreDeps: &serviceCoreDeps{irisClient: &replyOnlyStub{}}}
-	err := service.SendFileReply(t.Context(), FileReplyCommand{})
+	err := SendFileReply(t.Context(), service, FileReplyCommand{})
 
 	require.ErrorIs(t, err, ErrFileReplyUnavailable)
 }
 
-func TestServiceSendFileReplyForwardsToOptionalCapability(t *testing.T) {
+func TestSendFileReplyForwardsToOptionalCapability(t *testing.T) {
 	t.Parallel()
 
 	replier := &recordingFileReplier{}
@@ -52,12 +52,12 @@ func TestServiceSendFileReplyForwardsToOptionalCapability(t *testing.T) {
 		ThreadScope:     2,
 	}
 
-	require.NoError(t, service.SendFileReply(t.Context(), command))
+	require.NoError(t, SendFileReply(t.Context(), service, command))
 	require.Len(t, replier.fileCommands, 1)
 	assert.Equal(t, command, replier.fileCommands[0])
 }
 
-func TestServiceSendFilePathReplyForwardsAndWrapsErrors(t *testing.T) {
+func TestSendFilePathReplyForwardsAndWrapsErrors(t *testing.T) {
 	t.Parallel()
 
 	replier := &recordingFileReplier{filePathErr: assert.AnError}
@@ -69,18 +69,18 @@ func TestServiceSendFilePathReplyForwardsAndWrapsErrors(t *testing.T) {
 		ClientRequestID: "chatbotgo:file:path-service-1",
 	}
 
-	err := service.SendFilePathReply(t.Context(), command)
+	err := SendFilePathReply(t.Context(), service, command)
 
 	require.ErrorIs(t, err, assert.AnError)
 	require.Len(t, replier.filePathCommands, 1)
 	assert.Equal(t, command, replier.filePathCommands[0])
 }
 
-func TestServiceSendFileReplyRejectsNilService(t *testing.T) {
+func TestSendFileReplyRejectsNilService(t *testing.T) {
 	t.Parallel()
 
 	var service *Service
-	err := service.SendFileReply(t.Context(), FileReplyCommand{})
+	err := SendFileReply(t.Context(), service, FileReplyCommand{})
 
 	require.ErrorIs(t, err, ErrFileReplyUnavailable)
 }
