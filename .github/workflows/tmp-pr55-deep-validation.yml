@@ -21,37 +21,9 @@ env:
   GOPRIVATE: github.com/park285/*
 
 jobs:
-  format:
-    name: format / ${{ matrix.path }}
+  static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        path:
-          - internal/bot/command_timeout_finalizer.go
-          - internal/bot/draw/state_selection.go
-          - internal/bot/draw/state_selection_contract_test.go
-          - internal/bot/execution_lane.go
-          - internal/bot/iris_handler.go
-          - internal/bot/paid_work.go
-          - internal/bot/paid_work_partition_context_test.go
-          - internal/bot/paid_work_security_test.go
-          - internal/bot/parse/draw_lane_test.go
-          - internal/bot/parse/parse.go
-          - internal/bot/service_context.go
-          - internal/bot/service_options.go
-          - internal/bot/service_timeout_options_test.go
-          - internal/bot/service_utils.go
-          - internal/bot/types/context.go
-          - internal/bot/types/execution_partition.go
-          - internal/bot/types/execution_partition_test.go
-          - internal/bot/types/transport.go
-          - internal/config/command_timeout_budget.go
-          - internal/config/command_timeout_budget_test.go
-          - internal/config/validate.go
-          - internal/workerbudget/command.go
-          - internal/workerbudget/command_test.go
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -59,26 +31,15 @@ jobs:
           persist-credentials: false
           show-progress: false
 
-      - name: Check formatting
+      - name: Diff and gofmt
         run: |
-          unformatted="$(gofmt -l "${{ matrix.path }}")"
+          git diff --check
+          mapfile -t files < <(find . -path './.git' -prune -o -name '*.go' -print)
+          unformatted="$(gofmt -l "${files[@]}")"
           if [[ -n "${unformatted}" ]]; then
-            printf 'gofmt required: %s\n' "${unformatted}"
+            printf 'gofmt required:\n%s\n' "${unformatted}"
             exit 1
           fi
-
-  diff-check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-          show-progress: false
-
-      - name: Git diff check
-        run: git diff --check
 
   vet:
     runs-on: ubuntu-latest
@@ -106,19 +67,11 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
-  unit:
-    name: unit / ${{ matrix.package }}
+  bot:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        package:
-          - ./internal/bot/...
-          - ./internal/config/...
-          - ./internal/cliproxy/...
-          - ./internal/webhookinbox/...
-          - ./internal/workerbudget/...
+    outputs:
+      log: ${{ steps.capture.outputs.log }}
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -139,10 +92,115 @@ jobs:
           test -n "${MODULES_TOKEN}"
           git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 
-      - name: Package tests
-        run: go test -count=1 "${{ matrix.package }}"
+      - name: Capture bot tests
+        id: capture
+        continue-on-error: true
+        run: |
+          set +e
+          output="$(go test -count=1 ./internal/bot/... 2>&1)"
+          status=$?
+          {
+            echo 'log<<PR55_BOT_LOG'
+            printf '%s\n' "${output}" | tail -n 120
+            echo 'PR55_BOT_LOG'
+          } >>"${GITHUB_OUTPUT}"
+          exit "${status}"
+
+      - name: Enforce bot tests
+        if: steps.capture.outcome == 'failure'
+        run: exit 1
+
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      log: ${{ steps.capture.outputs.log }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Capture config tests
+        id: capture
+        continue-on-error: true
+        run: |
+          set +e
+          output="$(go test -count=1 ./internal/config/... 2>&1)"
+          status=$?
+          {
+            echo 'log<<PR55_CONFIG_LOG'
+            printf '%s\n' "${output}" | tail -n 120
+            echo 'PR55_CONFIG_LOG'
+          } >>"${GITHUB_OUTPUT}"
+          exit "${status}"
+
+      - name: Enforce config tests
+        if: steps.capture.outcome == 'failure'
+        run: exit 1
+
+  auxiliary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Auxiliary unit tests
+        run: go test -count=1 ./internal/cliproxy/... ./internal/webhookinbox/... ./internal/workerbudget/...
+
+  report:
+    if: always()
+    needs:
+      - bot
+      - config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print captured failures
+        env:
+          BOT_LOG: ${{ needs.bot.outputs.log }}
+          CONFIG_LOG: ${{ needs.config.outputs.log }}
+        run: |
+          printf '%s\n' '===== BOT TEST OUTPUT =====' "${BOT_LOG}"
+          printf '%s\n' '===== CONFIG TEST OUTPUT =====' "${CONFIG_LOG}"
 
   test:
+    needs:
+      - static
+      - vet
+      - bot
+      - config
+      - auxiliary
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -174,6 +232,10 @@ jobs:
           cleanup_ephemeral_postgres
 
   benchmark:
+    needs:
+      - bot
+      - config
+      - auxiliary
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
