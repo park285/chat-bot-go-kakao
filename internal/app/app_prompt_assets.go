@@ -137,12 +137,28 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, nil, fmt.Errorf("require answer guidance prompts: %w", requireErr)
 	}
 
+	if requireErr := requireImageGenerationPrompts(promptStore); requireErr != nil {
+		return nil, nil, nil, fmt.Errorf("require image generation prompts: %w", requireErr)
+	}
+
 	userTemplates, err := loadValidatedUserTemplates(cfg)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("load validated user templates: %w", err)
 	}
 
 	return msgProvider, promptStore, userTemplates, nil
+}
+
+func requireImageGenerationPrompts(promptStore *prompt.Store) error {
+	if err := promptStore.RequireStatic("image_generation.system"); err != nil {
+		return fmt.Errorf("require image generation system prompt: %w", err)
+	}
+
+	if err := promptStore.RequireVariables("image_generation.edit_refresh_user", "previous", "latest"); err != nil {
+		return fmt.Errorf("require image refresh prompt: %w", err)
+	}
+
+	return nil
 }
 
 func requireAnswerGuidancePrompts(promptStore *prompt.Store) error {

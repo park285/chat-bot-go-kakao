@@ -98,7 +98,8 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 	})
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
+	request, err := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
+	require.NoError(t, err)
 
 	require.NotNil(t, request.Edit())
 	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.Edit().Prompt)
@@ -134,7 +135,8 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
+	request, err := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
+	require.NoError(t, err)
 
 	require.NotNil(t, request.Edit())
 	assert.Contains(t, request.Edit().Prompt, "Conversation context")
@@ -156,7 +158,8 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
+	request, err := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
+	require.NoError(t, err)
 
 	require.Nil(t, request.Edit())
 	assert.Contains(t, request.Prompt(), "Conversation context")
@@ -178,7 +181,8 @@ func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
-	request := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw them again", "system")
+	request, err := h.ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw them again", "system")
+	require.NoError(t, err)
 
 	require.Nil(t, request.Edit())
 	assert.Contains(t, request.Prompt(), "active session character has a red scarf.")

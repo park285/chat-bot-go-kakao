@@ -53,9 +53,15 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *MessageMet
 	}
 
 	systemInstruction := s.loadDrawSystemInstruction()
-	request := s.buildDrawGenerationRequest(ctx, meta, parsed.Prompt, systemInstruction)
+	request, err := s.buildDrawGenerationRequest(ctx, meta, parsed.Prompt, systemInstruction)
 
 	releaseAsk()
+
+	if err != nil {
+		s.handleDrawGenerationError(ctx, meta, err)
+
+		return
+	}
 
 	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, LockScopeDraw, s.Deps.Runtime.DrawLockTimeout())
 	if !ok {

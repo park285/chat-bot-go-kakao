@@ -248,6 +248,9 @@ memory:
   extract:
     system: "extract system"
     user: "roomId: {roomId}"
+image_generation:
+  system: "image generation system"
+  edit_refresh_user: "Previous: {previous} Latest: {latest}"
 `
 
 const testLawPromptsYAML = `

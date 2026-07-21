@@ -34,7 +34,6 @@ type DrawImageEditRequest struct {
 	SystemInstruction string
 	BaseImage         DrawImageBlob
 	PreviousPrompt    string
-	FallbackPrompt    string
 	EditCount         int
 	Refresh           bool
 }

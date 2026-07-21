@@ -43,6 +43,23 @@ func TestRequireStatic(t *testing.T) {
 	}
 }
 
+func TestStoreRequireVariables(t *testing.T) {
+	t.Parallel()
+
+	store, err := NewStoreFromYAML("image_generation:\n  edit: \"Previous: {previous} Latest: {latest}\"\n")
+	if err != nil {
+		t.Fatalf("NewStoreFromYAML() error = %v", err)
+	}
+
+	if err := store.RequireVariables("image_generation.edit", "previous", "latest"); err != nil {
+		t.Fatalf("RequireVariables() error = %v", err)
+	}
+
+	if err := store.RequireVariables("image_generation.edit", "previous"); err == nil || !strings.Contains(err.Error(), "variables") {
+		t.Fatalf("RequireVariables() mismatch error = %v, want variable mismatch", err)
+	}
+}
+
 func TestFormatTemplate(t *testing.T) {
 	t.Parallel()
 

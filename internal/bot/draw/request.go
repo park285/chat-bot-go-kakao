@@ -61,7 +61,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *MessageMeta, pr
 	return imageAcquired
 }
 
-func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) drawGenerationRequest {
+func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) (drawGenerationRequest, error) {
 	state, ok := s.loadPreviousDrawState(ctx, meta)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
@@ -69,28 +69,38 @@ func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *Messag
 		state = nil
 	}
 
-	return s.buildDrawGenerationRequestFromState(systemInstruction, latestPrompt, state)
+	request, err := s.buildDrawGenerationRequestFromState(systemInstruction, latestPrompt, state)
+	if err != nil {
+		return drawGenerationRequest{}, fmt.Errorf("build draw request from state: %w", err)
+	}
+
+	return request, nil
 }
 
 func (s Controller) buildDrawGenerationRequestFromState(
 	systemInstruction string,
 	latestPrompt string,
 	state *ImageState,
-) drawGenerationRequest {
+) (drawGenerationRequest, error) {
 	request := drawGenerationRequest{
 		prompt:            latestPrompt,
 		systemInstruction: systemInstruction,
 	}
 
 	if state == nil {
-		return request
+		return request, nil
 	}
 
 	refresh := state.EditCount >= drawImageRefreshAfterEdits
 	editPrompt := latestPrompt
 
 	if refresh {
-		editPrompt = s.buildDrawRefreshPrompt(state, latestPrompt)
+		var err error
+
+		editPrompt, err = s.buildDrawRefreshPrompt(state, latestPrompt)
+		if err != nil {
+			return drawGenerationRequest{}, fmt.Errorf("build draw refresh request: %w", err)
+		}
 	}
 
 	request.previousState = state
@@ -102,20 +112,20 @@ func (s Controller) buildDrawGenerationRequestFromState(
 			MIMEType: state.Image.MIMEType,
 		},
 		PreviousPrompt: state.Prompt,
-		FallbackPrompt: s.buildDrawEditFallbackPrompt(&DrawImageEditRequest{
-			Prompt:         editPrompt,
-			PreviousPrompt: state.Prompt,
-			Refresh:        refresh,
-		}),
-		EditCount: state.EditCount,
-		Refresh:   refresh,
+		EditCount:      state.EditCount,
+		Refresh:        refresh,
 	}
 
-	return request
+	return request, nil
 }
 
-func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) GenerationRequest {
-	return s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
+func (s Controller) BuildDrawGenerationRequest(ctx context.Context, meta *MessageMeta, promptText, systemInstruction string) (GenerationRequest, error) {
+	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, systemInstruction)
+	if err != nil {
+		return GenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
+	}
+
+	return request, nil
 }
 
 func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage DrawImageBlob) drawGenerationRequest {
@@ -127,8 +137,6 @@ func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction s
 			MIMEType: baseImage.MIMEType,
 		},
 	}
-
-	edit.FallbackPrompt = s.buildDrawEditFallbackPrompt(edit)
 
 	return drawGenerationRequest{
 		prompt:            promptText,

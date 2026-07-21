@@ -2,7 +2,6 @@ package draw
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -40,29 +39,6 @@ func (s Controller) appendDrawSession(ctx context.Context, meta *MessageMeta, pr
 	}
 
 	s.Deps.Runtime.FinalizeAnswer(ctx, meta, promptText, answer, cliproxy.TokenUsage{}, "")
-}
-
-func drawEditFallbackPrompt(req *DrawImageEditRequest) string {
-	if req == nil {
-		return ""
-	}
-
-	if rendered := strings.TrimSpace(req.FallbackPrompt); rendered != "" {
-		return rendered
-	}
-
-	if req.Refresh {
-		return req.Prompt
-	}
-
-	previous := strings.TrimSpace(req.PreviousPrompt)
-	latest := strings.TrimSpace(req.Prompt)
-
-	if previous == "" {
-		return latest
-	}
-
-	return strings.TrimSpace(fmt.Sprintf("Previous image prompt:\n%s\n\nApply this edit in the next image:\n%s", previous, latest))
 }
 
 func nextDrawStatePrompt(promptText string, request drawGenerationRequest) string {

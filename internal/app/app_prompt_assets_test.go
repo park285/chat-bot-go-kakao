@@ -37,6 +37,44 @@ func TestLoadBotStoresRequiresSessionErrorMessageAssets(t *testing.T) {
 	}
 }
 
+func TestLoadBotStoresRequiresImageGenerationPrompts(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		old         string
+		replacement string
+		want        string
+	}{
+		{
+			name: "missing system",
+			old:  "  system: \"image generation system\"\n",
+			want: "image_generation.system",
+		},
+		{
+			name:        "refresh variable drift",
+			old:         "  edit_refresh_user: \"Previous: {previous} Latest: {latest}\"\n",
+			replacement: "  edit_refresh_user: \"Previous: {previous} Latest: {change}\"\n",
+			want:        "image_generation.edit_refresh_user",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			paths := writeRepoFiles(t, t.TempDir())
+			prompts := strings.Replace(testPromptsYAML, tt.old, tt.replacement, 1)
+			writeTestFile(t, paths.promptsPath, prompts)
+
+			_, _, _, err := loadBotStores(newMemoryHTTPTransportConfig(paths))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("loadBotStores() error = %v, want %s", err, tt.want)
+			}
+		})
+	}
+}
+
 func requiredMessagesYAMLExcept(t *testing.T, additionalKeys []string, missingKey string) string {
 	t.Helper()
 

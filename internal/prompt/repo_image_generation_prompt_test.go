@@ -58,10 +58,7 @@ func TestRepoImageGenerationPromptsUseVisibleTextManifestRules(t *testing.T) {
 func TestRepoImageEditPromptsPreserveVisibleTextContract(t *testing.T) {
 	t.Parallel()
 
-	for _, key := range []string{
-		"image_generation.edit_refresh_user",
-		"image_generation.edit_fallback_user",
-	} {
+	for _, key := range []string{"image_generation.edit_refresh_user"} {
 		assertRepoImagePromptContract(t, key, []string{
 			"Visible text contract",
 			"Allowed visible text",
@@ -86,10 +83,7 @@ func TestRepoImageEditPromptsAreStoredInPromptCatalog(t *testing.T) {
 
 	store := loadRepoPromptStore(t)
 
-	for _, key := range []string{
-		"image_generation.edit_refresh_user",
-		"image_generation.edit_fallback_user",
-	} {
+	for _, key := range []string{"image_generation.edit_refresh_user"} {
 		assertRepoImageEditPromptStored(t, store, key)
 	}
 }

@@ -133,7 +133,6 @@ func testDrawPrompts(t *testing.T) *prompt.Store {
 	store, err := prompt.NewStoreFromYAML(`
 image_generation:
   system: "test system"
-  edit_fallback_user: "Previous image prompt:\n{previous}\n\nApply this edit in the next image:\n{latest}"
   edit_refresh_user: "Create a fresh, clean image from {previous} and {latest}"
 `)
 	require.NoError(t, err)

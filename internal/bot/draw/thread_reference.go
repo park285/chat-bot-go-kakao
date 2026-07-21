@@ -65,11 +65,18 @@ func (h ThreadReferenceHandler) HandleIncomingDrawImage(ctx context.Context, met
 	var request drawGenerationRequest
 
 	if snapshot.state != nil {
-		request = s.buildDrawGenerationRequestFromState(
+		var err error
+
+		request, err = s.buildDrawGenerationRequestFromState(
 			snapshot.systemInstruction,
 			snapshot.prompt,
 			snapshot.state,
 		)
+		if err != nil {
+			s.handleDrawGenerationError(ctx, meta, err)
+
+			return
+		}
 	} else {
 		baseImage, downloaded := s.downloadDrawEditBaseImage(ctx, meta, imageURL)
 		if !downloaded {

@@ -302,6 +302,8 @@ func safeUint32FromEnv(key string, fallback int) uint32 {
 	return uint32(value)
 }
 
+const defaultCLIProxyStreamTimeout = 3 * time.Minute
+
 func applyBotClientTimeoutEnvConfig(cfg *Config) {
 	cfg.IrisClientTimeout = durationSecondsEnvWithLegacy(irisHTTPTimeoutSecondsEnv, legacyIrisClientTimeoutEnv, 10*time.Second)
 	cfg.IrisDialTimeout = durationSecondsEnvWithLegacy(irisHTTPDialTimeoutEnv, legacyIrisDialTimeoutEnv, 3*time.Second)
@@ -317,7 +319,7 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) {
 		cliproxy.DefaultResponseHeaderTimeout,
 	)
 	cfg.CLIProxyIdleConnTimeout = envutil.Duration("CLIPROXY_IDLE_CONN_TIMEOUT", 90*time.Second)
-	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", 3*time.Minute)
+	cfg.CLIProxyStreamTimeout = envutil.Duration("CLIPROXY_STREAM_TIMEOUT", defaultCLIProxyStreamTimeout)
 	cfg.StreamNotifyFirstDelay = envutil.Duration("STREAM_NOTIFY_FIRST_DELAY", 10*time.Second)
 	cfg.StreamNotifySecondDelay = envutil.Duration("STREAM_NOTIFY_SECOND_DELAY", 40*time.Second)
 }

@@ -203,7 +203,11 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 		t.Fatalf("Store() error = %v", err)
 	}
 
-	request := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
+	request, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "배경을 밤하늘로 변경해줘", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+	}
+
 	if request.Edit() != nil {
 		t.Fatalf("root request edit = %#v, want fresh generation", request.Edit())
 	}
@@ -213,21 +217,30 @@ func TestBuildDrawGenerationRequestRootPromptDoesNotReuseStoredImage(t *testing.
 func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 	store := newInMemoryDrawStateStore()
 	meta := &MessageMeta{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
-	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store}}
+	ctrl := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: store, Prompts: testDrawPrompts(t)}}
 
-	if request := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system"); request.Edit() != nil || request.Prompt() != "draw a new city" {
+	request, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "draw a new city", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() error = %v", err)
+	}
+
+	if request.Edit() != nil || request.Prompt() != "draw a new city" {
 		t.Fatalf("BuildDrawGenerationRequest() = %#v, want plain generation request", request)
 	}
 
-	if err := store.Store(t.Context(), &ImageState{
+	if storeErr := store.Store(t.Context(), &ImageState{
 		Prompt:    "old prompt",
 		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 		EditCount: 3,
-	}, meta); err != nil {
-		t.Fatalf("Store() error = %v", err)
+	}, meta); storeErr != nil {
+		t.Fatalf("Store() error = %v", storeErr)
 	}
 
-	editRequest := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "make it brighter", "system")
+	editRequest, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "make it brighter", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() edit error = %v", err)
+	}
+
 	if editRequest.Edit() == nil {
 		t.Fatal("BuildDrawGenerationRequest() edit = nil, want edit request")
 	}
@@ -241,29 +254,39 @@ func TestBuildDrawGenerationRequestUsesStoredStateAndRefreshes(t *testing.T) {
 		t.Fatalf("edit base image = %#v, want stored image", edit.BaseImage)
 	}
 
-	if !strings.Contains(edit.FallbackPrompt, "Previous image prompt:") || !strings.Contains(edit.FallbackPrompt, "old prompt") {
-		t.Fatalf("edit fallback prompt = %q, want previous prompt fallback", edit.FallbackPrompt)
-	}
-
-	if err := store.Store(t.Context(), &ImageState{
+	if storeErr := store.Store(t.Context(), &ImageState{
 		Prompt:    "edited prompt",
 		Image:     DrawImageBlob{Data: []byte("base2"), MIMEType: "image/jpeg"},
 		EditCount: drawImageRefreshAfterEdits,
-	}, meta); err != nil {
-		t.Fatalf("Store() refresh state error = %v", err)
+	}, meta); storeErr != nil {
+		t.Fatalf("Store() refresh state error = %v", storeErr)
 	}
 
-	refreshRequest := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "change the previous image to snow", "system")
+	refreshRequest, err := ctrl.BuildDrawGenerationRequest(t.Context(), meta, "change the previous image to snow", "system")
+	if err != nil {
+		t.Fatalf("BuildDrawGenerationRequest() refresh error = %v", err)
+	}
+
 	if refreshRequest.Edit() == nil || !refreshRequest.Edit().Refresh {
 		t.Fatalf("refresh request = %#v, want refresh edit", refreshRequest.Edit())
 	}
 
-	if !strings.Contains(refreshRequest.Edit().Prompt, "Create a fresh, clean image") {
-		t.Fatalf("refresh prompt = %q, want refresh fallback prompt", refreshRequest.Edit().Prompt)
+	if refreshRequest.Edit().Prompt != "Create a fresh, clean image from edited prompt and change the previous image to snow" {
+		t.Fatalf("refresh prompt = %q, want catalog-rendered prompt", refreshRequest.Edit().Prompt)
 	}
+}
 
-	if refreshRequest.Edit().FallbackPrompt != refreshRequest.Edit().Prompt {
-		t.Fatalf("refresh fallback = %q, want prompt", refreshRequest.Edit().FallbackPrompt)
+func TestBuildDrawGenerationRequestRefreshRequiresCatalogPrompt(t *testing.T) {
+	state := &ImageState{
+		Prompt:    "previous prompt",
+		Image:     DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
+		EditCount: drawImageRefreshAfterEdits,
+	}
+	ctrl := Controller{}
+
+	_, err := ctrl.buildDrawGenerationRequestFromState("system", "latest edit", state)
+	if err == nil || !strings.Contains(err.Error(), "image_generation.edit_refresh_user") {
+		t.Fatalf("buildDrawGenerationRequestFromState() error = %v, want missing catalog prompt", err)
 	}
 }
 
@@ -304,7 +327,6 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 		Prompt:         "make it night",
 		BaseImage:      DrawImageBlob{Data: []byte("base"), MIMEType: testImageMimePng},
 		PreviousPrompt: "day",
-		FallbackPrompt: "fallback",
 		EditCount:      2,
 	}
 	request := drawGenerationRequest{
@@ -319,10 +341,6 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 
 	if !bytes.Equal(cloned.edit.BaseImage.Data, []byte("base")) || !bytes.Equal(cloned.previousState.Image.Data, []byte("old")) {
 		t.Fatalf("cloneDrawGenerationRequest() = %#v, want deep-copied images", cloned)
-	}
-
-	if got := drawEditFallbackPrompt(edit); got != "fallback" {
-		t.Fatalf("drawEditFallbackPrompt() = %q, want fallback", got)
 	}
 
 	if got := nextDrawStatePrompt("latest", request); got != "day\nEdit request: latest" {

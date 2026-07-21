@@ -113,6 +113,19 @@ func (s *Store) Require(keys ...string) error {
 	return nil
 }
 
+func (s *Store) RequireVariables(key string, requiredKeys ...string) error {
+	template, err := s.Static(key)
+	if err != nil {
+		return fmt.Errorf("load prompt template %q: %w", key, err)
+	}
+
+	if err := requireTemplateVariables("prompt template", key, template, requiredKeys); err != nil {
+		return fmt.Errorf("require prompt variables: %w", err)
+	}
+
+	return nil
+}
+
 func (s *SchemaStore) Load(name string) (map[string]any, error) {
 	if s == nil {
 		return nil, errors.New("schema store is nil")
@@ -181,16 +194,24 @@ func (s *UserTemplateStore) RequireVariables(name string, requiredKeys ...string
 		return fmt.Errorf("load user template %q: %w", name, err)
 	}
 
+	if err := requireTemplateVariables("user template", name, template, requiredKeys); err != nil {
+		return fmt.Errorf("require user template variables: %w", err)
+	}
+
+	return nil
+}
+
+func requireTemplateVariables(label, name, template string, requiredKeys []string) error {
 	keys, err := TemplateVariables(template)
 	if err != nil {
-		return fmt.Errorf("inspect user template %q: %w", name, err)
+		return fmt.Errorf("inspect %s %q: %w", label, name, err)
 	}
 
 	want := append([]string(nil), requiredKeys...)
 	slices.Sort(want)
 
 	if !slices.Equal(keys, want) {
-		return fmt.Errorf("user template %q variables = %v, want %v", name, keys, want)
+		return fmt.Errorf("%s %q variables = %v, want %v", label, name, keys, want)
 	}
 
 	return nil
