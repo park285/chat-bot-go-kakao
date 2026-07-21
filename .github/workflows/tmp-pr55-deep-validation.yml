@@ -21,7 +21,51 @@ env:
   GOPRIVATE: github.com/park285/*
 
 jobs:
-  validate:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Diff and gofmt
+        run: |
+          git diff --check
+          mapfile -t files < <(find . -path './.git' -prune -o -name '*.go' -print)
+          unformatted="$(gofmt -l "${files[@]}")"
+          if [[ -n "${unformatted}" ]]; then
+            printf 'gofmt required:\n%s\n' "${unformatted}"
+            exit 1
+          fi
+
+  vet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Go vet
+        run: go vet ./...
+
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -43,55 +87,35 @@ jobs:
           test -n "${MODULES_TOKEN}"
           git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 
-      - name: Collect formatting and static-analysis diagnostics
-        id: static
-        continue-on-error: true
-        run: |
-          mkdir -p artifacts/pr55-static
-          set +e
-
-          git diff --check >artifacts/pr55-static/diff-check.txt 2>&1
-          diff_status=$?
-
-          mapfile -t files < <(find . -path './.git' -prune -o -name '*.go' -print)
-          gofmt -l "${files[@]}" >artifacts/pr55-static/gofmt.txt 2>&1
-          if [[ -s artifacts/pr55-static/gofmt.txt ]]; then
-            gofmt_status=1
-          else
-            gofmt_status=0
-          fi
-
-          go vet ./... >artifacts/pr55-static/go-vet.txt 2>&1
-          vet_status=$?
-
-          printf 'diff_status=%d\ngofmt_status=%d\nvet_status=%d\n' \
-            "${diff_status}" "${gofmt_status}" "${vet_status}" \
-            >artifacts/pr55-static/status.txt
-
-          if (( diff_status != 0 || gofmt_status != 0 || vet_status != 0 )); then
-            exit 1
-          fi
-
-      - name: Upload static diagnostics
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: pr55-static-${{ github.run_id }}
-          path: artifacts/pr55-static
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Enforce static gate
-        if: steps.static.outcome == 'failure'
-        run: exit 1
-
-      - name: Full PostgreSQL-backed test suite
+      - name: Full PostgreSQL-backed tests and race suite
         run: |
           source scripts/ci/lib/ephemeral-postgres.sh
           start_ephemeral_postgres "postgres:18.4@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4" "chatbotgo-pr55-deep" "chatbot" "60"
           go test -count=1 -p=1 ./...
           go test -race -count=1 -p=1 ./internal/bot/... ./internal/config/... ./internal/cliproxy/... ./internal/webhookinbox/... ./internal/workerbudget/...
           cleanup_ephemeral_postgres
+
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 
       - name: Hot-path benchmarks
         run: |
