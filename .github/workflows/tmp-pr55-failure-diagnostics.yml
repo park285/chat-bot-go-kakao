@@ -1,0 +1,150 @@
+name: temporary PR55 failure diagnostics
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-pr55-failure-diagnostics-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+  GOPRIVATE: github.com/park285/*
+  MODULE_PREFIX: github.com/kapu/chat-bot-go-kakao
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      log: ${{ steps.diagnose.outputs.log }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Diagnose bot failures
+        id: diagnose
+        continue-on-error: true
+        run: |
+          set +e
+          go test -json -count=1 ./internal/bot/... >test.json 2>&1
+          status=$?
+          : >diagnostic.txt
+
+          jq -r 'select(.Action == "fail" and .Test != null) | [.Package, .Test] | @tsv' test.json \
+            | sort -u >failed.tsv
+
+          while IFS=$'\t' read -r package test_name; do
+            [[ -n "${package}" && -n "${test_name}" ]] || continue
+            relative=".${package#${MODULE_PREFIX}}"
+            printf '\n===== %s :: %s =====\n' "${relative}" "${test_name}" >>diagnostic.txt
+            go test -count=1 -run "^${test_name}$" "${relative}" >>diagnostic.txt 2>&1
+          done <failed.tsv
+
+          if [[ ! -s diagnostic.txt ]]; then
+            jq -r 'select(.Action == "fail") | [.Package, (.Test // "<package>")] | @tsv' test.json \
+              | sort -u >diagnostic.txt
+          fi
+
+          {
+            echo 'log<<PR55_BOT_DIAGNOSTIC'
+            tail -n 160 diagnostic.txt
+            echo 'PR55_BOT_DIAGNOSTIC'
+          } >>"${GITHUB_OUTPUT}"
+          exit "${status}"
+
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      log: ${{ steps.diagnose.outputs.log }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Configure private module access
+        env:
+          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          test -n "${MODULES_TOKEN}"
+          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Diagnose config failures
+        id: diagnose
+        continue-on-error: true
+        run: |
+          set +e
+          go test -json -count=1 ./internal/config/... >test.json 2>&1
+          status=$?
+          : >diagnostic.txt
+
+          jq -r 'select(.Action == "fail" and .Test != null) | [.Package, .Test] | @tsv' test.json \
+            | sort -u >failed.tsv
+
+          while IFS=$'\t' read -r package test_name; do
+            [[ -n "${package}" && -n "${test_name}" ]] || continue
+            relative=".${package#${MODULE_PREFIX}}"
+            printf '\n===== %s :: %s =====\n' "${relative}" "${test_name}" >>diagnostic.txt
+            go test -count=1 -run "^${test_name}$" "${relative}" >>diagnostic.txt 2>&1
+          done <failed.tsv
+
+          if [[ ! -s diagnostic.txt ]]; then
+            jq -r 'select(.Action == "fail") | [.Package, (.Test // "<package>")] | @tsv' test.json \
+              | sort -u >diagnostic.txt
+          fi
+
+          {
+            echo 'log<<PR55_CONFIG_DIAGNOSTIC'
+            tail -n 160 diagnostic.txt
+            echo 'PR55_CONFIG_DIAGNOSTIC'
+          } >>"${GITHUB_OUTPUT}"
+          exit "${status}"
+
+  report:
+    if: always()
+    needs:
+      - bot
+      - config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print concise diagnostics
+        env:
+          BOT_LOG: ${{ needs.bot.outputs.log }}
+          CONFIG_LOG: ${{ needs.config.outputs.log }}
+        run: |
+          printf '%s\n' '===== BOT FAILURES =====' "${BOT_LOG}"
+          printf '%s\n' '===== CONFIG FAILURES =====' "${CONFIG_LOG}"
