@@ -64,9 +64,9 @@ func validateCommandAskTimeout(askTimeout, streamTimeout, cleanupTimeout time.Du
 	}
 
 	return fmt.Errorf(
-		"command.ask_timeout_ms must be >= %d; actual=%d (CLIPROXY_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d)",
-		durationMillisecondsCeil(budget.Minimum),
+		"command.ask_timeout_ms must be >= CLIPROXY_STREAM_TIMEOUT + command.cleanup_timeout_ms; actual=%d required=%d (CLIPROXY_STREAM_TIMEOUT=%d + command.cleanup_timeout_ms=%d)",
 		durationMillisecondsCeil(askTimeout),
+		durationMillisecondsCeil(budget.Minimum),
 		durationMillisecondsCeil(budget.StreamTimeout),
 		durationMillisecondsCeil(budget.CleanupTimeout),
 	)
