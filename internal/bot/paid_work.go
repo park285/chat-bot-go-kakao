@@ -175,7 +175,11 @@ func (l *paidWorkLimiter) deleteIdleSlotLocked(partitionKey string, slot *paidWo
 	}
 }
 
-func paidWorkPartition(ctx context.Context, meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
+func paidWorkPartition(meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
+	return resolvePaidWorkPartition(nil, meta, lane)
+}
+
+func resolvePaidWorkPartition(ctx context.Context, meta *messageContext, lane ExecutionLane) (ExecutionPartition, error) {
 	if partition, ok := executionPartitionFromContext(ctx); ok {
 		if partition.Lane() != lane {
 			return ExecutionPartition{}, fmt.Errorf(
@@ -206,7 +210,7 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *messageContext
 		return func() {}, true
 	}
 
-	partition, err := paidWorkPartition(ctx, meta, lane)
+	partition, err := resolvePaidWorkPartition(ctx, meta, lane)
 	if err == nil {
 		var release func()
 
