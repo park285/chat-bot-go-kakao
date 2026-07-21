@@ -21,6 +21,21 @@ func (q *capturingCommandQueue) CloseContext(context.Context) error {
 	return nil
 }
 
+type cleanupContextReplier struct {
+	messages    []string
+	ctxErr      error
+	deadline    time.Time
+	hasDeadline bool
+}
+
+func (r *cleanupContextReplier) SendReply(ctx context.Context, command ReplyCommand) error {
+	r.messages = append(r.messages, command.Message)
+	r.ctxErr = ctx.Err()
+	r.deadline, r.hasDeadline = ctx.Deadline()
+
+	return nil
+}
+
 func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	t.Parallel()
 
@@ -63,10 +78,10 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	}
 }
 
-func TestCommandTimeoutFinalizerUsesIndependentCleanupContextExactlyOnce(t *testing.T) {
+func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T) {
 	t.Parallel()
 
-	replier := &stubReplier{}
+	replier := &cleanupContextReplier{}
 	svc := newTestService(
 		t,
 		&stubSessionStore{},
@@ -76,7 +91,13 @@ func TestCommandTimeoutFinalizerUsesIndependentCleanupContextExactlyOnce(t *test
 		replier,
 		allowGuard{},
 		&stubMetrics{},
-		Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{CaptureTimeout: time.Second}},
+		Options{
+			GenerationTimeout: time.Second,
+			AsyncOptions: AsyncOptions{
+				CaptureTimeout:        time.Second,
+				CommandCleanupTimeout: 250 * time.Millisecond,
+			},
+		},
 	)
 
 	queue := &capturingCommandQueue{}
@@ -100,21 +121,25 @@ func TestCommandTimeoutFinalizerUsesIndependentCleanupContextExactlyOnce(t *test
 		t.Fatal("enqueueCommandJob() = false, want true")
 	}
 
-	cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(generationCtx), time.Second)
-	defer cancelCleanup()
-
-	if cleanupCtx.Err() != nil {
-		t.Fatalf("cleanup context inherited canceled generation context: %v", cleanupCtx.Err())
-	}
-
-	queue.job.Finalize(cleanupCtx, workerpool.JobOutcomeTimeout)
-	queue.job.Finalize(cleanupCtx, workerpool.JobOutcomeSuccess)
+	started := time.Now()
+	queue.job.Finalize(generationCtx, workerpool.JobOutcomeTimeout)
+	queue.job.Finalize(generationCtx, workerpool.JobOutcomeSuccess)
 
 	if releaseCount != 1 {
 		t.Fatalf("command lock release count = %d, want 1", releaseCount)
 	}
-
 	if len(replier.messages) != 1 || replier.messages[0] != "generation_failed" {
 		t.Fatalf("timeout replies = %#v, want exactly one generation_failed message", replier.messages)
+	}
+	if replier.ctxErr != nil {
+		t.Fatalf("timeout reply inherited canceled generation context: %v", replier.ctxErr)
+	}
+	if !replier.hasDeadline {
+		t.Fatal("timeout reply cleanup context has no deadline")
+	}
+
+	remaining := replier.deadline.Sub(started)
+	if remaining <= 0 || remaining > 250*time.Millisecond+50*time.Millisecond {
+		t.Fatalf("cleanup deadline remaining = %v, want bounded near 250ms", remaining)
 	}
 }
